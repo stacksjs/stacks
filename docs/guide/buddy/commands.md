@@ -4364,7 +4364,7 @@ Migrates your database
 
 ### `migrate:align`
 
-Repair a live database that drifted from the models, without writing migrations (PostgreSQL)
+Repair model/schema drift without writing migrations (PostgreSQL, local SQLite missing columns)
 
 - Usage: `$ buddy migrate:align`
 - Namespace: `migrate`

@@ -376,6 +376,29 @@ key with orphan rows, or a unique index over duplicate values, is refused with
 a count. Extra columns, narrowing, nullability and default changes are only
 reported.
 
+### Align missing columns in an existing SQLite file
+
+`buddy migrate:align` also compares an existing local SQLite file with the
+current model generator. Planning opens the file read-only. Explicit `--apply`
+adds safe missing columns on one owned connection in an immediate transaction,
+without rebuilding tables or changing the ledger. Existing rows, extra columns,
+indexes and triggers are preserved. A second application is a no-op.
+
+This operation reports broader drift without changing it. Primary/unique or
+generated columns, nonconstant defaults and required columns without a non-NULL
+constant default are reported instead of added. A unique model index counts
+even when its constraint is outside the column definition. A new foreign-key
+column must preserve its generated reference and have a NULL default. SQLite
+validates added CHECK constraints against existing rows; a failure rolls back
+every addition. Apply revalidates the schema and checks integrity and foreign keys
+on the same owned connection.
+
+The PostgreSQL widening and constraint-relaxation options do not extend this
+SQLite scope. In-memory databases, URI databases, injected SQL runners and
+remote Turso are unsupported by this local-file operation. Review the plan and
+retain a backup before repairing an existing database. Setup and migration
+commands never apply alignment implicitly.
+
 ### Hand-Written Migrations
 
 Every migration is meant to be generated from `app/Models`. `migrate:status`

@@ -431,7 +431,9 @@ function strictMode(options: { strict?: boolean }): boolean {
  */
 async function addMissingEnumLabels(): Promise<void> {
   try {
-    const { alignSchema, ENUM_ALIGN_KINDS } = await import('@stacksjs/database')
+    const { alignSchema, ensureDatabaseConfigLoaded, ENUM_ALIGN_KINDS, resolvedDatabaseConfig } = await import('@stacksjs/database')
+    await ensureDatabaseConfigLoaded()
+    if (resolvedDatabaseConfig().driver !== 'postgres') return
     const result = await alignSchema({ apply: true, only: ENUM_ALIGN_KINDS })
     for (const action of result.plan.actions)
       log.info(`  ${action.detail}`)
@@ -1826,7 +1828,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
   // no-op against a taken name) can repair that. Plans by default; `--apply`
   // runs the safe repairs as one transaction. See schema-align.ts.
   buddy
-    .command('migrate:align', 'Repair a live database that drifted from the models, without writing migrations (PostgreSQL)')
+    .command('migrate:align', 'Repair model/schema drift without writing migrations (PostgreSQL, local SQLite missing columns)')
     .option('--apply', 'Run the safe repairs, in one transaction', { default: false })
     .option('--widen-integers', 'Also widen integer columns the models declare as bigint (rewrites those tables)', { default: false })
     .option('--relax-constraints', 'Also remove obsolete NOT NULL constraints, polymorphic foreign keys, and conflicting keys with an enforced model reference', { default: false })
@@ -1852,13 +1854,15 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       }
 
       if (!planned.supported) {
-        await log.info(`migrate:align is not supported for "${planned.dialect}" yet - only PostgreSQL. Nothing was compared.`)
+        await log.info(`migrate:align is not supported for "${planned.dialect}" yet. Supported: PostgreSQL and missing columns in existing local SQLite files. Nothing was compared.`)
         await outro('Skipped.', { startTime: perf!, useSeconds: true })
         process.exit(ExitCode.Success)
       }
 
       const { actions, reports, refused } = planned.plan
       const report: string[] = ['', `  Align plan: ${planned.dialect}`, '  ─────────────────────────────────────────────']
+      if (planned.dialect === 'sqlite')
+        report.push('  SQLite scope: safe missing columns only. Existing constraints, indexes, triggers and extra data are preserved; broader changes are not applied.', '')
       if (actions.length > 0) {
         report.push(`  ${actions.length} safe repair(s)${options.apply ? '' : ' - run with --apply to make them, in one transaction'}:`)
         for (const action of actions)
@@ -1880,7 +1884,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         report.push('')
       }
       if (actions.length === 0 && refused.length === 0 && reports.length === 0)
-        report.push('  The database matches the models.', '')
+        report.push(planned.dialect === 'sqlite' ? '  No missing-column repairs or inspected metadata differences. Other SQLite constraints are outside this alignment slice.' : '  The database matches the models.', '')
 
       // eslint-disable-next-line no-console
       console.log(report.join('\n'))

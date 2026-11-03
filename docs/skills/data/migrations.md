@@ -67,3 +67,7 @@ constraints where the current model allows null, and foreign keys on polymorphic
 id/type pairs where the model declares no single-table reference. It never makes
 nullable data required or relaxes primary keys. Inspect the plan, then add `--apply`
 to run it. The default continues to report these differences without changing them.
+
+SQLite has a separate, narrower missing-column operation. Read the
+[migration guide](/guide/buddy/migrate#align-missing-columns-in-an-existing-sqlite-file)
+for eligibility and the read-only plan versus explicit transactional apply contract.

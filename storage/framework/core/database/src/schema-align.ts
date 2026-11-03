@@ -37,9 +37,11 @@
  * Deciding those is a human's job: each one either destroys data or changes
  * what the application is allowed to write.
  *
- * Postgres only, for now. The planner is pure so every rule can be tested
+ * PostgreSQL's planner is pure so every rule can be tested
  * without a database; the reads and the checks are injectable for the same
- * reason.
+ * reason. Local SQLite files additionally support a conservative missing-column
+ * slice, using generated definitions and one owned SQLite transaction. Existing
+ * SQLite constraints are reported, never rebuilt or relaxed.
  */
 
 import type { MigrationPlan } from '@stacksjs/query-builder'
@@ -962,6 +964,10 @@ export async function alignSchema(options: {
   await ensureDatabaseConfigLoaded()
   const dialect = options.dialect ?? resolvedDatabaseConfig().driver
   const empty: AlignmentPlan = { actions: [], reports: [], refused: [] }
+  if (dialect === 'sqlite') {
+    const { alignSqliteSchema } = await import('./sqlite-schema-align')
+    return alignSqliteSchema(options)
+  }
   if (dialect !== 'postgres')
     return { supported: false, dialect, plan: empty, applied: [] }
 

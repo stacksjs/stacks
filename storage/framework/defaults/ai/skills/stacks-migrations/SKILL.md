@@ -272,3 +272,13 @@ enforced. If that key is missing, the first pass adds it after an orphan check;
 a later pass can remove the obsolete key. It never makes
 nullable data required or relaxes primary keys. Inspect the plan, then add `--apply`
 to run it. The default continues to report these differences without changing them.
+
+## SQLite missing-column alignment
+
+Use `migrate:align` or `alignSchema()` for safe missing columns in an existing
+local SQLite file. The [migration guide](https://stacksjs.com/docs/guide/buddy/migrate#align-missing-columns-in-an-existing-sqlite-file)
+owns the eligibility, transaction and preservation contract. Broader drift stays
+reported. Keep a backup and inspect the plan before applying it; do not weaken a
+required relation or skip a seeder to hide drift. Verify a disposable real
+database through `core/database/tests/schema-align-sqlite.test.ts`, including
+rollback, preserved custom objects and a no-op second apply.
