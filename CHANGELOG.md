@@ -1,5 +1,33 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.717...v0.75.718)
+
+## ✨ Features
+
+- verify standalone web-component packages in Stacks ([0071ed7](https://github.com/stacksjs/stacks/commit/0071ed7)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **dashboard**: open workspace issues with a direct link ([e0e3ab7](https://github.com/stacksjs/stacks/commit/e0e3ab7)) _(by Chris Breuer)_
+- **dashboard**: move GitHub issues to workspace navigation ([517cff7](https://github.com/stacksjs/stacks/commit/517cff7)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **desktop**: cache and compress fingerprinted STX stylesheets ([478650b](https://github.com/stacksjs/stacks/commit/478650b)) _(by Chris)_ ([#3506](https://github.com/stacksjs/stacks/issues/3506))
+
+## 📝 Documentation
+
+- refresh generated framework skill counts ([43d93fa](https://github.com/stacksjs/stacks/commit/43d93fa)) _(by Chris)_
+
+## 🎉 Miscellaneous
+
+- Merge pull request #3509 from stacksjs/codex/standalone-web-component-package-check ([621ad6c](https://github.com/stacksjs/stacks/commit/621ad6c)) _(by Chris)_ ([#3509](https://github.com/stacksjs/stacks/issues/3509))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.716...v0.75.717)
 
 ## 🐛 Bug Fixes
