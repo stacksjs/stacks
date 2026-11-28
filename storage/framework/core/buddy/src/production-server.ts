@@ -346,6 +346,17 @@ export async function startProductionServer(options?: { port?: string | number, 
       if (rewriteRules.size > 0)
         log.info(`Rewrites: ${describeRewriteRules(rewriteRules)}`)
 
+      const libraryConfig = config.library
+      const hostedLibraryHandler = libraryConfig?.packages?.some(pkg => pkg.hosted?.retainRevisions)
+        ? await (async () => {
+            const { normalizeLibraryPackages } = await import('@stacksjs/actions/library/packages')
+            const { createHostedLibraryHandler } = await import('@stacksjs/actions/library/hosted-retention')
+            const packages = normalizeLibraryPackages(libraryConfig)
+              .flatMap(pkg => pkg.hosted?.retainRevisions ? [{ name: pkg.name, hosted: pkg.hosted }] : [])
+            return createHostedLibraryHandler(process.cwd(), join(process.cwd(), 'storage/hosted-libraries'), packages)
+          })()
+        : undefined
+
       // /sitemap.xml and /robots.txt, generated from the views. The same
       // handler `buddy dev` uses, cached here because views only change with a
       // deploy, which restarts this process; the TTL is for
@@ -560,6 +571,10 @@ export async function startProductionServer(options?: { port?: string | number, 
               return new Response('Bad Gateway', { status: 502 })
             }
           }
+
+          const retainedAsset = await hostedLibraryHandler?.(req, url.pathname)
+          if (retainedAsset)
+            return retainedAsset
 
           // stx-native blog: /blog and /blog/<slug> render as stx pages, but
           // the feed + sitemap are served from content/blog markdown here (no

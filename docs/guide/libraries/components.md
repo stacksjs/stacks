@@ -41,6 +41,27 @@ manifest generation and stable aliases. The
 [build skill](/skills/toolchain/build) documents the full contract and retained
 consumer/browser verification.
 
+## Keep pinned URLs across deployments
+
+Set `retainRevisions: true` under the package's `hosted` configuration when
+serving the site with `buddy serve`. Include `'storage/hosted-libraries'` in
+the web site's `sharedPaths` in `config/cloud.ts`. Keep a separate shared
+directory per deployment environment. Deploy the verified hosted artifact in
+`public/` as usual.
+
+Each web process validates and copies its complete immutable revision before
+it opens the listener. Pinned URLs stay available across deploys and rollbacks
+between releases that enable retention. The stable entry and stable manifest
+continue to follow the active release. The shared directory survives pruning
+of application releases and should be backed up with the site.
+
+To carry over a pinned URL from before retention was enabled, an operator can
+run `retainHostedLibraryRevision(releaseRoot, sharedDirectory, { name, hosted }, revision)`
+from `@stacksjs/actions/library/hosted-retention` for an exact reviewed revision
+of the previous release. The immutable manifest and its declared files must
+still exist on the source release and match their recorded sizes and hashes.
+The function preserves the original URL and manifest bytes.
+
 ## Component Architecture
 
 ### File Structure

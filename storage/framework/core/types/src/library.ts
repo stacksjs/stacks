@@ -141,6 +141,8 @@ export interface LibraryHostedOptions {
   outputDir: string
   /** Public URL base for outputDir, either an absolute path or an HTTPS URL. */
   base: string
+  /** Preserve immutable revisions on Buddy serve. Share storage/hosted-libraries across deployments. */
+  retainRevisions?: boolean
   /** Project-relative stable ESM entry beneath public/, for example public/elements.js. */
   entry: string
   /** Project-relative literal .css text files whose exact contents need extra CSP hashes. */
