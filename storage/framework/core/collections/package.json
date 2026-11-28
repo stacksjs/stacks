@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/collections",
   "type": "module",
-  "version": "0.75.718",
+  "version": "0.75.719",
   "description": "The Stacks collections.",
   "author": "Chris Breuer",
   "contributors": [

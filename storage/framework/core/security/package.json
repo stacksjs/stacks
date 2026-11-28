@@ -2,7 +2,7 @@
   "name": "@stacksjs/security",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.718",
+  "version": "0.75.719",
   "description": "The Stacks framework security.",
   "author": "Chris Breuer",
   "contributors": [

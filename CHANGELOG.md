@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.718...v0.75.719)
+
+## 🐛 Bug Fixes
+
+- retain immutable hosted library revisions ([3c7c922](https://github.com/stacksjs/stacks/commit/3c7c922)) _(by Chris)_
+
+## 📝 Documentation
+
+- refresh the native skill catalog ([5c416a5](https://github.com/stacksjs/stacks/commit/5c416a5)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.717...v0.75.718)
 
 ## ✨ Features

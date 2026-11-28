@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/calendar-api",
   "type": "module",
-  "version": "0.75.718",
+  "version": "0.75.719",
   "description": "Easily interact with calendar APIs.",
   "author": "Chris Breuer",
   "contributors": [
