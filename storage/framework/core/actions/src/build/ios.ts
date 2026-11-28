@@ -14,13 +14,14 @@ import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './nat
 import { writeIosShellSupport } from './ios-shell'
 import { reportMobileBuildTarget } from './mobile-target'
 import { resolveMobileSplash } from './mobile-splash'
-import { assertCraftSupportsChromeFonts, assertCraftSupportsTint } from './ios-config'
+import { assertCraftSupportsChromeFonts, assertCraftSupportsRemoteSiteSelection, assertCraftSupportsTint } from './ios-config'
 
 // Action runners install a global exception reporter. Start pessimistically so
 // a reported exception can never look like a successful CI build.
 process.exitCode = 1
 
 interface CraftIosBuilder {
+  supportsRemoteSiteSelection?: boolean
   nativeSensorCapabilities?: readonly string[]
   nativeRouteConstraints?: boolean
   init(options: {
@@ -93,6 +94,7 @@ const fallbackWebAssets = resolveMobilePath(projectPath(), config.fallbackWebAss
 // upload below see one answer.
 const crashReporting = resolveCrashReporting(mobile.crashReporting, config.crashReporting)
 const builder = await loadCraftIosBuilder()
+assertCraftSupportsRemoteSiteSelection(config.remoteSiteSelection, builder.supportsRemoteSiteSelection)
 assertCraftSupportsRouteConstraints(config.nativeScreenConstraints, builder.nativeRouteConstraints, 'ios')
 // The shared gate unless iOS declares its own, which replaces it whole.
 const craftConfig = toCraftIosConfig({ ...config, crashReporting, nativeGate: config.nativeGate ?? mobile.nativeGate }, builder.nativeSensorCapabilities)
@@ -150,7 +152,10 @@ await builder.init({
 // devServerURL), which Craft reads for the start path and the API.
 const native = config.renderer === 'native'
 if (native && !nativeBundle) throw new Error('ios.renderer \'native\' needs native screens to draw: list them in ios.nativeScreens')
-reportMobileBuildTarget({ renderer: config.renderer, site: craftConfig.devServerURL, nativeBundle: nativeBundle?.outFile, webAssets, fallbackWebAssets, production: process.env.NODE_ENV === 'production' }, log)
+if (config.remoteSiteSelection)
+  log.info('Web source: choose an HTTPS site on first launch')
+else
+  reportMobileBuildTarget({ renderer: config.renderer, site: craftConfig.devServerURL, nativeBundle: nativeBundle?.outFile, webAssets, fallbackWebAssets, production: process.env.NODE_ENV === 'production' }, log)
 await builder.build(native
   ? { output, nativeBundlePath: nativeBundle!.outFile, generateProject: false }
   : {
@@ -185,7 +190,9 @@ writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify(portablePaths({
   schemaVersion: '1.0.0',
   platform: 'ios',
   sourceRevision,
-  source: native ? { kind: 'native', site: craftConfig.devServerURL } : webAssets ? { kind: 'bundled', path: webAssets } : {
+  source: config.remoteSiteSelection
+    ? { kind: 'remote-site-selection' }
+    : native ? { kind: 'native', site: craftConfig.devServerURL } : webAssets ? { kind: 'bundled', path: webAssets } : {
     kind: 'remote',
     url: craftConfig.devServerURL,
     fallback: fallbackWebAssets ? { kind: 'bundled', path: fallbackWebAssets } : undefined,

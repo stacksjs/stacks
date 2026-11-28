@@ -238,6 +238,12 @@ export interface IosMobileConfig {
    */
   testFlightTesters?: string[]
   url?: string
+  /** Let the user choose a verified HTTPS origin. Uses isolated WebKit profiles on iOS 17 or later. */
+  remoteSiteSelection?: {
+    verificationPath: string
+    expectedJSON: Record<string, string | number | boolean>
+    startPath: string
+  }
   webAssets?: string
   fallbackWebAssets?: string
   output?: string

@@ -5,8 +5,39 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens, nativeScreenFiles, nativeScreenName } from '../src/build/native-screens'
 import { toCraftAndroidConfig } from '../src/build/android-config'
-import { assertCraftSupportsChromeFonts, assertCraftSupportsTint } from '../src/build/ios-config'
+import { assertCraftSupportsChromeFonts, assertCraftSupportsRemoteSiteSelection, assertCraftSupportsTint } from '../src/build/ios-config'
 import { assertCraftSupportsAppShortcuts, assertCraftSupportsNativeFonts, resolveNativeFonts, assertCraftSupportsCapabilities, normalizeMobileUrl, portablePaths, resolveMobilePath, resolveSwipeNavigation, toCraftIosConfig, unsupportedCraftCapabilities, validateIosMobileConfig, withActivityTypes, writeIosActivityTypes } from '../src/build/ios-config'
+
+describe('iOS remote site selection', () => {
+  const selection = { verificationPath: '/api/workspace/connection', expectedJSON: { product: 'workspace', protocol: 1 }, startPath: '/app' }
+  const config = { appName: 'Workspace', bundleId: 'org.example.workspace', deploymentTarget: '17.0', remoteSiteSelection: selection }
+
+  it('passes the opt-in configuration without adding a fixed or trusted origin', () => {
+    expect(() => validateIosMobileConfig(config)).not.toThrow()
+    const craft = toCraftIosConfig(config)
+    expect(craft.remoteSiteSelection).toEqual(selection)
+    expect(craft.devServerURL).toBeUndefined()
+    expect(craft.trustedOrigins).toEqual([])
+    const remoteSiteSelection = { ...selection, startPath: '/app', expectedJSON: { rootPath: '/app' } }
+    expect(portablePaths({ remoteSiteSelection }, '/app/generated', '/app').remoteSiteSelection).toEqual(remoteSiteSelection)
+  })
+
+  it('requires isolated WebKit support and a dedicated web renderer', () => {
+    expect(() => validateIosMobileConfig({ ...config, deploymentTarget: '16.0' })).toThrow('17.0 or later')
+    for (const conflicting of [
+      { url: 'https://example.org' },
+      { webAssets: 'dist' },
+      { fallbackWebAssets: 'offline' },
+      { renderer: 'native' as const },
+      { nativeScreens: { '/app': 'App.stx' } },
+      { trustedOrigins: ['https://example.org'] },
+      { appBoundDomains: ['example.org'] },
+    ]) expect(() => validateIosMobileConfig({ ...config, ...conflicting })).toThrow('ios.remoteSiteSelection')
+    expect(() => assertCraftSupportsRemoteSiteSelection(selection)).toThrow('remote site selection support')
+    expect(() => assertCraftSupportsRemoteSiteSelection(selection, true)).not.toThrow()
+    expect(() => assertCraftSupportsRemoteSiteSelection(undefined)).not.toThrow()
+  })
+})
 
 describe('build-owned iOS shortcuts', () => {
   it('forwards parameter constraints and rejects hosts that would ignore them', () => {

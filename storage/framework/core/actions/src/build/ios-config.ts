@@ -30,6 +30,7 @@ export interface CraftIosConfig {
   watchosVersion?: string
   teamId?: string
   devServerURL?: string
+  remoteSiteSelection?: IosMobileConfig['remoteSiteSelection']
   urlSchemes?: string[]
   trustedOrigins?: string[]
   appBoundDomains?: string[]
@@ -245,8 +246,11 @@ export function portablePaths<T>(value: T, projectDir: string, appRoot: string):
     return value.map(item => portablePaths(item, projectDir, appRoot)) as T
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(value))
-      out[key] = typeof item === 'string' && !/(?:path(?:dark)?|bundle)$|^(?:src|license)$/i.test(key) ? item : portablePaths(item, projectDir, appRoot)
+    for (const [key, item] of Object.entries(value)) {
+      // Remote site settings contain URL paths and literal JSON, independent of the build machine.
+      if (key === 'remoteSiteSelection') out[key] = item
+      else out[key] = typeof item === 'string' && !/(?:path(?:dark)?|bundle)$|^(?:src|license)$/i.test(key) ? item : portablePaths(item, projectDir, appRoot)
+    }
     return out as T
   }
   return value
@@ -312,6 +316,7 @@ export function toCraftIosConfig(config: IosMobileConfig, nativeSensorCapabiliti
     watchosVersion: config.watchDeploymentTarget,
     teamId: config.teamId,
     devServerURL,
+    remoteSiteSelection: config.remoteSiteSelection,
     urlSchemes: config.urlSchemes,
     appShortcuts: config.appShortcuts,
     trustedOrigins: [...trustedOrigins],
@@ -359,6 +364,15 @@ export function validateIosMobileConfig(config: IosMobileConfig): void {
   if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(config.bundleId)) {
     throw new Error(`Invalid iOS bundle identifier: ${config.bundleId}`)
   }
+  if (config.remoteSiteSelection) {
+    if (config.url || config.webAssets || config.fallbackWebAssets || config.renderer === 'native'
+      || Object.keys(config.nativeScreens ?? {}).length || config.trustedOrigins?.length
+      || config.appBoundDomains?.length || config.limitNavigationsToAppBoundDomains)
+      throw new Error('ios.remoteSiteSelection requires a web renderer without a fixed site, bundled assets, native screens or app-bound domains')
+    const target = config.deploymentTarget ?? ''
+    if (!/^\d+(?:\.\d+){0,2}$/.test(target) || Number(target.split('.')[0]) < 17)
+      throw new Error('ios.remoteSiteSelection requires ios.deploymentTarget 17.0 or later for isolated WebKit profiles')
+  }
   if (config.renderer !== undefined && config.renderer !== 'web' && config.renderer !== 'native')
     throw new Error(`ios.renderer must be 'web' or 'native', not ${String(config.renderer)}`)
   if (config.renderer === 'native') {
@@ -379,8 +393,8 @@ export function validateIosMobileConfig(config: IosMobileConfig): void {
     if (config.url && config.webAssets) {
       throw new Error('Choose either ios.url or ios.webAssets in config/mobile.ts, not both')
     }
-    if (!config.url && !config.webAssets) {
-      throw new Error('config/mobile.ts must define ios.url or ios.webAssets')
+    if (!config.url && !config.webAssets && !config.remoteSiteSelection) {
+      throw new Error('config/mobile.ts must define ios.url, ios.webAssets or ios.remoteSiteSelection')
     }
   }
   if (config.fallbackWebAssets && !config.url) {
@@ -483,6 +497,11 @@ export function resolveNativeFonts(fonts: IosMobileConfig['nativeFonts'], root: 
     src: resolve(root, file.src),
     ...(file.license ? { license: resolve(root, file.license) } : {}),
   }]))
+}
+
+export function assertCraftSupportsRemoteSiteSelection(selection: IosMobileConfig['remoteSiteSelection'], supported?: boolean): void {
+  if (selection && supported !== true)
+    throw new Error('ios.remoteSiteSelection needs a Craft iOS builder with remote site selection support. Install the current published craft-native.')
 }
 
 export const CRAFT_NATIVE_FONTS_FLOOR = '0.0.229'

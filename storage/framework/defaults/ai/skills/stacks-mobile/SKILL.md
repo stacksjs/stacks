@@ -192,6 +192,14 @@ For the web renderer, choose a primary content source:
 - `url`: load the deployed Stacks application and keep server-rendered routes.
 - `webAssets`: bundle a static distribution containing `index.html` and every
   referenced asset.
+- `ios.remoteSiteSelection`: let the person choose their own HTTPS workspace
+  from a native form. Set `ios.deploymentTarget` to `'17.0'` or later. Provide
+  `verificationPath`, an `expectedJSON` object of strings, booleans or numbers,
+  and the `startPath` to open before sign-in. The verification endpoint responds
+  to an unauthenticated GET with JSON; each configured value must match and the
+  response must come directly from the chosen origin. Craft keeps a separate
+  persistent WebKit profile per origin and exposes no native bridge on these
+  pages. Use a web-only iOS configuration and omit fixed URLs and bundled assets.
 - `fallbackWebAssets`: optionally pair with `url` to load bundled web assets
   when the remote page is unreachable on cold start. This does not supply an
   offline native UI; native screens are already in their compiled bundle.
