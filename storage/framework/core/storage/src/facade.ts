@@ -275,11 +275,11 @@ class StorageManager {
    * await db.updateTable('users').set({ avatar: url, avatar_size: size }).where('id', '=', userId).execute()
    * ```
    */
-  async put(file: UploadedFileLike, opts?: PutFileOptions): Promise<PutResult & { url: string }>
+  async put(file: UploadedFileLike, opts?: PutFileOptions): Promise<PutResult & { url: string, scan?: MalwareScanResult }>
   async put(
     pathOrFile: string | UploadedFileLike,
     contentsOrOpts?: string | Uint8Array | Buffer | PutFileOptions,
-  ): Promise<PutResult | (PutResult & { url: string })> {
+  ): Promise<PutResult | (PutResult & { url: string, scan?: MalwareScanResult })> {
     if (typeof pathOrFile === 'string') {
       // `write()` now returns PutResult with size/lastModified/contentType
       // captured at the adapter (stacksjs/stacks#1888 S-8) — callers
