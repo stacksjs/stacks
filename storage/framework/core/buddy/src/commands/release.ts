@@ -17,7 +17,7 @@ import { withholdEnv } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import type { ReleaseNotesConfig } from '@stacksjs/actions/release-notes'
 import type { AppStoreConnectCredentials } from '../app-store-connect'
-import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, describeTesterSync, waitForBuild } from '../app-store-connect'
+import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, describeTeamTesterInvite, describeTesterSync, waitForBuild } from '../app-store-connect'
 import { buildIpa, iosReleaseArtifacts, missingForUpload, removeBuildProducts, removeIpa, testFlightDelivery, uploadIpa } from '../ios-upload'
 import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
 import { appStoreLocales, commitsBetween, committedWhatToTest, fitNotes, NO_VISIBLE_CHANGES, PLAY_NOTES_LIMIT, previousMobileTag, resolveNotes, TESTFLIGHT_NOTES_LIMIT, testerNotes, writeWhatToTest, XCODE_CLOUD_NOTES_LIMIT } from '@stacksjs/actions/release-notes'
@@ -582,13 +582,26 @@ async function releaseTestFlightCommand(tagArgument: string | undefined, options
  * `buddy release:testers`: make the addresses in `ios.testFlightTesters`
  * testers of `ios.testFlightGroups`, with no build involved.
  */
-async function releaseTestersCommand(options: { dryRun?: boolean }): Promise<void> {
+async function releaseTestersCommand(options: { dryRun?: boolean, invite?: string, firstName?: string, lastName?: string, role?: string }): Promise<void> {
   const root = process.cwd()
   if (!options.dryRun) await assertPublicationAllowed({ cwd: root, channel: 'ios' })
   const configPath = join(root, 'config/mobile.ts')
   if (!existsSync(configPath))
     throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
   const mobile = await loadMobileConfig(configPath)
+  // A team invitation is its own act, for one named person, and never a side
+  // effect of the sync below.
+  if (options.invite !== undefined) {
+    const credentials = appStoreConnectCredentials()
+    if (!credentials || !mobile.ios?.bundleId) throw new Error('Inviting a tester needs an App Store Connect API key and ios.bundleId')
+    const api = await AppStoreConnect.connect(credentials)
+    const result = await api.inviteTeamTester(await api.appId(mobile.ios.bundleId), {
+      email: String(options.invite), firstName: options.firstName ?? '', lastName: options.lastName ?? '', role: options.role, dryRun: options.dryRun,
+    })
+    log.info(describeTeamTesterInvite(result))
+    if (options.dryRun) log.info('Dry run: nothing was sent.')
+    return
+  }
   const testers = mobile.ios?.testFlightTesters ?? []
   if (!Array.isArray(testers) || !testers.length) {
     log.info('config/mobile.ts lists no ios.testFlightTesters; there is nobody to add.')
@@ -687,7 +700,11 @@ export function release(buddy: CLI): void {
   buddy
     .command('release:testers', 'Make the addresses in ios.testFlightTesters testers of the app\'s internal TestFlight groups')
     .option('--dry-run', 'Report what would change without changing anything in App Store Connect', { default: false })
-    .action(async (options: { dryRun?: boolean }) => {
+    .option('--invite <email>', 'Invite this one person to the App Store Connect team, with access to this app only, so the internal group can take them')
+    .option('--first-name <name>', 'With --invite: their first name')
+    .option('--last-name <name>', 'With --invite: their last name')
+    .option('--role <role>', 'With --invite: their team role (default CUSTOMER_SUPPORT, the least capable)')
+    .action(async (options: { dryRun?: boolean, invite?: string, firstName?: string, lastName?: string, role?: string }) => {
       try { await releaseTestersCommand(options) }
       catch (error) {
         await log.error('Failed to sync the TestFlight testers', error)

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestFlightBuild } from '../src/app-store-connect'
-import { AppStoreConnect, appStoreConnectCredentials, appStoreConnectKeyLocations, appStoreConnectKeyPath, appStoreConnectToken, buildsToExpire, describeTesterSync, managedProfileName, tagForXcodeCloudRun, testerAddresses, waitForBuild } from '../src/app-store-connect'
+import { AppStoreConnect, appStoreConnectCredentials, appStoreConnectKeyLocations, appStoreConnectKeyPath, appStoreConnectToken, buildsToExpire, describeTeamTesterInvite, describeTesterSync, managedProfileName, tagForXcodeCloudRun, testerAddresses, waitForBuild } from '../src/app-store-connect'
 
 /** A P-256 key pair, the private half as the .p8 PEM App Store Connect hands out. */
 async function keyPair(): Promise<{ pem: string, publicKey: CryptoKey }> {
@@ -454,6 +454,42 @@ describe('TestFlight testers from config/mobile.ts', () => {
     expect(results[0]!.detail).toContain('Tester is not eligible')
     expect(results[1]).toEqual({ email: 'seen@example.com', group: 'Internal Testing', outcome: 'added' })
     expect(describeTesterSync(results)[0]).toContain('could not be added')
+  })
+})
+
+describe('inviting a tester to the team', () => {
+  it('sends one invitation, for one role and this one app', async () => {
+    const { api, writes } = testerStore()
+    const result = await api.inviteTeamTester('app', { email: ' Stranger@Example.com ', firstName: ' Sam ', lastName: 'Stranger' })
+    expect(result).toEqual({ email: 'Stranger@Example.com', outcome: 'invited', role: 'CUSTOMER_SUPPORT' })
+    expect(writes).toEqual([{
+      method: 'POST',
+      path: '/v1/userInvitations',
+      body: { data: {
+        type: 'userInvitations',
+        attributes: { email: 'Stranger@Example.com', firstName: 'Sam', lastName: 'Stranger', roles: ['CUSTOMER_SUPPORT'], allAppsVisible: false, provisioningAllowed: false },
+        relationships: { visibleApps: { data: [{ type: 'apps', id: 'app' }] } },
+      } },
+    }])
+    expect(describeTeamTesterInvite(result)).toContain('with access to this app only')
+    expect(describeTeamTesterInvite(result)).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('sends nothing to somebody already on the team, already invited, or in a dry run', async () => {
+    const { api, writes } = testerStore()
+    const person = { firstName: 'A', lastName: 'B' }
+    expect(await api.inviteTeamTester('app', { email: 'owner@example.com', ...person })).toMatchObject({ outcome: 'on-team' })
+    expect(await api.inviteTeamTester('app', { email: 'invited@example.com', ...person })).toMatchObject({ outcome: 'invitation-pending' })
+    expect(await api.inviteTeamTester('app', { email: 'stranger@example.com', ...person, dryRun: true })).toMatchObject({ outcome: 'would-invite' })
+    expect(writes).toEqual([])
+  })
+
+  it('needs a named person and a role an invitation can carry', async () => {
+    const { api, writes } = testerStore()
+    await expect(api.inviteTeamTester('app', { email: 'stranger@example.com', firstName: '', lastName: 'B' })).rejects.toThrow('--first-name and --last-name')
+    await expect(api.inviteTeamTester('app', { email: 'not an address', firstName: 'A', lastName: 'B' })).rejects.toThrow('email addresses')
+    await expect(api.inviteTeamTester('app', { email: 'stranger@example.com', firstName: 'A', lastName: 'B', role: 'ACCOUNT_HOLDER' })).rejects.toThrow('not a role an invitation can carry')
+    expect(writes).toEqual([])
   })
 })
 

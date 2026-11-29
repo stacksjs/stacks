@@ -5413,6 +5413,10 @@ Make the addresses in ios.testFlightTesters testers of the app's internal TestFl
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--dry-run` | Report what would change without changing anything in App Store Connect | boolean, optional | `false` |
+| `--invite` | Invite this one person to the App Store Connect team, with access to this app only, so the internal group can take them | value, required | - |
+| `--first-name` | With --invite: their first name | value, required | - |
+| `--last-name` | With --invite: their last name | value, required | - |
+| `--role` | With --invite: their team role (default CUSTOMER_SUPPORT, the least capable) | value, required | - |
 
 ### `release:testflight`
 

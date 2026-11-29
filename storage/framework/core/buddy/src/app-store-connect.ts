@@ -160,6 +160,49 @@ export interface TesterSyncOptions {
 
 const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
 
+/**
+ * The role a person invited only to test is given.
+ *
+ * An internal TestFlight group takes any team user who can see the app, so the
+ * invitation asks for the role that can do least: it reads customer reviews
+ * and nothing about money, signing or other people.
+ */
+export const TESTER_TEAM_ROLE = 'CUSTOMER_SUPPORT'
+
+/** The roles App Store Connect lets an invitation carry. The account holder is never one of them. */
+const INVITABLE_ROLES = new Set(['ADMIN', 'FINANCE', 'SALES', 'MARKETING', 'APP_MANAGER', 'DEVELOPER', 'ACCESS_TO_REPORTS', 'CUSTOMER_SUPPORT'])
+
+export interface TeamTesterInvitation {
+  email: string
+  firstName: string
+  lastName: string
+  /** Default `CUSTOMER_SUPPORT`, see TESTER_TEAM_ROLE. */
+  role?: string
+  /** Read and report only: no invitation is sent. */
+  dryRun?: boolean
+}
+
+export interface TeamTesterInvite {
+  email: string
+  /**
+   * `invited`: the invitation was sent. `would-invite`: a dry run that found
+   * nothing in the way. `on-team`: already a team user, so there is nobody to
+   * invite. `invitation-pending`: already invited and has not accepted.
+   */
+  outcome: 'invited' | 'would-invite' | 'on-team' | 'invitation-pending'
+  role: string
+}
+
+/** One line a person can act on for a team invitation. */
+export function describeTeamTesterInvite(result: TeamTesterInvite): string {
+  switch (result.outcome) {
+    case 'invited': return `${result.email} was invited to the App Store Connect team as ${result.role}, with access to this app only. Apple emails them the invitation; once they accept, run \`buddy release:testers\` to add them to the TestFlight group.`
+    case 'would-invite': return `${result.email} would be invited to the App Store Connect team as ${result.role}, with access to this app only`
+    case 'on-team': return `${result.email} is already on the App Store Connect team; \`buddy release:testers\` adds them to the TestFlight group`
+    default: return `${result.email} has already been invited to the App Store Connect team and has not accepted yet`
+  }
+}
+
 /** The addresses as written once each, trimmed, or an error naming the first that is not one. */
 export function testerAddresses(emails: readonly unknown[]): string[] {
   if (!Array.isArray(emails))
@@ -187,7 +230,7 @@ export function describeTesterSync(results: readonly TesterSync[]): string[] {
       case 'added': return `${result.email} is now a tester in ${group}${access}`
       case 'would-add': return `${result.email} would be added to ${group}${access}`
       case 'invitation-pending': return `${result.email} has been invited to the App Store Connect team but has not accepted yet. ${group} is an internal group, so they can join it once they accept; run \`buddy release:testers\` again then.`
-      case 'not-on-team': return `${result.email} is not on the App Store Connect team, and ${group} is an internal group, which only takes team users. Either invite them to the team (Users and Access, with a role limited to this app) and run \`buddy release:testers\` again, or test with them through an external group, which needs Beta App Review. Nothing was sent to them.`
+      case 'not-on-team': return `${result.email} is not on the App Store Connect team, and ${group} is an internal group, which only takes team users. Either invite them to the team with access to this app only (\`buddy release:testers --invite ${result.email} --first-name <name> --last-name <name>\`) and run \`buddy release:testers\` again once they accept, or test with them through an external group, which needs Beta App Review. Nothing was sent to them.`
       default: return `${result.email} could not be added to ${group}: ${result.detail ?? 'App Store Connect refused'}`
     }
   })
@@ -413,6 +456,49 @@ export class AppStoreConnect {
     if (typeof attributes.profileContent !== 'string' || !attributes.uuid)
       throw new Error(`App Store Connect created no usable App Store profile for ${bundleIdentifier}`)
     return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true }
+  }
+
+  /**
+   * Invite one person to the App Store Connect team so an internal TestFlight
+   * group can take them: one role, and this one app and no other.
+   *
+   * Never part of a release or of `syncTesters`. Joining a developer team is
+   * decided by a person, for a named person, so it is its own call and names
+   * who is invited. An address already on the team, or already invited, is
+   * reported and nothing is sent.
+   */
+  async inviteTeamTester(appId: string, invitation: TeamTesterInvitation): Promise<TeamTesterInvite> {
+    const [email] = testerAddresses([invitation.email])
+    const firstName = typeof invitation.firstName === 'string' ? invitation.firstName.trim() : ''
+    const lastName = typeof invitation.lastName === 'string' ? invitation.lastName.trim() : ''
+    if (!firstName || !lastName)
+      throw new Error('A team invitation names the person: give --first-name and --last-name')
+    const role = (invitation.role ?? TESTER_TEAM_ROLE).trim().toUpperCase()
+    if (!INVITABLE_ROLES.has(role))
+      throw new Error(`${JSON.stringify(invitation.role)} is not a role an invitation can carry (${[...INVITABLE_ROLES].join(', ')})`)
+
+    const lower = email!.toLowerCase()
+    const user = (await this.request(`/v1/users?filter[username]=${encodeURIComponent(email!)}&limit=10&fields[users]=username`))
+      ?.data?.find((row: any) => String(row.attributes?.username ?? '').toLowerCase() === lower)
+    if (user) return { email: email!, outcome: 'on-team', role }
+    const invited = (await this.request(`/v1/userInvitations?filter[email]=${encodeURIComponent(email!)}&limit=10&fields[userInvitations]=email`))
+      ?.data?.some((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+    if (invited) return { email: email!, outcome: 'invitation-pending', role }
+    if (invitation.dryRun) return { email: email!, outcome: 'would-invite', role }
+
+    await this.request('/v1/userInvitations', {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          type: 'userInvitations',
+          // Nothing beyond the one app: no other apps, and no access to
+          // certificates, identifiers or profiles.
+          attributes: { email, firstName, lastName, roles: [role], allAppsVisible: false, provisioningAllowed: false },
+          relationships: { visibleApps: { data: [{ type: 'apps', id: appId }] } },
+        },
+      }),
+    })
+    return { email: email!, outcome: 'invited', role }
   }
 
   /**

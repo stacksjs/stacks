@@ -337,9 +337,12 @@ in `@stacksjs/buddy`.
 `buddy release:testers [--dry-run]` sync them. The first group is created as an
 internal group when missing. A team user who cannot see the app is given
 access to that app; an address that is not on the App Store Connect team is
-reported and never invited. Do not work around that report: inviting someone
-to the developer team, or submitting a build for external Beta App Review, is
-the owner's decision.
+reported and never invited by a sync or a release. Do not work around that
+report: inviting someone to the developer team, or submitting a build for
+external Beta App Review, is the owner's decision. Once the owner has decided
+on a team invitation, send it with `buddy release:testers --invite <email>
+--first-name <name> --last-name <name>` (Customer Support role and this app
+only by default), then run `buddy release:testers` again after they accept.
 
 ## Device search index
 

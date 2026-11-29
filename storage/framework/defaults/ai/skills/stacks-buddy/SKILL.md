@@ -741,6 +741,7 @@ buddy release:ios            # iOS build: regenerate the project, commit, tag v<
   --dry-run                  # print the tag, the notes and the GitHub release
 buddy release:testflight [tag] # finish tester delivery for a tag; uploads its retained IPA first when an upload stopped short
 buddy release:testers        # make ios.testFlightTesters testers of ios.testFlightGroups (--dry-run reports only)
+buddy release:testers --invite <email> --first-name <n> --last-name <n>   # owner-approved team invitation, this app only
 buddy release:notes [tag]    # a mobile tag's tester notes (--play: 500 chars for Google Play, --markdown, --testflight: set them in App Store Connect)
 buddy release:github [tag]   # create the GitHub release for a pushed tag
 buddy route                  # route management

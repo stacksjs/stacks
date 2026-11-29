@@ -303,15 +303,19 @@ once testers have the build.
 ```bash
 buddy release:testers --dry-run   # what would change, nothing written
 buddy release:testers
+buddy release:testers --invite pat@example.com --first-name Pat --last-name Lee   # team invitation, this app only
 ```
 
 The first group name is created as an internal group when the app has none by
 it. An internal group only takes App Store Connect users who can see the app:
 a team user who cannot is given access to this one app, and an address that is
-not on the team is reported and left alone. Invite that person to the team
-yourself (Users and Access, with a role limited to the app), or test with them
-through an external group, which needs Beta App Review. The sync never invites
-anyone to the team and never submits a build for review.
+not on the team is reported and left alone by the sync. A release never
+invites anyone. To bring that person in, name them in an invitation of their
+own: `buddy release:testers --invite <email> --first-name <name> --last-name
+<name>` invites them to the team with the Customer Support role (`--role`
+changes it) and access to this app only, with no access to certificates or
+profiles. Run `buddy release:testers` again once they accept. The other route
+is an external group, which needs Beta App Review.
 
 #### What to Test
 
