@@ -135,5 +135,15 @@ export function configureExpo(config: expo.ExpoConfig): void {
 }
 
 export function configureAPNS(config: apns.APNSConfig): void { apns.configure(config) }
-export type { APNSConfig, APNSMessage } from './drivers/apns'
+
+/**
+ * Update or end Live Activities while their app is suspended. `to` is an
+ * activity's own push token; see `apns.sendLiveActivity`.
+ */
+export function sendLiveActivity(to: string | string[], update: apns.APNSLiveActivityUpdate, credentials?: apns.APNSConfig): Promise<PushResult> {
+  return apns.sendLiveActivity(to, update, credentials)
+}
+
+export { craftActivityState, isUnregistered as isUnregisteredApplePush } from './drivers/apns'
+export type { APNSConfig, APNSLiveActivityUpdate, APNSMessage, CraftActivityState } from './drivers/apns'
 export { expo, fcm, apns }

@@ -1,12 +1,12 @@
 ---
 title: "Push skill"
-description: "Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, or receipt checking. Covers @stacksjs/push."
+description: "Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, receipt checking, native APNs, or updating a Live Activity from the server. Covers @stacksjs/push."
 ---
 # Push
 
 `stacks-push` · Native Stacks · model-invoked
 
-Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, or receipt checking. Covers @stacksjs/push.
+Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, receipt checking, native APNs, or updating a Live Activity from the server. Covers @stacksjs/push.
 
 Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
@@ -27,6 +27,8 @@ source and retained evidence; driver limits are explicit.
 - Dependencies
 - Gotchas
 - Browser Web Push
+- Native Apple Push Notification Service (APNs)
+- Live Activity updates (APNs)
 
 ## Using it
 

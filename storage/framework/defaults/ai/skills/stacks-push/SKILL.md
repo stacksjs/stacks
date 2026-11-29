@@ -1,6 +1,6 @@
 ---
 name: stacks-push
-description: Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, or receipt checking. Covers @stacksjs/push.
+description: Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, receipt checking, native APNs, or updating a Live Activity from the server. Covers @stacksjs/push.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -441,3 +441,51 @@ the request; it does not prove an alert appeared on a physical phone.
 `notify` accepts `recipient.pushDriver` for explicit native APNs/FCM selection.
 Evidence: `core/push/tests/apns.test.ts` exercises signatures, payloads and
 HTTP/2 success/rejection responses against a local server.
+
+## Live Activity updates (APNs)
+
+A Live Activity started for remote updates has a push token of its own, and a
+suspended app cannot update it. The server does, with `sendLiveActivity`:
+
+```ts
+import { craftActivityState, isUnregisteredApplePush, sendLiveActivity } from '@stacksjs/push'
+
+const result = await sendLiveActivity(activityToken, {
+  event: 'update',                      // or 'end'
+  contentState: craftActivityState({    // the WHOLE state, never a patch
+    status: 'Heading your way',
+    detail: 'Arrives 12:20-12:30 PM',
+    steps: 5, step: 4, stepProgress: 0.5,
+    trailingText: '8 min',
+  }),
+  staleDate: new Date(Date.now() + 30 * 60_000),
+  // timestamp (default now), dismissalDate (with 'end'), alert, relevanceScore,
+  // priority: 'high' (default, budgeted by Apple) | 'normal'
+})
+```
+
+- `to` is the activity's push token (hex, longer than a device token), one or
+  many. On the phone it comes from Craft: start the activity with
+  `remoteUpdates: true`, then `liveActivity.pushToken(id)`. Tokens rotate, so
+  the app sends it again when it changes.
+- It sends `apns-push-type: liveactivity` to the topic
+  `<bundle id>.push-type.liveactivity`. Keep `APNS_TOPIC` the bundle ID: the
+  suffix is added. Team, key, private key and environment are the alert ones,
+  and the third argument overrides them per send like `{ apns }` does.
+- `contentState` is sent as given. ActivityKit decodes it into the app's
+  `ContentState` and drops a push that does not decode, without an error
+  anywhere. `craftActivityState()` builds the state `craft-native` activities
+  decode: it fills the required `distanceMeters`, `durationSeconds` and
+  `progress`, leaves `null` and `undefined` out and keeps two actions at most.
+  Times in the envelope are seconds (a `Date` or a number); times inside a
+  Craft state are milliseconds.
+- `result.data.results` has one `{ success, status, reason }` per token in
+  order. `isUnregisteredApplePush(entry)` is true for a 410 or `BadDeviceToken`:
+  delete that token.
+- Never send from the request that changed the data. Queue it, and treat
+  missing APNs credentials (`success: false`, "APNs requires...") as nothing to
+  do, not as a failure of the change.
+
+Evidence: `core/push/tests/apns-live-activity.test.ts` checks the envelope,
+headers, topic, per-token answers and the Craft state against a local HTTP/2
+server. No test sends to Apple, and none proves an activity changed on a phone.

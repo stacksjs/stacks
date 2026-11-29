@@ -412,6 +412,34 @@ The existing services (`location`, `camera`, `secureStorage`, `health`,
 `pushNotifications`, `share`, `speech`, `liveActivities`,
 `watchConnectivity`, ...) wait for the bridge the same way.
 
+### Live Activities that update while the app is closed
+
+A Live Activity shows something that changes after the phone is locked: an
+order, a ride, a booking. The app can only update it while it runs, so the
+server takes over:
+
+1. The app starts the activity with `remoteUpdates: true` and reads its push
+   token (`craft.liveActivity.pushToken(id)`). It posts the token to your API,
+   and again whenever it changes.
+2. When the data changes, the server sends the activity's whole new state:
+
+```ts
+import { craftActivityState, isUnregisteredApplePush, sendLiveActivity } from '@stacksjs/push'
+
+const result = await sendLiveActivity(token, {
+  event: 'update',
+  contentState: craftActivityState({ status: 'Heading your way', detail: 'Arrives 12:20-12:30 PM', steps: 5, step: 4 }),
+  staleDate: new Date(Date.now() + 30 * 60_000),
+})
+```
+
+`event: 'end'` with a `dismissalDate` finishes it. The request uses the same
+APNs key, team and `APNS_TOPIC` (the bundle ID) as alerts; the Live Activity
+topic suffix is added for you. Send from a job, not from the request that
+changed the data, and delete a token when `isUnregisteredApplePush` says its
+activity is gone. The state is everything the activity shows, not a patch:
+ActivityKit drops a push it cannot decode and reports nothing.
+
 Decide native-only chrome with `await whenNativeMobile()`, not
 `isNativeMobile()` at setup, and keep native calls in components or
 TypeScript composables rather than `window.*` in an STX script.
