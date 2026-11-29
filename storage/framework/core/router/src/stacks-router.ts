@@ -3762,6 +3762,12 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   const actionValidationEntries = action.validations
     ? compileActionValidationEntries(action.validations)
     : undefined
+  // Rules that need the request's bytes (`file().clean()`, `file().mime()`),
+  // run after the synchronous rules pass (stacksjs/stacks#3329). Most actions
+  // have none and keep the synchronous fast path.
+  const asyncValidationEntries = actionValidationEntries?.filter(
+    ([, validation]) => typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
+  ) ?? []
   const routeSeparator = handlerKey.indexOf(':')
   const actionMayHaveRouteParams = routeSeparator === -1
     || handlerKey.indexOf('{', routeSeparator + 1) !== -1
@@ -3811,7 +3817,30 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     throw handleError
   }
 
-  if (typeof action.authorize !== 'function' && typeof action.before !== 'function') {
+  const runAsyncValidations = async (req: EnhancedRequest): Promise<Response | undefined> => {
+    const input = getRequestInput(req, asyncValidationEntries, actionMayHaveRouteParams, req.url.includes('?'))
+    let errors: Record<string, string[]> | undefined
+    for (const entry of asyncValidationEntries) {
+      const [field, validation] = entry
+      const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+      let result: { valid: boolean, errors?: Array<{ message: string }> }
+      try {
+        result = await rule.validateAsync(input[field])
+      }
+      catch {
+        result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+      }
+      if (result.valid) continue
+      const { decorate } = entry[2] ??= createValidationFieldLabel(field)
+      const messages = typeof validation.message === 'string'
+        ? [validation.message]
+        : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
+      ;(errors ??= Object.create(null))[field] = messages
+    }
+    return errors ? validationRefusal(req, errors) : undefined
+  }
+
+  if (typeof action.authorize !== 'function' && typeof action.before !== 'function' && asyncValidationEntries.length === 0) {
     return (req: EnhancedRequest) => {
       if (actionSkipsCsrf)
         req._skipCsrf = true
@@ -3857,6 +3886,12 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       const earlyResponse = prepareRequest(req)
       if (earlyResponse)
         return earlyResponse
+
+      if (asyncValidationEntries.length > 0) {
+        const refusal = await runAsyncValidations(req)
+        if (refusal)
+          return refusal
+      }
 
       // Action lifecycle hooks (stacksjs/stacks#1870 R-5).
       // `authorize` runs after validation so the handler can rely on

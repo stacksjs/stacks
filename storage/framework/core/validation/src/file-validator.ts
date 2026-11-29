@@ -48,6 +48,56 @@ export interface FileLike {
 interface ValidationError { message: string }
 interface ValidationResult { valid: boolean, errors?: ValidationError[] }
 
+/** A rule that needs the file's bytes, run by the router after the synchronous rules pass. */
+type AsyncFileRule = (file: FileLike) => Promise<string | null>
+
+/** The file's contents, however the upload exposes them. */
+function blobOf(file: FileLike): Blob | undefined {
+  const inner = (file as { file?: unknown }).file
+  if (inner instanceof Blob) return inner
+  if (file instanceof Blob) return file
+  return undefined
+}
+
+async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array | undefined> {
+  const blob = blobOf(file)
+  if (blob) return new Uint8Array(await blob.slice(0, count).arrayBuffer())
+  const shaped = file as { bytes?: () => Promise<Uint8Array>, arrayBuffer?: () => Promise<ArrayBuffer>, buffer?: ArrayBuffer | Uint8Array }
+  if (typeof shaped.bytes === 'function') return (await shaped.bytes()).slice(0, count)
+  if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer()).slice(0, count)
+  if (shaped.buffer) return new Uint8Array(shaped.buffer instanceof ArrayBuffer ? shaped.buffer : shaped.buffer.buffer).slice(0, count)
+  return undefined
+}
+
+async function scanInputOf(file: FileLike): Promise<Blob | Uint8Array | undefined> {
+  const blob = blobOf(file)
+  if (blob) return blob
+  const shaped = file as { bytes?: () => Promise<Uint8Array>, arrayBuffer?: () => Promise<ArrayBuffer>, buffer?: ArrayBuffer | Uint8Array }
+  if (typeof shaped.bytes === 'function') return await shaped.bytes()
+  if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer())
+  if (shaped.buffer) return shaped.buffer instanceof ArrayBuffer ? new Uint8Array(shaped.buffer) : shaped.buffer
+  return undefined
+}
+
+/**
+ * Whether sniffed bytes fit an allowed type. The sniffer reports a container
+ * (`application/zip`, `video/mp4`, `video/webm`), and several types share
+ * one: a .docx or .epub is a zip, a .mov or .m4a an ISO media file.
+ */
+function sameMime(detected: string, allowed: string): boolean {
+  if (detected === allowed) return true
+  if (detected === 'image/jpeg') return allowed === 'image/jpg' || allowed === 'image/pjpeg'
+  if (detected === 'application/zip')
+    return allowed.startsWith('application/vnd.openxmlformats-') || allowed.startsWith('application/vnd.oasis.opendocument.') || allowed === 'application/epub+zip' || allowed === 'application/java-archive' || allowed === 'application/x-zip-compressed'
+  if (detected === 'video/mp4') return ['video/quicktime', 'audio/mp4', 'audio/x-m4a', 'video/x-m4v', 'video/3gpp'].includes(allowed)
+  if (detected === 'video/webm') return allowed === 'audio/webm'
+  if (detected === 'audio/wav') return allowed === 'audio/x-wav' || allowed === 'audio/wave'
+  return false
+}
+
+/** Types the sniffer always recognises, so bytes it cannot place are not one of them. */
+const SNIFFABLE = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'])
+
 /**
  * Mimetype list used by `.image()`. Intentionally limited to formats
  * the browser actually renders inline — SVG is deliberately omitted
@@ -93,6 +143,31 @@ function extensionOf(file: FileLike): string | null {
 export class FileValidator {
   private _required = false
   private _rules: Array<(file: FileLike) => string | null> = []
+  private _asyncRules: AsyncFileRule[] = []
+
+  /**
+   * Present only once a rule needs the file's bytes (`mime()`, `clean()`).
+   * The router runs it after every synchronous rule passed, so size limits
+   * refuse a huge file before anything reads it. Rule order is size, then
+   * mime, then clean.
+   */
+  validateAsync?: (value: unknown) => Promise<ValidationResult>
+
+  private addAsync(rule: AsyncFileRule, position: 'mime' | 'clean'): void {
+    // mime before clean whatever order they were chained in: a mislabelled
+    // file is refused without paying for a scan.
+    if (position === 'mime') this._asyncRules.unshift(rule)
+    else this._asyncRules.push(rule)
+    this.validateAsync ??= async (value: unknown): Promise<ValidationResult> => {
+      const sync = this.validate(value)
+      if (!sync.valid || value === null || value === undefined) return sync
+      for (const asyncRule of this._asyncRules) {
+        const message = await asyncRule(value as FileLike)
+        if (message) return { valid: false, errors: [{ message }] }
+      }
+      return { valid: true }
+    }
+  }
 
   /** Reject `null` / `undefined`. By default an absent file is valid. */
   required(): this {
@@ -123,6 +198,57 @@ export class FileValidator {
         return `must be one of: ${allowed.join(', ')} (got ${mime || 'no mimetype'})`
       return null
     })
+    return this
+  }
+
+  /**
+   * Allowed types, judged by the file's first bytes rather than the type the
+   * client claimed (stacksjs/stacks#3329). The claimed type must be allowed,
+   * and the bytes must sniff as an allowed type: a file claiming `image/png`
+   * whose bytes are not a PNG is refused. Types the sniffer cannot recognise
+   * (plain text, CSV) are judged by the claim alone.
+   */
+  mime(allowed: string[]): this {
+    const normalized = allowed.map(m => m.toLowerCase())
+    this.mimeTypes(allowed)
+    this.addAsync(async (file) => {
+      const bytes = await leadingBytes(file, 32)
+      if (!bytes) return 'could not be read to check its type'
+      const { detectMimeFromMagicBytes } = await import('@stacksjs/storage/mime-verify')
+      const detected = detectMimeFromMagicBytes(bytes)
+      if (detected === null) {
+        // Nothing recognisable. Refuse when every allowed type is one the
+        // sniffer knows, since a real file of that type would have matched.
+        return normalized.every(m => SNIFFABLE.has(m)) ? `does not look like ${allowed.join(' or ')}` : null
+      }
+      return normalized.some(m => sameMime(detected, m)) ? null : `is ${detected}, not ${allowed.join(' or ')}`
+    }, 'mime')
+    return this
+  }
+
+  /**
+   * Refuse anything the malware scanner does not call clean
+   * (stacksjs/stacks#3329). Runs `@stacksjs/malware` on the uploaded bytes;
+   * a detection is quarantined, and a scanner that cannot answer refuses the
+   * file while `failClosed` is on. The verdict is remembered on the file, so
+   * a later `Storage.put()` of the same upload does not scan again.
+   */
+  clean(): this {
+    this.addAsync(async (file) => {
+      const input = await scanInputOf(file)
+      if (!input) return 'could not be read to check it for malware'
+      const { assertClean } = await import('@stacksjs/malware')
+      try {
+        await assertClean(input, { surface: 'validation', file: file as object, originalName: originalNameOf(file) })
+        return null
+      }
+      catch (error) {
+        const code = (error as { code?: string }).code
+        if (code === 'MALWARE_DETECTED') return 'was rejected by the malware scanner'
+        if (code === 'MALWARE_SCAN_FAILED') return 'could not be checked for malware, try again shortly'
+        throw error
+      }
+    }, 'clean')
     return this
   }
 

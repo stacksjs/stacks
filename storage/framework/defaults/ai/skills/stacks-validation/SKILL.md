@@ -425,8 +425,23 @@ Read object-with-context.ts before treating presence-only rules as stricter than
 they are. Inferred object shapes are native, not a hand-written request interface.
 
 schema.file().required().image().mimeTypes([...]).maxBytes(n).minBytes(n).
-extensions([...]).custom(fn) provides FileLike validation. Client MIME/extension
-checks do not prove the bytes; use stacks-storage's MIME verification where needed.
+extensions([...]).custom(fn) provides FileLike validation. image(), mimeTypes() and
+extensions() trust what the client claimed. Two rules read the bytes:
+
+- `mime([...])` needs the claimed type allowed AND the first bytes to sniff as an
+  allowed type (`detectMimeFromMagicBytes`), so a `.png` holding PHP is refused.
+  Container families count (a .docx sniffs as zip, a .mov as mp4); types the
+  sniffer cannot place (text, CSV) fall back to the claim.
+- `clean()` runs `@stacksjs/malware` on the bytes (see stacks-malware): a
+  detection is quarantined and refused, an unanswered scan is refused while
+  `failClosed` is on. The verdict is remembered on the underlying File, so a
+  later `Storage.put()` of the same upload does not scan again.
+
+Write them in the order they run: size, then mime, then clean
+(`schema.file().maxBytes(n).mime(['image/png']).clean()`). The router runs the
+synchronous rules first and the byte-reading ones (`validateAsync`) only after
+those pass, mime before clean, so an oversized or mislabelled file is never
+scanned. Actions without such rules keep the synchronous validation path.
 An upload is a class instance (the router's `UploadedFile`); a plain object, which
 is what a JSON body gives for the same field name, is refused.
 

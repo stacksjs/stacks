@@ -981,7 +981,6 @@
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
-        "@stacksjs/path": "workspace:*",
         "@stacksjs/types": "workspace:*",
       },
       "devDependencies": {
@@ -1435,6 +1434,7 @@
         "@stacksjs/env": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/logging": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/ts-cloud": "^0.16.158",
@@ -1579,7 +1579,9 @@
       "version": "0.75.725",
       "dependencies": {
         "@stacksjs/error-handling": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/ts-validation": "^0.5.7",
         "@stacksjs/types": "workspace:*",

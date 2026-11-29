@@ -419,7 +419,8 @@ Storage scans user bytes through `@stacksjs/malware` before they reach a disk (s
 - `Storage.put(file, opts)` scans the original bytes, before `transform`, and throws `MalwareDetectedError` (status 422, neutral message, signature on `.signature`) after quarantining, or `MalwareScanError` (503) when the scanner cannot answer and `failClosed` is on. Nothing is written in either case. The result carries `scan` (the verdict). `scan: false` skips it.
 - `UploadedFile.store`, `storeAs`, `storePublicly`, `storePubliclyAs` and `move` take a trailing `{ scan }` option and scan the same way. `file.scan()` returns the verdict without storing; the verdict is remembered, so validation (`file().clean()`), `scan()` and a later store scan the file once.
 - `Storage.putStream(path, stream, { disk, scan })` splits the stream in lockstep between the disk and the scanner, writes under `.scanning/` and moves to `path` only on a clean verdict. A slow scanner slows the upload; memory stays at a few chunks. Promotion is `moveFile`: a rename locally, a copy plus delete on S3 and Azure (one extra request; S3 objects over 5 GB need a multipart copy). `Storage.disk(name).putStream()` is the raw adapter and does not scan.
-- `Storage.disk(name).write()` is the raw adapter too: never pass request bytes to it without `assertClean()` first.
+- `Storage.disk(name).write()` is the raw adapter too: write request bytes with `Storage.writeScanned(path, bytes, { disk, surface })` instead, which scans first. A test fails on any new raw write in the defaults that is not allowlisted with a reason.
+- Validation can refuse first: `schema.file().maxBytes(n).mime(['image/png']).clean()` sniffs the bytes against the allowed types (`verifyUploadedMime`'s detector) and scans them; the verdict carries over to `Storage.put`, so the file is scanned once.
 
 ### Presigned uploads: stage, scan, promote
 

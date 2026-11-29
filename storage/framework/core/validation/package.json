@@ -65,7 +65,9 @@
   },
   "dependencies": {
     "@stacksjs/error-handling": "workspace:*",
+    "@stacksjs/malware": "workspace:*",
     "@stacksjs/path": "workspace:*",
+    "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/ts-validation": "^0.5.7",
     "@stacksjs/types": "workspace:*",
