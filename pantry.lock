@@ -191,7 +191,7 @@
         "@stacksjs/types": "workspace:*",
         "@stacksjs/utils": "workspace:*",
         "@stacksjs/whois": "workspace:*",
-        "@ts-charts/plot": "^0.2.9",
+        "@ts-charts/plot": "0.2.9",
         "bun-plugin-stx": "^0.2.960",
         "pickier": "^0.1.92"
       },
