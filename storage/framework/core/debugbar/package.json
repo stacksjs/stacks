@@ -2,7 +2,7 @@
   "name": "@stacksjs/debugbar",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.731",
+  "version": "0.75.732",
   "description": "The Stacks debugbar: a request inspector for development.",
   "author": "Chris Breuer",
   "contributors": [

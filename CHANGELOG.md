@@ -1,5 +1,25 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.731...v0.75.732)
+
+## ✨ Features
+
+- **push**: type Craft's arriving accent and rating prompt for Live Activities ([6d072a6](https://github.com/stacksjs/stacks/commit/6d072a6)) _(by Chris Breuer)_
+- **dashboard**: render pages in a request-local language ([e7af072](https://github.com/stacksjs/stacks/commit/e7af072)) _(by Chris Breuer)_ ([#3521](https://github.com/stacksjs/stacks/issues/3521))
+- **push**: update and end Live Activities through APNs ([71d7000](https://github.com/stacksjs/stacks/commit/71d7000)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **release**: await tester and upload messages before the exit code is set ([afdc3f4](https://github.com/stacksjs/stacks/commit/afdc3f4)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- refresh the native skill catalog ([45fb206](https://github.com/stacksjs/stacks/commit/45fb206)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.730...v0.75.731)
 
 ## ✨ Features

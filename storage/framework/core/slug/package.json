@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/slug",
   "type": "module",
-  "version": "0.75.731",
+  "version": "0.75.732",
   "description": "The Stacks slug functionality.",
   "author": "Chris Breuer",
   "contributors": [
