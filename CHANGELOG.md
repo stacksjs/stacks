@@ -1,5 +1,24 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.720...v0.75.721)
+
+## ✨ Features
+
+- refresh dashboard analytics charts and buttons ([7a814cc](https://github.com/stacksjs/stacks/commit/7a814cc)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **auth**: reserve SQLite writer before issuing credentials ([4efba94](https://github.com/stacksjs/stacks/commit/4efba94)) _(by Chris)_
+
+## 🔧 Chores
+
+- refresh dashboard declarations and component counts ([a66f6d3](https://github.com/stacksjs/stacks/commit/a66f6d3)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.719...v0.75.720)
 
 ## 🐛 Bug Fixes
