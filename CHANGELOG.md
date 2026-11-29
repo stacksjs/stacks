@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.728...v0.75.729)
+
+## 🐛 Bug Fixes
+
+- **release**: accept a never-published scoped package when resolving the npm channel ([ec9a409](https://github.com/stacksjs/stacks/commit/ec9a409)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.727...v0.75.728)
 
 ## 🐛 Bug Fixes

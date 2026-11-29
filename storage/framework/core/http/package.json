@@ -2,7 +2,7 @@
   "name": "@stacksjs/http",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.728",
+  "version": "0.75.729",
   "description": "Stacks HTTP methods.",
   "author": "Chris Breuer",
   "contributors": [
