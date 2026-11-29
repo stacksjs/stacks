@@ -2,7 +2,7 @@
   "name": "@stacksjs/logging",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.729",
+  "version": "0.75.730",
   "description": "The Stacks logging system.",
   "author": "Chris Breuer",
   "contributors": [

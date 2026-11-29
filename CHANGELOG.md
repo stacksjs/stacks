@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.729...v0.75.730)
+
+## 🐛 Bug Fixes
+
+- **buddy**: run docs:links in consumer apps and resolve relative public assets ([82bae72](https://github.com/stacksjs/stacks/commit/82bae72)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.728...v0.75.729)
 
 ## 🐛 Bug Fixes
