@@ -433,9 +433,12 @@ const manifestPayload = {
 }
 writeFileIfChanged(manifestPath, JSON.stringify(manifestPayload, null, 2))
 
-// Wait briefly for STX server (it's usually ready by now)
+// Wait for the STX server to finish plugin/route discovery and bind its socket.
+// 500ms (waitForServer's default) is frequently exceeded on cold starts when
+// bun-plugin-stx loads component plugins and scans dashboard views before calling
+// Bun.serve(), which caused `buddy dev --dashboard` to abort prematurely.
 // eslint-disable-next-line ts/no-top-level-await
-const serverReady = await waitForServer(listenerPort)
+const serverReady = await waitForServer(listenerPort, 15_000)
 
 // Restore console before our output
 restoreConsole()

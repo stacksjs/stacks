@@ -672,5 +672,16 @@ describe('dashboard-utils', () => {
         server.stop(true)
       }
     })
+
+    // Cold-starting bun-plugin-stx/serve loads component plugins and scans
+    // dashboard views before binding the port, which routinely takes more than
+    // waitForServer's 500ms default. Ensure dashboard.ts passes a real budget.
+    it('gives the dashboard server an explicit startup wait budget', async () => {
+      const source = await Bun.file(new URL('../src/dev/dashboard.ts', import.meta.url)).text()
+      const match = source.match(/waitForServer\s*\(\s*listenerPort\s*,\s*([\d_]+)\s*\)/)
+      expect(match).not.toBeNull()
+      const budgetMs = Number(match![1].replace(/_/g, ''))
+      expect(budgetMs).toBeGreaterThanOrEqual(10_000)
+    })
   })
 })
