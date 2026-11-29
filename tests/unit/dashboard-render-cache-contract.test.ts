@@ -10,7 +10,10 @@ const dashboardDevSource = readFileSync(
 describe('dashboard rendered route cache', () => {
   test('caches source-derived dashboard shells through native STX serving', () => {
     expect(dashboardDevSource).toContain('renderCache: true')
-    expect(dashboardDevSource).toContain("renderCacheVary: 'source'")
+    // By source, unless the app resolves a dashboard language per request:
+    // a page rendered in one language must never be served to a reader of
+    // another, so those renders vary by request instead (stacksjs/stacks#3521).
+    expect(dashboardDevSource).toContain("renderCacheVary: dashboardLocale ? 'request' : 'source'")
     expect(dashboardDevSource).toContain('publicDir: publicPath()')
   })
 
@@ -38,7 +41,9 @@ describe('dashboard rendered route cache', () => {
     // Kept on disk for a standalone dashboard. Behind the serve relay, a rolling
     // restart's old worker could render with stale modules into the shared
     // cache, so each worker keeps its pages in memory instead (e1a427bd2b).
-    expect(dashboardDevSource).toContain('renderCachePersist: !relay')
+    // Nor are pages kept on disk when they are rendered per language: a kept
+    // page has no reader to ask which language it should be in (#3521).
+    expect(dashboardDevSource).toContain('renderCachePersist: !relay && !dashboardLocale')
     expect(dashboardDevSource).toContain("projectPath('config')")
     expect(dashboardDevSource).toContain("storagePath('framework/runtime/dashboard')")
     // Rewriting an unchanged manifest would move its mtime on every boot,
