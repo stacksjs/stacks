@@ -12,6 +12,7 @@ import type {
   EmailConfig,
   FilesystemsConfig,
   FeatureFlagsConfig,
+  MalwareConfig,
   GitConfig,
   HashingConfig,
   ImagesConfig,
@@ -238,6 +239,10 @@ export function defineFilesystems(config: FilesystemsConfig): FilesystemsConfig 
 }
 
 export function defineFeatureFlags(config: FeatureFlagsConfig): FeatureFlagsConfig {
+  return config
+}
+
+export function defineMalware(config: MalwareConfig): MalwareConfig {
   return config
 }
 

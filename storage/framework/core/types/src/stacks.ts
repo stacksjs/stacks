@@ -22,6 +22,7 @@ import type {
   ImagesConfig,
   LibraryConfig,
   LoggingConfig,
+  MalwareConfig,
   MarketingConfig,
   MonitoringConfig,
   NotificationConfig,
@@ -188,6 +189,14 @@ export interface StacksOptions {
    * Controls storage and missing-flag behavior for `@stacksjs/feature-flags`.
    */
   featureFlags: FeatureFlagsConfig
+
+  /**
+   * **Malware Options**
+   *
+   * Scanner driver, fail-closed behaviour, quarantine and per-surface switches
+   * for `@stacksjs/malware`.
+   */
+  malware: MalwareConfig
 
   /**
    * **Errors Options**

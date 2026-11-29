@@ -173,6 +173,16 @@ export const defaults: StacksOptions = {
     },
   },
 
+  malware: {
+    driver: 'auto',
+    failClosed: true,
+    maxScanBytes: 512 * 1024 * 1024,
+    timeoutMs: 30_000,
+    quarantine: { enabled: true, path: 'storage/quarantine' },
+    staging: { prefix: 'incoming/' },
+    surfaces: { storage: true, forms: true, email: true, ai: true, fileManager: true, validation: true },
+  },
+
   cloud: {
     infrastructure: {
       type: 'serverless',

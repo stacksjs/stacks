@@ -357,6 +357,7 @@
     "@stacksjs/image": "0.75.725",
     "@stacksjs/lint": "0.75.725",
     "@stacksjs/logging": "0.75.725",
+    "@stacksjs/malware": "0.75.725",
     "@stacksjs/mobile": "0.75.725",
     "@stacksjs/notifications": "0.75.725",
     "@stacksjs/objects": "0.75.725",

@@ -187,6 +187,7 @@
       "@stacksjs/logging/*": ["./core/logging/src/*.ts"],
       "@stacksjs/logging/*.js": ["./core/logging/src/*.ts"],
       "@stacksjs/logging/runtime": ["./core/logging/src/runtime.ts"],
+      "@stacksjs/malware": ["./core/malware/src/index.ts"],
       "@stacksjs/mobile": ["./core/mobile/src/index.ts"],
       "@stacksjs/mobile/testing": ["./core/mobile/src/testing.ts"],
       "@stacksjs/model-meta": ["./core/model-meta/src/index.ts"],

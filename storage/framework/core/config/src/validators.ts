@@ -145,6 +145,11 @@ const SCHEMA: Partial<Record<keyof StacksConfig, SchemaSection>> = {
       'missing': checkOneOf(['false', 'throw']),
     },
   },
+  malware: {
+    rules: {
+      'driver': checkOneOf(['auto', 'guardian', 'clamd', 'eicar', 'none']),
+    },
+  },
   queue: {
     rules: {
       'default': checkCapability('queue'),

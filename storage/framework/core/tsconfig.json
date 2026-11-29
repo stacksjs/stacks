@@ -152,6 +152,7 @@
       "@stacksjs/logging/*": ["./logging/src/*.ts"],
       "@stacksjs/logging/*.js": ["./logging/src/*.ts"],
       "@stacksjs/logging/runtime": ["./logging/src/runtime.ts"],
+      "@stacksjs/malware": ["./malware/src/index.ts"],
       "@stacksjs/mobile": ["./mobile/src/index.ts"],
       "@stacksjs/mobile/testing": ["./mobile/src/testing.ts"],
       "@stacksjs/model-meta": ["./model-meta/src/index.ts"],

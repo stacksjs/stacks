@@ -96,6 +96,7 @@ export function defaultsForOverrides(): StacksConfig {
     email: {},
     errors: {},
     featureFlags: {},
+    malware: {},
     git: {},
     hashing: {},
     images: {},
