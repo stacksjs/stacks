@@ -80,6 +80,8 @@ export interface DashboardInboxAttachment {
   name: string
   size: number
   lastModified?: string
+  /** Refused by the malware scanner or SES; it cannot be downloaded. */
+  blocked?: boolean
 }
 
 interface DashboardInboxEntry {

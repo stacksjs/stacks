@@ -18,8 +18,11 @@ import {
 import { normalizeEmailHtmlBody, normalizeEmailTextBody } from '../mime-preview'
 import {
   type InboxAttachment,
+  inboxAttachmentBlocked,
   inboxAttachmentPrefix,
+  InboxAttachmentRefusedError,
   mapInboxAttachmentObjects,
+  withAttachmentVerdicts,
 } from './inbox-attachments'
 
 export * from './inbox-attachments'
@@ -345,7 +348,7 @@ export class EmailSDK {
         }
       }
 
-      const attachments = await this.listAttachments(s3, email)
+      const attachments = withAttachmentVerdicts(await this.listAttachments(s3, email), metadata)
 
       return { metadata, html, text, attachments }
     }
@@ -391,6 +394,17 @@ export class EmailSDK {
     const attachment = stored.find(item => item.id === attachmentId)
     if (!attachment)
       return null
+
+    // Refuse before reading the bytes when SES or our scan marked the message
+    // or this attachment infected (stacksjs/stacks#3331).
+    let metadata: Record<string, unknown> | null = null
+    try {
+      const raw = await s3.getObject(this.bucket, `${email.path}/metadata.json`)
+      metadata = raw ? JSON.parse(raw) as Record<string, unknown> : null
+    }
+    catch {}
+    if (inboxAttachmentBlocked(metadata, attachment.name))
+      throw new InboxAttachmentRefusedError()
 
     const result = await s3.getObjectBytes(this.bucket, attachment.key)
     return {

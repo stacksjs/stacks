@@ -44,7 +44,8 @@ async function download(attachment: DashboardInboxAttachment): Promise<void> {
         <p class="font-medium text-gray-900 text-sm truncate dark:text-white">{{ attachment.name }}</p>
         <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ formatBytes(attachment.size) }}</p>
       </div>
-      <Button size="sm" :loading="downloadingId() === attachment.id" :disabled="Boolean(downloadingId())" @click="download(attachment)">
+      <span :if="attachment.blocked" class="flex-none px-2 py-1 font-medium text-red-700 text-xs bg-red-50 rounded dark:bg-red-900/40 dark:text-red-300" title="The malware scanner refused this attachment">Blocked</span>
+      <Button :if="!attachment.blocked" size="sm" :loading="downloadingId() === attachment.id" :disabled="Boolean(downloadingId())" @click="download(attachment)">
         <span :if="downloadingId() !== attachment.id" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>
         Download
       </Button>

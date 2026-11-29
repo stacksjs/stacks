@@ -1,5 +1,7 @@
 import type { Address, Mailbox } from '@stacksjs/mail/mime'
+import type { MalwareVerdict } from '@stacksjs/malware'
 import { MimeParser } from '@stacksjs/mail/mime'
+import { isClean, malwareConfig, quarantine, scan, scanEnabled } from '@stacksjs/malware'
 import { inboundMailboxRecipient } from './inbox-mailbox'
 import { inboxAttachmentContentType } from './sdk/inbox-attachments'
 
@@ -15,6 +17,27 @@ export interface ParsedInboundAttachment {
   content: Uint8Array
   contentId?: string
   disposition?: string
+  /**
+   * The malware scan's verdict (stacksjs/stacks#3331), or `skipped` when the
+   * `email` surface is off.
+   */
+  verdict: MalwareVerdict | 'skipped'
+  /** Signature name for an `infected` or `suspicious` attachment. Never shown to the sender. */
+  signature?: string
+  /**
+   * True when the attachment must not be stored or served: a detection
+   * (quarantined) or a scan that could not answer while `failClosed` is on.
+   */
+  withheld: boolean
+  /** Quarantine record for a detected attachment. */
+  quarantineId?: string
+}
+
+export interface ParseInboundEmailOptions {
+  /** Scan attachments. Defaults to the `email` switch in `config/malware.ts`. */
+  scan?: boolean
+  /** Recorded with any quarantined attachment, e.g. `{ messageId }`. */
+  context?: Record<string, unknown>
 }
 
 export interface ParsedInboundEmail {
@@ -68,7 +91,39 @@ export function inboundMessageStorageId(messageId: string): string {
   return normalized
 }
 
-export async function parseInboundEmail(rawEmail: string | Uint8Array): Promise<ParsedInboundEmail> {
+/**
+ * SES's own verdict on a message (`receipt.virusVerdict.status`, recorded by
+ * the inbound Lambda as `virusVerdict` in metadata.json). SES scanning and
+ * ours are independent signals; either one is enough to refuse.
+ */
+export function sesMarkedInfected(metadata: { virusVerdict?: unknown } | null | undefined): boolean {
+  return String(metadata?.virusVerdict ?? '').toUpperCase() === 'FAIL'
+}
+
+async function scanAttachments(attachments: ParsedInboundAttachment[], options: ParseInboundEmailOptions): Promise<void> {
+  const enabled = options.scan ?? scanEnabled('email')
+  if (!enabled) return
+  const failClosed = malwareConfig().failClosed
+  for (const attachment of attachments) {
+    const result = await scan(attachment.content)
+    attachment.verdict = result.verdict
+    if (result.verdict === 'infected' || result.verdict === 'suspicious') {
+      attachment.withheld = true
+      attachment.signature = result.signature
+      const record = await quarantine(attachment.content, result, {
+        surface: 'email',
+        originalName: attachment.name,
+        context: options.context,
+      }).catch(() => null)
+      if (record) attachment.quarantineId = record.id
+    }
+    else if (!isClean(result, failClosed)) {
+      attachment.withheld = true
+    }
+  }
+}
+
+export async function parseInboundEmail(rawEmail: string | Uint8Array, options: ParseInboundEmailOptions = {}): Promise<ParsedInboundEmail> {
   const byteLength = typeof rawEmail === 'string'
     ? Buffer.byteLength(rawEmail)
     : rawEmail.byteLength
@@ -91,7 +146,7 @@ export async function parseInboundEmail(rawEmail: string | Uint8Array): Promise<
   if (parsed.deliveredTo)
     recipients.push(parsed.deliveredTo.trim().toLowerCase())
 
-  const attachments = parsed.attachments.map((attachment, index) => {
+  const attachments: ParsedInboundAttachment[] = parsed.attachments.map((attachment, index) => {
     const name = inboundAttachmentName(attachment.filename, index)
     const content = typeof attachment.content === 'string'
       ? new TextEncoder().encode(attachment.content)
@@ -104,8 +159,11 @@ export async function parseInboundEmail(rawEmail: string | Uint8Array): Promise<
       content,
       ...(attachment.contentId ? { contentId: attachment.contentId } : {}),
       ...(attachment.disposition ? { disposition: attachment.disposition } : {}),
+      verdict: 'skipped' as const,
+      withheld: false,
     }
   })
+  await scanAttachments(attachments, options)
 
   return {
     from: sender?.address?.trim().toLowerCase() || '',

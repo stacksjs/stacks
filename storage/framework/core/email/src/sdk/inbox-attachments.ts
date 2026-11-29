@@ -5,6 +5,11 @@ export interface InboxAttachment {
   name: string
   size: number
   lastModified?: string
+  /**
+   * The malware scanner or SES refused this attachment (stacksjs/stacks#3331).
+   * A withheld one was never stored and has an empty `id`.
+   */
+  blocked?: boolean
 }
 
 export interface StoredInboxAttachment extends InboxAttachment {
@@ -79,4 +84,42 @@ export function inboxAttachmentContentType(contentType?: string): string {
   return /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(mediaType)
     ? mediaType
     : 'application/octet-stream'
+}
+
+/**
+ * A download refused because the message or the attachment is marked
+ * infected (stacksjs/stacks#3331): SES said `FAIL`, or our scan withheld it.
+ */
+export class InboxAttachmentRefusedError extends Error {
+  readonly code = 'ATTACHMENT_REFUSED'
+  readonly status = 403
+
+  constructor() {
+    super('This attachment was blocked by the malware scanner.')
+    this.name = 'InboxAttachmentRefusedError'
+  }
+}
+
+/** Whether metadata.json marks this message or this attachment as unsafe to serve. */
+export function inboxAttachmentBlocked(metadata: Record<string, unknown> | null | undefined, attachmentName: string): boolean {
+  if (!metadata) return false
+  if (String(metadata.virusVerdict ?? '').toUpperCase() === 'FAIL' || metadata.infected === true) return true
+  const listed = Array.isArray(metadata.attachments) ? metadata.attachments as Array<Record<string, unknown>> : []
+  return listed.some(entry => entry?.name === attachmentName && (entry.withheld === true || entry.verdict === 'infected' || entry.verdict === 'suspicious'))
+}
+
+/**
+ * The stored attachments with `blocked` set from metadata.json, plus a
+ * `blocked` entry for each attachment the scan withheld and never stored, so
+ * the inbox can say an attachment existed and why it cannot be opened.
+ */
+export function withAttachmentVerdicts(attachments: InboxAttachment[], metadata: Record<string, unknown> | null | undefined): InboxAttachment[] {
+  const marked = attachments.map(attachment => inboxAttachmentBlocked(metadata, attachment.name) ? { ...attachment, blocked: true } : attachment)
+  const listed = Array.isArray(metadata?.attachments) ? metadata.attachments as Array<Record<string, unknown>> : []
+  const stored = new Set(attachments.map(attachment => attachment.name))
+  for (const entry of listed) {
+    if (entry?.withheld === true && typeof entry.name === 'string' && !stored.has(entry.name))
+      marked.push({ id: '', name: entry.name, size: Math.max(0, Number(entry.size) || 0), blocked: true })
+  }
+  return marked
 }

@@ -39,6 +39,9 @@ export default new Action({
       })
     }
     catch (error) {
+      // SES or the malware scanner marked it infected (stacksjs/stacks#3331).
+      if ((error as { code?: string })?.code === 'ATTACHMENT_REFUSED')
+        return response.json({ message: (error as Error).message }, 403)
       return inboxActionError(error, 'The attachment could not be downloaded.')
     }
   },

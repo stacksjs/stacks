@@ -105,7 +105,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
 
       const messageId = object.Key.split('/').pop() || object.Key
       const storageMessageId = inboundMessageStorageId(messageId)
-      const parsedEmail = await parseInboundEmail(rawEmail)
+      const parsedEmail = await parseInboundEmail(rawEmail, { context: { messageId: object.Key } })
       const parsedDate = parsedEmail.date ? new Date(parsedEmail.date) : null
       const date = parsedDate && !Number.isNaN(parsedDate.getTime())
         ? parsedDate.toISOString()
@@ -125,10 +125,17 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
         const month = String(instant.getMonth() + 1).padStart(2, '0')
         const day = String(instant.getDate()).padStart(2, '0')
         const emailPath = `mailboxes/${mailbox.domain}/${mailbox.localPart}/${year}/${month}/${day}/${storageMessageId}`
+        // Each attachment carries its malware verdict (stacksjs/stacks#3331).
+        // A withheld one (detected and quarantined, or unscannable while
+        // failing closed) is listed so the inbox can say why, and never stored.
         const attachmentMetadata = parsedEmail.attachments.map(attachment => ({
           name: attachment.name,
           contentType: attachment.contentType,
           size: attachment.content.byteLength,
+          verdict: attachment.verdict,
+          ...(attachment.withheld ? { withheld: true } : {}),
+          ...(attachment.signature ? { signature: attachment.signature } : {}),
+          ...(attachment.quarantineId ? { quarantineId: attachment.quarantineId } : {}),
           ...(attachment.contentId ? { contentId: attachment.contentId } : {}),
           ...(attachment.disposition ? { disposition: attachment.disposition } : {}),
         }))
@@ -142,6 +149,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
           preview,
           hasAttachments,
           attachments: attachmentMetadata,
+          ...(parsedEmail.attachments.some(attachment => attachment.withheld && attachment.verdict !== 'error') ? { infected: true } : {}),
         }
         const writes = [
           options.storage.putObject({
@@ -156,7 +164,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
             body: JSON.stringify(metadata, null, 2),
             contentType: 'application/json',
           }),
-          ...parsedEmail.attachments.map(attachment => options.storage.putObject({
+          ...parsedEmail.attachments.filter(attachment => !attachment.withheld).map(attachment => options.storage.putObject({
             bucket: options.bucket,
             key: `${emailPath}/attachments/${attachment.storageName}`,
             body: attachment.content,
