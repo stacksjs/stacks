@@ -18,21 +18,39 @@ beforeAll(async () => {
   symlinkSync(join(checkout, 'storage/framework/defaults'), join(project, 'storage/framework/defaults'))
   writeFileSync(join(project, 'package.json'), '{"name":"dashboard-locale-test","private":true}')
   writeFileSync(join(project, 'config/app.ts'), "export default { locale: 'en', fallbackLocale: 'en' }")
-  writeFileSync(join(project, 'config/dashboard.ts'), "export default { i18n: { locales: ['en', 'de', 'nl'], defaultLocale: 'en' } }")
-  for (const [locale, title] of Object.entries({ en: 'Balances', de: 'Salden', nl: 'Saldi' }))
-    writeFileSync(join(project, 'locales', `${locale}.yml`), `dashboard:\n  balances: ${title}\n`)
+  writeFileSync(join(project, 'config/dashboard.ts'), `export default {
+  i18n: { locales: ['en', 'de', 'nl'], defaultLocale: 'en' },
+  nav: [{
+    title: 'Marketplace', titleKey: 'dashboard.marketplace',
+    items: [
+      { label: 'Balances', labelKey: 'dashboard.balances', href: '/balances', roles: ['admin'] },
+      { label: 'Operations', labelKey: 'dashboard.missing', href: '/operations' },
+      { label: 'Review', href: '/review' },
+    ],
+  }],
+}`)
+  for (const [locale, [title, marketplace]] of Object.entries({
+    en: ['Balances', 'Marketplace'], de: ['Salden', 'Marktplatz'], nl: ['Saldi', 'Marktplaats'],
+  }))
+    writeFileSync(join(project, 'locales', `${locale}.yml`), `dashboard:\n  balances: ${title}\n  marketplace: ${marketplace}\n`)
 
   writeFileSync(join(project, 'resources/views/dashboard/login.stx'), `
 <script server>
 import { scopedRequestSnapshot } from '@stacksjs/config'
 import { t } from '@stacksjs/i18n'
+import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 export const selectedLocale = scopedRequestSnapshot()?.locale || 'en'
 export const translatedBalances = t('dashboard.balances', {}, selectedLocale)
+export const marketplace = buildWebSidebarSections().find(section => section.id === 'app-nav-0')
 defineClientPayload({ selectedLocale, translatedBalances })
 </script>
 <main>
   <h1>{{ translatedBalances }}</h1>
   <span id="locale" data-language="{{ selectedLocale }}"></span>
+  <span id="marketplace-nav">{{ marketplace.label }}</span>
+  <span id="balance-nav" data-roles="{{ marketplace.items[0].roles.join(',') }}">{{ marketplace.items[0].label }}</span>
+  <span id="fallback-nav">{{ marketplace.items[1].label }}</span>
+  <span id="legacy-nav">{{ marketplace.items[2].label }}</span>
   <button type="button" @click="showBalance">Show balance</button>
   <span>{{ preview }}</span>
 </main>
@@ -46,7 +64,7 @@ function showBalance() {
 
   const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
   const port = reservation.port!
-  reservation.stop(true)
+  await reservation.stop(true)
   origin = `http://127.0.0.1:${port}`
   const log = join(project, 'dashboard.log')
   server = Bun.spawn([process.execPath, '--tsconfig-override', join(checkout, 'tsconfig.json'), entry], {
@@ -55,15 +73,16 @@ function showBalance() {
     stderr: Bun.file(log),
     stdout: Bun.file(log),
   })
-  for (let attempt = 0; attempt < 110; attempt++) {
-    if (await fetch(`${origin}/login`, { method: 'HEAD' }).then(response => response.ok, () => false))
+  const deadline = performance.now() + 30_000
+  while (performance.now() < deadline) {
+    if (await fetch(`${origin}/login`, { method: 'HEAD', signal: AbortSignal.timeout(1000) }).then(response => response.ok, () => false))
       return
     if (server.exitCode !== null)
       break
     await Bun.sleep(100)
   }
   throw new Error(await Bun.file(log).text())
-}, 20_000)
+}, 35_000)
 
 afterAll(async () => {
   server?.kill()
@@ -73,17 +92,21 @@ afterAll(async () => {
 
 test('renders each browser preference in its own dashboard page and client payload', async () => {
   const preferences = [
-    { accept: 'de-DE,de;q=0.9,en;q=0.5', locale: 'de', title: 'Salden' },
-    { accept: 'fr;q=1,de;q=0.4,nl;q=0.9', locale: 'nl', title: 'Saldi' },
-    { accept: 'de;q=0,en;q=0.5,nl;q=0.4', locale: 'en', title: 'Balances' },
-    { accept: 'fr-FR', locale: 'en', title: 'Balances' },
+    { accept: 'de-DE,de;q=0.9,en;q=0.5', locale: 'de', title: 'Salden', section: 'Marktplatz' },
+    { accept: 'fr;q=1,de;q=0.4,nl;q=0.9', locale: 'nl', title: 'Saldi', section: 'Marktplaats' },
+    { accept: 'de;q=0,en;q=0.5,nl;q=0.4', locale: 'en', title: 'Balances', section: 'Marketplace' },
+    { accept: 'fr-FR', locale: 'en', title: 'Balances', section: 'Marketplace' },
   ]
-  await Promise.all([...preferences, ...preferences].map(async ({ accept, locale, title }) => {
+  await Promise.all([...preferences, ...preferences].map(async ({ accept, locale, title, section }) => {
     const response = await fetch(`${origin}/login`, { headers: { 'Accept-Language': accept } })
     expect(response.status).toBe(200)
     const html = await response.text()
     expect(html).toContain(`<h1>${title}</h1>`)
     expect(html).toContain(`data-language="${locale}"`)
+    expect(html).toContain(`<span id="marketplace-nav">${section}</span>`)
+    expect(html).toContain(`<span id="balance-nav" data-roles="admin">${title}</span>`)
+    expect(html).toContain('<span id="fallback-nav">Operations</span>')
+    expect(html).toContain('<span id="legacy-nav">Review</span>')
     expect(html).toMatch(new RegExp(`translatedBalances\\s*=\\s*"${title}"`))
     expect(response.headers.get('content-language')).toBe(locale)
   }))

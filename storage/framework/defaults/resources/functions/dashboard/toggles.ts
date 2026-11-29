@@ -22,6 +22,7 @@ export interface DashboardDataRowToggles {
  */
 export interface DashboardNavItem {
   label: string
+  labelKey?: string
   href: string
   icon?: string
   /** Role gate, matching the per-model `dashboard.roles` metadata. */
@@ -30,6 +31,7 @@ export interface DashboardNavItem {
 
 export interface DashboardNavSection {
   title: string
+  titleKey?: string
   items: DashboardNavItem[]
 }
 
@@ -163,6 +165,7 @@ export function resolveDashboardNav(value: unknown): DashboardNavSection[] {
 
     return {
       title: section.title,
+      ...(typeof section.titleKey === 'string' && section.titleKey ? { titleKey: section.titleKey } : {}),
       items: section.items.map((value, itemIndex) => {
         const label = `dashboard config nav[${index}].items[${itemIndex}]`
         const item = objectValue(value, label)
@@ -173,6 +176,7 @@ export function resolveDashboardNav(value: unknown): DashboardNavSection[] {
 
         return {
           label: item.label,
+          ...(typeof item.labelKey === 'string' && item.labelKey ? { labelKey: item.labelKey } : {}),
           href: item.href,
           icon: typeof item.icon === 'string' ? item.icon : undefined,
           roles: Array.isArray(item.roles) ? item.roles.map(String) : undefined,

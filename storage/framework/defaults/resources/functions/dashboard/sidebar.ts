@@ -7,6 +7,8 @@
  */
 import type { DashboardProviderOptions } from '@stacksjs/types'
 import type { ResolvedDashboardToggles } from './toggles'
+import { scopedRequestSnapshot } from '@stacksjs/config'
+import { t } from '@stacksjs/i18n'
 import { capitalCase, plural } from '@stacksjs/strings'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -69,6 +71,7 @@ export interface DashboardSectionToggles {
 /** An application-defined sidebar row, from `config/dashboard.ts:nav`. */
 export interface AppNavItem {
   label: string
+  labelKey?: string
   href: string
   icon?: string
   roles?: string[]
@@ -76,6 +79,7 @@ export interface AppNavItem {
 
 export interface AppNavSection {
   title: string
+  titleKey?: string
   items: AppNavItem[]
 }
 
@@ -243,6 +247,7 @@ function normalizeManifestNav(value: unknown): AppNavSection[] {
 
     return {
       title: section.title,
+      ...(typeof section.titleKey === 'string' && section.titleKey ? { titleKey: section.titleKey } : {}),
       items: section.items as AppNavItem[],
     }
   })
@@ -341,6 +346,14 @@ function categoryNavItems(
     }))
 }
 
+function appNavLabel(fallback: string, key: string | undefined, locale: string | undefined): string {
+  if (!key || !locale)
+    return fallback
+
+  const label = t(key, undefined, locale)
+  return label && label !== key ? label : fallback
+}
+
 /**
  * The sidebar's navigation tree as data: `[sectionKey, sectionLabel, items]`
  * per section, with all toggle and model logic applied.
@@ -351,6 +364,7 @@ export function buildNavSections(
   appNav: AppNavSection[] = [],
 ): Array<[string, string, NavItem[]]> {
   const sections: Array<[string, string, NavItem[]]> = []
+  const locale = scopedRequestSnapshot()?.locale ?? undefined
 
   // Application sections come first. An app that declares its own pages is
   // saying those are the product; the framework's operational surfaces
@@ -359,10 +373,10 @@ export function buildNavSections(
     if (section.items.length === 0)
       continue
 
-    sections.push([`app-nav-${index}`, section.title, section.items.map(item => ({
+    sections.push([`app-nav-${index}`, appNavLabel(section.title, section.titleKey, locale), section.items.map(item => ({
       to: item.href,
       icon: item.icon ?? 'circle',
-      text: item.label,
+      text: appNavLabel(item.label, item.labelKey, locale),
       ...(item.roles && item.roles.length > 0 ? { roles: item.roles } : {}),
     }))])
   }

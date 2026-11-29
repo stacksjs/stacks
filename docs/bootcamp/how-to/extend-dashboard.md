@@ -143,6 +143,18 @@ defineClientPayload({ title })
 </script>
 ```
 
+Custom sidebar sections and rows can declare `titleKey` and `labelKey` in
+`config/dashboard.ts`. The sidebar reads the same request language as the
+page. Keep literal `title` and `label` values for missing translations.
+
+```ts
+nav: [{
+  title: 'Marketplace',
+  titleKey: 'marketplace.title',
+  items: [{ label: 'Balances', labelKey: 'marketplace.balances', href: '/balances' }],
+}],
+```
+
 ## Custom pages
 
 A dashboard page is an stx view. Create it under

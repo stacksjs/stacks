@@ -102,8 +102,12 @@ export interface DashboardOptions {
    */
   nav?: Array<{
     title: string
+    /** Translation key for the section title. The literal title is the fallback. */
+    titleKey?: string
     items: Array<{
       label: string
+      /** Translation key for the row label. The literal label is the fallback. */
+      labelKey?: string
       href: string
       icon?: string
       /** Role gate, matching the per-model `dashboard.roles` metadata. */
