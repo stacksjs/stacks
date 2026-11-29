@@ -181,6 +181,7 @@
         "@stacksjs/types": "workspace:*",
         "@stacksjs/utils": "workspace:*",
         "@stacksjs/whois": "workspace:*",
+        "@ts-charts/plot": "^0.2.9",
         "bun-plugin-stx": "^0.2.960",
         "pickier": "^0.1.92",
       },
@@ -1959,6 +1960,8 @@
     "@ts-charts/interpolate": ["@ts-charts/interpolate@0.2.9", "", { "dependencies": { "@ts-charts/color": "0.2.9" } }, "sha512-OMpCoHwlcVy2BE5xSPdxWZYH5WmLKy3VJ4KunGsDgoV7IZC63yn9ewayv2kJuv6byiVGdOOcuJ1/FoRjEj+jSg=="],
 
     "@ts-charts/path": ["@ts-charts/path@0.2.9", "", {}, "sha512-SUIC8t5adma7ihr9BRM5c+IOG+gwn12YCYPOxx1ZIMhtGkKsS762QYpDxZf4OJm43ProIg5bz3zsabrqbx1xjA=="],
+
+    "@ts-charts/plot": ["@ts-charts/plot@0.2.9", "", { "dependencies": { "@ts-charts/scale": "0.2.9", "@ts-charts/shape": "0.2.9" } }, "sha512-DwcalqRqGcpIGfZIM8KgV61JuSLz8GIV5wet3VzOGWUIpI9rXS7AC2A6hWLR5lyvPBbDeeelVWBWvGSN9ZEQKw=="],
 
     "@ts-charts/scale": ["@ts-charts/scale@0.2.9", "", { "dependencies": { "@ts-charts/array": "0.2.9", "@ts-charts/format": "0.2.9", "@ts-charts/interpolate": "0.2.9", "@ts-charts/time": "0.2.9", "@ts-charts/time-format": "0.2.9" } }, "sha512-aFH9bqDOcSXdQvdWJZFzsMx87NIgxXZNlK4WpebjsLB0nxtWgs1Sc2dxLnWmWxOBK65vCAt2wsGR5xz21yFlhQ=="],
 

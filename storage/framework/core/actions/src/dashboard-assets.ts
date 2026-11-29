@@ -10,6 +10,7 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   let script: Promise<string> | undefined
   let iconCss: Promise<string> | undefined
   let charts: Promise<string> | undefined
+  let analyticsFlow: Promise<string> | undefined
 
   async function bundleCharts(): Promise<string> {
     const result = await Bun.build({
@@ -79,9 +80,18 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
         throw error
       }
     },
-    '/__deps/analytics-flow.svg': () => new Response(Bun.file(join(defaultsRoot, 'assets/dashboard-analytics-flow.svg')), {
-      headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-cache' },
-    }),
+    '/__deps/analytics-flow.svg': async () => {
+      analyticsFlow ??= import('./dashboard-analytics-flow').then(({ dashboardAnalyticsFlow }) => dashboardAnalyticsFlow())
+      try {
+        return new Response(await analyticsFlow, {
+          headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-cache' },
+        })
+      }
+      catch (error) {
+        analyticsFlow = undefined
+        throw error
+      }
+    },
     '/__deps/dashboard-icons.css': async () => {
       iconCss ??= buildIconCss()
       try {
