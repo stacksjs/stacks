@@ -23,6 +23,39 @@ describe('automated production revision', () => {
     expect(() => automatedDeploymentRevision('production', { REVIEWOS: 'true', REVIEWOS_REF: 'refs/heads/main', REVIEWOS_SHA: 'abc' })).toThrow('full commit SHA')
   })
 
+  test('uses the approved GitHub workflow revision when the default branch advances', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'stacks-workflow-revision-'))
+    directories.push(directory)
+    const path = join(directory, 'event.json')
+    const repository = { full_name: 'stacksjs/example' }
+    const approvedSha = 'a'.repeat(40)
+    const triggeringRun = {
+      event: 'push', head_branch: 'main', head_sha: approvedSha,
+      conclusion: 'success', head_repository: repository,
+    }
+    const event = { action: 'completed', repository, workflow_run: triggeringRun }
+    const env = {
+      GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'workflow_run', GITHUB_EVENT_PATH: path,
+      GITHUB_REPOSITORY: repository.full_name, GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'b'.repeat(40),
+    }
+    writeFileSync(path, JSON.stringify(event))
+
+    expect(automatedDeploymentRevision('production', env)).toEqual({ ref: 'refs/heads/main', sha: approvedSha })
+
+    for (const change of [
+      { conclusion: 'failure' },
+      { head_repository: { full_name: 'fork/example' } },
+      { event: 'pull_request' },
+      { head_sha: 'invalid' },
+    ]) {
+      writeFileSync(path, JSON.stringify({ ...event, workflow_run: { ...triggeringRun, ...change } }))
+      expect(() => automatedDeploymentRevision('production', env)).toThrow()
+    }
+    writeFileSync(path, '{')
+    expect(() => automatedDeploymentRevision('production', env)).toThrow()
+    expect(() => automatedDeploymentRevision('production', { ...env, GITHUB_EVENT_PATH: undefined })).toThrow()
+  })
+
   test('checks fresh origin state, rejects checkout mismatch and fails closed when origin is unavailable', async () => {
     const root = mkdtempSync(join(tmpdir(), 'stacks-deploy-revision-'))
     directories.push(root)

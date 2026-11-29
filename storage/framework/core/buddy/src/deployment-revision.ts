@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
@@ -27,6 +28,41 @@ export interface AutomatedDeploymentRevision {
   sha: string
 }
 
+interface GitHubWorkflowRunEvent {
+  action?: string
+  repository?: { full_name?: string }
+  workflow_run?: {
+    event?: string
+    conclusion?: string
+    head_branch?: string
+    head_sha?: string
+    head_repository?: { full_name?: string }
+  }
+}
+
+function githubCompletedWorkflow(variables: NodeJS.ProcessEnv): { ref?: string, sha?: string } {
+  let event: GitHubWorkflowRunEvent | null
+  try {
+    event = JSON.parse(readFileSync(variables.GITHUB_EVENT_PATH ?? '', 'utf8'))
+  }
+  catch {
+    throw new Error('Automated production deployment requires the GitHub workflow_run event payload.')
+  }
+
+  const repository = variables.GITHUB_REPOSITORY?.toLowerCase()
+  const run = event?.workflow_run
+  if (!repository || event?.action !== 'completed' || run?.conclusion !== 'success'
+    || (run.event !== 'push' && run.event !== 'workflow_dispatch')
+    || String(event.repository?.full_name).toLowerCase() !== repository
+    || String(run.head_repository?.full_name).toLowerCase() !== repository)
+    throw new Error('Automated production deployment requires a successful branch workflow from the same GitHub repository.')
+
+  return {
+    ref: typeof run.head_branch === 'string' && run.head_branch ? `refs/heads/${run.head_branch}` : undefined,
+    sha: typeof run.head_sha === 'string' ? run.head_sha : undefined,
+  }
+}
+
 /** Capture provider metadata before loading application environment files. */
 export function automatedDeploymentRevision(environment: string, variables: NodeJS.ProcessEnv = process.env): AutomatedDeploymentRevision | undefined {
   if (environment !== 'production')
@@ -34,8 +70,11 @@ export function automatedDeploymentRevision(environment: string, variables: Node
   const prefix = variables.REVIEWOS === 'true' ? 'REVIEWOS' : variables.GITHUB_ACTIONS === 'true' ? 'GITHUB' : undefined
   if (!prefix)
     return undefined
-  const ref = variables[`${prefix}_REF`]
-  const sha = variables[`${prefix}_SHA`]
+  // For workflow_run, GitHub's default variables describe the receiving
+  // workflow's branch head. The triggering run owns the approved revision.
+  const { ref, sha } = prefix === 'GITHUB' && variables.GITHUB_EVENT_NAME === 'workflow_run'
+    ? githubCompletedWorkflow(variables)
+    : { ref: variables[`${prefix}_REF`], sha: variables[`${prefix}_SHA`] }
   if (!ref?.startsWith('refs/heads/') || !sha || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sha))
     throw new Error('Automated production deployment requires a branch ref and full commit SHA from the CI provider.')
   return Object.freeze({ ref, sha: sha.toLowerCase() })
