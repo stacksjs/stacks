@@ -158,6 +158,12 @@ function resolveDefaultsCorsPath(): string {
     return vendored
   }
 }
+// The request inspector, outermost so it times the whole pipeline and can
+// expose its header alongside CORS's. Registers nothing unless the debugbar
+// is enabled, which it never is in production.
+const { installApiDebugbar } = await import('@stacksjs/debugbar')
+installApiDebugbar(route)
+
 const corsMod = await import(resolveDefaultsCorsPath())
 const corsMiddleware: Middleware = corsMod.default
 route.use(corsMiddleware.toRouterHandler())

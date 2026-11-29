@@ -49,6 +49,7 @@
         "@stacksjs/cron": "0.75.726",
         "@stacksjs/database": "0.75.726",
         "@stacksjs/datetime": "0.75.726",
+        "@stacksjs/debugbar": "0.75.726",
         "@stacksjs/defaults": "0.75.726",
         "@stacksjs/desktop": "^0.2.960",
         "@stacksjs/desktop-build": "0.75.726",
@@ -147,6 +148,7 @@
         "@stacksjs/components": "^0.2.960",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
+        "@stacksjs/debugbar": "workspace:*",
         "@stacksjs/desktop-build": "workspace:*",
         "@stacksjs/dns": "workspace:*",
         "@stacksjs/docs": "workspace:*",
@@ -379,6 +381,7 @@
         "@stacksjs/commerce": "0.75.726",
         "@stacksjs/config": "0.75.726",
         "@stacksjs/database": "0.75.726",
+        "@stacksjs/debugbar": "0.75.726",
         "@stacksjs/desktop-build": "0.75.726",
         "@stacksjs/dns": "0.75.726",
         "@stacksjs/dnsx": "^0.2.3",
@@ -656,6 +659,26 @@
       "version": "0.75.726",
       "devDependencies": {
         "@stacksjs/utils": "workspace:*",
+        "better-dx": "^0.2.39",
+      },
+    },
+    "storage/framework/core/debugbar": {
+      "name": "@stacksjs/debugbar",
+      "version": "0.75.726",
+      "dependencies": {
+        "@stacksjs/auth": "workspace:*",
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/database": "workspace:*",
+        "@stacksjs/error-handling": "workspace:*",
+        "@stacksjs/events": "workspace:*",
+        "@stacksjs/logging": "workspace:*",
+        "@stacksjs/path": "workspace:*",
+        "@stacksjs/query-builder": "workspace:*",
+        "@stacksjs/queue": "workspace:*",
+        "@stacksjs/router": "workspace:*",
+        "@stacksjs/types": "workspace:*",
+      },
+      "devDependencies": {
         "better-dx": "^0.2.39",
       },
     },
@@ -1770,6 +1793,8 @@
     "@stacksjs/database": ["@stacksjs/database@workspace:storage/framework/core/database"],
 
     "@stacksjs/datetime": ["@stacksjs/datetime@workspace:storage/framework/core/datetime"],
+
+    "@stacksjs/debugbar": ["@stacksjs/debugbar@workspace:storage/framework/core/debugbar"],
 
     "@stacksjs/defaults": ["@stacksjs/defaults@workspace:storage/framework/core/defaults"],
 

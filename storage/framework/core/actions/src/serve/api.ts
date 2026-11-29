@@ -156,6 +156,15 @@ await injectGlobalAutoImports()
 // LoginAction.ts no longer receives fixes). Cheap and never throws.
 warnShadowedSecurityDefaults()
 
+// The request inspector, for `buddy serve` run on a development machine. In
+// production this registers nothing: the package answers false before it
+// reads its config. A release that predates the package simply has none.
+try {
+  const { installApiDebugbar } = await import('@stacksjs/debugbar')
+  installApiDebugbar(route)
+}
+catch { /* no debugbar in this install */ }
+
 // Import routes
 await route.importRoutes()
 

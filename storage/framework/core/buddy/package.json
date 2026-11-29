@@ -116,6 +116,7 @@
     "@stacksjs/commerce": "0.75.726",
     "@stacksjs/config": "0.75.726",
     "@stacksjs/database": "0.75.726",
+    "@stacksjs/debugbar": "0.75.726",
     "@stacksjs/desktop-build": "0.75.726",
     "@stacksjs/dns": "0.75.726",
     "@stacksjs/dnsx": "^0.2.3",

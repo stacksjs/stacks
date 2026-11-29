@@ -76,6 +76,15 @@ async function startDefaultServer() {
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
+  // The request inspector. Undefined, with nothing mounted and no hook
+  // attached, unless the debugbar is enabled, which it never is in production.
+  // Created before stx is imported: it has to see the page server start to
+  // learn each request's socket peer (see peer.ts in @stacksjs/debugbar).
+  const { createViewsDebugbar } = await import('@stacksjs/debugbar')
+  const debugbar = createViewsDebugbar({
+    clientAddress: (req, server) => viewClientAddress(req, (devRelayWorker?.wrap(server as never) ?? server) as Parameters<typeof viewClientAddress>[1]),
+  })
+
   // The stx dev server resolves like any other dependency. To develop against
   // a local STX build, `bun link` it into the project — bare resolution then
   // picks the link up the same other node module.
@@ -254,6 +263,13 @@ async function startDefaultServer() {
       if (ready)
         return ready
 
+      // Before any `await`, as the request scope below: the collection this
+      // opens has to be the one the render's queries and logs are heard in.
+      // Answers `/__debugbar/**` itself.
+      const inspected = debugbar?.onRequest(req, server)
+      if (inspected)
+        return inspected
+
       beginRequestCapture(req)
       // First, before any `await`: this request's scope for its server
       // scripts (see `installRequestScope()` above).
@@ -403,7 +419,9 @@ async function startDefaultServer() {
       const answered = seeded ?? secured
       const shown = clearShownFormFlash(req, answered ?? response, config.app?.key)
       finishRequestCapture(req, shown)
-      return shown === (answered ?? response) ? answered : shown
+      const finished = shown === (answered ?? response) ? answered : shown
+      // Last, so the bar records the headers the browser receives.
+      return debugbar?.onResponse(req, finished ?? response) ?? finished
     },
   })
 }

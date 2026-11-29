@@ -212,6 +212,18 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { stxPageAuthMiddleware } = await import('@stacksjs/auth')
   const { enhanceRequest, loadMiddlewareHandlers, registerPeerSource } = await import('@stacksjs/router')
   const pageMiddleware = await loadMiddlewareHandlers()
+
+  // The request inspector, for `buddy serve` run on a development machine.
+  // Undefined in production, where the package answers before it reads its
+  // config, so nothing below mounts: no hook, no endpoint, no script tag.
+  // Created before stx is imported, as in the dev views server.
+  let debugbar: import('@stacksjs/debugbar').ViewsDebugbar | undefined
+  try {
+    debugbar = (await import('@stacksjs/debugbar')).createViewsDebugbar({
+      clientAddress: (req, server) => server ? viewClientAddress(req, relay ? relay.wrap(server as ServeServer) : server as ServeServer) : null,
+    })
+  }
+  catch { /* no debugbar in this install */ }
   // Rebuild the barrels when the installed package set moved since they were
   // written (stacksjs/stacks#2445). Same guard as the API entry; see the
   // comment there for why the manifest mtime is the right trigger. Warns
@@ -494,6 +506,12 @@ export async function startProductionServer(options?: { port?: string | number, 
           if (warmupProbe)
             return warmupProbe
 
+          // Before any `await`, as the request scope below. Answers
+          // `/__debugbar/**` itself. Undefined in production.
+          const inspected = debugbar?.onRequest(req, server)
+          if (inspected)
+            return inspected
+
           beginRequestCapture(req)
           // First, before any `await`: this request's scope for its
           // server scripts (see `installRequestScope()` above).
@@ -620,6 +638,10 @@ export async function startProductionServer(options?: { port?: string | number, 
         // impossible for anyone whose first request wasn't an API GET. The
         // token has to ride the HTML that carries the form.
         onResponse: async (req: Request, response: Response) => {
+          // Every exit below goes through this, so the bar records the
+          // headers the browser receives. A no-op without a debugbar.
+          const inspect = (finished: Response | undefined): Response | undefined =>
+            debugbar?.onResponse(req, finished ?? response) ?? finished
           const method = req.method.toUpperCase()
           const safeMethod = method === 'GET' || method === 'HEAD'
           let current = response
@@ -644,7 +666,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             ?? securityResponse ?? (current === response ? undefined : current)
           if (!safeMethod) {
             finishRequestCapture(req, secured ?? response)
-            return secured
+            return inspect(secured)
           }
 
           let finished: Response | undefined
@@ -674,12 +696,12 @@ export async function startProductionServer(options?: { port?: string | number, 
           // contract exactly, `undefined` — meaning "unchanged" — included.
           if (!documentCacheControl) {
             finishRequestCapture(req, finished ?? response)
-            return finished
+            return inspect(finished)
           }
 
           const cached = applyDocumentCacheControl(req, finished ?? response, documentCacheControl)
           finishRequestCapture(req, cached ?? finished ?? response)
-          return cached
+          return inspect(cached)
         },
       })
 

@@ -83,6 +83,7 @@
     "@stacksjs/components": "^0.2.960",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/database": "workspace:*",
+    "@stacksjs/debugbar": "workspace:*",
     "@stacksjs/desktop-build": "workspace:*",
     "@stacksjs/dns": "workspace:*",
     "@stacksjs/docs": "workspace:*",
