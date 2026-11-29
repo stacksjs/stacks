@@ -20,7 +20,7 @@
 import { posix, resolve } from 'node:path'
 import process from 'node:process'
 import { filesystems, app as appConfig } from '@stacksjs/config'
-import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrlOptions, PutResult, PutStreamOptions, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
+import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrlOptions, PutResult, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
 import { AzureBlobStorageAdapter } from './adapters/azure'
 import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
