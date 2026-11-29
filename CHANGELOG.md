@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.723...v0.75.724)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: pin the published plot dependency ([485ffd3](https://github.com/stacksjs/stacks/commit/485ffd3)) _(by Chris Breuer)_
+- **dashboard**: use published ts-charts plot for analytics flow ([3b4eb32](https://github.com/stacksjs/stacks/commit/3b4eb32)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.722...v0.75.723)
 
 ## 🐛 Bug Fixes

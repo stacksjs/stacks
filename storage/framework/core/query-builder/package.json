@@ -2,7 +2,7 @@
   "name": "@stacksjs/query-builder",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.723",
+  "version": "0.75.724",
   "description": "The Stacks Query Builder integration",
   "author": "Chris Breuer",
   "contributors": [
