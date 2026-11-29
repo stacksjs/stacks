@@ -8,6 +8,7 @@ import {
   cachePath,
   configPath,
   corePath,
+  debugbarPath,
   dirname,
   extname,
   featureFlagsPath,
@@ -74,6 +75,12 @@ describe('corePath', () => {
   it('should join a subpath', () => {
     const result = corePath('strings')
     expect(result).toContain('storage/framework/core/strings')
+  })
+})
+
+describe('debugbarPath', () => {
+  it('resolves the debugbar core package', () => {
+    expect(debugbarPath('src/index.ts')).toContain('core/debugbar/src/index.ts')
   })
 })
 

@@ -4,6 +4,12 @@ import path from 'node:path'
 import { alias } from '../src/index'
 
 describe('@stacksjs/alias', () => {
+  it('resolves debugbar package aliases', () => {
+    expect(alias['@stacksjs/debugbar']).toContain('core/debugbar/src/index.ts')
+    expect(alias['stacks/debugbar']).toBe(alias['@stacksjs/debugbar'])
+    expect(alias['@stacksjs/debugbar/*']).toContain('core/debugbar/src/*')
+  })
+
   it('resolves feature flag package aliases', () => {
     expect(alias['@stacksjs/feature-flags']).toContain('core/feature-flags/src/index.ts')
     expect(alias['stacks/feature-flags']).toBe(alias['@stacksjs/feature-flags'])

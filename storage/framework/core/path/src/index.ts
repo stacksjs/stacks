@@ -741,6 +741,11 @@ export function eventsPath(path?: string): string {
   return corePath(`events/${path || ''}`)
 }
 
+/** Returns the path to the debugbar core package. */
+export function debugbarPath(path?: string): string {
+  return corePath(`debugbar/${path || ''}`)
+}
+
 /** Returns the path to the feature-flags core package. */
 export function featureFlagsPath(path?: string): string {
   return corePath(`feature-flags/${path || ''}`)
@@ -1899,6 +1904,7 @@ export interface Path {
   eslintPluginPath: (path?: string) => string
   errorHandlingPath: (path?: string) => string
   eventsPath: (path?: string) => string
+  debugbarPath: (path?: string) => string
   featureFlagsPath: (path?: string) => string
   coreEnvPath: (path?: string) => string
   healthPath: (path?: string) => string
@@ -2055,6 +2061,7 @@ export const path: Path = {
   eslintPluginPath,
   errorHandlingPath,
   eventsPath,
+  debugbarPath,
   featureFlagsPath,
   coreEnvPath,
   healthPath,
