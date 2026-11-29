@@ -47,6 +47,13 @@ export function acceptedPublications(log: string): AcceptedPublication[] {
 
 type ReadPublic = (url: string, init: { method: 'GET', signal: AbortSignal, cache?: 'no-store', redirect?: 'error' }) => Promise<Response>
 
+async function neverPublished(name: string, registry: string, read: ReadPublic, timeoutMs: number): Promise<boolean> {
+  const url = new URL(`/${encodeURIComponent(name).replace(/^%40/, '@')}`, registry)
+  const response = await read(url.href, { method: 'GET', signal: AbortSignal.timeout(timeoutMs), cache: 'no-store', redirect: 'error' })
+  await response.body?.cancel()
+  return response.status === 404
+}
+
 export async function npmDistTags(
   name: string,
   registry = 'https://registry.npmjs.org',
@@ -58,6 +65,12 @@ export async function npmDistTags(
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 404) return {}
+    // npm answers 401, not 404, on the dist-tags of a scoped package that
+    // has never been published: it cannot say whether the name is private
+    // or absent. The public packument can, so a new package is confirmed
+    // absent there before it is treated as having no tags. Anything else
+    // behind a 401 is still an error.
+    if (response.status === 401 && await neverPublished(name, registry, read, timeoutMs)) return {}
     throw new Error(`Could not read npm latest for ${name}: HTTP ${response.status}`)
   }
   const tags: unknown = await response.json().catch(() => null)

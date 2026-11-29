@@ -26,6 +26,16 @@ describe('npm release channels', () => {
     await assertNpmLatestMayAdvance(support, 'https://registry.npmjs.org', read)
   })
 
+  it('reads a 401 on dist-tags as absent only when the public packument says the package was never published', async () => {
+    const registry = (packument: number) => async (url: string) => {
+      if (!url.includes('support')) return Response.json({ latest: '0.75.709' })
+      return new Response(null, { status: url.includes('/-/package/') ? 401 : packument })
+    }
+    expect(await npmReleaseChannel([stacks, support], stacks.version, registry(404))).toBe('latest')
+    await expect(npmReleaseChannel([stacks, support], stacks.version, registry(200))).rejects.toThrow('HTTP 401')
+    await expect(npmReleaseChannel([stacks, support], stacks.version, registry(401))).rejects.toThrow('HTTP 401')
+  })
+
   it('refuses unexpected or malformed registry responses', async () => {
     await expect(npmLatestVersion(stacks.name, 'https://registry.npmjs.org', async () => new Response(null, { status: 503 }))).rejects.toThrow('HTTP 503')
     await expect(npmLatestVersion(stacks.name, 'https://registry.npmjs.org', async () => Response.json({ latest: 'unexpected' }))).rejects.toThrow('invalid latest')
