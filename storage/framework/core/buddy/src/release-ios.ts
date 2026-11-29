@@ -79,6 +79,25 @@ export function nextBuildTag(version: string, tags: string[], latestRun?: number
   return `${prefix}${nextBuildNumber(0, builds)}`
 }
 
+/**
+ * The next build's tag when this machine uploads the build itself
+ * (`ios.testFlightDelivery: 'upload'`): one above every number App Store
+ * Connect has for the version and every tag cut for it. Apple refuses a build
+ * number it has seen for a version, and a tag that already exists names
+ * another commit, so both count.
+ */
+export function nextUploadBuildTag(version: string, tags: readonly string[], storeBuilds: readonly number[]): string {
+  marketingVersion(version)
+  const prefix = `v${version}-build.`
+  const tagged = tags
+    .filter(tag => tag.startsWith(prefix))
+    .map(tag => tag.slice(prefix.length))
+    .filter(number => /^[1-9]\d*$/.test(number))
+    .map(Number)
+  const used = [...tagged, ...storeBuilds].filter(number => Number.isSafeInteger(number) && number > 0)
+  return `${prefix}${nextBuildNumber(0, used)}`
+}
+
 /** Atomically publish the candidate and its tag, retaining the commit on rejection. */
 export function pushIosReleaseTag(cwd: string, tag: string): void {
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -109,11 +128,18 @@ export function pushIosReleaseTag(cwd: string, tag: string): void {
  * "build 34 crashes", and the hardest thing to reconstruct later. Without a
  * key it is only a count of tags, and the release says so rather than claim it.
  */
-export function iosReleaseSummary(tag: string, options: { numberedByXcodeCloud: boolean }): { name: string, body: string } {
+export function iosReleaseSummary(tag: string, options: { numberedByXcodeCloud: boolean, uploaded?: boolean }): { name: string, body: string } {
   const match = /^v(\d+\.\d+\.\d+)-build\.(\d+)$/.exec(tag)
   if (!match)
     throw new Error(`${tag} is not an iOS build tag (v<version>-build.<n>)`)
   const [, version, build] = match
+  // An uploaded build carries the number the release gave it: the tag's.
+  if (options.uploaded) {
+    return {
+      name: `${version} (build ${build})`,
+      body: `Version ${version}, TestFlight build **${build}**: \`buddy release:ios\` archived, signed and uploaded this tag, and its number is the build number TestFlight shows.`,
+    }
+  }
   return {
     name: `${version} (build ${build})`,
     body: options.numberedByXcodeCloud

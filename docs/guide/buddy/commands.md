@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **420 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **421 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -61,7 +61,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `publish` | 8 |
 | `queue` | 21 |
 | `realtime` | 2 |
-| `release` | 10 |
+| `release` | 11 |
 | `route` | 1 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
@@ -5323,7 +5323,7 @@ Create the GitHub release for a pushed tag (default: the newest), with the chang
 
 ### `release:ios`
 
-Ship the iOS app: regenerate its project for production, commit, tag and push
+Ship the iOS app: regenerate its project for production, commit, tag and push; with ios.testFlightDelivery 'upload', also archive, sign and upload the build
 
 - Usage: `$ buddy release:ios`
 - Namespace: `release`
@@ -5337,7 +5337,7 @@ Ship the iOS app: regenerate its project for production, commit, tag and push
 | `--skip-github-release` | Push the tag without creating its GitHub release | boolean, optional | `false` |
 | `--notes` | What to Test for this build, instead of the notes generated from the commits since the previous build | value, required | - |
 | `--notes-file` | Read What to Test from a file (also RELEASE_NOTES / RELEASE_NOTES_FILE, or release.notes in config/mobile.ts) | value, required | - |
-| `--wait` | Wait for processing, notes and configured internal TestFlight group delivery (default 60 minutes; needs an App Store Connect API key) | value, optional | - |
+| `--wait` | Wait for processing, notes and configured internal TestFlight group delivery (default 60 minutes, and on by default for an upload delivery; needs an App Store Connect API key) | value, optional | - |
 | `--dry-run` | Run the release without actually releasing | boolean, optional | `false` |
 
 ### `release:notes`
@@ -5401,9 +5401,22 @@ Verify retained historical library bytes using only the current verifier
 | `--directory` | Retained native library candidate directory | value, required | - |
 | `--output` | Save the read-only registry verification receipt | value, required | - |
 
+### `release:testers`
+
+Make the addresses in ios.testFlightTesters testers of the app's internal TestFlight groups
+
+- Usage: `$ buddy release:testers`
+- Namespace: `release`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--dry-run` | Report what would change without changing anything in App Store Connect | boolean, optional | `false` |
+
 ### `release:testflight`
 
-Complete internal tester delivery for an existing iOS release tag
+Complete internal tester delivery for an existing iOS release tag, uploading its retained build first when an upload delivery stopped short
 
 - Usage: `$ buddy release:testflight [tag]`
 - Namespace: `release`

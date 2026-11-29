@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, unreleasableSite, withIosVersion } from '../src/release-ios'
+import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, unreleasableSite, withIosVersion } from '../src/release-ios'
 
 const CONFIG = `export default {
   ios: {
@@ -70,6 +70,26 @@ describe('buddy release:ios', () => {
     expect(counted.body).not.toContain('TestFlight build **39**')
     expect(counted.body).toContain('may differ')
     expect(() => iosReleaseSummary('v1.0.0', { numberedByXcodeCloud: true })).toThrow()
+  })
+
+  it('numbers an uploaded build one above everything the store and the tags used for the version', () => {
+    // Tipami: build 1 was uploaded by hand and never tagged.
+    expect(nextUploadBuildTag('1.0.0', [], [1])).toBe('v1.0.0-build.2')
+    expect(nextUploadBuildTag('1.0.0', [], [])).toBe('v1.0.0-build.1')
+    // A tag whose upload never arrived still names a commit: its number is spent.
+    expect(nextUploadBuildTag('1.0.0', ['v1.0.0-build.4', 'v1.0.0-build.2'], [3, 1])).toBe('v1.0.0-build.5')
+    expect(nextUploadBuildTag('1.0.0', ['v1.0.0-build.2'], [7, 3])).toBe('v1.0.0-build.8')
+    // Another version's tags and malformed numbers do not count.
+    expect(nextUploadBuildTag('1.1.0', ['v1.0.0-build.9', 'v1.1.0-build.x', 'v1.1.0-build.1.5'], [Number.NaN, 0, -3])).toBe('v1.1.0-build.1')
+    expect(() => nextUploadBuildTag('1.0.0-beta.1', [], [])).toThrow()
+  })
+
+  it('says an uploaded build was built by the release itself, with no Xcode Cloud in the sentence', () => {
+    const uploaded = iosReleaseSummary('v1.0.0-build.2', { numberedByXcodeCloud: false, uploaded: true })
+    expect(uploaded.name).toBe('1.0.0 (build 2)')
+    expect(uploaded.body).toContain('TestFlight build **2**')
+    expect(uploaded.body).toContain('archived, signed and uploaded')
+    expect(uploaded.body).not.toContain('Xcode Cloud')
   })
 })
 

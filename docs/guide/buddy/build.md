@@ -243,6 +243,76 @@ APP_STORE_CONNECT_ISSUER_ID=00000000-0000-0000-0000-000000000000
 APP_STORE_CONNECT_PRIVATE_KEY_PATH=/path/to/AuthKey_ABC123DEFG.p8
 ```
 
+#### Uploading without Xcode Cloud
+
+An app with no Xcode Cloud product has nothing that builds its tags. Set
+`ios.testFlightDelivery: 'upload'` and `buddy release:ios` does the whole
+delivery from the Mac it runs on: archive, sign, upload, then wait until
+testers have the build.
+
+```ts
+// config/mobile.ts
+export default {
+  ios: {
+    bundleId: 'com.example.app',
+    version: '1.0.0',
+    teamId: 'ABCDE12345',                 // the Apple developer team that signs
+    testFlightDelivery: 'upload',         // default: 'xcode-cloud'
+    testFlightGroups: ['Internal Testing'],
+    testFlightTesters: ['you@example.com'],
+  },
+}
+```
+
+It needs Xcode, an Apple Distribution certificate for the team in the
+keychain, and the App Store Connect API key from above. A key the Mac already
+keeps where Apple's tools look for it (`~/.appstoreconnect/private_keys/AuthKey_<key id>.p8`)
+needs no path: `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` are
+enough. Anything missing is named before the release builds, commits or tags.
+
+What the release does, in order:
+
+1. Numbers the build one above every build App Store Connect has for the
+   version and every `v<version>-build.*` tag, and generates the project with
+   that number (`ios.buildNumber` in the config is not edited).
+2. Archives the Release configuration with automatic signing authenticated by
+   the API key, which also registers the bundle id of an extension target.
+3. Exports the IPA signed with the keychain's Apple Distribution certificate
+   and one App Store profile per bundle id. A profile that already exists and
+   is active is used; otherwise the release creates `Stacks App Store <bundle id>`
+   through the API. The key does not need the Admin role cloud signing asks for.
+4. Commits what changed, tags `v<version>-build.<n>` and pushes main with the
+   tag. A project directory your `.gitignore` excludes stays out of the commit.
+5. Creates the GitHub release, uploads the IPA, syncs the testers and waits for
+   `IN_BETA_TESTING`, setting What to Test through the API. `--wait` is on by
+   default here (60 minutes), because nothing else finishes the delivery.
+
+Nothing is published until the IPA exists, so a build that does not compile or
+cannot be signed leaves no tag behind. If the upload fails after the tag is
+out, the signed IPA is kept under `storage/framework/mobile/ios/build/release/`
+and `buddy release:testflight <tag>` uploads it and finishes the delivery. The
+archive and DerivedData are removed once Apple accepts the upload, and the IPA
+once testers have the build.
+
+#### Testers
+
+`ios.testFlightTesters` lists the email addresses that must be testers in
+`ios.testFlightGroups`. `release:ios` and `release:testflight` sync them, and
+`buddy release:testers` does it with no build involved:
+
+```bash
+buddy release:testers --dry-run   # what would change, nothing written
+buddy release:testers
+```
+
+The first group name is created as an internal group when the app has none by
+it. An internal group only takes App Store Connect users who can see the app:
+a team user who cannot is given access to this one app, and an address that is
+not on the team is reported and left alone. Invite that person to the team
+yourself (Users and Access, with a role limited to the app), or test with them
+through an external group, which needs Beta App Review. The sync never invites
+anyone to the team and never submits a build for review.
+
 #### What to Test
 
 Every release tells its testers what changed. The notes are written from the
@@ -266,7 +336,8 @@ They go to three places:
 - **TestFlight.** The release commit carries
   `TestFlight/WhatToTest.<locale>.txt` beside the Xcode project
   (`storage/framework/mobile/ios/TestFlight/`), which is where Xcode Cloud
-  looks when it uploads the build. `en-US` always, plus each language of
+  looks when it uploads the build. An upload delivery sets the same text
+  through the App Store Connect API once the build is processed. `en-US` always, plus each language of
   `ios.nativeMessages` (`de` → `de-DE`). The file is kept under 1000
   characters, because Xcode Cloud has been seen to drop larger ones silently;
   a longer list ends with `…and 12 more`.

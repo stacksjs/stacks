@@ -212,8 +212,31 @@ export interface IosMobileConfig {
   deploymentTarget?: string
   watchDeploymentTarget?: string
   teamId?: string
-  /** Existing internal TestFlight group names that receive processed releases. */
+  /**
+   * Internal TestFlight group names that receive processed releases. With
+   * `testFlightTesters`, the first name is created as an internal group when
+   * the app has none by it; otherwise every name must already exist.
+   */
   testFlightGroups?: string[]
+  /**
+   * How `buddy release:ios` gets a build into TestFlight.
+   *
+   * - `'xcode-cloud'` (default): the release commits the Xcode project and
+   *   pushes a tag, and an Xcode Cloud workflow that builds tags does the rest.
+   * - `'upload'`: the release archives, signs and uploads the build from the
+   *   machine it runs on, then waits until testers have it. Needs a Mac with
+   *   Xcode, `teamId`, an Apple Distribution certificate in the keychain, and
+   *   an App Store Connect API key. No Xcode Cloud product is involved.
+   */
+  testFlightDelivery?: 'xcode-cloud' | 'upload'
+  /**
+   * Email addresses that must be testers in `testFlightGroups`. Synced by
+   * `buddy release:ios`, `buddy release:testflight` and `buddy release:testers`
+   * through the App Store Connect API. An internal group only takes team
+   * users: one who cannot see the app yet is given access to this app, and an
+   * address that is not on the team is reported, never invited.
+   */
+  testFlightTesters?: string[]
   url?: string
   webAssets?: string
   fallbackWebAssets?: string

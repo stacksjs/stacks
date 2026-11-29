@@ -47,6 +47,14 @@ project's normal `buddy workflow:step native-verify` command. Confirm Apple
 tester availability and the published media independently. Keep recovery
 results separate from the original CI verdict.
 
+## iOS builds
+
+`buddy release:ios` ships the iOS app to TestFlight, either by pushing a tag
+an Xcode Cloud workflow builds or, with `ios.testFlightDelivery: 'upload'`, by
+archiving, signing and uploading the build itself. `buddy release:testflight
+<tag>` resumes a delivery, and `buddy release:testers` syncs the testers in
+`ios.testFlightTesters`. See [shipping the iOS app to TestFlight](./build.md#shipping-the-ios-app-to-testflight).
+
 ## Usage
 
 Choose the increment explicitly for a non-interactive release:

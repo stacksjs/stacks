@@ -7,6 +7,7 @@ import { applyWithheldEnv } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderSpecifier, craftBuilderVersion } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
+import { RELEASE_BUILD_NUMBER_ENV, releaseBuildNumber } from './ios-build-number'
 import { assertCraftSupportsAppShortcuts, assertCraftSupportsCapabilities, assertCraftSupportsCrashReporting, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts, toCraftIosConfig, validateIosMobileConfig, writeIosActivityTypes } from './ios-config'
 import { generateXcodeProject, resolveXcodegen } from './ios-toolchain'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
@@ -73,7 +74,7 @@ if (!existsSync(configPath)) {
 applyWithheldEnv()
 const configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`) as { default: MobileConfig }
 const mobile = configModule.default
-const config = mobile.ios
+const config = releaseBuildNumber(mobile.ios, process.env[RELEASE_BUILD_NUMBER_ENV])
 validateIosMobileConfig(config)
 // The stx router swipes back itself; WebKit's gesture on as well fights it.
 if (config.swipeNavigation === true && config.swipeBack !== 'webview')

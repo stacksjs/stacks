@@ -10,10 +10,14 @@
  * The key is an App Store Connect API key (Users and Access → Integrations →
  * App Store Connect API), App Manager role or above:
  *   APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, and the .p8 key as
- *   APP_STORE_CONNECT_PRIVATE_KEY (its contents) or _PRIVATE_KEY_PATH.
+ *   APP_STORE_CONNECT_PRIVATE_KEY (its contents) or _PRIVATE_KEY_PATH, or as
+ *   `AuthKey_<key id>.p8` where Apple's tools already look for it
+ *   (`~/.appstoreconnect/private_keys` and the rest).
  * Without one, releases work as before and say what they cannot do.
  */
 import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { nextBuildNumber } from '@stacksjs/bumpx'
 
 const API = 'https://api.appstoreconnect.apple.com'
@@ -24,14 +28,51 @@ export interface AppStoreConnectCredentials {
   privateKey: string
 }
 
+/**
+ * Where Apple's own tools (altool, xcodebuild, Transporter) look for
+ * `AuthKey_<key id>.p8`, in their order. A key a Mac already keeps there needs
+ * no copy in the project: the key id and issuer id are enough.
+ */
+export function appStoreConnectKeyLocations(keyId: string, env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string[] {
+  const home = env.HOME || homedir()
+  const file = `AuthKey_${keyId}.p8`
+  return [
+    ...(env.API_PRIVATE_KEYS_DIR?.trim() ? [join(env.API_PRIVATE_KEYS_DIR.trim(), file)] : []),
+    join(cwd, 'private_keys', file),
+    join(home, 'private_keys', file),
+    join(home, '.private_keys', file),
+    join(home, '.appstoreconnect', 'private_keys', file),
+  ]
+}
+
+/**
+ * The .p8 file the configured key lives in, when it is a file at all:
+ * `APP_STORE_CONNECT_PRIVATE_KEY_PATH`, else one of Apple's standard
+ * locations. Null when the key is only given as contents.
+ */
+export function appStoreConnectKeyPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string | null {
+  const keyPath = env.APP_STORE_CONNECT_PRIVATE_KEY_PATH?.trim()
+  if (keyPath)
+    return existsSync(keyPath) ? keyPath : null
+  if (env.APP_STORE_CONNECT_PRIVATE_KEY?.trim())
+    return null
+  const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim()
+  // The id becomes a file name: refuse anything that could leave the directory.
+  if (!keyId || !/^[A-Za-z0-9]+$/.test(keyId))
+    return null
+  return appStoreConnectKeyLocations(keyId, env, cwd).find(candidate => existsSync(candidate)) ?? null
+}
+
 /** The API key from the environment, or null when one is not configured. */
-export function appStoreConnectCredentials(env: Record<string, string | undefined> = process.env): AppStoreConnectCredentials | null {
+export function appStoreConnectCredentials(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): AppStoreConnectCredentials | null {
   const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim()
   const issuerId = env.APP_STORE_CONNECT_ISSUER_ID?.trim()
   let privateKey = env.APP_STORE_CONNECT_PRIVATE_KEY?.trim()
-  const keyPath = env.APP_STORE_CONNECT_PRIVATE_KEY_PATH?.trim()
-  if (!privateKey && keyPath && existsSync(keyPath))
-    privateKey = readFileSync(keyPath, 'utf8').trim()
+  if (!privateKey) {
+    const keyPath = appStoreConnectKeyPath(env, cwd)
+    if (keyPath)
+      privateKey = readFileSync(keyPath, 'utf8').trim()
+  }
   if (!keyId || !issuerId || !privateKey)
     return null
   // An env file keeps a multi-line key on one line with literal \n.
@@ -75,6 +116,81 @@ export interface TestFlightGroup {
   isInternalGroup: boolean
   /** Apple distributes builds automatically; actual membership may appear later. */
   hasAccessToAllBuilds?: boolean
+}
+
+/** An App Store provisioning profile, as App Store Connect hands it out. */
+export interface ProvisioningProfile {
+  id: string
+  name: string
+  uuid: string
+  /** The `.mobileprovision` file, base64. */
+  content: string
+  bundleId: string
+  /** Made by this call, as opposed to found. */
+  created: boolean
+}
+
+/** The name of the App Store profile `buddy release:ios` keeps for a bundle id. */
+export function managedProfileName(bundleIdentifier: string): string {
+  return `Stacks App Store ${bundleIdentifier}`
+}
+
+/** What happened to one address in one group when testers were synced. */
+export interface TesterSync {
+  email: string
+  group: string
+  /**
+   * `member`: already a tester of the group. `added`: made one now. `would-add`:
+   * a dry run that found nothing in the way. `not-on-team`: not an App Store
+   * Connect user, which an internal group requires. `invitation-pending`: invited
+   * to the team but has not accepted. `failed`: Apple refused, see `detail`.
+   */
+  outcome: 'member' | 'added' | 'would-add' | 'not-on-team' | 'invitation-pending' | 'failed'
+  /** The team user could not see the app, so its visibility was granted (or would be). */
+  grantedAppAccess?: boolean
+  /** The group did not exist and was created (or would be). */
+  createdGroup?: boolean
+  detail?: string
+}
+
+export interface TesterSyncOptions {
+  /** Read and report only: no group, visibility or tester is written. */
+  dryRun?: boolean
+}
+
+const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
+
+/** The addresses as written once each, trimmed, or an error naming the first that is not one. */
+export function testerAddresses(emails: readonly unknown[]): string[] {
+  if (!Array.isArray(emails))
+    throw new Error('ios.testFlightTesters must be an array of email addresses')
+  const seen = new Map<string, string>()
+  for (const value of emails) {
+    const email = typeof value === 'string' ? value.trim() : ''
+    if (!EMAIL.test(email))
+      throw new Error(`ios.testFlightTesters must contain email addresses, not ${JSON.stringify(value)}`)
+    if (!seen.has(email.toLowerCase()))
+      seen.set(email.toLowerCase(), email)
+  }
+  return [...seen.values()]
+}
+
+/** One line per address and group, in words a person can act on. */
+export function describeTesterSync(results: readonly TesterSync[]): string[] {
+  return results.map((result) => {
+    const access = result.grantedAppAccess
+      ? (result.outcome === 'would-add' ? ', after granting their team account access to this app' : ', and their team account can now see this app')
+      : ''
+    const group = `${JSON.stringify(result.group)}${result.createdGroup ? (result.outcome === 'would-add' ? ' (the group would be created)' : ' (created)') : ''}`
+    switch (result.outcome) {
+      case 'member': return `${result.email} is already a tester in ${group}`
+      case 'added': return `${result.email} is now a tester in ${group}${access}`
+      case 'would-add': return `${result.email} would be added to ${group}${access}`
+      case 'invitation-pending': return `${result.email} has been invited to the App Store Connect team but has not accepted yet. ${group} is an internal group, so they can join it once they accept; run \`buddy release:testers\` again then.`
+      case 'not-on-team': return `${result.email} is not on the App Store Connect team, and ${group} is an internal group, which only takes team users. Either invite them to the team (Users and Access, with a role limited to this app) and run \`buddy release:testers\` again, or test with them through an external group, which needs Beta App Review. Nothing was sent to them.`
+      default: return `${result.email} could not be added to ${group}: ${result.detail ?? 'App Store Connect refused'}`
+    }
+  })
 }
 
 export class AppStoreConnect {
@@ -229,6 +345,203 @@ export class AppStoreConnect {
     }
   }
 
+  /**
+   * The App Store distribution certificate both App Store Connect and this
+   * keychain have: `localSha1` are the SHA-1 hashes of the signing identities
+   * installed here (`security find-identity`). Null when none matches.
+   */
+  async distributionCertificate(localSha1: readonly string[]): Promise<{ id: string, sha1: string, name: string } | null> {
+    const local = new Set(localSha1.map(hash => hash.toUpperCase()))
+    const rows = await this.pages('/v1/certificates?filter[certificateType]=DISTRIBUTION,IOS_DISTRIBUTION&limit=200&fields[certificates]=certificateContent,displayName,name,expirationDate')
+    for (const row of rows) {
+      const content = row.attributes?.certificateContent
+      if (typeof content !== 'string' || !content) continue
+      const expires = Date.parse(String(row.attributes?.expirationDate ?? ''))
+      if (Number.isFinite(expires) && expires <= Date.now()) continue
+      const sha1 = new Bun.CryptoHasher('sha1').update(Buffer.from(content, 'base64')).digest('hex').toUpperCase()
+      if (local.has(sha1))
+        return { id: String(row.id), sha1, name: String(row.attributes?.name ?? row.attributes?.displayName ?? 'Apple Distribution') }
+    }
+    return null
+  }
+
+  /**
+   * An active App Store provisioning profile for `bundleIdentifier` that
+   * signs with `certificateId`: one that exists already, whoever made it, else
+   * a new one named for the bundle id. A profile this method made earlier that
+   * Apple has since invalidated (a capability changed) is replaced; nobody
+   * else's profile is ever removed.
+   */
+  async appStoreProfile(bundleIdentifier: string, certificateId: string): Promise<ProvisioningProfile> {
+    const identifiers = await this.pages(`/v1/bundleIds?filter[identifier]=${encodeURIComponent(bundleIdentifier)}&limit=200&fields[bundleIds]=identifier,platform`)
+    // The filter matches prefixes too (`org.example.app` finds `org.example.app.widget`).
+    const bundle = identifiers.find(row => row.attributes?.identifier === bundleIdentifier)
+    if (!bundle)
+      throw new Error(`App Store Connect has no bundle id ${bundleIdentifier}. Archiving with automatic signing registers it; register it under Certificates, Identifiers & Profiles when it was archived another way.`)
+    const managedName = managedProfileName(bundleIdentifier)
+    const profiles = await this.pages(`/v1/bundleIds/${encodeURIComponent(bundle.id)}/profiles?limit=200&fields[profiles]=name,profileType,profileState,uuid,expirationDate,profileContent`)
+    const stale: string[] = []
+    for (const profile of profiles) {
+      const attributes = profile.attributes ?? {}
+      if (attributes.profileType !== 'IOS_APP_STORE') continue
+      const expires = Date.parse(String(attributes.expirationDate ?? ''))
+      const usable = attributes.profileState === 'ACTIVE' && typeof attributes.profileContent === 'string' && (!Number.isFinite(expires) || expires > Date.now())
+      if (usable) {
+        const certificates = await this.pages(`/v1/profiles/${encodeURIComponent(profile.id)}/certificates?limit=200&fields[certificates]=serialNumber`)
+        if (certificates.some(certificate => String(certificate.id) === certificateId))
+          return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: false }
+      }
+      if (attributes.name === managedName) stale.push(String(profile.id))
+    }
+    // A profile name is unique in a team, so ours has to go before its successor.
+    for (const id of stale)
+      await this.request(`/v1/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const created = await this.request('/v1/profiles', {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          type: 'profiles',
+          attributes: { name: managedName, profileType: 'IOS_APP_STORE' },
+          relationships: {
+            bundleId: { data: { type: 'bundleIds', id: String(bundle.id) } },
+            certificates: { data: [{ type: 'certificates', id: certificateId }] },
+          },
+        },
+      }),
+    })
+    const attributes = created?.data?.attributes ?? {}
+    if (typeof attributes.profileContent !== 'string' || !attributes.uuid)
+      throw new Error(`App Store Connect created no usable App Store profile for ${bundleIdentifier}`)
+    return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true }
+  }
+
+  /**
+   * Make every address a tester of every named internal group.
+   *
+   * An internal group only takes App Store Connect users who can see the app.
+   * A team user who cannot is given this one app's visibility. An address that
+   * is not a team user is reported and left alone: joining a developer team is
+   * not something a release decides for anyone. The first group is created as
+   * an internal group when the app has none by that name; a later name must
+   * already exist. One address failing never stops the others.
+   */
+  async syncTesters(appId: string, groupNames: readonly string[], emails: readonly unknown[], options: TesterSyncOptions = {}): Promise<TesterSync[]> {
+    const addresses = testerAddresses(emails)
+    if (!addresses.length) return []
+    const names = [...new Set((Array.isArray(groupNames) ? groupNames : []).map(name => typeof name === 'string' ? name.trim() : ''))]
+    if (!names.length || names.some(name => !name))
+      throw new Error('ios.testFlightTesters needs ios.testFlightGroups to name the internal group they join')
+    const dryRun = options.dryRun === true
+    const existing: TestFlightGroup[] = (await this.pages(`/v1/apps/${encodeURIComponent(appId)}/betaGroups?limit=200&fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds`))
+      .map(row => ({ id: String(row.id), name: String(row.attributes?.name ?? ''), isInternalGroup: row.attributes?.isInternalGroup === true, hasAccessToAllBuilds: row.attributes?.hasAccessToAllBuilds === true }))
+    const groups: Array<{ group: TestFlightGroup | null, name: string, created: boolean }> = []
+    for (const [index, name] of names.entries()) {
+      const matching = existing.filter(group => group.name === name)
+      if (matching.length > 1 || matching[0] && !matching[0].isInternalGroup)
+        throw new Error(`TestFlight group ${JSON.stringify(name)} must name one internal group for this app`)
+      if (matching[0]) {
+        groups.push({ group: matching[0], name, created: false })
+        continue
+      }
+      if (index > 0)
+        throw new Error(`TestFlight group ${JSON.stringify(name)} does not exist for this app; only the first ios.testFlightGroups name is created`)
+      if (dryRun) {
+        groups.push({ group: null, name, created: true })
+        continue
+      }
+      // Automatic distribution: every processed build reaches the team's own
+      // testers without a per-build assignment.
+      const created = await this.request('/v1/betaGroups', {
+        method: 'POST',
+        body: JSON.stringify({ data: { type: 'betaGroups', attributes: { name, isInternalGroup: true, hasAccessToAllBuilds: true }, relationships: { app: { data: { type: 'apps', id: appId } } } } }),
+      })
+      groups.push({ group: { id: String(created?.data?.id), name, isInternalGroup: true, hasAccessToAllBuilds: true }, name, created: true })
+    }
+
+    const members = new Map<string, Set<string>>()
+    for (const { group } of groups) {
+      if (!group) continue
+      const rows = await this.pages(`/v1/betaGroups/${encodeURIComponent(group.id)}/betaTesters?limit=200&fields[betaTesters]=email`)
+      members.set(group.id, new Set(rows.map(row => String(row.attributes?.email ?? '').toLowerCase())))
+    }
+
+    const results: TesterSync[] = []
+    for (const email of addresses) {
+      const lower = email.toLowerCase()
+      const pending = groups.filter(({ group }) => !group || !members.get(group.id)!.has(lower))
+      for (const { group, name } of groups) {
+        if (group && members.get(group.id)!.has(lower))
+          results.push({ email, group: name, outcome: 'member' })
+      }
+      if (!pending.length) continue
+      const report = (outcome: TesterSync['outcome'], extra: Partial<TesterSync> = {}) => {
+        for (const { name, created } of pending)
+          results.push({ email, group: name, outcome, ...(created ? { createdGroup: true } : {}), ...extra })
+      }
+      try {
+        const user = (await this.request(`/v1/users?filter[username]=${encodeURIComponent(email)}&limit=10&fields[users]=username,firstName,lastName,allAppsVisible`))
+          ?.data?.find((row: any) => String(row.attributes?.username ?? '').toLowerCase() === lower)
+        if (!user) {
+          const invited = (await this.request(`/v1/userInvitations?filter[email]=${encodeURIComponent(email)}&limit=10&fields[userInvitations]=email`))
+            ?.data?.some((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+          report(invited ? 'invitation-pending' : 'not-on-team')
+          continue
+        }
+        let grantedAppAccess = false
+        if (user.attributes?.allAppsVisible !== true) {
+          const visible = await this.pages(`/v1/users/${encodeURIComponent(user.id)}/visibleApps?limit=200&fields[apps]=bundleId`)
+          if (!visible.some(app => String(app.id) === appId)) {
+            grantedAppAccess = true
+            if (!dryRun) {
+              await this.request(`/v1/users/${encodeURIComponent(user.id)}/relationships/visibleApps`, {
+                method: 'POST',
+                body: JSON.stringify({ data: [{ type: 'apps', id: appId }] }),
+              })
+            }
+          }
+        }
+        if (dryRun) {
+          report('would-add', grantedAppAccess ? { grantedAppAccess } : {})
+          continue
+        }
+        const tester = (await this.request(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&limit=10&fields[betaTesters]=email`))
+          ?.data?.find((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+        for (const entry of pending) {
+          const group = entry.group!
+          try {
+            if (tester) {
+              await this.request(`/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/betaTesters`, {
+                method: 'POST',
+                body: JSON.stringify({ data: [{ type: 'betaTesters', id: String(tester.id) }] }),
+              })
+            }
+            else {
+              await this.request('/v1/betaTesters', {
+                method: 'POST',
+                body: JSON.stringify({
+                  data: {
+                    type: 'betaTesters',
+                    attributes: { email, firstName: user.attributes?.firstName ?? undefined, lastName: user.attributes?.lastName ?? undefined },
+                    relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+                  },
+                }),
+              })
+            }
+            members.get(group.id)?.add(lower)
+            results.push({ email, group: entry.name, outcome: 'added', ...(entry.created ? { createdGroup: true } : {}), ...(grantedAppAccess ? { grantedAppAccess } : {}) })
+          }
+          catch (error) {
+            results.push({ email, group: entry.name, outcome: 'failed', ...(grantedAppAccess ? { grantedAppAccess } : {}), detail: error instanceof Error ? error.message : String(error) })
+          }
+        }
+      }
+      catch (error) {
+        report('failed', { detail: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return results
+  }
+
   /** The app's App Store Connect id, from its bundle id. */
   async appId(bundleId: string): Promise<string> {
     const body = await this.request(`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&limit=1`)
@@ -252,9 +565,9 @@ export class AppStoreConnect {
     return Number.isSafeInteger(number) && number >= 0 ? number : null
   }
 
-  /** The app's TestFlight builds, newest first. */
-  async builds(appId: string): Promise<TestFlightBuild[]> {
-    const rows = await this.pages(`/v1/builds?filter[app]=${encodeURIComponent(appId)}&sort=-uploadedDate&limit=200&fields[builds]=version,uploadedDate,processingState,expired`)
+  /** The app's TestFlight builds, newest first; only those of one marketing version when `version` is given. */
+  async builds(appId: string, version?: string): Promise<TestFlightBuild[]> {
+    const rows = await this.pages(`/v1/builds?filter[app]=${encodeURIComponent(appId)}${version ? `&filter[preReleaseVersion.version]=${encodeURIComponent(version)}` : ''}&sort=-uploadedDate&limit=200&fields[builds]=version,uploadedDate,processingState,expired`)
     return rows.map((build: any) => ({
       id: build.id,
       number: Number(build.attributes?.version),

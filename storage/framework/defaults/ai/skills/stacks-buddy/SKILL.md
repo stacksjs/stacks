@@ -733,11 +733,14 @@ buddy release                # release new version via GitHub Actions
   --bump <type>              # non-interactive bump, including build, calendar, or x.y.z
   --preid <identifier>       # prerelease channel, for example beta or rc
 buddy release:ios            # iOS build: regenerate the project, commit, tag v<version>-build.<n>, push
+                             # ios.testFlightDelivery 'upload': also archive, sign and upload it (no Xcode Cloud)
   --bump <type>              # build (default) | patch | minor | major | x.y.z
   --notes <text>             # What to Test instead of the generated notes (also --notes-file, RELEASE_NOTES, config/mobile.ts release.notes)
-  --wait [minutes]           # wait for the build in App Store Connect, then set What to Test there too
+  --wait [minutes]           # wait for the build in App Store Connect, then set What to Test there too (default on for an upload)
   --keep-builds <n>          # TestFlight builds kept besides the new one
   --dry-run                  # print the tag, the notes and the GitHub release
+buddy release:testflight [tag] # finish tester delivery for a tag; uploads its retained IPA first when an upload stopped short
+buddy release:testers        # make ios.testFlightTesters testers of ios.testFlightGroups (--dry-run reports only)
 buddy release:notes [tag]    # a mobile tag's tester notes (--play: 500 chars for Google Play, --markdown, --testflight: set them in App Store Connect)
 buddy release:github [tag]   # create the GitHub release for a pushed tag
 buddy route                  # route management

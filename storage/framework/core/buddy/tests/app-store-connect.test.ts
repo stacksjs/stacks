@@ -1,9 +1,9 @@
 import { describe, expect, it, setSystemTime } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestFlightBuild } from '../src/app-store-connect'
-import { AppStoreConnect, appStoreConnectCredentials, appStoreConnectToken, buildsToExpire, tagForXcodeCloudRun, waitForBuild } from '../src/app-store-connect'
+import { AppStoreConnect, appStoreConnectCredentials, appStoreConnectKeyLocations, appStoreConnectKeyPath, appStoreConnectToken, buildsToExpire, describeTesterSync, managedProfileName, tagForXcodeCloudRun, testerAddresses, waitForBuild } from '../src/app-store-connect'
 
 /** A P-256 key pair, the private half as the .p8 PEM App Store Connect hands out. */
 async function keyPair(): Promise<{ pem: string, publicKey: CryptoKey }> {
@@ -197,6 +197,32 @@ describe('App Store Connect for release:ios', () => {
     expect(appStoreConnectCredentials({ APP_STORE_CONNECT_KEY_ID: 'K', APP_STORE_CONNECT_ISSUER_ID: 'I', APP_STORE_CONNECT_PRIVATE_KEY_PATH: file })?.privateKey).toBe(pem)
   })
 
+  it('finds the key where Apple\'s own tools keep it, so a project needs only its id and issuer', async () => {
+    const { pem } = await keyPair()
+    const home = mkdtempSync(join(tmpdir(), 'asc-home-'))
+    const cwd = mkdtempSync(join(tmpdir(), 'asc-cwd-'))
+    const env = { HOME: home, APP_STORE_CONNECT_KEY_ID: 'ABC123', APP_STORE_CONNECT_ISSUER_ID: 'I' }
+    expect(appStoreConnectKeyLocations('ABC123', { HOME: home, API_PRIVATE_KEYS_DIR: '/keys' }, cwd)).toEqual([
+      '/keys/AuthKey_ABC123.p8',
+      join(cwd, 'private_keys', 'AuthKey_ABC123.p8'),
+      join(home, 'private_keys', 'AuthKey_ABC123.p8'),
+      join(home, '.private_keys', 'AuthKey_ABC123.p8'),
+      join(home, '.appstoreconnect', 'private_keys', 'AuthKey_ABC123.p8'),
+    ])
+    expect(appStoreConnectKeyPath(env, cwd)).toBeNull()
+    expect(appStoreConnectCredentials(env, cwd)).toBeNull()
+    mkdirSync(join(home, '.appstoreconnect', 'private_keys'), { recursive: true })
+    const file = join(home, '.appstoreconnect', 'private_keys', 'AuthKey_ABC123.p8')
+    writeFileSync(file, pem)
+    expect(appStoreConnectKeyPath(env, cwd)).toBe(file)
+    expect(appStoreConnectCredentials(env, cwd)).toEqual({ keyId: 'ABC123', issuerId: 'I', privateKey: pem })
+    // A key given as contents is not a file, and a key id is never a path.
+    expect(appStoreConnectKeyPath({ ...env, APP_STORE_CONNECT_PRIVATE_KEY: pem }, cwd)).toBeNull()
+    expect(appStoreConnectKeyPath({ ...env, APP_STORE_CONNECT_KEY_ID: '../ABC123' }, cwd)).toBeNull()
+    // A path that was named and is missing is not papered over by another key.
+    expect(appStoreConnectKeyPath({ ...env, APP_STORE_CONNECT_PRIVATE_KEY_PATH: join(home, 'gone.p8') }, cwd)).toBeNull()
+  })
+
   it('signs a 20-minute ES256 token the key\'s public half verifies', async () => {
     const { pem, publicKey } = await keyPair()
     const token = await appStoreConnectToken({ keyId: 'ABC123', issuerId: 'issuer-uuid', privateKey: pem }, 1_700_000_000_000)
@@ -318,5 +344,188 @@ describe('App Store Connect for release:ios', () => {
     looks = 0
     expect(await waitForBuild(never, 'app', '1.0.0', 93, { ...options, timeoutMs: 0 })).toBeNull()
     expect(looks).toBe(1)
+  })
+})
+
+/** A fake App Store Connect for tester sync: Tipami as it stood before its first automated release. */
+function testerStore(overrides: { groups?: any[], members?: Record<string, string[]>, refuse?: (path: string, method: string) => Response | undefined } = {}) {
+  const writes: Array<{ method: string, path: string, body: any }> = []
+  const users: Record<string, any> = {
+    'owner@example.com': { id: 'u-owner', attributes: { username: 'owner@example.com', firstName: 'Olga', lastName: 'Owner', allAppsVisible: true } },
+    'second@example.com': { id: 'u-second', attributes: { username: 'Second@Example.com', firstName: 'Sam', lastName: 'Second', allAppsVisible: false } },
+    'seen@example.com': { id: 'u-seen', attributes: { username: 'seen@example.com', firstName: 'Sia', lastName: 'Seen', allAppsVisible: false } },
+  }
+  const groups = overrides.groups ?? [{ id: 'g-internal', attributes: { name: 'Internal Testing', isInternalGroup: true, hasAccessToAllBuilds: false } }]
+  const members = overrides.members ?? { 'g-internal': ['owner@example.com'] }
+  const api = new AppStoreConnect('token', async (input, init) => {
+    const url = new URL(input)
+    const method = init?.method ?? 'GET'
+    const refused = overrides.refuse?.(url.pathname, method)
+    if (refused) return refused
+    if (method !== 'GET') {
+      const body = JSON.parse(String(init?.body))
+      writes.push({ method, path: url.pathname, body })
+      if (url.pathname === '/v1/betaGroups') return Response.json({ data: { id: 'g-new' } }, { status: 201 })
+      return new Response(null, { status: 204 })
+    }
+    if (url.pathname === '/v1/apps/app/betaGroups') return Response.json({ data: groups })
+    const group = /^\/v1\/betaGroups\/([^/]+)\/betaTesters$/.exec(url.pathname)
+    if (group) return Response.json({ data: (members[group[1]!] ?? []).map(email => ({ id: `t-${email}`, attributes: { email } })) })
+    if (url.pathname === '/v1/users') return Response.json({ data: [users[url.searchParams.get('filter[username]')!.toLowerCase()]].filter(Boolean) })
+    if (url.pathname === '/v1/userInvitations') return Response.json({ data: url.searchParams.get('filter[email]') === 'invited@example.com' ? [{ id: 'i1', attributes: { email: 'invited@example.com' } }] : [] })
+    if (url.pathname === '/v1/users/u-second/visibleApps') return Response.json({ data: [{ id: 'other-app' }] })
+    if (url.pathname === '/v1/users/u-seen/visibleApps') return Response.json({ data: [{ id: 'app' }] })
+    if (url.pathname === '/v1/betaTesters') return Response.json({ data: url.searchParams.get('filter[email]') === 'seen@example.com' ? [{ id: 't-seen', attributes: { email: 'seen@example.com' } }] : [] })
+    return new Response(`Unexpected Apple request ${url.pathname}`, { status: 404 })
+  })
+  return { api, writes }
+}
+
+describe('TestFlight testers from config/mobile.ts', () => {
+  it('takes addresses once each and refuses anything that is not one', () => {
+    expect(testerAddresses([' a@example.com ', 'A@Example.com', 'b@example.com'])).toEqual(['a@example.com', 'b@example.com'])
+    expect(() => testerAddresses(['not an address'])).toThrow('email addresses')
+    expect(() => testerAddresses([42 as any])).toThrow('email addresses')
+    expect(() => testerAddresses('a@example.com' as any)).toThrow('array')
+  })
+
+  it('adds a team user who cannot see the app by granting that one app, and leaves a stranger alone', async () => {
+    const { api, writes } = testerStore()
+    const results = await api.syncTesters('app', ['Internal Testing'], ['owner@example.com', 'second@example.com', 'seen@example.com', 'stranger@example.com', 'invited@example.com'])
+    expect(results).toEqual([
+      { email: 'owner@example.com', group: 'Internal Testing', outcome: 'member' },
+      { email: 'second@example.com', group: 'Internal Testing', outcome: 'added', grantedAppAccess: true },
+      { email: 'seen@example.com', group: 'Internal Testing', outcome: 'added' },
+      { email: 'stranger@example.com', group: 'Internal Testing', outcome: 'not-on-team' },
+      { email: 'invited@example.com', group: 'Internal Testing', outcome: 'invitation-pending' },
+    ])
+    expect(writes).toEqual([
+      // Visibility of this app only, never a role change.
+      { method: 'POST', path: '/v1/users/u-second/relationships/visibleApps', body: { data: [{ type: 'apps', id: 'app' }] } },
+      // No tester record yet: one is created in the group, named as the team knows them.
+      { method: 'POST', path: '/v1/betaTesters', body: { data: { type: 'betaTesters', attributes: { email: 'second@example.com', firstName: 'Sam', lastName: 'Second' }, relationships: { betaGroups: { data: [{ type: 'betaGroups', id: 'g-internal' }] } } } } },
+      // An existing tester record joins the group.
+      { method: 'POST', path: '/v1/betaGroups/g-internal/relationships/betaTesters', body: { data: [{ type: 'betaTesters', id: 't-seen' }] } },
+    ])
+    // Nobody was invited to the team or to anything else.
+    expect(writes.some(write => write.path.includes('userInvitations'))).toBe(false)
+    const lines = describeTesterSync(results)
+    expect(lines[1]).toBe('second@example.com is now a tester in "Internal Testing", and their team account can now see this app')
+    expect(lines[3]).toContain('is not on the App Store Connect team')
+    expect(lines[3]).toContain('Beta App Review')
+    expect(lines[3]).toContain('Nothing was sent to them')
+    expect(lines[4]).toContain('has not accepted yet')
+    expect(lines.join(' ')).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('writes nothing in a dry run and says what it would do', async () => {
+    const { api, writes } = testerStore({ groups: [], members: {} })
+    const results = await api.syncTesters('app', ['Team'], ['second@example.com', 'stranger@example.com'], { dryRun: true })
+    expect(writes).toEqual([])
+    expect(results).toEqual([
+      { email: 'second@example.com', group: 'Team', outcome: 'would-add', createdGroup: true, grantedAppAccess: true },
+      { email: 'stranger@example.com', group: 'Team', outcome: 'not-on-team', createdGroup: true },
+    ])
+    expect(describeTesterSync(results)[0]).toBe('second@example.com would be added to "Team" (the group would be created), after granting their team account access to this app')
+  })
+
+  it('creates the first group as an internal one when the app has none by that name, and only the first', async () => {
+    const { api, writes } = testerStore({ groups: [], members: {} })
+    const results = await api.syncTesters('app', ['Team'], ['owner@example.com'])
+    expect(writes[0]).toEqual({ method: 'POST', path: '/v1/betaGroups', body: { data: { type: 'betaGroups', attributes: { name: 'Team', isInternalGroup: true, hasAccessToAllBuilds: true }, relationships: { app: { data: { type: 'apps', id: 'app' } } } } } })
+    expect(results).toEqual([{ email: 'owner@example.com', group: 'Team', outcome: 'added', createdGroup: true }])
+    expect(writes[1]!.body.data.relationships.betaGroups.data).toEqual([{ type: 'betaGroups', id: 'g-new' }])
+    await expect(testerStore().api.syncTesters('app', ['Internal Testing', 'Missing'], ['owner@example.com'])).rejects.toThrow('only the first')
+  })
+
+  it('needs a group to put testers in, and never an external one', async () => {
+    await expect(testerStore().api.syncTesters('app', [], ['owner@example.com'])).rejects.toThrow('ios.testFlightGroups')
+    const external = testerStore({ groups: [{ id: 'g-public', attributes: { name: 'Public', isInternalGroup: false } }] })
+    await expect(external.api.syncTesters('app', ['Public'], ['owner@example.com'])).rejects.toThrow('internal group')
+    expect(external.writes).toEqual([])
+    // No addresses: nothing is even asked.
+    expect(await testerStore({ refuse: () => new Response('no', { status: 500 }) }).api.syncTesters('app', ['Team'], [])).toEqual([])
+  })
+
+  it('reports Apple\'s refusal for one address and still adds the next', async () => {
+    const { api } = testerStore({ refuse: (path, method) => method === 'POST' && path === '/v1/betaTesters' ? new Response('{"errors":[{"detail":"Tester is not eligible"}]}', { status: 409 }) : undefined })
+    const results = await api.syncTesters('app', ['Internal Testing'], ['second@example.com', 'seen@example.com'])
+    expect(results[0]).toMatchObject({ email: 'second@example.com', outcome: 'failed', grantedAppAccess: true })
+    expect(results[0]!.detail).toContain('Tester is not eligible')
+    expect(results[1]).toEqual({ email: 'seen@example.com', group: 'Internal Testing', outcome: 'added' })
+    expect(describeTesterSync(results)[0]).toContain('could not be added')
+  })
+})
+
+describe('App Store signing through the API', () => {
+  const der = Buffer.from('the distribution certificate')
+  const sha1 = new Bun.CryptoHasher('sha1').update(der).digest('hex').toUpperCase()
+
+  it('matches the keychain\'s distribution identity to the certificate App Store Connect lists', async () => {
+    const api = new AppStoreConnect('token', async (input) => {
+      const url = new URL(input)
+      expect(url.searchParams.get('filter[certificateType]')).toBe('DISTRIBUTION,IOS_DISTRIBUTION')
+      return Response.json({ data: [
+        { id: 'expired', attributes: { certificateContent: der.toString('base64'), name: 'Old', expirationDate: '2001-01-01T00:00:00Z' } },
+        { id: 'other', attributes: { certificateContent: Buffer.from('someone else').toString('base64'), name: 'Other' } },
+        { id: 'ours', attributes: { certificateContent: der.toString('base64'), name: 'Apple Distribution: Example', expirationDate: '2999-01-01T00:00:00Z' } },
+      ] })
+    })
+    expect(await api.distributionCertificate([sha1.toLowerCase()])).toEqual({ id: 'ours', sha1, name: 'Apple Distribution: Example' })
+    expect(await api.distributionCertificate(['0'.repeat(40)])).toBeNull()
+  })
+
+  function profileStore(profiles: any[], certificates: Record<string, string[]> = {}) {
+    const writes: Array<{ method: string, path: string, body?: any }> = []
+    const api = new AppStoreConnect('token', async (input, init) => {
+      const url = new URL(input)
+      const method = init?.method ?? 'GET'
+      if (method === 'DELETE') { writes.push({ method, path: url.pathname }); return new Response(null, { status: 204 }) }
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body))
+        writes.push({ method, path: url.pathname, body })
+        return Response.json({ data: { id: 'p-new', attributes: { name: body.data.attributes.name, uuid: '11111111-2222-3333-4444-555555555555', profileContent: 'bmV3' } } }, { status: 201 })
+      }
+      if (url.pathname === '/v1/bundleIds') {
+        // Apple's filter matches prefixes: the widget comes back for the app too.
+        return Response.json({ data: [{ id: 'b-widget', attributes: { identifier: 'org.example.app.liveactivity' } }, { id: 'b-app', attributes: { identifier: 'org.example.app' } }] })
+      }
+      if (url.pathname === '/v1/bundleIds/b-app/profiles') return Response.json({ data: profiles })
+      const owner = /^\/v1\/profiles\/([^/]+)\/certificates$/.exec(url.pathname)
+      if (owner) return Response.json({ data: (certificates[owner[1]!] ?? []).map(id => ({ id })) })
+      return new Response(`Unexpected Apple request ${url.pathname}`, { status: 404 })
+    })
+    return { api, writes }
+  }
+  const active = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, attributes: { name, profileType: 'IOS_APP_STORE', profileState: 'ACTIVE', uuid: `${id}-uuid`, profileContent: 'b2xk', expirationDate: '2999-01-01T00:00:00Z', ...extra } })
+
+  it('reuses an active App Store profile signed with this certificate, whoever made it', async () => {
+    const { api, writes } = profileStore([
+      active('p-dev', 'Development', { profileType: 'IOS_APP_DEVELOPMENT' }),
+      active('p-elsewhere', 'Another machine'),
+      active('p-hand', 'Made by hand'),
+    ], { 'p-elsewhere': ['c-other'], 'p-hand': ['c-ours'] })
+    expect(await api.appStoreProfile('org.example.app', 'c-ours')).toEqual({ id: 'p-hand', name: 'Made by hand', uuid: 'p-hand-uuid', content: 'b2xk', bundleId: 'org.example.app', created: false })
+    expect(writes).toEqual([])
+  })
+
+  it('creates its own profile when none is usable, replacing only the one it made before', async () => {
+    const managed = managedProfileName('org.example.app')
+    expect(managed).toBe('Stacks App Store org.example.app')
+    const { api, writes } = profileStore([
+      active('p-hand', 'Made by hand', { profileState: 'INVALID' }),
+      active('p-ours', managed, { profileState: 'INVALID' }),
+    ])
+    const profile = await api.appStoreProfile('org.example.app', 'c-ours')
+    expect(profile).toMatchObject({ id: 'p-new', name: managed, created: true, bundleId: 'org.example.app' })
+    expect(writes).toEqual([
+      { method: 'DELETE', path: '/v1/profiles/p-ours' },
+      { method: 'POST', path: '/v1/profiles', body: { data: { type: 'profiles', attributes: { name: managed, profileType: 'IOS_APP_STORE' }, relationships: { bundleId: { data: { type: 'bundleIds', id: 'b-app' } }, certificates: { data: [{ type: 'certificates', id: 'c-ours' }] } } } } },
+    ])
+  })
+
+  it('says how a bundle id gets registered when App Store Connect has none', async () => {
+    const { api } = profileStore([])
+    await expect(api.appStoreProfile('org.example.unknown', 'c-ours')).rejects.toThrow('has no bundle id org.example.unknown')
   })
 })

@@ -31,6 +31,14 @@ opens with the same list. `--notes` / `--notes-file`, `RELEASE_NOTES`, or
 (`iosDependencies` in `config/deps.ts`, installed by `buddy setup:ios`); Xcode
 itself comes from the App Store, not Pantry.
 
+An app without an Xcode Cloud product sets `ios.testFlightDelivery: 'upload'`
+(with `ios.teamId`), and the same command archives, signs and uploads the
+build from the Mac it runs on, then waits until testers have it. The build
+number is then one above what App Store Connect and the release tags have used
+for the version. `ios.testFlightTesters` lists the addresses that must be
+testers in `ios.testFlightGroups`; `buddy release:testers` syncs them on its
+own. See [uploading without Xcode Cloud](./buddy/build.md#uploading-without-xcode-cloud).
+
 Use `--bump patch`, `minor`, `major`, or an explicit stable version only when
 deliberately changing the marketing version. Semantic prerelease identifiers
 and build metadata belong to package versions, not the iOS marketing field.

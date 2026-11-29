@@ -16,8 +16,10 @@ import { Action } from '@stacksjs/enums'
 import { withholdEnv } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import type { ReleaseNotesConfig } from '@stacksjs/actions/release-notes'
-import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, waitForBuild } from '../app-store-connect'
-import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
+import type { AppStoreConnectCredentials } from '../app-store-connect'
+import { AppStoreConnect, appStoreConnectCredentials, buildsToExpire, describeTesterSync, waitForBuild } from '../app-store-connect'
+import { buildIpa, iosReleaseArtifacts, missingForUpload, removeBuildProducts, removeIpa, testFlightDelivery, uploadIpa } from '../ios-upload'
+import { bumpedVersion, iosReleaseSummary, iosVersionIn, nextBuildTag, nextUploadBuildTag, pushIosReleaseTag, unreleasableSite, withIosVersion } from '../release-ios'
 import { appStoreLocales, commitsBetween, committedWhatToTest, fitNotes, NO_VISIBLE_CHANGES, PLAY_NOTES_LIMIT, previousMobileTag, resolveNotes, TESTFLIGHT_NOTES_LIMIT, testerNotes, writeWhatToTest, XCODE_CLOUD_NOTES_LIMIT } from '@stacksjs/actions/release-notes'
 import { resultFailed } from '../result'
 
@@ -47,8 +49,71 @@ const IOS_PROJECT_DIR = 'storage/framework/mobile/ios'
 const DEFAULT_WAIT_MINUTES = 60
 
 interface MobileReleaseSettings {
-  ios?: { bundleId?: string, nativeMessages?: { languages?: string[] }, testFlightGroups?: string[] }
+  ios?: { bundleId?: string, teamId?: string, nativeMessages?: { languages?: string[] }, testFlightGroups?: string[], testFlightDelivery?: unknown, testFlightTesters?: string[] }
   release?: ReleaseNotesConfig
+}
+
+/** The build-number variable `build:ios` reads from a release (see @stacksjs/actions build/ios-build-number). */
+const RELEASE_BUILD_NUMBER_ENV = 'STACKS_IOS_BUILD_NUMBER'
+
+/** Whether this machine can archive: `xcodebuild` answers. */
+function hasXcode(): boolean {
+  try {
+    execFileSync('xcodebuild', ['-version'], { stdio: 'ignore' })
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/** Whether git ignores `path`, so it can never be part of a release commit. */
+function gitIgnores(root: string, path: string): boolean {
+  try {
+    execFileSync('git', ['check-ignore', '--quiet', '--', path], { cwd: root, stdio: 'ignore' })
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Make the addresses in `ios.testFlightTesters` testers of the configured
+ * groups, and say what happened to each. Never throws: a release that is
+ * already out is not undone by a tester it could not add. Returns whether
+ * every address is (or, in a dry run, would be) a tester.
+ */
+async function syncConfiguredTesters(store: { api: AppStoreConnect, appId: string }, mobile: MobileReleaseSettings, options: { dryRun?: boolean } = {}): Promise<boolean> {
+  const testers = mobile.ios?.testFlightTesters ?? []
+  if (!Array.isArray(testers) || !testers.length) return true
+  try {
+    const results = await store.api.syncTesters(store.appId, mobile.ios?.testFlightGroups ?? [], testers, { dryRun: options.dryRun })
+    let complete = true
+    for (const [index, line] of describeTesterSync(results).entries()) {
+      const settled = ['member', 'added', 'would-add'].includes(results[index]!.outcome)
+      if (settled) log.info(line)
+      else log.warn(line)
+      complete &&= settled
+    }
+    return complete
+  }
+  catch (error) {
+    log.warn(`Could not sync TestFlight testers: ${error instanceof Error ? error.message : String(error)}. Retry with \`buddy release:testers\`.`)
+    return false
+  }
+}
+
+/** Send the retained IPA of `tag` to App Store Connect and drop the build products it no longer needs. */
+async function uploadRetainedIpa(root: string, tag: string, credentials: AppStoreConnectCredentials): Promise<void> {
+  const artifacts = iosReleaseArtifacts(join(root, IOS_PROJECT_DIR), tag)
+  log.info(`Uploading ${tag} to App Store Connect...`)
+  await uploadIpa({ ipa: artifacts.ipa, credentials })
+  // Apple has the build now. A second upload of the same number is refused,
+  // so the receipt is what a resumed delivery reads instead of uploading again.
+  writeFileSync(artifacts.receipt, `${JSON.stringify({ tag, uploadedAt: new Date().toISOString() }, null, 2)}\n`)
+  removeBuildProducts(artifacts)
+  log.info(`App Store Connect accepted ${tag}; it is processing the build`)
 }
 
 async function loadMobileConfig(configPath: string): Promise<MobileReleaseSettings> {
@@ -199,9 +264,17 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   // With an App Store Connect key, the tag carries the number TestFlight will
   // show: Xcode Cloud numbers every run, failed ones too, so a count of our
   // own tags drifted from it (build.4 arrived as (10)).
-  const wait = waitMinutes(options.wait)
   const mobile = await loadMobileConfig(configPath)
+  // Who builds the tag: an Xcode Cloud workflow, or this machine, which then
+  // has nobody else to finish the delivery and so waits by default.
+  const uploading = testFlightDelivery(mobile.ios?.testFlightDelivery) === 'upload'
+  const wait = waitMinutes(options.wait) ?? (uploading ? DEFAULT_WAIT_MINUTES : null)
   const credentials = appStoreConnectCredentials()
+  if (uploading) {
+    const missing = missingForUpload({ platform: process.platform, xcode: process.platform === 'darwin' && hasXcode(), teamId: mobile.ios?.teamId, credentials })
+    if (missing.length)
+      throw new Error(`ios.testFlightDelivery 'upload' needs:\n${missing.map(item => `  - ${item}`).join('\n')}\nNothing was built, committed, tagged or pushed.`)
+  }
   let store: { api: AppStoreConnect, appId: string } | null = null
   let numberedByXcodeCloud = false
   if (credentials) {
@@ -210,10 +283,17 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
       throw new Error('config/mobile.ts declares no ios.bundleId')
     const api = await AppStoreConnect.connect(credentials)
     store = { api, appId: await api.appId(bundleId) }
-    const latestRun = await api.latestXcodeCloudRun(store.appId)
-    if (latestRun !== null) {
-      tag = nextBuildTag(version, existingTags, latestRun)
-      numberedByXcodeCloud = true
+    if (uploading) {
+      // Nothing else numbers this build: it is one above what the store and
+      // the tags have used for the version, and the project is built with it.
+      tag = nextUploadBuildTag(version, existingTags, (await api.builds(store.appId, version)).map(build => build.number))
+    }
+    else {
+      const latestRun = await api.latestXcodeCloudRun(store.appId)
+      if (latestRun !== null) {
+        tag = nextBuildTag(version, existingTags, latestRun)
+        numberedByXcodeCloud = true
+      }
     }
   }
   else {
@@ -225,9 +305,20 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   const groups = mobile.ios?.testFlightGroups ?? []
   if (!Array.isArray(groups)) throw new Error('ios.testFlightGroups must be an array of existing internal group names')
   if (groups.length && !store) throw new Error('ios.testFlightGroups requires an App Store Connect API key')
-  if (store) await store.api.internalTestFlightGroups(store.appId, groups)
-  // With a key, the tag's number is the Xcode Cloud run, so TestFlight's.
-  const summary = iosReleaseSummary(tag, { numberedByXcodeCloud })
+  const testers = mobile.ios?.testFlightTesters ?? []
+  if (!Array.isArray(testers)) throw new Error('ios.testFlightTesters must be an array of email addresses')
+  if (testers.length && !store) throw new Error('ios.testFlightTesters requires an App Store Connect API key')
+  if (store) {
+    // The tester sync may create the first group, so only the rest must exist
+    // already; its own read-only pass checks the first and every address
+    // before anything is built.
+    await store.api.internalTestFlightGroups(store.appId, testers.length ? groups.slice(1) : groups)
+    if (testers.length) await store.api.syncTesters(store.appId, groups, testers, { dryRun: true })
+  }
+  // The tag's number is TestFlight's when Xcode Cloud's counter or this
+  // release's own allocation gave it.
+  const numbered = numberedByXcodeCloud || uploading
+  const summary = iosReleaseSummary(tag, { numberedByXcodeCloud, uploaded: uploading })
 
   // What testers are told: the commits since the previous build, unless a
   // person said it themselves (--notes, RELEASE_NOTES, config/mobile.ts).
@@ -239,12 +330,20 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   const githubNotes = notes.source === 'generated' ? (testerNotes(commits, { ...generateOptions, markdown: true }) || NO_VISIBLE_CHANGES) : notes.text
   const locales = notesLocales(mobile)
   const origin = notes.source === 'generated' ? `${commits.length} commits since ${previous ?? 'the first commit'}` : ({ flag: '--notes', env: 'RELEASE_NOTES', config: 'config/mobile.ts release.notes' } as const)[notes.source]
-  if (wait !== null && !numberedByXcodeCloud)
+  if (wait !== null && !numbered)
     log.warn('--wait needs an App Store Connect API key and an Xcode Cloud product to know the TestFlight build; Xcode Cloud still reads the What to Test file.')
+  // An ignored project directory is build output: the archive is made from it
+  // here, and nothing of it belongs in the release commit.
+  const projectIgnored = uploading && gitIgnores(root, IOS_PROJECT_DIR)
 
   if (options.dryRun) {
-    log.info(`What to Test (${origin}; ${locales.map(locale => `TestFlight/WhatToTest.${locale}.txt`).join(', ')}):\n\n${fitNotes(notes.text, XCODE_CLOUD_NOTES_LIMIT)}`)
+    if (uploading)
+      log.info(`Would build ${tag} for production, archive and sign it for team ${mobile.ios?.teamId}, push the tag, upload the IPA to App Store Connect and wait up to ${wait} min for testers to have it. Nothing was built, signed or uploaded.`)
+    log.info(uploading
+      ? `What to Test (${origin}; set through App Store Connect for ${locales.join(', ')}):\n\n${fitNotes(notes.text, TESTFLIGHT_NOTES_LIMIT)}`
+      : `What to Test (${origin}; ${locales.map(locale => `TestFlight/WhatToTest.${locale}.txt`).join(', ')}):\n\n${fitNotes(notes.text, XCODE_CLOUD_NOTES_LIMIT)}`)
     if (store) {
+      await syncConfiguredTesters(store, mobile, { dryRun: true })
       const retiring = buildsToExpire(await store.api.builds(store.appId), keep)
       log.info(retiring.length ? `After the new build is available to its testers, would expire TestFlight builds ${retiring.map(b => b.number).join(', ')}` : 'No TestFlight builds to expire')
     }
@@ -255,7 +354,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
     return tag
   }
 
-  const paths = ['config/mobile.ts', 'storage/framework/mobile/ios']
+  const paths = projectIgnored ? ['config/mobile.ts'] : ['config/mobile.ts', IOS_PROJECT_DIR]
   if (version !== current) {
     writeFileSync(configPath, withIosVersion(source, version))
     const pkgPath = join(root, 'package.json')
@@ -270,10 +369,13 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   // not enough on its own: the build is a child process, and Bun and the env
   // loader both read them back out of .env, so the child is told to withhold
   // them as well (#3028).
-  const devOverrides = ['MOBILE_URL', 'IOS_APP_VERSION', 'IOS_BUILD_NUMBER']
+  // An upload names its build number to the build; no other release takes one
+  // from the environment, a stray export included.
+  const { number: buildNumber } = buildNumberOf(tag)
+  const devOverrides = ['MOBILE_URL', 'IOS_APP_VERSION', 'IOS_BUILD_NUMBER', ...(uploading ? [] : [RELEASE_BUILD_NUMBER_ENV])]
   for (const key of devOverrides)
     delete process.env[key]
-  const result = await runAction(Action.BuildIos, { env: { ...withholdEnv(devOverrides), NODE_ENV: 'production' } })
+  const result = await runAction(Action.BuildIos, { env: { ...withholdEnv(devOverrides), NODE_ENV: 'production', ...(uploading ? { [RELEASE_BUILD_NUMBER_ENV]: String(buildNumber) } : {}) } })
   if (resultFailed(result))
     throw result.error ?? new Error('the iOS build failed')
 
@@ -286,10 +388,37 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
       throw new Error(`${problem}. Set ios.url in config/mobile.ts to the production site. Nothing was committed, tagged or pushed; restore the build output and any version bump with \`git checkout -- ${paths.join(' ')}\`.`)
   }
 
+  // Archive, sign and export before anything is published: a build that does
+  // not compile or cannot be signed leaves no tag behind.
+  if (uploading) {
+    try {
+      await buildIpa({
+        projectDirectory: join(root, IOS_PROJECT_DIR),
+        tag,
+        version,
+        build: buildNumber,
+        teamId: mobile.ios!.teamId!.trim(),
+        credentials: credentials!,
+        api: store!.api,
+        onStep: message => log.info(message),
+      })
+    }
+    catch (error) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\nNothing was committed, tagged or pushed; restore any version bump with \`git checkout -- ${paths.join(' ')}\`.`)
+    }
+  }
+
   // Xcode Cloud reads TestFlight/WhatToTest.<locale>.txt beside the project
-  // when it uploads the build, so the notes ride in the release commit.
-  const written = writeWhatToTest(root, IOS_PROJECT_DIR, notes.text, locales)
-  log.info(`What to Test from ${origin}: ${written.join(', ')}`)
+  // when it uploads the build, so the notes ride in the release commit. An
+  // upload sets them through App Store Connect; the file is still committed
+  // where the project is, so `release:notes` finds hand-written notes later.
+  if (!projectIgnored) {
+    const written = writeWhatToTest(root, IOS_PROJECT_DIR, notes.text, locales)
+    log.info(`What to Test from ${origin}: ${written.join(', ')}`)
+  }
+  else {
+    log.info(`What to Test from ${origin}, set through App Store Connect once the build is processed`)
+  }
 
   git('add', '--', ...paths)
   if (git('diff', '--cached', '--name-only'))
@@ -307,15 +436,43 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
       log.info(describeGitHubRelease(tag, published))
   }
 
+  // The tag is out. An upload that fails now is resumed, not redone: the
+  // signed IPA stays where `release:testflight` finds it.
+  if (uploading) {
+    try {
+      await uploadRetainedIpa(root, tag, credentials!)
+    }
+    catch (error) {
+      log.warn(`${error instanceof Error ? error.message : String(error)}\n${tag} is tagged and pushed, but its build is not in App Store Connect. The signed IPA is kept; resume with \`buddy release:testflight ${tag}\`.`)
+      process.exitCode = ExitCode.FatalError
+      return tag
+    }
+  }
+  else if (!existsSync(join(root, 'config/workflows.ts'))) {
+    log.info('A CI that builds tags (Xcode Cloud: Tag Changes, prefix "v") turns it into a TestFlight build now.')
+  }
+
+  // Before delivery, so a group the testers needed exists and they are in it
+  // when the build arrives.
+  if (store) await syncConfiguredTesters(store, mobile)
+
   // Upload/processing alone does not make a build installable. Keep existing
   // builds until the replacement is actually available to its testers.
   if (store) {
-    if (wait !== null && numberedByXcodeCloud) {
+    if (wait !== null && numbered) {
       if (!await deliverTestFlight(store, tag, notes.text, locales, wait, groups, keep)) process.exitCode = ExitCode.FatalError
+      else if (uploading) finishUpload(root, tag)
     }
     else log.info(`Older TestFlight builds are retained. Complete tester delivery with \`buddy release:testflight ${tag} --wait\`.`)
   }
   return tag
+}
+
+/** Testers have the build: the IPA and its upload receipt have done their work. */
+function finishUpload(root: string, tag: string): void {
+  const artifacts = iosReleaseArtifacts(join(root, IOS_PROJECT_DIR), tag)
+  removeIpa(artifacts)
+  rmSync(artifacts.receipt, { force: true })
 }
 
 interface ReleaseNotesCommandOptions {
@@ -393,16 +550,65 @@ async function releaseTestFlightCommand(tagArgument: string | undefined, options
   const api = await AppStoreConnect.connect(credentials)
   const store = { api, appId: await api.appId(mobile.ios.bundleId) }
   const groups = mobile.ios.testFlightGroups ?? []
-  await api.internalTestFlightGroups(store.appId, groups)
+  const testers = Array.isArray(mobile.ios.testFlightTesters) ? mobile.ios.testFlightTesters : []
+  await api.internalTestFlightGroups(store.appId, testers.length ? groups.slice(1) : groups)
   const keep = retainedBuildCount(options.keepBuilds)
+  // An upload delivery that stopped between the pushed tag and Apple's
+  // acceptance left its signed IPA behind: that upload is the first thing to
+  // resume. A receipt means Apple accepted it and is only still processing.
+  const uploading = testFlightDelivery(mobile.ios.testFlightDelivery) === 'upload'
+  const { version, number } = buildNumberOf(tag)
+  const artifacts = iosReleaseArtifacts(join(root, IOS_PROJECT_DIR), tag)
+  const needsUpload = uploading && !existsSync(artifacts.receipt) && !await api.build(store.appId, version, number)
+  if (needsUpload && !existsSync(artifacts.ipa))
+    throw new Error(`App Store Connect has no build ${number} of ${version}, and its signed IPA (${artifacts.ipa}) is not on this machine. Cut a new build with \`buddy release:ios\`.`)
   if (options.dryRun) {
+    if (needsUpload) log.info(`Would upload the retained ${artifacts.ipa} first.`)
+    await syncConfiguredTesters(store, mobile, { dryRun: true })
     log.info(`Would deliver ${tag}${groups.length ? ` to ${groups.join(', ')}` : ' using its existing internal tester access'}, confirm IN_BETA_TESTING, then retain ${keep} older builds. Nothing was distributed or expired.`)
     return
   }
+  if (needsUpload) await uploadRetainedIpa(root, tag, credentials)
+  await syncConfiguredTesters(store, mobile)
   // Delivery resumes preserve the build's already approved localized notes.
   // `release:notes --testflight` remains the explicit notes-editing command.
   if (!await deliverTestFlight(store, tag, undefined, notesLocales(mobile), waitMinutes(options.wait) ?? DEFAULT_WAIT_MINUTES, groups, keep))
     process.exitCode = ExitCode.FatalError
+  else if (uploading)
+    finishUpload(root, tag)
+}
+
+/**
+ * `buddy release:testers`: make the addresses in `ios.testFlightTesters`
+ * testers of `ios.testFlightGroups`, with no build involved.
+ */
+async function releaseTestersCommand(options: { dryRun?: boolean }): Promise<void> {
+  const root = process.cwd()
+  if (!options.dryRun) await assertPublicationAllowed({ cwd: root, channel: 'ios' })
+  const configPath = join(root, 'config/mobile.ts')
+  if (!existsSync(configPath))
+    throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+  const mobile = await loadMobileConfig(configPath)
+  const testers = mobile.ios?.testFlightTesters ?? []
+  if (!Array.isArray(testers) || !testers.length) {
+    log.info('config/mobile.ts lists no ios.testFlightTesters; there is nobody to add.')
+    return
+  }
+  const credentials = appStoreConnectCredentials()
+  if (!credentials || !mobile.ios?.bundleId) throw new Error('Syncing testers needs an App Store Connect API key and ios.bundleId')
+  const api = await AppStoreConnect.connect(credentials)
+  const store = { api, appId: await api.appId(mobile.ios.bundleId) }
+  // Unlike a release, this command exists for the sync: what it could not do is its failure.
+  const results = await api.syncTesters(store.appId, mobile.ios.testFlightGroups ?? [], testers, { dryRun: options.dryRun })
+  let complete = true
+  for (const [index, line] of describeTesterSync(results).entries()) {
+    const settled = ['member', 'added', 'would-add'].includes(results[index]!.outcome)
+    if (settled) log.info(line)
+    else log.warn(line)
+    complete &&= settled
+  }
+  if (options.dryRun) log.info('Dry run: nothing was changed in App Store Connect.')
+  else if (!complete) process.exitCode = ExitCode.FatalError
 }
 
 export function release(buddy: CLI): void {
@@ -445,21 +651,19 @@ export function release(buddy: CLI): void {
     })
 
   buddy
-    .command('release:ios', 'Ship the iOS app: regenerate its project for production, commit, tag and push')
+    .command('release:ios', 'Ship the iOS app: regenerate its project for production, commit, tag and push; with ios.testFlightDelivery \'upload\', also archive, sign and upload the build')
     .option('--bump <type>', 'build | patch | minor | major | x.y.z (default: a new build of the current marketing version)')
     .option('--keep-builds <n>', 'Older TestFlight builds to retain after the replacement is available to testers (needs an App Store Connect API key)', { default: 1 })
     .option('--skip-github-release', descriptions.skipGithubRelease, { default: false })
     .option('--notes <text>', 'What to Test for this build, instead of the notes generated from the commits since the previous build')
     .option('--notes-file <path>', 'Read What to Test from a file (also RELEASE_NOTES / RELEASE_NOTES_FILE, or release.notes in config/mobile.ts)')
-    .option('--wait [minutes]', 'Wait for processing, notes and configured internal TestFlight group delivery (default 60 minutes; needs an App Store Connect API key)')
+    .option('--wait [minutes]', 'Wait for processing, notes and configured internal TestFlight group delivery (default 60 minutes, and on by default for an upload delivery; needs an App Store Connect API key)')
     .option('--dry-run', descriptions.dryRun, { default: false })
     .action(async (options: IosReleaseOptions) => {
       const startTime = await intro('buddy release:ios')
       try {
         const tag = await releaseIos(options)
         await outro(options.dryRun ? `Dry run complete: would release ${tag}` : process.exitCode ? `Published ${tag}; TestFlight delivery is incomplete` : `Released ${tag}`, { startTime, useSeconds: true })
-        if (!options.dryRun && !existsSync(join(process.cwd(), 'config/workflows.ts')))
-          log.info('A CI that builds tags (Xcode Cloud: Tag Changes, prefix "v") turns it into a TestFlight build now.')
       }
       catch (error) {
         await log.error('Failed to release the iOS app', error)
@@ -468,7 +672,7 @@ export function release(buddy: CLI): void {
     })
 
   buddy
-    .command('release:testflight [tag]', 'Complete internal tester delivery for an existing iOS release tag')
+    .command('release:testflight [tag]', 'Complete internal tester delivery for an existing iOS release tag, uploading its retained build first when an upload delivery stopped short')
     .option('--wait [minutes]', 'Wait for processing and tester availability (default 60 minutes)')
     .option('--keep-builds <n>', 'Older builds to retain after tester delivery succeeds', { default: 1 })
     .option('--dry-run', descriptions.dryRun, { default: false })
@@ -476,6 +680,17 @@ export function release(buddy: CLI): void {
       try { await releaseTestFlightCommand(tag, options) }
       catch (error) {
         await log.error('Failed to deliver the TestFlight build', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('release:testers', 'Make the addresses in ios.testFlightTesters testers of the app\'s internal TestFlight groups')
+    .option('--dry-run', 'Report what would change without changing anything in App Store Connect', { default: false })
+    .action(async (options: { dryRun?: boolean }) => {
+      try { await releaseTestersCommand(options) }
+      catch (error) {
+        await log.error('Failed to sync the TestFlight testers', error)
         process.exit(ExitCode.FatalError)
       }
     })
