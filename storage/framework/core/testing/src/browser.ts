@@ -317,7 +317,9 @@ export function pausedRequestMatches(pattern: FetchPattern, paused: Pick<PausedR
  *   is waiting on. An event stream (`text/event-stream`: messages,
  *   notifications, live reload) stays open for the life of the page, so it
  *   leaves `inFlight` as soon as its response starts; counting it would keep
- *   every wait for a quiet network running to its timeout.
+ *   every wait for a quiet network running to its timeout. A `blob:` or
+ *   `data:` URL is never counted: it is read from memory, and a worker
+ *   started from one never reports that it finished loading.
  *   A committed frame navigation also retires that frame's previous document
  *   requests, whose terminal events Chrome may omit. Requests of the incoming
  *   document, other frames and workers continue to count.
@@ -560,7 +562,13 @@ export class Cdp {
       )
       if (speculative) this.speculativeRequests.add(requestId)
       if (frameId && loaderId) this.requestLoaders.set(requestId, { frameId, loaderId })
-      this.inFlight.set(params.requestId, `${params.request?.method} ${params.request?.url}`)
+      // A `blob:` or `data:` URL is read out of memory, not fetched: a worker
+      // started from a blob (a map's tile workers, an editor's language
+      // server) announces the request and Chrome never reports that it
+      // finished. Counting it left every page with such a worker unable to
+      // settle, so a story could not open a page with a map on it at all.
+      if (!/^(?:blob|data):/i.test(String(params.request?.url ?? '')))
+        this.inFlight.set(params.requestId, `${params.request?.method} ${params.request?.url}`)
     }
     else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed')
       this.finishRequest(params.requestId)

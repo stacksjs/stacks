@@ -167,6 +167,18 @@ describe('Cdp', () => {
     expect(cdp.inFlight.size).toBe(0)
   })
 
+  test('does not wait on what is read from memory', () => {
+    // A map's tile workers start from blob: URLs. Chrome announces each and
+    // never says it finished, so counting them meant the page never settled.
+    const { socket, cdp } = session()
+    socket.emit({ method: 'Network.requestWillBeSent', params: { requestId: 'worker', request: { method: 'GET', url: 'blob:http://x/10aa1a46-a722-4eb5-bc57-f7198b10c01b' } } })
+    socket.emit({ method: 'Network.requestWillBeSent', params: { requestId: 'inline', request: { method: 'GET', url: 'data:text/plain,hello' } } })
+    socket.emit({ method: 'Network.requestWillBeSent', params: { requestId: 'real', request: { method: 'GET', url: 'http://x/api/me' } } })
+    expect([...cdp.inFlight.values()]).toEqual(['GET http://x/api/me'])
+    socket.emit({ method: 'Network.loadingFinished', params: { requestId: 'real' } })
+    expect(cdp.inFlight.size).toBe(0)
+  })
+
   test('a committed frame navigation retires its old loader without hiding other work', () => {
     const { socket, cdp } = session()
     const request = (requestId: string, frameId: string, loaderId: string, url = requestId) => socket.emit({

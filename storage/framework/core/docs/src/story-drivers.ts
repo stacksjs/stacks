@@ -161,7 +161,17 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
           signal.throwIfAborted()
           const selector = typeof target === 'string' ? target : target.selector
           const text = typeof target === 'string' ? undefined : target.text
-          const point = await waitFor(async () => cdp.evaluate<{ x: number, y: number } | null>(`(() => {const all=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>${text === undefined ? 'true' : `el.textContent.trim()===${JSON.stringify(text)}`});if(all.length!==1)return null;const el=all[0];el.scrollIntoView({block:'center',behavior:'instant'});const r=el.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`), 12000)
+          const point = await waitFor(async () => cdp.evaluate<{ x: number, y: number } | null>(`(() => {const all=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>${text === undefined ? 'true' : `el.textContent.trim()===${JSON.stringify(text)}`});if(all.length!==1)return null;const el=all[0];el.scrollIntoView({block:'center',behavior:'instant'});const r=el.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`), 12000).catch(async () => {
+            // A bare timeout does not say which of the three it was, and the
+            // common one (the selector also matches a link in the footer) is
+            // invisible from the scene that wrote it.
+            const found = await cdp.evaluate<{ matched: number, sized: boolean }>(`(() => {const all=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(el=>${text === undefined ? 'true' : `el.textContent.trim()===${JSON.stringify(text)}`});const r=all[0]?.getBoundingClientRect();return {matched:all.length,sized:Boolean(r&&r.width&&r.height)}})()`).catch(() => null)
+            const named = `${selector}${text === undefined ? '' : ` with text ${JSON.stringify(text)}`}`
+            if (!found) throw new Error(`Story click target ${named} could not be looked for: the page stopped answering`)
+            if (found.matched === 0) throw new Error(`Story click target ${named} matched nothing after 12000ms`)
+            if (found.matched > 1) throw new Error(`Story click target ${named} matched ${found.matched} elements after 12000ms; it must match exactly one`)
+            throw new Error(`Story click target ${named} was never rendered with a size within 12000ms`)
+          })
           const from = position
           const started = performance.now()
           do {

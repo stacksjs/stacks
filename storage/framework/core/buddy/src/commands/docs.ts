@@ -28,7 +28,15 @@ export function docs(buddy: CLI): void {
     .example('buddy docs:stories --check')
     .action(async (options: { config?: string, out?: string, only?: string, list?: boolean, check?: boolean, json?: boolean }) => {
       const { recordStories } = await import('@stacksjs/docs/stories')
-      const report = await recordStories({ config: options.config, outDir: options.out, only: options.only?.split(',').map(value => value.trim()).filter(Boolean), list: options.list, check: options.check, onProgress: result => { if (!options.json) console.log(`${result.status} ${result.id} (${result.platform})`) } })
+      const report = await recordStories({ config: options.config, outDir: options.out, only: options.only?.split(',').map(value => value.trim()).filter(Boolean), list: options.list, check: options.check, // A failure names the scene it stopped at. The error itself stays out
+        // of the output on purpose (it can carry what a scene typed), and
+        // without the scene a failed story said only that it had failed.
+        onProgress: (result) => {
+          if (options.json) return
+          const stopped = result.scenes.find(scene => scene.status === 'failed')
+          console.log(`${result.status} ${result.id} (${result.platform})${stopped ? ` at scene ${stopped.id}` : ''}`)
+        },
+      })
       if (options.json) console.log(JSON.stringify(report, null, 2))
       else if (options.list) for (const story of report.inventory) console.log(`${story.id} (${story.platform}): ${story.scenes.map(scene => scene.id).join(', ')}`)
       else console.log(`Story documentation: ${report.outDir}/index.md`)
