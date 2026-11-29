@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.727...v0.75.728)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: type the scan badge title outside the template ([d474c3b](https://github.com/stacksjs/stacks/commit/d474c3b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.726...v0.75.727)
 
 ## ✨ Features
