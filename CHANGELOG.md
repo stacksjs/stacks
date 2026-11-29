@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.722...v0.75.723)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: label analytics values without data ([4cf8980](https://github.com/stacksjs/stacks/commit/4cf8980)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.721...v0.75.722)
 
 ## 🐛 Bug Fixes
