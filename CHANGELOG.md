@@ -1,5 +1,33 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.726...v0.75.727)
+
+## ✨ Features
+
+- **server**: mount the debugbar in the dev and production servers ([efff447](https://github.com/stacksjs/stacks/commit/efff447)) _(by Chris Breuer)_
+- **core**: expose the debugbar package ([ec0b4ec](https://github.com/stacksjs/stacks/commit/ec0b4ec)) _(by Chris Breuer)_
+- **debugbar**: add the request inspector package ([027bf05](https://github.com/stacksjs/stacks/commit/027bf05)) _(by Chris Breuer)_
+- **config**: add debugbar configuration ([41a6199](https://github.com/stacksjs/stacks/commit/41a6199)) _(by Chris Breuer)_
+- **query-builder**: publish the model layer's statements on a diagnostics channel ([cf2b5b2](https://github.com/stacksjs/stacks/commit/cf2b5b2)) _(by Chris Breuer)_
+- **queue**: emit job:added from a single dispatch ([66f286c](https://github.com/stacksjs/stacks/commit/66f286c)) _(by Chris Breuer)_
+- **email**: publish each send on a diagnostics channel ([be32ce1](https://github.com/stacksjs/stacks/commit/be32ce1)) _(by Chris Breuer)_
+- **cache**: publish each cache operation on a diagnostics channel ([24c36e5](https://github.com/stacksjs/stacks/commit/24c36e5)) _(by Chris Breuer)_
+- **router**: publish the matched route on a diagnostics channel ([8417bd2](https://github.com/stacksjs/stacks/commit/8417bd2)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **env**: declare the malware scanner env keys for config/malware.ts ([79af47d](https://github.com/stacksjs/stacks/commit/79af47d)) _(by Chris Breuer)_
+- **testing**: a page with a blob worker can settle, and a failed story says where ([2a91a17](https://github.com/stacksjs/stacks/commit/2a91a17)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- count config/malware.ts among the config files ([19d7f22](https://github.com/stacksjs/stacks/commit/19d7f22)) _(by Chris Breuer)_
+- **debugbar**: add the skill, the package guide and the catalog entry ([bfeeaa3](https://github.com/stacksjs/stacks/commit/bfeeaa3)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.725...v0.75.726)
 
 ## ✨ Features
