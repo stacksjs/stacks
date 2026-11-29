@@ -125,7 +125,7 @@ export default defineModel({
       order: 7,
       fillable: true,
       validation: {
-        rule: schema.string(),
+        rule: schema.timestamp(),
       },
     },
 

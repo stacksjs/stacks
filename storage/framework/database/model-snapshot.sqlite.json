@@ -788,7 +788,7 @@
           },
           {
             "name": "notified_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -796,7 +796,7 @@
           },
           {
             "name": "purchased_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -804,7 +804,7 @@
           },
           {
             "name": "cancelled_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1415,7 +1415,7 @@
           },
           {
             "name": "failed_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -9989,7 +9989,7 @@
           },
           {
             "name": "opens_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -9997,7 +9997,7 @@
           },
           {
             "name": "closes_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -10200,7 +10200,7 @@
           },
           {
             "name": "closes_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -10627,7 +10627,7 @@
           },
           {
             "name": "placed_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -13040,7 +13040,7 @@
           },
           {
             "name": "expires_at",
-            "type": "string",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -13202,7 +13202,7 @@
           },
           {
             "name": "qualified_at",
-            "type": "date",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -14917,7 +14917,7 @@
       }
     ]
   },
-  "hash": "4aa7b3a700bde438bea1c2f7295c1034a09aa8d2eab7475d2228b0b8de930b5a",
+  "hash": "c5f7bfdf0dc245d2959414cc761a4d913621a5b38db8039c7cdc34de333dab8f",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-17T01:58:25.322Z"
+  "updatedAt": "2026-11-29T07:08:20.442Z"
 }

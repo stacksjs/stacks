@@ -16,9 +16,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { AUTH_TABLES } from '../src/auth-tables'
+import { buildMigrationPlan, defineModels } from 'bun-query-builder'
+import PersonalAccessToken from '../../../defaults/app/Models/PersonalAccessToken'
 import { withoutRuntimeOwnedTableSql } from '../src/migrations'
 
 describe('AUTH_TABLES', () => {
+  it('declares personal access token expiry with the timestamp type used by auth setup', () => {
+    const plan = buildMigrationPlan(defineModels({ PersonalAccessToken }), { dialect: 'sqlite' })
+    const token = plan.tables.find(table => table.table === 'oauth_access_tokens')
+    expect(token?.columns.find(column => column.name === 'expires_at')?.type).toBe('datetime')
+  })
+
   it('names exactly the tables migrateAuthTables creates', () => {
     const source = readFileSync(join(import.meta.dir, '../src/auth-tables.ts'), 'utf8')
     const created = [...source.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map(match => match[1])

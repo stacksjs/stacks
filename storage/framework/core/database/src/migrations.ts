@@ -1333,7 +1333,9 @@ export async function featureGateForLedger(dir: string = migrationDirectory(getD
   }
 }
 
-async function hideDisabledFeatureMigrations(): Promise<Array<{ original: string, hidden: string, feature: string }>> {
+async function hideDisabledFeatureMigrations(
+  gated: Awaited<ReturnType<typeof featureGatedMigrationFiles>>,
+): Promise<Array<{ original: string, hidden: string, feature: string }>> {
   const hidden: Array<{ original: string, hidden: string, feature: string }> = []
   try {
     const fs = await import('node:fs/promises')
@@ -1341,7 +1343,6 @@ async function hideDisabledFeatureMigrations(): Promise<Array<{ original: string
     const migrationsDir = migrationDirectory()
     if (!existsSync(migrationsDir)) return hidden
 
-    const gated = await featureGatedMigrationFiles(migrationsDir)
     if (gated.length === 0) return hidden
 
     const files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
@@ -1992,6 +1993,15 @@ async function restoreUniqueIndexesAfterBatch(corpusDir: string): Promise<void> 
   }
 }
 
+/**
+ * Strict drift checks verify the same feature tables as the migration batch.
+ * The persisted model snapshot still describes the full schema.
+ */
+export function migrationAuditPlan(plan: MigrationPlan, gated: ReadonlyArray<{ table: string | null }>): MigrationPlan {
+  const excluded = new Set(gated.flatMap(migration => migration.table ? [migration.table.toLowerCase()] : []))
+  return { ...plan, tables: plan.tables.filter(table => !excluded.has(table.table.toLowerCase())) }
+}
+
 export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // The app's config/database.ts, before anything reads the connection (see `dbConfig`).
   await ensureDatabaseConfigLoaded()
@@ -2000,7 +2010,8 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // Before anything adapts the corpus, so nothing adapts the committed files.
   configureQueryBuilder()
   const run = stageRunCorpus(getDialect())
-  const hidden = await hideDisabledFeatureMigrations()
+  const gated = await featureGatedMigrationFiles()
+  const hidden = await hideDisabledFeatureMigrations(gated)
   /*
    * Files SQLite could not execute, set aside so the rest of the corpus could
    * apply. Tracked here because a migrate that left one of these pending has
@@ -2169,7 +2180,9 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     // batch that leaves the schema short of the models fails here, with the
     // library's report as the error.
     const strict = process.env.STACKS_MIGRATE_STRICT === '1'
-    await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true } : { auditDrift: false })
+    const snapshot = strict && gated.length ? readStoredMigrationPlan(dialect) : undefined
+    const plan = snapshot && migrationAuditPlan(snapshot, gated)
+    await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
 
     const appliedAfter = await countAppliedMigrations()
     // A fresh corpus may have just created the same quoted-index shape. Add
