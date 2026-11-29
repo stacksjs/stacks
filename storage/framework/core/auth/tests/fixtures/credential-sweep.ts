@@ -4,6 +4,7 @@
  * `expiresAt` / `purpose` options, against real SQLite.
  * Spawned by credential-sweep.test.ts.
  */
+import { Database } from 'bun:sqlite'
 import assert from 'node:assert/strict'
 
 const database = process.env.DB_DATABASE_PATH
@@ -70,6 +71,30 @@ try {
   await db.unsafe('CREATE TABLE sessions (id VARCHAR(255) PRIMARY KEY, user_id INTEGER, ip_address TEXT, user_agent TEXT, payload TEXT, last_activity INTEGER, expires_at TIMESTAMP)').execute()
   await db.insertInto('users').values({ id: 42, name: 'Ada', email: 'ada@example.com', password: 'x', created_at: sqlDateTime() } as never).execute()
   await ensureFrameworkAuthTables()
+
+  await check('password sign-in can issue credentials while another SQLite connection tries to write', async () => {
+    await resetUser('old-password')
+    const competingWriter = new Database(database)
+    try {
+      let competingWriteError: unknown
+      const result = await Auth.withVerifiedCredentials({ email: 'ada@example.com', password: 'old-password' }, async (user) => {
+        // Force an overlapping write after the password version has been read.
+        try {
+          competingWriter.run('UPDATE sessions SET payload = ? WHERE id = ?', ['updated', 'other-session'])
+        }
+        catch (error) {
+          competingWriteError = error
+        }
+        return Auth.loginUsingId(user.id!)
+      })
+      assert(result)
+      assert.equal((competingWriteError as { code?: string } | undefined)?.code, 'SQLITE_BUSY')
+      assert(await findToken(result.token))
+    }
+    finally {
+      competingWriter.close()
+    }
+  })
 
   await check('changePassword refuses a wrong current password and revokes nothing', async () => {
     await resetUser('old-password')
