@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.730...v0.75.731)
+
+## ✨ Features
+
+- **release**: invite a named tester to the App Store Connect team for one app ([1391276](https://github.com/stacksjs/stacks/commit/1391276)) _(by Chris Breuer)_
+- **release**: deliver iOS builds to TestFlight without Xcode Cloud ([35f4463](https://github.com/stacksjs/stacks/commit/35f4463)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.729...v0.75.730)
 
 ## 🐛 Bug Fixes
