@@ -106,6 +106,43 @@ Analytics has no hosted read yet and stays local.
 Health has no provider and cannot be pointed anywhere. It reports the process
 serving the request, and the same probe backs the framework's liveness route.
 
+## Dashboard languages
+
+Enable language selection in `config/dashboard.ts` with the languages your
+dashboard views support. Keep their messages in the application's `locales/`
+directory.
+
+```typescript
+i18n: {
+  locales: ['en', 'de', 'nl'],
+  defaultLocale: 'en',
+},
+```
+
+Both dashboard servers use the saved dashboard preference, then the
+browser's language priorities, then the configured default. Dashboard paths
+stay the same in every language. To let an operator choose Dutch on the
+reports page, use a full navigation so the browser also refreshes the
+dashboard layout.
+
+```html
+<a href="/reports?locale=nl" lang="nl" hreflang="nl" data-stx-no-router>Nederlands</a>
+```
+
+The server saves the choice and redirects to `/reports`. In a view, use the
+request's language for translations and publish any labels needed by the
+client through the STX payload.
+
+```html
+<script server>
+import { useRequestEvent } from '@stacksjs/config'
+import { t } from '@stacksjs/i18n'
+
+export const title = t('reports.title', {}, useRequestEvent().locale)
+defineClientPayload({ title })
+</script>
+```
+
 ## Custom pages
 
 A dashboard page is an stx view. Create it under

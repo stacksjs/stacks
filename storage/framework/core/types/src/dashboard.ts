@@ -55,6 +55,13 @@ export interface DashboardOptions {
   enabled?: boolean
   /** Optional deploy-target gate, e.g. `['production']`. */
   env?: string[]
+  /** Enable request-local translations while keeping dashboard paths unchanged. */
+  i18n?: {
+    /** Languages with translation files in the application's locales directory. */
+    locales: string[]
+    /** Language used without a matching preference. Defaults to the app locale or the first listed language. */
+    defaultLocale?: string
+  }
   /**
    * Which roles may reach each of the framework's own dashboard route groups.
    *

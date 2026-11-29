@@ -15,6 +15,7 @@ import { runDashboardSupervisor } from './dashboard-supervisor'
 import { createWorkerHmrRetirement, frontendHmrResponse } from './frontend-hmr'
 import { retainFrontendPageState } from './frontend-hmr-state'
 import { dashboardAssetRoutes, dashboardRenderOptions } from '../dashboard-assets'
+import { prepareDashboardLocale } from '../dashboard-locale'
 import { ensureDiscoveredPackages } from '../discover-packages'
 import { resolveStxSource } from '../stx-source'
 import { installServeRelayWorker, serveRelayPort } from '../helpers/serve-relay-worker'
@@ -267,6 +268,7 @@ async function startStxServer(): Promise<void> {
   // the developer dashboard, and these endpoints retain their own guards.
   await router.route.register(defaultsPath('routes/dashboard-api.ts'))
   const stacksRoute = router.route
+  const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 
   const serverPromise = serve({
     ...dashboardRenderOptions,
@@ -300,12 +302,10 @@ async function startStxServer(): Promise<void> {
     // the application, independent of the process working directory or an
     // inferred STX template root.
     publicDir: publicPath(),
-    // Dashboard routes render source-derived STX shells and load live data
-    // through dashboardApi() after hydration. Reuse the dependency-aware
-    // static render between navigations, while watching every composable root
-    // whose client bundle can change the emitted HTML.
+    // Most dashboard pages load live data after hydration and can share their
+    // shell. Localized views and their client payloads use a request-specific key.
     renderCache: true,
-    renderCacheVary: 'source',
+    renderCacheVary: dashboardLocale ? 'request' : 'source',
     // No prewarm. It fetched every dashboard route from this same process,
     // four at a time, on the thread that serves the developer's requests: about
     // 170 seconds of CPU after "ready", during which a page took 3-28s because
@@ -317,7 +317,7 @@ async function startStxServer(): Promise<void> {
     // During a rolling restart the old worker can render with its cached
     // ESM modules after files change. Keep each worker's page cache in memory
     // so those renders cannot populate the replacement's cache.
-    renderCachePersist: !relay,
+    renderCachePersist: !relay && !dashboardLocale,
     watchDirs: [
       projectPath('resources/functions'),
       defaultsPath('resources/functions'),
@@ -347,6 +347,7 @@ async function startStxServer(): Promise<void> {
     //      collide with a page — e.g. `route.health()` registering a
     //      `/health` LB-probe at root — would intercept the page.
     onRequest: async (req: Request, server) => {
+      const localized = dashboardLocale?.(req)
       hmrRetirement?.trackServer(server)
       const peer = (relay?.wrap(server) ?? server).requestIP(req)?.address
       if (!peer || (peer !== '::1' && !/^(?:::ffff:)?127\./.test(peer)))
@@ -373,7 +374,7 @@ async function startStxServer(): Promise<void> {
       if (shouldDelegateDashboardRequest(pathname, req.method))
         return stacksRoute.handleRequest(req)
 
-      return null
+      return localized ?? null
     },
     // The dashboard's login and registration views submit to CSRF-protected
     // framework routes. Seed the token on the HTML response, matching the

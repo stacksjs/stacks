@@ -47,6 +47,7 @@ import { config, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { projectPath, publicPath } from '@stacksjs/path'
 import { dashboardAssetRoutes, dashboardRenderOptions } from '../dashboard-assets'
+import { prepareDashboardLocale } from '../dashboard-locale'
 import { resolveComponentsLibraryRoot, resolveDefaultsRoot } from '../dev/defaults-resources'
 import { decideDashboardAccess } from './dashboard-gate'
 
@@ -107,12 +108,14 @@ const { serve } = await import('bun-plugin-stx/serve')
 
 // Feature flags are config, and config is framework defaults until this settles.
 await overridesReady
+const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
 )
 
 await serve({
   ...dashboardRenderOptions,
+  ...(dashboardLocale && { renderCacheVary: 'request', renderCachePersist: false }),
   // Both trees, exactly as the dev server discovers them: an app's own page
   // wins, and everything it does not define still comes from the framework.
   patterns: [appDashboard, frameworkDashboard].filter(dir => existsSync(dir)),
@@ -154,7 +157,8 @@ await serve({
    */
   // A page's ambient `ip`: the address trusted proxies vouch for.
   clientAddress: viewClientAddress,
-  onRequest: async (req: Request, server?: Parameters<typeof registerPeerSource>[0]): Promise<Response | null> => {
+  onRequest: async (req: Request, server?: Parameters<typeof registerPeerSource>[0]) => {
+    const localized = dashboardLocale?.(req)
     // Lets `clientAddress()` read the socket peer: the API this proxies to
     // trusts the address appended here, so it must not come from a header.
     registerPeerSource(server)
@@ -194,7 +198,7 @@ await serve({
         }
       }
 
-      return null
+      return localized ?? null
     }
 
     // `next` so signing in returns to the page that was asked for. The value
