@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.721...v0.75.722)
+
+## 🐛 Bug Fixes
+
+- **deploy**: honor the approved GitHub workflow revision ([4004c10](https://github.com/stacksjs/stacks/commit/4004c10)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.720...v0.75.721)
 
 ## ✨ Features
