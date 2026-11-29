@@ -344,6 +344,7 @@ export function shouldUseNativeRoutesByDefault(routes: readonly Route[]): boolea
 }
 
 import { runWithRequestArgument, runWithRequestArguments, setAmbientRequestContext } from './request-context'
+import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
@@ -2248,6 +2249,8 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     preparedBaseResult?: Response | Promise<Response>,
     hasPreparedBaseResult = false,
   ): Promise<Response> => {
+    if (routeMatchedChannel.hasSubscribers)
+      publishRouteMatch(req, routeKey, handler, routeState?.middleware)
     // Parse body and enhance request first. parseRequestBody can throw
     // an HttpError(400) on malformed JSON (stacksjs/stacks#1859 H-5) —
     // route that to the standard error response path instead of letting
@@ -2854,6 +2857,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
     if (routeState?.middleware?.length || routeState?.rateLimit)
       return runWithRequestArgument(req, handleAsyncInContext, req)
+
+    // Routes that reach the asynchronous handler publish there.
+    if (routeMatchedChannel.hasSubscribers)
+      publishRouteMatch(req, routeKey, handler)
 
     const csrfHandledByOuter = (req as unknown as Record<symbol, unknown>)[CSRF_SEEDED_BY_HANDLE_REQUEST] === true
     if ((routeFlags & ROUTE_RENDERS_CSRF) !== 0 && !csrfHandledByOuter && requestMayRenderHtml(req)) {

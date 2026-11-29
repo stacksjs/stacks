@@ -137,6 +137,8 @@ export { cacheRedisConnection, clientAddress, fallbackStorage, rateLimitScale, r
 // `registerPeerSource` here shadows bun-router's with one that also records
 // the socket's port, for `peerSocket` (the web application firewall's REMOTE_PORT).
 export { peerSocket, registerPeerSource } from './peer-socket'
+export { onRouteMatched, ROUTE_MATCHED_CHANNEL } from './route-observer'
+export type { RouteMatch } from './route-observer'
 
 // Export path-param sanitization helper (stacksjs/stacks#1870 R-12).
 // Defense-in-depth for actions that interpolate route params into
