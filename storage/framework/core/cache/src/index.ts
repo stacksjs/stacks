@@ -26,3 +26,6 @@
 export * from './drivers'
 
 export * from './key'
+
+export { CACHE_OPERATION_CHANNEL, onCacheOperation } from './observer'
+export type { CacheOperation } from './observer'

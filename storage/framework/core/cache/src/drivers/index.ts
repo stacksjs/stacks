@@ -9,6 +9,8 @@ import type { CacheDriver, CacheStats } from '@stacksjs/types'
 import type { SingleStoreCacheOptions } from './singlestore'
 import { config, overridesReady } from '@stacksjs/config'
 import { CacheManager, createCache as createTsCache, MemoryDriver, RedisDriver } from '@stacksjs/ts-cache'
+import type { CacheOperation } from '../observer'
+import { cacheOperationChannel } from '../observer'
 import { SingleStoreCacheStore } from './singlestore'
 import type { SqliteCacheOptions } from './sqlite'
 import { SqliteCacheStore } from './sqlite'
@@ -138,7 +140,12 @@ export class StacksCache implements CacheDriver {
   }
 
   async get<T>(key: string): Promise<T | undefined> {
-    return await this.manager.get<T>(key)
+    if (!cacheOperationChannel.hasSubscribers)
+      return await this.manager.get<T>(key)
+    const started = performance.now()
+    const value = await this.manager.get<T>(key)
+    cacheOperationChannel.publish({ type: value === undefined ? 'miss' : 'hit', key, durationMs: performance.now() - started } satisfies CacheOperation)
+    return value
   }
 
   async mget<T>(keys: string[]): Promise<Record<string, T>> {
@@ -156,6 +163,8 @@ export class StacksCache implements CacheDriver {
    * (stacksjs/stacks#1876 C-3).
    */
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    if (cacheOperationChannel.hasSubscribers)
+      cacheOperationChannel.publish({ type: 'write', key, ttl } satisfies CacheOperation)
     return await this.manager.set(key, value, ttl)
   }
 
@@ -169,13 +178,21 @@ export class StacksCache implements CacheDriver {
   }
 
   async setForever<T>(key: string, value: T): Promise<boolean> {
+    if (cacheOperationChannel.hasSubscribers)
+      cacheOperationChannel.publish({ type: 'write', key, ttl: 0 } satisfies CacheOperation)
     return await this.manager.set(key, value, 0)
   }
 
   async getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
     // First check the cache directly (fast path).
+    const observed = cacheOperationChannel.hasSubscribers
+    const started = observed ? performance.now() : 0
     const cached = await this.manager.get<T>(key)
-    if (cached !== undefined) return cached
+    if (cached !== undefined) {
+      if (observed)
+        cacheOperationChannel.publish({ type: 'hit', key, durationMs: performance.now() - started } satisfies CacheOperation)
+      return cached
+    }
 
     // If another caller is already computing this key, wait for that result
     // instead of starting a parallel fetch. This is what stops a cold cache
@@ -207,6 +224,10 @@ export class StacksCache implements CacheDriver {
       // a retry cannot race an older write. Backend I/O uses its own deadlines.
       await this.manager.set(key, value, ttl)
       this.manager.emit('fetch', key, value, ttl)
+      // The caller that computed the value reports the miss, with the time
+      // the fetcher took. Callers that waited on it report nothing.
+      if (observed)
+        cacheOperationChannel.publish({ type: 'miss', key, ttl, durationMs: performance.now() - started } satisfies CacheOperation)
       return value
     }
     const guarded = compute()
@@ -242,6 +263,10 @@ export class StacksCache implements CacheDriver {
   }
 
   async del(keys: string | string[]): Promise<number> {
+    if (cacheOperationChannel.hasSubscribers) {
+      for (const key of Array.isArray(keys) ? keys : [keys])
+        cacheOperationChannel.publish({ type: 'forget', key } satisfies CacheOperation)
+    }
     return await this.manager.del(keys)
   }
 
