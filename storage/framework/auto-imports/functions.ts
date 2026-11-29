@@ -3,7 +3,7 @@
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'
 export { isDark, preferredDark, toggleDark } from '../../../resources/functions/dark'
 export { fetchWebAnalytics, fetchSalesAnalytics, fetchCampaignAnalytics, fetchEventAnalytics, recordAnalyticsEvent, useAnalytics } from '../defaults/functions/analytics'
-export type { AnalyticsOverview, TrafficDataPoint, PageData, ReferrerData, DeviceData, BrowserData, CountryData, AnalyticsRange, AnalyticsScope, WebAnalyticsResponse, SalesAnalyticsResponse, CampaignAnalyticsResponse, EventAnalyticsResponse, RecordAnalyticsEventInput } from '../defaults/functions/analytics'
+export type { AnalyticsOverview, TrafficDataPoint, AnalyticsMetricPoint, PageData, ReferrerData, DeviceData, BrowserData, CountryData, AnalyticsRange, AnalyticsScope, WebAnalyticsResponse, SalesAnalyticsResponse, CampaignAnalyticsResponse, EventAnalyticsResponse, RecordAnalyticsEventInput } from '../defaults/functions/analytics'
 export { resolveApiBaseUrl } from '../defaults/functions/api-url'
 export { get, post, put, patch, del, createResource, useApi, DashboardApiEnvironmentError } from '../defaults/functions/api'
 export type { ApiResponse, ApiError } from '../defaults/functions/api'
