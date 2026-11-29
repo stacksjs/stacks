@@ -1,5 +1,7 @@
 import type { ModelSource } from './model-sources'
 import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, relative, sep } from 'node:path'
+import { loadRegisteredActionResolver } from '@stacksjs/path/module-resolution'
 import { path } from '@stacksjs/path'
 import { getLiveTables } from './fk-audit'
 import { declaredTableName, excludedFrameworkModels } from './model-sources'
@@ -45,6 +47,7 @@ export async function frameworkRouteAdmission(options: {
   liveTables?: () => Promise<Set<string>>
   appActionsRoot?: string
   frameworkActionsRoot?: string
+  actionRegistryDirectory?: string
 } = {}): Promise<((handler: string) => string | undefined) | undefined> {
   const excluded = options.excluded ?? excludedFrameworkModels()
   if (excluded.length === 0)
@@ -62,6 +65,10 @@ export async function frameworkRouteAdmission(options: {
 
   const appActionsRoot = options.appActionsRoot ?? path.appPath('Actions')
   const frameworkActionsRoot = options.frameworkActionsRoot ?? path.frameworkPath('defaults/app/Actions')
+  const registryDirectory = options.actionRegistryDirectory ?? (options.frameworkActionsRoot ? undefined : path.storagePath('framework/auto-imports'))
+  const resolveRegisteredAction = registryDirectory
+    ? await loadRegisteredActionResolver(registryDirectory).catch(() => undefined)
+    : undefined
   const transpiler = new Bun.Transpiler({ loader: 'ts', trimUnusedImports: false })
   const verdicts = new Map<string, string | undefined>()
 
@@ -74,17 +81,26 @@ export async function frameworkRouteAdmission(options: {
     return verdict
   }
 
+  function isAppAction(file: string): boolean {
+    const local = relative(appActionsRoot, file)
+    return Boolean(local) && local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local)
+  }
+
   function judge(handler: string): string | undefined {
     if (!handler.startsWith('Actions/'))
       return undefined
 
-    const relative = handler.slice('Actions/'.length).replace(/\.ts$/, '')
-    if (existsSync(`${appActionsRoot}/${relative}.ts`))
+    const actionName = handler.slice('Actions/'.length).replace(/\.ts$/, '')
+    if (existsSync(`${appActionsRoot}/${actionName}.ts`) || existsSync(`${appActionsRoot}/${actionName}.js`))
       return undefined
 
-    const file = `${frameworkActionsRoot}/${relative}.ts`
     let code: string
     try {
+      // The router prefers a registered action to the vendored defaults file.
+      const registered = resolveRegisteredAction?.(`Actions/${actionName}`)
+      if (registered && isAppAction(registered))
+        return undefined
+      const file = registered ?? `${frameworkActionsRoot}/${actionName}.ts`
       code = transpiler.transformSync(readFileSync(file, 'utf8'))
     }
     catch {

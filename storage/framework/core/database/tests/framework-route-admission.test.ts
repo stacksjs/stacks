@@ -74,6 +74,27 @@ describe('frameworkRouteAdmission', () => {
     expect(admit('Actions/Subscribe')).toBeUndefined()
   })
 
+  it('checks the registered action when vendored and registered defaults differ', async () => {
+    const action = fixture({ Subscribe: actions.Unrelated }, { Override: actions.Subscribe })
+    const directory = mkdtempSync(join(scratch, 'action-registry-'))
+    writeFileSync(join(directory, 'Subscribe.ts'), actions.Subscribe)
+    writeFileSync(join(directory, 'actions.ts'), `export const actions = {
+      'Actions/Subscribe': './Subscribe.ts',
+      'Actions/Override': './Subscribe.ts',
+      'Actions/Missing': './Retired.ts',
+      'Actions/AppAlias': ${JSON.stringify(join(action.appActionsRoot, 'Override.ts'))}
+    }\n`)
+    const admit = (await frameworkRouteAdmission({
+      ...action,
+      actionRegistryDirectory: directory,
+      liveTables: tables('users'),
+    }))!
+    expect(admit('Actions/Subscribe')).toContain('Subscriber (table "subscribers" does not exist)')
+    expect(admit('Actions/Override')).toBeUndefined()
+    expect(admit('Actions/AppAlias')).toBeUndefined()
+    expect(admit('Actions/Missing')).toBeUndefined()
+  })
+
   it('admits everything when the table list cannot be read', async () => {
     expect(await frameworkRouteAdmission({ ...fixture(actions), liveTables: tables() })).toBeUndefined()
     expect(await frameworkRouteAdmission({ ...fixture(actions), liveTables: async () => { throw new Error('down') } })).toBeUndefined()

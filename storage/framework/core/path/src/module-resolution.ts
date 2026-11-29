@@ -14,3 +14,20 @@ export function resolveModulePath(specifier: string, importerDirectory: string):
   if (existsSync(local)) return local
   return Bun.resolveSync(specifier, importerDirectory)
 }
+
+/** Load the generated registry once, resolving only the action a caller selects. */
+export async function loadRegisteredActionResolver(directory: string): Promise<(name: string) => string | undefined> {
+  const registryPath = resolve(directory, 'actions.ts')
+  if (!existsSync(registryPath))
+    return () => undefined
+
+  const module = await import(registryPath) as { actions?: Record<string, string> }
+  const actions = module.actions
+  if (!actions)
+    throw new Error(`Invalid actions registry: ${registryPath}`)
+
+  return (name) => {
+    const specifier = actions[name]
+    return specifier ? resolveModulePath(specifier, directory) : undefined
+  }
+}

@@ -26,7 +26,7 @@ import { existsSync, lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
 import { log, report } from '@stacksjs/logging/runtime'
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
-import { resolveModulePath } from '@stacksjs/path/module-resolution'
+import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
 
@@ -3460,36 +3460,7 @@ export function precognitionSuccess(): Response {
   })
 }
 
-/**
- * The generated action registry: action path to module specifier. Resolution
- * belongs to the selected action; an unused retired default must not break
- * unrelated routes when an app's generated map predates a framework upgrade.
- *
- * The same map `ActionPath` is `keyof`'d from, so a handler string that
- * type-checks is one that resolves. Null when the file is absent, and the
- * path-probing below runs instead.
- */
-let actionRegistryPromise: Promise<Record<string, string> | null> | null = null
-
-async function getActionRegistry(): Promise<Record<string, string> | null> {
-  if (actionRegistryPromise)
-    return actionRegistryPromise
-
-  actionRegistryPromise = (async () => {
-    const dir = storagePath('framework/auto-imports')
-    const registryPath = `${dir}/actions.ts`
-    if (!existsSync(registryPath))
-      return null
-
-    const module = await import(registryPath) as { actions?: Record<string, string> }
-    if (!module.actions)
-      throw new Error(`Invalid actions registry: ${registryPath}`)
-
-    return module.actions
-  })()
-
-  return actionRegistryPromise
-}
+let registeredActionResolver: ReturnType<typeof loadRegisteredActionResolver> | undefined
 
 /** Whether a registry entry names a file under the app's own `app/Actions`. */
 function isInsideAppActions(file: string): boolean {
@@ -3656,8 +3627,8 @@ async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteH
     // The registry first: it already encodes the app-over-defaults override,
     // it is the same list the compiler checked the handler string against, and
     // it works inside a compiled binary where probing source paths does not.
-    const specifier = (await getActionRegistry())?.[modulePath]
-    const registered = specifier ? resolveModulePath(specifier, storagePath('framework/auto-imports')) : undefined
+    const resolveRegisteredAction = await (registeredActionResolver ??= loadRegisteredActionResolver(storagePath('framework/auto-imports')))
+    const registered = resolveRegisteredAction(modulePath)
     const userPath = appActionModulePath(projectPath(`app/${modulePath}.ts`))
 
     if (registered && !isInsideAppActions(registered) && await fileExists(userPath)) {
