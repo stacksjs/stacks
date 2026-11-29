@@ -1,5 +1,40 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.725...v0.75.726)
+
+## ✨ Features
+
+- **ai**: scan uploaded audio and fetched or read images before use ([adec499](https://github.com/stacksjs/stacks/commit/adec499)) _(by Chris Breuer)_ ([#3333](https://github.com/stacksjs/stacks/issues/3333))
+- **email**: honour SES virus verdicts and scan inbound attachments ([f3b1522](https://github.com/stacksjs/stacks/commit/f3b1522)) _(by Chris Breuer)_ ([#3331](https://github.com/stacksjs/stacks/issues/3331))
+- **validation**: add file().clean() and byte-sniffing file().mime() ([8ced77e](https://github.com/stacksjs/stacks/commit/8ced77e)) _(by Chris Breuer)_ ([#3329](https://github.com/stacksjs/stacks/issues/3329))
+- **uploads**: scan form, feedback and test uploads before writing ([0385b5f](https://github.com/stacksjs/stacks/commit/0385b5f)) _(by Chris Breuer)_ ([#3328](https://github.com/stacksjs/stacks/issues/3328))
+- **dashboard**: record a malware scan task for every stored file ([bfd8d4c](https://github.com/stacksjs/stacks/commit/bfd8d4c)) _(by Chris Breuer)_ ([#3327](https://github.com/stacksjs/stacks/issues/3327))
+- **storage**: stage presigned uploads and promote them after a scan ([3553d86](https://github.com/stacksjs/stacks/commit/3553d86)) _(by Chris Breuer)_ ([#3326](https://github.com/stacksjs/stacks/issues/3326))
+- **storage**: scan Storage.put, UploadedFile.store* and putStream ([1d5318d](https://github.com/stacksjs/stacks/commit/1d5318d)) _(by Chris Breuer)_ ([#3324](https://github.com/stacksjs/stacks/issues/3324), [#3325](https://github.com/stacksjs/stacks/issues/3325))
+- **malware**: add @stacksjs/malware with clamd and guardian drivers ([f32ba40](https://github.com/stacksjs/stacks/commit/f32ba40)) _(by Chris Breuer)_ ([#3323](https://github.com/stacksjs/stacks/issues/3323))
+
+## 🐛 Bug Fixes
+
+- **validation**: load storage and malware lazily for a standalone dist ([f50ad2f](https://github.com/stacksjs/stacks/commit/f50ad2f)) _(by Chris Breuer)_
+- **storage**: type the scan verdict on the Storage.put upload overload ([1a59736](https://github.com/stacksjs/stacks/commit/1a59736)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **malware**: add the stacks-malware skill, docs and catalog entries ([b2d4b44](https://github.com/stacksjs/stacks/commit/b2d4b44)) _(by Chris Breuer)_ ([#3334](https://github.com/stacksjs/stacks/issues/3334))
+
+## 💄 Styles
+
+- tidy an unused import and badge class order ([f5e7cc3](https://github.com/stacksjs/stacks/commit/f5e7cc3)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **types**: regenerate database types for the scan task kind ([d4a0a7d](https://github.com/stacksjs/stacks/commit/d4a0a7d)) _(by Chris Breuer)_
+- **deps**: record @stacksjs/malware in pantry.lock ([7cd3871](https://github.com/stacksjs/stacks/commit/7cd3871)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.724...v0.75.725)
 
 ## 🐛 Bug Fixes
