@@ -486,18 +486,33 @@ export class AppStoreConnect {
     if (invited) return { email: email!, outcome: 'invitation-pending', role }
     if (invitation.dryRun) return { email: email!, outcome: 'would-invite', role }
 
-    await this.request('/v1/userInvitations', {
-      method: 'POST',
-      body: JSON.stringify({
-        data: {
-          type: 'userInvitations',
-          // Nothing beyond the one app: no other apps, and no access to
-          // certificates, identifiers or profiles.
-          attributes: { email, firstName, lastName, roles: [role], allAppsVisible: false, provisioningAllowed: false },
-          relationships: { visibleApps: { data: [{ type: 'apps', id: appId }] } },
-        },
-      }),
-    })
+    try {
+      await this.request('/v1/userInvitations', {
+        method: 'POST',
+        body: JSON.stringify({
+          data: {
+            type: 'userInvitations',
+            // Nothing beyond the one app: no other apps, and no access to
+            // certificates, identifiers or profiles.
+            attributes: { email, firstName, lastName, roles: [role], allAppsVisible: false, provisioningAllowed: false },
+            relationships: { visibleApps: { data: [{ type: 'apps', id: appId }] } },
+          },
+        }),
+      })
+    }
+    catch (error) {
+      // Who may be given which role depends on the API key's own role, and
+      // Apple's answer names neither the key nor a way forward.
+      if (error instanceof Error && error.message.includes('ROLES_NOT_ALLOWED')) {
+        throw new Error(
+          `This App Store Connect API key may not invite someone as ${role}: only an Admin key can grant every role. `
+          + `Invite ${email} yourself in App Store Connect under Users and Access (role ${role}, access to this app only), `
+          + 'or use a key with the Admin role. Nothing was sent.',
+          { cause: error },
+        )
+      }
+      throw error
+    }
     return { email: email!, outcome: 'invited', role }
   }
 
@@ -590,19 +605,23 @@ export class AppStoreConnect {
           report('would-add', grantedAppAccess ? { grantedAppAccess } : {})
           continue
         }
-        const tester = (await this.request(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&limit=10&fields[betaTesters]=email`))
+        // A tester record belongs to one app. The same address tests other
+        // apps under other records, and Apple refuses one of those in this
+        // app's group ("Tester(s) cannot be assigned"), so only this app's counts.
+        const tester = (await this.request(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&filter[apps]=${encodeURIComponent(appId)}&limit=10&fields[betaTesters]=email`))
           ?.data?.find((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+        let testerId: string | null = tester ? String(tester.id) : null
         for (const entry of pending) {
           const group = entry.group!
           try {
-            if (tester) {
+            if (testerId) {
               await this.request(`/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/betaTesters`, {
                 method: 'POST',
-                body: JSON.stringify({ data: [{ type: 'betaTesters', id: String(tester.id) }] }),
+                body: JSON.stringify({ data: [{ type: 'betaTesters', id: testerId }] }),
               })
             }
             else {
-              await this.request('/v1/betaTesters', {
+              const created = await this.request('/v1/betaTesters', {
                 method: 'POST',
                 body: JSON.stringify({
                   data: {
@@ -612,6 +631,8 @@ export class AppStoreConnect {
                   },
                 }),
               })
+              // The record just made joins any further group, instead of being made twice.
+              testerId = created?.data?.id ? String(created.data.id) : null
             }
             members.get(group.id)?.add(lower)
             results.push({ email, group: entry.name, outcome: 'added', ...(entry.created ? { createdGroup: true } : {}), ...(grantedAppAccess ? { grantedAppAccess } : {}) })

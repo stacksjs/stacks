@@ -366,6 +366,7 @@ function testerStore(overrides: { groups?: any[], members?: Record<string, strin
       const body = JSON.parse(String(init?.body))
       writes.push({ method, path: url.pathname, body })
       if (url.pathname === '/v1/betaGroups') return Response.json({ data: { id: 'g-new' } }, { status: 201 })
+      if (url.pathname === '/v1/betaTesters') return Response.json({ data: { id: `t-made-${body.data.attributes.email}` } }, { status: 201 })
       return new Response(null, { status: 204 })
     }
     if (url.pathname === '/v1/apps/app/betaGroups') return Response.json({ data: groups })
@@ -375,7 +376,13 @@ function testerStore(overrides: { groups?: any[], members?: Record<string, strin
     if (url.pathname === '/v1/userInvitations') return Response.json({ data: url.searchParams.get('filter[email]') === 'invited@example.com' ? [{ id: 'i1', attributes: { email: 'invited@example.com' } }] : [] })
     if (url.pathname === '/v1/users/u-second/visibleApps') return Response.json({ data: [{ id: 'other-app' }] })
     if (url.pathname === '/v1/users/u-seen/visibleApps') return Response.json({ data: [{ id: 'app' }] })
-    if (url.pathname === '/v1/betaTesters') return Response.json({ data: url.searchParams.get('filter[email]') === 'seen@example.com' ? [{ id: 't-seen', attributes: { email: 'seen@example.com' } }] : [] })
+    if (url.pathname === '/v1/betaTesters') {
+      const email = url.searchParams.get('filter[email]')
+      // Asked without the app, Apple answers with the address's records in
+      // every app, none of which this app's group will take.
+      if (url.searchParams.get('filter[apps]') !== 'app') return Response.json({ data: [{ id: 't-another-app', attributes: { email } }] })
+      return Response.json({ data: email === 'seen@example.com' ? [{ id: 't-seen', attributes: { email: 'seen@example.com' } }] : [] })
+    }
     return new Response(`Unexpected Apple request ${url.pathname}`, { status: 404 })
   })
   return { api, writes }
@@ -482,6 +489,39 @@ describe('inviting a tester to the team', () => {
     expect(await api.inviteTeamTester('app', { email: 'invited@example.com', ...person })).toMatchObject({ outcome: 'invitation-pending' })
     expect(await api.inviteTeamTester('app', { email: 'stranger@example.com', ...person, dryRun: true })).toMatchObject({ outcome: 'would-invite' })
     expect(writes).toEqual([])
+  })
+
+  it('says what to do when the key may not grant the role', async () => {
+    const { api, writes } = testerStore({
+      refuse: (path, method) => method === 'POST' && path === '/v1/userInvitations'
+        ? new Response('{"errors":[{"status":"403","code":"FORBIDDEN_ERROR.ROLES_NOT_ALLOWED","detail":"The role \'CUSTOMER_SUPPORT\' cannot be edited by this caller"}]}', { status: 403 })
+        : undefined,
+    })
+    const refused = api.inviteTeamTester('app', { email: 'stranger@example.com', firstName: 'Sam', lastName: 'Stranger' })
+    await expect(refused).rejects.toThrow('may not invite someone as CUSTOMER_SUPPORT')
+    await expect(refused).rejects.toThrow('Users and Access')
+    await expect(refused).rejects.toThrow('Nothing was sent')
+    expect(writes).toEqual([])
+  })
+
+  it('joins a second group with the tester record the first one made, and never one from another app', async () => {
+    const { api, writes } = testerStore({
+      groups: [
+        { id: 'g-internal', attributes: { name: 'Internal Testing', isInternalGroup: true, hasAccessToAllBuilds: true } },
+        { id: 'g-staff', attributes: { name: 'Staff', isInternalGroup: true, hasAccessToAllBuilds: true } },
+      ],
+      members: {},
+    })
+    const results = await api.syncTesters('app', ['Internal Testing', 'Staff'], ['seen@example.com', 'second@example.com'])
+    expect(results.map(result => result.outcome)).toEqual(['added', 'added', 'added', 'added'])
+    const testerWrites = writes.filter(write => write.path.includes('betaTesters'))
+    expect(testerWrites.map(write => [write.path, write.body.data.id ?? write.body.data[0]?.id ?? write.body.data.attributes?.email])).toEqual([
+      ['/v1/betaGroups/g-internal/relationships/betaTesters', 't-seen'],
+      ['/v1/betaGroups/g-staff/relationships/betaTesters', 't-seen'],
+      ['/v1/betaTesters', 'second@example.com'],
+      ['/v1/betaGroups/g-staff/relationships/betaTesters', 't-made-second@example.com'],
+    ])
+    expect(JSON.stringify(writes)).not.toContain('t-another-app')
   })
 
   it('needs a named person and a role an invitation can carry', async () => {
