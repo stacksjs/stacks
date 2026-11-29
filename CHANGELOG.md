@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.732...v0.75.733)
+
+## ✅ Tests
+
+- **dashboard**: the render cache contract follows per-language rendering ([77a4e22](https://github.com/stacksjs/stacks/commit/77a4e22)) _(by Chris Breuer)_ ([#3521](https://github.com/stacksjs/stacks/issues/3521))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.731...v0.75.732)
 
 ## ✨ Features
