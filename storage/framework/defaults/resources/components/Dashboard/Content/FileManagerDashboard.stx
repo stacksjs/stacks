@@ -229,6 +229,10 @@ function scanLabel(item: FileItem): string {
   return ''
 }
 
+function scanTitle(item: FileItem): string {
+  return item.tasks?.find(task => task.kind === 'scan')?.error || 'Malware scan pending'
+}
+
 function scanBadgeClass(item: FileItem): string {
   const failed = item.tasks?.find(task => task.kind === 'scan')?.state === 'failed'
   return `absolute left-2 top-2 rounded px-1.5 py-0.5 text-xs font-medium ${failed ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'}`
@@ -515,7 +519,7 @@ onMount(() => { void loadFiles() })
       <div :else-if="viewMode() === 'grid'" class="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <article :for="item in filteredItems" role="button" tabindex="0" :aria-label="(item.type === 'folder' ? 'Open folder ' : 'View file ') + item.name" :class="gridCardClass(item)" @click="onItemClick(item)" @keydown="onItemKeydown(item, $event)">
           <MediaCard :item="item" />
-          <span :if="scanLabel(item)" :class="scanBadgeClass(item)" :title="item.tasks?.find(task => task.kind === 'scan')?.error || 'Malware scan pending'">{{ scanLabel(item) }}</span>
+          <span :if="scanLabel(item)" :class="scanBadgeClass(item)" :title="scanTitle(item)">{{ scanLabel(item) }}</span>
           <div class="absolute right-2 top-2 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity"><Button variant="secondary" size="sm" iconOnly :ariaLabel="'Delete ' + item.name" @click="openDelete(item, $event)"><span class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span></Button></div>
         </article>
       </div>
