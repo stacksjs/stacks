@@ -22,10 +22,10 @@
  * Usage: `bun storage/framework/core/buddy/src/commands/docs/links.ts [--check]`
  */
 
-import { assertFrameworkRepo } from './framework-repo'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isInsideRoot, looksLikeFrameworkRepo } from './framework-repo'
 
 const root = resolve(import.meta.dir, '../../../../../../..')
 const docsDir = resolve(root, 'docs')
@@ -39,13 +39,56 @@ export interface BrokenDocLink {
 const INLINE_LINK = /\[[^\]]*\]\(([^)]+)\)/g
 
 /**
+ * Resolve which repository and `docs/` directory `docs:links` should inspect.
+ *
+ * Inside the Stacks framework repository, keep anchoring at the framework root
+ * even from nested subdirectories. In any consumer application, inspect that
+ * application's own `./docs` directory instead of refusing to run.
+ */
+export function resolveDocsTarget(cwd: string = process.cwd()): { repoRoot: string, docsRoot: string } {
+  if (looksLikeFrameworkRepo(root) && isInsideRoot(root, cwd))
+    return { repoRoot: root, docsRoot: resolve(root, 'docs') }
+
+  const repoRoot = resolve(cwd)
+  return { repoRoot, docsRoot: resolve(repoRoot, 'docs') }
+}
+
+/**
+ * Detect `owner/repo` from a project's `package.json` `repository` field so
+ * GitHub blob/tree/raw links pointing back at the current repository are
+ * verified against its own git tree.
+ */
+export function detectGitHubRepoSlug(repoRoot: string = root): string | null {
+  const pkgPath = resolve(repoRoot, 'package.json')
+  if (!existsSync(pkgPath))
+    return null
+
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { repository?: string | { url?: string } }
+    const raw = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url
+    if (!raw)
+      return null
+
+    const match = raw.match(/github\.com[:/]([^/]+\/[^/#?]+?)(?:\.git)?$/i)
+    return match ? match[1]! : null
+  }
+  catch {
+    return null
+  }
+}
+
+/**
  * A path inside this repository, for a GitHub URL that points back at it.
  *
  * Returns null for any other URL — a link to another repository or another
  * site is genuinely external and stays out of scope.
  */
-export function selfRepoPath(target: string): string | null {
-  const match = target.match(/^https:\/\/github\.com\/stacksjs\/stacks\/(?:blob|tree|raw)\/[^/]+\/(.+)$/i)
+export function selfRepoPath(target: string, repoSlug: string | null = 'stacksjs/stacks'): string | null {
+  if (!repoSlug)
+    return null
+
+  const escaped = repoSlug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = target.match(new RegExp(`^https:\\/\\/github\\.com\\/${escaped}\\/(?:blob|tree|raw)\\/[^/]+\\/(.+)$`, 'i'))
   if (!match)
     return null
 
@@ -54,7 +97,7 @@ export function selfRepoPath(target: string): string | null {
 }
 
 /**
- * Paths git tracks, memoised.
+ * Paths git tracks, memoised per repository root.
  *
  * Tracked rather than merely present on disk, because the URL is a link to
  * GitHub: a file only someone's working tree has does not exist at that URL for
@@ -67,27 +110,27 @@ export function selfRepoPath(target: string): string | null {
  * Falls back to the filesystem when git is unavailable (a tarball, a vendored
  * copy), where a working-tree check is the best answer available.
  */
-let tracked: Set<string> | null = null
-function trackedFiles(): Set<string> {
-  if (tracked)
-    return tracked
+const trackedByRoot = new Map<string, Set<string>>()
+function trackedFiles(repoRoot: string = root): Set<string> {
+  const cached = trackedByRoot.get(repoRoot)
+  if (cached)
+    return cached
 
   try {
-    const listing = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    tracked = new Set(listing.split('\0').filter(Boolean))
+    const listing = execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    const files = new Set(listing.split('\0').filter(Boolean))
+    trackedByRoot.set(repoRoot, files)
+    return files
   }
   catch {
     // No git (a tarball, a vendored copy). A working-tree check is the best
     // answer available, and `isTrackedPath`'s prefix scan is skipped because
     // `has` already answers for a directory here.
-    tracked = null
     return {
-      has: (path: string) => existsSync(resolve(root, path)),
+      has: (path: string) => existsSync(resolve(repoRoot, path)),
       [Symbol.iterator]: function* () {},
     } as unknown as Set<string>
   }
-
-  return tracked
 }
 
 /**
@@ -237,8 +280,22 @@ export function resolveCandidates(target: string, fileDir: string, docsRoot: str
   if (!clean)
     return []
 
-  if (!clean.startsWith('/'))
-    return candidatesUnder(resolve(fileDir, clean), clean, false)
+  if (!clean.startsWith('/')) {
+    const resolved = resolve(fileDir, clean)
+    const candidates = candidatesUnder(resolved, clean, false)
+
+    // Relative links to static assets (e.g. story screenshots/videos moved to
+    // `docs/public/stories/...`) are served from the site root alongside the
+    // rendered markdown page, so check `docs/public` too when the target has a
+    // non-markdown file extension inside `docsRoot`.
+    if (/\.\w+$/.test(clean) && !clean.endsWith('.md')) {
+      const rel = relative(docsRoot, resolved)
+      if (rel && !rel.startsWith('..') && !isAbsolute(rel) && rel !== 'public' && !rel.startsWith(`public${sep}`))
+        candidates.push(...candidatesUnder(join(docsRoot, 'public', rel), clean, true))
+    }
+
+    return candidates
+  }
 
   return [
     ...candidatesUnder(join(docsRoot, clean.slice(1)), clean, false),
@@ -262,17 +319,18 @@ function walkMarkdown(dir: string): string[] {
   return files
 }
 
-export function checkDocsLinks(docsRoot = docsDir): BrokenDocLink[] {
+export function checkDocsLinks(docsRoot = docsDir, repoRoot = dirname(docsRoot)): BrokenDocLink[] {
   const broken: BrokenDocLink[] = []
+  const repoSlug = detectGitHubRepoSlug(repoRoot) ?? (looksLikeFrameworkRepo(repoRoot) ? 'stacksjs/stacks' : null)
 
   for (const file of walkMarkdown(docsRoot)) {
     const content = readFileSync(file, 'utf8')
     for (const { target, line } of extractLinks(content)) {
       // A GitHub URL pointing back at this repo is checked against what git
       // TRACKS, before the external-link skip below sends it on its way.
-      const selfPath = selfRepoPath(target)
+      const selfPath = selfRepoPath(target, repoSlug)
       if (selfPath !== null) {
-        if (!isTrackedPath(selfPath))
+        if (!isTrackedPath(selfPath, trackedFiles(repoRoot)))
           broken.push({ file: relative(docsRoot, file), line, target })
         continue
       }
@@ -282,7 +340,7 @@ export function checkDocsLinks(docsRoot = docsDir): BrokenDocLink[] {
       const candidates = resolveCandidates(target, dirname(file), docsRoot)
       if (candidates.length === 0)
         continue
-      const resolvedOk = candidates.some(candidate => isFileCaseExact(candidate))
+      const resolvedOk = candidates.some(candidate => isFileCaseExact(candidate, repoRoot))
       if (!resolvedOk)
         broken.push({ file: relative(docsRoot, file), line, target })
     }
@@ -292,11 +350,15 @@ export function checkDocsLinks(docsRoot = docsDir): BrokenDocLink[] {
 }
 
 export async function run(): Promise<void> {
-  // This tool writes into the framework repository. See framework-repo.ts:
-  // run from an application it would edit another project's files.
-  assertFrameworkRepo(root, 'docs:links')
+  const { repoRoot, docsRoot } = resolveDocsTarget(process.cwd())
+  if (!existsSync(docsRoot)) {
+    console.error(`✗ Documentation directory not found: ${docsRoot}`)
+    if (process.argv.includes('--check'))
+      process.exit(1)
+    return
+  }
 
-  const broken = checkDocsLinks()
+  const broken = checkDocsLinks(docsRoot, repoRoot)
   if (broken.length === 0) {
     console.log('✓ All internal documentation links resolve.')
   }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { extractLinks, isFileCaseExact, isSkippableLink, isTrackedPath, resolveCandidates, selfRepoPath } from '../src/commands/docs/links'
+import { checkDocsLinks, detectGitHubRepoSlug, extractLinks, isFileCaseExact, isSkippableLink, isTrackedPath, resolveCandidates, resolveDocsTarget, selfRepoPath } from '../src/commands/docs/links'
 
 describe('docs link checker (stacksjs/stacks#2056)', () => {
   describe('isSkippableLink', () => {
@@ -203,5 +205,45 @@ describe('isFileCaseExact', () => {
 
   it('rejects a path that does not exist at all', () => {
     expect(isFileCaseExact(join(root, 'docs/definitely-not-here.md'), root)).toBe(false)
+  })
+})
+
+describe('consumer app docs link checking', () => {
+  it('resolves relative static asset links against docs/public too', () => {
+    const candidates = resolveCandidates(
+      '../../../runs/2026/restaurant/account.png',
+      '/app/docs/stories/runs/2026/restaurant',
+      '/app/docs',
+    )
+    expect(candidates).toContain('/app/docs/stories/runs/2026/restaurant/account.png')
+    expect(candidates).toContain('/app/docs/public/stories/runs/2026/restaurant/account.png')
+  })
+
+  it('targets a consumer application docs folder instead of the framework checkout', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-app-docs-'))
+    try {
+      mkdirSync(join(dir, 'docs/guide'), { recursive: true })
+      mkdirSync(join(dir, 'docs/public/stories/runs/r1/demo'), { recursive: true })
+      mkdirSync(join(dir, 'docs/stories/runs/r1/demo'), { recursive: true })
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({
+        name: 'demo-app',
+        repository: { type: 'git', url: 'git+https://github.com/acme/demo-app.git' },
+      }))
+      writeFileSync(join(dir, 'docs/index.md'), '[Guide](/guide/start)\n')
+      writeFileSync(join(dir, 'docs/guide/start.md'), 'See [missing](/guide/nope)\n')
+      writeFileSync(join(dir, 'docs/public/stories/runs/r1/demo/shot.png'), 'png')
+      writeFileSync(join(dir, 'docs/stories/runs/r1/demo/index.md'), '![Shot](../../../runs/r1/demo/shot.png)\n')
+
+      expect(resolveDocsTarget(dir)).toEqual({ repoRoot: resolve(dir), docsRoot: resolve(dir, 'docs') })
+      expect(detectGitHubRepoSlug(dir)).toBe('acme/demo-app')
+
+      const broken = checkDocsLinks(resolve(dir, 'docs'), resolve(dir))
+      expect(broken).toEqual([
+        { file: 'guide/start.md', line: 1, target: '/guide/nope' },
+      ])
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
