@@ -12,6 +12,7 @@ import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
 import { moveToDeadLetter } from './dead-letter'
 import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
+import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { claimDispatchKey, releaseDispatchKey } from './idempotency'
 import { isMissingTableError, missingJobsTableError } from './missing-table'
 import { isQuarantined } from './poison'
@@ -341,6 +342,17 @@ class JobBuilder {
           `[queue] Unknown QUEUE_DRIVER "${driver}". `
           + `Allowed values: redis, database, sync.`,
         )
+      }
+
+      // A single dispatch was the one way onto a queue that told nobody: a
+      // batch and a scheduled job both emit. Only when somebody listens, so
+      // an unobserved dispatch builds no payload.
+      if (hasQueueEventListeners('job:added')) {
+        await emitQueueEvent('job:added', {
+          jobName: this.name,
+          queueName: this.options.queue || 'default',
+          data: this.payload,
+        })
       }
     }
     catch (err) {

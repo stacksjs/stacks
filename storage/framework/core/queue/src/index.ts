@@ -141,6 +141,7 @@ export {
   getGlobalMetrics,
   getQueueEvents,
   getWorkerTracker,
+  hasQueueEventListeners,
   onQueueEvent,
   OnQueueEvent,
   QueueEvents,

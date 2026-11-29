@@ -2,6 +2,7 @@ import { resolveQueueDriver } from './driver'
 import type { JobOptions } from '@stacksjs/types'
 import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
 import { runNamedAction } from './action-runner'
+import { emitQueueEvent, hasQueueEventListeners } from './events'
 
 let testingModule: Promise<typeof import('./testing')> | undefined
 let databaseModule: Promise<typeof import('@stacksjs/database/runtime')> | undefined
@@ -103,29 +104,37 @@ export class Job<T = unknown> {
     const driver = getQueueDriver()
 
     if (driver === 'sync') {
-      return this.dispatchNow(...([payload] as JobPayloadArgs<T>))
+      await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
     }
-
-    if (driver === 'redis') {
-      return this.dispatchToRedis(payload)
+    else if (driver === 'redis') {
+      await this.dispatchToRedis(payload)
     }
-
-    if (driver === 'database') {
-      return this.dispatchToDatabase(payload)
+    else if (driver === 'database') {
+      await this.dispatchToDatabase(payload)
     }
-
     // Stubbed-but-advertised drivers OR unknown driver — loud-fail
     // instead of silently degrading to inline sync (stacksjs/stacks#1872 Q-1).
-    if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
+    else if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
       throw new Error(
         `[queue] Driver "${driver}" is not implemented yet. `
         + `Set QUEUE_DRIVER to one of: redis, database, sync.`,
       )
     }
-    throw new Error(
-      `[queue] Unknown QUEUE_DRIVER "${driver}". `
-      + `Allowed values: redis, database, sync.`,
-    )
+    else {
+      throw new Error(
+        `[queue] Unknown QUEUE_DRIVER "${driver}". `
+        + `Allowed values: redis, database, sync.`,
+      )
+    }
+
+    // Only when somebody listens, so an unobserved dispatch builds no payload.
+    if (hasQueueEventListeners('job:added')) {
+      await emitQueueEvent('job:added', {
+        jobName: this.name || 'UnknownJob',
+        queueName: this.queue || 'default',
+        data: payload,
+      })
+    }
   }
 
   /**

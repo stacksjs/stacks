@@ -351,6 +351,17 @@ export function onQueueEvent(
 }
 
 /**
+ * Whether anything would hear `event`: a handler for it, or a wildcard one.
+ *
+ * For a call site on a hot path, so it can skip building a payload (and the
+ * log line `emit` writes) while nobody is subscribed.
+ */
+export function hasQueueEventListeners(event: QueueEventType): boolean {
+  const events = getQueueEvents()
+  return events.listenerCount(event) > 0 || events.listenerCount('*') > 0
+}
+
+/**
  * Emit a queue event
  */
 export function emitQueueEvent(
