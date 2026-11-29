@@ -11,6 +11,8 @@ import { SendGridDriver } from './drivers/sendgrid'
 import { SESDriver } from './drivers/ses'
 import { SMTPDriver } from './drivers/smtp'
 import { findEmailByIdempotencyKey, recordEmailIdempotency } from './idempotency'
+import type { MailSent } from './observer'
+import { mailSentChannel } from './observer'
 import { checkSuppressionFor } from './suppression'
 
 /** Result returned by email handler callbacks */
@@ -213,10 +215,17 @@ export class Mail {
       address: config.email.from?.address || 'no-reply@stacksjs.com',
     }
 
-    const result = await driver.send({
-      ...message,
-      from: message.from || defaultFrom,
-    })
+    const outgoing = { ...message, from: message.from || defaultFrom }
+    const started = mailSentChannel.hasSubscribers ? performance.now() : 0
+    const result = await driver.send(outgoing)
+    if (mailSentChannel.hasSubscribers) {
+      mailSentChannel.publish({
+        message: outgoing,
+        result,
+        driver: this.defaultDriver,
+        durationMs: started ? performance.now() - started : 0,
+      } satisfies MailSent)
+    }
 
     // Record AFTER the successful dispatch so a driver failure
     // doesn't lock the key — the caller can retry. Failed results
