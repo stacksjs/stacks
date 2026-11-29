@@ -48,7 +48,7 @@ function formatBucket(date: string, range: WebAnalyticsResponse['range']): strin
 function value(key: Metric, numberFormat = compact): string {
   const overview = analytics()?.overview
   if (!overview)
-    return '—'
+    return 'No data'
   const metric = overview[key === 'visitors' ? 'uniqueVisitors' : key]
   return typeof metric === 'number' ? numberFormat.format(metric) : metric
 }
