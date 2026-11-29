@@ -746,7 +746,7 @@ export function modelActionNotice(action: ModelCustomAction, result: ModelAction
   return { tone: 'error', title: `${action.label} did not run`, detail: result.error }
 }
 
-export type ModelUploadResult = { ok: true, url: string } | { ok: false, error: string }
+export type ModelUploadResult = { ok: true, url: string, scan: string | null } | { ok: false, error: string }
 
 /**
  * Store the file chosen for one of a model's upload fields. Answers with the
@@ -758,8 +758,8 @@ export async function uploadModelFile(slug: string, field: string, file: File): 
   formData.set('field', field)
   formData.set('file', file)
   try {
-    const stored = await dashboardApi<{ url?: string }>(`${modelPath(slug)}/uploads`, { method: 'POST', formData })
-    return typeof stored?.url === 'string' && stored.url ? { ok: true, url: stored.url } : { ok: false, error: 'The file was stored, but no address came back for it.' }
+    const stored = await dashboardApi<{ url?: string, scan?: string | null }>(`${modelPath(slug)}/uploads`, { method: 'POST', formData })
+    return typeof stored?.url === 'string' && stored.url ? { ok: true, url: stored.url, scan: stored.scan ?? null } : { ok: false, error: 'The file was stored, but no address came back for it.' }
   }
   catch (reason) {
     return { ok: false, error: reason instanceof Error ? reason.message : String(reason) }

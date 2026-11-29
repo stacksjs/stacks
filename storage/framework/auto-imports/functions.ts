@@ -112,4 +112,4 @@ export type { SearchResultItem, SearchResults, SearchUnavailable, GlobalSearchRe
 export { pushToast, dismissToast, clearAllToasts, useToasts } from '../defaults/functions/toasts'
 export type { ToastType, Toast, PushToastOptions } from '../defaults/functions/toasts'
 export { useDirectUpload } from '../defaults/functions/uploads'
-export type { PresignResponse, DirectUploadResult, UseDirectUploadOptions, UseDirectUploadHandle } from '../defaults/functions/uploads'
+export type { PresignResponse, ConfirmResponse, DirectUploadResult, UseDirectUploadOptions, UseDirectUploadHandle } from '../defaults/functions/uploads'

@@ -447,6 +447,7 @@ export const actions = {
   'Actions/Dashboard/Content/file-metadata': '../defaults/app/Actions/Dashboard/Content/file-metadata.ts',
   'Actions/Dashboard/Content/file-preview': '../defaults/app/Actions/Dashboard/Content/file-preview.ts',
   'Actions/Dashboard/Content/file-response': '../defaults/app/Actions/Dashboard/Content/file-response.ts',
+  'Actions/Dashboard/Content/file-scan': '../defaults/app/Actions/Dashboard/Content/file-scan.ts',
   'Actions/Dashboard/Content/page-input': '../defaults/app/Actions/Dashboard/Content/page-input.ts',
   'Actions/Dashboard/Content/page-list': '../defaults/app/Actions/Dashboard/Content/page-list.ts',
   'Actions/Dashboard/Content/post-input': '../defaults/app/Actions/Dashboard/Content/post-input.ts',

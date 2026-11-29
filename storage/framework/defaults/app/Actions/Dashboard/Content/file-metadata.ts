@@ -44,12 +44,14 @@ export interface StorageItemMetadata {
 /**
  * The kinds of background work a file can carry (stacksjs/stacks#2578, #308).
  *
- * `optimize` builds the image variants, `transcode` the mp4 and HLS renditions,
+ * `scan` is the malware scan (stacksjs/stacks#3327), first because the other
+ * kinds wait for it: an infected file skips them. `optimize` builds the image
+ * variants, `transcode` the mp4 and HLS renditions,
  * `tag` asks a vision model what is in the file, `preview` renders the small
  * image a file manager shows in place of a generic icon. Independent: a video
  * whose transcode finished and whose tagging failed is a normal state.
  */
-export type StorageTaskKind = 'optimize' | 'transcode' | 'tag' | 'preview'
+export type StorageTaskKind = 'scan' | 'optimize' | 'transcode' | 'tag' | 'preview'
 
 /**
  * Where one task is.
@@ -74,7 +76,7 @@ export interface StorageItemTask {
 }
 
 /** Every task kind, in the order a file would run them. */
-export const STORAGE_TASK_KINDS: readonly StorageTaskKind[] = ['optimize', 'transcode', 'tag', 'preview']
+export const STORAGE_TASK_KINDS = ['scan', 'optimize', 'transcode', 'tag', 'preview'] as const satisfies readonly StorageTaskKind[]
 
 /**
  * Thrown from a task's work to record it as `skipped` rather than `failed`.

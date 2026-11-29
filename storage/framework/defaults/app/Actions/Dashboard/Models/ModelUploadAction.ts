@@ -74,7 +74,10 @@ export default new Action({
       })
       if (!stored)
         throw new Error('The upload answered with no file.')
-      return response.json({ url: stored.url, path: stored.path, size: stored.size }, 201)
+      // `scan` is the malware scan's state (stacksjs/stacks#3327): `done` once
+      // the bytes were checked on the way in, `queued` while a scan job runs.
+      const scan = stored.tasks.find(task => task.kind === 'scan')?.state ?? null
+      return response.json({ url: stored.url, path: stored.path, size: stored.size, scan }, 201)
     }
     catch (error) {
       return dashboardFileFailure(error, 'The file could not be stored.', 'ModelUploadAction')

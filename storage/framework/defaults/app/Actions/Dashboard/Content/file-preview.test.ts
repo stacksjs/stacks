@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { configureMalware, resetMalwareConfig } from '@stacksjs/malware'
 import { StorageManager } from '@stacksjs/storage'
 import { createImageData, decode, encode } from 'ts-images'
 import type { DashboardFileNode } from './file-manager'
@@ -46,6 +47,9 @@ const dispatch = async (job: string, payload: Record<string, unknown>): Promise<
 }
 
 beforeEach(async () => {
+  // The malware scan task runs first and holds the others back; it has its
+  // own suite (file-scan.test.ts). These tests are about the media kinds.
+  configureMalware({ surfaces: { fileManager: false } })
   store = createMemoryMetadataStore()
   dispatched = []
   root = await mkdtemp(join(tmpdir(), 'stacks-file-preview-'))
@@ -61,6 +65,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  resetMalwareConfig()
   manager.reset()
   await rm(root, { force: true, recursive: true })
 })

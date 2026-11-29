@@ -186,7 +186,7 @@ export async function scanningPutStream(
     }
     await discard(adapter, staged)
     void Promise.resolve(log.warn(`[malware] refused stream to ${path}: ${scanned.signature ?? scanned.verdict}${quarantineId ? ` (quarantine ${quarantineId})` : ''}`)).catch(() => {})
-    throw new MalwareDetectedError(scanned, { surface: 'storage', quarantineId })
+    throw new MalwareDetectedError(scanned, { surface: 'storage', quarantineId, intendedPath: `${context.disk ?? 'disk'}:${path}` })
   }
 
   if (!isClean(scanned, malwareConfig().failClosed)) {

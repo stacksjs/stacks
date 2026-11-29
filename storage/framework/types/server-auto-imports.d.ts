@@ -179,6 +179,8 @@ declare global {
   const PruneQueryLogsJob: typeof import('../defaults/app/Jobs/PruneQueryLogsJob')['default']
   const PruneRetainedDataJob: typeof import('../defaults/app/Jobs/PruneRetainedDataJob')['default']
   const PublishScheduledPagesJob: typeof import('../defaults/app/Jobs/PublishScheduledPagesJob')['default']
+  const ScanStagedUploadJob: typeof import('../defaults/app/Jobs/ScanStagedUploadJob')['default']
+  const ScanStorageFileJob: typeof import('../defaults/app/Jobs/ScanStorageFileJob')['default']
   const SendCampaignJob: typeof import('../defaults/app/Jobs/SendCampaignJob')['default']
   const SendEmailJob: typeof import('../defaults/app/Jobs/SendEmailJob')['default']
   const SendPasswordResetEmailJob: typeof import('../defaults/app/Jobs/SendPasswordResetEmailJob')['default']

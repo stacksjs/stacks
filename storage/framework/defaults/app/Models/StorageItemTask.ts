@@ -82,11 +82,12 @@ export default defineModel({
     kind: {
       order: 3,
       fillable: true,
-      // `optimize` (images), `transcode` (video), `tag` (AI), `preview` (the
-      // file manager's thumbnail, stacksjs/stacks#308). An enum rather than
+      // `scan` (malware, stacksjs/stacks#3327), `optimize` (images), `transcode`
+      // (video), `tag` (AI), `preview` (the file manager's thumbnail,
+      // stacksjs/stacks#308). An enum rather than
       // free text so a typo in a dispatch is a validation error instead of a
       // task nothing will ever run.
-      validation: { rule: schema.enum(['optimize', 'transcode', 'tag', 'preview']) },
+      validation: { rule: schema.enum(['scan', 'optimize', 'transcode', 'tag', 'preview']) },
       factory: () => 'optimize',
     },
 

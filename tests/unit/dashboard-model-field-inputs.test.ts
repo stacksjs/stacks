@@ -293,7 +293,7 @@ describe('the form', () => {
     expect(upload).toContain('emit(\'update:value\', stored.url)')
     expect(upload).toContain(':accept="accept() || null"')
     const client = readFileSync('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
-    expect(client).toContain('dashboardApi<{ url?: string }>(`${modelPath(slug)}/uploads`, { method: \'POST\', formData })')
+    expect(client).toContain('dashboardApi<{ url?: string, scan?: string | null }>(`${modelPath(slug)}/uploads`, { method: \'POST\', formData })')
   })
 
   it('the Markdown preview is shown in a frame that runs no script', () => {

@@ -26,6 +26,9 @@ const chooser = useRef<HTMLInputElement>('modelUploadChooser')
 const uploading = state(false)
 // Why the last file was not taken, in the server's words.
 const failed = state('')
+// The malware scan's state for the file just chosen (stacksjs/stacks#3327).
+const scan = state<string | null>(null)
+const scanNote = derived(() => scan() === 'done' ? 'Checked for malware.' : scan() === 'queued' || scan() === 'running' ? 'Malware scan pending.' : '')
 
 const inputId = derived(() => `${generatedId}-input`)
 const isImage = derived(() => modelFileIsImage(value()) || /^image\//i.test(accept()))
@@ -44,16 +47,21 @@ async function choose(event: Event): Promise<void> {
   failed.set('')
   const stored = await uploadModelFile(slug(), name(), file)
   uploading.set(false)
-  if (stored.ok)
+  if (stored.ok) {
+    scan.set(stored.scan)
     emit('update:value', stored.url)
-  else
+  }
+  else {
+    scan.set(null)
     failed.set(stored.error)
+  }
 }
 
 function remove(): void {
   if (disabled() || uploading())
     return
   failed.set('')
+  scan.set(null)
   emit('update:value', '')
 }
 </script>
@@ -93,5 +101,6 @@ function remove(): void {
   </div>
 
   <p :if="problem()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="problem()"></p>
+  <p :if="!problem() && scanNote()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="scanNote()" data-upload-scan></p>
   <p :if="!problem() && hint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
 </div>

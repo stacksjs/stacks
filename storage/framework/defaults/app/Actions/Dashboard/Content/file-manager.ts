@@ -3,7 +3,9 @@ import { statfs } from 'node:fs/promises'
 import { posix } from 'node:path'
 import type { JobName } from '@stacksjs/queue'
 import type { FilenameStrategy, StorageAdapter, StorageManager, UploadedFileLike, Visibility } from '@stacksjs/storage'
-import { Storage } from '@stacksjs/storage'
+import { isMalwareRefusal, MalwareDetectedError, Storage } from '@stacksjs/storage'
+import type { MalwareScanResult } from '@stacksjs/malware'
+import { scanEnabled } from '@stacksjs/malware'
 import type { StorageItemMetadata, StorageItemTask, StorageMetadataStore, StorageTaskKind, StorageTaskState } from './file-metadata'
 import {
   aggregateTaskState,
@@ -22,6 +24,7 @@ import {
   variantsPathFor,
 } from './file-metadata'
 import { databaseMetadataStore } from './file-metadata-store'
+import type { DeferredTask } from './file-scan'
 import { isUnmigratedTable } from '../Models/model-migration'
 import { claimedContentType, hasPreview, previewPathFor, previewPlanFor, previewUrlFor } from './file-preview'
 
@@ -985,11 +988,19 @@ export type TaskDispatcher = (job: JobName, payload: Record<string, unknown>) =>
  * at runtime for a file nobody is watching.
  */
 const TASK_JOBS = {
+  scan: 'ScanStorageFileJob',
   optimize: 'OptimizeStorageImageJob',
   transcode: 'TranscodeStorageVideoJob',
   tag: 'TagStorageMediaJob',
   preview: 'GenerateStoragePreviewJob',
 } as const satisfies Record<StorageTaskKind, JobName>
+
+/** A task the scan job dispatches once the file is clean (stacksjs/stacks#3327). */
+export type { DeferredTask as DeferredStorageTask } from './file-scan'
+
+function payloadFor(kind: StorageTaskKind, disk: string, path: string, videoProfile?: Record<string, unknown>): Record<string, unknown> {
+  return { disk, path, ...(kind === 'transcode' ? { profile: videoProfile } : {}) }
+}
 
 const queueDispatcher: TaskDispatcher = async (job, payload) => {
   const { Jobs } = await import('@stacksjs/queue')
@@ -1016,7 +1027,18 @@ const queueDispatcher: TaskDispatcher = async (job, payload) => {
  * queued.
  */
 export async function dispatchDashboardFileTasks(
-  input: { disk?: string, path: unknown, contentType?: string, videoProfile?: Record<string, unknown>, only?: readonly StorageTaskKind[] },
+  input: {
+    disk?: string
+    path: unknown
+    contentType?: string
+    videoProfile?: Record<string, unknown>
+    only?: readonly StorageTaskKind[]
+    /**
+     * The verdict `Storage.put` already reached for these bytes. Recorded as
+     * the scan task directly, so the upload path does not scan twice.
+     */
+    scanned?: MalwareScanResult
+  },
   manager: Manager = Storage,
   store: StorageMetadataStore = databaseMetadataStore,
   dispatch: TaskDispatcher = queueDispatcher,
@@ -1026,6 +1048,8 @@ export async function dispatchDashboardFileTasks(
 
   const preview = previewPlanFor(claimedContentType(path, input.contentType))
   const applicable: StorageTaskKind[] = [
+    // Every file is scanned, whatever its type: malware is not only media.
+    ...(scanEnabled('fileManager') ? ['scan' as const] : []),
     ...tasksForContentType(input.contentType),
     ...(preview ? ['preview' as const] : []),
   ]
@@ -1037,20 +1061,51 @@ export async function dispatchDashboardFileTasks(
   if (runnable.length === 0)
     return []
 
-  return await dispatchTasks(
+  const skipReason = (kind: StorageTaskKind): string | undefined =>
+    kind === 'preview' && preview && 'skip' in preview ? preview.skip : undefined
+  const rest = runnable.filter(kind => kind !== 'scan')
+  const recorded: StorageItemTask[] = []
+
+  if (runnable.includes('scan')) {
+    if (input.scanned?.verdict === 'clean') {
+      // Scanned on the way in: record it, then run the rest straight away.
+      const now = new Date().toISOString()
+      const scan: StorageItemTask = { kind: 'scan', state: 'done', attempts: 1, startedAt: now, finishedAt: now }
+      await store.writeTask(selected.name, path, scan)
+      recorded.push(scan)
+    }
+    else {
+      // The other kinds wait for the scan: recorded as queued now, dispatched
+      // by the scan job on a clean verdict, skipped on a detection.
+      const deferred: DeferredTask[] = []
+      for (const kind of rest) {
+        const reason = skipReason(kind)
+        const task: StorageItemTask = reason !== undefined
+          ? { kind, state: 'skipped', attempts: 0, error: reason, finishedAt: new Date().toISOString() }
+          : { kind, state: 'queued', attempts: 0 }
+        await store.writeTask(selected.name, path, task)
+        if (reason === undefined)
+          deferred.push({ kind, job: TASK_JOBS[kind], payload: payloadFor(kind, selected.name, path, input.videoProfile) })
+        recorded.push(task)
+      }
+      const scanTasks = await dispatchTasks(store, selected.name, path, ['scan'], async () => {
+        await dispatch(TASK_JOBS.scan, { disk: selected.name, path, then: deferred })
+      })
+      return [...scanTasks, ...recorded]
+    }
+  }
+
+  const dispatched = await dispatchTasks(
     store,
     selected.name,
     path,
-    runnable,
+    rest,
     async (kind) => {
-      await dispatch(TASK_JOBS[kind], {
-        disk: selected.name,
-        path,
-        ...(kind === 'transcode' ? { profile: input.videoProfile } : {}),
-      })
+      await dispatch(TASK_JOBS[kind], payloadFor(kind, selected.name, path, input.videoProfile))
     },
-    kind => kind === 'preview' && preview && 'skip' in preview ? preview.skip : undefined,
+    skipReason,
   )
+  return [...recorded, ...dispatched]
 }
 
 /**
@@ -1121,7 +1176,7 @@ export async function uploadDashboardFiles(
 ): Promise<Array<{ path: string, url: string, size: number, tasks: StorageItemTask[] }>> {
   const selected = resolveDisk(manager, input.disk)
   const directory = normalizeDashboardFilePath(input.path ?? '', { allowEmpty: true })
-  const uploaded: Array<{ path: string, url: string, size: number, tasks: StorageItemTask[] }> = []
+  const uploaded: Array<{ path: string, url: string, size: number, tasks: StorageItemTask[], scanned?: MalwareScanResult }> = []
 
   try {
     for (const file of input.files) {
@@ -1131,12 +1186,36 @@ export async function uploadDashboardFiles(
         filename: input.filename ?? 'original',
         overwrite: false,
       })
-      uploaded.push({ path: result.path, url: result.url, size: result.size, tasks: [] })
+      uploaded.push({ path: result.path, url: result.url, size: result.size, tasks: [], scanned: result.scan })
     }
   }
   catch (error) {
     const rollback = await Promise.allSettled(uploaded.map(file => selected.adapter.deleteFile(file.path)))
     const rollbackFailed = rollback.some(result => result.status === 'rejected')
+    if (isMalwareRefusal(error)) {
+      // Storage.put refused the file before writing it (and quarantined it on
+      // a detection). Record the failed scan against the path it would have
+      // had, so the Files page and the task table show why it is missing.
+      if (error instanceof MalwareDetectedError && error.intendedPath) {
+        const intended = error.intendedPath.slice(error.intendedPath.indexOf(':') + 1)
+        const now = new Date().toISOString()
+        await store.writeTask(selected.name, intended, {
+          kind: 'scan',
+          state: 'failed',
+          attempts: 1,
+          startedAt: now,
+          finishedAt: now,
+          error: `Malware detected: ${error.signature ?? error.result.verdict}${error.quarantineId ? ` (quarantine ${error.quarantineId})` : ''}`,
+        }).catch(() => {})
+      }
+      throw new DashboardFileError(
+        error instanceof MalwareDetectedError
+          ? `${error.message}${uploaded.length ? ' No files from this upload were kept.' : ''}`
+          : error.message,
+        error.status as ResponseStatus,
+        { files: error instanceof MalwareDetectedError ? 'Remove the rejected file and try again.' : 'Try the upload again shortly.' },
+      )
+    }
     if (error instanceof Error && error.message.startsWith('File already exists:')) {
       throw new DashboardFileError(
         rollbackFailed
@@ -1169,6 +1248,7 @@ export async function uploadDashboardFiles(
         disk: selected.name,
         path: file.path,
         contentType: await selected.adapter.mimeType(file.path).catch(() => undefined),
+        scanned: file.scanned,
       },
       manager,
       store,
@@ -1176,5 +1256,5 @@ export async function uploadDashboardFiles(
     )
   }
 
-  return uploaded
+  return uploaded.map(({ path, url, size, tasks }) => ({ path, url, size, tasks }))
 }

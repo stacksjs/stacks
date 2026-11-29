@@ -13428,6 +13428,7 @@
             "isNullable": true,
             "hasDefault": false,
             "enumValues": [
+              "scan",
               "optimize",
               "transcode",
               "tag",
@@ -14917,7 +14918,7 @@
       }
     ]
   },
-  "hash": "c5f7bfdf0dc245d2959414cc761a4d913621a5b38db8039c7cdc34de333dab8f",
+  "hash": "014e2774cd30f282e4925ab38ec74f60fda893e53b63dc8061b8ff5a55b7e144",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T07:08:20.442Z"
+  "updatedAt": "2026-11-29T16:01:30.766Z"
 }

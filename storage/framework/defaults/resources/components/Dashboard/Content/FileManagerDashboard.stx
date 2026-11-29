@@ -18,6 +18,8 @@ interface FileItem {
   previewText?: string
   starred: false
   shared: boolean
+  /** Background work per kind, `scan` (malware) among them. */
+  tasks?: Array<{ kind: string, state: string, error?: string }>
   items?: FileItem[]
 }
 
@@ -212,6 +214,24 @@ const sortOrderIconClass = derived(() => `${sortOrder() === 'asc' ? 'i-hugeicons
 function gridCardClass(item: FileItem): string {
   const selected = selectedItem()?.id === item.id
   return `group relative overflow-hidden bg-white dark:bg-neutral-800 border rounded-lg shadow-sm hover:shadow-md transition-all cursor-pointer ${selected ? 'border-blue-400 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-neutral-700 hover:border-blue-300 dark:hover:border-blue-700'}`
+}
+
+/**
+ * The malware scan's state as a short label, or '' once it is done. A file the
+ * scanner rejected is deleted, so it never reaches the listing; `failed` here
+ * means the scanner could not answer and the file is waiting for a retry.
+ */
+function scanLabel(item: FileItem): string {
+  const scan = item.tasks?.find(task => task.kind === 'scan')
+  if (!scan) return ''
+  if (scan.state === 'queued' || scan.state === 'running') return 'Scanning'
+  if (scan.state === 'failed') return 'Not scanned'
+  return ''
+}
+
+function scanBadgeClass(item: FileItem): string {
+  const failed = item.tasks?.find(task => task.kind === 'scan')?.state === 'failed'
+  return `absolute left-2 top-2 rounded px-1.5 py-0.5 text-xs font-medium ${failed ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'}`
 }
 
 function itemIconClass(item: FileItem): string {
@@ -495,6 +515,7 @@ onMount(() => { void loadFiles() })
       <div :else-if="viewMode() === 'grid'" class="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <article :for="item in filteredItems" role="button" tabindex="0" :aria-label="(item.type === 'folder' ? 'Open folder ' : 'View file ') + item.name" :class="gridCardClass(item)" @click="onItemClick(item)" @keydown="onItemKeydown(item, $event)">
           <MediaCard :item="item" />
+          <span :if="scanLabel(item)" :class="scanBadgeClass(item)" :title="item.tasks?.find(task => task.kind === 'scan')?.error || 'Malware scan pending'">{{ scanLabel(item) }}</span>
           <div class="absolute right-2 top-2 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity"><Button variant="secondary" size="sm" iconOnly :ariaLabel="'Delete ' + item.name" @click="openDelete(item, $event)"><span class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span></Button></div>
         </article>
       </div>
