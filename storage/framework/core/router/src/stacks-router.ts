@@ -1854,7 +1854,7 @@ export function clearMiddlewareCache(): void {
   parsedMiddlewareCache = undefined
   middlewareAliasesPromise = null
   middlewareRegistryPromise = null
-  actionRegistryPromise = null
+  registeredActionResolver = undefined
   // Action-level CSRF skip cache + route-handler key registry are
   // populated lazily when actions load; they should be flushed in
   // lockstep with the middleware cache so a hot-reloaded action that
