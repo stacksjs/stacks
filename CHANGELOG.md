@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.724...v0.75.725)
+
+## 🐛 Bug Fixes
+
+- **database**: align strict migrations with the provisioned schema ([8f39006](https://github.com/stacksjs/stacks/commit/8f39006)) _(by Chris)_
+
+## 📝 Documentation
+
+- regenerate native database test catalog ([a87a7b1](https://github.com/stacksjs/stacks/commit/a87a7b1)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.723...v0.75.724)
 
 ## 🐛 Bug Fixes
