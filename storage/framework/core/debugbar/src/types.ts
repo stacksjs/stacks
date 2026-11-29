@@ -1,0 +1,188 @@
+import type { DebugbarConfig, DebugbarUser } from '@stacksjs/types'
+
+export type { DebugbarCollectorName, DebugbarConfig, DebugbarQueriesConfig, DebugbarSignInAsConfig, DebugbarUser } from '@stacksjs/types'
+
+/** Which server produced a record: the one that renders pages or the API. */
+export type DebugbarProcess = 'views' | 'api'
+
+/** `page` is a full document, `fragment` an stx router navigation, `api` everything else. */
+export type DebugbarRequestKind = 'page' | 'fragment' | 'api'
+
+export type MessageLevel = 'debug' | 'info' | 'warning' | 'error'
+
+export interface MessageEntry {
+  level: MessageLevel
+  /** A short tag that groups related messages, as Laravel's label does. */
+  label?: string
+  message: string
+  /** Structured data passed beside the message, redacted. */
+  context?: unknown
+  /** Milliseconds after the request began. */
+  at: number
+}
+
+export interface MeasureEntry {
+  label: string
+  /** Milliseconds after the request began. */
+  start: number
+  duration: number
+  /** What produced it: `measure`, `middleware`, `render`, `handler`. */
+  group: string
+}
+
+export interface QueryEntry {
+  sql: string
+  /** Bound values, with secret-looking ones replaced. */
+  params: unknown[]
+  /** Milliseconds after the request began. */
+  start: number
+  duration: number
+  rows?: number
+  kind?: string
+  /** `app/Actions/CarIndexAction.ts:14`, when a frame inside the app was found. */
+  source?: string
+  error?: string
+  /** How many statements in this request are identical to this one, bindings included. */
+  duplicates?: number
+  /** How many statements in this request share this one's shape. */
+  similar?: number
+  slow?: boolean
+}
+
+export interface QueriesSection {
+  count: number
+  duration: number
+  /** Statements beyond `queries.maxQueries`, counted and not kept. */
+  dropped: number
+  /** Statements that repeat an earlier one exactly. */
+  duplicates: number
+  slow: number
+  failed: number
+  slowThresholdMs: number
+  nPlusOne: Array<{ shape: string, count: number, sample: string, source?: string }>
+  statements: QueryEntry[]
+}
+
+export interface LogEntry {
+  level: string
+  message: string
+  at: number
+  context?: unknown
+}
+
+export interface StackFrame {
+  function?: string
+  file: string
+  line?: number
+  column?: number
+  /** True for a frame inside the application, not the framework or a dependency. */
+  app: boolean
+}
+
+export interface ExceptionEntry {
+  name: string
+  message: string
+  at: number
+  frames: StackFrame[]
+  /** Source lines around the first application frame. */
+  excerpt?: { file: string, line: number, start: number, lines: string[] }
+  context?: unknown
+}
+
+export interface EventEntry {
+  name: string
+  at: number
+  payload?: unknown
+}
+
+export interface CacheEntry {
+  type: 'hit' | 'miss' | 'write' | 'forget'
+  key: string
+  ttl?: number
+  duration?: number
+  at: number
+}
+
+export interface MailEntry {
+  to: string[]
+  subject: string
+  from?: string
+  driver: string
+  success: boolean
+  message?: string
+  duration: number
+  at: number
+}
+
+export interface JobEntry {
+  event: string
+  name: string
+  queue: string
+  at: number
+  payload?: unknown
+  error?: string
+}
+
+export interface RouteSection {
+  method: string
+  /** The registered pattern, such as `/cars/{id}`. */
+  path: string
+  handler: string
+  middleware: string[]
+}
+
+export interface ViewSection {
+  /** The template this URL resolves to by convention, when one was found. */
+  template?: string
+  layout?: string
+  fragment: boolean
+  /** Milliseconds from the request arriving to the rendered response. */
+  renderMs: number
+}
+
+export interface DebugbarSummary {
+  method: string
+  /** Path and query, secrets redacted. */
+  url: string
+  path: string
+  status: number
+  kind: DebugbarRequestKind
+  process: DebugbarProcess
+  duration: number
+  /** Megabytes of resident memory when the request finished. */
+  memory: number
+  queries: number
+  queryDuration: number
+  logs: number
+  exceptions: number
+  route?: string
+  user?: { id: number | string, name?: string, email?: string }
+}
+
+/** One finished request, as written to disk and served to the bar. */
+export interface DebugbarRecord {
+  id: string
+  version: 1
+  /** ISO-8601. */
+  startedAt: string
+  summary: DebugbarSummary
+  /** One entry per collector that had something to say, keyed by its name. */
+  collectors: Record<string, unknown>
+  /** Tab titles for collectors an app registered. */
+  labels?: Record<string, string>
+}
+
+/** What `/__debugbar/users` answers with. */
+export interface SignInAsListing {
+  enabled: boolean
+  users: DebugbarUser[]
+  current: DebugbarUser | null
+  tokenStorageKey?: string
+}
+
+/** The resolved settings every part of the package reads. */
+export interface ResolvedDebugbarConfig extends DebugbarConfig {
+  storage: { path: string, maxRequests: number }
+  except: string[]
+  queries: { slowThresholdMs: number, nPlusOneThreshold: number, backtrace: boolean, maxQueries: number }
+}

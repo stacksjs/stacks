@@ -1,0 +1,171 @@
+/**
+ * Request records on disk.
+ *
+ * Two processes collect requests: the one that renders pages and the API it
+ * proxies to. The browser only ever talks to the first, so a record has to be
+ * readable by a process that did not write it. A directory of JSON files is
+ * the simplest thing both can reach, and it is what Laravel's debugbar does.
+ *
+ * There is no index. A record's id begins with its timestamp in fixed-width
+ * base 36, so sorting file names sorts by age, and neither process has
+ * shared state to keep in step with the other.
+ */
+import type { DebugbarRecord, DebugbarSummary } from './types'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import process from 'node:process'
+import { isRecordId } from './context'
+
+export interface DebugbarStore {
+  readonly directory: string
+  /** Write a record. Resolves when it is on disk; never rejects. */
+  write: (record: DebugbarRecord) => Promise<void>
+  read: (id: string) => Promise<DebugbarRecord | null>
+  /** Newest first. */
+  list: (limit?: number) => Promise<Array<{ id: string, startedAt: string, summary: DebugbarSummary }>>
+  clear: () => Promise<void>
+  /** Delete the oldest records beyond the cap. Returns how many went. */
+  prune: () => Promise<number>
+  /** Resolves when every write started so far has settled. */
+  flush: () => Promise<void>
+}
+
+/**
+ * Create the directory and make it ignore itself.
+ *
+ * Records hold request data and the directory holds the sign-in token. An
+ * app whose `.gitignore` predates the debugbar must not commit either.
+ */
+export function ensureStorageDirectory(directory: string): void {
+  try {
+    mkdirSync(directory, { recursive: true })
+    const ignore = join(directory, '.gitignore')
+    if (!existsSync(ignore))
+      writeFileSync(ignore, '*\n!.gitignore\n')
+  }
+  catch { /* an unwritable directory means no records, not a failed boot */ }
+}
+
+const RECORD_FILE = /^([0-9a-z]{20,32})\.json$/
+
+export function createStore(options: { directory: string, maxRequests: number }): DebugbarStore {
+  const { directory } = options
+  const max = Math.max(1, options.maxRequests)
+  const summaries = new Map<string, { startedAt: string, summary: DebugbarSummary }>()
+  let ready: Promise<void> | undefined
+  let writesSincePrune = 0
+  let pending: Promise<unknown> = Promise.resolve()
+
+  function prepare(): Promise<void> {
+    return ready ??= (async () => {
+      await mkdir(directory, { recursive: true })
+      await writeFile(join(directory, '.gitignore'), '*\n!.gitignore\n', { flag: 'wx' }).catch(() => {})
+    })().catch(() => { ready = undefined })
+  }
+
+  async function recordIds(): Promise<string[]> {
+    try {
+      const ids: string[] = []
+      for (const name of await readdir(directory)) {
+        const match = RECORD_FILE.exec(name)
+        if (match)
+          ids.push(match[1]!)
+      }
+      return ids.sort()
+    }
+    catch {
+      return []
+    }
+  }
+
+  async function prune(): Promise<number> {
+    const ids = await recordIds()
+    const excess = ids.slice(0, Math.max(0, ids.length - max))
+    // The other process prunes too. A file it already removed is not an error.
+    await Promise.all(excess.map(id => unlink(join(directory, `${id}.json`)).catch(() => {})))
+    for (const id of excess)
+      summaries.delete(id)
+    return excess.length
+  }
+
+  async function write(record: DebugbarRecord): Promise<void> {
+    if (!isRecordId(record.id))
+      return
+    const run = (async () => {
+      try {
+        await prepare()
+        const path = join(directory, `${record.id}.json`)
+        // Written beside the target and renamed, so a reader in the other
+        // process sees the whole record or none of it.
+        const temporary = `${path}.${process.pid}.tmp`
+        await writeFile(temporary, JSON.stringify(record))
+        await rename(temporary, path)
+        summaries.set(record.id, { startedAt: record.startedAt, summary: record.summary })
+        if (++writesSincePrune >= 20 || summaries.size > max) {
+          writesSincePrune = 0
+          await prune()
+        }
+      }
+      catch {
+        // A full disk or a removed directory loses a debugging record. It
+        // must never reach the request that produced it.
+      }
+    })()
+    pending = Promise.allSettled([pending, run])
+    return run
+  }
+
+  async function read(id: string): Promise<DebugbarRecord | null> {
+    // The id becomes a file name. Nothing but an id gets that far.
+    if (!isRecordId(id))
+      return null
+    try {
+      const record = JSON.parse(await readFile(join(directory, `${id}.json`), 'utf8')) as DebugbarRecord
+      return record && record.id === id ? record : null
+    }
+    catch {
+      return null
+    }
+  }
+
+  async function list(limit: number = 50): Promise<Array<{ id: string, startedAt: string, summary: DebugbarSummary }>> {
+    const ids = (await recordIds()).reverse().slice(0, Math.max(1, Math.min(limit, max)))
+    const rows: Array<{ id: string, startedAt: string, summary: DebugbarSummary }> = []
+    for (const id of ids) {
+      let known = summaries.get(id)
+      if (!known) {
+        const record = await read(id)
+        if (!record)
+          continue
+        known = { startedAt: record.startedAt, summary: record.summary }
+        summaries.set(id, known)
+      }
+      rows.push({ id, ...known })
+    }
+    if (summaries.size > max * 2) {
+      const keep = new Set(ids)
+      for (const id of summaries.keys()) {
+        if (!keep.has(id))
+          summaries.delete(id)
+      }
+    }
+    return rows
+  }
+
+  async function clear(): Promise<void> {
+    summaries.clear()
+    const ids = await recordIds()
+    await Promise.all(ids.map(id => rm(join(directory, `${id}.json`), { force: true }).catch(() => {})))
+  }
+
+  return {
+    directory,
+    write,
+    read,
+    list,
+    clear,
+    prune,
+    async flush() { await pending },
+  }
+}
