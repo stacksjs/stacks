@@ -130,6 +130,12 @@ export interface CraftActivityState {
   trailingText?: string
   /** At most two, each a link into the app. */
   actions?: Array<{ label: string, deepLink: string }>
+  /** A few words before `detail` in a tint of their own, such as "On-time" (craft-native 0.0.555). */
+  detailAccent?: string
+  /** `positive` (default, green) or `warning` (orange), for `detailAccent`. */
+  detailAccentTone?: 'positive' | 'warning'
+  /** A row of stars in place of the segments, inviting a rating: `max` 1 to 5, `value` of them filled. */
+  rating?: { max: number, value?: number }
 }
 
 /**

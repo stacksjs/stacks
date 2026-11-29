@@ -99,6 +99,13 @@ describe('Live Activity updates through APNs', () => {
     expect(() => craftActivityState({ status: ' ' })).toThrow('needs a status')
   })
 
+  it('carries an arriving accent and a delivered rating prompt through as Craft reads them', () => {
+    expect(craftActivityState({ status: 'Almost here!', detailAccent: 'On-time', detailAccentTone: 'positive', detail: 'Arriving now', steps: 5, step: 5 }))
+      .toMatchObject({ status: 'Almost here!', detailAccent: 'On-time', detailAccentTone: 'positive', detail: 'Arriving now', steps: 5, step: 5 })
+    expect(craftActivityState({ status: 'Order delivered at 12:27 PM', detail: 'Tap to rate', rating: { max: 5 } }))
+      .toMatchObject({ status: 'Order delivered at 12:27 PM', rating: { max: 5 }, distanceMeters: 0, durationSeconds: 0, progress: 0 })
+  })
+
   it('needs an activity token and credentials before it opens a connection', async () => {
     const connect = spyOn(http2, 'connect')
     try {
