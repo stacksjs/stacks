@@ -34,9 +34,14 @@ interface FeedbackInput {
  * than the picture, and telling the reviewer their submission failed would
  * invite a resubmit that files the card twice.
  */
-async function storeAttachment(
+export async function storeAttachment(
   cardId: number,
   attachment: { bytes: Uint8Array, mimeType: string, extension: string },
+  /** Records the stored file against the card. A parameter so a test needs no database. */
+  record: (row: { cardId: number, disk: string, path: string, mimeType: string, sizeBytes: number }) => Promise<unknown> = async (row) => {
+    const { CardAttachment } = await import('@stacksjs/orm')
+    return CardAttachment.create(row)
+  },
 ): Promise<void> {
   try {
     const { dashboard } = await import('@stacksjs/config')
@@ -47,11 +52,14 @@ async function storeAttachment(
     const disk = String((dashboard as any)?.feedback?.attachments?.disk || 'local')
     const path = feedbackAttachmentPath(cardId, randomUUID(), attachment.extension)
 
+    // The one unauthenticated write path the dashboard has: the screenshot is
+    // scanned before it touches a disk, and a scanner that cannot answer
+    // refuses it (fail closed). A refusal lands in the catch below, so the
+    // card is filed without its picture and the stranger learns nothing.
     const { Storage } = await import('@stacksjs/storage')
-    await Storage.disk(disk as never).write(path, attachment.bytes)
+    await Storage.writeScanned(path, attachment.bytes, { disk: disk as never, surface: 'forms', context: { cardId } })
 
-    const { CardAttachment } = await import('@stacksjs/orm')
-    await CardAttachment.create({
+    await record({
       cardId,
       disk,
       path,
@@ -60,7 +68,8 @@ async function storeAttachment(
     })
   }
   catch (err) {
-    console.warn(`[FeedbackStoreAction] card ${cardId} was filed without its screenshot: ${err instanceof Error ? err.message : String(err)}`)
+    const signature = (err as { signature?: string })?.signature
+    console.warn(`[FeedbackStoreAction] card ${cardId} was filed without its screenshot: ${err instanceof Error ? err.message : String(err)}${signature ? ` (${signature})` : ''}`)
   }
 }
 

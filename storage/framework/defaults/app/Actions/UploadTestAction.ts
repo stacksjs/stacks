@@ -29,7 +29,9 @@ export default new Action({
     const directory = request.get('directory', 'uploads')
 
     try {
-      // Store to public directory using UploadedFile methods
+      // Store to public directory using UploadedFile methods. storePublicly
+      // malware-scans the bytes first and throws instead of writing
+      // (stacksjs/stacks#3328).
       const path = await file.storePublicly(directory)
 
       return {
@@ -47,9 +49,12 @@ export default new Action({
       }
     }
     catch (error) {
+      const refused = (error as { code?: string })?.code
       return {
         success: false,
-        message: error instanceof Error ? error.message : 'Upload failed',
+        message: refused === 'MALWARE_DETECTED' || refused === 'MALWARE_SCAN_FAILED'
+          ? (error as Error).message
+          : error instanceof Error ? error.message : 'Upload failed',
       }
     }
   },

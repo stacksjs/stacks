@@ -32,6 +32,7 @@ export {
   fileFieldNamed,
   formUploadPrefix,
   isOwnedUploadPath,
+  malwareUploadRefusal,
   resolveUploadLimits,
 } from './uploads'
 export type { UploadLimits, UploadRejection } from './uploads'

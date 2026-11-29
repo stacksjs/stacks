@@ -162,3 +162,22 @@ export function fileFieldNamed(form: FormDefinition, name: unknown): FormFieldDe
   const field = form.fields.find(candidate => candidate.name === name)
   return field && field.type === 'file' ? field : null
 }
+
+/**
+ * What to answer when the malware scanner refused a form upload
+ * (stacksjs/stacks#3328): 422 for a detection, 503 when the scanner could not
+ * answer, or `null` when the error is something else. The message names the
+ * field and nothing about the scan: an anonymous visitor never sees the
+ * signature, which the scanner logs server side.
+ *
+ * Duck-typed on the error's `code` so this package does not depend on
+ * `@stacksjs/malware`.
+ */
+export function malwareUploadRefusal(error: unknown, field: Pick<FormFieldDefinition, 'label'>): { status: 422 | 503, message: string } | null {
+  const code = (error as { code?: unknown } | null)?.code
+  if (code === 'MALWARE_DETECTED')
+    return { status: 422, message: `${field.label} could not be accepted.` }
+  if (code === 'MALWARE_SCAN_FAILED')
+    return { status: 503, message: `${field.label} could not be checked. Try again shortly.` }
+  return null
+}

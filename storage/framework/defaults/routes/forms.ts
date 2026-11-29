@@ -51,7 +51,7 @@ route.get('/api/forms/{uuid}', async (request: any) => {
  * this form's prefix before accepting it.
  */
 route.post('/api/forms/{uuid}/uploads', async (request: any) => {
-  const { checkUpload, fileFieldNamed, formUploadPrefix, loadFormByUuid, resolveUploadLimits } = await import('@stacksjs/forms')
+  const { checkUpload, fileFieldNamed, formUploadPrefix, loadFormByUuid, malwareUploadRefusal, resolveUploadLimits } = await import('@stacksjs/forms')
 
   const siteId = await siteIdForRequest(request)
   if (siteId === undefined)
@@ -79,10 +79,22 @@ route.post('/api/forms/{uuid}/uploads', async (request: any) => {
     return response.json({ message: rejection.message }, { status: rejection.status })
 
   const { Storage } = await import('@stacksjs/storage')
-  const stored = await Storage.put(file, {
-    ...(limits.disk ? { disk: limits.disk } : {}),
-    dir: formUploadPrefix(form),
-  })
+  let stored: { path: string }
+  try {
+    // Storage.put scans the bytes before writing (stacksjs/stacks#3328).
+    stored = await Storage.put(file, {
+      ...(limits.disk ? { disk: limits.disk } : {}),
+      dir: formUploadPrefix(form),
+    })
+  }
+  catch (error) {
+    // A neutral answer for an anonymous visitor: the signature is logged by
+    // the scanner, never echoed. Nothing was stored.
+    const refusal = malwareUploadRefusal(error, field)
+    if (refusal)
+      return response.json({ message: refusal.message }, { status: refusal.status })
+    throw error
+  }
 
   return response.json({ path: stored.path }, { status: 201 })
 }).rateLimit(20, 'minute')

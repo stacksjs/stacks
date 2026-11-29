@@ -25,6 +25,8 @@ import { AzureBlobStorageAdapter } from './adapters/azure'
 import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
 import { parseDiskPath } from './path-sanitize'
+import type { MalwareScanResult, MalwareSurface } from '@stacksjs/malware'
+import { assertClean } from '@stacksjs/malware'
 import { putUploadedFile } from './put-file'
 import { scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
 import type { StorageScanOption } from './scan'
@@ -582,6 +584,33 @@ class StorageManager {
   async confirmUpload(stagedPath: string, options: { disk?: DiskName } = {}): Promise<ConfirmUploadResult> {
     const name = options.disk ?? this.config.default
     return confirmStagedUpload(this.disk(name), stagedPath, { disk: name })
+  }
+
+  /**
+   * Write bytes that came from outside (a request body, an attachment) after
+   * a malware scan (stacksjs/stacks#3328). The raw `disk().write()` does not
+   * scan; this is what to call instead. Throws `MalwareDetectedError` (after
+   * quarantining) or `MalwareScanError`, and writes nothing, unless clean.
+   *
+   * @example
+   * ```ts
+   * await Storage.writeScanned(path, bytes, { disk: 'local', surface: 'forms', originalName: 'shot.png' })
+   * ```
+   */
+  async writeScanned(
+    path: string,
+    bytes: Uint8Array,
+    options: { disk?: DiskName, surface?: MalwareSurface, originalName?: string, context?: Record<string, unknown> } = {},
+  ): Promise<PutResult & { scan: MalwareScanResult }> {
+    const name = options.disk ?? this.config.default
+    const scan = await assertClean(bytes, {
+      surface: options.surface,
+      originalName: options.originalName,
+      intendedPath: `${name}:${path}`,
+      context: options.context,
+    })
+    const written = await this.disk(name).write(path, bytes)
+    return { ...written, scan }
   }
 
   /** `pending`, `clean`, `rejected` or `missing` for a staged upload. */
