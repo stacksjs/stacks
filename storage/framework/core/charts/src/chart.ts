@@ -68,9 +68,12 @@ export class Chart {
 
   private resizeObserver: ResizeObserver | null = null
   private hitItems: HitItem[] = []
+  private plot: Box | null = null
+  private activeIndex: number | null = null
   private tooltipEl: HTMLDivElement | null = null
   private boundMove = (e: MouseEvent) => this.handleMouseMove(e)
-  private boundLeave = () => this.hideTooltip()
+  private boundLeave = () => this.clearHover()
+  private boundKey = (e: KeyboardEvent) => this.handleKeyDown(e)
 
   constructor(target: HTMLCanvasElement | CanvasRenderingContext2D, config: ChartConfig) {
     this.canvas = target instanceof HTMLCanvasElement ? target : target.canvas
@@ -89,6 +92,8 @@ export class Chart {
   }
 
   update(): void {
+    this.activeIndex = null
+    this.hideTooltip()
     this.render()
   }
 
@@ -103,6 +108,8 @@ export class Chart {
     }
     this.canvas.removeEventListener('mousemove', this.boundMove)
     this.canvas.removeEventListener('mouseleave', this.boundLeave)
+    this.canvas.removeEventListener('keydown', this.boundKey)
+    this.canvas.removeEventListener('blur', this.boundLeave)
     if (this.tooltipEl?.parentNode)
       this.tooltipEl.parentNode.removeChild(this.tooltipEl)
     this.tooltipEl = null
@@ -124,6 +131,10 @@ export class Chart {
       return
     this.canvas.addEventListener('mousemove', this.boundMove)
     this.canvas.addEventListener('mouseleave', this.boundLeave)
+    if (this.options.plugins?.tooltip?.crosshair) {
+      this.canvas.addEventListener('keydown', this.boundKey)
+      this.canvas.addEventListener('blur', this.boundLeave)
+    }
   }
 
   private syncCanvasSize(): { width: number, height: number } {
@@ -159,6 +170,7 @@ export class Chart {
     const { width, height } = this.syncCanvasSize()
     this.ctx.clearRect(0, 0, width, height)
     this.hitItems = []
+    this.plot = null
 
     if (this.type === 'doughnut' || this.type === 'pie') {
       this.renderRadial(width, height)
@@ -182,10 +194,19 @@ export class Chart {
 
     const legend = this.layoutLegend(width, height)
     const titleH = this.options.plugins?.title?.display ? 24 : 0
-    const padTop = 8 + titleH + (legend.position === 'top' ? legend.h : 0)
-    const padBottom = 28 + (legend.position === 'bottom' ? legend.h : 0)
-    const padLeft = 48 + (legend.position === 'left' ? legend.w : 0)
-    const padRight = 16 + (legend.position === 'right' ? legend.w : 0) + (this.hasRightAxis() ? 40 : 0)
+    const { x, y, y1 } = this.options.scales ?? {}
+    const primarySide = y?.position === 'right' ? 'right' : 'left'
+    const secondarySide = y1?.position === 'left' ? 'left' : 'right'
+    const leftAxis = (primarySide === 'left' && y?.display !== false)
+      || (secondarySide === 'left' && y1?.display !== false && this.hasRightAxis())
+    const rightAxis = (primarySide === 'right' && y?.display !== false)
+      || (secondarySide === 'right' && y1?.display !== false && this.hasRightAxis())
+    const padding = this.options.layout?.padding
+    const pad = typeof padding === 'number' ? { top: padding, bottom: padding, left: padding, right: padding } : padding
+    const padTop = (pad?.top ?? 8) + titleH + (legend.position === 'top' ? legend.h : 0)
+    const padBottom = (pad?.bottom ?? (x?.display === false ? 8 : 28)) + (legend.position === 'bottom' ? legend.h : 0)
+    const padLeft = (pad?.left ?? (leftAxis ? 48 : 8)) + (legend.position === 'left' ? legend.w : 0)
+    const padRight = (pad?.right ?? (rightAxis ? 56 : 16)) + (legend.position === 'right' ? legend.w : 0)
 
     const plot: Box = {
       x: padLeft,
@@ -193,6 +214,7 @@ export class Chart {
       w: Math.max(1, width - padLeft - padRight),
       h: Math.max(1, height - padTop - padBottom),
     }
+    this.plot = plot
 
     if (this.options.plugins?.title?.display && this.options.plugins.title.text) {
       const t = this.options.plugins.title
@@ -208,14 +230,17 @@ export class Chart {
     const yAxis = this.computeAxis(datasets.filter(d => (d.yAxisID ?? 'y') === 'y'), 'y')
     const yAxis1 = this.hasRightAxis() ? this.computeAxis(datasets.filter(d => d.yAxisID === 'y1'), 'y1') : null
 
-    this.drawGridAndYAxis(plot, yAxis, 'left')
+    this.drawYAxis(plot, yAxis, 'y', primarySide)
     if (yAxis1)
-      this.drawYAxis(plot, yAxis1, 'right')
+      this.drawYAxis(plot, yAxis1, 'y1', secondarySide)
     this.drawXAxis(plot, labels)
 
     if (type === 'bar')
       this.drawBars(plot, labels, datasets, yAxis, yAxis1)
     else this.drawLines(plot, labels, datasets, yAxis, yAxis1)
+
+    if (this.activeIndex !== null)
+      this.drawCrosshair(plot)
   }
 
   private hasRightAxis(): boolean {
@@ -233,7 +258,8 @@ export class Chart {
         let pos = 0
         let neg = 0
         for (const ds of datasets) {
-          const v = ds.data[i] ?? 0
+          const value = ds.data[i] ?? 0
+          const v = Number.isFinite(value) ? value : 0
           if (v >= 0)
             pos += v
           else neg += v
@@ -247,6 +273,8 @@ export class Chart {
     else {
       for (const ds of datasets) {
         for (const v of ds.data) {
+          if (!Number.isFinite(v))
+            continue
           if (v < min)
             min = v
           if (v > max)
@@ -276,21 +304,28 @@ export class Chart {
     return { ticks, min: ticks[0] ?? min, max: ticks[ticks.length - 1] ?? max }
   }
 
-  private drawGridAndYAxis(plot: Box, axis: AxisLayout, side: 'left' | 'right'): void {
-    const cfg = this.options.scales?.y ?? {}
-    const showGrid = cfg.grid?.display !== false
-    const tickColor = cfg.ticks?.color ?? DEFAULT_TEXT_COLOR
+  private drawYAxis(plot: Box, axis: AxisLayout, axisId: 'y' | 'y1', side: 'left' | 'right'): void {
+    const cfg = this.options.scales?.[axisId] ?? {}
+    if (cfg.display === false)
+      return
+    const showGrid = cfg.grid?.display ?? (axisId === 'y')
+    const tickColor = cfg.ticks?.color === 'currentColor'
+      ? getComputedStyle(this.canvas).color
+      : cfg.ticks?.color ?? DEFAULT_TEXT_COLOR
     const gridColor = cfg.grid?.color ?? DEFAULT_GRID_COLOR
 
     this.ctx.save()
     this.ctx.font = `${cfg.ticks?.font?.size ?? 11}px system-ui, sans-serif`
     this.ctx.textBaseline = 'middle'
+    if (showGrid) {
+      this.ctx.strokeStyle = gridColor
+      this.ctx.lineWidth = 1
+      this.ctx.setLineDash(cfg.grid?.borderDash ?? [])
+    }
 
     for (const tick of axis.ticks) {
       const y = this.scaleY(plot, axis, tick)
       if (showGrid) {
-        this.ctx.strokeStyle = gridColor
-        this.ctx.lineWidth = 1
         this.ctx.beginPath()
         this.ctx.moveTo(plot.x, y)
         this.ctx.lineTo(plot.x + plot.w, y)
@@ -301,26 +336,8 @@ export class Chart {
         : formatTick(tick)
       this.ctx.fillStyle = tickColor
       this.ctx.textAlign = side === 'left' ? 'right' : 'left'
-      const tx = side === 'left' ? plot.x - 8 : plot.x + plot.w + 8
-      this.ctx.fillText(String(label), tx, y)
-    }
-    this.ctx.restore()
-  }
-
-  private drawYAxis(plot: Box, axis: AxisLayout, side: 'left' | 'right'): void {
-    const cfg = this.options.scales?.y1 ?? {}
-    const tickColor = cfg.ticks?.color ?? DEFAULT_TEXT_COLOR
-    this.ctx.save()
-    this.ctx.font = `${cfg.ticks?.font?.size ?? 11}px system-ui, sans-serif`
-    this.ctx.textBaseline = 'middle'
-    for (const tick of axis.ticks) {
-      const y = this.scaleY(plot, axis, tick)
-      const label = cfg.ticks?.callback
-        ? cfg.ticks.callback(tick, axis.ticks.indexOf(tick), axis.ticks)
-        : formatTick(tick)
-      this.ctx.fillStyle = tickColor
-      this.ctx.textAlign = side === 'left' ? 'right' : 'left'
-      const tx = side === 'left' ? plot.x - 8 : plot.x + plot.w + 8
+      const padding = cfg.ticks?.padding ?? 8
+      const tx = side === 'left' ? plot.x - padding : plot.x + plot.w + padding
       this.ctx.fillText(String(label), tx, y)
     }
     this.ctx.restore()
@@ -394,6 +411,7 @@ export class Chart {
 
       if (points.length === 0)
         return
+      const defined = (point: { value: number }) => Number.isFinite(point.value)
 
       // Chart.js's `tension` field controls smoothing. We map any
       // non-zero tension to d3-shape's `curveMonotoneX`, which is
@@ -406,6 +424,7 @@ export class Chart {
       if (fillColor) {
         const baseline = plot.y + plot.h
         const areaGen = (d3Area())
+          .defined(defined)
           .x((p: { x: number }) => p.x)
           .y0(() => baseline)
           .y1((p: { y: number }) => p.y)
@@ -420,6 +439,7 @@ export class Chart {
 
       // Line stroke through the same point set.
       const lineGen = (d3Line())
+        .defined(defined)
         .x((p: { x: number }) => p.x)
         .y((p: { y: number }) => p.y)
         .curve(curve)
@@ -433,17 +453,19 @@ export class Chart {
       this.ctx.stroke()
       lineGen.context(null)
 
-      const r = ds.pointRadius ?? 0
-      if (r > 0) {
-        this.ctx.fillStyle = ds.pointBackgroundColor ?? color
-        for (const p of points) {
+      points.forEach((p, i) => {
+        if (!defined(p))
+          return
+        const before = points[i - 1]
+        const after = points[i + 1]
+        const isolated = (!before || !defined(before)) && (!after || !defined(after))
+        const r = ds.pointRadius ?? (isolated ? 2 : 0)
+        if (r > 0) {
+          this.ctx.fillStyle = ds.pointBackgroundColor ?? color
           this.ctx.beginPath()
           this.ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
           this.ctx.fill()
         }
-      }
-
-      points.forEach((p, i) => {
         this.hitItems.push({
           datasetIndex: idx,
           dataIndex: i,
@@ -691,20 +713,56 @@ export class Chart {
 
   // ---------- tooltip ---------- //
 
+  private drawCrosshair(plot: Box): void {
+    const point = this.hitItems.find(item => item.dataIndex === this.activeIndex)
+    if (!point)
+      return
+    this.ctx.save()
+    this.ctx.setLineDash([4, 3])
+    this.ctx.strokeStyle = 'rgba(128, 141, 160, 0.55)'
+    this.ctx.lineWidth = 1
+    this.ctx.beginPath()
+    this.ctx.moveTo(point.x, plot.y)
+    this.ctx.lineTo(point.x, plot.y + plot.h)
+    this.ctx.stroke()
+    this.ctx.restore()
+  }
+
+  private setActiveIndex(index: number | null): void {
+    if (!this.options.plugins?.tooltip?.crosshair || index === this.activeIndex)
+      return
+    this.activeIndex = index
+    this.render()
+  }
+
+  private clearHover(): void {
+    this.setActiveIndex(null)
+    this.hideTooltip()
+  }
+
   private handleMouseMove(event: MouseEvent): void {
     if (this.hitItems.length === 0)
       return
     const rect = this.canvas.getBoundingClientRect()
     const mx = event.clientX - rect.left
     const my = event.clientY - rect.top
+    const plot = this.plot
+    if (this.options.plugins?.tooltip?.crosshair && plot
+      && (mx < plot.x || mx > plot.x + plot.w || my < plot.y || my > plot.y + plot.h)) {
+      this.clearHover()
+      return
+    }
 
     const mode = this.options.interaction?.mode ?? this.options.plugins?.tooltip?.mode ?? 'nearest'
 
     if (mode === 'index') {
-      const closest = this.findClosestByIndex(mx)
-      if (closest)
+      const slots = this.data.labels?.length ?? 0
+      const closest = plot && slots && this.type === 'line' && this.options.plugins?.tooltip?.crosshair
+        ? this.hitItems.filter(point => point.dataIndex === Math.round((mx - plot.x) / plot.w * (slots - 1)))
+        : this.findClosestByIndex(mx)
+      if (closest?.length)
         this.showTooltip(event.clientX, event.clientY, closest)
-      else this.hideTooltip()
+      else this.clearHover()
       return
     }
 
@@ -721,7 +779,30 @@ export class Chart {
     }
     if (nearest && bestDist < 60 * 60)
       this.showTooltip(event.clientX, event.clientY, [nearest])
-    else this.hideTooltip()
+    else this.clearHover()
+  }
+
+  private handleKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this.clearHover()
+      return
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+      return
+    const indices = [...new Set(this.hitItems.map(point => point.dataIndex))].sort((a, b) => a - b)
+    if (!indices.length)
+      return
+    event.preventDefault()
+    const active = this.activeIndex === null ? -1 : indices.indexOf(this.activeIndex)
+    const index = active === -1
+      ? event.key === 'ArrowRight' ? indices[0] : indices[indices.length - 1]
+      : indices[Math.max(0, Math.min(indices.length - 1, active + (event.key === 'ArrowRight' ? 1 : -1)))]
+    const items = this.hitItems.filter(point => point.dataIndex === index)
+    const point = items[0]
+    if (!point)
+      return
+    const rect = this.canvas.getBoundingClientRect()
+    this.showTooltip(rect.left + point.x, rect.top + point.y, items, true)
   }
 
   private findClosestByIndex(mx: number): HitItem[] | null {
@@ -739,26 +820,33 @@ export class Chart {
     return this.hitItems.filter(h => h.dataIndex === bestIndex)
   }
 
-  private showTooltip(clientX: number, clientY: number, items: HitItem[]): void {
+  private showTooltip(clientX: number, clientY: number, items: HitItem[], keyboard = false): void {
+    this.setActiveIndex(items[0]?.dataIndex ?? null)
+    const config = this.options.plugins?.tooltip
     if (!this.tooltipEl) {
       this.tooltipEl = document.createElement('div')
+      this.tooltipEl.setAttribute('role', 'tooltip')
       Object.assign(this.tooltipEl.style, {
         position: 'fixed',
         pointerEvents: 'none',
-        background: this.options.plugins?.tooltip?.backgroundColor ?? DEFAULT_BG,
-        color: this.options.plugins?.tooltip?.bodyColor ?? '#fff',
-        padding: '6px 10px',
-        borderRadius: '6px',
+        background: config?.backgroundColor ?? DEFAULT_BG,
+        color: config?.bodyColor ?? '#fff',
+        padding: config?.padding === undefined ? '6px 10px' : `${config.padding}px`,
+        border: config?.borderWidth ? `${config.borderWidth}px solid ${config.borderColor ?? 'currentColor'}` : '',
+        borderRadius: config?.crosshair ? '10px' : '6px',
+        boxShadow: config?.crosshair ? '0 5px 18px rgba(15, 23, 42, .13)' : '',
         font: '12px system-ui, sans-serif',
         zIndex: '9999',
         whiteSpace: 'pre-line',
-        transform: 'translate(8px, 8px)',
+        overflowWrap: 'anywhere',
+        boxSizing: 'border-box',
+        maxWidth: 'calc(100vw - 16px)',
       })
       document.body.appendChild(this.tooltipEl)
     }
 
-    const cb = this.options.plugins?.tooltip?.callbacks
-    const lines: string[] = []
+    const cb = config?.callbacks
+    const rows: { text: string, color: string }[] = []
     items.forEach((it) => {
       const ds = this.data.datasets[it.datasetIndex]
       if (!ds) return
@@ -773,7 +861,7 @@ export class Chart {
       }
       const labelOut = cb?.label ? cb.label(ctx) : `${ds.label ?? ''}: ${formatTick(it.value)}`
       const text = Array.isArray(labelOut) ? labelOut.join('\n') : labelOut
-      lines.push(text)
+      rows.push({ text, color: typeof ds.borderColor === 'string' ? ds.borderColor : paletteColor(it.datasetIndex) })
     })
 
     const titleOut = cb?.title
@@ -793,18 +881,34 @@ export class Chart {
       : items[0]?.label
     const titleText = Array.isArray(titleOut) ? titleOut.join('\n') : titleOut
 
+    this.tooltipEl.setAttribute('aria-live', keyboard ? 'polite' : 'off')
     this.tooltipEl.textContent = ''
     if (titleText) {
       const t = document.createElement('strong')
       t.textContent = titleText
+      t.style.color = config?.titleColor ?? ''
       this.tooltipEl.appendChild(t)
       this.tooltipEl.appendChild(document.createElement('br'))
     }
-    const body = document.createTextNode(lines.join('\n'))
-    this.tooltipEl.appendChild(body)
-    this.tooltipEl.style.left = `${clientX}px`
-    this.tooltipEl.style.top = `${clientY}px`
+    if (config?.crosshair) {
+      for (const row of rows) {
+        const item = document.createElement('div')
+        const marker = document.createElement('span')
+        Object.assign(item.style, { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' })
+        Object.assign(marker.style, { backgroundColor: row.color, width: '8px', height: '8px', borderRadius: '50%', flexShrink: '0' })
+        item.append(marker, document.createTextNode(row.text))
+        this.tooltipEl.appendChild(item)
+      }
+    }
+    else {
+      this.tooltipEl.appendChild(document.createTextNode(rows.map(row => row.text).join('\n')))
+    }
     this.tooltipEl.style.display = 'block'
+    const { offsetWidth, offsetHeight } = this.tooltipEl
+    const left = clientX + 12 + offsetWidth <= window.innerWidth ? clientX + 12 : clientX - offsetWidth - 12
+    const top = clientY + 12 + offsetHeight <= window.innerHeight ? clientY + 12 : clientY - offsetHeight - 12
+    this.tooltipEl.style.left = `${Math.max(8, left)}px`
+    this.tooltipEl.style.top = `${Math.max(8, top)}px`
   }
 
   private hideTooltip(): void {

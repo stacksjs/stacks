@@ -129,4 +129,24 @@ describe('request analytics', () => {
     expect(blog.pages.map(page => page.path)).toEqual(['/blog/native-stx'])
     expect(commerce.pages.map(page => page.path)).toEqual(['/commerce/products'])
   })
+
+  test('keeps chart hours chronological across midnight and leaves unknown rates and durations empty', () => {
+    const row = {
+      method: 'GET', path: '/docs', statusCode: 200, durationMs: 40,
+      ipAddress: '192.0.2.10', userAgent: '', createdAt: '2026-07-28T23:53:00.000Z',
+    }
+    const end = new Date('2026-07-29T01:15:00.000Z')
+    const result = buildWebAnalytics([
+      row,
+      { ...row, path: '/api/users', statusCode: 500, durationMs: 0, createdAt: '2026-07-29T01:10:00.000Z' },
+    ], 'day', end)
+
+    expect(result.metrics).toHaveLength(25)
+    expect(result.metrics.slice(-3)).toEqual([
+      { date: '2026-07-28T23:00:00.000Z', pageViews: 1, visitors: 1, successfulRequests: 1, averageResponseTime: 40, errorRate: 0 },
+      { date: '2026-07-29T00:00:00.000Z', pageViews: 0, visitors: 0, successfulRequests: 0, averageResponseTime: null, errorRate: null },
+      { date: '2026-07-29T01:00:00.000Z', pageViews: 0, visitors: 0, successfulRequests: 0, averageResponseTime: null, errorRate: 100 },
+    ])
+    expect(buildWebAnalytics([], 'day', end).metrics).toEqual([])
+  })
 })

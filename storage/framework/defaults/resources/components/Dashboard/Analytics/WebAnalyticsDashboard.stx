@@ -3,47 +3,14 @@
       <AnalyticsPageHeader
         title="Web Analytics"
         description="Privacy-safe traffic aggregates from recorded application requests."
-        :dateRange="dateRangeDisplay"
-        :range="analyticsRange"
-        :loading="isLoading"
+        :dateRange="dateRangeDisplay()"
+        :range="analyticsRange()"
+        :loading="isLoading()"
         @range-change="setAnalyticsRange"
         @refresh="loadAnalytics"
       />
 
-      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 mb-8 p-4 bg-black dark:bg-neutral-900 rounded-lg">
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ analyticsOverview.realtimeVisitors }}</div>
-          <div class="text-gray-400 text-sm">Realtime</div>
-        </div>
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ formatNumber(analyticsOverview.uniqueVisitors) }}</div>
-          <div class="text-gray-400 text-sm">Unique visitors</div>
-        </div>
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ formatNumber(analyticsOverview.pageViews) }}</div>
-          <div class="text-gray-400 text-sm">Page views</div>
-        </div>
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ analyticsOverview.averageResponseTime }}</div>
-          <div class="text-gray-400 text-sm">Avg response</div>
-        </div>
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ analyticsOverview.errorRate }}</div>
-          <div class="text-gray-400 text-sm">Error rate</div>
-        </div>
-        <div class="flex flex-col items-center justify-center">
-          <div class="font-bold text-4xl text-white">{{ formatNumber(analyticsOverview.successfulRequests) }}</div>
-          <div class="text-gray-400 text-sm">Successful requests</div>
-        </div>
-      </div>
-
-      <div class="mb-8 p-4 bg-white dark:bg-neutral-800 rounded-lg shadow">
-        <div class="mb-4">
-          <h3 class="font-medium leading-6 text-gray-900 text-lg dark:text-white">Traffic Overview</h3>
-          <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Daily page views and unique visitors</p>
-        </div>
-        <div class="h-80 w-full"><canvas id="traffic_chart"></canvas></div>
-      </div>
+      <div class="my-6"><AnalyticsMetricCharts :analytics="analytics()" :loading="isLoading()" /></div>
 
       <div class="grid gap-8 grid-cols-1 lg:grid-cols-2">
         <div>
@@ -190,43 +157,28 @@
 </template>
 <script client>
 import type {
-  AnalyticsOverview,
   AnalyticsRange,
   BrowserData,
   CountryData,
   DeviceData,
   PageData,
   ReferrerData,
-  TrafficDataPoint,
+  WebAnalyticsResponse,
 } from '@stacksjs/defaults/functions/analytics'
 import { fetchWebAnalytics } from '@stacksjs/defaults/functions/analytics'
 import { pushToast } from '@stacksjs/defaults/functions/toasts'
-import type { ChartCtor, ChartLike } from '@stacksjs/defaults/views/dashboard/composables/useChart'
-import { useChart } from '@stacksjs/defaults/views/dashboard/composables/useChart'
 
-const analyticsOverview = state<AnalyticsOverview>({
-  realtimeVisitors: 0,
-  uniqueVisitors: 0,
-  pageViews: 0,
-  averageResponseTime: '-',
-  errorRate: 'N/A',
-  successfulRequests: 0,
-})
+const analytics = state<WebAnalyticsResponse | null>(null)
 const analyticsRange = state<AnalyticsRange>('month')
-const dateRangeDisplay = state('Last 30 days')
-const trafficData = state<TrafficDataPoint[]>([])
+const dateRangeDisplay = state('')
 const pagesData = state<PageData[]>([])
 const referrersData = state<ReferrerData[]>([])
 const deviceData = state<DeviceData[]>([])
 const browserData = state<BrowserData[]>([])
 const countriesData = state<CountryData[]>([])
-const isLoading = state(false)
+const isLoading = state(true)
 
-let chartHandle: { destroy: () => void } | null = null
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat().format(value)
-}
+let request = 0
 
 function formatDateRange(start: string, end: string): string {
   const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -239,53 +191,28 @@ function setAnalyticsRange(value: string | CustomEvent<string>): void {
   void loadAnalytics()
 }
 
-async function renderTrafficChart(): Promise<void> {
-  chartHandle?.destroy()
-  const { Chart, registerables } = await import('/__deps/charts.js')
-  Chart.register(...registerables)
-  const Ctor = Chart as unknown as ChartCtor
-  chartHandle = useChart({
-    Chart: Ctor,
-    id: 'traffic_chart',
-    type: 'line',
-    data: {
-      labels: trafficData().map(item => item.date),
-      datasets: [
-        { label: 'Page Views', data: trafficData().map(item => item.pageViews), backgroundColor: 'rgba(147, 197, 253, 0.3)', borderColor: 'rgba(59, 130, 246, 0.8)', borderWidth: 2, tension: 0.4, fill: true },
-        { label: 'Visitors', data: trafficData().map(item => item.visitors), backgroundColor: 'rgba(147, 197, 253, 0.1)', borderColor: 'rgba(96, 165, 250, 0.8)', borderWidth: 2, tension: 0.4, fill: false },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: {
-        x: { grid: { display: false }, ticks: { maxTicksLimit: 4 } },
-        y: { beginAtZero: true, grid: { borderDash: [2, 4], color: 'rgba(160, 174, 192, 0.2)' }, ticks: { maxTicksLimit: 6 } },
-      },
-      plugins: { legend: { display: true, position: 'top' }, tooltip: { mode: 'index', intersect: false } },
-    },
-  })
-}
-
 async function loadAnalytics(): Promise<void> {
+  const current = ++request
   isLoading.set(true)
   try {
     const data = await fetchWebAnalytics(analyticsRange())
-    analyticsOverview.set(data.overview)
-    trafficData.set(data.traffic)
+    if (current !== request)
+      return
+    analytics.set(data)
     pagesData.set(data.pages)
     referrersData.set(data.referrers)
     deviceData.set(data.devices)
     browserData.set(data.browsers)
     countriesData.set(data.countries)
     dateRangeDisplay.set(formatDateRange(data.dateRange.start, data.dateRange.end))
-    await renderTrafficChart()
   }
   catch (error) {
-    pushToast('error', 'Could not load web analytics', { detail: String(error) })
+    if (current === request)
+      pushToast('error', 'Could not load web analytics', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (current === request)
+      isLoading.set(false)
   }
 }
 
@@ -294,7 +221,6 @@ onMount(async () => {
 })
 
 onDestroy(() => {
-  chartHandle?.destroy()
-  chartHandle = null
+  request++
 })
 </script>

@@ -315,8 +315,8 @@ describe('dashboard button contract', () => {
       const nativeButtons = [...source.matchAll(/<button\b[^>]*>/g)].map(match => match[0])
 
       // `<Table` counts too: a table that declares its row actions through
-      // UI/Table renders them as Buttons there.
-      expect(source).toMatch(/<(?:Button|Modal|Drawer|Table)\b/)
+      // UI/Table renders them as Buttons there. AnalyticsPageHeader owns Refresh.
+      expect(source).toMatch(/<(?:Button|Modal|Drawer|Table|AnalyticsPageHeader)\b/)
       expect(nativeButtons.every(button => button.includes('inset-0'))).toBe(true)
     }
   })

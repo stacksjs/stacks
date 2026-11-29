@@ -81,13 +81,22 @@ html[data-dashboard-layout] [data-sidebar-item]:focus-visible {
   outline-offset: 2px;
 }
 
-html[data-dashboard-layout] [data-dashboard-button="primary"] {
-  color: var(--dashboard-accent-text);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--dashboard-accent-fill) 94%, white), var(--dashboard-accent-fill));
+html [data-dashboard-button="primary"] {
+  --dashboard-button-fill: var(--dashboard-accent-fill, #1268eb);
+  --dashboard-button-edge: color-mix(in srgb, var(--dashboard-button-fill) 85%, #003576);
+  color: var(--dashboard-accent-text, #fff);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dashboard-button-fill) 88%, white), var(--dashboard-button-fill));
+  border: 1px solid var(--dashboard-button-edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 1px 2px rgb(0 43 117 / .16);
 }
 
-html[data-dashboard-layout] [data-dashboard-button="primary"]:hover {
-  background: var(--dashboard-accent-fill);
+html [data-dashboard-button="primary"]:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dashboard-button-fill) 83%, white), var(--dashboard-button-fill));
+}
+
+html [data-dashboard-button="primary"]:active {
+  background: linear-gradient(180deg, var(--dashboard-button-fill), var(--dashboard-button-edge));
+  box-shadow: inset 0 1px 2px rgb(0 24 74 / .2);
 }
 
 html[data-dashboard-layout] [data-dashboard-button="secondary"] {
@@ -98,6 +107,44 @@ html[data-dashboard-layout] [data-dashboard-button="secondary"] {
 
 html[data-dashboard-layout] [data-dashboard-button="secondary"]:hover {
   background: var(--dashboard-surface-muted);
+}
+
+.dashboard-analytics-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+}
+
+.dashboard-analytics-metric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--dashboard-text, light-dark(#171717, #fafafa));
+  background: var(--dashboard-surface, light-dark(#fff, #1f1f1f));
+  border: 1px solid var(--dashboard-border, light-dark(#dedede, #3d3d3d));
+  border-radius: var(--dashboard-radius, 12px);
+}
+
+.dashboard-analytics-metric[data-large="true"] { grid-column: span 2; }
+.dashboard-analytics-metric header { padding: 1rem 1.15rem .5rem; }
+.dashboard-analytics-metric h2 { color: var(--dashboard-muted, light-dark(#646464, #adadad)); font-size: .875rem; font-weight: 500; }
+.dashboard-analytics-metric header p { margin-top: .15rem; font-size: clamp(1.5rem, 2vw, 2rem); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.dashboard-analytics-plot { position: relative; height: 6rem; margin-top: auto; }
+.dashboard-analytics-metric[data-large="true"] .dashboard-analytics-plot { height: 12.5rem; margin: 0 .25rem .5rem; }
+.dashboard-analytics-canvas, .dashboard-analytics-empty { position: absolute; inset: 0; }
+.dashboard-analytics-canvas canvas { color: var(--dashboard-muted, light-dark(#667386, #aab5c4)); }
+.dashboard-analytics-canvas canvas:focus-visible { outline: 2px solid var(--dashboard-accent, #337ee9); outline-offset: -3px; border-radius: 6px; }
+.dashboard-analytics-empty { display: grid; place-items: center; }
+.dashboard-analytics-empty span {
+  padding: .25rem .65rem;
+  color: var(--dashboard-muted, light-dark(#646464, #adadad));
+  border: 1px solid var(--dashboard-border, light-dark(#dedede, #3d3d3d));
+  border-radius: 999px;
+  font-size: .8rem;
+}
+
+@media (min-width: 850px) {
+  .dashboard-analytics-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 html[data-dashboard-layout] [data-dashboard-field]:not(:disabled, .dashboard-settings *) {
@@ -1273,15 +1320,6 @@ html .dashboard-settings [data-dashboard-field]:not(:disabled, [aria-invalid="tr
 html .dashboard-settings [data-dashboard-field]::placeholder {
   color: var(--stx-mac-ink-secondary);
   opacity: 1;
-}
-
-html .dashboard-settings [data-dashboard-button="primary"] {
-  color: #fff;
-  background: var(--dashboard-accent-fill);
-}
-
-html .dashboard-settings [data-dashboard-button="primary"]:hover {
-  background: light-dark(#0056bd, #306fc1);
 }
 
 html .dashboard-settings [data-dashboard-button="secondary"] {

@@ -79,6 +79,9 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
         throw error
       }
     },
+    '/__deps/analytics-flow.svg': () => new Response(Bun.file(join(defaultsRoot, 'assets/dashboard-analytics-flow.svg')), {
+      headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-cache' },
+    }),
     '/__deps/dashboard-icons.css': async () => {
       iconCss ??= buildIconCss()
       try {

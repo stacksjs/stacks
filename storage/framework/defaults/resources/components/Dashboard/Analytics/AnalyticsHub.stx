@@ -20,58 +20,63 @@ defineClientPayload({ analyticsCards })
 </script>
 
 <script client>
-import type { AnalyticsOverview } from '../../../../functions/analytics'
+import type { AnalyticsRange, WebAnalyticsResponse } from '../../../../functions/analytics'
 import { fetchWebAnalytics } from '../../../../functions/analytics'
 
-const overview = state<AnalyticsOverview | null>(null)
+const analytics = state<WebAnalyticsResponse | null>(null)
+const analyticsRange = state<AnalyticsRange>('month')
 const loading = state(true)
 const loadError = state('')
 
-function formatNumber(value: number | undefined): string {
-  return new Intl.NumberFormat().format(value || 0)
+let request = 0
+
+function setAnalyticsRange(value: string | CustomEvent<string>): void {
+  analyticsRange.set((typeof value === 'string' ? value : value.detail) as AnalyticsRange)
+  void loadOverview()
 }
 
 async function loadOverview(): Promise<void> {
+  const current = ++request
   loading.set(true)
   loadError.set('')
   try {
-    overview.set((await fetchWebAnalytics('month')).overview)
+    const data = await fetchWebAnalytics(analyticsRange())
+    if (current === request)
+      analytics.set(data)
   }
   catch (error) {
-    loadError.set(error instanceof Error ? error.message : 'Analytics overview could not be loaded.')
+    if (current === request)
+      loadError.set(error instanceof Error ? error.message : 'Analytics overview could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (current === request)
+      loading.set(false)
   }
 }
 
 onMount(() => {
   void loadOverview()
 })
+
+onDestroy(() => {
+  request++
+})
 </script>
 
-<div class="space-y-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-    <div>
-      <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Analytics</h1>
-      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Persisted business metrics and privacy-safe request telemetry.</p>
-    </div>
-    <Button variant="secondary" :loading="loading()" @click="loadOverview">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-  </header>
+<div class="flex flex-col gap-6">
+  <AnalyticsPageHeader
+    title="Analytics"
+    :range="analyticsRange()"
+    :loading="loading()"
+    @range-change="setAnalyticsRange"
+    @refresh="loadOverview"
+  />
 
   <div :if="loadError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
     {{ loadError() }}
   </div>
 
-  <section class="grid gap-4 grid-cols-2 lg:grid-cols-4" aria-label="Web analytics overview">
-    <StatsCard title="Page Views" :value="formatNumber(overview()?.pageViews)" icon="i-hugeicons-chart-line-data-02" iconBg="primary" trendLabel="Last 30 days" />
-    <StatsCard title="Unique Visitors" :value="formatNumber(overview()?.uniqueVisitors)" icon="i-hugeicons-user-multiple-02" iconBg="success" trendLabel="Last 30 days" />
-    <StatsCard title="Average Response" :value="overview()?.averageResponseTime || '-'" icon="i-hugeicons-clock-01" iconBg="info" trendLabel="Captured requests" />
-    <StatsCard title="Error Rate" :value="overview()?.errorRate || 'N/A'" icon="i-hugeicons-alert-02" iconBg="neutral" trendLabel="Captured requests" />
-  </section>
+  <AnalyticsMetricCharts :analytics="analytics()" :loading="loading()" />
 
   <section>
     <h2 class="font-semibold text-neutral-900 dark:text-white">Explore analytics</h2>
@@ -92,6 +97,20 @@ onMount(() => {
           </Card>
         </StxLink>
       </div>
+    </div>
+  </section>
+
+  <section class="p-4 min-w-0 border border-neutral-200 rounded-xl dark:border-neutral-700" data-dashboard-card="default">
+    <h2 class="font-semibold text-neutral-900 dark:text-white">How request analytics works</h2>
+    <div class="overflow-x-auto" tabindex="0" role="group" aria-label="Request analytics flowchart">
+      <img
+        class="block mx-auto h-auto max-w-[920px] min-w-[560px] w-full"
+        src="/__deps/analytics-flow.svg"
+        alt="Stacks records application requests. Page requests contribute to page views and unique visitors. All recorded requests contribute to response times and error rates."
+        loading="lazy"
+        width="712"
+        height="224"
+      />
     </div>
   </section>
 </div>

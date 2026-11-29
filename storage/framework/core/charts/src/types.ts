@@ -2,6 +2,7 @@ export type ChartType = 'line' | 'bar' | 'doughnut' | 'pie' | 'radar'
 
 export interface ChartDataset {
   label?: string
+  /** Non-finite values in a line series leave a gap in the plot. */
   data: number[]
   backgroundColor?: string | string[] | CanvasGradient
   borderColor?: string | string[] | CanvasGradient
@@ -80,6 +81,8 @@ export interface TooltipConfig {
   enabled?: boolean
   mode?: 'index' | 'point' | 'nearest' | 'dataset'
   intersect?: boolean
+  /** Draw a vertical guide at the active point in a Cartesian chart. */
+  crosshair?: boolean
   callbacks?: {
     label?: (ctx: TooltipCallbackContext) => string | string[]
     title?: (ctx: TooltipCallbackContext[]) => string | string[]

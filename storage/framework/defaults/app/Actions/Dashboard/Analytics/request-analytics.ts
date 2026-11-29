@@ -197,6 +197,70 @@ function trafficSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange): Traf
     }))
 }
 
+function metricSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange, start: Date, end: Date) {
+  if (!rows.length)
+    return []
+
+  const interval = range === 'day' ? 3_600_000 : 86_400_000
+  const bucketStart = (time: number) => {
+    if (range !== 'year')
+      return Math.floor(time / interval) * interval
+    const date = new Date(time)
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
+  }
+  const nextBucket = (time: number) => {
+    if (range !== 'year')
+      return time + interval
+    const date = new Date(time)
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
+  }
+  const buckets = new Map<number, {
+    requests: number
+    errors: number
+    successfulRequests: number
+    durationTotal: number
+    durationCount: number
+    pageViews: number
+    visitors: Set<string>
+  }>()
+  for (const row of rows) {
+    const key = bucketStart(timestamp(row.createdAt))
+    const bucket = buckets.get(key) ?? {
+      requests: 0, errors: 0, successfulRequests: 0, durationTotal: 0, durationCount: 0,
+      pageViews: 0, visitors: new Set<string>(),
+    }
+    bucket.requests++
+    if (row.statusCode >= 400)
+      bucket.errors++
+    else if (row.statusCode > 0)
+      bucket.successfulRequests++
+    if (row.durationMs > 0) {
+      bucket.durationTotal += row.durationMs
+      bucket.durationCount++
+    }
+    if (isPageRequest(row)) {
+      bucket.pageViews++
+      if (row.ipAddress)
+        bucket.visitors.add(row.ipAddress)
+    }
+    buckets.set(key, bucket)
+  }
+
+  const series = []
+  for (let time = bucketStart(start.getTime()); time <= end.getTime(); time = nextBucket(time)) {
+    const bucket = buckets.get(time)
+    series.push({
+      date: new Date(time).toISOString(),
+      pageViews: bucket?.pageViews ?? 0,
+      visitors: bucket?.visitors.size ?? 0,
+      successfulRequests: bucket?.successfulRequests ?? 0,
+      averageResponseTime: bucket?.durationCount ? Math.round(bucket.durationTotal / bucket.durationCount) : null,
+      errorRate: bucket ? percentage(bucket.errors, bucket.requests) : null,
+    })
+  }
+  return series
+}
+
 function groupedBreakdown(
   rows: RequestAnalyticsRow[],
   keyFor: (row: RequestAnalyticsRow) => string,
@@ -282,6 +346,7 @@ export function buildWebAnalytics(
       successfulRequests: successful,
     },
     traffic: trafficSeries(pages, range),
+    metrics: metricSeries(rows, range, start, now),
     pages: pageData,
     referrers: [],
     devices: groupedBreakdown(pages, row => deviceName(row.userAgent)),

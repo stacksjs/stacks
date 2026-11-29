@@ -464,9 +464,9 @@
       "name": "@stacksjs/charts",
       "version": "0.75.720",
       "dependencies": {
-        "@ts-charts/format": "^0.2.7",
-        "@ts-charts/scale": "^0.2.7",
-        "@ts-charts/shape": "^0.2.7"
+        "@ts-charts/format": "^0.2.9",
+        "@ts-charts/scale": "^0.2.9",
+        "@ts-charts/shape": "^0.2.9"
       },
       "devDependencies": {
         "better-dx": "^0.2.39"

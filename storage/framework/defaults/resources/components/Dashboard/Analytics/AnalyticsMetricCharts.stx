@@ -1,0 +1,180 @@
+<script client>
+import type { WebAnalyticsResponse } from '@stacksjs/defaults/functions/analytics'
+import type { ChartCtor, ChartHandle } from '@stacksjs/defaults/views/dashboard/composables/useChart'
+import { useChart } from '@stacksjs/defaults/views/dashboard/composables/useChart'
+
+const analytics = useReactiveProp<WebAnalyticsResponse | null>('analytics', null)
+const loading = useReactiveProp('loading', false)
+const charts = state<ChartCtor | null>(null)
+const chartError = state(false)
+const handles = new Map<string, ChartHandle>()
+let mounted = false
+
+const metrics = [
+  { key: 'pageViews', label: 'Page views', large: true },
+  { key: 'visitors', label: 'Unique visitors', large: true },
+  { key: 'successfulRequests', label: 'Successful requests', large: false },
+  { key: 'averageResponseTime', label: 'Average response', large: false },
+  { key: 'errorRate', label: 'Error rate', large: false },
+  { key: 'realtimeVisitors', label: 'Realtime visitors', large: false },
+] as const
+type Metric = typeof metrics[number]['key']
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 })
+const exact = new Intl.NumberFormat()
+const hour = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric', timeZone: 'UTC' })
+const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const month = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+function points(data: WebAnalyticsResponse | null, key: Metric): Array<{ date: string, value: number | null }> {
+  if (!data || key === 'realtimeVisitors')
+    return []
+  if (data.metrics)
+    return data.metrics.map(point => ({ date: point.date, value: point[key] }))
+  if (key === 'pageViews' || key === 'visitors')
+    return data.traffic.map(point => ({ date: point.date, value: point[key] }))
+  return []
+}
+
+function formatBucket(date: string, range: WebAnalyticsResponse['range']): string {
+  const time = new Date(date)
+  if (!Number.isFinite(time.getTime()))
+    return date
+  if (range === 'day')
+    return `${hour.format(time)} UTC`
+  return (range === 'year' ? month : day).format(time)
+}
+
+function value(key: Metric, numberFormat = compact): string {
+  const overview = analytics()?.overview
+  if (!overview)
+    return '—'
+  const metric = overview[key === 'visitors' ? 'uniqueVisitors' : key]
+  return typeof metric === 'number' ? numberFormat.format(metric) : metric
+}
+
+const series = derived(() => new Map(metrics.map(metric => [metric.key, points(analytics(), metric.key)])))
+
+function hasData(key: Metric): boolean {
+  return series().get(key)?.some(point => point.value !== null) ?? false
+}
+
+effect(() => {
+  const Chart = charts()
+  const snapshot = analytics()
+  const currentSeries = series()
+  if (!Chart || !snapshot)
+    return
+
+  for (const metric of metrics) {
+    const samples = currentSeries.get(metric.key)
+    if (!samples?.some(point => point.value !== null)) {
+      handles.get(metric.key)?.destroy()
+      handles.delete(metric.key)
+      continue
+    }
+
+    const data = {
+      labels: samples.map(point => formatBucket(point.date, snapshot.range)),
+      datasets: [{
+        label: metric.label,
+        data: samples.map(point => point.value ?? Number.NaN),
+        borderColor: '#4089f5',
+        backgroundColor: 'rgba(64, 137, 245, 0.13)',
+        borderWidth: 1.75,
+        fill: true,
+      }],
+    }
+    const existing = handles.get(metric.key)
+    if (existing?.instance) {
+      existing.instance.data = data
+      existing.update()
+      continue
+    }
+    const { large } = metric
+    const handle = useChart({
+      Chart,
+      id: `analytics-metric-${metric.key}`,
+      type: 'line',
+      data,
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { top: 10, bottom: large ? 11 : 2, left: 7, right: large ? 48 : 7 } },
+        scales: {
+          x: { display: false },
+          y: {
+            display: large,
+            position: 'right',
+            beginAtZero: true,
+            grid: { color: 'rgba(128, 141, 160, .22)' },
+            ticks: { color: 'currentColor', maxTicksLimit: 4, padding: 10 },
+          },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            mode: 'index',
+            crosshair: true,
+            backgroundColor: 'var(--dashboard-surface, light-dark(#fff, #242426))',
+            bodyColor: 'var(--dashboard-text, light-dark(#171717, #f5f5f5))',
+            borderColor: 'var(--dashboard-border, light-dark(#dedede, #404040))',
+            borderWidth: 1,
+            padding: 10,
+            callbacks: {
+              label: ({ raw }) => {
+                const unit = metric.key === 'errorRate' ? '%' : metric.key === 'averageResponseTime' ? ' ms' : ''
+                return `${metric.label}  ${exact.format(raw)}${unit}`
+              },
+            },
+          },
+        },
+      },
+    })
+    if (handle.instance)
+      handles.set(metric.key, handle)
+  }
+})
+
+onMount(async () => {
+  mounted = true
+  try {
+    const { Chart } = await import('/__deps/charts.js')
+    if (mounted)
+      charts.set(Chart as ChartCtor)
+  }
+  catch {
+    if (mounted)
+      chartError.set(true)
+  }
+})
+
+onDestroy(() => {
+  mounted = false
+  handles.forEach(handle => handle.destroy())
+  handles.clear()
+})
+</script>
+
+<section class="dashboard-analytics-metrics" aria-label="Web analytics metrics" :aria-busy="String(loading())">
+  <article :for="metric in metrics" :key="metric.key" class="dashboard-analytics-metric" :data-large="String(metric.large)">
+    <header>
+      <h2>{{ metric.label }}</h2>
+      <p :title="value(metric.key, exact)">{{ value(metric.key) }}</p>
+    </header>
+    <div class="dashboard-analytics-plot">
+      <div :if="metric.key === 'realtimeVisitors'" class="dashboard-analytics-empty"><span>Past 5 minutes</span></div>
+      <div :if="metric.key !== 'realtimeVisitors'" class="dashboard-analytics-canvas">
+        <canvas
+          :id="'analytics-metric-' + metric.key"
+          :tabindex="hasData(metric.key) && charts() ? 0 : -1"
+          :aria-hidden="String(!hasData(metric.key) || !charts())"
+          :aria-label="metric.label + ' over time. Use the left and right arrow keys to inspect values.'"
+        ></canvas>
+      </div>
+      <div :if="metric.key !== 'realtimeVisitors' && (chartError() || !hasData(metric.key))" class="dashboard-analytics-empty">
+        <span>{{ chartError() ? 'Chart unavailable' : loading() ? 'Loading…' : 'No data' }}</span>
+      </div>
+    </div>
+  </article>
+</section>
