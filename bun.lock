@@ -203,6 +203,7 @@
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/router": "workspace:*",
         "@stacksjs/security": "workspace:*",
@@ -765,6 +766,7 @@
         "@stacksjs/events": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/mail": "^0.3.11",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",

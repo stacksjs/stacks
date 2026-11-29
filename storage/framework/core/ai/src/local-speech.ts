@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { assertClean } from '@stacksjs/malware'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -106,6 +107,16 @@ export function createLocalSpeechHandler(options: LocalSpeechOptions): (request:
       const audio = new Uint8Array(await file.arrayBuffer())
       if (String.fromCharCode(...audio.slice(0, 4)) !== 'RIFF' || String.fromCharCode(...audio.slice(8, 12)) !== 'WAVE') return json({ error: { message: 'Send decoded WAV audio' } }, 422)
       if (form.get('response_format') && form.get('response_format') !== 'json') return json({ error: { message: 'Use JSON response format' } }, 422)
+      // Scan before the transcriber writes a temp file and runs a local
+      // process on it (stacksjs/stacks#3333): the cheap place to stop a
+      // crafted file. The signature is logged, never returned.
+      try { await assertClean(audio, { surface: 'ai', originalName: file instanceof File ? file.name : 'recording.wav' }) }
+      catch (error) {
+        const code = (error as { code?: string }).code
+        if (code === 'MALWARE_DETECTED') return json({ error: { message: 'The recording was rejected by the malware scanner' } }, 422)
+        if (code === 'MALWARE_SCAN_FAILED') return json({ error: { message: 'The recording could not be checked. Try again shortly.' } }, 503, { 'Retry-After': '5' })
+        throw error
+      }
       const text = (await transcribe(audio, controller.signal)).trim()
       if (controller.signal.aborted) return json({ error: { message: 'Transcription timed out' } }, 504)
       if (!text || text.length > 16_000) return json({ error: { message: 'No usable speech was detected' } }, 422)

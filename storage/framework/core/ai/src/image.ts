@@ -6,6 +6,7 @@
  */
 
 import type { AIMessage, AIResult } from './types'
+import { assertClean } from '@stacksjs/malware'
 import { anthropicApiVersion } from './drivers/anthropic'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
@@ -311,6 +312,9 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
     if (!contentType.startsWith('image/'))
       throw new Error(`Refusing image URL that returned ${contentType || 'no content type'}: ${input.url}`)
     const buffer = await response.arrayBuffer()
+    // Scan before the bytes reach a model (stacksjs/stacks#3333). A detection
+    // throws MalwareDetectedError; nothing is encoded or sent.
+    await assertClean(new Uint8Array(buffer), { surface: 'ai', originalName: input.url.split('/').pop()?.split('?')[0] || 'image', context: { url: input.url } })
     return { data: Buffer.from(buffer).toString('base64'), mediaType: contentType }
   }
 
@@ -318,6 +322,7 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
     const { readFile } = await import('node:fs/promises')
     const path = await resolveAllowedImagePath(input.path, options.fileRoots ?? [storagePath()])
     const buffer = await readFile(path)
+    await assertClean(new Uint8Array(buffer), { surface: 'ai', originalName: path.split('/').pop() })
     const base64 = buffer.toString('base64')
     const ext = path.split('.').pop()?.toLowerCase() || 'png'
     const mediaTypes: Record<string, string> = {
