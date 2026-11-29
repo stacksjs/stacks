@@ -601,7 +601,34 @@ describe('App Store signing through the API', () => {
   })
 
   it('says how a bundle id gets registered when App Store Connect has none', async () => {
-    const { api } = profileStore([])
+    const { api, writes } = profileStore([])
     await expect(api.appStoreProfile('org.example.unknown', 'c-ours')).rejects.toThrow('has no bundle id org.example.unknown')
+    // Not an extension of the app being released, or of an app Apple does not know: nothing is registered.
+    await expect(api.appStoreProfile('org.example.other.widget', 'c-ours', { extensionOf: 'org.example.app' })).rejects.toThrow('only registers the extensions')
+    await expect(api.appStoreProfile('org.example.gone.widget', 'c-ours', { extensionOf: 'org.example.gone' })).rejects.toThrow('org.example.gone, is not registered either')
+    expect(writes).toEqual([])
+  })
+
+  it('registers the bundle id of an extension the app gained, then makes its profile', async () => {
+    const writes: Array<{ method: string, path: string, body?: any }> = []
+    const api = new AppStoreConnect('token', async (input, init) => {
+      const url = new URL(input)
+      if ((init?.method ?? 'GET') === 'POST') {
+        const body = JSON.parse(String(init?.body))
+        writes.push({ method: 'POST', path: url.pathname, body })
+        return url.pathname === '/v1/bundleIds'
+          ? Response.json({ data: { id: 'b-clip' } }, { status: 201 })
+          : Response.json({ data: { id: 'p-new', attributes: { name: body.data.attributes.name, uuid: '11111111-2222-3333-4444-555555555555', profileContent: 'bmV3' } } }, { status: 201 })
+      }
+      if (url.pathname === '/v1/bundleIds') return Response.json({ data: [{ id: 'b-app', attributes: { identifier: 'org.example.app', platform: 'IOS' } }] })
+      if (url.pathname === '/v1/bundleIds/b-clip/profiles') return Response.json({ data: [] })
+      return new Response(`Unexpected Apple request ${url.pathname}`, { status: 404 })
+    })
+
+    const profile = await api.appStoreProfile('org.example.app.liveactivity', 'c-ours', { extensionOf: 'org.example.app' })
+
+    expect(profile).toMatchObject({ id: 'p-new', bundleId: 'org.example.app.liveactivity', created: true, registeredBundleId: true })
+    expect(writes[0]).toEqual({ method: 'POST', path: '/v1/bundleIds', body: { data: { type: 'bundleIds', attributes: { identifier: 'org.example.app.liveactivity', name: 'XC org example app liveactivity', platform: 'IOS' } } } })
+    expect(writes[1]).toMatchObject({ path: '/v1/profiles', body: { data: { relationships: { bundleId: { data: { type: 'bundleIds', id: 'b-clip' } } } } } })
   })
 })

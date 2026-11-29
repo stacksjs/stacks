@@ -367,9 +367,13 @@ export async function buildIpa(options: BuildIpaOptions): Promise<IosReleaseArti
     throw new Error(`This keychain has no Apple Distribution certificate for team ${options.teamId} that App Store Connect still lists. Create one in Xcode (Settings, Accounts, Manage Certificates, Apple Distribution) or import the team's, then release again.`)
 
   const profiles: Record<string, string> = {}
+  // The app comes first, and every other bundle in the archive is one of its extensions.
+  const appBundleId = await plistValue(run, join(app, 'Info.plist'), 'CFBundleIdentifier')
   for (const bundle of bundles) {
-    const bundleId = await plistValue(run, join(bundle, 'Info.plist'), 'CFBundleIdentifier')
-    const profile = await options.api.appStoreProfile(bundleId, certificate.id)
+    const bundleId = bundle === app ? appBundleId : await plistValue(run, join(bundle, 'Info.plist'), 'CFBundleIdentifier')
+    const profile = await options.api.appStoreProfile(bundleId, certificate.id, bundle === app ? {} : { extensionOf: appBundleId })
+    if (profile.registeredBundleId)
+      step(`Registered the bundle id ${bundleId} with Apple, a new extension of ${appBundleId}`)
     installProfile(profile, options.profileDirectories ?? profileDirectories(options.env?.HOME))
     profiles[bundleId] = profile.name
     step(`${profile.created ? 'Created' : 'Using'} the App Store profile ${JSON.stringify(profile.name)} for ${bundleId}`)

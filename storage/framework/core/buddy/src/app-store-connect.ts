@@ -128,6 +128,8 @@ export interface ProvisioningProfile {
   bundleId: string
   /** Made by this call, as opposed to found. */
   created: boolean
+  /** The bundle id itself was registered by this call: an extension the app gained since its last release. */
+  registeredBundleId?: boolean
 }
 
 /** The name of the App Store profile `buddy release:ios` keeps for a bundle id. */
@@ -409,18 +411,53 @@ export class AppStoreConnect {
   }
 
   /**
+   * Register the bundle id of an app's own extension.
+   *
+   * An app that gains a widget or a Live Activity ships a second bundle,
+   * `<app>.<extension>`, which Apple must know before it can be signed. Only
+   * that case is registered here: the identifier has to sit under an app
+   * identifier this team already has. An app's own identifier is never made
+   * by a release, since that would name a new app nobody asked for.
+   */
+  private async registerExtensionBundleId(bundleIdentifier: string, appIdentifier: string | undefined): Promise<{ id: string }> {
+    const unknown = `App Store Connect has no bundle id ${bundleIdentifier}.`
+    if (!appIdentifier || !bundleIdentifier.startsWith(`${appIdentifier}.`))
+      throw new Error(`${unknown} Register it under Certificates, Identifiers & Profiles: a release only registers the extensions of an app Apple already knows.`)
+    const apps = await this.pages(`/v1/bundleIds?filter[identifier]=${encodeURIComponent(appIdentifier)}&limit=200&fields[bundleIds]=identifier,platform`)
+    const app = apps.find(row => row.attributes?.identifier === appIdentifier)
+    if (!app)
+      throw new Error(`${unknown} Its app, ${appIdentifier}, is not registered either: register the app under Certificates, Identifiers & Profiles first.`)
+    const created = await this.request('/v1/bundleIds', {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          type: 'bundleIds',
+          // Named the way Xcode names the ones it registers, so the list reads as one hand's.
+          attributes: { identifier: bundleIdentifier, name: `XC ${bundleIdentifier.replace(/[^A-Za-z0-9]+/g, ' ').trim()}`, platform: String(app.attributes?.platform ?? 'IOS') },
+        },
+      }),
+    })
+    if (!created?.data?.id)
+      throw new Error(`App Store Connect did not register ${bundleIdentifier}`)
+    return { id: String(created.data.id) }
+  }
+
+  /**
    * An active App Store provisioning profile for `bundleIdentifier` that
    * signs with `certificateId`: one that exists already, whoever made it, else
    * a new one named for the bundle id. A profile this method made earlier that
    * Apple has since invalidated (a capability changed) is replaced; nobody
    * else's profile is ever removed.
    */
-  async appStoreProfile(bundleIdentifier: string, certificateId: string): Promise<ProvisioningProfile> {
+  async appStoreProfile(bundleIdentifier: string, certificateId: string, options: { extensionOf?: string } = {}): Promise<ProvisioningProfile> {
     const identifiers = await this.pages(`/v1/bundleIds?filter[identifier]=${encodeURIComponent(bundleIdentifier)}&limit=200&fields[bundleIds]=identifier,platform`)
     // The filter matches prefixes too (`org.example.app` finds `org.example.app.widget`).
-    const bundle = identifiers.find(row => row.attributes?.identifier === bundleIdentifier)
-    if (!bundle)
-      throw new Error(`App Store Connect has no bundle id ${bundleIdentifier}. Archiving with automatic signing registers it; register it under Certificates, Identifiers & Profiles when it was archived another way.`)
+    let bundle = identifiers.find(row => row.attributes?.identifier === bundleIdentifier)
+    let registeredBundleId = false
+    if (!bundle) {
+      bundle = await this.registerExtensionBundleId(bundleIdentifier, options.extensionOf)
+      registeredBundleId = true
+    }
     const managedName = managedProfileName(bundleIdentifier)
     const profiles = await this.pages(`/v1/bundleIds/${encodeURIComponent(bundle.id)}/profiles?limit=200&fields[profiles]=name,profileType,profileState,uuid,expirationDate,profileContent`)
     const stale: string[] = []
@@ -432,7 +469,7 @@ export class AppStoreConnect {
       if (usable) {
         const certificates = await this.pages(`/v1/profiles/${encodeURIComponent(profile.id)}/certificates?limit=200&fields[certificates]=serialNumber`)
         if (certificates.some(certificate => String(certificate.id) === certificateId))
-          return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: false }
+          return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: false, ...(registeredBundleId ? { registeredBundleId } : {}) }
       }
       if (attributes.name === managedName) stale.push(String(profile.id))
     }
@@ -455,7 +492,7 @@ export class AppStoreConnect {
     const attributes = created?.data?.attributes ?? {}
     if (typeof attributes.profileContent !== 'string' || !attributes.uuid)
       throw new Error(`App Store Connect created no usable App Store profile for ${bundleIdentifier}`)
-    return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true }
+    return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true, ...(registeredBundleId ? { registeredBundleId } : {}) }
   }
 
   /**
