@@ -53,7 +53,7 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 |---|---|
 | `app/` | Your application code (see the override model below): `Actions/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Models/`, `Skills/`, and top-level `Routes.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts`, `Middleware.ts`, `Listener.ts` |
 | `routes/` | Route files (`api.ts`, `web`, `v1.ts`, `users.ts`, ...), registered via `app/Routes.ts` |
-| `config/` | ~54 typed config files (`app.ts`, `database.ts`, `auth.ts`, `api` via `services.ts`, `queue.ts`, `cache.ts`, `email.ts`, `commerce.ts`, `cms.ts`, `payment.ts`, `ai.ts`, `cloud.ts`, `ui.ts`, `css.ts`, ...) |
+| `config/` | ~55 typed config files (`app.ts`, `database.ts`, `auth.ts`, `api` via `services.ts`, `queue.ts`, `cache.ts`, `email.ts`, `commerce.ts`, `cms.ts`, `payment.ts`, `ai.ts`, `cloud.ts`, `ui.ts`, `css.ts`, ...) |
 | `database/` | `migrations/`, seeders, and the local SQLite files |
 | `resources/` | stx frontend: `views/`, `components/`, `layouts/`, `partials/` |
 | `storage/framework/` | Framework internals + **defaults** (`defaults/app/` including the 113 built-in `Models/`, `defaults/ai/` with the agent skills, `core/` packages, `server/`, dashboard, and the auto-import manifests); read-only reference, do not edit unless working on the framework. In an app, `defaults/` is a gitignored link to `node_modules/@stacksjs/defaults` (`buddy publish:defaults` commits a copy instead) and `core/` is absent: the framework comes from `node_modules`. Import a default as `@stacksjs/defaults/<path>.ts` (no `.ts` in a `.stx` script) |
@@ -67,7 +67,7 @@ Stacks resolves files from `app/` first and falls back to `storage/framework/def
 customize a framework default (e.g. a CMS action), create the same path under `app/`
 (`app/Actions/Cms/PostIndexAction.ts`) and it wins. New files you add under `app/` are available to
 the app (e.g. `app/Actions/MyAction.ts` is referenced as `'Actions/MyAction'` in routes). There are
-783 default actions and 113 built-in models you can use or override.
+784 default actions and 113 built-in models you can use or override.
 
 ---
 
@@ -103,6 +103,7 @@ package coverage and stale references.
 | Notifications (email/SMS/push/chat/database) | `stacks-notifications`, `stacks-sms`, `stacks-push`, `stacks-chat` |
 | Caching (memory/Redis, cache-aside) | `stacks-cache` |
 | File storage / uploads (local/S3) | `stacks-storage` |
+| Malware scanning: uploads, quarantine, zavd/clamd drivers (`config/malware.ts`) | `stacks-malware` |
 | Realtime / WebSockets / channels | `stacks-realtime` |
 | Full-text search (Meilisearch/Algolia, `useSearch` trait) | `stacks-search-engine` |
 | Validation, error handling (Result type, error pages) | `stacks-validation`, `stacks-error-handling` |
@@ -406,7 +407,7 @@ buddy generate:migrations     # 2. diff models vs current schema, emit SQL into 
 buddy migrate                 # 4. apply pending migrations   (--diff to preview SQL, --auth for auth tables)
 buddy migrate:fresh --seed    #    (dev) drop everything, re-migrate, then seed
 ```
-`buddy make:migration <name>` still exists for hand-written migrations, and 256 migrations ship for
+`buddy make:migration <name>` still exists for hand-written migrations, and 257 migrations ship for
 the built-in models. `buddy migrate` verifies models exist before running.
 
 ### Query builder

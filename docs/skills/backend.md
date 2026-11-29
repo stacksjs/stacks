@@ -9,7 +9,7 @@ Routes, actions, auth, jobs, events, caching and storage.
 The request path and everything behind it: routes, actions, middleware, auth,
 background work, events, caching and storage.
 
-23 skills.
+24 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -26,6 +26,7 @@ background work, events, caching and storage.
 | [Jobs](/skills/backend/jobs) | Writing the job classes in `app/Jobs/`: the handle method, the queue, retry and timeout configuration, and the dispatch patterns. |
 | [Listeners](/skills/backend/listeners) | The other half of events: writing listeners in `app/Listeners/`, registering them, the listener-to-action mapping, and how to tell whether one actually ran. |
 | [Logging](/skills/backend/logging) | The `log` facade, the `dump` and `dd` debugging helpers, timing functions, and where log files are written. |
+| [Malware](/skills/backend/malware) | Malware scanning for every upload surface: the scan call, the zavd, clamd and Guardian drivers, fail-closed behaviour, quarantine, and which framework paths scan on their own. |
 | [Middleware](/skills/backend/middleware) | Defining middleware, applying it to routes, aliasing it in the `app/Middleware.ts` registry, parameterizing it, grouping it, and the order the pipeline runs in. |
 | [Queue](/skills/backend/queue) | The queue system itself: workers, batches, failed jobs, queue events, health checks, testing, and the Redis, database and sync drivers. |
 | [Realtime](/skills/backend/realtime) | WebSocket broadcasting: public, private and presence channels, emitting to a specific user, the `Channel` class, broadcast discovery and the server lifecycle. |

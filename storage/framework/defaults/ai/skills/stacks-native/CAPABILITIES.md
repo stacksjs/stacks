@@ -606,6 +606,90 @@ Retained evidence:
 - [storage/framework/core/realtime/tests/durable-replay-process.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/tests/durable-replay-process.test.ts)
 - [storage/framework/core/realtime/tests/durable-replay-http.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/realtime/tests/durable-replay-http.test.ts)
 
+## malware: auto
+
+Status: **partial**. Topology: client-server.
+
+Implementation: [storage/framework/core/malware/src/drivers/resolve.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/resolve.ts).
+
+Prerequisites:
+
+- A zavd or clamd socket, or TCP 127.0.0.1:3310, for protection
+
+Limitations:
+
+- With no scanner answering it falls back to none and passes everything, warning once; production should name a driver.
+
+Retained evidence:
+
+- [storage/framework/core/malware/tests/malware.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests/malware.test.ts)
+
+## malware: clamd
+
+Status: **partial**. Topology: client-server.
+
+Implementation: [storage/framework/core/malware/src/drivers/clamd.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/clamd.ts).
+
+Prerequisites:
+
+- clamd or zavd over a Unix socket or TCP
+
+Limitations:
+
+- CI runs the wire protocol against a fake clamd that decodes real INSTREAM framing; a live ClamAV or zavd round trip runs only when CLAMD_SOCKET or ZAVD_SOCKET is set.
+- clamd's StreamMaxLength caps a scan independently of maxScanBytes.
+
+Retained evidence:
+
+- [storage/framework/core/malware/tests/malware.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests/malware.test.ts)
+- [storage/framework/core/storage/tests/malware-stream.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/malware-stream.test.ts)
+
+## malware: guardian
+
+Status: **experimental**. Topology: client-server.
+
+Implementation: [storage/framework/core/malware/src/drivers/resolve.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/resolve.ts).
+
+Prerequisites:
+
+- zavd listening on guardian.socket
+
+Limitations:
+
+- Scans through the zavd socket; the in-process engine (@zig-utils/anti-virus over bun:ffi) is not wired until that package ships.
+
+Retained evidence:
+
+- [storage/framework/core/malware/tests/malware.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests/malware.test.ts)
+
+## malware: eicar
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/malware/src/drivers/simple.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/simple.ts).
+
+Limitations:
+
+- Detects only the EICAR test file. For tests and local development, not protection.
+
+Retained evidence:
+
+- [storage/framework/core/malware/tests/malware.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests/malware.test.ts)
+
+## malware: none
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/malware/src/drivers/simple.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/simple.ts).
+
+Limitations:
+
+- Scanning is off: every input is clean.
+
+Retained evidence:
+
+- [storage/framework/core/malware/tests/malware.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests/malware.test.ts)
+
 ## deploy: ts-cloud-hetzner
 
 Status: **experimental**. Topology: hetzner-vm-systemd-rpx.

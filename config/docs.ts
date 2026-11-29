@@ -119,6 +119,7 @@ const config: BunPressOptions = {
           items: [
             { text: 'Authentication', link: '/guide/auth' },
             { text: 'Personal Data and GDPR', link: '/guide/gdpr' },
+            { text: 'Malware Scanning', link: '/guide/malware-scanning' },
             { text: 'Mobile Apps', link: '/guide/mobile' },
             { text: 'Package Discovery', link: '/guide/package-discovery' },
             { text: 'Database', link: '/packages/database' },
@@ -388,6 +389,7 @@ const config: BunPressOptions = {
             { text: 'Jobs', link: '/skills/backend/jobs' },
             { text: 'Listeners', link: '/skills/backend/listeners' },
             { text: 'Logging', link: '/skills/backend/logging' },
+            { text: 'Malware', link: '/skills/backend/malware' },
             { text: 'Middleware', link: '/skills/backend/middleware' },
             { text: 'Queue', link: '/skills/backend/queue' },
             { text: 'Realtime', link: '/skills/backend/realtime' },
