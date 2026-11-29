@@ -49,6 +49,7 @@ export const USER_CONFIG_FILES: ReadonlyArray<readonly [string, string, ...strin
   ['cors', 'cors'],
   ['dashboard', 'dashboard'],
   ['database', 'database'],
+  ['debugbar', 'debugbar'],
   ['dns', 'dns'],
   ['docs', 'docs'],
   ['email', 'email'],

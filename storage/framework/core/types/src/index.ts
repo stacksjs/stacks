@@ -23,6 +23,7 @@ export * from './configure'
 export * from './cors'
 export * from './cron-jobs'
 export * from './dashboard'
+export * from './debugbar'
 // Module-augments bun-query-builder's BrowserModelDefinition with the
 // stacks `dashboard` slot. Importing this file (transitively via the
 // barrel) is what makes `defineModel({ dashboard: {...} })` typecheck.

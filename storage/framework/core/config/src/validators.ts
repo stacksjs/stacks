@@ -139,6 +139,14 @@ const SCHEMA: Partial<Record<keyof StacksConfig, SchemaSection>> = {
       'driver': checkCapability('cache'),
     },
   },
+  debugbar: {
+    rules: {
+      // The two switches a typo would silently change. Rules address one
+      // level, and the nested limits are clamped by the package itself.
+      'enabled': checkBoolean(),
+      'allowRemote': checkBoolean(),
+    },
+  },
   featureFlags: {
     rules: {
       'default': checkOneOf(['memory', 'database']),

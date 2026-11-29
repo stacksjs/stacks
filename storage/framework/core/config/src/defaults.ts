@@ -245,6 +245,17 @@ export const defaults: StacksOptions = {
     },
   },
 
+  debugbar: {
+    // `enabled` is left unset on purpose: unset means "on in local and
+    // development while APP_DEBUG is not false", decided by the package.
+    allowRemote: false,
+    storage: { maxRequests: 200 },
+    except: [],
+    queries: { slowThresholdMs: 100, nPlusOneThreshold: 5, backtrace: true, maxQueries: 500 },
+    shortcut: 'alt+shift+d',
+    signInAs: { enabled: true },
+  },
+
   database: {
     default: 'sqlite',
     logging: false,

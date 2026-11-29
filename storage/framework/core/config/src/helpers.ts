@@ -7,6 +7,7 @@ import type {
   CliConfig,
   CloudConfig,
   DatabaseConfig,
+  DebugbarConfig,
   DependenciesConfig,
   DnsConfig,
   EmailConfig,
@@ -167,6 +168,10 @@ export function defineCli(config: CliConfig): CliConfig {
 }
 
 export function defineDatabase(config: DatabaseConfig): DatabaseConfig {
+  return config
+}
+
+export function defineDebugbar(config: DebugbarConfig): DebugbarConfig {
   return config
 }
 

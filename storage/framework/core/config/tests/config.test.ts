@@ -12,6 +12,7 @@ import {
   defaults,
   determineAppEnv,
   dns,
+  debugbar,
   docs,
   email,
   errors,
@@ -102,6 +103,7 @@ describe('config', () => {
       expect(docs).toBeDefined()
       expect(errors).toBeDefined()
       expect(featureFlags).toBeDefined()
+      expect(debugbar).toBeDefined()
       expect(git).toBeDefined()
       expect(hashing).toBeDefined()
       expect(library).toBeDefined()

@@ -91,6 +91,7 @@ export function defaultsForOverrides(): StacksConfig {
     commerce: {},
     dashboard: {},
     database: {},
+    debugbar: {},
     dns: {},
     realtime: {},
     email: {},

@@ -11,6 +11,7 @@ import type {
   CorsConfig,
   DashboardConfig,
   DatabaseConfig,
+  DebugbarConfig,
   DnsConfig,
   DocsConfig,
   EmailConfig,
@@ -155,6 +156,14 @@ export interface StacksOptions {
    * have any questions, feel free to reach out via Discord or GitHub Discussions.
    */
   database: DatabaseConfig
+
+  /**
+   * **Debugbar Options**
+   *
+   * Controls `@stacksjs/debugbar`, the request inspector drawn at the foot of
+   * each page in development. Nothing here can enable it in production.
+   */
+  debugbar: DebugbarConfig
 
   /**
    * **DNS Options**

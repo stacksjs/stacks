@@ -77,6 +77,15 @@ describe('config defaults', () => {
     })
   })
 
+  describe('debugbar defaults', () => {
+    test('leaves enabled unset so the package decides from the environment', () => {
+      expect(defaults.debugbar.enabled).toBeUndefined()
+      expect(defaults.debugbar.allowRemote).toBe(false)
+      expect(defaults.debugbar.storage?.maxRequests).toBe(200)
+      expect(defaults.debugbar.signInAs?.enabled).toBe(true)
+    })
+  })
+
   describe('feature flag defaults', () => {
     test('uses isolated memory storage without runtime DDL', () => {
       expect(defaults.featureFlags.default).toBe('memory')

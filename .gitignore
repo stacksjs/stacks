@@ -71,10 +71,13 @@ discovered-packages.json
 # Runtime state. It all lives under storage/ now:
 #   storage/framework/stx      stx build cache + generated route manifest
 #   storage/framework/runtime  migration lock, temp bundles, CLI scratch
+#   storage/framework/debugbar debugbar request records (development only)
 #   storage/cloud              cloud driver state + dashboard credentials
 #   storage/hosted-libraries   retained public library revisions
 storage/framework/stx/
 storage/framework/runtime/
+# Request records and the sign-in token of @stacksjs/debugbar (development only).
+storage/framework/debugbar/
 /storage/hosted-libraries/
 # The dashboard's discovered-models manifest, at the path `buddy dev
 # --dashboard` wrote it to before it moved under `framework/runtime/` above.

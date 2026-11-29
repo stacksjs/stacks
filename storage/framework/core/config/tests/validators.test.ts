@@ -110,6 +110,20 @@ describe('validateConfig (stacksjs/stacks#1874 F-6)', () => {
     expect(issues[0].message).toContain('is unsupported')
   })
 
+  test('validates the debugbar switches', () => {
+    expect(validateConfig({
+      debugbar: { enabled: true, allowRemote: false },
+    } as any)).toEqual([])
+
+    const issues = validateConfig({
+      debugbar: { enabled: 'yes', allowRemote: 1 },
+    } as any)
+    expect(issues.map(issue => issue.path)).toEqual([
+      'debugbar.enabled',
+      'debugbar.allowRemote',
+    ])
+  })
+
   test('validates feature flag driver and missing behavior', () => {
     expect(validateConfig({
       featureFlags: { default: 'memory', missing: 'throw' },
