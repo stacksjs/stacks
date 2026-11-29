@@ -443,7 +443,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
       await uploadRetainedIpa(root, tag, credentials!)
     }
     catch (error) {
-      log.warn(`${error instanceof Error ? error.message : String(error)}\n${tag} is tagged and pushed, but its build is not in App Store Connect. The signed IPA is kept; resume with \`buddy release:testflight ${tag}\`.`)
+      await log.warn(`${error instanceof Error ? error.message : String(error)}\n${tag} is tagged and pushed, but its build is not in App Store Connect. The signed IPA is kept; resume with \`buddy release:testflight ${tag}\`.`)
       process.exitCode = ExitCode.FatalError
       return tag
     }
@@ -598,8 +598,8 @@ async function releaseTestersCommand(options: { dryRun?: boolean, invite?: strin
     const result = await api.inviteTeamTester(await api.appId(mobile.ios.bundleId), {
       email: String(options.invite), firstName: options.firstName ?? '', lastName: options.lastName ?? '', role: options.role, dryRun: options.dryRun,
     })
-    log.info(describeTeamTesterInvite(result))
-    if (options.dryRun) log.info('Dry run: nothing was sent.')
+    await log.info(describeTeamTesterInvite(result))
+    if (options.dryRun) await log.info('Dry run: nothing was sent.')
     return
   }
   const testers = mobile.ios?.testFlightTesters ?? []
@@ -616,11 +616,13 @@ async function releaseTestersCommand(options: { dryRun?: boolean, invite?: strin
   let complete = true
   for (const [index, line] of describeTesterSync(results).entries()) {
     const settled = ['member', 'added', 'would-add'].includes(results[index]!.outcome)
-    if (settled) log.info(line)
-    else log.warn(line)
+    // Awaited: a failed sync sets the exit code right after, and a line still
+    // in the logger when the process leaves is a line nobody reads.
+    if (settled) await log.info(line)
+    else await log.warn(line)
     complete &&= settled
   }
-  if (options.dryRun) log.info('Dry run: nothing was changed in App Store Connect.')
+  if (options.dryRun) await log.info('Dry run: nothing was changed in App Store Connect.')
   else if (!complete) process.exitCode = ExitCode.FatalError
 }
 
