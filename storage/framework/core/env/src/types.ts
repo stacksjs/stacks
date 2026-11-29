@@ -17,6 +17,7 @@ export const envEnum: EnumObject = {
   // (including Postmark over SMTP). See stacksjs/stacks#1871 M-7.
   MAIL_MAILER: ['smtp', 'mailgun', 'ses', 'log', 'sendgrid', 'mailtrap', 'capture'],
   SEARCH_ENGINE_DRIVER: ['opensearch', 'meilisearch', 'algolia', 'typesense'],
+  MALWARE_DRIVER: ['auto', 'guardian', 'clamd', 'eicar', 'none'],
   FRONTEND_APP_ENV: ['development', 'staging', 'production'],
 }
 
@@ -200,6 +201,11 @@ export interface FrameworkEnv {
   MAIL_DRIVER: string | undefined
   MAIL_SERVER_MODE: string | undefined
   MAIL_SERVER_PATH: string | undefined
+
+  // Malware scanning (config/malware.ts)
+  MALWARE_DRIVER: string | undefined
+  CLAMD_SOCKET: string | undefined
+  ZAVD_SOCKET: string | undefined
 
   // Search
   SEARCH_ENGINE_DRIVER: string | undefined
