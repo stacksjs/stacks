@@ -29,6 +29,7 @@ export type { AzureDiskConfig, DiskConfig, FilesystemConfig, LocalDiskConfig, S3
 export type { FilenameStrategy, PutFileOptions, UploadedFileLike } from './put-file'
 export { UploadedFile, uploadedFile, uploadedFiles, type StoreOptions } from './uploaded-file'
 export { lockstepTee, SCAN_STAGING_DIR, scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
+export { confirmStagedUpload, finalPathFor, pruneStagedUploads, stagedPresignedUploadPolicy, stagedPresignedUploadUrl, stagedUploadStatus, stagingPrefix, type ConfirmUploadResult, type StagedUploadPolicy, type StagedUploadUrl, type UploadStatus } from './staged-uploads'
 export { scanUploadBytes, shouldScan, type ScanContext, type StorageScanOption } from './scan'
 export { isMalwareRefusal, MalwareDetectedError, MalwareScanError } from '@stacksjs/malware'
 

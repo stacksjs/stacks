@@ -412,6 +412,34 @@ const path = await file.move('new/path/file.jpg', 'local')
 
 `store()` generates a hash-based filename using `crypto.randomUUID()`. `storeAs()` validates the filename: rejects path traversal (`..`), forward slashes, and backslashes.
 
+## Malware scanning on every write
+
+Storage scans user bytes through `@stacksjs/malware` before they reach a disk (see the `stacks-malware` skill for drivers and config). The `storage` switch in `config/malware.ts` sets the default; it is on.
+
+- `Storage.put(file, opts)` scans the original bytes, before `transform`, and throws `MalwareDetectedError` (status 422, neutral message, signature on `.signature`) after quarantining, or `MalwareScanError` (503) when the scanner cannot answer and `failClosed` is on. Nothing is written in either case. The result carries `scan` (the verdict). `scan: false` skips it.
+- `UploadedFile.store`, `storeAs`, `storePublicly`, `storePubliclyAs` and `move` take a trailing `{ scan }` option and scan the same way. `file.scan()` returns the verdict without storing; the verdict is remembered, so validation (`file().clean()`), `scan()` and a later store scan the file once.
+- `Storage.putStream(path, stream, { disk, scan })` splits the stream in lockstep between the disk and the scanner, writes under `.scanning/` and moves to `path` only on a clean verdict. A slow scanner slows the upload; memory stays at a few chunks. Promotion is `moveFile`: a rename locally, a copy plus delete on S3 and Azure (one extra request; S3 objects over 5 GB need a multipart copy). `Storage.disk(name).putStream()` is the raw adapter and does not scan.
+- `Storage.disk(name).write()` is the raw adapter too: never pass request bytes to it without `assertClean()` first.
+
+### Presigned uploads: stage, scan, promote
+
+While scanning is on, `Storage.presignedUploadUrl()` and `Storage.presignedUploadPolicy()` sign a key under the staging prefix (`incoming/`, `malware.staging.prefix`) instead of the final key, and return `pending: true` plus `finalPath` (`finalKey` for policies). Nothing hands out a URL for a staged object.
+
+```typescript
+// presign action
+const signed = await Storage.presignedUploadUrl({ disk: 's3', contentType, expiresIn: 300, dir: 'avatars' })
+return { url: signed.url, path: signed.path, contentType, pending: signed.pending }
+
+// confirm action, after the browser's PUT (or dispatch ScanStagedUploadJob with { disk, path })
+const result = await Storage.confirmUpload(path, { disk: 's3' })
+// { status: 'clean', path: 'avatars/…', url } | { status: 'rejected', quarantineId } | { status: 'pending' } (scanner down, retry)
+
+await Storage.uploadStatus(path, { disk: 's3' }) // 'pending' | 'clean' | 'rejected' | 'missing', read from the disk
+await Storage.pruneStagedUploads({ disk: 's3', olderThanMs: 86_400_000 }) // or an S3 lifecycle rule on incoming/
+```
+
+`useDirectUpload({ presignEndpoint, confirmEndpoint })` calls the confirm endpoint after the PUT and returns the final path and URL only for a clean upload. For promotion without a client confirm, send S3 `s3:ObjectCreated:*` events for the staging prefix to a queue that dispatches `ScanStagedUploadJob`. Give the staging prefix a lifecycle rule (expire after one day) so abandoned uploads do not accumulate.
+
 ## Uploads in parts (upload sessions)
 
 For files too large or too precious for one request: a phone clip on a gym's
@@ -441,7 +469,7 @@ export default new Action({
 const upload = await receiveUpload(request, { owner: user.id, sessions: uploads, field: 'video' })
 if (!upload) return response.json({ error: 'Send a video' }, 422)
 // upload.path for a session (on this machine), upload.blob either way
-await Storage.disk().putStream(key, upload.blob.stream(), { contentType })
+await Storage.putStream(key, upload.blob.stream(), { contentType }) // scanned; Storage.disk().putStream() is not
 await upload.discard()
 ```
 

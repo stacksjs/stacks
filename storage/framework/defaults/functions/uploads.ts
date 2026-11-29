@@ -53,6 +53,15 @@ export interface PresignResponse {
   contentType: string
   /** Advisory size cap. Not enforced by S3 on a presigned PUT — see server-side note. */
   maxBytes?: number
+  /** True when the URL targets the malware-scan staging prefix (stacksjs/stacks#3326). */
+  pending?: boolean
+}
+
+/** What a confirm endpoint returns: `Storage.confirmUpload(path)` as JSON. */
+export interface ConfirmResponse {
+  status: 'pending' | 'clean' | 'rejected' | 'missing'
+  path?: string
+  url?: string
 }
 
 export interface DirectUploadResult {
@@ -62,6 +71,8 @@ export interface DirectUploadResult {
   key?: string
   /** Stored MIME type. */
   contentType: string
+  /** The final URL, set once a confirm endpoint promoted the upload. */
+  url?: string
 }
 
 export interface UseDirectUploadOptions {
@@ -85,6 +96,15 @@ export interface UseDirectUploadOptions {
    * the rest of the dashboard uses.
    */
   authToken?: string
+
+  /**
+   * Endpoint that runs `Storage.confirmUpload(path)` and returns its result.
+   * Called with `POST { path }` after the PUT. While malware scanning is on,
+   * a presigned upload lands under a staging prefix and is unusable until
+   * this promotes it, so set it whenever the presign response is `pending`.
+   * A `rejected` upload fails with a neutral error.
+   */
+  confirmEndpoint?: string
 }
 
 export interface UseDirectUploadHandle {
@@ -111,13 +131,28 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
     error.set(null)
   }
 
-  async function presign(file: File): Promise<PresignResponse> {
+  function jsonHeaders(): Record<string, string> {
     const token = options.authToken ?? useAuth().getToken()
     const headers: Record<string, string> = {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
     }
     if (token) headers.Authorization = `Bearer ${token}`
+    return headers
+  }
+
+  async function confirm(path: string): Promise<ConfirmResponse> {
+    const res = await fetch(options.confirmEndpoint as string, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ path }),
+    })
+    if (!res.ok) throw new Error(`Confirm endpoint returned ${res.status}`)
+    return await res.json() as ConfirmResponse
+  }
+
+  async function presign(file: File): Promise<PresignResponse> {
+    const headers = jsonHeaders()
 
     const res = await fetch(options.presignEndpoint, {
       method: 'POST',
@@ -189,6 +224,13 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       }
 
       await uploadDirect(file, presigned)
+
+      if (options.confirmEndpoint && presigned.pending !== false) {
+        const confirmed = await confirm(presigned.path)
+        if (confirmed.status === 'rejected') throw new Error('The file was rejected by the malware scanner.')
+        if (confirmed.status !== 'clean' || !confirmed.path) throw new Error('The file could not be checked yet. Try again shortly.')
+        return { path: confirmed.path, url: confirmed.url, key: presigned.key, contentType: presigned.contentType }
+      }
 
       return {
         path: presigned.path,

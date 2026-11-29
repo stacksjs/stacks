@@ -20,13 +20,16 @@
 import { posix, resolve } from 'node:path'
 import process from 'node:process'
 import { filesystems, app as appConfig } from '@stacksjs/config'
-import type { GetStreamOptions, PresignedUploadPolicy, PresignedUploadPolicyOptions, PresignedUploadUrl, PresignedUploadUrlOptions, PutResult, PutStreamOptions, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
+import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrlOptions, PutResult, PutStreamOptions, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
 import { AzureBlobStorageAdapter } from './adapters/azure'
 import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
 import { parseDiskPath } from './path-sanitize'
 import { putUploadedFile } from './put-file'
 import { scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
+import type { StorageScanOption } from './scan'
+import { confirmStagedUpload, pruneStagedUploads, stagedPresignedUploadPolicy, stagedPresignedUploadUrl, stagedUploadStatus } from './staged-uploads'
+import type { ConfirmUploadResult, StagedUploadPolicy, StagedUploadUrl, UploadStatus } from './staged-uploads'
 import type { PutFileOptions, UploadedFileLike } from './put-file'
 import type {
   AzureDiskConfig,
@@ -516,12 +519,15 @@ class StorageManager {
    * return { url, path }
    * ```
    */
-  async presignedUploadUrl(options: PresignedUploadUrlOptions): Promise<PresignedUploadUrl> {
-    const adapter = this.disk()
+  async presignedUploadUrl(options: PresignedUploadUrlOptions & { scan?: StorageScanOption, disk?: DiskName }): Promise<StagedUploadUrl> {
+    const { disk, ...rest } = options
+    const adapter = this.disk(disk)
     if (typeof adapter.presignedUploadUrl !== 'function') {
-      throw new Error(`[storage] disk '${this.config.default}' does not support presignedUploadUrl - only S3-style adapters do. Use \`Storage.put(file, opts)\` for local/proxied uploads.`)
+      throw new Error(`[storage] disk '${disk ?? this.config.default}' does not support presignedUploadUrl - only S3-style adapters do. Use \`Storage.put(file, opts)\` for local/proxied uploads.`)
     }
-    return adapter.presignedUploadUrl(options)
+    // While scanning is on the URL targets the staging prefix; the upload
+    // becomes usable only after `confirmUpload()` (stacksjs/stacks#3326).
+    return stagedPresignedUploadUrl(adapter, rest)
   }
 
   /**
@@ -552,12 +558,40 @@ class StorageManager {
    * await fetch(policy.url, { method: 'POST', body: fd })
    * ```
    */
-  async presignedUploadPolicy(options: PresignedUploadPolicyOptions): Promise<PresignedUploadPolicy> {
-    const adapter = this.disk()
+  async presignedUploadPolicy(options: PresignedUploadPolicyOptions & { scan?: StorageScanOption, disk?: DiskName }): Promise<StagedUploadPolicy> {
+    const { disk, ...rest } = options
+    const adapter = this.disk(disk)
     if (typeof adapter.presignedUploadPolicy !== 'function') {
-      throw new Error(`[storage] disk '${this.config.default}' does not support presignedUploadPolicy - S3-only. Use \`presignedUploadUrl\` for the PUT-form, or \`Storage.put(file, opts)\` for server-proxied uploads.`)
+      throw new Error(`[storage] disk '${disk ?? this.config.default}' does not support presignedUploadPolicy - S3-only. Use \`presignedUploadUrl\` for the PUT-form, or \`Storage.put(file, opts)\` for server-proxied uploads.`)
     }
-    return adapter.presignedUploadPolicy(options)
+    return stagedPresignedUploadPolicy(adapter, rest)
+  }
+
+  /**
+   * Scan a presigned upload that landed under the staging prefix, then
+   * promote it to its final key (clean) or quarantine it (detected). Returns
+   * the final URL only after promotion. Idempotent.
+   *
+   * @example
+   * ```ts
+   * const { url, path } = await Storage.presignedUploadUrl({ contentType, expiresIn: 300, dir: 'avatars' })
+   * // ... the browser PUTs to `url`, then calls back:
+   * const result = await Storage.confirmUpload(path) // { status: 'clean', path: 'avatars/…', url }
+   * ```
+   */
+  async confirmUpload(stagedPath: string, options: { disk?: DiskName } = {}): Promise<ConfirmUploadResult> {
+    const name = options.disk ?? this.config.default
+    return confirmStagedUpload(this.disk(name), stagedPath, { disk: name })
+  }
+
+  /** `pending`, `clean`, `rejected` or `missing` for a staged upload. */
+  async uploadStatus(stagedPath: string, options: { disk?: DiskName } = {}): Promise<UploadStatus> {
+    return stagedUploadStatus(this.disk(options.disk), stagedPath)
+  }
+
+  /** Delete unconfirmed staged uploads older than `olderThanMs` (default a day). */
+  async pruneStagedUploads(options: { disk?: DiskName, olderThanMs?: number } = {}): Promise<number> {
+    return pruneStagedUploads(this.disk(options.disk), options.olderThanMs)
   }
 
   async size(path: string): Promise<number> {
