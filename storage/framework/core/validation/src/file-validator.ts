@@ -80,6 +80,19 @@ async function scanInputOf(file: FileLike): Promise<Blob | Uint8Array | undefine
 }
 
 /**
+ * `@stacksjs/storage` and `@stacksjs/malware` are loaded on first use, through
+ * specifiers the bundler does not follow: the compiled validator must load
+ * without them (the browser, a standalone dist), and only the two byte-reading
+ * rules need them, on the server, where they are installed.
+ */
+const MIME_VERIFY_MODULE = '@stacksjs/storage/mime-verify'
+const MALWARE_MODULE = '@stacksjs/malware'
+
+async function loadModule<T>(specifier: string): Promise<T> {
+  return await import(specifier) as T
+}
+
+/**
  * Whether sniffed bytes fit an allowed type. The sniffer reports a container
  * (`application/zip`, `video/mp4`, `video/webm`), and several types share
  * one: a .docx or .epub is a zip, a .mov or .m4a an ISO media file.
@@ -214,7 +227,7 @@ export class FileValidator {
     this.addAsync(async (file) => {
       const bytes = await leadingBytes(file, 32)
       if (!bytes) return 'could not be read to check its type'
-      const { detectMimeFromMagicBytes } = await import('@stacksjs/storage/mime-verify')
+      const { detectMimeFromMagicBytes } = await loadModule<typeof import('@stacksjs/storage/mime-verify')>(MIME_VERIFY_MODULE)
       const detected = detectMimeFromMagicBytes(bytes)
       if (detected === null) {
         // Nothing recognisable. Refuse when every allowed type is one the
@@ -237,7 +250,7 @@ export class FileValidator {
     this.addAsync(async (file) => {
       const input = await scanInputOf(file)
       if (!input) return 'could not be read to check it for malware'
-      const { assertClean } = await import('@stacksjs/malware')
+      const { assertClean } = await loadModule<typeof import('@stacksjs/malware')>(MALWARE_MODULE)
       try {
         await assertClean(input, { surface: 'validation', file: file as object, originalName: originalNameOf(file) })
         return null
