@@ -1,7 +1,16 @@
+import type { MalwareScanResult } from '@stacksjs/malware'
+import type { StorageScanOption } from './scan'
 import { basename, extname, join } from 'node:path'
+import { rememberedVerdict, rememberVerdict, scan as malwareScan } from '@stacksjs/malware'
+import { scanUploadBytes } from './scan'
 
 export interface UploadedFileOptions {
   hashName?: boolean
+}
+
+export interface StoreOptions {
+  /** Malware-scan before writing. Defaults to the `storage` switch in `config/malware.ts`. */
+  scan?: StorageScanOption
 }
 
 export class UploadedFile {
@@ -63,6 +72,27 @@ export class UploadedFile {
     return this._file.text()
   }
 
+  /**
+   * Scan the file for malware without storing it, for callers that decide
+   * themselves. The verdict is remembered, so a later `store()` or
+   * `Storage.put()` of this file does not scan again.
+   */
+  async scan(): Promise<MalwareScanResult> {
+    const remembered = rememberedVerdict(this)
+    if (remembered) return remembered
+    const result = await malwareScan(this._file)
+    rememberVerdict(this, result)
+    return result
+  }
+
+  /** Scan then write, the one path every store method takes. */
+  private async writeTo(disk: string, fullPath: string, options: StoreOptions): Promise<void> {
+    const contents = await this.bytes()
+    await scanUploadBytes(contents, options.scan, { file: this, originalName: this.name, intendedPath: `${disk}:${fullPath}` })
+    const { Storage } = await import('./facade')
+    await Storage.disk(disk).write(fullPath, contents)
+  }
+
   /** Check if the file is valid (has size) */
   isValid(): boolean {
     return this._file.size > 0
@@ -74,14 +104,10 @@ export class UploadedFile {
    * @param disk Disk name (default: 'local')
    * @returns The stored path
    */
-  async store(path: string = '', disk: string = 'local'): Promise<string> {
+  async store(path: string = '', disk: string = 'local', options: StoreOptions = {}): Promise<string> {
     const filename = this.hashName()
     const fullPath = path ? join(path, filename) : filename
-    const contents = await this.bytes()
-
-    const { Storage } = await import('./facade')
-    await Storage.disk(disk).write(fullPath, contents)
-
+    await this.writeTo(disk, fullPath, options)
     return fullPath
   }
 
@@ -92,17 +118,13 @@ export class UploadedFile {
    * @param disk Disk name (default: 'local')
    * @returns The stored path
    */
-  async storeAs(path: string, name: string, disk: string = 'local'): Promise<string> {
+  async storeAs(path: string, name: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
     if (name.includes('..') || name.includes('/') || name.includes('\\')) {
       throw new Error('Invalid filename: path traversal or directory separator detected')
     }
     const sanitizedName = basename(name)
     const fullPath = path ? join(path, sanitizedName) : sanitizedName
-    const contents = await this.bytes()
-
-    const { Storage } = await import('./facade')
-    await Storage.disk(disk).write(fullPath, contents)
-
+    await this.writeTo(disk, fullPath, options)
     return fullPath
   }
 
@@ -111,8 +133,8 @@ export class UploadedFile {
    * @param path Directory path
    * @returns The stored path
    */
-  async storePublicly(path: string = ''): Promise<string> {
-    return this.store(path, 'public')
+  async storePublicly(path: string = '', options: StoreOptions = {}): Promise<string> {
+    return this.store(path, 'public', options)
   }
 
   /**
@@ -121,8 +143,8 @@ export class UploadedFile {
    * @param name Filename
    * @returns The stored path
    */
-  async storePubliclyAs(path: string, name: string): Promise<string> {
-    return this.storeAs(path, name, 'public')
+  async storePubliclyAs(path: string, name: string, options: StoreOptions = {}): Promise<string> {
+    return this.storeAs(path, name, 'public', options)
   }
 
   /**
@@ -130,10 +152,8 @@ export class UploadedFile {
    * @param path Full destination path
    * @param disk Disk name
    */
-  async move(path: string, disk: string = 'local'): Promise<string> {
-    const contents = await this.bytes()
-    const { Storage } = await import('./facade')
-    await Storage.disk(disk).write(path, contents)
+  async move(path: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
+    await this.writeTo(disk, path, options)
     return path
   }
 

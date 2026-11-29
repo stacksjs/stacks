@@ -26,6 +26,7 @@ import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
 import { parseDiskPath } from './path-sanitize'
 import { putUploadedFile } from './put-file'
+import { scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
 import type { PutFileOptions, UploadedFileLike } from './put-file'
 import type {
   AzureDiskConfig,
@@ -342,13 +343,21 @@ class StorageManager {
    *   partSize: 10 * 1024 * 1024, // 10 MiB parts for big files
    * })
    * ```
+   *
+   * The stream is malware-scanned on the way in (stacksjs/stacks#3325):
+   * it lands under `.scanning/` and moves to `path` only on a clean
+   * verdict. `scan: false` skips that; `disk` picks a disk other than the
+   * default. `Storage.disk(name).putStream()` talks to the adapter directly
+   * and does not scan.
    */
-  async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: PutStreamOptions): Promise<PutResult> {
-    const adapter = this.disk()
+  async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: ScannedPutStreamOptions & { disk?: DiskName }): Promise<PutResult> {
+    const { disk, ...rest } = options ?? {}
+    const name = disk ?? this.config.default
+    const adapter = this.disk(name)
     if (typeof adapter.putStream !== 'function') {
-      throw new Error(`[storage] disk '${this.config.default}' does not support putStream - adapter is missing the optional method`)
+      throw new Error(`[storage] disk '${name}' does not support putStream - adapter is missing the optional method`)
     }
-    return adapter.putStream(path, stream, options)
+    return scanningPutStream(adapter, path, stream, rest, { disk: name })
   }
 
   /**

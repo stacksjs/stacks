@@ -85,20 +85,22 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
 export async function writeStreamToFile(path: string, stream: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
 
-  let stop: (() => void) | undefined
-  const aborted = signal && new Promise<never>((_resolve, reject) => {
-    stop = () => reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
-    signal.addEventListener('abort', stop, { once: true })
-  })
-  // Raced below; this keeps an abort that lands mid-write from being reported
-  // as unhandled before the next read picks it up.
-  aborted?.catch(() => {})
-
   const reader = stream.getReader()
+  // An abort cancels the pending read, which then resolves `done`, and the
+  // check after each read turns that into the abort error. This used to race
+  // every read against one never-settling abort promise; each race left a
+  // reaction on it holding that read's chunk, so a signalled 200 MB upload
+  // kept all 200 MB alive until the copy finished.
+  const onAbort = (): void => {
+    reader.cancel(signal?.reason).catch(() => {})
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
   const handle = await open(path, 'w')
   try {
     for (;;) {
-      const next = await (aborted ? Promise.race([reader.read(), aborted]) : reader.read())
+      const next = await reader.read()
+      if (signal?.aborted)
+        throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
       if (next.done)
         break
       for (let offset = 0; offset < next.value.length;)
@@ -110,8 +112,7 @@ export async function writeStreamToFile(path: string, stream: ReadableStream<Uin
     throw error
   }
   finally {
-    if (stop)
-      signal?.removeEventListener('abort', stop)
+    signal?.removeEventListener('abort', onAbort)
     await handle.close()
   }
 }

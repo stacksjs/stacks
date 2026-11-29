@@ -27,7 +27,10 @@ export type { ServeFileOptions } from './static-serve'
 export { Storage, StorageManager } from './facade'
 export type { AzureDiskConfig, DiskConfig, FilesystemConfig, LocalDiskConfig, S3DiskConfig } from './facade'
 export type { FilenameStrategy, PutFileOptions, UploadedFileLike } from './put-file'
-export { UploadedFile, uploadedFile, uploadedFiles } from './uploaded-file'
+export { UploadedFile, uploadedFile, uploadedFiles, type StoreOptions } from './uploaded-file'
+export { lockstepTee, SCAN_STAGING_DIR, scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
+export { scanUploadBytes, shouldScan, type ScanContext, type StorageScanOption } from './scan'
+export { isMalwareRefusal, MalwareDetectedError, MalwareScanError } from '@stacksjs/malware'
 
 // Uploads that arrive in parts and survive a dropped connection.
 export { createUploadSessions, handleUploadSessionRequest, receiveUpload, uploadSessionResponse, UploadSessionError } from './upload-sessions'

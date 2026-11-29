@@ -7,9 +7,11 @@
  * See stacksjs/stacks#1856.
  */
 
+import type { MalwareScanResult } from '@stacksjs/malware'
 import type { StorageManager } from './facade'
 import type { PutResult } from './types'
 import type { DiskName } from './types/filesystem'
+import { scanUploadBytes, type StorageScanOption } from './scan'
 
 /**
  * Optional metadata fields shared by every uploaded-file shape we
@@ -105,6 +107,16 @@ export interface PutFileOptions {
    * ```
    */
   transform?: (input: Uint8Array | Buffer | ArrayBuffer) => Promise<Uint8Array | Buffer>
+  /**
+   * Malware-scan the original bytes before anything is written
+   * (`@stacksjs/malware`). Defaults to the `storage` switch in
+   * `config/malware.ts`, which is on. `false` skips the scan; an object
+   * passes scan options (driver, limits, quarantine context).
+   *
+   * A detection throws `MalwareDetectedError` and writes nothing; a scanner
+   * that cannot answer throws `MalwareScanError` while `failClosed` is on.
+   */
+  scan?: StorageScanOption
 }
 
 /**
@@ -213,7 +225,7 @@ export async function putUploadedFile(
   manager: StorageManager,
   file: UploadedFileLike,
   opts: PutFileOptions,
-): Promise<PutResult & { url: string }> {
+): Promise<PutResult & { url: string, scan?: MalwareScanResult }> {
   const disk = manager.disk(opts.disk)
 
   const baseName = await resolveFilename(file, opts.filename ?? 'uuid')
@@ -233,6 +245,14 @@ export async function putUploadedFile(
   const raw = await readBytes(file)
   let contents: Uint8Array | Buffer = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw
 
+  // Scan the bytes the client sent, before any transform re-encodes them and
+  // before anything touches the disk. Throws on a detection.
+  const scan = await scanUploadBytes(contents, opts.scan, {
+    file,
+    originalName: originalNameOf(file),
+    intendedPath: `${opts.disk ?? manager.getDefaultDisk()}:${fullPath}`,
+  })
+
   // Optional image-processing pipeline (stacksjs/stacks#1856 Stage 5).
   // Runs *after* filename resolution so the same `dir/filename.ext`
   // path is used for the transformed bytes. If the caller wants to
@@ -248,5 +268,5 @@ export async function putUploadedFile(
   // caller needs to persist against their domain model.
   const written = await disk.write(fullPath, contents)
   const url = await disk.publicUrl(fullPath)
-  return { ...written, path: fullPath, url }
+  return { ...written, path: fullPath, url, ...(scan ? { scan } : {}) }
 }
