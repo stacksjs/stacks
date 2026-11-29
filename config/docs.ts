@@ -480,6 +480,7 @@ const config: BunPressOptions = {
             { text: 'Build', link: '/skills/toolchain/build' },
             { text: 'CLI', link: '/skills/toolchain/cli' },
             { text: 'Cloud', link: '/skills/toolchain/cloud' },
+            { text: 'Debugbar', link: '/skills/toolchain/debugbar' },
             { text: 'Deploy', link: '/skills/toolchain/deploy' },
             { text: 'Development', link: '/skills/toolchain/development' },
             { text: 'DNS', link: '/skills/toolchain/dns' },

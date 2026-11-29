@@ -129,6 +129,7 @@ package coverage and stale references.
 | Testing: the utilities, DB test setup, feature tests, config | `stacks-testing` |
 | Testing: the discipline, red-green loop, which seam to test at | `stacks-tdd` |
 | Dev server, HMR, reverse proxy, SSL | `stacks-development`, `stacks-server` |
+| The debugbar: per-request queries, timeline, logs, exceptions, custom collectors, "Sign in as" | `stacks-debugbar` |
 | Technical diagrams (architecture, workflow, sequence, data flow, lifecycle) | `stacks-technical-diagrams` |
 
 The recommended order for a new feature is **model, migration, action, route, test** (see
