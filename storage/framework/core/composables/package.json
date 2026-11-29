@@ -51,7 +51,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/stx": "^0.2.960",
+    "@stacksjs/stx": "^0.2.969",
     "@stacksjs/datetime": "workspace:*"
   },
   "devDependencies": {
