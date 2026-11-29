@@ -1,4 +1,5 @@
 import { setConfig as setBunQueryBuilderConfig } from 'bun-query-builder'
+import { ensureModelQueryObservation, noteModelDatabase, setModelDatabaseResolver } from './model-queries'
 /**
  * @stacksjs/query-builder
  *
@@ -40,6 +41,9 @@ type QueryBuilderConfig = Parameters<typeof setBunQueryBuilderConfig>[0] & {
   /** Vitess topology controls forwarded to bun-query-builder's DDL driver. */
   vitess?: { sharded: boolean }
 }
+
+export { ensureModelQueryObservation, MODEL_QUERY_CHANNEL, observeModelQueries } from './model-queries'
+export type { ModelQuery } from './model-queries'
 
 const persistentQueryHooks = new Set<QueryHooks>()
 let configuredQueryHooks: QueryHooks | undefined
@@ -143,7 +147,25 @@ export function setConfig(config: QueryBuilderConfig): void {
   const { hooks: _hooks, ...rest } = config
   setBunQueryBuilderConfig(rest)
   replaceQueryHooks(activeQueryHooks())
+  if (Object.prototype.hasOwnProperty.call(config, 'dialect') || Object.prototype.hasOwnProperty.call(config, 'database')) {
+    connectionConfigured = true
+    // A new connection is a new executor handle for an observer to follow.
+    ensureModelQueryObservation()
+  }
 }
+
+/**
+ * Whether the application's connection has reached bun-query-builder. Until
+ * it has, the model executor's handle is its default database and is left
+ * alone: see `setModelDatabaseResolver`.
+ */
+let connectionConfigured = false
+
+setModelDatabaseResolver(() => {
+  if (!connectionConfigured || bunQbConfig.dialect !== 'sqlite' || bunQueryBuilder.resolveLibSQLTarget())
+    return undefined
+  return (bunQueryBuilder as { getDatabase?: () => unknown }).getDatabase?.()
+})
 
 /**
  * Per-connection SQLite bootstrap pragmas (stacksjs/stacks#1951).
@@ -247,6 +269,9 @@ export function bootstrapModelExecutorPragmas(): void {
     const raw = (bunQueryBuilder as { getDatabase?: () => { run: (sql: string) => unknown } }).getDatabase?.()
     if (!raw || typeof raw.run !== 'function')
       return
+    // The one place this package holds the executor's handle. Lets an
+    // observer of model statements find it, now or when it attaches.
+    noteModelDatabase(raw)
     const pragmas = sqliteBootstrapPragmas()
     const signature = JSON.stringify(pragmas)
     if (bootstrappedRawDbs.get(raw) === signature)
@@ -276,6 +301,7 @@ export function bootstrapModelExecutorPragmas(): void {
  */
 export function configureOrm(options: Parameters<typeof bunQueryBuilder.configureOrm>[0]): void {
   bunQueryBuilder.configureOrm(options)
+  connectionConfigured = true
   bootstrapModelExecutorPragmas()
 }
 
