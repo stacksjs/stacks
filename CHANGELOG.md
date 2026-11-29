@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.719...v0.75.720)
+
+## 🐛 Bug Fixes
+
+- refresh the registered action resolver on reload ([1b28778](https://github.com/stacksjs/stacks/commit/1b28778)) _(by Chris)_
+- inspect the registered action during route admission ([6b94ce0](https://github.com/stacksjs/stacks/commit/6b94ce0)) _(by Chris)_
+- **deploy**: adopt tenant-safe dashboard reconciliation ([a7a5d37](https://github.com/stacksjs/stacks/commit/a7a5d37)) _(by Chris Breuer)_ ([stacksjs/ts-cloud#249](https://github.com/stacksjs/ts-cloud/issues/249))
+- **dashboard**: reconnect the sidebar after mobile navigation ([89aed6b](https://github.com/stacksjs/stacks/commit/89aed6b)) _(by Chris)_
+
+## 🔧 Chores
+
+- **deploy**: sync Pantry lock for ts-cloud 0.16.158 ([33b9fe6](https://github.com/stacksjs/stacks/commit/33b9fe6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.718...v0.75.719)
 
 ## 🐛 Bug Fixes
