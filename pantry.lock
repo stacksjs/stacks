@@ -81,6 +81,7 @@
         "@stacksjs/image": "0.75.725",
         "@stacksjs/lint": "0.75.725",
         "@stacksjs/logging": "0.75.725",
+        "@stacksjs/malware": "0.75.725",
         "@stacksjs/mobile": "0.75.725",
         "@stacksjs/newsletter": "0.75.725",
         "@stacksjs/notifications": "0.75.725",
@@ -210,6 +211,7 @@
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/router": "workspace:*",
         "@stacksjs/security": "workspace:*",
@@ -754,6 +756,7 @@
         "@stacksjs/events": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/mail": "^0.3.11",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
@@ -959,6 +962,18 @@
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/validation": "workspace:*",
+        "better-dx": "^0.2.39"
+      }
+    },
+    "storage/framework/core/malware": {
+      "name": "@stacksjs/malware",
+      "version": "0.75.725",
+      "dependencies": {
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/logging": "workspace:*",
+        "@stacksjs/types": "workspace:*"
+      },
+      "devDependencies": {
         "better-dx": "^0.2.39"
       }
     },
@@ -1391,6 +1406,7 @@
         "@stacksjs/env": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/logging": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/ts-cloud": "^0.16.158",
@@ -1535,7 +1551,9 @@
       "version": "0.75.725",
       "dependencies": {
         "@stacksjs/error-handling": "workspace:*",
+        "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/ts-validation": "^0.5.7",
         "@stacksjs/types": "workspace:*",
