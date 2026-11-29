@@ -63,7 +63,6 @@ describe('dashboard layout client architecture', () => {
   })
 
   test('uses STX lifecycle and component events for sidebar navigation', () => {
-    expect(layoutSource).toContain('useRef(\'dashboardSidebarHost\')')
     expect(layoutSource).toContain('useEventListener(\'stx:navigate\'')
     expect(layoutSource).toContain('onMount(() =>')
     expect(layoutSource).toContain('@itemClick="handleSidebarItemClick($event)"')

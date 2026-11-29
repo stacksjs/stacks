@@ -10,7 +10,7 @@
  */
 import type { DashboardE2E } from './harness'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { auditPage, formatPageAudit, navigate, pageAuditClean } from '@stacksjs/testing/browser'
+import { auditPage, click, formatPageAudit, navigate, pageAuditClean, waitFor } from '@stacksjs/testing/browser'
 import { dashboardE2EAvailable, signIn, startDashboardE2E } from './harness'
 
 describe.skipIf(!dashboardE2EAvailable)('every dashboard page', () => {
@@ -29,6 +29,26 @@ describe.skipIf(!dashboardE2EAvailable)('every dashboard page', () => {
   test('the sidebar links somewhere', async () => {
     expect((await sidebarPages(e2e!)).length).toBeGreaterThan(20)
   }, 60_000)
+
+  test('reopens the phone navigation after visiting the Teams list', async () => {
+    const { browser: { cdp }, origin } = e2e!
+    const menu = 'button[aria-label="Open dashboard navigation"]'
+    const drawer = '[data-dashboard-mobile-sidebar]'
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 840, deviceScaleFactor: 1, mobile: true })
+    try {
+      await navigate(cdp, origin)
+      await click(cdp, menu)
+      await click(cdp, `${drawer} a[href="/data/teams"]`)
+      await waitFor(() => cdp.evaluate(`location.pathname === '/data/teams' && !!document.querySelector('main tbody tr')`), 20_000, { label: 'the populated Teams list' })
+      await waitFor(() => cdp.evaluate(`document.querySelector('${menu}')?.getAttribute('aria-expanded') === 'false'`), 5_000, { label: 'the navigation drawer to close' })
+      await click(cdp, menu)
+      await click(cdp, `${drawer} [data-item-id="home"] a[data-sidebar-item]`)
+      await waitFor(() => cdp.evaluate(`location.pathname === '/'`), 10_000, { label: 'the dashboard home' })
+    }
+    finally {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+    }
+  }, 120_000)
 
   test('each one loads with no failed request and no page error', async () => {
     const problems: string[] = []

@@ -488,6 +488,7 @@ import { dashboardNavigationPath } from '@stacksjs/defaults/resources/functions/
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { handleDashboardSettingsClick, listenForSettingsCommand, openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
+import { dashboardSidebarHosts } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { createDashboardSidebarOrder } from '@stacksjs/defaults/functions/dashboard-sidebar-order'
@@ -525,8 +526,6 @@ const toastWrapperClass = (type: ToastType) => `pointer-events-auto overflow-hid
 const sidebarRoles = sidebarRoleMap
 const auth = authStore
 const route = useRoute()
-const sidebarHost = useRef('dashboardSidebarHost')
-const mobileSidebarHost = useRef('dashboardMobileSidebarHost')
 const sidebarOrderStatus = state({ ready: false, saving: false, custom: false, message: 'Loading sidebar order…' })
 const sidebarReordering = state(false)
 const sidebarOrder = createDashboardSidebarOrder({
@@ -540,7 +539,8 @@ ensureCraftNativeSidebarMarker()
 auth.load()
 
 function sidebarPanes(): HTMLElement[] {
-  return [sidebarHost.current, mobileSidebarHost.current]
+  const { home, drawer } = dashboardSidebarHosts()
+  return [home, drawer]
     .map(host => host?.querySelector<HTMLElement>('[data-stx-sidebar]'))
     .filter((pane): pane is HTMLElement => Boolean(pane))
 }
@@ -679,9 +679,9 @@ let lentSidebar: { element: HTMLElement, parent: Node, next: Node | null } | nul
 // where the layout's `@itemClick` listens, so a pane moved without it kept
 // selecting rows but never navigated.
 function showSidebarInDrawer() {
-  const pane = sidebarHost.current?.querySelector<HTMLElement>('[data-stx-sidebar]')
+  const { home, drawer } = dashboardSidebarHosts()
+  const pane = home?.querySelector<HTMLElement>('[data-stx-sidebar]')
   const element = pane?.closest<HTMLElement>('[data-stx-component-wrapper]') ?? pane
-  const drawer = mobileSidebarHost.current
   if (element?.parentNode && drawer && !lentSidebar) {
     lentSidebar = { element, parent: element.parentNode, next: element.nextSibling }
     drawer.appendChild(element)
@@ -699,7 +699,8 @@ function returnSidebarFromDrawer() {
   if (!lentSidebar) return
   const { element, parent, next } = lentSidebar
   lentSidebar = null
-  parent.insertBefore(element, next && next.parentNode === parent ? next : null)
+  if (parent.isConnected)
+    parent.insertBefore(element, next && next.parentNode === parent ? next : null)
 }
 
 function handleCraftSidebarSelection(event: CraftSidebarSelectEvent | undefined): void {
@@ -753,7 +754,7 @@ onDestroy(() => {
 })
 </script>
 
-<div ref="dashboardSidebarHost" data-dashboard-web-sidebar>
+<div data-dashboard-web-sidebar>
   <Sidebar
     theme="macos"
     width="250"
@@ -805,7 +806,7 @@ onDestroy(() => {
       </nav>
     @endif
   </template>
-  <div ref="dashboardMobileSidebarHost" data-dashboard-mobile-sidebar class="h-full"></div>
+  <div data-dashboard-mobile-sidebar class="h-full"></div>
 </MobileSidebar>
 
 <main data-stx-content data-dashboard-content>
