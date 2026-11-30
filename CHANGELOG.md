@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.741...v0.75.742)
+
+## ✨ Features
+
+- **socials**: harden Bluesky, LinkedIn, and X drivers with batch deletes and aspect ratios ([0baaf71](https://github.com/stacksjs/stacks/commit/0baaf71)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **orm**: use .where('id', 'in', validIds) on bulk-delete mutations ([f4ffb82](https://github.com/stacksjs/stacks/commit/f4ffb82)) _(by Chris Breuer)_
+- **browser**: coerce GitHub OAuth client_id to string for URLSearchParams ([449a375](https://github.com/stacksjs/stacks/commit/449a375)) _(by Chris Breuer)_
+- **security**: harden CMS, Sitemap, AI, Billable, Realtime, and blog-admin actions ([a03be30](https://github.com/stacksjs/stacks/commit/a03be30)) _(by Chris Breuer)_
+- **security**: harden media, API fetcher, logging, utilities, browser, and composables ([9aa4b39](https://github.com/stacksjs/stacks/commit/9aa4b39)) _(by Chris Breuer)_
+- **security**: harden AI, MCP, DNS, GitHub, Cloud IMAP/SMTP, and deploy ([a8a2856](https://github.com/stacksjs/stacks/commit/a8a2856)) _(by Chris Breuer)_
+- **security**: harden newsletter, notifications, sms, calendar, analytics, and support ([a95e943](https://github.com/stacksjs/stacks/commit/a95e943)) _(by Chris Breuer)_
+- **security**: harden push, chat, and search engine drivers against SSRF, leakage, and unbounded fanout ([54bb99a](https://github.com/stacksjs/stacks/commit/54bb99a)) _(by Chris Breuer)_
+- **security**: harden middleware, debugbar, sites, forms, storage, and dashboard operator actions ([0ef1654](https://github.com/stacksjs/stacks/commit/0ef1654)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh API artifacts after main updates ([3432aac](https://github.com/stacksjs/stacks/commit/3432aac)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.740...v0.75.741)
 
 ## ✨ Features
