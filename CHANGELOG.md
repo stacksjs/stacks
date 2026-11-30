@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.745...v0.75.746)
+
+## ✨ Features
+
+- **commerce,email**: add marketplace ranking, dispatch, issues, loyalty, kitchen, menu-import and stacks-mail driver ([75170f7](https://github.com/stacksjs/stacks/commit/75170f7)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **commerce**: update commerce namespace submodule count to 37 ([4d52e11](https://github.com/stacksjs/stacks/commit/4d52e11)) _(by Chris Breuer)_
+- exercise current Buddy upgrade dry runs ([3e7a4ca](https://github.com/stacksjs/stacks/commit/3e7a4ca)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- remove the ReviewOS release-evidence workflow ([c71b4f2](https://github.com/stacksjs/stacks/commit/c71b4f2)) _(by Chris Breuer)_
+- keep GitHub Actions on GitHub-hosted runners only ([824eb6e](https://github.com/stacksjs/stacks/commit/824eb6e)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh native skill catalog for commerce extensions ([1a7d347](https://github.com/stacksjs/stacks/commit/1a7d347)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.744...v0.75.745)
 
 ## ✨ Features
