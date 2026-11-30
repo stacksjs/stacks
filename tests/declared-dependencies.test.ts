@@ -147,6 +147,25 @@ describe('published package dependencies', () => {
     }
   })
 
+  it('asks for ts-cloud as one range, so an app gets one copy without an override', () => {
+    // `@stacksjs/cloud` alone pinned `@stacksjs/ts-cloud` exactly while every
+    // other package asked for a range. An app on a newer ts-cloud got two
+    // copies, the pinned one nested under `@stacksjs/cloud` and its own, and
+    // HQ and LSU kept an `overrides` entry only to collapse them. Exact pins
+    // here are what made apps need overrides for STX too (stacksjs/stacks#3260).
+    const declared: string[] = []
+    for (const pkg of packages) {
+      for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+        const version = pkg.json[field]?.['@stacksjs/ts-cloud']
+        if (version)
+          declared.push(`${pkg.name}: ${version}`)
+      }
+    }
+    expect(declared.length).toBeGreaterThan(1)
+    expect(declared.filter(entry => !/: \^\d+\.\d+\.\d+$/.test(entry))).toEqual([])
+    expect(new Set(declared.map(entry => entry.split(': ')[1])).size).toBe(1)
+  })
+
   it('declares every package its source imports', async () => {
     const undeclared: string[] = []
 
