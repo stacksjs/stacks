@@ -108,6 +108,17 @@ effect(() => {
 </dialog>
 
 <style>
+/*
+ * A <dialog> is as wide as its content unless told otherwise, and the
+ * dashboard layout's `html .dashboard-modal-layer` is only there inside the
+ * dashboard. In an application's own view the drawer's layer would shrink to
+ * the panel at the left edge instead of ending at the window's right edge
+ * (stacksjs/stacks#3522). Inside the dashboard the layout's rule outweighs
+ * this one and starts the layer beside the sidebar.
+ */
+.dashboard-drawer-dialog {
+  width: 100%;
+}
 .dashboard-drawer-dialog::backdrop {
   background: rgb(0 0 0 / 45%);
   backdrop-filter: blur(2px);

@@ -806,7 +806,7 @@ describe('dashboard native STX bindings', () => {
     expect(sharedModal).toMatch(/\n\.dashboard-modal-dialog\.dashboard-modal-leave-active \{\s*display: block;\s*transition: opacity /)
     expect(sharedModal).toMatch(/\n\.dashboard-modal-dialog\.dashboard-modal-leave-to \{\s*opacity: 0;/)
     expect(sharedModal).not.toMatch(/\n\.dashboard-modal-leave-(?:active|to) \{/)
-    expect(sharedModal).toMatch(/\.dashboard-modal-dialog \{\s*background: rgb\(0 0 0 \/ 50%\);\s*backdrop-filter: blur\(4px\);/)
+    expect(sharedModal).toMatch(/\.dashboard-modal-dialog \{[^}]*background: rgb\(0 0 0 \/ 50%\);\s*backdrop-filter: blur\(4px\);/)
     expect(sharedModal).toContain('dialog.current.close()')
 
     const sharedDrawer = componentSource('UI/Drawer.stx')

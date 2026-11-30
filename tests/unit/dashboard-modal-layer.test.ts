@@ -69,6 +69,23 @@ describe('the dashboard\'s dialog layer', () => {
     expect(drawer.classes).not.toContain('dashboard-modal-dialog')
   })
 
+  test('a dialog and a drawer fill the window on their own, outside the dashboard layout', () => {
+    // The rule above lives in the dashboard layout. An application's own STX
+    // view (a storefront using ConfirmDialog) does not load it, and a
+    // <dialog> is as wide as its content unless told otherwise: the dialog
+    // and its dim were a 391px strip at the left of a 1280px window, the
+    // panel centred on x=196 (stacksjs/stacks#3522). Each component sizes
+    // its own dialog to the window; in the dashboard the layout's rule,
+    // which outweighs a bare class, still sets the box.
+    for (const [file, selector] of [['UI/Modal.stx', '.dashboard-modal-dialog'], ['UI/Drawer.stx', '.dashboard-drawer-dialog']] as const) {
+      const source = readFileSync(join(components, file), 'utf8')
+      const style = source.slice(source.indexOf('<style>'))
+      const rule = style.match(new RegExp(`\\n${selector.replace('.', '\\.')} \\{([^}]*)\\}`))
+      expect(rule, `${file} sizes ${selector} itself`).not.toBeNull()
+      expect(rule![1]).toContain('width: 100%;')
+    }
+  })
+
   test('on a narrow window, where the sidebar is a drawer of its own, it takes the whole width', () => {
     const narrow = layout.slice(layout.indexOf('@media (max-width: 1023px)'))
     expect(narrow.slice(0, narrow.indexOf('\n}\n'))).toMatch(/html \.dashboard-modal-layer \{\s*left: 0;\s*\}/)

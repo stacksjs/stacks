@@ -175,8 +175,15 @@ effect(() => {
  * ::backdrop. The dialog fills the window, so it covers the same area, and
  * the copy that fades out on close (a plain open dialog, not a modal one) has
  * no ::backdrop: a dim drawn there would vanish the moment closing began.
+ *
+ * The width is set here too. A <dialog> is as wide as its content unless
+ * told otherwise, and the dashboard layout's `html .dashboard-modal-layer`
+ * is only there inside the dashboard: in an application's own view the
+ * dialog and its dim were a strip at the left edge (stacksjs/stacks#3522).
+ * Inside the dashboard the layout's rule outweighs this one.
  */
 .dashboard-modal-dialog {
+  width: 100%;
   background: rgb(0 0 0 / 50%);
   backdrop-filter: blur(4px);
 }
