@@ -204,10 +204,16 @@ export function openFormFlash(value: string | undefined | null, key: string | un
   catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object')
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     return null
   const flash = parsed as Partial<FormFlash>
-  if (typeof flash.path !== 'string' || typeof flash.expires !== 'number' || !flash.errors || typeof flash.errors !== 'object' || !flash.old || typeof flash.old !== 'object')
+  if (
+    typeof flash.path !== 'string'
+    || typeof flash.expires !== 'number'
+    || !Number.isFinite(flash.expires)
+    || !flash.errors || typeof flash.errors !== 'object' || Array.isArray(flash.errors)
+    || !flash.old || typeof flash.old !== 'object' || Array.isArray(flash.old)
+  )
     return null
   if (flash.expires <= now || !samePage(flash.path, path))
     return null
@@ -249,14 +255,21 @@ export function clearShownFormFlash(request: Request, response: Response, key: s
   if (method !== 'GET' && method !== 'HEAD')
     return response
   const cookie = request.headers.get('cookie') ?? ''
-  const at = cookie.indexOf(`${FORM_FLASH_COOKIE}=`)
-  if (at === -1)
+  let flashCookieValue: string | undefined
+  for (const part of cookie.split(';')) {
+    const eq = part.indexOf('=')
+    if (eq === -1)
+      continue
+    if (part.slice(0, eq).trim() === FORM_FLASH_COOKIE) {
+      flashCookieValue = part.slice(eq + 1).trim()
+      break
+    }
+  }
+  if (!flashCookieValue)
     return response
   if (!(response.headers.get('content-type') ?? '').includes('text/html'))
     return response
 
-  const rest = cookie.slice(at + FORM_FLASH_COOKIE.length + 1)
-  const end = rest.indexOf(';')
   let path: string
   try {
     path = new URL(request.url).pathname
@@ -264,7 +277,7 @@ export function clearShownFormFlash(request: Request, response: Response, key: s
   catch {
     return response
   }
-  if (!openFormFlash((end === -1 ? rest : rest.slice(0, end)).trim(), key, path))
+  if (!openFormFlash(flashCookieValue, key, path))
     return response
 
   const secure = request.headers.get('x-forwarded-proto') === 'https' || request.url.startsWith('https:')

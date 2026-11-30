@@ -256,6 +256,7 @@ export class I18n implements I18nInstance {
    */
   private getMessage(key: string, locale: string): TranslationMessages | string | undefined {
     this.track()
+    if (!Object.hasOwn(this._messages, locale)) return undefined
     const messages = this._messages[locale]
     if (!messages) return undefined
 
@@ -263,7 +264,7 @@ export class I18n implements I18nInstance {
     let current: TranslationMessages | string | undefined = messages
 
     for (const part of parts) {
-      if (current === undefined || typeof current === 'string') {
+      if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
         return undefined
       }
       current = current[part]
@@ -279,6 +280,7 @@ export class I18n implements I18nInstance {
     if (!values) return message
 
     return message.replace(/\{(\w+)\}/g, (match, key) => {
+      if (!Object.hasOwn(values, key)) return match
       const value = values[key]
       if (value === undefined || value === null) return match
 
@@ -351,6 +353,7 @@ export function hasTranslation(key: string, locale?: string): boolean {
  * Get a message by key
  */
 function getMessage(key: string, locale: string): TranslationMessages | string | undefined {
+  if (!Object.hasOwn(translations, locale)) return undefined
   const messages = translations[locale]
   if (!messages) return undefined
 
@@ -358,7 +361,7 @@ function getMessage(key: string, locale: string): TranslationMessages | string |
   let current: TranslationMessages | string | undefined = messages
 
   for (const part of parts) {
-    if (current === undefined || typeof current === 'string') {
+    if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
       return undefined
     }
     current = current[part]
@@ -477,21 +480,27 @@ export function configure(options: Partial<I18nConfig>): void {
 // Helpers
 // =============================================================================
 
+const UNSAFE_TRANSLATION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 /**
- * Deep merge two objects
+ * Deep merge two objects without traversing prototype-poisoning keys.
  */
 function deepMerge(target: TranslationMessages, source: TranslationMessages): TranslationMessages {
-  const result = { ...target }
+  const result: TranslationMessages = Object.assign(Object.create(null) as TranslationMessages, target)
 
   for (const key of Object.keys(source)) {
+    if (UNSAFE_TRANSLATION_KEYS.has(key))
+      continue
     const sourceValue = source[key]
-    const targetValue = result[key]
+    const targetValue = Object.hasOwn(result, key) ? result[key] : undefined
 
     if (
       typeof sourceValue === 'object'
       && sourceValue !== null
+      && !Array.isArray(sourceValue)
       && typeof targetValue === 'object'
       && targetValue !== null
+      && !Array.isArray(targetValue)
     ) {
       result[key] = deepMerge(
         targetValue as TranslationMessages,

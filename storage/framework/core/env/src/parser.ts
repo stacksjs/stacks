@@ -62,6 +62,9 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     }
 
     const key = match[1].trim()
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      continue
+    }
     let value = match[2].trim()
 
     // Handle quoted values
@@ -120,21 +123,24 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
  * Supports: ${VAR}, ${VAR:-default}, ${VAR-default}, ${VAR:+alternate}, ${VAR+alternate}
  */
 function expandVariables(value: string, env: Record<string, string | undefined>): string {
+  const lookup = (name: string): string | undefined =>
+    Object.hasOwn(env, name) ? env[name] : undefined
+
   // Match ${...} patterns
-  return value.replace(/\$\{([^}]+)\}/g, (match, expression) => {
+  return value.replace(/\$\{([^}]+)\}/g, (match, expression: string) => {
     // Handle default value syntax: ${VAR:-default} or ${VAR-default}
     const defaultMatch = expression.match(/^([^:\-+]+)(:-|-)(.+)$/)
     if (defaultMatch) {
       const [, varName, operator, defaultValue] = defaultMatch
-      const varValue = env[varName]
+      const varValue = lookup(varName!)
 
       if (operator === ':-') {
         // Use default if unset or empty
-        return varValue || defaultValue
+        return varValue || defaultValue!
       }
       else {
         // Use default if unset (empty is ok)
-        return varValue !== undefined ? varValue : defaultValue
+        return varValue !== undefined ? varValue : defaultValue!
       }
     }
 
@@ -142,20 +148,20 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
     const alternateMatch = expression.match(/^([^:\-+]+)(:?\+)(.+)$/)
     if (alternateMatch) {
       const [, varName, operator, alternateValue] = alternateMatch
-      const varValue = env[varName]
+      const varValue = lookup(varName!)
 
       if (operator === ':+') {
         // Use alternate if set and non-empty
-        return varValue ? alternateValue : ''
+        return varValue ? alternateValue! : ''
       }
       else {
         // Use alternate if set (empty is ok)
-        return varValue !== undefined ? alternateValue : ''
+        return varValue !== undefined ? alternateValue! : ''
       }
     }
 
     // Simple variable expansion
-    return env[expression] || ''
+    return lookup(expression) || ''
   })
 }
 

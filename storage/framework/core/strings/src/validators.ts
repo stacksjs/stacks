@@ -10,11 +10,12 @@ import type { HashAlgorithm } from '@stacksjs/types'
  */
 export function isEmail(email: string): boolean {
   if (email.length === 0 || email.length > 254) return false
+  if (/[\s\u0000-\u001F\u007F]/.test(email)) return false
   const at = email.indexOf('@')
   if (at <= 0 || at !== email.lastIndexOf('@')) return false
   const local = email.slice(0, at)
   const domain = email.slice(at + 1)
-  if (!local || !domain || /\s/.test(email)) return false
+  if (!local || !domain || domain.includes('..') || domain.startsWith('.') || domain.endsWith('.')) return false
   const dot = domain.lastIndexOf('.')
   return dot > 0 && dot < domain.length - 1
 }
@@ -330,9 +331,10 @@ export function isJWT(jwt: string): boolean {
   if (parts.some(part => !part || !/^[A-Za-z0-9_-]+$/.test(part))) return false
 
   try {
-    const header = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8'))
-    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'))
-    return typeof header === 'object' && header !== null && typeof payload === 'object' && payload !== null
+    const header: unknown = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8'))
+    const payload: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'))
+    return typeof header === 'object' && header !== null && !Array.isArray(header)
+      && typeof payload === 'object' && payload !== null && !Array.isArray(payload)
   } catch {
     return false
   }

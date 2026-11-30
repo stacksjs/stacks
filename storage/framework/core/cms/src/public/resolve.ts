@@ -13,11 +13,11 @@ export interface PublishedPage {
   publishedAt: string | null
 }
 
-/** Trim a trailing slash (except the root) so `/about/` and `/about` are one page. */
+/** Collapse repeated slashes and trim trailing slashes (except root) so `/about/`, `//about`, and `/about` are one page. */
 export function normalizePath(path: string): string {
-  if (!path.startsWith('/'))
-    path = `/${path}`
-  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
+  const collapsed = path.replace(/\/+/g, '/')
+  const rooted = collapsed.startsWith('/') ? collapsed : `/${collapsed}`
+  return rooted.length > 1 && rooted.endsWith('/') ? rooted.slice(0, -1) : rooted
 }
 
 /**

@@ -11,6 +11,12 @@ import { HttpError } from './http-error'
 
 export { HttpError } from './http-error'
 
+function normalizeHttpStatus(candidate: unknown, fallback = 500): number {
+  if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 200 && candidate <= 599)
+    return candidate
+  return fallback
+}
+
 /**
  * HTTP error handler with Ignition-style error pages
  */
@@ -60,13 +66,14 @@ export class HttpErrorHandler {
    * Handle an error and return an HTML response
    */
   async handle(error: Error, status: number = 500): Promise<Response> {
+    const safeStatus = normalizeHttpStatus(status, 500)
     if (this.isDevelopment) {
-      return this.handler.handleError(error, status)
+      return this.handler.handleError(error, safeStatus)
     }
 
     // Production: show simple error page without details
-    return new Response(renderProductionErrorPage(status), {
-      status,
+    return new Response(renderProductionErrorPage(safeStatus), {
+      status: safeStatus,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
     })
   }

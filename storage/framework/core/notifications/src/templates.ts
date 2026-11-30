@@ -96,6 +96,7 @@ export function defineNotificationTemplates<const T extends Record<string, Notif
 /** Replace every `{{name}}` with that variable; a missing or null one becomes empty. */
 export function interpolateNotificationText(text: string, variables: NotificationTemplateVariables = {}): string {
   return text.replace(PLACEHOLDER, (_, key: string) => {
+    if (!Object.hasOwn(variables, key)) return ''
     const value = variables[key]
     return value == null ? '' : String(value)
   })

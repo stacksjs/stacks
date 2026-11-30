@@ -36,17 +36,20 @@ export function isPageviewRequest(method: string, pathname: string, headers: Hea
   return true
 }
 
+export type AgentDevice = 'desktop' | 'mobile' | 'tablet'
+export type AgentBrowser = 'edge' | 'opera' | 'firefox' | 'chrome' | 'safari' | 'other'
+
 /** Coarse classification - enough for the devices/browsers dashboards, nothing identifying. */
-export function classifyAgent(userAgent: string): { device: string, browser: string } {
+export function classifyAgent(userAgent: string): { device: AgentDevice, browser: AgentBrowser } {
   const agent = userAgent.toLowerCase()
 
-  const device = /ipad|tablet/.test(agent)
+  const device: AgentDevice = /ipad|tablet/.test(agent)
     ? 'tablet'
     : /mobi|iphone|android/.test(agent)
       ? 'mobile'
       : 'desktop'
 
-  const browser = agent.includes('edg/')
+  const browser: AgentBrowser = agent.includes('edg/')
     ? 'edge'
     : agent.includes('opr/') || agent.includes('opera')
       ? 'opera'

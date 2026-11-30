@@ -20,6 +20,7 @@ export function classifySmsIntent(
   options: { optOut?: string[], optIn?: string[], help?: string[] } = {},
 ): { intent: SmsInboundIntent, keyword?: string } {
   const keyword = normalizedKeyword(body)
+  if (!keyword) return { intent: 'message' }
   const includes = (values: string[] | undefined, defaults: string[]): boolean =>
     (values ?? defaults).some(value => value.trim().toUpperCase() === keyword)
 

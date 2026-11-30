@@ -180,11 +180,13 @@ export function toPaginator<T>(
 export function toSimplePaginator<T>(
   result: { data: T[], meta: { perPage: number, page: number, hasMore: boolean } },
 ): SimplePaginator<T> {
+  const page = Math.max(1, Math.floor(Number.isFinite(result.meta.page) ? result.meta.page : 1))
+  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
   return {
     data: result.data,
-    current_page: result.meta.page,
-    per_page: result.meta.perPage,
-    has_more_pages: result.meta.hasMore,
+    current_page: page,
+    per_page: perPage,
+    has_more_pages: Boolean(result.meta.hasMore),
   }
 }
 
@@ -194,9 +196,10 @@ export function toSimplePaginator<T>(
 export function toCursorPaginator<T>(
   result: { data: T[], meta: { perPage: number, nextCursor: unknown, prevCursor: unknown } },
 ): CursorPaginator<T> {
+  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
   return {
     data: result.data,
-    per_page: result.meta.perPage,
+    per_page: perPage,
     next_cursor: serializeCursor(result.meta.nextCursor),
     prev_cursor: serializeCursor(result.meta.prevCursor),
     has_more_pages: result.meta.nextCursor !== null && result.meta.nextCursor !== undefined,

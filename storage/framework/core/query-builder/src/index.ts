@@ -374,20 +374,21 @@ export function registerModel(name: string, model: unknown): unknown {
  * matches `__proto__` / other suspicious shapes.
  */
 const SAFE_IDENTIFIER = /^[A-Z_][A-Z0-9_]*$/i
+const RESERVED_JS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 /**
- * Return value of `validateIdentifier` / `assertSafeIdentifier`.
+ * Discriminated return value of `validateIdentifier` / `assertSafeIdentifier`.
  */
-export interface IdentifierValidation {
-  valid: boolean
-  reason?: 'invalid-shape' | 'not-in-allowlist' | 'empty' | 'too-long'
-}
+export type IdentifierValidation
+  = | { readonly valid: true }
+    | { readonly valid: false, readonly reason: 'invalid-shape' | 'not-in-allowlist' | 'empty' | 'too-long' }
 
 /**
  * Validate a single SQL identifier (column, table, or alias name).
  *
  * - Must match `SAFE_IDENTIFIER` (letters/digits/underscores; must
  *   start with letter or underscore).
+ * - Rejects JavaScript prototype-poisoning keys (`__proto__`, `constructor`, `prototype`).
  * - Must be ≤ 64 characters (matches MySQL's identifier limit; the
  *   shortest cap across supported dialects).
  * - When `allowlist` is provided, the value must appear in it. Use
@@ -409,7 +410,7 @@ export function validateIdentifier(value: unknown, opts: { allowlist?: readonly 
     return { valid: false, reason: 'empty' }
   if (value.length > 64)
     return { valid: false, reason: 'too-long' }
-  if (!SAFE_IDENTIFIER.test(value))
+  if (!SAFE_IDENTIFIER.test(value) || RESERVED_JS_KEYS.has(value))
     return { valid: false, reason: 'invalid-shape' }
   if (opts.allowlist && !opts.allowlist.includes(value))
     return { valid: false, reason: 'not-in-allowlist' }

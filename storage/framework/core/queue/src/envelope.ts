@@ -385,23 +385,28 @@ export function clearEnvelopeWarnings(): void {
 export function parseEnvelope(raw: unknown): ParsedEnvelope {
   let obj: Record<string, unknown>
   if (typeof raw === 'string') {
+    let parsed: unknown
     try {
-      obj = JSON.parse(raw) as Record<string, unknown>
+      parsed = JSON.parse(raw)
     }
     catch {
       return { ok: false, reason: 'malformed', detail: 'not valid JSON' }
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, reason: 'malformed', detail: 'expected JSON object' }
+    }
+    obj = parsed as Record<string, unknown>
   }
-  else if (raw && typeof raw === 'object') {
+  else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     obj = raw as Record<string, unknown>
   }
   else {
-    return { ok: false, reason: 'malformed', detail: `expected string or object, got ${typeof raw}` }
+    return { ok: false, reason: 'malformed', detail: `expected string or object, got ${Array.isArray(raw) ? 'array' : typeof raw}` }
   }
 
   // v1: explicit envelopeVersion === 1
   if (obj.envelopeVersion === JOB_ENVELOPE_VERSION) {
-    if (typeof obj.jobName !== 'string') {
+    if (typeof obj.jobName !== 'string' || obj.jobName.trim().length === 0) {
       return { ok: false, reason: 'missing-job-name' }
     }
     const envelope: JobEnvelope = {

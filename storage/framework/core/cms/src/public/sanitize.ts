@@ -123,8 +123,25 @@ function sanitizeAttributes(tag: string, rawAttrs: string): string {
     kept.push([name, rawValue])
   }
 
-  if (tag === 'a' && hasBlankTarget && !hasRel) {
-    kept.push(['rel', 'noopener noreferrer'])
+  if (tag === 'a' && hasBlankTarget) {
+    if (!hasRel) {
+      kept.push(['rel', 'noopener noreferrer'])
+    }
+    else {
+      for (const entry of kept) {
+        if (entry[0] === 'rel') {
+          const tokens = (entry[1] ?? '')
+            .split(/\s+/)
+            .map(token => token.trim().toLowerCase())
+            .filter(token => token.length > 0 && token !== 'opener')
+          if (!tokens.includes('noopener'))
+            tokens.push('noopener')
+          if (!tokens.includes('noreferrer'))
+            tokens.push('noreferrer')
+          entry[1] = tokens.join(' ')
+        }
+      }
+    }
   }
 
   return kept

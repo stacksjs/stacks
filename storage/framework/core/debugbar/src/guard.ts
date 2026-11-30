@@ -8,6 +8,9 @@
  * asking for this machine by a local name.
  */
 
+const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
+const LOOPBACK_V4 = new RegExp(`^127(?:\\.${IPV4_OCTET}){3}$`)
+
 export function isLoopbackAddress(address: string | null | undefined): boolean {
   if (!address)
     return false
@@ -15,7 +18,7 @@ export function isLoopbackAddress(address: string | null | undefined): boolean {
   if (value === '::1' || value === 'localhost')
     return true
   const v4 = value.startsWith('::ffff:') ? value.slice(7) : value
-  return /^127(?:\.\d{1,3}){3}$/.test(v4)
+  return LOOPBACK_V4.test(v4)
 }
 
 /** A hostname that can only resolve to this machine, or the app's own dev host. */
@@ -24,7 +27,15 @@ export function isLocalHostname(host: string | null | undefined, appUrl?: string
     return false
   let name = host.trim().toLowerCase()
   // Strip the port, minding a bracketed IPv6 literal.
-  name = name.startsWith('[') ? name.slice(1, name.indexOf(']')) : name.replace(/:\d+$/, '')
+  if (name.startsWith('[')) {
+    const close = name.indexOf(']')
+    if (close === -1)
+      return false
+    name = name.slice(1, close)
+  }
+  else {
+    name = name.replace(/:\d+$/, '')
+  }
   if (isLoopbackAddress(name) || name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.test'))
     return true
   if (appUrl) {

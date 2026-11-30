@@ -38,7 +38,7 @@
  * ```
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 const KEY_PREFIX = 'stacks'
 const KEY_VERSION = 'v1'
@@ -71,7 +71,10 @@ export function stacksIdempotencyKey(scope: string, ...parts: Array<string | num
   if (raw.length <= MAX_KEY_LENGTH) return raw
 
   const hashed = createHash('sha256').update(tail).digest('hex').slice(0, 32)
-  return `${KEY_PREFIX}:${scope}:${hashed}:${KEY_VERSION}`
+  const compact = `${KEY_PREFIX}:${scope}:${hashed}:${KEY_VERSION}`
+  if (compact.length <= MAX_KEY_LENGTH) return compact
+  const fullHash = createHash('sha256').update(raw).digest('hex').slice(0, 48)
+  return `${KEY_PREFIX}:h:${fullHash}:${KEY_VERSION}`
 }
 
 /**
@@ -88,7 +91,7 @@ export function stacksIdempotencyKey(scope: string, ...parts: Array<string | num
  * still benefits from in-flight idempotency.
  */
 export function freshIdempotencyKey(scope: string, ...parts: Array<string | number | null | undefined>): string {
-  const random = createHash('sha256').update(`${Date.now()}:${Math.random()}`).digest('hex').slice(0, 16)
+  const random = randomBytes(8).toString('hex')
   return stacksIdempotencyKey(scope, ...parts, random)
 }
 

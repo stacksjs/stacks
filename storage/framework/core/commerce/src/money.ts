@@ -62,6 +62,9 @@ export function currencyExponent(currency: string | null | undefined): number {
  * @returns The amount in minor units, or null for an empty value (unpriced).
  */
 export function decimalToMinor(value: string | number | null | undefined, exponent = 2): number | null {
+  if (!Number.isInteger(exponent) || exponent < 0 || exponent > 18)
+    throw new PriceFormatError(value, `invalid currency exponent ${exponent}`)
+
   if (value === null || value === undefined)
     return null
 
@@ -94,6 +97,9 @@ export function decimalToMinor(value: string | number | null | undefined, expone
 
 /** Integer minor units back to a decimal string, e.g. `1999, 2 -> "19.99"`. */
 export function minorToDecimal(minor: number | bigint | string, exponent = 2): string {
+  if (!Number.isInteger(exponent) || exponent < 0 || exponent > 18)
+    throw new PriceFormatError(minor, `invalid currency exponent ${exponent}`)
+
   const raw = String(minor).trim()
   if (!/^\d+$/.test(raw))
     throw new PriceFormatError(minor, 'expected a non-negative integer amount in minor units')
@@ -143,7 +149,7 @@ export function formatMinor(minor: number, currency: string | null): string {
  */
 export function minorToMajor(minor: number | string | null | undefined, currency: string | null | undefined): number {
   const value = Math.round(Number(minor ?? 0))
-  if (!Number.isFinite(value))
+  if (!Number.isSafeInteger(value))
     return 0
 
   const decimal = minorToDecimal(Math.abs(value), currencyExponent(currency))
