@@ -366,6 +366,11 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     const { browser, origin } = e2e!
     const { cdp } = browser
     await navigate(cdp, origin)
+    expect(await cdp.evaluate(`(async () => {
+      const response = await fetch('/settings')
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html')
+      return ['Back', 'Forward'].map(label => page.querySelector('button[aria-label="' + label + '"]')?.disabled)
+    })()`)).toEqual([true, true])
     const dashboardTarget = browser.target.split('/').pop()
     const settingsTargets = async () => {
       const targets = await (await fetch(`http://127.0.0.1:${browser.port}/json/list`)).json() as DashboardTarget[]
@@ -380,6 +385,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       await waitFor(() => settings.evaluate(`Boolean(document.querySelector('[data-dashboard-settings] [data-dashboard-settings-content]'))`), 10_000)
       expect(await settings.evaluate(`document.querySelector('[data-dashboard-web-sidebar]') === null`)).toBe(true)
       expect(await settings.evaluate(`document.querySelector('[aria-label="Back"]').disabled`)).toBe(true)
+      expect(await settings.evaluate(`document.querySelector('[aria-label="Forward"]').disabled`)).toBe(true)
 
       await click(settings, 'input[aria-label="Search settings"]')
       await settings.send('Input.insertText', { text: 'theme' })

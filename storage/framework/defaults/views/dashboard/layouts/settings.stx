@@ -165,10 +165,10 @@ onDestroy(() => stopListening?.())
   <div class="dashboard-settings-detail">
     <header class="dashboard-settings-toolbar" @mousedown="dragSettingsWindow($event)">
       <div class="dashboard-settings-history" role="group" aria-label="Settings history">
-        <button type="button" aria-label="Back" :disabled="settingsWindow.index() === 0" @click="goBack()">
+        <button type="button" aria-label="Back" disabled :disabled="settingsWindow.index() === 0" @click="goBack()">
           <span class="i-f7-chevron-left" aria-hidden="true"></span>
         </button>
-        <button type="button" aria-label="Forward" :disabled="settingsWindow.index() >= settingsWindow.lastIndex()" @click="goForward()">
+        <button type="button" aria-label="Forward" disabled :disabled="settingsWindow.index() >= settingsWindow.lastIndex()" @click="goForward()">
           <span class="i-f7-chevron-right" aria-hidden="true"></span>
         </button>
       </div>
