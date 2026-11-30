@@ -1,5 +1,34 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.744...v0.75.745)
+
+## ✨ Features
+
+- **cli**: implement upgrade:bun/dependencies stages, buddy security:audit, and doctor --production with narrow types ([94e81e4](https://github.com/stacksjs/stacks/commit/94e81e4)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **core**: harden edge cases and narrow types across 15 core packages ([9686520](https://github.com/stacksjs/stacks/commit/9686520)) _(by Chris Breuer)_
+- **security**: enforce storefront same-origin/rate limits, strict Bearer tokens, email control-char checks, and narrow ignore parsing ([6f40a4e](https://github.com/stacksjs/stacks/commit/6f40a4e)) _(by Chris Breuer)_
+- **mobile**: support standalone native iOS/Android builds and scaffold Android config ([5323088](https://github.com/stacksjs/stacks/commit/5323088)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **core**: add adversarial edge-case suites across 38 core packages ([336e666](https://github.com/stacksjs/stacks/commit/336e666)) _(by Chris Breuer)_
+- **cms**: authenticate comment writes in the defaults test ([f979ec4](https://github.com/stacksjs/stacks/commit/f979ec4)) _(by Chris)_
+- **buddy**: use Slack webhook URL fixture that satisfies SSRF guard ([906138a](https://github.com/stacksjs/stacks/commit/906138a)) _(by Chris Breuer)_
+- **core**: add adversarial edge-case test suites across router, auth, email, storage, cache, validation, cli, and utils ([7d8d09d](https://github.com/stacksjs/stacks/commit/7d8d09d)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh native skill catalog ([5a63eed](https://github.com/stacksjs/stacks/commit/5a63eed)) _(by Chris Breuer)_
+- **docs**: refresh native skill catalog ([de3692b](https://github.com/stacksjs/stacks/commit/de3692b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.743...v0.75.744)
 
 ## ✅ Tests
