@@ -64,7 +64,7 @@ const sdkState: SDKState = {
 const DEFAULT_CONFIG: Required<Pick<ClaudeAgentSDKConfig, 'maxTurns' | 'allowedTools' | 'permissionMode'>> = {
   maxTurns: 25,
   allowedTools: ['Read', 'Write', 'Edit', 'Bash', 'Glob', 'Grep'],
-  permissionMode: 'bypassPermissions',
+  permissionMode: 'default',
 }
 
 /**
@@ -117,8 +117,8 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
         options.cwd = cwd
       }
 
-      if (resumeSessionId || sdkState.lastSessionId) {
-        options.resume = resumeSessionId || sdkState.lastSessionId
+      if (resumeSessionId) {
+        options.resume = resumeSessionId
       }
 
       let result = ''
@@ -183,8 +183,8 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
         options.cwd = cwd
       }
 
-      if (resumeSessionId || sdkState.lastSessionId) {
-        options.resume = resumeSessionId || sdkState.lastSessionId
+      if (resumeSessionId) {
+        options.resume = resumeSessionId
       }
 
       try {
@@ -259,8 +259,8 @@ export async function processStreaming(
   if (customSystemPrompt) options.customSystemPrompt = customSystemPrompt
   if (appendSystemPrompt) options.appendSystemPrompt = appendSystemPrompt
   if (cwd) options.cwd = cwd
-  if (resumeSessionId || sdkState.lastSessionId) {
-    options.resume = resumeSessionId || sdkState.lastSessionId
+  if (resumeSessionId) {
+    options.resume = resumeSessionId
   }
 
   const encoder = new TextEncoder()

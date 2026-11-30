@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   AIMessage,
   AIProvider,
@@ -45,6 +46,8 @@ export interface CompleteInput {
   driver?: AIProvider
   /** Use this model instead of the fast tier. */
   model?: string
+  /** Optional tenant/user cache partition key so shared-process caches never bleed across accounts. */
+  cacheScope?: string
 }
 
 export interface CompleteResult {
@@ -64,6 +67,8 @@ export interface CompleteRuntime {
   stream?: (messages: AIMessage[], options: ChatCompletionOptions & { system?: string }) => AsyncIterable<AIStreamEvent>
   /** Set `false` to skip the cache for this call. */
   cache?: boolean
+  /** Optional tenant/user cache partition key. */
+  cacheScope?: string
 }
 
 export const COMPLETION_BEFORE_CHARS = 2000
@@ -125,15 +130,13 @@ function cacheSet(key: string, completion: string): void {
   }
 }
 
-function cacheKey(parts: { provider: string, model: string, kind: string, context: string, before: string, after: string }): string {
-  return [
-    parts.provider,
-    parts.model,
-    parts.kind,
-    parts.context.slice(0, 80),
-    parts.before.slice(-CACHE_TAIL_CHARS),
-    parts.after.slice(0, 60),
-  ].join('\u0000')
+function cacheKey(parts: { scope: string, provider: string, model: string, kind: string, system: string, context: string, before: string, after: string }): string {
+  const hash = createHash('sha256')
+  for (const field of [parts.scope, parts.provider, parts.model, parts.kind, parts.system, parts.context, parts.before.slice(-CACHE_TAIL_CHARS), parts.after.slice(0, 60)]) {
+    hash.update(field)
+    hash.update('\u0000')
+  }
+  return hash.digest('hex')
 }
 
 // ---------------------------------------------------------------------------
@@ -531,7 +534,16 @@ export async function complete(input: CompleteInput, runtime: CompleteRuntime = 
   const model = completionModel(config, provider, input.model)
   const prepared = prepare(input, config)
 
-  const key = cacheKey({ provider, model: model ?? '', kind: prepared.kind, context: prepared.context, before: prepared.before, after: prepared.after })
+  const key = cacheKey({
+    scope: input.cacheScope ?? runtime.cacheScope ?? '',
+    provider,
+    model: model ?? '',
+    kind: prepared.kind,
+    system: prepared.system,
+    context: prepared.context,
+    before: prepared.before,
+    after: prepared.after,
+  })
   const useCache = runtime.cache !== false
   if (useCache) {
     const hit = cacheGet(key)
@@ -605,7 +617,16 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
   const provider = status.provider
   const model = completionModel(config, provider, input.model)
   const prepared = prepare(input, config)
-  const key = cacheKey({ provider, model: model ?? '', kind: prepared.kind, context: prepared.context, before: prepared.before, after: prepared.after })
+  const key = cacheKey({
+    scope: input.cacheScope ?? runtime.cacheScope ?? '',
+    provider,
+    model: model ?? '',
+    kind: prepared.kind,
+    system: prepared.system,
+    context: prepared.context,
+    before: prepared.before,
+    after: prepared.after,
+  })
   const useCache = runtime.cache !== false
   if (useCache) {
     const hit = cacheGet(key)

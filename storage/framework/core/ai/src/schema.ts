@@ -9,7 +9,11 @@ function typeMatches(value: unknown, type: string): boolean {
   return typeof value === type && (type !== 'number' || Number.isFinite(value))
 }
 
-export function validateSchema(value: unknown, schema: Record<string, any>, path = '$'): string[] {
+const MAX_SCHEMA_DEPTH = 32
+
+export function validateSchema(value: unknown, schema: Record<string, any>, path = '$', depth = 0): string[] {
+  if (depth > MAX_SCHEMA_DEPTH)
+    return [`${path} exceeds maximum nesting depth (${MAX_SCHEMA_DEPTH})`]
   const errors: string[] = []
   if (schema.type) {
     const allowed = Array.isArray(schema.type) ? schema.type : [schema.type]
@@ -41,7 +45,7 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
     if (schema.maxItems !== undefined && value.length > schema.maxItems)
       errors.push(`${path} must contain at most ${schema.maxItems} items`)
     if (schema.items) {
-      value.forEach((item, index) => errors.push(...validateSchema(item, schema.items, `${path}[${index}]`)))
+      value.forEach((item, index) => errors.push(...validateSchema(item, schema.items, `${path}[${index}]`, depth + 1)))
     }
   }
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -52,7 +56,7 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
     }
     for (const [key, child] of Object.entries(schema.properties ?? {})) {
       if (Object.hasOwn(record, key))
-        errors.push(...validateSchema(record[key], child as Record<string, any>, `${path}.${key}`))
+        errors.push(...validateSchema(record[key], child as Record<string, any>, `${path}.${key}`, depth + 1))
     }
     if (schema.additionalProperties === false) {
       const known = new Set(Object.keys(schema.properties ?? {}))

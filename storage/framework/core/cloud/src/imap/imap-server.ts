@@ -365,6 +365,8 @@ interface ImapSession {
   idling?: boolean
   idleTag?: string
   pendingLiteral?: PendingLiteral
+  buffer: string
+  tlsUpgraded?: boolean
 }
 
 interface EmailMessage {
@@ -454,6 +456,9 @@ export class ImapServer {
     this.sessions.clear()
   }
 
+  private readonly MAX_COMMAND_LINE_BYTES = 16 * 1024 // 16 KiB max command line
+  private readonly MAX_APPEND_LITERAL_BYTES = 25 * 1024 * 1024 // 25 MiB max message literal
+
   /**
    * Handle new connection
    */
@@ -463,6 +468,8 @@ export class ImapServer {
       id: sessionId,
       socket,
       state: 'not_authenticated',
+      buffer: '',
+      tlsUpgraded: socket instanceof tls.TLSSocket,
     }
 
     this.sessions.set(sessionId, session)
@@ -470,8 +477,10 @@ export class ImapServer {
     // Send greeting
     this.send(session, `* OK [CAPABILITY IMAP4rev1 STARTTLS AUTH=PLAIN] ${this.config.domain} IMAP4rev1 ready`)
 
-    let buffer = ''
+    this.attachSocketListeners(session, socket)
+  }
 
+  private attachSocketListeners(session: ImapSession, socket: net.Socket): void {
     socket.on('data', async (data) => {
       const chunk = typeof data === 'string' ? Buffer.from(data) : data
 
@@ -498,19 +507,24 @@ export class ImapServer {
 
           // Any remaining data after the literal goes back to the buffer
           if (bytesToRead < chunk.length) {
-            buffer += chunk.subarray(bytesToRead).toString()
+            session.buffer += chunk.subarray(bytesToRead).toString()
           }
         }
         return
       }
 
-      buffer += chunk.toString()
+      session.buffer += chunk.toString()
+      if (session.buffer.length > this.MAX_COMMAND_LINE_BYTES) {
+        this.send(session, '* BAD Command line too long')
+        socket.destroy()
+        return
+      }
 
       // Process complete lines
       let lineEnd: number
-      while ((lineEnd = buffer.indexOf('\r\n')) !== -1) {
-        const line = buffer.substring(0, lineEnd)
-        buffer = buffer.substring(lineEnd + 2)
+      while ((lineEnd = session.buffer.indexOf('\r\n')) !== -1) {
+        const line = session.buffer.substring(0, lineEnd)
+        session.buffer = session.buffer.substring(lineEnd + 2)
 
         try {
           await this.processCommand(session, line)
@@ -519,16 +533,21 @@ export class ImapServer {
           console.error(`Error processing command: ${err}`)
           this.send(session, `* BAD Internal server error`)
         }
+        // If STARTTLS upgraded the socket, stop processing any pipelined plaintext lines
+        if (session.socket !== socket)
+          break
       }
     })
 
     socket.on('close', () => {
-      this.sessions.delete(sessionId)
+      if (session.socket === socket)
+        this.sessions.delete(session.id)
     })
 
     socket.on('error', (err) => {
       console.error(`Socket error: ${err}`)
-      this.sessions.delete(sessionId)
+      if (session.socket === socket)
+        this.sessions.delete(session.id)
     })
   }
 
@@ -543,8 +562,11 @@ export class ImapServer {
    * Process IMAP command
    */
   private async processCommand(session: ImapSession, line: string): Promise<void> {
-    // Log command for debugging
-    console.log(`IMAP CMD [${session.username || 'unauth'}]: ${line}`)
+    // Log command for debugging with credentials redacted
+    const redactedLine = /^(\S+)\s+(LOGIN|AUTHENTICATE)\b/i.test(line)
+      ? line.replace(/^(\S+\s+(?:LOGIN|AUTHENTICATE))(?:\s+.*)?$/i, '$1 [REDACTED]')
+      : line
+    console.log(`IMAP CMD [${session.username || 'unauth'}]: ${redactedLine}`)
 
     // Handle DONE command (ends IDLE state) - no tag required
     if (line.toUpperCase() === 'DONE') {
@@ -703,9 +725,25 @@ export class ImapServer {
     }
 
     const [, username = '', password = ''] = match
-    const user = this.config.users[username]
+    const user = Object.hasOwn(this.config.users, username) ? this.config.users[username] : undefined
+    let passwordsMatch = false
+    if (user) {
+      const expected = Buffer.from(user.password, 'utf8')
+      const actual = Buffer.from(password, 'utf8')
+      if (expected.length === actual.length) {
+        passwordsMatch = crypto.timingSafeEqual(expected, actual)
+      }
+      else {
+        const maxLen = Math.max(expected.length, actual.length, 1)
+        const a = Buffer.alloc(maxLen)
+        const b = Buffer.alloc(maxLen)
+        a.set(expected)
+        b.set(actual)
+        crypto.timingSafeEqual(a, b)
+      }
+    }
 
-    if (!user || user.password !== password) {
+    if (!user || !passwordsMatch) {
       this.send(session, `${tag} NO LOGIN failed`)
       return
     }
@@ -1268,7 +1306,7 @@ export class ImapServer {
     const indices = this.parseSequenceSet(sequenceSet, messages.length)
 
     // Get destination folder S3 prefix
-    const destPrefix = this.getFolderPrefix(destMailbox)
+    const destPrefix = this.getFolderPrefix(destMailbox, session.email)
 
     // Copy messages to destination folder
     for (const idx of indices) {
@@ -1324,7 +1362,7 @@ export class ImapServer {
     const uids = this.parseSequenceSet(uidSet, maxUid)
 
     // Get destination folder S3 prefix
-    const destPrefix = this.getFolderPrefix(destMailbox)
+    const destPrefix = this.getFolderPrefix(destMailbox, session.email)
 
     // Copy messages to destination folder
     for (const uid of uids) {
@@ -1377,7 +1415,7 @@ export class ImapServer {
     const sourceFolder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', sourceFolder)
     const indices = this.parseSequenceSet(sequenceSet, messages.length)
-    const destPrefix = this.getFolderPrefix(destMailbox)
+    const destPrefix = this.getFolderPrefix(destMailbox, session.email)
 
     const movedIndices: number[] = []
 
@@ -1446,7 +1484,7 @@ export class ImapServer {
     const messages = this.getMessagesForFolder(session.email || '', sourceFolder)
     const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
     const uids = this.parseSequenceSet(uidSet, maxUid)
-    const destPrefix = this.getFolderPrefix(destMailbox)
+    const destPrefix = this.getFolderPrefix(destMailbox, session.email)
 
     const movedIndices: number[] = []
 
@@ -1630,6 +1668,10 @@ export class ImapServer {
    * Handle STARTTLS command
    */
   private async handleStartTls(session: ImapSession, tag: string): Promise<void> {
+    if (session.tlsUpgraded) {
+      this.send(session, `${tag} BAD TLS already active`)
+      return
+    }
     if (!this.config.tls?.key || !this.config.tls?.cert) {
       this.send(session, `${tag} NO TLS not configured`)
       return
@@ -1637,14 +1679,24 @@ export class ImapServer {
 
     this.send(session, `${tag} OK Begin TLS negotiation`)
 
-    // Upgrade connection to TLS
-    const tlsOptions: tls.TlsOptions = {
+    // Clear any pre-STARTTLS buffered plaintext to prevent STARTTLS command injection
+    session.buffer = ''
+    const rawSocket = session.socket
+    rawSocket.removeAllListeners('data')
+    rawSocket.removeAllListeners('close')
+    rawSocket.removeAllListeners('error')
+
+    // Upgrade connection to TLS (server side)
+    const tlsOptions: tls.TLSSocketOptions = {
       key: fs.readFileSync(this.config.tls.key),
       cert: fs.readFileSync(this.config.tls.cert),
+      isServer: true,
     }
 
-    const tlsSocket = new tls.TLSSocket(session.socket, tlsOptions)
+    const tlsSocket = new tls.TLSSocket(rawSocket, tlsOptions)
     session.socket = tlsSocket as net.Socket
+    session.tlsUpgraded = true
+    this.attachSocketListeners(session, session.socket)
   }
 
   /**
@@ -1702,7 +1754,7 @@ export class ImapServer {
       }
 
       // Determine S3 prefix for this folder
-      const prefix = this.getFolderPrefix(folder)
+      const prefix = this.getFolderPrefix(folder, email)
 
       // List objects in S3
       const objects = await this.s3.list({
@@ -1734,7 +1786,7 @@ export class ImapServer {
         // For other folders, all messages in the prefix belong to the user
         if (folder === 'INBOX') {
           const toHeader = headers.to || ''
-          if (!toHeader.toLowerCase().includes(email.toLowerCase())) {
+          if (!this.matchesRecipientAddress(toHeader, email)) {
             continue
           }
 
@@ -1840,7 +1892,7 @@ export class ImapServer {
           // For incoming (INBOX) folder, filter by recipient
           if (prefix === (this.config.prefix || 'incoming/')) {
             const toHeader = headers.to || ''
-            if (!toHeader.toLowerCase().includes(email.toLowerCase())) {
+            if (!this.matchesRecipientAddress(toHeader, email)) {
               continue
             }
           }
@@ -1950,7 +2002,7 @@ export class ImapServer {
           // For incoming (INBOX) folder, filter by recipient
           if (prefix === (this.config.prefix || 'incoming/')) {
             const toHeader = headers.to || ''
-            if (!toHeader.toLowerCase().includes(email.toLowerCase())) {
+            if (!this.matchesRecipientAddress(toHeader, email)) {
               continue
             }
           }
@@ -2058,7 +2110,7 @@ export class ImapServer {
           // For incoming (INBOX) folder, filter by recipient
           if (prefix === (this.config.prefix || 'incoming/')) {
             const toHeader = headers.to || ''
-            if (!toHeader.toLowerCase().includes(email.toLowerCase())) {
+            if (!this.matchesRecipientAddress(toHeader, email)) {
               continue
             }
           }
@@ -2148,7 +2200,7 @@ export class ImapServer {
     }
 
     try {
-      const prefix = this.getFolderPrefix(folder)
+      const prefix = this.getFolderPrefix(folder, email)
 
       const objects = await this.s3.list({
         bucket: this.config.bucket,
@@ -2176,7 +2228,7 @@ export class ImapServer {
         // For INBOX, filter by recipient
         if (folder.toUpperCase() === 'INBOX') {
           const toHeader = headers.to || ''
-          if (!toHeader.toLowerCase().includes(email.toLowerCase())) {
+          if (!this.matchesRecipientAddress(toHeader, email)) {
             continue
           }
         }
@@ -2360,9 +2412,22 @@ export class ImapServer {
   }
 
   /**
+   * Check whether a To/Cc header contains an exact RFC 5322 address match for `email`.
+   */
+  private matchesRecipientAddress(header: string, email: string): boolean {
+    const target = email.trim().toLowerCase()
+    if (!target || !header)
+      return false
+    const addresses = header.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []
+    return addresses.some(addr => addr.toLowerCase() === target)
+  }
+
+  /**
    * Parse IMAP sequence set (e.g., '1:*', '1,3,5', '1:10')
    */
   private parseSequenceSet(set: string, max: number): number[] {
+    if (max <= 0)
+      return []
     const results: number[] = []
 
     for (const part of set.split(',')) {
@@ -2370,15 +2435,17 @@ export class ImapServer {
         const [start = '', end = ''] = part.split(':')
         const s = start === '*' ? max : Number.parseInt(start, 10)
         const e = end === '*' ? max : Number.parseInt(end, 10)
-        for (let i = Math.min(s, e); i <= Math.max(s, e); i++) {
-          if (i > 0 && i <= max) {
-            results.push(i)
-          }
+        if (!Number.isFinite(s) || !Number.isFinite(e))
+          continue
+        const lo = Math.max(1, Math.min(s, e))
+        const hi = Math.min(max, Math.max(s, e))
+        for (let i = lo; i <= hi; i++) {
+          results.push(i)
         }
       }
       else {
         const n = part === '*' ? max : Number.parseInt(part, 10)
-        if (n > 0 && n <= max) {
+        if (Number.isFinite(n) && n > 0 && n <= max) {
           results.push(n)
         }
       }
@@ -2401,23 +2468,24 @@ export class ImapServer {
   }
 
   /**
-   * Get the S3 prefix for a folder
+   * Get the S3 prefix for a folder, isolated per user email for non-INBOX folders.
    */
-  private getFolderPrefix(folder: string): string {
+  private getFolderPrefix(folder: string, email?: string): string {
     const normalizedFolder = folder.toUpperCase()
+    const userScope = email ? `users/${encodeURIComponent(email.toLowerCase())}/` : ''
     switch (normalizedFolder) {
       case 'INBOX':
         return this.config.prefix || 'incoming/'
       case 'TRASH':
-        return 'trash/'
+        return `${userScope}trash/`
       case 'SENT':
-        return 'sent/'
+        return `${userScope}sent/`
       case 'DRAFTS':
-        return 'drafts/'
+        return `${userScope}drafts/`
       case 'JUNK':
-        return 'junk/'
+        return `${userScope}junk/`
       case 'ARCHIVE':
-        return 'archive/'
+        return `${userScope}archive/`
       case 'ALL MAIL':
         return '' // All Mail is a virtual folder - handled specially
       case 'STARRED':
@@ -2426,15 +2494,25 @@ export class ImapServer {
         return '' // Important is a virtual folder - shows important messages
       // Gmail-style Categories
       case 'SOCIAL':
-        return 'categories/social/'
+        return `${userScope}categories/social/`
       case 'FORUMS':
-        return 'categories/forums/'
+        return `${userScope}categories/forums/`
       case 'UPDATES':
-        return 'categories/updates/'
+        return `${userScope}categories/updates/`
       case 'PROMOTIONS':
-        return 'categories/promotions/'
-      default:
-        return `folders/${folder.toLowerCase()}/`
+        return `${userScope}categories/promotions/`
+      default: {
+        const safeFolder = folder
+          .toLowerCase()
+          .replace(/\\/g, '/')
+          .split('/')
+          .filter(segment => segment && segment !== '.' && segment !== '..')
+          .map(segment => encodeURIComponent(segment))
+          .join('/')
+        if (!safeFolder)
+          throw new Error('Invalid mailbox folder name')
+        return `${userScope}folders/${safeFolder}/`
+      }
     }
   }
 
@@ -2892,6 +2970,10 @@ export class ImapServer {
     }
 
     const literalSize = Number.parseInt(literalMatch[1] || '0', 10)
+    if (!Number.isSafeInteger(literalSize) || literalSize < 0 || literalSize > this.MAX_APPEND_LITERAL_BYTES) {
+      this.send(session, `${tag} NO [TOOBIG] APPEND literal exceeds ${this.MAX_APPEND_LITERAL_BYTES} bytes`)
+      return
+    }
     const argsWithoutLiteral = args.substring(0, args.lastIndexOf('{')).trim()
 
     // Parse mailbox name (may be quoted)
@@ -2967,7 +3049,7 @@ export class ImapServer {
     }
 
     // Validate mailbox exists
-    const prefix = this.getFolderPrefix(mailbox)
+    const prefix = this.getFolderPrefix(mailbox, session.email)
     if (this.isVirtualFolder(mailbox)) {
       this.send(session, `${tag} NO [CANNOT] Cannot APPEND to virtual folder`)
       return

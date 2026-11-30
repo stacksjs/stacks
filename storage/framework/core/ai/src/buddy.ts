@@ -395,8 +395,8 @@ export async function configureGitUser(): Promise<void> {
   const { $: _$ } = await import('bun')
   const { name, email } = currentState.github
 
-  await _$`cd ${currentState.repo.path} && git config user.name ${name}`.quiet()
-  await _$`cd ${currentState.repo.path} && git config user.email ${email}`.quiet()
+  await _$`cd ${currentState.repo.path} && git config user.name -- ${name}`.quiet()
+  await _$`cd ${currentState.repo.path} && git config user.email -- ${email}`.quiet()
 }
 
 /**

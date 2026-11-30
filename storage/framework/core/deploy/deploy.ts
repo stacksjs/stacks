@@ -75,13 +75,21 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
     throw new Error(`Bucket ${fullBucketName} does not exist`)
   }
 
-  // Sync build directory to S3
+  // Sync build directory to S3 (do not mark HTML entrypoints immutable for 1 year)
   await s3.sync({
     source: buildPath,
     bucket: fullBucketName,
     acl: 'public-read',
     cacheControl: 'public, max-age=31536000, immutable',
+    exclude: ['*.html'],
     delete: true, // Delete files not in source
+  })
+  await s3.sync({
+    source: buildPath,
+    bucket: fullBucketName,
+    acl: 'public-read',
+    cacheControl: 'no-cache, must-revalidate',
+    include: ['*.html'],
   })
 
   console.log(`   ✅ Files uploaded successfully`)
@@ -125,11 +133,12 @@ async function findDistribution(cloudfront: CloudFrontClient, bucketName: string
   try {
     const distributions = await cloudfront.listDistributions()
 
-    // Find distribution with matching S3 origin
-    // Note: CloudFront distribution origins would contain the bucket domain name
-    const distribution = distributions.find(dist =>
-      dist.DomainName?.includes(bucketName)
-    )
+    // Find distribution whose S3 origin domain (or distribution domain) matches the bucket name
+    const distribution = distributions.find((dist: any) => {
+      const originItems: Array<{ DomainName?: string }> = dist.Origins?.Items ?? dist.origins ?? []
+      return originItems.some(origin => origin.DomainName?.includes(bucketName))
+        || dist.DomainName?.includes(bucketName)
+    })
 
     return distribution?.Id || null
   } catch {

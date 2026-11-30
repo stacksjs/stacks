@@ -31,12 +31,16 @@ export async function* streamText(events: AsyncIterable<AIStreamEvent>): AsyncGe
   return result
 }
 
+const MAX_SSE_LINE_CHARS = 16 * 1024 * 1024
+
 /** The lines of a response body, decoded as UTF-8 across chunk boundaries. */
 async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder()
   let buffer = ''
   for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
     buffer += decoder.decode(chunk, { stream: true })
+    if (buffer.length > MAX_SSE_LINE_CHARS)
+      throw new Error('SSE stream line exceeded maximum buffer size')
     const parts = buffer.split('\n')
     buffer = parts.pop() ?? ''
     for (const line of parts)

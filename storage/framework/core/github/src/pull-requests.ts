@@ -41,9 +41,13 @@ export interface RepositoryTree {
 }
 
 function repoPath(owner: string, repo: string): string {
-  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo))
+  if (
+    owner === '.' || owner === '..' || repo === '.' || repo === '..'
+    || !/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)
+  ) {
     throw new Error('GitHub owner and repository names contain invalid characters')
-  return `/repos/${owner}/${repo}`
+  }
+  return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
 }
 
 function validateBranch(branch: string): void {

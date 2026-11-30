@@ -7,7 +7,7 @@ import { ghFetch, GITHUB_API } from './client'
  */
 export async function fetchRepoActiveRuns(owner: string, name: string): Promise<{ running: number, queued: number }> {
   try {
-    const runRes = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs?status=in_progress&per_page=100`)
+    const runRes = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?status=in_progress&per_page=100`)
     if (!runRes.ok)
       return { running: 0, queued: 0 }
 
@@ -17,7 +17,7 @@ export async function fetchRepoActiveRuns(owner: string, name: string): Promise<
       return { running: 0, queued: 0 }
 
     const counts = await Promise.all(runs.map(async (r) => {
-      const jobsRes = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs/${r.id}/jobs`)
+      const jobsRes = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(r.id))}/jobs`)
       if (!jobsRes.ok)
         return { running: 0, queued: 0 }
       const jobsData = await jobsRes.json() as { jobs: Array<{ status: string }> }

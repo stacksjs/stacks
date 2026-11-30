@@ -3,7 +3,7 @@ import { ghFetch, GITHUB_API } from './client'
 
 async function fillLatestCommit(base: RepoStatus, owner: string, name: string, branch: string): Promise<void> {
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/commits?sha=${branch}&per_page=1`)
+    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?sha=${encodeURIComponent(branch)}&per_page=1`)
     if (!res.ok)
       return
 
@@ -29,7 +29,7 @@ async function fillLatestCommit(base: RepoStatus, owner: string, name: string, b
 
 export async function fetchFailedJobs(owner: string, name: string, runId: number): Promise<FailedJob[]> {
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs/${runId}/jobs?filter=latest`)
+    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`)
     if (!res.ok)
       return []
 
@@ -68,7 +68,7 @@ export async function fetchRepoStatus(owner: string, name: string, defaultBranch
   }
 
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs?branch=${defaultBranch}&event=push&per_page=1`)
+    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?branch=${encodeURIComponent(defaultBranch)}&event=push&per_page=1`)
 
     if (!res.ok) {
       base.status = 'error'

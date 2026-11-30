@@ -55,7 +55,10 @@ export async function fetchWithRetry(
   let lastResponse: Response | undefined
 
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
-    lastResponse = await fetch(input, init)
+    const requestInit: RequestInit = init?.signal
+      ? init
+      : { ...init, signal: AbortSignal.timeout(60_000) }
+    lastResponse = await fetch(input, requestInit)
 
     // 2xx — done.
     if (lastResponse.ok) return lastResponse
@@ -73,10 +76,9 @@ export async function fetchWithRetry(
     const backoff = retryAfterMs ?? exponentialBackoff(attempt, cfg)
     const delay = Math.min(backoff, cfg.maxDelayMs)
 
-    // Drain the body so the connection can be reused (Bun
-    // sometimes warns about un-consumed bodies otherwise).
+    // Cancel the response body without buffering arbitrary payloads in memory.
     try {
-      await lastResponse.text().catch(() => {})
+      await lastResponse.body?.cancel().catch(() => {})
     }
     catch {
       // ignore

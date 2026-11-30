@@ -321,46 +321,54 @@ function hostOf(domain: string, fqdn: string): string {
  */
 export function renderDnsConfig(domain: string, records: DnsRecord[]): string {
   const byType = (t: DnsRecordType): DnsRecord[] => records.filter(r => r.type === t)
+  const safeDomainComment = domain.replace(/[\r\n]/g, '')
+  const str = (value: string): string => `'${value
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, '\\\'')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')}'`
   const lines: string[] = [
     `import type { DnsConfig } from '@stacksjs/types'`,
     ``,
-    `// Records for ${domain}, pulled from live DNS via \`buddy dns:pull\`.`,
+    `// Records for ${safeDomainComment}, pulled from live DNS via \`buddy dns:pull\`.`,
     `const dns: DnsConfig = {`,
   ]
 
   const a = [...byType('A'), ...byType('AAAA')]
   if (a.length) {
     lines.push(`  a: [`)
-    for (const r of byType('A')) lines.push(`    { name: '${hostOf(domain, r.name)}', address: '${r.content}', ttl: 600 },`)
+    for (const r of byType('A')) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
     const aaaa = byType('AAAA')
     if (aaaa.length) {
       lines.push(`  aaaa: [`)
-      for (const r of aaaa) lines.push(`    { name: '${hostOf(domain, r.name)}', address: '${r.content}', ttl: 600 },`)
+      for (const r of aaaa) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
       lines.push(`  ],`)
     }
   }
   const cname = byType('CNAME')
   if (cname.length) {
     lines.push(`  cname: [`)
-    for (const r of cname) lines.push(`    { name: '${hostOf(domain, r.name)}', target: '${r.content}', ttl: 'auto' },`)
+    for (const r of cname) lines.push(`    { name: ${str(hostOf(domain, r.name))}, target: ${str(r.content)}, ttl: 'auto' },`)
     lines.push(`  ],`)
   }
   const txt = byType('TXT')
   if (txt.length) {
     lines.push(`  txt: [`)
-    for (const r of txt) lines.push(`    { name: '${hostOf(domain, r.name)}', ttl: 'auto', content: ${JSON.stringify(unquote(r.content))} },`)
+    for (const r of txt) lines.push(`    { name: ${str(hostOf(domain, r.name))}, ttl: 'auto', content: ${JSON.stringify(unquote(r.content))} },`)
     lines.push(`  ],`)
   }
   const mx = byType('MX')
   if (mx.length) {
     lines.push(`  mx: [`)
-    for (const r of mx) lines.push(`    { name: '${hostOf(domain, r.name)}', mailServer: '${r.content}', ttl: 'auto', priority: ${r.priority ?? 10} },`)
+    for (const r of mx) lines.push(`    { name: ${str(hostOf(domain, r.name))}, mailServer: ${str(r.content)}, ttl: 'auto', priority: ${Number.isFinite(r.priority) ? r.priority : 10} },`)
     lines.push(`  ],`)
   }
   const ns = byType('NS')
   if (ns.length)
-    lines.push(`  nameservers: [${ns.map(r => `'${normalizeName(r.content)}'`).join(', ')}],`)
+    lines.push(`  nameservers: [${ns.map(r => str(normalizeName(r.content))).join(', ')}],`)
 
   lines.push(`}`, ``, `export default dns`, ``)
   return lines.join('\n')

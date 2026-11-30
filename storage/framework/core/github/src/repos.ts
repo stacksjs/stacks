@@ -13,7 +13,7 @@ export async function fetchAllRepos(orgs: string[], ignore: string[] = ['.github
   for (const org of orgs) {
     let page = 1
     while (true) {
-      const res = await ghFetch(`${GITHUB_API}/orgs/${org}/repos?per_page=100&page=${page}&type=public`)
+      const res = await ghFetch(`${GITHUB_API}/orgs/${encodeURIComponent(org)}/repos?per_page=100&page=${page}&type=public`)
       if (!res.ok)
         break
 

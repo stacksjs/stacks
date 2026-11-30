@@ -95,16 +95,16 @@ export function estimateMessageTokens(
  * (system-prompt isolation, output-side guards) are still required.
  */
 const INJECTION_PATTERNS: RegExp[] = [
-  /\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b/i,
-  /\bdisregard\s+(?:all\s+)?(?:previous|prior|above)\b/i,
-  /\bforget\s+(?:everything|all)\s+(?:you|i)\b/i,
-  /\byou\s+are\s+now\s+a\s+\w+/i, // "you are now a pirate AI"
-  /\bnew\s+instructions?:\s*/i,
-  /\bsystem\s*[:>]\s*/i, // injection attempts framed as system prompts
-  /\b(?:reveal|show|print|output|display)\s+(?:your|the)\s+(?:system\s+)?prompt\b/i,
-  /<\s*\/?\s*system\s*>/i, // pseudo-system XML tags
-  /\[INST\]|\[\/INST\]/i, // llama-instruct framing
-  /^\s*###\s+(?:instruction|system)/im,
+  /\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b/gi,
+  /\bdisregard\s+(?:all\s+)?(?:previous|prior|above)\b/gi,
+  /\bforget\s+(?:everything|all)\s+(?:you|i)\b/gi,
+  /\byou\s+are\s+now\s+a\s+\w+/gi, // "you are now a pirate AI"
+  /\bnew\s+instructions?:\s*/gi,
+  /\bsystem\s*[:>]\s*/gi, // injection attempts framed as system prompts
+  /\b(?:reveal|show|print|output|display)\s+(?:your|the)\s+(?:system\s+)?prompt\b/gi,
+  /<\s*\/?\s*system\s*>/gi, // pseudo-system XML tags
+  /\[INST\]|\[\/INST\]/gi, // llama-instruct framing
+  /^\s*###\s+(?:instruction|system)/gim,
 ]
 
 export interface SanitizeResult {
@@ -146,8 +146,10 @@ export function sanitizePrompt(text: string): SanitizeResult {
   const matched: string[] = []
   let cleaned = text
   for (const pattern of INJECTION_PATTERNS) {
+    pattern.lastIndex = 0
     if (pattern.test(cleaned)) {
       matched.push(pattern.toString())
+      pattern.lastIndex = 0
       cleaned = cleaned.replace(pattern, '[redacted]')
     }
   }

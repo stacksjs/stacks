@@ -121,11 +121,18 @@ export class MCPClient {
     const transport = this.config.transport as { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
     const { spawn } = await import('bun')
 
+    const minimalEnv: Record<string, string> = {}
+    for (const key of ['PATH', 'HOME', 'TMPDIR', 'USER', 'LANG', 'LC_ALL']) {
+      const value = process.env[key]
+      if (value !== undefined)
+        minimalEnv[key] = value
+    }
+
     this.process = spawn([transport.command, ...(transport.args || [])], {
       stdin: 'pipe',
       stdout: 'pipe',
-      stderr: 'pipe',
-      env: { ...process.env, ...transport.env },
+      stderr: 'ignore',
+      env: { ...minimalEnv, ...transport.env },
     })
 
     // Start reading stdout for responses
@@ -147,6 +154,30 @@ export class MCPClient {
 
     // Discover capabilities
     await this.discoverCapabilities()
+  }
+
+  private async parseHttpRpcResponse(response: Response): Promise<any> {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase()
+    if (contentType.includes('text/event-stream')) {
+      const text = await response.text()
+      const dataLines = text
+        .split(/\r?\n/)
+        .filter(line => line.startsWith('data:'))
+        .map(line => line.slice(5).trim())
+        .filter(Boolean)
+      for (let i = dataLines.length - 1; i >= 0; i--) {
+        try {
+          const parsed = JSON.parse(dataLines[i]!)
+          if (parsed && typeof parsed === 'object' && ('result' in parsed || 'error' in parsed))
+            return parsed
+        }
+        catch {
+          // keep looking for the JSON-RPC envelope
+        }
+      }
+      throw new Error('MCP SSE response contained no valid JSON-RPC message')
+    }
+    return response.json()
   }
 
   private async connectHTTP(): Promise<void> {
@@ -178,7 +209,7 @@ export class MCPClient {
       throw new Error(`MCP HTTP connection error: ${error}`)
     }
 
-    const initialized = await response.json()
+    const initialized = await this.parseHttpRpcResponse(response)
     if (initialized.error || typeof initialized.result?.protocolVersion !== 'string')
       throw new Error(initialized.error?.message || 'Invalid MCP initialization response')
     this.serverCapabilities = initialized.result.capabilities ?? {}
@@ -186,6 +217,29 @@ export class MCPClient {
     this.sessionId = response.headers.get('mcp-session-id')
     await this.sendNotification('notifications/initialized')
     await this.discoverCapabilities()
+  }
+
+  private async writeStdio(message: string): Promise<void> {
+    const stdin = this.process?.stdin as
+      | { write?: (data: Uint8Array | string) => number | Promise<number>, flush?: () => number | Promise<number>, getWriter?: () => WritableStreamDefaultWriter<Uint8Array> }
+      | undefined
+    if (!stdin)
+      return
+    const bytes = new TextEncoder().encode(message)
+    if (typeof stdin.write === 'function') {
+      await stdin.write(bytes)
+      if (typeof stdin.flush === 'function')
+        await stdin.flush()
+    }
+    else if (typeof stdin.getWriter === 'function') {
+      const writer = stdin.getWriter()
+      try {
+        await writer.write(bytes)
+      }
+      finally {
+        writer.releaseLock()
+      }
+    }
   }
 
   private async readStdout(): Promise<void> {
@@ -197,6 +251,7 @@ export class MCPClient {
     if (!reader) return
 
     const decoder = new TextDecoder()
+    const MAX_BUFFER_CHARS = 16 * 1024 * 1024
 
     try {
       while (true) {
@@ -204,11 +259,22 @@ export class MCPClient {
         if (done) break
 
         this.buffer += decoder.decode(value, { stream: true })
+        if (this.buffer.length > MAX_BUFFER_CHARS) {
+          this.buffer = ''
+          throw new Error('MCP stdio message exceeded 16 MiB buffer limit')
+        }
         this.processBuffer()
       }
     }
     catch {
-      // Process exited
+      // Process exited or stream overflowed
+    }
+    finally {
+      const disconnectError = new Error('MCP stdio transport closed before response arrived')
+      for (const [id, pending] of this.pendingRequests) {
+        this.pendingRequests.delete(id)
+        pending.reject(disconnectError)
+      }
     }
   }
 
@@ -254,13 +320,7 @@ export class MCPClient {
     }) + '\n'
 
     if (this.config.transport.type === 'stdio' && this.process) {
-      const writer = (this.process.stdin as WritableStream<Uint8Array> | undefined)?.getWriter()
-      if (writer) {
-        await writer.write(new TextEncoder().encode(message))
-        writer.releaseLock()
-      }
-
-      return new Promise((resolve, reject) => {
+      const promise = new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
           this.pendingRequests.delete(id)
           reject(new Error(`MCP request timeout: ${method}`))
@@ -277,6 +337,15 @@ export class MCPClient {
           },
         })
       })
+      try {
+        await this.writeStdio(message)
+      }
+      catch (error) {
+        const pending = this.pendingRequests.get(id)
+        this.pendingRequests.delete(id)
+        pending?.reject(error instanceof Error ? error : new Error(String(error)))
+      }
+      return promise
     }
 
     if (this.config.transport.type === 'sse' || this.config.transport.type === 'streamable-http') {
@@ -300,7 +369,7 @@ export class MCPClient {
         throw new Error(`MCP request error: ${error}`)
       }
 
-      const result = (await response.json())
+      const result = await this.parseHttpRpcResponse(response)
       if (result.error) {
         throw new Error(result.error.message || 'MCP error')
       }
@@ -318,11 +387,7 @@ export class MCPClient {
     }) + '\n'
 
     if (this.config.transport.type === 'stdio' && this.process) {
-      const writer = (this.process.stdin as WritableStream<Uint8Array> | undefined)?.getWriter()
-      if (writer) {
-        await writer.write(new TextEncoder().encode(message))
-        writer.releaseLock()
-      }
+      await this.writeStdio(message)
     }
     else if (this.config.transport.type === 'sse' || this.config.transport.type === 'streamable-http') {
       const transport = this.config.transport
@@ -572,13 +637,18 @@ export class MCPManager {
    * Tool name format: "serverName/toolName" or just "toolName" if unique.
    */
   async callTool(toolPath: string, args: Record<string, unknown> = {}): Promise<MCPToolCallResult> {
-    if (toolPath.includes('/')) {
-      const [serverName, toolName] = toolPath.split('/', 2)
+    const separator = toolPath.includes('/') ? '/' : toolPath.includes('__') ? '__' : null
+    if (separator) {
+      const idx = toolPath.indexOf(separator)
+      const serverName = toolPath.slice(0, idx)
+      const toolName = toolPath.slice(idx + separator.length)
       if (!serverName || !toolName)
         throw new Error(`Invalid MCP tool path: ${toolPath}`)
       const client = this.clients.get(serverName)
-      if (!client) throw new Error(`MCP server not found: ${serverName}`)
-      return client.callTool(toolName, args)
+      if (client)
+        return client.callTool(toolName, args)
+      if (separator === '/')
+        throw new Error(`MCP server not found: ${serverName}`)
     }
 
     // Search all servers for the tool

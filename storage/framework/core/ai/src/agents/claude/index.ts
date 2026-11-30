@@ -80,13 +80,13 @@ export function createClaudeLocalAgent(config: ClaudeAgentConfig = {}): AIDriver
       const cwd = config.cwd || process.cwd()
 
       try {
-        const result = await _$`cd ${cwd} && claude --print --dangerously-skip-permissions ${fullPrompt}`.quiet()
+        const result = await _$`cd ${cwd} && claude --print --dangerously-skip-permissions -- ${fullPrompt}`.quiet()
         return result.text().trim()
       }
       catch {
         // Try with allowedTools flag as alternative
         try {
-          const result = await _$`cd ${cwd} && claude --print --allowedTools "Write,Edit,Bash" ${fullPrompt}`.quiet()
+          const result = await _$`cd ${cwd} && claude --print --allowedTools "Write,Edit,Bash" -- ${fullPrompt}`.quiet()
           return result.text().trim()
         }
         catch (innerError) {
@@ -111,10 +111,16 @@ export function createClaudeEC2Agent(config: ClaudeAgentConfig): AIDriver {
     name: 'Claude CLI (EC2)',
 
     async process(command: string, context: string, _history: AIMessage[]): Promise<string> {
-      const { $: _$ } = await import('bun')
+      const { spawn } = await import('bun')
 
       if (!ec2Host) {
         throw new Error('BUDDY_EC2_HOST environment variable not set. Set it to your EC2 instance IP/hostname.')
+      }
+      if (!/^[a-z0-9._-]+$/i.test(ec2User) || ec2User.startsWith('-')) {
+        throw new Error('Invalid BUDDY_EC2_USER value')
+      }
+      if (!/^[a-z0-9.:_-]+$/i.test(ec2Host) || ec2Host.startsWith('-')) {
+        throw new Error('Invalid BUDDY_EC2_HOST value')
       }
 
       // Build the full prompt with context
@@ -122,16 +128,28 @@ export function createClaudeEC2Agent(config: ClaudeAgentConfig): AIDriver {
         ? `Context:\n${context}\n\nUser request: ${command}`
         : command
 
-      // Escape the prompt for SSH
+      // Escape the prompt for the remote POSIX shell single-quoted literal
       const escapedPrompt = fullPrompt.replace(/'/g, `'\\''`)
-
-      // Build SSH command
-      const sshArgs = ec2Key ? `-i ${ec2Key}` : ''
       const sshTarget = `${ec2User}@${ec2Host}`
+      const argv = [
+        'ssh',
+        ...(ec2Key ? ['-i', ec2Key] : []),
+        '--',
+        sshTarget,
+        `claude --print -- '${escapedPrompt}'`,
+      ]
 
       try {
-        const result = await _$`ssh ${sshArgs} ${sshTarget} "claude --print '${escapedPrompt}'"`.quiet()
-        return result.text().trim()
+        const proc = spawn(argv, { stdout: 'pipe', stderr: 'pipe' })
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ])
+        if (exitCode !== 0) {
+          throw new Error(stderr.trim() || `ssh exited with status ${exitCode}`)
+        }
+        return stdout.trim()
       }
       catch (error) {
         throw new Error(`EC2 Claude CLI error: ${(error as Error).message}. Make sure SSH is configured and claude CLI is installed on EC2.`)
@@ -159,11 +177,12 @@ export async function processCommandStreaming(
     '--verbose',
     '--output-format', 'stream-json',
     '--dangerously-skip-permissions',
+    '--',
     command,
   ], {
     cwd,
     stdout: 'pipe',
-    stderr: 'pipe',
+    stderr: 'ignore',
   })
 
   let fullResponse = ''
@@ -281,6 +300,14 @@ export async function processCommandStreaming(
       }
       catch (error) {
         controller.error(error)
+      }
+    },
+    cancel() {
+      try {
+        proc.kill()
+      }
+      catch {
+        // Process already exited
       }
     },
   })

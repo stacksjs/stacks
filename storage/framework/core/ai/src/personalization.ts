@@ -271,7 +271,7 @@ function buildProfileSummary(profile: UserProfile): string {
     .map(([key, value]) => `${key}: ${value.toFixed(2)}`)
     .join(', ')
 
-  const recentInteractions = profile.interactions
+  const recentInteractions = [...profile.interactions]
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, 10)
     .map(i => `${i.type} on ${i.itemId}`)
@@ -286,13 +286,15 @@ Recent Interactions: ${recentInteractions || 'none'}`
 // User Profile Building
 // ============================================================================
 
+const FORBIDDEN_PREF_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 /**
  * Create a new empty user profile.
  */
 export function createProfile(id: string, segments: string[] = []): UserProfile {
   return {
     id,
-    preferences: {},
+    preferences: Object.create(null) as Record<string, number>,
     interactions: [],
     segments,
   }
@@ -316,9 +318,12 @@ export function recordInteraction(profile: UserProfile, interaction: Interaction
     custom: interaction.weight || 0.3,
   }
 
-  const weight = weights[interaction.type] || 0.1
+  const weight = Object.hasOwn(weights, interaction.type) ? weights[interaction.type]! : 0.1
   const key = interaction.itemId
-  profile.preferences[key] = (profile.preferences[key] || 0) + weight
+  if (!FORBIDDEN_PREF_KEYS.has(key)) {
+    const current = Object.hasOwn(profile.preferences, key) ? profile.preferences[key]! : 0
+    profile.preferences[key] = current + weight
+  }
 
   return profile
 }

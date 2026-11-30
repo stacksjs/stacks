@@ -50,17 +50,39 @@ export function githubHeaders(token?: string, anonymous = false): Record<string,
   }
 }
 
+function parseRetryAfterMs(header: string | null): number | null {
+  if (!header)
+    return null
+  const seconds = Number(header)
+  if (Number.isFinite(seconds) && seconds >= 0)
+    return seconds * 1000
+  const dateMs = Date.parse(header)
+  if (Number.isFinite(dateMs))
+    return Math.max(0, dateMs - Date.now())
+  return null
+}
+
+function assertAllowedGitHubOrigin(url: string, apiBase: string): void {
+  const target = new URL(url)
+  const allowed = new URL(apiBase)
+  if (target.origin !== allowed.origin)
+    throw new Error(`Refusing to send GitHub credentials to unexpected origin: ${target.origin}`)
+}
+
 function retryDelay(res: Response, attempt: number): number | null {
   const isRateLimit = res.status === 429
     || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || !!res.headers.get('retry-after')))
   if (!isRateLimit)
     return null
-  const retryAfterHeader = res.headers.get('retry-after')
+  const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'))
+  if (retryAfterMs !== null)
+    return retryAfterMs
   const resetHeader = res.headers.get('x-ratelimit-reset')
-  if (retryAfterHeader)
-    return Number(retryAfterHeader) * 1000
-  if (resetHeader)
-    return Math.max(0, Number(resetHeader) * 1000 - Date.now()) + 500
+  if (resetHeader) {
+    const resetSec = Number(resetHeader)
+    if (Number.isFinite(resetSec))
+      return Math.max(0, resetSec * 1000 - Date.now()) + 500
+  }
   return 1000 * 2 ** attempt
 }
 
@@ -72,17 +94,30 @@ export async function githubRequest(
   attempt = 0,
 ): Promise<Response> {
   const fetcher = options.fetch ?? globalThis.fetch
-  const url = path.startsWith('http') ? path : `${options.apiUrl ?? GITHUB_API}${path.startsWith('/') ? path : `/${path}`}`
+  const apiBase = options.apiUrl ?? GITHUB_API
+  const url = path.startsWith('http://') || path.startsWith('https://')
+    ? path
+    : `${apiBase}${path.startsWith('/') ? path : `/${path}`}`
+  if (!options.anonymous)
+    assertAllowedGitHubOrigin(url, apiBase)
+
+  const mergedHeaders = new Headers(githubHeaders(options.token, options.anonymous))
+  if (init.headers) {
+    const extra = new Headers(init.headers)
+    extra.forEach((value, key) => mergedHeaders.set(key, value))
+  }
+
   const response = await fetcher(url, {
     ...init,
     signal: init.signal ?? options.signal,
-    headers: { ...githubHeaders(options.token, options.anonymous), ...init.headers },
+    headers: mergedHeaders,
   })
   if (response.ok || attempt >= 3 || options.retry === false)
     return response
   const waitMs = retryDelay(response, attempt)
   if (waitMs === null)
     return response
+  await response.body?.cancel().catch(() => {})
   await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 30_000)))
   return githubRequest(path, init, options, attempt + 1)
 }
@@ -115,23 +150,15 @@ export async function githubJson<T>(
  * permanently rate-limited token doesn't hang callers indefinitely.
  */
 export async function ghFetch(url: string, attempt = 0): Promise<Response> {
-  const res = await fetch(url, { headers: ghHeaders() })
+  assertAllowedGitHubOrigin(url, GITHUB_API)
+  const res = await fetch(url, { headers: ghHeaders(), redirect: 'error' })
   if (res.ok || attempt >= 3)
     return res
 
-  const isRateLimit
-    = res.status === 429
-      || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.get('retry-after')))
-  if (!isRateLimit)
+  const waitMs = retryDelay(res, attempt)
+  if (waitMs === null)
     return res
-
-  const retryAfterHeader = res.headers.get('retry-after')
-  const resetHeader = res.headers.get('x-ratelimit-reset')
-  let waitMs = 1000 * 2 ** attempt
-  if (retryAfterHeader)
-    waitMs = Number(retryAfterHeader) * 1000
-  else if (resetHeader)
-    waitMs = Math.max(0, Number(resetHeader) * 1000 - Date.now()) + 500
+  await res.body?.cancel().catch(() => {})
   await new Promise(r => setTimeout(r, Math.min(waitMs, 30_000)))
   return ghFetch(url, attempt + 1)
 }

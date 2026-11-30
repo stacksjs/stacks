@@ -48,15 +48,32 @@ async function deleteRecordsForZone(
   if (!hostedZone)
     return err(handleError(`Hosted Zone not found for domain: ${domainName}`))
 
-  // Fetch all record sets and filter out NS/SOA (which are required)
-  const recordSets = await route53.listResourceRecordSets({
-    HostedZoneId: hostedZone.Id,
-  })
+  // Fetch all record sets across all Route53 pages and filter out NS/SOA (which are required)
+  const allRecordSets: any[] = []
+  let startRecordName: string | undefined
+  let startRecordType: string | undefined
+  let startRecordIdentifier: string | undefined
 
-  if (!recordSets || !recordSets.ResourceRecordSets)
+  while (true) {
+    const page: any = await route53.listResourceRecordSets({
+      HostedZoneId: hostedZone.Id,
+      ...(startRecordName ? { StartRecordName: startRecordName } : {}),
+      ...(startRecordType ? { StartRecordType: startRecordType } : {}),
+      ...(startRecordIdentifier ? { StartRecordIdentifier: startRecordIdentifier } : {}),
+    })
+    if (page?.ResourceRecordSets?.length)
+      allRecordSets.push(...page.ResourceRecordSets)
+    if (!page?.IsTruncated || !page.NextRecordName)
+      break
+    startRecordName = page.NextRecordName
+    startRecordType = page.NextRecordType
+    startRecordIdentifier = page.NextRecordIdentifier
+  }
+
+  if (allRecordSets.length === 0)
     return err(handleError(`No DNS records found for domain: ${domainName}`))
 
-  const changes = recordSets.ResourceRecordSets
+  const changes = allRecordSets
     .filter((rs: any) => rs.Type !== 'NS' && rs.Type !== 'SOA')
     .map((recordSet: any) => ({ Action: 'DELETE' as const, ResourceRecordSet: recordSet }))
 

@@ -296,12 +296,17 @@ export async function analyzeImage(
 }
 
 async function resolveImageToBase64(input: ImageInput, options: VisionOptions = {}): Promise<{ data: string; mediaType: string }> {
+  const maxBytes = options.fetch?.maxBytes ?? DEFAULT_MAX_IMAGE_BYTES
+
   if (input.type === 'base64') {
+    const decoded = Buffer.from(input.data, 'base64')
+    if (decoded.byteLength > maxBytes)
+      throw new Error(`Image payload exceeds maximum allowed size of ${maxBytes} bytes`)
+    await assertClean(new Uint8Array(decoded), { surface: 'ai', originalName: 'image' })
     return { data: input.data, mediaType: input.mediaType }
   }
 
   if (input.type === 'url') {
-    const maxBytes = options.fetch?.maxBytes ?? DEFAULT_MAX_IMAGE_BYTES
     const response = await fetchPublicUrl(input.url, {}, {
       allowHttp: options.fetch?.allowHttp,
       allowPrivate: options.fetch?.allowPrivate,
@@ -319,8 +324,11 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
   }
 
   if (input.type === 'file') {
-    const { readFile } = await import('node:fs/promises')
+    const { readFile, stat } = await import('node:fs/promises')
     const path = await resolveAllowedImagePath(input.path, options.fileRoots ?? [storagePath()])
+    const info = await stat(path)
+    if (info.size > maxBytes)
+      throw new Error(`Image file exceeds maximum allowed size of ${maxBytes} bytes`)
     const buffer = await readFile(path)
     await assertClean(new Uint8Array(buffer), { surface: 'ai', originalName: path.split('/').pop() })
     const base64 = buffer.toString('base64')
@@ -428,16 +436,12 @@ async function analyzeImageOpenAI(
   const maxTokens = options.maxTokens || 4096
   const detail = options.detail || 'auto'
 
-  let imageContent: any
-  if (imageInput.type === 'url') {
-    imageContent = { type: 'image_url', image_url: { url: imageInput.url, detail } }
-  }
-  else {
-    const { data, mediaType } = await resolveImageToBase64(imageInput, options)
-    imageContent = {
-      type: 'image_url',
-      image_url: { url: `data:${mediaType};base64,${data}`, detail },
-    }
+  // Always fetch & scan via resolveImageToBase64 so SSRF, size caps, content-type
+  // validation, and malware scanning apply identically across OpenAI and Anthropic.
+  const { data, mediaType } = await resolveImageToBase64(imageInput, options)
+  const imageContent = {
+    type: 'image_url',
+    image_url: { url: `data:${mediaType};base64,${data}`, detail },
   }
 
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -594,16 +598,11 @@ export async function analyzeImages(
     const contentBlocks: any[] = []
 
     for (const img of images) {
-      if (img.type === 'url') {
-        contentBlocks.push({ type: 'image_url', image_url: { url: img.url, detail } })
-      }
-      else {
-        const { data, mediaType } = await resolveImageToBase64(img, options)
-        contentBlocks.push({
-          type: 'image_url',
-          image_url: { url: `data:${mediaType};base64,${data}`, detail },
-        })
-      }
+      const { data, mediaType } = await resolveImageToBase64(img, options)
+      contentBlocks.push({
+        type: 'image_url',
+        image_url: { url: `data:${mediaType};base64,${data}`, detail },
+      })
     }
     contentBlocks.push({ type: 'text', text: prompt })
 
