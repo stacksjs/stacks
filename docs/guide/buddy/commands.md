@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **421 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **422 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -67,7 +67,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `schedule` | 9 |
 | `search` | 2 |
 | `search-engine` | 2 |
-| `security` | 1 |
+| `security` | 2 |
 | `seed` | 2 |
 | `serve` | 1 |
 | `server` | 5 |
@@ -1979,6 +1979,7 @@ Run health checks on your Stacks installation
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--no-fail` | Print results but always exit 0 (CI ramp-up) | boolean, optional, negated | `true` |
+| `--production` | Also enforce production readiness invariants (APP_KEY, APP_DEBUG, HTTPS APP_URL, drivers) | boolean, optional | - |
 
 ### `domains:add`
 
@@ -5693,6 +5694,34 @@ Re-index a model (Scout-style alias for search-engine:update)
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `security:audit`
+
+Audit direct and transitive lockfile dependencies against OSV security advisories via Buddy Bot (CVSS, CWE, dependency paths, SARIF)
+
+- Usage: `$ buddy security:audit`
+- Namespace: `security`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-f`, `--format` | Output format: pretty, markdown, json, or sarif | value, required | `"pretty"` |
+| `--severity` | Minimum severity to report: low, moderate, high, or critical | value, required | `"low"` |
+| `--fail-on` | Exit non-zero at or above severity: low, moderate, high, critical, or none | value, required | `"moderate"` |
+| `--direct-only` | Only audit direct dependencies declared in manifests | boolean, optional | `false` |
+| `--fix` | Apply minimal package.json overrides for fixable transitive npm vulnerabilities | boolean, optional | `false` |
+| `-o`, `--output` | Write formatted audit output to a file | value, required | - |
+| `--github-summary` | Also append Markdown report to $GITHUB_STEP_SUMMARY | boolean, optional | `false` |
+| `--path` | Scan this directory instead of the project | value, required | - |
+
+Examples:
+
+```bash
+buddy security:audit
+buddy security:audit --format sarif --output audit.sarif --fail-on high
+buddy security:audit --fix
+```
 
 ### `security:scan`
 

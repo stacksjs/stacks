@@ -9,10 +9,160 @@ import { storage } from '@stacksjs/storage'
 import { isSupportedBunVersion, isVersionGreaterThanOrEqual, minimumBunVersion } from '@stacksjs/utils'
 import { FEATURE_NAMES, featurePathsPresent } from './features'
 
-interface HealthCheck {
-  name: string
-  status: 'pass' | 'warn' | 'fail'
-  message: string
+export type HealthCheckStatus = 'pass' | 'warn' | 'fail'
+
+export interface HealthCheck {
+  readonly name: string
+  readonly status: HealthCheckStatus
+  readonly message: string
+}
+
+export interface ProductionEnvInput {
+  readonly APP_ENV?: string
+  readonly APP_DEBUG?: string
+  readonly APP_KEY?: string
+  readonly APP_URL?: string
+  readonly DB_CONNECTION?: string
+  readonly CACHE_DRIVER?: string
+  readonly SESSION_DRIVER?: string
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0'] as const)
+const PLACEHOLDER_KEYS = new Set(['changeme', 'secret', 'your-app-key', 'base64:'] as const)
+
+/**
+ * Evaluate production-readiness invariants from environment values without
+ * side effects, so both `buddy doctor --production` and unit tests exercise
+ * the exact same checks.
+ */
+export function evaluateProductionReadiness(env: ProductionEnvInput): readonly HealthCheck[] {
+  const checks: HealthCheck[] = []
+
+  // 1. APP_KEY strength
+  const rawKey = (env.APP_KEY ?? '').trim()
+  const keyBody = rawKey.startsWith('base64:') ? rawKey.slice(7) : rawKey
+  if (!rawKey || PLACEHOLDER_KEYS.has(rawKey.toLowerCase() as 'changeme') || keyBody.length < 32) {
+    checks.push({
+      name: 'Production APP_KEY',
+      status: 'fail',
+      message: 'APP_KEY is missing, a placeholder, or shorter than 32 characters. Run `./buddy key:generate`.',
+    })
+  }
+  else {
+    checks.push({
+      name: 'Production APP_KEY',
+      status: 'pass',
+      message: 'Strong APP_KEY configured',
+    })
+  }
+
+  // 2. APP_DEBUG disabled
+  const debugVal = (env.APP_DEBUG ?? '').trim().toLowerCase()
+  if (debugVal === 'true' || debugVal === '1' || debugVal === 'yes') {
+    checks.push({
+      name: 'Production APP_DEBUG',
+      status: 'fail',
+      message: 'APP_DEBUG is enabled; disable it (`APP_DEBUG=false`) to prevent leaking stack traces and secrets.',
+    })
+  }
+  else {
+    checks.push({
+      name: 'Production APP_DEBUG',
+      status: 'pass',
+      message: 'APP_DEBUG is disabled',
+    })
+  }
+
+  // 3. APP_URL must be public HTTPS
+  const rawUrl = (env.APP_URL ?? '').trim()
+  if (!rawUrl) {
+    checks.push({
+      name: 'Production APP_URL',
+      status: 'fail',
+      message: 'APP_URL is unset; set an `https://` public origin so signed URLs and Secure cookies work properly.',
+    })
+  }
+  else {
+    try {
+      const parsed = new URL(rawUrl)
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+      if (parsed.protocol !== 'https:') {
+        checks.push({
+          name: 'Production APP_URL',
+          status: 'fail',
+          message: `APP_URL uses "${parsed.protocol}" instead of "https:".`,
+        })
+      }
+      else if (LOOPBACK_HOSTS.has(host as 'localhost') || host.endsWith('.localhost')) {
+        checks.push({
+          name: 'Production APP_URL',
+          status: 'fail',
+          message: `APP_URL points to loopback host "${host}" instead of a public domain.`,
+        })
+      }
+      else {
+        checks.push({
+          name: 'Production APP_URL',
+          status: 'pass',
+          message: `Public HTTPS origin configured (${parsed.origin})`,
+        })
+      }
+    }
+    catch {
+      checks.push({
+        name: 'Production APP_URL',
+        status: 'fail',
+        message: `APP_URL "${rawUrl}" is not a valid URL.`,
+      })
+    }
+  }
+
+  // 4. APP_ENV
+  const appEnv = (env.APP_ENV ?? '').trim().toLowerCase()
+  if (appEnv !== 'production' && appEnv !== 'prod') {
+    checks.push({
+      name: 'Production APP_ENV',
+      status: 'warn',
+      message: `APP_ENV is "${appEnv || '(unset)'}" rather than "production".`,
+    })
+  }
+  else {
+    checks.push({
+      name: 'Production APP_ENV',
+      status: 'pass',
+      message: 'APP_ENV=production',
+    })
+  }
+
+  // 5. DB_CONNECTION
+  const dbConn = (env.DB_CONNECTION ?? '').trim().toLowerCase()
+  if (!dbConn) {
+    checks.push({
+      name: 'Production Database',
+      status: 'warn',
+      message: 'DB_CONNECTION is unset; explicitly configure sqlite, postgres, or mysql for production.',
+    })
+  }
+  else {
+    checks.push({
+      name: 'Production Database',
+      status: 'pass',
+      message: `DB_CONNECTION=${dbConn}`,
+    })
+  }
+
+  // 6. Memory cache/session advisory
+  const cacheDriver = (env.CACHE_DRIVER ?? '').trim().toLowerCase()
+  const sessionDriver = (env.SESSION_DRIVER ?? '').trim().toLowerCase()
+  if (cacheDriver === 'memory' || sessionDriver === 'memory') {
+    checks.push({
+      name: 'Production State',
+      status: 'warn',
+      message: 'In-memory cache or session driver is configured; state is lost on restart and not shared across workers.',
+    })
+  }
+
+  return checks
 }
 
 /**
@@ -110,11 +260,24 @@ export function doctor(buddy: CLI): void {
   buddy
     .command('doctor', 'Run health checks on your Stacks installation')
     .option('--no-fail', 'Print results but always exit 0 (CI ramp-up)')
-    .action(async (options?: { fail?: boolean }) => {
+    .option('--production', 'Also enforce production readiness invariants (APP_KEY, APP_DEBUG, HTTPS APP_URL, drivers)')
+    .action(async (options?: { readonly fail?: boolean, readonly production?: boolean }) => {
       log.debug('Running `buddy doctor` ...')
       await intro('buddy doctor')
 
       const checks: HealthCheck[] = []
+
+      if (options?.production) {
+        checks.push(...evaluateProductionReadiness({
+          APP_ENV: process.env.APP_ENV,
+          APP_DEBUG: process.env.APP_DEBUG,
+          APP_KEY: process.env.APP_KEY,
+          APP_URL: process.env.APP_URL,
+          DB_CONNECTION: process.env.DB_CONNECTION,
+          CACHE_DRIVER: process.env.CACHE_DRIVER,
+          SESSION_DRIVER: process.env.SESSION_DRIVER,
+        }))
+      }
 
       // A node_modules that belongs to a different project
       //
