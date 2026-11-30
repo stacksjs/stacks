@@ -93,17 +93,20 @@ export async function recordPageview(req: Request): Promise<void> {
     // self-referral check has to use this too: against the upstream address,
     // every click between two of the site's pages was stored as a referral
     // from the site itself (stacksjs/stacks#3154).
-    const host = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || url.host
+    const host = (req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || url.host).slice(0, 255)
+    const path = url.pathname.slice(0, 2048)
+    const rawReferrer = referrerHost(req.headers.get('referer'), host)
+    const referrer = rawReferrer ? rawReferrer.slice(0, 255) : null
 
     await db
       .insertInto('analytics_events')
       .values({
         name: 'pageview',
         category: 'web',
-        path: url.pathname,
+        path,
         properties: JSON.stringify({
           host,
-          referrer: referrerHost(req.headers.get('referer'), host),
+          referrer,
           device,
           browser,
         }),

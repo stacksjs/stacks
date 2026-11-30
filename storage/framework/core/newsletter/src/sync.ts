@@ -1,5 +1,5 @@
 import { db } from '@stacksjs/database/runtime'
-import { listStatusForEmail, normalizeEmail, subscribe } from './subscriptions'
+import { emailAddress, listStatusForEmail, normalizeEmail, subscribe } from './subscriptions'
 
 /**
  * Putting an audience you already have onto a list.
@@ -40,7 +40,7 @@ export interface SyncListResult {
 }
 
 export function looksLikeEmail(value: string): boolean {
-  return Boolean(value) && value.includes('@') && !value.startsWith('@') && !value.endsWith('@')
+  return emailAddress(value) !== null
 }
 
 /** What a sync should do with one contact. */

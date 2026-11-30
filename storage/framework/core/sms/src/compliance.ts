@@ -91,7 +91,8 @@ export function estimateSmsSegments(body: string): SmsSegmentEstimate {
     return { encoding: 'gsm-7', characters: body.length, segments: Math.max(1, Math.ceil(septets / perSegment)), perSegment }
   }
 
-  const characters = [...body].length
+  // UCS-2/UTF-16 SMS counts 16-bit code units (surrogate pairs such as emoji cost 2 units).
+  const characters = body.length
   const perSegment = characters <= 70 ? 70 : 67
   return { encoding: 'ucs-2', characters, segments: Math.max(1, Math.ceil(characters / perSegment)), perSegment }
 }

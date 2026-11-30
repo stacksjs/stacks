@@ -15,7 +15,7 @@ export function generateGoogle(link: CalendarLink): string {
     : `${url}&dates=${utcStamp(link.from)}/${utcStamp(link.to)}`
 
   if (link.timezone)
-    url = `${url}&ctz=${link.timezone}`
+    url = `${url}&ctz=${encodeURIComponent(link.timezone).replace(/%2F/g, '/')}`
 
   url = `${url}&text=${encodeURIComponent(link.title)}`
 

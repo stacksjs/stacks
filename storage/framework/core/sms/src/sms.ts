@@ -41,7 +41,10 @@ async function loadConfig(): Promise<void> {
  */
 async function ensureConfig(): Promise<void> {
   if (!_configPromise) {
-    _configPromise = loadConfig()
+    _configPromise = loadConfig().catch((error) => {
+      _configPromise = null
+      throw error
+    })
   }
   await _configPromise
 }
@@ -358,7 +361,7 @@ export async function sendTemplate(
   let body = template.body
   for (const [key, value] of Object.entries(variables)) {
     const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    body = body.replace(new RegExp(`\\{${escapedKey}\\}`, 'g'), value)
+    body = body.replace(new RegExp(`\\{${escapedKey}\\}`, 'g'), () => value)
   }
 
   return send({ to, body })

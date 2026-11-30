@@ -344,21 +344,31 @@ export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
 
 /** Bulk unsubscribe by email — used by bounce/complaint handlers. */
 export async function unsubscribeAll(email: string): Promise<number> {
+  const subscriberIds = await subscriberIdsForEmail(email)
   const pivots: Array<{ id: number }> = []
-  for (const subscriberId of await subscriberIdsForEmail(email)) {
+  for (const subscriberId of subscriberIds) {
     pivots.push(...await db
       .selectFrom('email_list_subscribers')
       .select(['id'])
       .where('subscriber_id', '=', subscriberId)
-      .where('status', '=', 'subscribed')
+      .where('status', 'in', ['subscribed', 'pending'])
       .execute() as Array<{ id: number }>)
   }
 
+  const now = sqlDateTime()
   for (const pivot of pivots) {
     await db
       .updateTable('email_list_subscribers')
-      .set({ status: 'unsubscribed', unsubscribed_at: sqlDateTime() })
+      .set({ status: 'unsubscribed', unsubscribed_at: now })
       .where('id', '=', Number(pivot.id))
+      .execute()
+  }
+
+  for (const subscriberId of subscriberIds) {
+    await db
+      .updateTable('subscribers')
+      .set({ status: 'unsubscribed', updated_at: now } as never)
+      .where('id', '=', subscriberId)
       .execute()
   }
 

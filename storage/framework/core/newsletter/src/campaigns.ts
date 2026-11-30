@@ -383,7 +383,7 @@ export const campaigns = {
       .executeTakeFirst() as CampaignRow | undefined
   },
 
-  async update(id: number, patch: Partial<CreateCampaignInput>): Promise<unknown> {
+  async update(id: number, patch: Partial<CreateCampaignInput>): Promise<CampaignRow | undefined> {
     const campaign = await campaigns.find(id)
     if (!campaign)
       throw new Error(`[newsletter] Campaign ${id} not found`)
@@ -393,7 +393,15 @@ export const campaigns = {
     const emailListId = shouldResolveList
       ? await resolveListId(patch as CreateCampaignInput)
       : undefined
-    return campaign.update(campaignUpdateData(patch, emailListId))
+    const data = campaignUpdateData(patch, emailListId)
+    if (Object.keys(data).length > 0) {
+      await db
+        .updateTable('campaigns')
+        .set({ ...data, updated_at: sqlDateTime() } as never)
+        .where('id', '=', id)
+        .execute()
+    }
+    return campaigns.find(id)
   },
 
   /** Move a draft straight into the queue. */

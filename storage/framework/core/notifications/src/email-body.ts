@@ -187,12 +187,32 @@ export function notificationEmailText(payload: { body: string, action?: Notifica
  * `List-Unsubscribe-Post` when there is a one-click endpoint (RFC 8058).
  * Empty without `unsubscribe`.
  */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_UNSUBSCRIBE_URL = /[\r\n\0<>]/
+
+function safeHeaderUrl(raw: string): string | null {
+  if (!raw || UNSAFE_UNSUBSCRIBE_URL.test(raw))
+    return null
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      return null
+    return parsed.toString()
+  }
+  catch {
+    return null
+  }
+}
+
 export function listUnsubscribeHeaders(unsubscribe?: NotificationUnsubscribe): Record<string, string> {
   if (!unsubscribe?.url)
     return {}
+  const target = safeHeaderUrl(unsubscribe.oneClickUrl || unsubscribe.url)
+  if (!target)
+    return {}
   return {
-    'List-Unsubscribe': `<${unsubscribe.oneClickUrl || unsubscribe.url}>`,
-    ...(unsubscribe.oneClickUrl ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
+    'List-Unsubscribe': `<${target}>`,
+    ...(unsubscribe.oneClickUrl && safeHeaderUrl(unsubscribe.oneClickUrl) ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
   }
 }
 

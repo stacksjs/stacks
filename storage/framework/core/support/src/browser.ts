@@ -65,6 +65,7 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
       if (!booted && !booting) return
       generation++
       booted = false
+      booting = false
       widget.shutdown()
     },
   }

@@ -68,19 +68,19 @@ export function generateSelfHostedScript(config: SelfHostedConfig): string {
 function generateInlineScript(config: SelfHostedConfig): string {
   const honorDnt = config.honorDnt ? `if(n.doNotTrack==="1")return;` : ''
   const hashTracking = config.trackHashChanges ? `w.addEventListener('hashchange',pv);` : ''
+  const urlExpr = config.trackHashChanges ? `location.origin+location.pathname+location.hash` : `location.origin+location.pathname`
   const outboundTracking = config.trackOutboundLinks
-    ? `d.addEventListener('click',function(e){var a=e.target.closest('a');if(a&&a.hostname!==location.hostname){t('outbound',{url:a.href});}});`
+    ? `d.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a'):null;if(a&&a.hostname&&a.hostname!==location.hostname){t('outbound',{url:a.origin+a.pathname});}});`
     : ''
 
-  // `safeUrl` / `safeRef` below strip the query string before sending:
-  // location.href carries tokens / session IDs / search terms that should not
-  // reach the analytics backend, and the same goes for document.referrer when
-  // it points back at our own domain (path is fine, query is not). The note
-  // lives out here rather than inside the emitted script so a consumer that
-  // collapses the inline body onto one line cannot comment out the tracker.
+  // `safeUrl` / `safeRef` below strip the query string (and hash unless
+  // trackHashChanges is enabled) before sending: location.href and hash
+  // fragments can carry OAuth tokens / session IDs / search terms that should
+  // not reach the analytics backend, and the same goes for document.referrer.
   return `(function(){
 'use strict';
 var d=document,w=window,n=navigator,s=d.currentScript;
+if(!s)return;
 var site=s.dataset.site,api=s.dataset.api;
 ${honorDnt}
 var sid=Math.random().toString(36).slice(2);
@@ -88,8 +88,8 @@ function t(e,p){
 var x=new XMLHttpRequest();
 x.open('POST',api+'/collect',true);
 x.setRequestHeader('Content-Type','application/json');
-var safeUrl=location.origin+location.pathname+location.hash;
-var safeRef=d.referrer?d.referrer.split('?')[0]:'';
+var safeUrl=${urlExpr};
+var safeRef=d.referrer?d.referrer.split('?')[0].split('#')[0]:'';
 x.send(JSON.stringify({s:site,sid:sid,e:e,p:p||{},u:safeUrl,r:safeRef,t:d.title,sw:screen.width,sh:screen.height}));
 }
 function pv(){t('pageview');}

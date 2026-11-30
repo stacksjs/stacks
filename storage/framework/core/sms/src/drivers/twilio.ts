@@ -232,7 +232,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
    */
   async getStatus(messageId: string): Promise<SmsStatusUpdate> {
     const response = await this.fetcher(
-      `${API_BASE}/Accounts/${this.config.accountSid}/Messages/${messageId}.json`,
+      `${API_BASE}/Accounts/${encodeURIComponent(this.config.accountSid)}/Messages/${encodeURIComponent(messageId)}.json`,
       {
         headers: {
           Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}`,
@@ -498,7 +498,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       body.append('Status', 'canceled')
 
       const response = await this.fetcher(
-        `${VERIFY_API_BASE}/Services/${this.verifyServiceSid}/Verifications/${verificationId}`,
+        `${VERIFY_API_BASE}/Services/${encodeURIComponent(this.verifyServiceSid)}/Verifications/${encodeURIComponent(verificationId)}`,
         {
           method: 'POST',
           headers: {

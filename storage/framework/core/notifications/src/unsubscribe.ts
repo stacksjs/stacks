@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { db } from '@stacksjs/database/runtime'
 import type { NotificationUnsubscribe } from './email-body'
 import { setNotificationPreference } from './preferences'
@@ -29,11 +29,19 @@ export interface ParsedUnsubscribeToken {
 
 const CHANNELS: readonly UnsubscribeChannel[] = ['email', 'sms']
 
+let ephemeralDevKey: string | null = null
+
 function appKey(): string {
   const key = process.env.APP_KEY
-  if ((!key || key.length < 16) && (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'))
+  if (key && key.length >= 16)
+    return key
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || 'local').toLowerCase()
+  const isLocalOrTest = env === 'local' || env === 'development' || env === 'dev' || env === 'test'
+  if (!isLocalOrTest)
     throw new Error('[notifications/unsubscribe] APP_KEY is missing or too short (need at least 16 characters). Cannot sign unsubscribe links.')
-  return key || 'stacks-default-key-dev-only-do-not-use-prod'
+  if (!ephemeralDevKey)
+    ephemeralDevKey = randomBytes(32).toString('hex')
+  return ephemeralDevKey
 }
 
 function sign(payload: string): string {

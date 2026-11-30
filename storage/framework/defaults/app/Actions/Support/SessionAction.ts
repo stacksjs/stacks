@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config, overridesReady } from '@stacksjs/config'
-import { createAuthenticatedSupportSession, createSupportClient } from '@stacksjs/support/server'
+import { createAuthenticatedSupportSession, createSupportClient, SupportError } from '@stacksjs/support/server'
 
 export default new Action({
   name: 'Create an identified native support session', method: 'POST', apiResponse: false,
@@ -12,9 +12,15 @@ export default new Action({
     if (!user) return Response.json({ error: { code: 'unauthorized' } }, { status: 401 })
     try {
       const client = createSupportClient({ url: service.url, key: service.key, project: service.project })
-      const session = await createAuthenticatedSupportSession(client, request, { expose: service.expose })
+      const session = await createAuthenticatedSupportSession(client, { user: async () => user }, { expose: service.expose })
       return Response.json({ token: session.token, expiresAt: session.expiresAt }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
-    catch { return Response.json({ error: { code: 'support_unavailable' } }, { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
+    catch (error) {
+      if (error instanceof SupportError && error.code === 'unauthorized')
+        return Response.json({ error: { code: 'unauthorized' } }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
+      if (error instanceof SupportError && error.code === 'forbidden')
+        return Response.json({ error: { code: 'forbidden' } }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
+      return Response.json({ error: { code: 'support_unavailable' } }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+    }
   },
 })

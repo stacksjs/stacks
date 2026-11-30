@@ -4,6 +4,7 @@
  * Full-featured SMS driver using Vonage's REST API (formerly Nexmo).
  */
 
+import { createPrivateKey, createSign } from 'node:crypto'
 import type {
   SmsDriver,
   SmsMessage,
@@ -239,7 +240,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       headers.Authorization = `Basic ${btoa(`${this.config.apiKey}:${this.config.apiSecret}`)}`
     }
 
-    const response = await fetch(`${MESSAGES_API_BASE}/${messageId}`, {
+    const response = await fetch(`${MESSAGES_API_BASE}/${encodeURIComponent(messageId)}`, {
       headers,
     })
 
@@ -424,7 +425,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       }
 
       const response = await fetch(
-        `${VERIFY_V2_API_BASE}/${request.verificationId}`,
+        `${VERIFY_V2_API_BASE}/${encodeURIComponent(request.verificationId)}`,
         {
           method: 'POST',
           headers,
@@ -472,7 +473,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         headers.Authorization = `Basic ${btoa(`${this.config.apiKey}:${this.config.apiSecret}`)}`
       }
 
-      const response = await fetch(`${VERIFY_V2_API_BASE}/${verificationId}`, {
+      const response = await fetch(`${VERIFY_V2_API_BASE}/${encodeURIComponent(verificationId)}`, {
         method: 'DELETE',
         headers,
       })
@@ -489,8 +490,6 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
   // =============================================================================
 
   private async generateJwt(): Promise<string> {
-    // Simplified JWT generation - in production, use a proper JWT library
-    // This is a placeholder that requires the private key to be handled properly
     if (!this.config.applicationId || !this.config.privateKey) {
       throw new Error('Application ID and private key required for JWT auth')
     }
@@ -508,13 +507,13 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       jti: crypto.randomUUID(),
     }
 
-    // Note: Actual RS256 signing would require a crypto library
-    // For now, we fall back to basic auth if JWT isn't fully implemented
-    const encodedHeader = btoa(JSON.stringify(header))
-    const encodedPayload = btoa(JSON.stringify(payload))
+    const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url')
+    const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url')
+    const signingInput = `${encodedHeader}.${encodedPayload}`
+    const key = createPrivateKey(this.config.privateKey.replace(/\\n/g, '\n'))
+    const signature = createSign('RSA-SHA256').update(signingInput).end().sign(key).toString('base64url')
 
-    // This is a simplified version - real implementation needs proper RS256 signing
-    return `${encodedHeader}.${encodedPayload}.signature`
+    return `${signingInput}.${signature}`
   }
 }
 

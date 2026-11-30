@@ -30,14 +30,30 @@ export interface UnsubscribeHeaderOptions {
  * Returns a flat header map that drivers can copy into the outgoing
  * MIME envelope.
  */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_HEADER_VALUE = /[\r\n\0<>]/
+
 export function buildUnsubscribeHeaders(opts: UnsubscribeHeaderOptions): Record<string, string> {
-  if (!opts.url || !/^https?:\/\//i.test(opts.url))
+  if (!opts.url || UNSAFE_HEADER_VALUE.test(opts.url))
+    throw new Error('[newsletter] List-Unsubscribe URL must be a valid absolute http/https URL without control or angle-bracket characters')
+
+  let parsed: URL
+  try {
+    parsed = new URL(opts.url)
+  }
+  catch {
+    throw new Error('[newsletter] List-Unsubscribe URL must be absolute (http/https)')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error('[newsletter] List-Unsubscribe URL must be absolute (http/https)')
 
   const parts: string[] = []
-  if (opts.mailto)
+  if (opts.mailto) {
+    if (UNSAFE_HEADER_VALUE.test(opts.mailto) || /\s/.test(opts.mailto))
+      throw new Error('[newsletter] List-Unsubscribe mailto address contains unsafe characters')
     parts.push(`<mailto:${opts.mailto}>`)
-  parts.push(`<${opts.url}>`)
+  }
+  parts.push(`<${parsed.toString()}>`)
 
   return {
     'List-Unsubscribe': parts.join(', '),

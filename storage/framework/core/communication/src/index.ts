@@ -81,6 +81,8 @@ export class SmsSDK {
         const apps = await pinpoint.listApps({ PageSize: 100 })
         const app = apps.Item?.find((a: any) => a.Name === `${appName}-sms`)
         appId = app?.Id
+        if (appId)
+          this.appId = appId
       }
 
       if (!appId) {
@@ -144,7 +146,8 @@ export class SmsSDK {
     let result = template
     for (const [key, value] of Object.entries(data)) {
       const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      result = result.replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g'), String(value))
+      const replacement = String(value)
+      result = result.replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g'), () => replacement)
     }
     return result
   }
@@ -197,10 +200,16 @@ export class Communication {
     for (const channel of channels) {
       try {
         if (channel === 'email' && user.email) {
+          const escapedHtml = options.message
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
           const emailResult = await this.email.send({
             to: user.email,
             subject: options.subject || 'Notification',
-            html: `<p>${options.message}</p>`,
+            html: `<p>${escapedHtml}</p>`,
             text: options.message,
           })
 

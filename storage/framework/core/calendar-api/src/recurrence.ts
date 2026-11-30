@@ -242,12 +242,15 @@ export function expandRecurrence(rule: RecurrenceRule, dtstart: Date, windowStar
   // An invalid date compares false with everything, so the walk would never end.
   if ([dtstart, windowStart, windowEnd].some(date => Number.isNaN(date.getTime())))
     throw new RangeError('expandRecurrence needs valid dates for dtstart and the window')
+  if (!Number.isInteger(rule.interval) || rule.interval < 1)
+    throw new RangeError('expandRecurrence requires a positive integer interval')
 
   const results: Date[] = []
   const hardCap = 1000
+  const maxPeriods = 100_000
   let emitted = 0
 
-  for (let period = 0; ; period += rule.interval) {
+  for (let period = 0, iterations = 0; iterations < maxPeriods; period += rule.interval, iterations++) {
     const { start, days } = periodDays(rule, dtstart, period)
     if (start.getTime() > windowEnd.getTime() || (rule.until && start.getTime() > rule.until.getTime()))
       return results
@@ -268,4 +271,5 @@ export function expandRecurrence(rule: RecurrenceRule, dtstart: Date, windowStar
       }
     }
   }
+  return results
 }

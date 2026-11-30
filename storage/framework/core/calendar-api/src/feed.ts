@@ -34,13 +34,13 @@ export interface CalendarFeedOptions {
   events: CalendarFeedEvent[]
 }
 
-/** RFC 5545 TEXT escaping: backslash, semicolon, comma, newline. */
+/** RFC 5545 TEXT escaping: backslash, semicolon, comma, newline (CRLF, bare CR, or LF). */
 export function escapeIcsText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n')
+    .replace(/\r\n|\r|\n/g, '\\n')
 }
 
 const utf8 = new TextEncoder()
@@ -50,22 +50,26 @@ function octets(text: string): number {
   return utf8.encode(text).length
 }
 
-/** Fold lines longer than 75 octets with CRLF + space continuations. */
+/** Fold lines longer than 75 octets with CRLF + space continuations in O(N) time. */
 export function foldIcsLine(line: string): string {
   if (octets(line) <= 75)
     return line
 
   const pieces: string[] = []
   let current = ''
+  let currentBytes = 0
   for (const char of line) {
     // +1 leading space on continuation lines keeps every physical line <= 75.
     const limit = pieces.length === 0 ? 75 : 74
-    if (octets(current + char) > limit) {
+    const charBytes = utf8.encode(char).length
+    if (currentBytes + charBytes > limit) {
       pieces.push(current)
       current = char
+      currentBytes = charBytes
     }
     else {
       current += char
+      currentBytes += charBytes
     }
   }
   if (current)
@@ -101,7 +105,20 @@ function structural(name: string, value: string, uid?: string): string {
  * exactly that), so no URL changes meaning, and none can end the line.
  */
 function uriValue(url: string): string {
-  return url.replace(/[\t\r\n]/g, '')
+  const cleaned = url.replace(/[\t\r\n]/g, '').trim()
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F]/.test(cleaned))
+    throw new Error(`Calendar feed URL contains control characters: ${JSON.stringify(url)}`)
+  let parsed: URL
+  try {
+    parsed = new URL(cleaned)
+  }
+  catch {
+    throw new Error(`Calendar feed URL is invalid: ${JSON.stringify(url)}`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new Error(`Calendar feed URL must use http:// or https://: ${JSON.stringify(url)}`)
+  return parsed.toString()
 }
 
 /** The complete VCALENDAR body. Serve with {@link calendarFeedHeaders}. */
@@ -161,9 +178,11 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 
 /** Response headers for serving a feed at a stable URL. */
 export function calendarFeedHeaders(filename = 'calendar.ics'): Record<string, string> {
+  // eslint-disable-next-line no-control-regex
+  const safeName = filename.replace(/[\u0000-\u001F\u007F"\\/;]/g, '').trim() || 'calendar.ics'
   return {
     'Content-Type': 'text/calendar; charset=utf-8',
-    'Content-Disposition': `inline; filename="${filename}"`,
+    'Content-Disposition': `inline; filename="${safeName}"`,
     // Feeds are polled by calendar clients on their own schedule; a short
     // shared cache absorbs herd refreshes without staling edits for long.
     'Cache-Control': 'public, max-age=300',
