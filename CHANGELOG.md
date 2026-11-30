@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.747...v0.75.748)
+
+## 📝 Documentation
+
+- **skills**: add dedicated BugHQ, LogHQ, CommsHQ, and AnalyticsHQ skills ([48b8492](https://github.com/stacksjs/stacks/commit/48b8492)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: update skill count to 219 after adding HQ service skills ([7a6dbb2](https://github.com/stacksjs/stacks/commit/7a6dbb2)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 ## v0.75.747
 
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.745...v0.75.746)
