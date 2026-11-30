@@ -40,7 +40,7 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
       // sessionStorage may be unavailable in restricted contexts
     }
     const params = new URLSearchParams({
-      client_id: clientId,
+      client_id: String(clientId),
       redirect_uri: redirectUri,
       scope: 'read:user user:email',
       state,
