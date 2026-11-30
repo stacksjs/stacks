@@ -282,6 +282,7 @@ export const actions = {
   'Actions/Dashboard/Analytics/sales-analytics': '../defaults/app/Actions/Dashboard/Analytics/sales-analytics.ts',
   'Actions/Dashboard/Analytics/web-analytics-provider': '../defaults/app/Actions/Dashboard/Analytics/web-analytics-provider.ts',
   'Actions/Dashboard/Auth/MeAction': '../defaults/app/Actions/Dashboard/Auth/MeAction.ts',
+  'Actions/Dashboard/Auth/dashboard-capabilities': '../defaults/app/Actions/Dashboard/Auth/dashboard-capabilities.ts',
   'Actions/Dashboard/Buddy/BuddyChatAction': '../defaults/app/Actions/Dashboard/Buddy/BuddyChatAction.ts',
   'Actions/Dashboard/Buddy/BuddyChatClearAction': '../defaults/app/Actions/Dashboard/Buddy/BuddyChatClearAction.ts',
   'Actions/Dashboard/Buddy/BuddyChatStateAction': '../defaults/app/Actions/Dashboard/Buddy/BuddyChatStateAction.ts',

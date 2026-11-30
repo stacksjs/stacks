@@ -1,7 +1,9 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getUserRoles } from '@stacksjs/auth'
+import type { DashboardCapabilities } from './dashboard-capabilities'
 import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardCapabilities } from './dashboard-capabilities'
 
 interface MeResponse {
   user: {
@@ -17,6 +19,13 @@ interface MeResponse {
    * dashboard remains usable without auth.
    */
   unauthenticated?: true
+  /**
+   * Which of the dashboard shell's own features this viewer may use, by the
+   * same rule as the routes that serve them. The shell offers only these, so
+   * a viewer without the admin role is not shown sidebar ordering that its
+   * request would be refused.
+   */
+  capabilities: DashboardCapabilities
 }
 
 /**
@@ -54,7 +63,7 @@ export default new Action({
     const user = await request.user()
 
     if (!user || !Number.isInteger(Number(user.id))) {
-      const res: MeResponse = { user: null, roles: [], unauthenticated: true }
+      const res: MeResponse = { user: null, roles: [], unauthenticated: true, capabilities: dashboardCapabilities(null) }
       return res
     }
 
@@ -76,6 +85,7 @@ export default new Action({
         email: user.email ?? null,
       },
       roles,
+      capabilities: dashboardCapabilities(roles),
     }
     return res
   },
