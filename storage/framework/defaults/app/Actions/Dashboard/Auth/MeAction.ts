@@ -1,6 +1,10 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getUserRoles } from '@stacksjs/auth'
+import { Auth } from '@stacksjs/auth/authentication'
+import { authCookieName } from '@stacksjs/auth/cookie'
+import { sessionUser } from '@stacksjs/auth/session-auth'
+import { parseBearerToken } from '@stacksjs/router/middleware'
 import type { DashboardCapabilities } from './dashboard-capabilities'
 import { dashboardOperationalError } from '../dashboard-response'
 import { dashboardCapabilities } from './dashboard-capabilities'
@@ -60,7 +64,48 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
-    const user = await request.user()
+    let user = await request.user()
+
+    // Soft-auth resolution: `/api/dashboard/auth/me` intentionally runs without
+    // mandatory `auth` middleware so local dev works with no token. When a
+    // signed-in caller DOES present a valid bearer token, auth cookie, or
+    // session cookie, resolve their real identity so role-gated sidebar items
+    // and capabilities reflect their actual RBAC roles (#3507).
+    if (!user) {
+      try {
+        const authHeader = (typeof request.header === 'function' ? request.header('authorization') : undefined)
+          ?? request.headers?.get?.('authorization')
+          ?? null
+        const reqWithCookie = request as RequestInstance & {
+          cookie?: (name: string) => string | undefined
+          cookies?: Record<string, string | undefined>
+        }
+        const readCookie = (name: string): string | undefined =>
+          typeof reqWithCookie.cookie === 'function'
+            ? reqWithCookie.cookie(name)
+            : reqWithCookie.cookies?.[name]
+        const token = parseBearerToken(typeof authHeader === 'string' ? authHeader : null)
+          ?? readCookie(authCookieName())
+          ?? null
+
+        if (token) {
+          const resolved = await Auth.getUserFromToken(token)
+          if (resolved)
+            user = resolved as any
+        }
+        else {
+          const sessionId = readCookie('session_id')
+          if (sessionId) {
+            const resolved = await sessionUser(sessionId)
+            if (resolved)
+              user = resolved as any
+          }
+        }
+      }
+      catch {
+        // Invalid or expired credentials degrade gracefully to unauthenticated.
+      }
+    }
 
     if (!user || !Number.isInteger(Number(user.id))) {
       const res: MeResponse = { user: null, roles: [], unauthenticated: true, capabilities: dashboardCapabilities(null) }

@@ -1767,11 +1767,24 @@ export async function loadMiddlewareHandlers(): Promise<Record<string, Middlewar
   ])
   const handlers: Record<string, MiddlewareHandler> = {}
 
-  await Promise.all([...references].map(async (reference) => {
-    const handler = await loadMiddleware(reference)
-    if (handler)
-      handlers[reference] = handler
-  }))
+  // Group references by canonical middleware class name so each module is
+  // imported once, sequentially. Concurrent `Promise.all` imports across the
+  // full middleware set can stall on a cold Bun bytecode cache (#3485).
+  const byClass = new Map<string, string[]>()
+  for (const reference of references) {
+    const className = aliases[reference] ?? reference
+    const group = byClass.get(className) ?? []
+    group.push(reference)
+    byClass.set(className, group)
+  }
+
+  for (const [className, refs] of byClass) {
+    const handler = await loadMiddleware(className)
+    if (!handler)
+      continue
+    for (const ref of refs)
+      handlers[ref] = handler
+  }
 
   return handlers
 }

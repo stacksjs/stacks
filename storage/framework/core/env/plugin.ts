@@ -8,7 +8,15 @@ import { autoLoadEnv } from './src/plugin'
 // Auto-load .env files when this module is imported
 const result = autoLoadEnv({ quiet: false })
 
-if (result.errors.length > 0) {
+// Per-key decryption errors are already summarized once per file by
+// `[env] warning: skipped N encrypted value(s)` inside `autoLoadEnv`.
+// Only dump the full per-key array when non-decryption errors occur or
+// explicit verbose env debugging is requested.
+const nonDecryptionErrors = result.errors.filter(err => !err.startsWith('Failed to decrypt '))
+if (nonDecryptionErrors.length > 0) {
+  console.error('[env-plugin] Errors:', nonDecryptionErrors)
+}
+else if (result.errors.length > 0 && process.env.STACKS_ENV_VERBOSE === '1') {
   console.error('[env-plugin] Errors:', result.errors)
 }
 
