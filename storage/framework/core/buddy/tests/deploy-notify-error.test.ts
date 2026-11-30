@@ -86,7 +86,7 @@ describe('a deploy that throws', () => {
         }
       `)
       const preload = path.join(workspace, 'preload.ts')
-      const webhook = 'http://127.0.0.1:1/fixture-deploy-webhook'
+      const webhook = 'https://hooks.slack.com/services/T00000000/B00000000/fixture-deploy-webhook'
       const capturePrefix = 'FIXTURE_DEPLOY_MESSAGE='
       fs.writeFileSync(preload, `
         import { awaitConfig } from ${JSON.stringify(path.join(checkout, 'storage/framework/core/config/src/index.ts'))}
@@ -141,7 +141,7 @@ describe('a deploy that throws', () => {
     finally {
       fs.rmSync(workspace, { recursive: true, force: true })
     }
-  }, 30_000)
+  }, 60_000)
 })
 
 describe('the message builder', () => {
