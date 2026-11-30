@@ -18,10 +18,11 @@ export function getPluralCategory(n: number, locale: string): PluralCategory {
 }
 
 /** Rules given with {@link addPluralRule}, by base language. They win over the runtime's. */
-const customRules: Record<string, PluralRule> = {}
+const customRules: Record<string, PluralRule> = Object.create(null) as Record<string, PluralRule>
 
 /** `Intl.PluralRules` per locale, or null where the runtime has no plural data for it. */
 const runtimeRules = new Map<string, Intl.PluralRules | null>()
+const MAX_RUNTIME_RULES = 512
 
 function baseLanguage(locale: string): string {
   return locale.split('-')[0]?.toLowerCase() ?? locale.toLowerCase()
@@ -41,6 +42,11 @@ function runtimeRule(locale: string): Intl.PluralRules | null {
     }
     catch {
       // Not a well-formed locale tag.
+    }
+    if (runtimeRules.size >= MAX_RUNTIME_RULES) {
+      const oldest = runtimeRules.keys().next().value
+      if (oldest !== undefined)
+        runtimeRules.delete(oldest)
     }
     runtimeRules.set(locale, rules)
   }

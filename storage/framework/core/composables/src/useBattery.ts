@@ -38,9 +38,12 @@ export function useBattery(): UseBatteryReturn {
 
   const cleanups: Array<() => void> = []
   let cleanup = noop
+  let disposed = false
 
   if (isSupported.value && nav?.getBattery) {
     nav.getBattery().then((battery) => {
+      if (disposed)
+        return
       const updateBatteryInfo = (): void => {
         charging.value = battery.charging
         chargingTime.value = battery.chargingTime
@@ -75,7 +78,10 @@ export function useBattery(): UseBatteryReturn {
   }
 
   try {
-    onUnmounted(() => cleanup())
+    onUnmounted(() => {
+      disposed = true
+      cleanup()
+    })
   }
   catch {
     // Not in a component context

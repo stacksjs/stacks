@@ -400,7 +400,7 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
 
   const send = (): Promise<globalThis.Response> => {
     const headers = new Headers(init.headers)
-    if (token.value)
+    if (token.value && speaksForSession(target) && !headers.has('Authorization'))
       headers.set('Authorization', `Bearer ${token.value}`)
     headers.set('Accept', 'application/json')
 

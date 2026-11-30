@@ -101,9 +101,10 @@ export async function isAppKeySet(): Promise<boolean> {
   try {
     const env = await readTextFile('.env', projectPath())
     const lines = env.data.split('\n')
-    const appKey = lines.find(line => line.startsWith('APP_KEY='))
+    const appKeyLine = lines.find(line => line.startsWith('APP_KEY='))
+    const appKeyValue = appKeyLine ? appKeyLine.slice('APP_KEY='.length).trim().replace(/^["']|["']$/g, '') : ''
 
-    return !!(appKey && appKey.length > 16)
+    return appKeyValue.length >= 16
   }
   catch {
     // a missing or unreadable .env simply means no APP_KEY is set yet
@@ -160,6 +161,11 @@ export function isOptionalString(value: unknown): value is string | null | undef
 }
 
 export async function setEnvValue(key: string, value: string): Promise<void> {
+  if (!key || /[\r\n\0=]/.test(key))
+    throw new Error(`Invalid environment variable key: ${key}`)
+  if (/[\r\n\0]/.test(value))
+    throw new Error(`Environment variable value for ${key} must not contain newlines or null bytes`)
+
   const file = await readTextFile(projectPath('.env'))
 
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

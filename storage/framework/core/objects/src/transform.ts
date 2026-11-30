@@ -186,7 +186,9 @@ export function getPath(source: unknown, path: readonly PathStep[], fallback?: u
   let current = source
 
   for (const step of path) {
-    if (current === null || current === undefined)
+    if (current === null || current === undefined || typeof current !== 'object')
+      return fallback
+    if (!Object.hasOwn(current, step))
       return fallback
     current = (current as Record<PropertyKey, unknown>)[step]
   }

@@ -18,26 +18,29 @@ export function useTimeoutPoll(
   const { immediate = true } = options ?? {}
   const isActive = ref(false)
   let timer: ReturnType<typeof setTimeout> | null = null
+  let generation = 0
 
-  async function poll(): Promise<void> {
-    if (!isActive.value) return
+  async function poll(gen: number): Promise<void> {
+    if (!isActive.value || gen !== generation) return
     try {
       await fn()
     }
     catch {
       // Swallow errors to keep polling
     }
-    if (isActive.value)
-      timer = setTimeout(poll, interval)
+    if (isActive.value && gen === generation)
+      timer = setTimeout(() => poll(gen), interval)
   }
 
   function resume(): void {
     if (isActive.value) return
     isActive.value = true
-    poll()
+    const gen = ++generation
+    poll(gen)
   }
 
   function pause(): void {
+    generation++
     isActive.value = false
     if (timer !== null) {
       clearTimeout(timer)

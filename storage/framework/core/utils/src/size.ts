@@ -87,7 +87,7 @@ async function getAllJsFiles(dir: string): Promise<FileInfo[]> {
   const files: FileInfo[] = []
 
   try {
-    const entries = await Bun.$.throws(false)`find ${dir} -type f \\( -name "*.js" -o -name "*.mjs" -o -name "*.cjs" \\)`.text()
+    const entries = await Bun.$.throws(false)`find -- ${dir} -type f \\( -name "*.js" -o -name "*.mjs" -o -name "*.cjs" \\)`.text()
 
     for (const entry of entries.split('\n').filter(Boolean)) {
       const name = entry.replace(dir, '').replace(/^\//, '')

@@ -81,16 +81,20 @@ export function normalizeTranscript(language: string, input: readonly Transcript
   if (!language.trim()) throw new TypeError('Transcript language is required')
   let end = 0
   const segments = input.map((item, index) => {
-    if (item.startTime < end || item.startTime < 0 || item.endTime <= item.startTime || !item.text.trim()) throw new TypeError(`Invalid transcript segment ${index}`)
-    if (item.confidence !== undefined && (item.confidence < 0 || item.confidence > 1)) throw new TypeError(`Invalid transcript confidence ${index}`)
+    if (!Number.isFinite(item.startTime) || !Number.isFinite(item.endTime) || item.startTime < end || item.startTime < 0 || item.endTime <= item.startTime || !item.text.trim()) throw new TypeError(`Invalid transcript segment ${index}`)
+    if (item.confidence !== undefined && (!Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1)) throw new TypeError(`Invalid transcript confidence ${index}`)
     end = item.endTime
-    return { ...item, text: item.text.trim(), id: index + 1 }
+    const safeText = item.text.trim().replace(/\r?\n\s*\r?\n/g, '\n').replace(/-->/g, '—>')
+    const safeSpeaker = item.speaker?.replace(/[\r\n<>]/g, '').trim()
+    return { ...item, text: safeText, ...(safeSpeaker ? { speaker: safeSpeaker } : {}), id: index + 1 }
   })
   const lines = ['WEBVTT', '']
   for (const item of segments) lines.push(String(item.id), `${time(item.startTime)} --> ${time(item.endTime)}`, item.speaker ? `<v ${item.speaker}>${item.text}` : item.text, '')
   return { language: language.trim().toLowerCase(), segments, vtt: lines.join('\n') }
 }
 export function audioResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
+  if (/[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
+    throw new TypeError('Invalid audio response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"`, 'Vary': 'Accept' }
 }
 export function signAudioAsset(path: string, expires: number, secret: string): string {

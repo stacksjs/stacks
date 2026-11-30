@@ -46,6 +46,6 @@ export function decodeHtmlEntities(input: string): string {
       return Number.isInteger(code) && code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : whole
     }
 
-    return NAMED[ref.toLowerCase()] ?? whole
+    return Object.hasOwn(NAMED, ref.toLowerCase()) ? NAMED[ref.toLowerCase()]! : whole
   })
 }

@@ -76,20 +76,20 @@ export async function confirmCardPayment(clientSecret: string, elements: any): P
   }
 }
 
-export async function createPaymentMethod(elements: any): Promise<{ paymentIntent: any, error: any }> {
+export async function createPaymentMethod(elements: any): Promise<{ paymentMethod: any, error: any }> {
   try {
     const data = await client.createPaymentMethod({
       type: 'card',
       card: elements,
     })
 
-    const { paymentIntent, error } = data
+    const { paymentMethod, error } = data
 
-    return { paymentIntent, error }
+    return { paymentMethod, error }
   }
   catch (err) {
-    console.error('Error confirming card payment:', err)
-    return { paymentIntent: null, error: err }
+    console.error('Error creating payment method:', err)
+    return { paymentMethod: null, error: err }
   }
 }
 

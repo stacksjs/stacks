@@ -16,25 +16,33 @@ export function usePermission(
     return { state, isSupported }
 
   let permissionStatus: PermissionStatus | null = null
+  let handler: (() => void) | null = null
+  let disposed = false
+
+  try {
+    onUnmounted(() => {
+      disposed = true
+      if (permissionStatus && handler)
+        permissionStatus.removeEventListener('change', handler)
+      permissionStatus = null
+      handler = null
+    })
+  }
+  catch {
+    // Not in a component context
+  }
 
   navigator.permissions.query({ name: permissionName }).then((status) => {
+    if (disposed)
+      return
     permissionStatus = status
     state.value = status.state
 
-    const handler = (): void => {
+    handler = (): void => {
       state.value = status.state
     }
 
     status.addEventListener('change', handler)
-
-    try {
-      onUnmounted(() => {
-        status.removeEventListener('change', handler)
-      })
-    }
-    catch {
-      // Not in a component context
-    }
   }).catch(() => {
     // Permission query may fail
   })

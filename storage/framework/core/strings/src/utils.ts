@@ -117,6 +117,7 @@ export function truncate(str: string, length: number, end = '...'): string {
  */
 export function random(size = 16, dict: string = urlAlphabet): string {
   const len = dict.length
+  if (size <= 0 || len === 0) return ''
   // crypto.getRandomValues is available in Bun, Node ≥19, and all browsers.
   // Falling back to Math.random would silently downgrade security; better
   // to throw if the platform lacks it so the bug surfaces immediately.
@@ -124,11 +125,20 @@ export function random(size = 16, dict: string = urlAlphabet): string {
   if (!g.crypto?.getRandomValues)
     throw new Error('[strings.random] crypto.getRandomValues is not available; cannot generate secure random string.')
 
-  const bytes = new Uint8Array(size)
-  g.crypto.getRandomValues(bytes)
-
+  // Rejection sampling eliminates modulo bias (e.g. 256 % 62 != 0) and
+  // chunks calls below WebCrypto's 65536-byte getRandomValues limit.
+  const maxByte = Math.floor(256 / len) * len
+  const chunkSize = Math.min(65536, Math.max(64, size * 2))
+  const buf = new Uint8Array(chunkSize)
   let id = ''
-  for (let i = 0; i < size; i++) id += dict[(bytes[i] ?? 0) % len]
+  while (id.length < size) {
+    g.crypto.getRandomValues(buf)
+    for (let i = 0; i < buf.length && id.length < size; i++) {
+      const byte = buf[i]!
+      if (byte < maxByte)
+        id += dict[byte % len]
+    }
+  }
   return id
 }
 

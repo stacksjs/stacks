@@ -57,9 +57,26 @@ function buildUrl(url: string, params?: Params): string {
   return full.includes('?') ? `${full}&${qs}` : `${full}?${qs}`
 }
 
-function applyAuth(headers?: Headers): Headers {
-  const h = headers ?? new Headers()
-  if (token && !h.has('Authorization'))
+function isAuthTarget(url: string): boolean {
+  if (!/^https?:\/\//i.test(url))
+    return true
+  const pageOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined
+  try {
+    const targetOrigin = new URL(url).origin
+    if (pageOrigin && targetOrigin === pageOrigin)
+      return true
+    if (/^https?:\/\//i.test(baseURL) && targetOrigin === new URL(baseURL).origin)
+      return true
+    return false
+  }
+  catch {
+    return false
+  }
+}
+
+function applyAuth(url: string, headers?: Headers): Headers {
+  const h = new Headers(headers)
+  if (token && !h.has('Authorization') && isAuthTarget(url))
     h.set('Authorization', `Bearer ${token}`)
   return h
 }
@@ -81,7 +98,7 @@ async function request(
 ): Promise<FetchResponse> {
   const sendsBody = method !== 'GET' && method !== 'DELETE'
   const finalUrl = sendsBody ? buildUrl(url) : buildUrl(url, params)
-  const finalHeaders = applyAuth(headers)
+  const finalHeaders = applyAuth(finalUrl, headers)
   const init: RequestInit = { method, headers: finalHeaders }
 
   if (sendsBody && params !== undefined) {

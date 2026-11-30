@@ -20,9 +20,9 @@ interface PluralizeFunction {
 
 const pluralRules: Rule[] = []
 const singularRules: Rule[] = []
-const uncountables: Record<string, boolean> = {}
-const irregularPlurals: Record<string, string> = {}
-const irregularSingles: Record<string, string> = {}
+const uncountables: Record<string, boolean> = Object.create(null) as Record<string, boolean>
+const irregularPlurals: Record<string, string> = Object.create(null) as Record<string, string>
+const irregularSingles: Record<string, string> = Object.create(null) as Record<string, string>
 
 function sanitizeRule(rule: string | RegExp): RegExp {
   return typeof rule === 'string' ? new RegExp(`^${rule}$`, 'i') : rule

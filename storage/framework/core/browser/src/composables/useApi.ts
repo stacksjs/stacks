@@ -49,7 +49,18 @@ export function initApi(options?: {
     baseUrl,
     getToken: () => {
       if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem('token')
+        try {
+          const raw = localStorage.getItem('token')
+          if (!raw) return null
+          if (raw.startsWith('"') && raw.endsWith('"')) {
+            const parsed = JSON.parse(raw)
+            return typeof parsed === 'string' && parsed ? parsed : null
+          }
+          return raw
+        }
+        catch {
+          return null
+        }
       }
       return null
     },

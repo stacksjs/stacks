@@ -239,6 +239,8 @@ function isLocaleCode(str: string): boolean {
 /**
  * Set a nested value in an object
  */
+const FORBIDDEN_NESTED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function setNested(
   obj: TranslationMessages,
   path: string,
@@ -250,15 +252,15 @@ function setNested(
 
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i]
-    if (!part) continue
-    if (!current[part] || typeof current[part] === 'string') {
+    if (!part || FORBIDDEN_NESTED_KEYS.has(part)) return
+    if (!Object.hasOwn(current, part) || typeof current[part] === 'string') {
       current[part] = {}
     }
     current = current[part] as TranslationMessages
   }
 
   const lastPart = parts[parts.length - 1]
-  if (lastPart) current[lastPart] = value
+  if (lastPart && !FORBIDDEN_NESTED_KEYS.has(lastPart)) current[lastPart] = value
 }
 
 /**

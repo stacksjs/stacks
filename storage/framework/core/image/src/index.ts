@@ -1,7 +1,7 @@
 import type { ImageData, ResizeFit } from 'ts-images'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { decode, encode, imageToSplatHash, resize } from 'ts-images'
 
@@ -72,6 +72,14 @@ export function resolveImageSource(source: string, root: string = process.cwd())
   const candidate = isAbsolute(source) ? resolve(source) : resolve(allowed, source)
   const relation = relative(allowed, candidate)
   if (source.includes('\0') || relation === '..' || relation.startsWith('../') || isAbsolute(relation)) throw new Error('Image source must stay inside the configured root')
+  if (existsSync(candidate) && existsSync(allowed)) {
+    const realRoot = realpathSync(allowed)
+    const realCandidate = realpathSync(candidate)
+    const realRelation = relative(realRoot, realCandidate)
+    if (realRelation === '..' || realRelation.startsWith('../') || isAbsolute(realRelation))
+      throw new Error('Image source must stay inside the configured root')
+    return realCandidate
+  }
   return candidate
 }
 
@@ -129,9 +137,21 @@ export class ImageBuilder {
     integer('Image concurrency', this.options.concurrency, 1, 32)
     const sourcePath = resolveImageSource(this.source, this.options.root)
     if (this.options.authorize && !await this.options.authorize(sourcePath, this.options.authorizationContext)) throw new Error('Image delivery is not authorized')
-    const bytes = new Uint8Array(await readFile(sourcePath))
+    const realRoot = await realpath(resolve(this.options.root))
+    const realSource = await realpath(sourcePath)
+    const realRelation = relative(realRoot, realSource)
+    if (realRelation === '..' || realRelation.startsWith('../') || isAbsolute(realRelation))
+      throw new Error('Image source must stay inside the configured root')
+    const MAX_IMAGE_SOURCE_BYTES = 100 * 1024 * 1024
+    const MAX_IMAGE_PIXELS = 100_000_000
+    const info = await stat(realSource)
+    if (info.size > MAX_IMAGE_SOURCE_BYTES)
+      throw new Error(`Image source exceeds maximum allowed size (${MAX_IMAGE_SOURCE_BYTES} bytes)`)
+    const bytes = new Uint8Array(await readFile(realSource))
     const hash = createHash('sha256').update(bytes).digest('hex')
     const decoded = await decode(bytes)
+    if (decoded.width * decoded.height > MAX_IMAGE_PIXELS)
+      throw new Error(`Image dimensions (${decoded.width}x${decoded.height}) exceed maximum allowed pixel count`)
     const widths = this.targetWidths.filter(width => this.options.upscale || width <= decoded.width)
     if (this.includeOriginal && !widths.includes(decoded.width)) widths.push(decoded.width)
     const tasks = [...new Set(widths)].sort((a, b) => a - b).flatMap(width => this.targetFormats.map(format => ({ width, format })))
@@ -149,6 +169,8 @@ export class ImageBuilder {
 
   private async variant(source: ImageData, hash: string, sourcePath: string, width: number, format: ImageFormat): Promise<ImageVariant> {
     const height = this.targetHeight ?? (this.targetAspectRatio ? Math.max(1, Math.round(width / this.targetAspectRatio)) : undefined)
+    if (!this.options.upscale && (width > source.width || (height !== undefined && height > source.height)))
+      throw new TypeError(`Image variant ${width}x${height ?? 'auto'} would upscale the source`)
     const output = width === source.width && height === undefined ? source : resize(source, { width, height, fit: this.targetFit, position: this.targetPosition })
     if (!this.options.upscale && (output.width > source.width || output.height > source.height)) throw new TypeError(`Image variant ${output.width}x${output.height} would upscale the source`)
     const cacheKey = createHash('sha256').update(`${hash}:${width}:${height ?? 'auto'}:${format}:${this.targetFit}:${this.targetPosition}:${this.targetQuality}:${codecFingerprint()}`).digest('hex')

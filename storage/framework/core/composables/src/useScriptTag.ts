@@ -63,15 +63,19 @@ export function useScriptTag(
         el.setAttribute(key, value)
 
       el.addEventListener('load', () => {
-        scriptTag.value = el
+        if (scriptTag.value !== el) return
         onLoaded?.(el)
         resolve(el)
       })
 
       el.addEventListener('error', (event) => {
+        if (scriptTag.value === el)
+          scriptTag.value = null
+        el.remove()
         reject(event)
       })
 
+      scriptTag.value = el
       document.head.appendChild(el)
     })
   }
@@ -84,7 +88,7 @@ export function useScriptTag(
   }
 
   if (immediate)
-    load()
+    load().catch(() => {})
 
   if (!manual) {
     try {

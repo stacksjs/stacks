@@ -9,8 +9,14 @@ import type { HashAlgorithm } from '@stacksjs/types'
  * Email validation
  */
 export function isEmail(email: string): boolean {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  return emailRegex.test(email)
+  if (email.length === 0 || email.length > 254) return false
+  const at = email.indexOf('@')
+  if (at <= 0 || at !== email.lastIndexOf('@')) return false
+  const local = email.slice(0, at)
+  const domain = email.slice(at + 1)
+  if (!local || !domain || /\s/.test(email)) return false
+  const dot = domain.lastIndexOf('.')
+  return dot > 0 && dot < domain.length - 1
 }
 
 /**
@@ -321,12 +327,12 @@ export function isMimeType(mimeType: string): boolean {
 export function isJWT(jwt: string): boolean {
   const parts = jwt.split('.')
   if (parts.length !== 3) return false
+  if (parts.some(part => !part || !/^[A-Za-z0-9_-]+$/.test(part))) return false
 
   try {
-    parts.forEach(part => {
-      atob(part.replace(/-/g, '+').replace(/_/g, '/'))
-    })
-    return true
+    const header = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8'))
+    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'))
+    return typeof header === 'object' && header !== null && typeof payload === 'object' && payload !== null
   } catch {
     return false
   }

@@ -243,6 +243,8 @@ export async function renderOnDemandSocialCard(
 
   const { social, presets, deviceOptions, shared } = await socialCardTheme(images, root)
   const preset = card.preset ?? presets[0]!
+  if (!Object.hasOwn(PRESET_SIZES, preset))
+    throw new TypeError(`Unknown social card preset: ${String(preset)}`)
   const { width, height } = PRESET_SIZES[preset]
   const format = shared.format
 
@@ -283,13 +285,13 @@ export function socialMetaTags(card: SocialCardResult, siteUrl: string, format: 
   const mimeType = format === 'jpeg' ? 'image/jpeg' : `image/${format}`
 
   const tags = [
-    `<meta property="og:image" content="${primary}">`,
-    `<meta property="og:image:type" content="${mimeType}">`,
+    `<meta property="og:image" content="${escapeAttribute(primary)}">`,
+    `<meta property="og:image:type" content="${escapeAttribute(mimeType)}">`,
     `<meta property="og:image:width" content="${card.width}">`,
     `<meta property="og:image:height" content="${card.height}">`,
     `<meta property="og:image:alt" content="${escapeAttribute(card.title)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
-    `<meta name="twitter:image" content="${primary}">`,
+    `<meta name="twitter:image" content="${escapeAttribute(primary)}">`,
     `<meta name="twitter:image:alt" content="${escapeAttribute(card.title)}">`,
   ]
 

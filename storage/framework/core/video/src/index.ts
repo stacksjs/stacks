@@ -90,7 +90,10 @@ export function createPreviewVtt(cues: readonly PreviewCue[]): string {
   let end = 0
   const lines = ['WEBVTT', '']
   cues.forEach((cue, index) => {
-    if (cue.startTime < end || cue.endTime <= cue.startTime) throw new TypeError(`Invalid preview cue ${index}`)
+    if (!Number.isFinite(cue.startTime) || !Number.isFinite(cue.endTime) || cue.startTime < end || cue.endTime <= cue.startTime)
+      throw new TypeError(`Invalid preview cue ${index}`)
+    if (/[\r\n]/.test(cue.uri))
+      throw new TypeError(`Invalid preview cue URI at ${index}`)
     const sprite = [cue.x, cue.y, cue.width, cue.height].every(value => value !== undefined)
     lines.push(`${time(cue.startTime)} --> ${time(cue.endTime)}`, sprite ? `${cue.uri}#xywh=${cue.x},${cue.y},${cue.width},${cue.height}` : cue.uri, '')
     end = cue.endTime
@@ -98,6 +101,8 @@ export function createPreviewVtt(cues: readonly PreviewCue[]): string {
   return lines.join('\n')
 }
 export function videoResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
+  if (/[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
+    throw new TypeError('Invalid video response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"` }
 }
 export function signVideoAsset(path: string, expires: number, secret: string): string {

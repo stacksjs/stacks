@@ -122,12 +122,13 @@ export function useWebSocket(
     }
   }
 
-  function open(): void {
+  function openInternal(resetRetries: boolean): void {
     if (typeof WebSocket === 'undefined') return
 
     close()
     explicitlyClosed = false
-    retryCount = 0
+    if (resetRetries)
+      retryCount = 0
 
     const resolvedUrl = toValue(url)
     status.value = 'CONNECTING'
@@ -139,6 +140,7 @@ export function useWebSocket(
     wsRef.value = ws
 
     ws.onopen = () => {
+      if (wsRef.value !== ws) return
       status.value = 'OPEN'
       retryCount = 0
       startHeartbeat(ws)
@@ -146,6 +148,7 @@ export function useWebSocket(
     }
 
     ws.onclose = (event: CloseEvent) => {
+      if (wsRef.value !== ws) return
       status.value = 'CLOSED'
       wsRef.value = null
       stopHeartbeat()
@@ -154,19 +157,26 @@ export function useWebSocket(
       if (!explicitlyClosed && autoReconnect && retryCount < maxRetries) {
         retryCount++
         retryTimer = setTimeout(() => {
-          open()
+          retryTimer = null
+          openInternal(false)
         }, retryDelay)
       }
     }
 
     ws.onerror = (event: Event) => {
+      if (wsRef.value !== ws) return
       onError?.(ws, event)
     }
 
     ws.onmessage = (event: MessageEvent) => {
+      if (wsRef.value !== ws) return
       data.value = typeof event.data === 'string' ? event.data : String(event.data)
       onMessage?.(ws, event)
     }
+  }
+
+  function open(): void {
+    openInternal(true)
   }
 
   function close(code?: number, reason?: string): void {

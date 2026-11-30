@@ -76,10 +76,21 @@ function autoInit(): void {
   configureBrowser({
     baseUrl,
 
-    // Token management - reads from localStorage
+    // Token management - reads from localStorage and unwraps JSON-quoted values from useStorage()
     getToken: () => {
       try {
-        return localStorage.getItem('token')
+        const raw = localStorage.getItem('token')
+        if (!raw) return null
+        if (raw.startsWith('"') && raw.endsWith('"')) {
+          try {
+            const parsed = JSON.parse(raw)
+            return typeof parsed === 'string' && parsed ? parsed : null
+          }
+          catch {
+            return raw
+          }
+        }
+        return raw
       } catch {
         return null
       }

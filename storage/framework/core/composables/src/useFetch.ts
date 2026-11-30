@@ -36,7 +36,7 @@ export interface FetchBuilder<T = unknown> {
  * const { error } = await useFetch('/api/posts/1').delete().json()
  * ```
  */
-export function useFetch<T = unknown>(url: string): FetchBuilder<T> {
+export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit): FetchBuilder<T> {
   let method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET'
   let body: string | undefined
 
@@ -71,13 +71,19 @@ export function useFetch<T = unknown>(url: string): FetchBuilder<T> {
       const error = ref<unknown>(null)
       const isFetching = ref(true)
 
+      const mergedHeaders = new Headers(defaultOptions?.headers)
+      if (!mergedHeaders.has('Accept'))
+        mergedHeaders.set('Accept', 'application/json')
+
       const init: RequestInit = {
+        ...defaultOptions,
         method,
-        headers: { Accept: 'application/json' },
+        headers: mergedHeaders,
       }
 
       if (body && method !== 'GET' && method !== 'DELETE') {
-        init.headers = { ...init.headers, 'Content-Type': 'application/json' }
+        if (!mergedHeaders.has('Content-Type'))
+          mergedHeaders.set('Content-Type', 'application/json')
         init.body = body
       }
 

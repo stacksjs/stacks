@@ -70,12 +70,15 @@ export interface InspectedVideoFile extends VideoInspection {
 
 /** How much of a file is read first: a faststart MP4's whole index, for a clip of a few minutes. */
 const HEAD_BYTES = 8 * 1024 * 1024
+/** Upper bound on full-file fallback inspection so a multi-GB non-faststart upload cannot OOM the process. */
+const MAX_FALLBACK_INSPECT_BYTES = 128 * 1024 * 1024
 
 /**
  * Reads what a video file on this machine is without holding it in memory:
  * its first 8 MB, which contain the whole index of a faststart file, and the
- * rest only when the index turns out to be at the end. Null when it holds no
- * video. Made for a finished upload session, which is a path, not bytes.
+ * rest only when the index turns out to be at the end (capped at 128 MB). Null
+ * when it holds no video. Made for a finished upload session, which is a path,
+ * not bytes.
  */
 export async function inspectVideoFile(path: string): Promise<InspectedVideoFile | null> {
   const file = Bun.file(path)
@@ -83,7 +86,9 @@ export async function inspectVideoFile(path: string): Promise<InspectedVideoFile
     return null
   const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer())
   const whole = file.size <= HEAD_BYTES
-  const inspection = await inspectVideo(head) ?? (whole ? null : await inspectVideo(new Uint8Array(await file.arrayBuffer())))
+  let inspection = await inspectVideo(head)
+  if (!inspection && !whole && file.size <= MAX_FALLBACK_INSPECT_BYTES)
+    inspection = await inspectVideo(new Uint8Array(await file.arrayBuffer()))
   if (!inspection)
     return null
   const boxes = inspection.format === 'mp4' || inspection.format === 'mov'

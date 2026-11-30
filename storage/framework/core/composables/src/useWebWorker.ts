@@ -52,15 +52,15 @@ export function useWebWorkerFn<T extends (...args: any[]) => any>(
     workerFn: (...args: Parameters<T>) => Promise<ReturnType<T>>
     terminate: () => void
   } {
-  let worker: Worker | undefined
+  const activeWorkers = new Set<Worker>()
 
-  function createWorker(): Worker {
+  function createWorker(): { worker: Worker, url: string } {
     const blob = new Blob(
       [`self.onmessage = function(e) { self.postMessage((${fn.toString()})(...e.data)); }`],
       { type: 'text/javascript' },
     )
     const url = URL.createObjectURL(blob)
-    return new Worker(url)
+    return { worker: new Worker(url), url }
   }
 
   function workerFn(...args: Parameters<T>): Promise<ReturnType<T>> {
@@ -76,22 +76,36 @@ export function useWebWorkerFn<T extends (...args: any[]) => any>(
         return
       }
 
-      worker = createWorker()
+      const { worker, url } = createWorker()
+      activeWorkers.add(worker)
+      const cleanup = (): void => {
+        activeWorkers.delete(worker)
+        worker.terminate()
+        URL.revokeObjectURL(url)
+      }
       worker.onmessage = (e: MessageEvent) => {
+        cleanup()
         resolve(e.data as ReturnType<T>)
-        worker?.terminate()
       }
       worker.onerror = (e) => {
+        cleanup()
         reject(e)
-        worker?.terminate()
       }
       worker.postMessage(args)
     })
   }
 
   function terminate(): void {
-    worker?.terminate()
-    worker = undefined
+    for (const worker of activeWorkers)
+      worker.terminate()
+    activeWorkers.clear()
+  }
+
+  try {
+    onUnmounted(() => terminate())
+  }
+  catch {
+    // Not in a component context
   }
 
   return { workerFn, terminate }

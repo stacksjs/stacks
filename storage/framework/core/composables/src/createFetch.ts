@@ -17,12 +17,25 @@ export interface CreateFetchOptions {
  * ```
  */
 export function createFetch(config: CreateFetchOptions = {}) {
-  const { baseUrl = '' } = config
+  const { baseUrl = '', options } = config
 
   // Generic preserved at the call site: `useMyFetch<Post[]>('/posts')`
   // threads `Post[]` through to `data.value` (stacksjs/stacks#1924).
-  return function <T = unknown>(url: string) {
+  return function <T = unknown>(url: string, requestOptions?: RequestInit) {
     const fullUrl = baseUrl ? `${baseUrl.replace(/\/$/, '')}/${url.replace(/^\//, '')}` : url
-    return useFetch<T>(fullUrl)
+    const mergedOptions: RequestInit | undefined = options || requestOptions
+      ? {
+          ...options,
+          ...requestOptions,
+          headers: (() => {
+            const h = new Headers(options?.headers)
+            if (requestOptions?.headers) {
+              new Headers(requestOptions.headers).forEach((value, key) => h.set(key, value))
+            }
+            return h
+          })(),
+        }
+      : undefined
+    return useFetch<T>(fullUrl, mergedOptions)
   }
 }

@@ -147,7 +147,7 @@ function isPlainObject(item: unknown): item is Record<string, unknown> {
  */
 export function objectPick<O extends object, T extends keyof O>(obj: O, keys: T[], omitUndefined = false): Pick<O, T> {
   return Object.fromEntries(
-    keys.filter(key => key in obj && (!omitUndefined || obj[key] !== undefined)).map(key => [key, obj[key]]),
+    keys.filter(key => Object.hasOwn(obj, key) && (!omitUndefined || obj[key] !== undefined)).map(key => [key, obj[key]]),
   ) as Pick<O, T>
 }
 

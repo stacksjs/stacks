@@ -156,7 +156,10 @@ export function toPaginator<T>(
   result: { data: T[], meta: { perPage: number, page: number, total: number, lastPage: number } },
 ): Paginator<T> {
   const { data } = result
-  const { perPage, page, total, lastPage } = result.meta
+  const page = Math.max(1, Math.floor(Number.isFinite(result.meta.page) ? result.meta.page : 1))
+  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
+  const total = Math.max(0, Math.floor(Number.isFinite(result.meta.total) ? result.meta.total : 0))
+  const lastPage = Math.max(1, Math.floor(Number.isFinite(result.meta.lastPage) ? result.meta.lastPage : Math.ceil(total / perPage)))
   const empty = data.length === 0
   const from = empty ? null : (page - 1) * perPage + 1
   const to = empty ? null : from! + data.length - 1
@@ -165,13 +168,7 @@ export function toPaginator<T>(
     current_page: page,
     per_page: perPage,
     total,
-    // bqb computes `Math.ceil(total / perPage)`, which is 0 for an empty
-    // table - and this forwarded it, so an empty result reported
-    // `current_page: 1` of `last_page: 0`. A page count below one is not a
-    // state any consumer can render: a control drawing `1..last_page` draws
-    // nothing, and the current page sits outside its own range. One empty page
-    // is the honest answer, and the interface has always documented it.
-    last_page: Math.max(1, lastPage),
+    last_page: lastPage,
     from,
     to,
     has_more_pages: page < lastPage,

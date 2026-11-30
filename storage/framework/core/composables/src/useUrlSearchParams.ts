@@ -34,9 +34,18 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
   const win = defaultWindow()
   const { initialValue } = options ?? {}
 
+  const FORBIDDEN_PARAM_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
   function readParams(): Record<string, string> {
+    const result = Object.create(null) as Record<string, string>
+    if (initialValue) {
+      for (const [key, value] of Object.entries(initialValue)) {
+        if (!FORBIDDEN_PARAM_KEYS.has(key))
+          result[key] = value
+      }
+    }
     if (!win)
-      return { ...initialValue }
+      return result
 
     let search = ''
     if (mode === 'hash') {
@@ -48,10 +57,10 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
       search = win.location.search.slice(1)
     }
 
-    const result: Record<string, string> = { ...initialValue }
     const searchParams = new URLSearchParams(search)
     searchParams.forEach((value, key) => {
-      result[key] = value
+      if (!FORBIDDEN_PARAM_KEYS.has(key))
+        result[key] = value
     })
 
     return result
@@ -85,18 +94,22 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
   }
 
   function get(key: string): string | null {
-    return params.value[key] ?? null
+    return Object.hasOwn(params.value, key) ? params.value[key] ?? null : null
   }
 
   function set(key: string, value: string): void {
-    const current = { ...params.value }
+    if (FORBIDDEN_PARAM_KEYS.has(key))
+      return
+    const current = Object.assign(Object.create(null) as Record<string, string>, params.value)
     current[key] = value
     params.value = current
     writeParams()
   }
 
   function del(key: string): void {
-    const current = { ...params.value }
+    if (FORBIDDEN_PARAM_KEYS.has(key))
+      return
+    const current = Object.assign(Object.create(null) as Record<string, string>, params.value)
     delete current[key]
     params.value = current
     writeParams()

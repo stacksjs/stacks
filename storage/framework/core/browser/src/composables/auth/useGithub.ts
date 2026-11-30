@@ -23,14 +23,32 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
   const error = ref<string | null>(null)
   const isLoading = ref(false)
 
-  function login() {
-    const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(
-      redirectUri,
-    )}&scope=read:user user:email`
-    window.location.href = githubAuthUrl
+  const STATE_STORAGE_KEY = 'stacks_github_oauth_state'
+
+  function generateState(): string {
+    const bytes = new Uint8Array(24)
+    crypto.getRandomValues(bytes)
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
   }
 
-  async function fetchAccessToken(code: string) {
+  function login() {
+    const state = generateState()
+    try {
+      sessionStorage.setItem(STATE_STORAGE_KEY, state)
+    }
+    catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: 'read:user user:email',
+      state,
+    })
+    window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`
+  }
+
+  async function fetchAccessToken(code: string, state: string) {
     isLoading.value = true
     error.value = null
 
@@ -39,7 +57,7 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
       const res = await fetch(`${apiUrl}/api/github/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, state }),
       })
 
       if (!res.ok) {
@@ -60,8 +78,21 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
   function handleCallback() {
     const params = new URLSearchParams(window.location.search)
     const code = params.get('code')
+    const returnedState = params.get('state')
     if (code) {
-      fetchAccessToken(code)
+      let expectedState: string | null = null
+      try {
+        expectedState = sessionStorage.getItem(STATE_STORAGE_KEY)
+        sessionStorage.removeItem(STATE_STORAGE_KEY)
+      }
+      catch {
+        expectedState = null
+      }
+      if (!expectedState || !returnedState || returnedState !== expectedState) {
+        error.value = 'Invalid OAuth state parameter'
+        return
+      }
+      fetchAccessToken(code, returnedState)
     }
   }
 

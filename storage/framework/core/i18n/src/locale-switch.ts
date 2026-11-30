@@ -48,9 +48,10 @@ export function createLocaleSwitchResponse(
   localeCode: string,
   config: LocaleSwitchConfig,
 ): Response {
+  const requestUrl = new URL(request.url)
   const locale = normalizeLocale(localeCode, config)
   if (!locale) {
-    return Response.redirect(new URL('/', request.url).href, 302)
+    return Response.redirect(new URL('/', requestUrl).href, 302)
   }
 
   const referer = request.headers.get('referer')
@@ -59,9 +60,11 @@ export function createLocaleSwitchResponse(
   if (referer) {
     try {
       const ref = new URL(referer)
-      if (!ref.pathname.startsWith('/locale/')) {
+      if (ref.origin === requestUrl.origin && !ref.pathname.startsWith('/locale/')) {
         const stripped = stripLocalePrefix(ref.pathname, config.locales)
-        basePath = stripped.path || '/'
+        const candidate = stripped.path || '/'
+        if (candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\'))
+          basePath = candidate
       }
     }
     catch {
@@ -70,12 +73,14 @@ export function createLocaleSwitchResponse(
   }
 
   const targetPath = localizePath(basePath, locale, config.defaultLocale)
-  const target = new URL(targetPath, request.url)
+  const resolved = new URL(targetPath, requestUrl)
+  const target = resolved.origin === requestUrl.origin ? resolved : new URL('/', requestUrl)
 
+  const secureFlag = requestUrl.protocol === 'https:' ? '; Secure' : ''
   const res = Response.redirect(target.href, 302)
   res.headers.append(
     'Set-Cookie',
-    `locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`,
+    `locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secureFlag}`,
   )
   return res
 }

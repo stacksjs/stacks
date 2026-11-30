@@ -51,52 +51,72 @@ class Fetcher {
     password: string
   }
 
-  withQueryParams(params: QueryParams): this {
-    this.queryParams = params
-    return this
+  private clone(): Fetcher {
+    const copy = new Fetcher()
+    copy.defaultHeaders = { ...this.defaultHeaders }
+    copy.queryParams = this.queryParams ? { ...this.queryParams } : undefined
+    copy.bodyData = this.bodyData
+    copy.isFormData = this.isFormData
+    copy.customHeaders = { ...this.customHeaders }
+    copy.attachments = [...this.attachments]
+    copy.isMultipart = this.isMultipart
+    copy.digestAuth = this.digestAuth ? { ...this.digestAuth } : undefined
+    return copy
   }
 
-  withHeaders(headers: Record<string, string>): this {
+  withQueryParams(params: QueryParams): Fetcher {
+    const next = this.clone()
+    next.queryParams = params
+    return next
+  }
+
+  withHeaders(headers: Record<string, string>): Fetcher {
+    const next = this.clone()
     for (const [name, value] of Object.entries(headers))
-      this.customHeaders[name.toLowerCase()] = value
-    return this
+      next.customHeaders[name.toLowerCase()] = value
+    return next
   }
 
-  accept(contentType: string): this {
-    this.defaultHeaders.Accept = contentType
-    return this
+  accept(contentType: string): Fetcher {
+    const next = this.clone()
+    next.defaultHeaders.Accept = contentType
+    return next
   }
 
-  acceptJson(): this {
+  acceptJson(): Fetcher {
     return this.accept('application/json')
   }
 
-  withToken(token: string): this {
-    this.customHeaders.authorization = `Bearer ${token}`
-    return this
+  withToken(token: string): Fetcher {
+    const next = this.clone()
+    next.customHeaders.authorization = `Bearer ${token}`
+    return next
   }
 
-  withBasicAuth(username: string, password: string): this {
-    const credentials = btoa(`${username}:${password}`)
-    this.customHeaders.authorization = `Basic ${credentials}`
-    return this
+  withBasicAuth(username: string, password: string): Fetcher {
+    const next = this.clone()
+    const credentials = Buffer.from(`${username}:${password}`, 'utf8').toString('base64')
+    next.customHeaders.authorization = `Basic ${credentials}`
+    return next
   }
 
-  withDigestAuth(username: string, password: string): this {
-    // Store credentials for the digest auth flow
-    this.digestAuth = { username, password }
-    return this
+  withDigestAuth(username: string, password: string): Fetcher {
+    const next = this.clone()
+    next.digestAuth = { username, password }
+    return next
   }
 
-  withBody<D extends BodyData>(data: D): this {
-    this.bodyData = data
-    return this
+  withBody<D extends BodyData>(data: D): Fetcher {
+    const next = this.clone()
+    next.bodyData = data
+    return next
   }
 
-  asForm(): this {
-    this.isFormData = true
-    this.defaultHeaders['Content-Type'] = 'application/x-www-form-urlencoded'
-    return this
+  asForm(): Fetcher {
+    const next = this.clone()
+    next.isFormData = true
+    next.defaultHeaders['Content-Type'] = 'application/x-www-form-urlencoded'
+    return next
   }
 
   attach(
@@ -104,22 +124,23 @@ class Fetcher {
     content: string | Blob | File,
     filename?: string,
     headers?: Record<string, string>,
-  ): this {
+  ): Fetcher {
+    const next = this.clone()
     // Convert content to Blob if it's a string
     const blobContent = typeof content === 'string'
       ? new Blob([content], { type: headers?.['Content-Type'] || 'text/plain' })
       : content
 
-    this.attachments.push({
+    next.attachments.push({
       name,
       content: blobContent,
       filename,
       headers,
     })
 
-    this.isMultipart = true
-    delete this.defaultHeaders['Content-Type'] // Let browser set the correct boundary
-    return this
+    next.isMultipart = true
+    delete next.defaultHeaders['Content-Type'] // Let browser set the correct boundary
+    return next
   }
 
   private getHeaders(): Headers {
@@ -212,7 +233,7 @@ class Fetcher {
       // the authenticated replay, including auth-int's entity-body digest.
       const bytes = prepared.body ? new Uint8Array(await prepared.arrayBuffer()) : undefined
       // Disable the browser's native HTTP-auth dialog; this client owns the challenge.
-      const send = (requestHeaders: Headers) => fetch(prepared.url, { method, headers: requestHeaders, body: bytes, credentials: 'omit' })
+      const send = (requestHeaders: Headers) => fetch(prepared.url, { method, headers: requestHeaders, body: bytes, credentials: 'omit', signal: AbortSignal.timeout(30_000) })
       response = await send(prepared.headers)
       const target = new URL(prepared.url)
       target.hash = ''
@@ -233,7 +254,7 @@ class Fetcher {
       }
     }
     else {
-      response = await fetch(prepared)
+      response = await fetch(prepared, { signal: AbortSignal.timeout(30_000) })
     }
 
     const text = await response.text()

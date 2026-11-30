@@ -736,6 +736,24 @@ export async function logger(): Promise<Logger> {
   return _logger!
 }
 
+function safeJsonStringify(value: unknown, space?: number): string {
+  const seen = new WeakSet<object>()
+  return JSON.stringify(
+    value,
+    (_key, val) => {
+      if (typeof val === 'bigint')
+        return val.toString()
+      if (typeof val === 'object' && val !== null) {
+        if (seen.has(val))
+          return '[Circular]'
+        seen.add(val)
+      }
+      return val
+    },
+    space,
+  )
+}
+
 // Helper function to format message for logging, including request context.
 // Exported for direct unit testing of arg handling (stacksjs/stacks#2047).
 export function formatMessage(...args: unknown[]): string {
@@ -751,7 +769,7 @@ export function formatMessage(...args: unknown[]): string {
       if (arg instanceof Error)
         return renderNormalizedError(normalizeError(arg))
       if (typeof arg === 'object' && arg !== null)
-        return JSON.stringify(normalizeContextValue(arg), null, 2)
+        return safeJsonStringify(normalizeContextValue(arg), 2)
       return String(arg)
     }).join(' ')
 
@@ -910,6 +928,15 @@ export const log: Log = {
   },
 
   warn: async (message: string, context?: unknown) => {
+    const suppressed = suppressedAtCurrentLevel('warning')
+    if (suppressed && _transports.length === 0)
+      return
+
+    if (suppressed) {
+      dispatch('warning', message, context === undefined ? [message] : [message, context])
+      return
+    }
+
     const logger = await getLogger()
     dispatch('warning', message, context === undefined ? [message] : [message, context])
     // No context → call with a single arg. Passing a nullish second arg makes
@@ -927,6 +954,15 @@ export const log: Log = {
   },
 
   warning: async (message: string) => {
+    const suppressed = suppressedAtCurrentLevel('warning')
+    if (suppressed && _transports.length === 0)
+      return
+
+    if (suppressed) {
+      dispatch('warning', message, [message])
+      return
+    }
+
     const logger = await getLogger()
     dispatch('warning', message, [message])
     await logger.warn(message)
@@ -1057,7 +1093,7 @@ export const log: Log = {
     return async (metadata?: LogContext) => {
       const duration = performance.now() - start
       const logger = await getLogger()
-      const meta = metadata ? ` ${JSON.stringify(normalizeContext(metadata))}` : ''
+      const meta = metadata ? ` ${safeJsonStringify(normalizeContext(metadata))}` : ''
       await logger.info(`${label}: ${duration.toFixed(2)}ms${meta}`)
     }
   },

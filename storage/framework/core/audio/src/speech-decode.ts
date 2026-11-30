@@ -106,6 +106,7 @@ function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
   let packets = 0
   let start = -1
   let length = 0
+  let headerChunks: Uint8Array[] = []
   for (let page = 0; page + 27 <= bytes.length && text(bytes, page, 4) === 'OggS';) {
     const segments = bytes[page + 26]!
     let body = page + 27 + segments
@@ -115,12 +116,28 @@ function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
     for (let index = 0; index < segments; index++) {
       const size = bytes[page + 27 + index]!
       if (ours) {
+        const clamped = Math.max(0, Math.min(size, bytes.length - body))
         if (start < 0) start = body
-        length += Math.max(0, Math.min(size, bytes.length - body))
+        if (packets === 0 && clamped > 0)
+          headerChunks.push(bytes.subarray(body, body + clamped))
+        length += clamped
         if (size < 255) {
           if (packets === 0) {
-            codec = oggCodec(bytes, start, length)
-            if (codec === 'Opus') preSkip = view.getUint16(start + 10, true)
+            const header = headerChunks.length === 1
+              ? headerChunks[0]!
+              : (() => {
+                  const joined = new Uint8Array(length)
+                  let off = 0
+                  for (const chunk of headerChunks) {
+                    joined.set(chunk, off)
+                    off += chunk.length
+                  }
+                  return joined
+                })()
+            codec = oggCodec(header, 0, header.length)
+            if (codec === 'Opus' && header.length >= 12)
+              preSkip = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint16(10, true)
+            headerChunks = []
           }
           // Packet 1 is OpusTags, which the decoder skips.
           else if (packets > 1) {

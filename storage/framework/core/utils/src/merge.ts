@@ -8,25 +8,21 @@
 type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 
 export function merge<T extends Record<string, any>>(...objects: DeepPartial<T>[]): T {
-  // Assembled as a plain record and named as `T` once, at the return.
-  //
-  // The shape is built key by key out of partials, so no individual assignment
-  // below can be checked against `T` - each used to carry its own cast, which
-  // meant the merged array and recursive-merge branches were unchecked against
-  // each other as well as against the result.
+  return mergeWithVisited(objects, new WeakSet()) as T
+}
+
+function mergeWithVisited(objects: unknown[], seen: WeakSet<object>): Record<string, unknown> {
   const result: Record<string, unknown> = {}
 
   for (const obj of objects) {
     if (!obj || typeof obj !== 'object') continue
+    if (seen.has(obj)) continue
+    seen.add(obj)
 
     for (const key of Object.keys(obj)) {
-      // `JSON.parse` keeps a `"__proto__"` key as an ordinary own key, and
-      // assigning it ran the `__proto__` setter: `merge({}, body)` on
-      // `{"__proto__":{"isAdmin":true}}` came back with `isAdmin` true,
-      // inherited. defu, which this replaces, skips the key too.
       if (key === '__proto__') continue
 
-      const value = obj[key]
+      const value = (obj as Record<string, unknown>)[key]
       const existing = Object.hasOwn(result, key) ? result[key] : undefined
 
       if (value === undefined) continue
@@ -35,15 +31,17 @@ export function merge<T extends Record<string, any>>(...objects: DeepPartial<T>[
         result[key] = Array.isArray(existing) ? [...existing, ...value] : [...value]
       }
       else if (isPlainObject(value)) {
-        result[key] = merge(isPlainObject(existing) ? existing : {}, value)
+        result[key] = mergeWithVisited([isPlainObject(existing) ? existing : {}, value], seen)
       }
       else {
         result[key] = value
       }
     }
+
+    seen.delete(obj)
   }
 
-  return result as T
+  return result
 }
 
 /**

@@ -374,9 +374,11 @@ function interpolate(message: string, values?: InterpolationValues): string {
   if (!values) return message
 
   return message.replace(/\{(\w+)\}/g, (match, key) => {
+    if (!Object.hasOwn(values, key)) return match
     const value = values[key]
     if (value === undefined || value === null) return match
-    return String(value)
+    const str = String(value)
+    return config.escapeValues ? escapeHtml(str) : str
   })
 }
 

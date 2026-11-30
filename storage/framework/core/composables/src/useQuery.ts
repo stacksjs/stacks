@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 
 /**
  * useQuery / useMutation / queryClient (stacksjs/stacks#1939 — Phase A).
@@ -383,6 +383,13 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     if (target) {
       for (const [evt, fn] of winListeners) target.removeEventListener(evt, fn)
     }
+  }
+
+  try {
+    onUnmounted(() => unsubscribe())
+  }
+  catch {
+    // Not in a component context
   }
 
   if (enabled) void doFetch(false)
