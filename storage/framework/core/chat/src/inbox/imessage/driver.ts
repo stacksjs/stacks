@@ -1,8 +1,8 @@
 import type { ArchiveOutcome, InboxAttachment, InboxCapabilities, InboxConversation, InboxDriver, InboxMessage, InboxStatus, MessageQuery, OutgoingMessage, SendOutcome } from '../types'
 import type { LiveConversation } from './conversations'
 import type { MessageRow } from './chat-db'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, sep } from 'node:path'
 import process from 'node:process'
 import { DEFAULT_MESSAGES_DB, MessagesAccessError, MessagesDb } from './chat-db'
 import { Contacts, DEFAULT_ADDRESS_BOOK_DIR } from './contacts'
@@ -379,8 +379,25 @@ export class IMessageDriver implements InboxDriver {
   }
 
   async attachment(attachment: InboxAttachment): Promise<Response> {
-    if (!attachment.path || !existsSync(attachment.path))
+    if (!attachment.path)
       return new Response('Not found', { status: 404 })
-    return new Response(Bun.file(attachment.path), { headers: { 'content-type': attachment.mimeType ?? 'application/octet-stream' } })
+    let safePath: string
+    try {
+      const root = realpathSync(dirname(this.databasePath))
+      const resolved = realpathSync(attachment.path)
+      if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
+        return new Response('Not found', { status: 404 })
+      safePath = resolved
+    }
+    catch {
+      return new Response('Not found', { status: 404 })
+    }
+    return new Response(Bun.file(safePath), {
+      headers: {
+        'content-type': attachment.mimeType ?? 'application/octet-stream',
+        'content-disposition': 'attachment',
+        'x-content-type-options': 'nosniff',
+      },
+    })
   }
 }

@@ -47,16 +47,18 @@ export abstract class BaseChatDriver implements ChatDriver {
    */
   protected async handleError(error: unknown, message: ChatMessage): Promise<ChatResult> {
     const err = error instanceof Error ? error : new Error(String(error))
+    const redactUrls = (value: string) => value.replace(/https?:\/\/[^\s)\]"']+/g, '[REDACTED-URL]')
+    const safeMessage = redactUrls(err.message)
 
     log.error(`[${this.name}] Message sending failed`, {
-      error: err.message,
-      stack: err.stack?.replace(/https?:\/\/[^\s)\]"']+/g, '[REDACTED-URL]'),
+      error: safeMessage,
+      stack: err.stack ? redactUrls(err.stack) : undefined,
       to: message.to,
       subject: message.subject,
     })
 
     let result: ChatResult = {
-      message: `Message sending failed: ${err.message}`,
+      message: `Message sending failed: ${safeMessage}`,
       success: false,
       provider: this.name,
     }

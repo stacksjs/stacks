@@ -456,11 +456,12 @@ export class DiscordInboxDriver implements InboxDriver {
     const limit = query.limit ?? 1000
     const collected: DiscordMessage[] = []
     const byId = (a: DiscordMessage, b: DiscordMessage) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)
+    const channelId = encodeURIComponent(conversationId)
     if (query.after) {
       // Forward from the cursor: `after` pages from the oldest.
       let after = query.after
       while (collected.length < limit) {
-        const page = await this.api<DiscordMessage[]>(`/channels/${conversationId}/messages?limit=100&after=${after}`)
+        const page = await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=100&after=${encodeURIComponent(after)}`)
         if (page.length === 0)
           break
         page.sort(byId)
@@ -474,7 +475,7 @@ export class DiscordInboxDriver implements InboxDriver {
       // The most recent: no cursor reads newest first, paging back with `before`.
       let before = ''
       while (collected.length < limit) {
-        const page = await this.api<DiscordMessage[]>(`/channels/${conversationId}/messages?limit=${Math.min(100, limit - collected.length)}${before ? `&before=${before}` : ''}`)
+        const page = await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=${Math.min(100, limit - collected.length)}${before ? `&before=${encodeURIComponent(before)}` : ''}`)
         if (page.length === 0)
           break
         page.sort(byId)
@@ -550,9 +551,10 @@ export class DiscordInboxDriver implements InboxDriver {
     const payload: Record<string, unknown> = { content: text, nonce, tts: false }
     if (message.replyToId)
       payload.message_reference = { message_id: message.replyToId, channel_id: conversationId }
+    const channelId = encodeURIComponent(conversationId)
     let sent: DiscordMessage
     if (files.length === 0) {
-      sent = await this.api<DiscordMessage>(`/channels/${conversationId}/messages`, { method: 'POST', body: JSON.stringify(payload) })
+      sent = await this.api<DiscordMessage>(`/channels/${channelId}/messages`, { method: 'POST', body: JSON.stringify(payload) })
     }
     else {
       const form = new FormData()
@@ -560,7 +562,7 @@ export class DiscordInboxDriver implements InboxDriver {
       form.append('payload_json', JSON.stringify(payload))
       for (const [i, file] of files.entries())
         form.append(`files[${i}]`, Bun.file(file.path), file.name ?? file.path.split('/').pop())
-      sent = await this.api<DiscordMessage>(`/channels/${conversationId}/messages`, { method: 'POST', body: form })
+      sent = await this.api<DiscordMessage>(`/channels/${channelId}/messages`, { method: 'POST', body: form })
     }
     const channel = this.channels.get(conversationId)
     if (channel)
@@ -571,18 +573,19 @@ export class DiscordInboxDriver implements InboxDriver {
   async react(conversationId: string, messageId: string, reaction: string, remove = false): Promise<void> {
     // Reactions are listed as `<message>:<emoji>`; the message is the first part.
     const target = messageId.split(':')[0]!
-    await this.api(`/channels/${conversationId}/messages/${target}/reactions/${encodeURIComponent(reaction)}/@me`, { method: remove ? 'DELETE' : 'PUT' })
+    await this.api(`/channels/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(target)}/reactions/${encodeURIComponent(reaction)}/@me`, { method: remove ? 'DELETE' : 'PUT' })
   }
 
   async markRead(conversationId: string): Promise<void> {
     if (!this.isUser)
       return
+    const channelId = encodeURIComponent(conversationId)
     let last = this.channels.get(conversationId)?.last_message_id
     if (!last)
-      last = (await this.api<DiscordMessage[]>(`/channels/${conversationId}/messages?limit=1`))[0]?.id
+      last = (await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=1`))[0]?.id
     if (!last)
       return
-    await this.api(`/channels/${conversationId}/messages/${last}/ack`, { method: 'POST', body: JSON.stringify({ token: null }) })
+    await this.api(`/channels/${channelId}/messages/${encodeURIComponent(last)}/ack`, { method: 'POST', body: JSON.stringify({ token: null }) })
     this.readStates.set(conversationId, { id: conversationId, last_message_id: last, mention_count: 0 })
   }
 
@@ -592,7 +595,7 @@ export class DiscordInboxDriver implements InboxDriver {
     const known = this.channels.get(id)
     if (known)
       return known
-    const channel = await this.api<DiscordChannel>(`/channels/${id}`)
+    const channel = await this.api<DiscordChannel>(`/channels/${encodeURIComponent(id)}`)
     this.channels.set(id, channel)
     return channel
   }
@@ -602,12 +605,13 @@ export class DiscordInboxDriver implements InboxDriver {
     const support = this.archiveSupport(channel)
     if (support.mode !== 'native')
       return { mode: support.mode, removed: false, detail: support.detail }
+    const channelId = encodeURIComponent(conversationId)
     if (channel.type === DM) {
       // Closing a DM is DELETE on the channel, as the client's Close DM.
-      await this.api(`/channels/${conversationId}`, { method: 'DELETE' })
+      await this.api(`/channels/${channelId}`, { method: 'DELETE' })
       return { mode: 'native', removed: true, detail: support.detail }
     }
-    await this.api(`/channels/${conversationId}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) })
+    await this.api(`/channels/${channelId}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) })
     this.channels.set(conversationId, { ...channel, thread_metadata: { archived: true } })
     return { mode: 'native', removed: true, detail: support.detail }
   }
@@ -622,7 +626,7 @@ export class DiscordInboxDriver implements InboxDriver {
     }
     if (!THREAD_CHANNELS.has(channel.type))
       return
-    await this.api(`/channels/${conversationId}`, { method: 'PATCH', body: JSON.stringify({ archived: false }) })
+    await this.api(`/channels/${encodeURIComponent(conversationId)}`, { method: 'PATCH', body: JSON.stringify({ archived: false }) })
     this.channels.set(conversationId, { ...channel, thread_metadata: { archived: false } })
   }
 
@@ -630,11 +634,23 @@ export class DiscordInboxDriver implements InboxDriver {
   async avatar(ref: string): Promise<Response> {
     if (!onHost(ref, ['cdn.discordapp.com']))
       return new Response('Not found', { status: 404 })
-    return this.fetch(ref)
+    return this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
   }
 
   /** Discord's attachment URLs are signed CDN links and need no token. */
   async attachment(attachment: InboxAttachment): Promise<Response> {
-    return attachment.url ? this.fetch(attachment.url) : new Response('Not found', { status: 404 })
+    if (!attachment.url || !onHost(attachment.url, ['cdn.discordapp.com', 'media.discordapp.net']))
+      return new Response('Not found', { status: 404 })
+    const upstream = await this.fetch(attachment.url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!upstream.ok)
+      return new Response('Not found', { status: upstream.status })
+    const headers = new Headers()
+    headers.set('content-type', upstream.headers.get('content-type') ?? attachment.mimeType ?? 'application/octet-stream')
+    headers.set('content-disposition', 'attachment')
+    headers.set('x-content-type-options', 'nosniff')
+    return new Response(upstream.body, { status: upstream.status, headers })
   }
 }

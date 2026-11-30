@@ -41,9 +41,23 @@ const OP = {
 /** Close codes after which reconnecting cannot help. */
 const FATAL_CLOSE = new Set([4004, 4010, 4011, 4012, 4013, 4014])
 
+function isTrustedDiscordGatewayUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string')
+    return false
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'wss:' && /(?:^|\.)discord(?:\.gg|\.com)$/i.test(parsed.hostname)
+  }
+  catch {
+    return false
+  }
+}
+
 export class DiscordGateway {
   private socket: WebSocket | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
+  private jitterTimer: ReturnType<typeof setTimeout> | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private sequence: number | null = null
   private sessionId: string | null = null
   private resumeUrl: string | null = null
@@ -68,11 +82,17 @@ export class DiscordGateway {
     if (!this.socket && !this.stopped)
       this.connect()
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Discord did not answer in time.')), timeoutMs)
-      this.readyResolvers.push((data) => {
+      const onReady = (data: any): void => {
         clearTimeout(timer)
         resolve(data)
-      })
+      }
+      const timer = setTimeout(() => {
+        const idx = this.readyResolvers.indexOf(onReady)
+        if (idx !== -1)
+          this.readyResolvers.splice(idx, 1)
+        reject(new Error('Discord did not answer in time.'))
+      }, timeoutMs)
+      this.readyResolvers.push(onReady)
     })
   }
 
@@ -89,6 +109,10 @@ export class DiscordGateway {
   stop(): void {
     this.stopped = true
     this.clearHeartbeat()
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
     this.socket?.close()
     this.socket = null
   }
@@ -132,13 +156,19 @@ export class DiscordGateway {
           this.sessionId = null
           this.sequence = null
         }
-        setTimeout(() => (this.sessionId ? socket.close() : this.identify()), 1000 + Math.random() * 4000)
+        if (this.reconnectTimer)
+          clearTimeout(this.reconnectTimer)
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null
+          if (!this.stopped)
+            this.sessionId ? socket.close() : this.identify()
+        }, 1000 + Math.random() * 4000)
         break
       case OP.DISPATCH:
         this.failures = 0
         if (packet.t === 'READY') {
           this.sessionId = packet.d?.session_id ?? null
-          this.resumeUrl = packet.d?.resume_gateway_url ?? null
+          this.resumeUrl = isTrustedDiscordGatewayUrl(packet.d?.resume_gateway_url) ? packet.d.resume_gateway_url : null
           this.ready = packet.d
           for (const resolve of this.readyResolvers.splice(0))
             resolve(packet.d)
@@ -176,11 +206,17 @@ export class DiscordGateway {
       this.acknowledged = false
       this.send({ op: OP.HEARTBEAT, d: this.sequence })
     }
-    setTimeout(beat, interval * Math.random())
+    this.jitterTimer = setTimeout(() => {
+      this.jitterTimer = null
+      beat()
+    }, interval * Math.random())
     this.heartbeat = setInterval(beat, interval)
   }
 
   private clearHeartbeat(): void {
+    if (this.jitterTimer)
+      clearTimeout(this.jitterTimer)
+    this.jitterTimer = null
     if (this.heartbeat)
       clearInterval(this.heartbeat)
     this.heartbeat = null
@@ -204,6 +240,11 @@ export class DiscordGateway {
       this.sequence = null
     }
     const delay = Math.min(60_000, 1000 * 2 ** Math.min(this.failures++, 6))
-    setTimeout(() => this.connect(), delay)
+    if (this.reconnectTimer)
+      clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      this.connect()
+    }, delay)
   }
 }

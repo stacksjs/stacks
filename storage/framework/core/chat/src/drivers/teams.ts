@@ -128,21 +128,17 @@ export async function resolveConfig(): Promise<TeamsConfig> {
 export class TeamsDriver extends BaseChatDriver {
   public name = 'teams'
 
-  /** What this send uses; see {@link resolveConfig}. */
-  private settings: TeamsConfig = {}
-
-  /** Retry settings passed to the constructor win over config/services.ts. */
-  private readonly explicitRetries: { maxRetries?: number, retryTimeout?: number }
+  /** Credentials passed to this driver instance, isolated from module-global config. */
+  private readonly explicitSettings?: TeamsConfig
 
   constructor(options?: TeamsConfig) {
     super({
       maxRetries: options?.maxRetries ?? 3,
       retryTimeout: options?.retryTimeout ?? 1000,
     })
-    this.explicitRetries = { maxRetries: options?.maxRetries, retryTimeout: options?.retryTimeout }
-    if (options) {
-      configure(options)
-    }
+    if (options?.webhookUrl !== undefined)
+      assertWebhookUrl(options.webhookUrl)
+    this.explicitSettings = options ? { ...options } : undefined
   }
 
   public async send(message: ChatMessage, options?: RenderOptions): Promise<ChatResult> {
@@ -156,41 +152,43 @@ export class TeamsDriver extends BaseChatDriver {
 
     try {
       this.validateMessage(message)
-      this.settings = await resolveConfig()
-      this.config = {
-        ...this.config,
-        maxRetries: this.explicitRetries.maxRetries ?? this.settings.maxRetries ?? this.config.maxRetries,
-        retryTimeout: this.explicitRetries.retryTimeout ?? this.settings.retryTimeout ?? this.config.retryTimeout,
+      const shared = await resolveConfig()
+      const settings: TeamsConfig = {
+        webhookUrl: this.explicitSettings?.webhookUrl ?? shared.webhookUrl,
+        maxRetries: this.explicitSettings?.maxRetries ?? shared.maxRetries ?? this.config.maxRetries,
+        retryTimeout: this.explicitSettings?.retryTimeout ?? shared.retryTimeout ?? this.config.retryTimeout,
       }
-      return await this.sendWithRetry(message, options)
+      return await this.sendWithRetry(message, settings, options)
     }
     catch (error) {
       return this.handleError(error, message)
     }
   }
 
-  private async sendWithRetry(message: ChatMessage, options?: RenderOptions, attempt = 1): Promise<ChatResult> {
+  private async sendWithRetry(message: ChatMessage, settings: TeamsConfig, options?: RenderOptions, attempt = 1): Promise<ChatResult> {
+    const maxRetries = settings.maxRetries ?? this.config.maxRetries
+    const retryTimeout = settings.retryTimeout ?? this.config.retryTimeout
     try {
-      await this.sendMessage(message, options)
+      await this.sendMessage(message, settings, options)
       return this.handleSuccess(message)
     }
     catch (error) {
-      if (attempt < this.config.maxRetries) {
-        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${this.config.maxRetries})`)
-        await new Promise(resolve => setTimeout(resolve, this.config.retryTimeout))
-        return this.sendWithRetry(message, options, attempt + 1)
+      if (attempt < maxRetries) {
+        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${maxRetries})`)
+        await new Promise(resolve => setTimeout(resolve, retryTimeout))
+        return this.sendWithRetry(message, settings, options, attempt + 1)
       }
       throw error
     }
   }
 
-  private async sendMessage(message: ChatMessage, _options?: RenderOptions): Promise<void> {
+  private async sendMessage(message: ChatMessage, settings: TeamsConfig, _options?: RenderOptions): Promise<void> {
     // `message.to` may be a list, and a Teams webhook targets exactly one URL.
     // Left as `string | string[]`, the guard below ran `.includes(...)` on an
     // array - which asks whether an ELEMENT equals 'webhook.office.com', never
     // true - so a message addressed with a list failed as "not configured"
     // rather than being sent. The cast on `fetch` is what let that through.
-    const configured = this.settings.webhookUrl
+    const configured = settings.webhookUrl
     const webhookUrl = configured || (Array.isArray(message.to) ? message.to[0] : message.to)
 
     if (!webhookUrl)
@@ -203,11 +201,13 @@ export class TeamsDriver extends BaseChatDriver {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`Teams webhook failed: ${response.status} - ${errorText}`)
+      await response.body?.cancel().catch(() => {})
+      throw new Error(`Teams webhook failed: HTTP ${response.status}`)
     }
   }
 

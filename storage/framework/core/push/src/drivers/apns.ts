@@ -1,5 +1,5 @@
 import type { PushResult } from '@stacksjs/types'
-import { createPrivateKey, sign } from 'node:crypto'
+import { createHash, createPrivateKey, sign } from 'node:crypto'
 import http2, { constants } from 'node:http2'
 import { appServices, present } from '../app-config'
 
@@ -165,36 +165,62 @@ export function craftActivityState(state: CraftActivityState): Record<string, un
 
 interface Delivery { success: boolean, status: number, reason?: string, messageId?: string }
 
-/** One HTTP/2 session, one request per token, each answered on its own. */
+const MAX_APNS_CONCURRENT_STREAMS = 50
+const MAX_CACHED_PROVIDER_TOKENS = 256
+
+/** One HTTP/2 session, bounded concurrent streams per session, each answered on its own. */
 async function deliver(tokens: string[], payload: string, headers: Record<string, string>, credentials: Required<Pick<APNSConfig, 'teamId' | 'keyId' | 'privateKey'>> & { sandbox?: boolean }): Promise<Delivery[]> {
   const { teamId, keyId, privateKey } = credentials
   const now = Math.floor(Date.now() / 1000)
-  const identity = `${teamId}:${keyId}:${privateKey}`
+  const keyDigest = createHash('sha256').update(privateKey).digest('hex')
+  const identity = `${teamId}:${keyId}:${keyDigest}`
   let entry = cached.get(identity)
   if (!entry || now - entry.issuedAt >= 3000 || now < entry.issuedAt) {
+    // Evict expired entries and bound cache size before inserting.
+    for (const [k, v] of cached) {
+      if (now - v.issuedAt >= 3000 || now < v.issuedAt)
+        cached.delete(k)
+    }
+    if (cached.size >= MAX_CACHED_PROVIDER_TOKENS) {
+      const oldest = cached.keys().next().value
+      if (oldest !== undefined)
+        cached.delete(oldest)
+    }
     entry = { token: buildProviderToken(teamId, keyId, privateKey, now), issuedAt: now }
     cached.set(identity, entry)
   }
   const token = entry.token
   const session = http2.connect(credentials.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com')
   session.on('error', () => {})
+  const sendOne = (deviceToken: string) => new Promise<Delivery>((resolve) => {
+    const stream = session.request({ ':method': 'POST', ':path': `/3/device/${deviceToken}`, authorization: `bearer ${token}`, 'content-type': 'application/json', ...headers })
+    let status = 0, body = '', messageId: string | undefined
+    stream.setEncoding('utf8')
+    const deadline = setTimeout(() => { stream.close(constants.NGHTTP2_CANCEL); resolve({ success: false, status: 0, reason: 'Timeout' }) }, 15000)
+    stream.on('close', () => { clearTimeout(deadline); resolve({ success: false, status, reason: 'TransportClosed' }) })
+    stream.on('response', headers => { status = Number(headers[':status']); messageId = String(headers['apns-id'] ?? '') || undefined })
+    stream.on('data', chunk => { body += chunk })
+    stream.on('error', () => resolve({ success: false, status, reason: 'TransportError' }))
+    stream.on('end', () => {
+      let reason: string | undefined
+      try { reason = JSON.parse(body).reason } catch { /* successful responses have no body */ }
+      resolve({ success: status === 200, status, reason, messageId })
+    })
+    stream.end(payload)
+  })
   try {
-    return await Promise.all(tokens.map(deviceToken => new Promise<Delivery>((resolve) => {
-      const stream = session.request({ ':method': 'POST', ':path': `/3/device/${deviceToken}`, authorization: `bearer ${token}`, 'content-type': 'application/json', ...headers })
-      let status = 0, body = '', messageId: string | undefined
-      stream.setEncoding('utf8')
-      const deadline = setTimeout(() => { stream.close(constants.NGHTTP2_CANCEL); resolve({ success: false, status: 0, reason: 'Timeout' }) }, 15000)
-      stream.on('close', () => { clearTimeout(deadline); resolve({ success: false, status, reason: 'TransportClosed' }) })
-      stream.on('response', headers => { status = Number(headers[':status']); messageId = String(headers['apns-id'] ?? '') || undefined })
-      stream.on('data', chunk => { body += chunk })
-      stream.on('error', () => resolve({ success: false, status, reason: 'TransportError' }))
-      stream.on('end', () => {
-        let reason: string | undefined
-        try { reason = JSON.parse(body).reason } catch { /* successful responses have no body */ }
-        resolve({ success: status === 200, status, reason, messageId })
-      })
-      stream.end(payload)
-    })))
+    const results: Delivery[] = Array.from({ length: tokens.length })
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(MAX_APNS_CONCURRENT_STREAMS, tokens.length) }, async () => {
+      while (true) {
+        const index = cursor++
+        if (index >= tokens.length)
+          break
+        results[index] = await sendOne(tokens[index]!)
+      }
+    })
+    await Promise.all(workers)
+    return results
   }
   finally { session.destroy() }
 }
@@ -222,14 +248,25 @@ async function resolveCredentials(credentials: APNSConfig): Promise<{ teamId?: s
  */
 export async function send(to: string | string[], message: APNSMessage, credentials: APNSConfig = {}): Promise<PushResult> {
   const tokens = Array.isArray(to) ? to : [to]
-  if (!tokens.length || tokens.some(token => !/^[a-f\d]{64}$/i.test(token))) return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
+  const isValid = (token: string) => typeof token === 'string' && /^[a-f\d]{64}$/i.test(token)
+  const validIndices: number[] = []
+  const validTokens: string[] = []
+  tokens.forEach((token, i) => {
+    if (isValid(token)) {
+      validIndices.push(i)
+      validTokens.push(token)
+    }
+  })
+  if (!validTokens.length) return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
   if (!teamId || !keyId || !privateKey || !topic) return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
     const payload = buildPayload(message)
-    const results = await deliver(tokens, payload, { 'apns-topic': topic, 'apns-push-type': 'alert', 'apns-priority': message.priority === 'normal' ? '5' : '10', ...(message.collapseId ? { 'apns-collapse-id': message.collapseId } : {}) }, { teamId, keyId, privateKey, sandbox })
+    const delivered = await deliver(validTokens, payload, { 'apns-topic': topic, 'apns-push-type': 'alert', 'apns-priority': message.priority === 'normal' ? '5' : '10', ...(message.collapseId ? { 'apns-collapse-id': message.collapseId } : {}) }, { teamId, keyId, privateKey, sandbox })
+    const results: Delivery[] = tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' }))
+    validIndices.forEach((idx, i) => { results[idx] = delivered[i]! })
     const accepted = results.filter(result => result.success).length
-    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} notifications`, messageId: results[0]?.messageId, data: { results } }
+    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} notifications`, messageId: results.find(r => r.messageId)?.messageId, data: { results } }
   }
   catch (error) { return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' } }
 }
@@ -250,18 +287,29 @@ const LIVE_ACTIVITY_TOPIC = '.push-type.liveactivity'
  */
 export async function sendLiveActivity(to: string | string[], update: APNSLiveActivityUpdate, credentials: APNSConfig = {}): Promise<PushResult> {
   const tokens = Array.isArray(to) ? to : [to]
-  if (!tokens.length || tokens.some(token => typeof token !== 'string' || token.length % 2 !== 0 || !/^[a-f\d]{64,512}$/i.test(token))) return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
+  const isValid = (token: string) => typeof token === 'string' && token.length % 2 === 0 && /^[a-f\d]{64,512}$/i.test(token)
+  const validIndices: number[] = []
+  const validTokens: string[] = []
+  tokens.forEach((token, i) => {
+    if (isValid(token)) {
+      validIndices.push(i)
+      validTokens.push(token)
+    }
+  })
+  if (!validTokens.length) return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
   if (!teamId || !keyId || !privateKey || !topic) return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
     const payload = buildLiveActivityPayload(update)
-    const results = await deliver(tokens, payload, {
+    const delivered = await deliver(validTokens, payload, {
       'apns-topic': topic.endsWith(LIVE_ACTIVITY_TOPIC) ? topic : `${topic}${LIVE_ACTIVITY_TOPIC}`,
       'apns-push-type': 'liveactivity',
       'apns-priority': update.priority === 'normal' ? '5' : '10',
     }, { teamId, keyId, privateKey, sandbox })
+    const results: Delivery[] = tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' }))
+    validIndices.forEach((idx, i) => { results[idx] = delivered[i]! })
     const accepted = results.filter(result => result.success).length
-    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} Live Activity updates`, messageId: results[0]?.messageId, data: { results } }
+    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} Live Activity updates`, messageId: results.find(r => r.messageId)?.messageId, data: { results } }
   }
   catch (error) { return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' } }
 }

@@ -25,7 +25,11 @@ function config(): TypesenseConfig {
     const host = searchEngine.typesense?.host || process.env.TYPESENSE_HOST || '127.0.0.1'
     const port = searchEngine.typesense?.port || Number(process.env.TYPESENSE_PORT || 8108)
     const protocol = searchEngine.typesense?.protocol || process.env.TYPESENSE_PROTOCOL || 'http'
-    const apiKey = searchEngine.typesense?.apiKey || process.env.TYPESENSE_API_KEY || 'xyz'
+    const env = (process.env.APP_ENV || process.env.NODE_ENV || 'local').toLowerCase()
+    const isLocal = env === 'local' || env === 'development' || env === 'dev' || env === 'test'
+    const apiKey = searchEngine.typesense?.apiKey || process.env.TYPESENSE_API_KEY || (isLocal ? 'xyz' : '')
+    if (!apiKey)
+      throw new Error('[search/typesense] TYPESENSE_API_KEY is required outside local/development/test environments')
 
     _config = { host, port, protocol, apiKey }
   }
@@ -108,7 +112,7 @@ function convertToFilterBy(filter: SearchFilter | undefined): string | undefined
   if (!isObjectFilter(filter))
     throw new TypeError(`[search/typesense] Unsupported filter: ${JSON.stringify(filter)}`)
 
-  const quote = (value: unknown) => `\`${String(value).replace(/`/g, '\\`')}\``
+  const quote = (value: unknown) => `\`${String(value).replace(/\\/g, '\\\\').replace(/`/g, '\\`')}\``
   const parts: string[] = []
 
   for (const [key, value] of Object.entries(filter)) {
@@ -454,37 +458,43 @@ export class TypesenseImportError extends Error {
  * meeting a number - was reported as indexed. Every line is read now, and any
  * refusal is thrown with the ids and reasons.
  */
+const TYPESENSE_IMPORT_BATCH_SIZE = 1000
+
 async function addDocuments(indexName: string, params: Record<string, unknown>[]): Promise<EnqueuedTask> {
   if (!Array.isArray(params)) throw new TypeError('[search/typesense] addDocuments requires an array of documents')
   if (params.length === 0) return fakeTask(indexName)
 
   const docs = params.map(normalizeDocument)
   await ensureCollection(indexName, docs)
-  const importBody = docs.map(d => JSON.stringify(d)).join('\n')
-  const res = await fetch(`${baseUrl()}${collectionPath(indexName)}/documents/import?action=upsert`, {
-    method: 'POST',
-    headers: {
-      ...headers(),
-      'Content-Type': 'text/plain',
-    },
-    body: importBody,
-  })
-  const text = await res.text().catch(() => '')
-  if (!res.ok)
-    throw new Error(`[search/typesense] bulk import failed (${res.status}): ${text}`)
 
   const failures: Array<{ id: unknown, error: string }> = []
-  text.split('\n').filter(line => line.trim() !== '').forEach((line, i) => {
-    let result: { success?: boolean, error?: string }
-    try {
-      result = JSON.parse(line)
-    }
-    catch {
-      result = { success: false, error: line }
-    }
-    if (result.success !== true)
-      failures.push({ id: docs[i]?.id, error: result.error ?? 'not written' })
-  })
+  for (let start = 0; start < docs.length; start += TYPESENSE_IMPORT_BATCH_SIZE) {
+    const chunk = docs.slice(start, start + TYPESENSE_IMPORT_BATCH_SIZE)
+    const importBody = chunk.map(d => JSON.stringify(d)).join('\n')
+    const res = await fetch(`${baseUrl()}${collectionPath(indexName)}/documents/import?action=upsert`, {
+      method: 'POST',
+      headers: {
+        ...headers(),
+        'Content-Type': 'text/plain',
+      },
+      body: importBody,
+    })
+    const text = await res.text().catch(() => '')
+    if (!res.ok)
+      throw new Error(`[search/typesense] bulk import failed (${res.status}): ${text}`)
+
+    text.split('\n').filter(line => line.trim() !== '').forEach((line, i) => {
+      let result: { success?: boolean, error?: string }
+      try {
+        result = JSON.parse(line)
+      }
+      catch {
+        result = { success: false, error: line }
+      }
+      if (result.success !== true)
+        failures.push({ id: chunk[i]?.id, error: result.error ?? 'not written' })
+    })
+  }
 
   if (failures.length > 0)
     throw new TypesenseImportError(indexName, failures, docs.length)
@@ -596,11 +606,14 @@ async function getDisplayedAttributes(index: string): Promise<string[]> {
 }
 
 async function getSettings(index: string): Promise<Settings> {
+  const col = await request<TypesenseCollection>('GET', collectionPath(index))
+  const fields = col.fields ?? []
+  const searchable = fields.map(f => f.name).filter(n => n !== 'id')
   return {
-    searchableAttributes: await getSearchableAttributes(index),
-    filterableAttributes: await getFilterableAttributes(index),
-    sortableAttributes: await getSortableAttributes(index),
-    displayedAttributes: await getDisplayedAttributes(index),
+    searchableAttributes: searchable,
+    filterableAttributes: fields.filter(f => f.facet).map(f => f.name),
+    sortableAttributes: fields.filter(f => f.sort).map(f => f.name),
+    displayedAttributes: searchable,
   }
 }
 

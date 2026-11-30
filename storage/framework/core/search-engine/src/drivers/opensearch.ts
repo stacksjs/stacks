@@ -61,7 +61,7 @@ function headers(contentType = 'application/json'): Record<string, string> {
   const { auth } = configuration()
   return {
     'Content-Type': contentType,
-    ...(auth ? { Authorization: `Basic ${btoa(auth)}` } : {}),
+    ...(auth ? { Authorization: `Basic ${Buffer.from(auth, 'utf8').toString('base64')}` } : {}),
   }
 }
 
@@ -180,7 +180,16 @@ async function search(index: string, params: SearchEngineSearchParams | string =
     query,
     from: offset,
     size: limit,
-    ...(sort ? { sort: isObjectFilter(sort) ? Object.entries(sort).map(([field, dir]) => ({ [field]: { order: String(dir).toLowerCase() === 'desc' ? 'desc' : 'asc' } })) : sort } : {}),
+    ...(sort
+      ? {
+          sort: isObjectFilter(sort)
+            ? Object.entries(sort).map(([field, dir]) => {
+                assertSafeField('opensearch', field)
+                return { [field]: { order: String(dir).toLowerCase() === 'desc' ? 'desc' : 'asc' } }
+              })
+            : sort,
+        }
+      : {}),
     ...(extra.attributesToRetrieve ? { _source: extra.attributesToRetrieve } : {}),
   })
   const total = typeof result.hits?.total === 'number'
@@ -246,28 +255,33 @@ async function addDocument(index: string, document: any): Promise<any> {
   return task(index, 'documentAdditionOrUpdate')
 }
 
+const OPENSEARCH_BULK_BATCH_SIZE = 1000
+
 async function addDocuments(index: string, documents: any[]): Promise<any> {
   if (!Array.isArray(documents))
     throw new TypeError('[search/opensearch] addDocuments requires an array of documents')
   if (documents.length === 0)
     return task(index, 'documentAdditionOrUpdate')
 
-  const lines = documents.flatMap((document) => {
-    const id = document?.id ?? document?.objectID
-    return [
-      JSON.stringify({ index: { _index: index, ...(id === undefined || id === null ? {} : { _id: id }) } }),
-      JSON.stringify(document),
-    ]
-  })
-  const result = await request<{ errors?: boolean, items?: any[] }>(
-    'POST',
-    '/_bulk?refresh=wait_for',
-    `${lines.join('\n')}\n`,
-    'application/x-ndjson',
-  )
-  if (result.errors) {
-    const failed = result.items?.filter(item => Number(item.index?.status || 0) >= 400) || []
-    throw new Error(`[search/opensearch] Bulk indexing failed for ${failed.length} document(s)`)
+  for (let start = 0; start < documents.length; start += OPENSEARCH_BULK_BATCH_SIZE) {
+    const chunk = documents.slice(start, start + OPENSEARCH_BULK_BATCH_SIZE)
+    const lines = chunk.flatMap((document) => {
+      const id = document?.id ?? document?.objectID
+      return [
+        JSON.stringify({ index: { _index: index, ...(id === undefined || id === null ? {} : { _id: id }) } }),
+        JSON.stringify(document),
+      ]
+    })
+    const result = await request<{ errors?: boolean, items?: any[] }>(
+      'POST',
+      '/_bulk?refresh=wait_for',
+      `${lines.join('\n')}\n`,
+      'application/x-ndjson',
+    )
+    if (result.errors) {
+      const failed = result.items?.filter(item => Number(item.index?.status || 0) >= 400) || []
+      throw new Error(`[search/opensearch] Bulk indexing failed for ${failed.length} document(s)`)
+    }
   }
   return task(index, 'documentAdditionOrUpdate')
 }

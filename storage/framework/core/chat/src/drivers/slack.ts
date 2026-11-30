@@ -317,6 +317,20 @@ export async function send(message: ChatMessage, options?: RenderOptions): Promi
   return driver.send(message, options)
 }
 
+const SLACK_WEBHOOK_HOSTS = new Set(['hooks.slack.com', 'hooks.slack-gov.com'])
+
+function assertSlackWebhookUrl(webhookUrl: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(webhookUrl)
+  }
+  catch {
+    throw new Error('Invalid Slack webhook URL')
+  }
+  if (parsed.protocol !== 'https:' || !SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()))
+    throw new Error('Slack webhook URL must use https://hooks.slack.com')
+}
+
 /**
  * Send a simple text message to a Slack channel via webhook
  */
@@ -326,25 +340,17 @@ export async function sendWebhook(
   options?: Partial<SlackMessage>,
 ): Promise<ChatResult> {
   try {
+    assertSlackWebhookUrl(webhookUrl)
     const payload: SlackMessage = {
       text,
       ...options,
     }
 
-    const response = await fetch(webhookUrl, {
+    await chatRequest(fetch, webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      return {
-        success: false,
-        provider: 'slack',
-        message: `Webhook failed: ${response.status} - ${errorText}`,
-      }
-    }
 
     return {
       success: true,
@@ -357,7 +363,7 @@ export async function sendWebhook(
     return {
       success: false,
       provider: 'slack',
-      message: err.message,
+      message: err.message.replace(/https?:\/\/[^\s)\]"']+/g, '[REDACTED-URL]'),
     }
   }
 }

@@ -136,7 +136,21 @@ async function updateDocument(indexName: string, params: DocumentOptions): Promi
 }
 
 async function updateDocuments(indexName: string, params: DocumentOptions[]): Promise<EnqueuedTask> {
-  return await client().index(indexName).updateDocuments(params)
+  const MAX_BATCH = 1000
+  if (!Array.isArray(params)) {
+    throw new TypeError('[search/meilisearch] updateDocuments requires an array of documents')
+  }
+  if (params.length <= MAX_BATCH) {
+    return await client().index(indexName).updateDocuments(params)
+  }
+
+  let firstTask: EnqueuedTask | undefined
+  for (let i = 0; i < params.length; i += MAX_BATCH) {
+    const chunk = params.slice(i, i + MAX_BATCH)
+    const task = await client().index(indexName).updateDocuments(chunk)
+    if (!firstTask) firstTask = task
+  }
+  return firstTask!
 }
 
 async function deleteDocument(indexName: string, id: number): Promise<EnqueuedTask> {

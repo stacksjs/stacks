@@ -1,7 +1,7 @@
 import type { ArchiveOutcome, ArchiveSupport, InboxAttachment, InboxConversation, InboxDriver, InboxMessage, InboxPerson, InboxStatus, MessageQuery } from '../types'
 import type { MessageRow, SessionRow } from './chat-storage'
-import { existsSync, readFileSync } from 'node:fs'
-import { basename, dirname, extname, join } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, extname, join, sep } from 'node:path'
 import process from 'node:process'
 import { allBytesOf, numberOf, stringOf, tryFields } from '../formats/protobuf'
 import { imageResponse } from '../image'
@@ -411,9 +411,31 @@ export class WhatsAppDriver implements InboxDriver {
       await this.settled(conversationId, false)
   }
 
+  private isContainedMediaPath(filePath: string): string | null {
+    try {
+      const root = realpathSync(this.mediaRoot)
+      const resolved = realpathSync(filePath)
+      if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
+        return null
+      return resolved
+    }
+    catch {
+      return null
+    }
+  }
+
   async attachment(attachment: InboxAttachment): Promise<Response> {
-    if (!attachment.path || !existsSync(attachment.path))
+    if (!attachment.path)
       return new Response('Not found', { status: 404 })
-    return new Response(Bun.file(attachment.path), { headers: { 'content-type': attachment.mimeType ?? 'application/octet-stream' } })
+    const safePath = this.isContainedMediaPath(attachment.path)
+    if (!safePath)
+      return new Response('Not found', { status: 404 })
+    return new Response(Bun.file(safePath), {
+      headers: {
+        'content-type': attachment.mimeType ?? 'application/octet-stream',
+        'content-disposition': 'attachment',
+        'x-content-type-options': 'nosniff',
+      },
+    })
   }
 }

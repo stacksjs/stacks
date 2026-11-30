@@ -539,8 +539,19 @@ export class SlackInboxDriver implements InboxDriver {
 
   /** Slack's file URLs need the token, so they are fetched through here. */
   async attachment(attachment: InboxAttachment): Promise<Response> {
-    if (!attachment.url)
+    if (!attachment.url || !onHost(attachment.url, ['files.slack.com', 'files-origin.slack.com']))
       return new Response('Not found', { status: 404 })
-    return this.fetch(attachment.url, { headers: { authorization: `Bearer ${this.token}` } })
+    const upstream = await this.fetch(attachment.url, {
+      headers: { authorization: `Bearer ${this.token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!upstream.ok)
+      return new Response('Not found', { status: upstream.status })
+    const headers = new Headers()
+    headers.set('content-type', upstream.headers.get('content-type') ?? attachment.mimeType ?? 'application/octet-stream')
+    headers.set('content-disposition', 'attachment')
+    headers.set('x-content-type-options', 'nosniff')
+    return new Response(upstream.body, { status: upstream.status, headers })
   }
 }

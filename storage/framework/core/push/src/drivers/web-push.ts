@@ -36,6 +36,8 @@ import {
   generateKeyPairSync,
   randomBytes,
 } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 
 /** A browser's subscription, exactly as `PushSubscription.toJSON()` gives it. */
 export interface WebPushSubscription {
@@ -99,6 +101,67 @@ export interface SendWebPushOptions {
    * every push service enforces by rejecting the request.
    */
   topic?: string
+  /** Request timeout in milliseconds. Defaults to 10_000. */
+  timeoutMs?: number
+  /** Allow non-HTTPS or private/loopback endpoints (for local tests only). */
+  allowUnsafeEndpoint?: boolean
+}
+
+const LOCAL_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.home.arpa', '.localdomain']
+
+function isPrivateIpAddress(raw: string): boolean {
+  const ip = raw.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0] ?? ''
+  if (ip.startsWith('::ffff:'))
+    return isPrivateIpAddress(ip.slice('::ffff:'.length))
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return a === 0 || a === 10 || a === 127
+      || (a === 100 && b >= 64 && b <= 127)
+      || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168)
+      || (a === 198 && (b === 18 || b === 19))
+      || a >= 224
+  }
+  // IPv6 loopback, unspecified, ULA (fc00::/7), link-local (fe80::/10), multicast (ff00::/8)
+  if (ip === '::' || ip === '::1')
+    return true
+  const firstHextet = Number.parseInt(ip.split(':')[0] || '0', 16)
+  if (Number.isNaN(firstHextet))
+    return true
+  return (firstHextet & 0xFE00) === 0xFC00
+    || (firstHextet & 0xFFC0) === 0xFE80
+    || (firstHextet & 0xFF00) === 0xFF00
+}
+
+async function assertSafeWebPushEndpoint(endpoint: string): Promise<void> {
+  let parsed: URL
+  try {
+    parsed = new URL(endpoint)
+  }
+  catch {
+    throw new Error('invalid push endpoint URL')
+  }
+  if (parsed.protocol !== 'https:')
+    throw new Error('push endpoint must use https://')
+  if (parsed.username || parsed.password)
+    throw new Error('push endpoint must not contain credentials')
+
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '')
+  if (!host)
+    throw new Error('invalid push endpoint host')
+  if (isIP(host.split('%')[0] ?? '')) {
+    if (isPrivateIpAddress(host))
+      throw new Error('push endpoint points to a private or local address')
+    return
+  }
+  if (host === 'localhost' || !host.includes('.') || LOCAL_HOST_SUFFIXES.some(suffix => host.endsWith(suffix)))
+    throw new Error('push endpoint points to a private or local address')
+
+  const records = await lookup(host, { all: true, verbatim: true })
+  if (!records.length || records.some(record => isPrivateIpAddress(record.address)))
+    throw new Error('push endpoint resolves to a private or local address')
 }
 
 const P256 = 'prime256v1'
@@ -280,31 +343,36 @@ export async function sendWebPush(options: SendWebPushOptions): Promise<WebPushR
   if (!subscription?.endpoint)
     return { success: false, status: 0, expired: false, error: 'no endpoint' }
 
-  const headers: Record<string, string> = {
-    ...buildVapidHeaders({ endpoint: subscription.endpoint, vapid, subject }),
-    'TTL': String(options.ttl ?? 60 * 60 * 24),
-    'Urgency': options.urgency ?? 'normal',
-  }
-
-  if (options.topic)
-    headers.Topic = options.topic
-
-  let body: Buffer | undefined
-
-  if (options.payload) {
-    if (!subscription.keys?.p256dh || !subscription.keys?.auth)
-      return { success: false, status: 0, expired: true, error: 'subscription has no keys' }
-
-    body = encryptPayload(subscription, options.payload)
-    headers['Content-Encoding'] = 'aes128gcm'
-    headers['Content-Type'] = 'application/octet-stream'
-    headers['Content-Length'] = String(body.length)
-  }
+  if (options.payload && (!subscription.keys?.p256dh || !subscription.keys?.auth))
+    return { success: false, status: 0, expired: true, error: 'subscription has no keys' }
 
   try {
+    if (!options.allowUnsafeEndpoint)
+      await assertSafeWebPushEndpoint(subscription.endpoint)
+
+    const headers: Record<string, string> = {
+      ...buildVapidHeaders({ endpoint: subscription.endpoint, vapid, subject }),
+      'TTL': String(options.ttl ?? 60 * 60 * 24),
+      'Urgency': options.urgency ?? 'normal',
+    }
+
+    if (options.topic)
+      headers.Topic = options.topic
+
+    let body: Buffer | undefined
+
+    if (options.payload) {
+      body = encryptPayload(subscription, options.payload)
+      headers['Content-Encoding'] = 'aes128gcm'
+      headers['Content-Type'] = 'application/octet-stream'
+      headers['Content-Length'] = String(body.length)
+    }
+
     const answer = await fetch(subscription.endpoint, {
       method: 'POST',
       headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
       // A push with no payload sends no body, which is legal - the cast used
       // to make that indistinguishable from sending one. The view is built
       // over the exact byte range because a Node Buffer's backing store is
@@ -320,14 +388,17 @@ export async function sendWebPush(options: SendWebPushOptions): Promise<WebPushR
     // theirs - and treating one as permanent loses somebody their push.
     const expired = answer.status === 404 || answer.status === 410
 
-    if (answer.status >= 200 && answer.status < 300)
+    if (answer.status >= 200 && answer.status < 300) {
+      await answer.body?.cancel().catch(() => {})
       return { success: true, status: answer.status, expired: false }
+    }
 
+    await answer.body?.cancel().catch(() => {})
     return {
       success: false,
       status: answer.status,
       expired,
-      error: (await answer.text().catch(() => '')).slice(0, 500) || `push service answered ${answer.status}`,
+      error: `push service answered ${answer.status}`,
     }
   }
   catch (error) {

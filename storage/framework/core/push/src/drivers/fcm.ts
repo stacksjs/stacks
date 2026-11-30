@@ -1,4 +1,5 @@
 import type { PushResult } from '@stacksjs/types'
+import { createHash } from 'node:crypto'
 import { log } from '@stacksjs/cli'
 import { appServices, present } from '../app-config'
 
@@ -187,6 +188,9 @@ export async function buildServiceAccountAssertion(
  * into its rate limit long before FCM's own.
  */
 const accessTokens = new Map<string, { token: string, expiresAt: number }>()
+const inFlightTokens = new Map<string, Promise<string>>()
+const MAX_MULTICAST_CONCURRENCY = 25
+const FCM_FETCH_TIMEOUT_MS = 15_000
 
 /** Renew this long before Google's expiry, so a token never lapses mid-request. */
 const TOKEN_EXPIRY_MARGIN_MS = 60_000
@@ -194,6 +198,12 @@ const TOKEN_EXPIRY_MARGIN_MS = 60_000
 /** Forget every cached access token. For tests, and after rotating a key. */
 export function clearAccessTokens(): void {
   accessTokens.clear()
+  inFlightTokens.clear()
+}
+
+function tokenCacheKey(clientEmail: string, privateKey: string): string {
+  const keyDigest = createHash('sha256').update(privateKey).digest('hex').slice(0, 16)
+  return `${clientEmail}:${keyDigest}`
 }
 
 /**
@@ -205,35 +215,52 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
   }
 
   const { clientEmail, privateKey } = credentials.serviceAccount
+  const cacheKey = tokenCacheKey(clientEmail, privateKey)
 
-  const cached = accessTokens.get(clientEmail)
+  const cached = accessTokens.get(cacheKey)
   if (cached && cached.expiresAt - TOKEN_EXPIRY_MARGIN_MS > Date.now())
     return cached.token
 
-  const jwt = await buildServiceAccountAssertion(
-    clientEmail,
-    privateKey,
-    Math.floor(Date.now() / 1000),
-  )
+  const pending = inFlightTokens.get(cacheKey)
+  if (pending)
+    return pending
 
-  // Exchange JWT for access token
-  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
-  })
+  const exchange = (async (): Promise<string> => {
+    const jwt = await buildServiceAccountAssertion(
+      clientEmail,
+      privateKey,
+      Math.floor(Date.now() / 1000),
+    )
 
-  if (!tokenResponse.ok) {
-    throw new Error(`Failed to get access token: ${tokenResponse.status}`)
+    // Exchange JWT for access token
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
+      redirect: 'error',
+      signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
+    })
+
+    if (!tokenResponse.ok) {
+      throw new Error(`Failed to get access token: ${tokenResponse.status}`)
+    }
+
+    const tokenData = await tokenResponse.json() as { access_token: string, expires_in?: number }
+    const lifetimeSeconds = Number(tokenData.expires_in)
+    accessTokens.set(cacheKey, {
+      token: tokenData.access_token,
+      expiresAt: Date.now() + (Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 ? lifetimeSeconds : 3600) * 1000,
+    })
+    return tokenData.access_token
+  })()
+
+  inFlightTokens.set(cacheKey, exchange)
+  try {
+    return await exchange
   }
-
-  const tokenData = await tokenResponse.json() as { access_token: string, expires_in?: number }
-  const lifetimeSeconds = Number(tokenData.expires_in)
-  accessTokens.set(clientEmail, {
-    token: tokenData.access_token,
-    expiresAt: Date.now() + (Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 ? lifetimeSeconds : 3600) * 1000,
-  })
-  return tokenData.access_token
+  finally {
+    inFlightTokens.delete(cacheKey)
+  }
 }
 
 /**
@@ -314,6 +341,8 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(fcmMessage),
+      redirect: 'error',
+      signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
     })
 
     if (!response.ok) {
@@ -357,7 +386,19 @@ export async function sendMulticast(
   credentials?: FCMConfig,
 ): Promise<PushResult[]> {
   // The v1 API has no multicast, and the legacy API that did is decommissioned.
-  return Promise.all(tokens.map(token => send({ ...message, to: token }, credentials)))
+  // Bound concurrency so large multicasts do not exhaust sockets or trigger immediate throttling.
+  const results: PushResult[] = Array.from({ length: tokens.length })
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(MAX_MULTICAST_CONCURRENCY, tokens.length) }, async () => {
+    while (true) {
+      const index = cursor++
+      if (index >= tokens.length)
+        break
+      results[index] = await send({ ...message, to: tokens[index]! }, credentials)
+    }
+  })
+  await Promise.all(workers)
+  return results
 }
 
 /**
@@ -396,6 +437,8 @@ async function setTopicSubscription(credentials: FCMConfig, token: string, topic
       'Content-Type': 'application/json',
     },
     body: '{}',
+    redirect: 'error',
+    signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
   })
 
   // 409 on subscribe means the subscription already exists, which is the state

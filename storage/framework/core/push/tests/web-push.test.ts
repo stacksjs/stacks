@@ -240,6 +240,7 @@ describe('sending', () => {
         payload: 'x',
         vapid,
         subject: 'mailto:ops@example.com',
+        allowUnsafeEndpoint: true,
       })
 
       expect((await at(404)).expired).toBe(true)
@@ -274,6 +275,7 @@ describe('sending', () => {
         urgency: 'high',
         topic: 'pr-42',
         ttl: 300,
+        allowUnsafeEndpoint: true,
       })
 
       expect(seen['content-encoding']).toBe('aes128gcm')
@@ -287,6 +289,26 @@ describe('sending', () => {
     }
     finally {
       server.stop()
+    }
+  })
+
+  it('refuses private and non-HTTPS endpoints by default to prevent SSRF', async () => {
+    for (const endpoint of [
+      'http://169.254.169.254/latest/meta-data/',
+      'https://169.254.169.254/latest/meta-data/',
+      'http://127.0.0.1:8080/push',
+      'https://localhost/push',
+      'http://push.example.net/push',
+    ]) {
+      const result = await sendWebPush({
+        subscription: { endpoint, keys: VECTOR.keys },
+        payload: 'x',
+        vapid,
+        subject: 'mailto:ops@example.com',
+      })
+      expect(result.success).toBe(false)
+      expect(result.expired).toBe(false)
+      expect(result.status).toBe(0)
     }
   })
 })

@@ -167,7 +167,13 @@ export async function send(message: ExpoPushMessage): Promise<PushResult> {
     let firstFailure: string | undefined
     for (let start = 0; start < payload.length; start += MAX_MESSAGES_PER_REQUEST) {
       const chunk = payload.slice(start, start + MAX_MESSAGES_PER_REQUEST)
-      const response = await fetch(EXPO_PUSH_URL, { method: 'POST', headers, body: JSON.stringify(chunk) })
+      const response = await fetch(EXPO_PUSH_URL, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(chunk),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+      })
 
       if (!response.ok) {
         // This request's messages failed; the others still go. One refused
@@ -230,6 +236,8 @@ export async function getReceipts(ticketIds: string[]): Promise<Record<string, E
       method: 'POST',
       headers,
       body: JSON.stringify({ ids: ticketIds.slice(start, start + MAX_RECEIPTS_PER_REQUEST) }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {

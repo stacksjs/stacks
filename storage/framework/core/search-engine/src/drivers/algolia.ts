@@ -188,6 +188,10 @@ export function configure(options: AlgoliaConfig): void {
   config = options
 }
 
+function indexPath(indexName: string): string {
+  return `/1/indexes/${encodeURIComponent(indexName)}`
+}
+
 /**
  * Search an index
  */
@@ -195,7 +199,7 @@ export async function search(
   indexName: string,
   params: AlgoliaSearchParams = {},
 ): Promise<AlgoliaSearchResponse> {
-  return request<AlgoliaSearchResponse>('POST', `/1/indexes/${indexName}/query`, {
+  return request<AlgoliaSearchResponse>('POST', `${indexPath(indexName)}/query`, {
     query: params.query || '',
     page: params.page || 0,
     hitsPerPage: params.hitsPerPage || 20,
@@ -235,9 +239,9 @@ export async function saveObject(
   objectID?: string,
 ): Promise<AlgoliaTask> {
   if (objectID) {
-    return request('PUT', `/1/indexes/${indexName}/${objectID}`, object)
+    return request('PUT', `${indexPath(indexName)}/${encodeURIComponent(objectID)}`, object)
   }
-  return request('POST', `/1/indexes/${indexName}`, object)
+  return request('POST', indexPath(indexName), object)
 }
 
 /**
@@ -247,7 +251,7 @@ export async function saveObjects(
   indexName: string,
   objects: Array<Record<string, any>>,
 ): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${indexName}/batch`, {
+  return request('POST', `${indexPath(indexName)}/batch`, {
     requests: objects.map(obj => ({
       action: obj.objectID ? 'updateObject' : 'addObject',
       body: obj,
@@ -266,7 +270,7 @@ export async function partialUpdateObject(
 ): Promise<AlgoliaTask> {
   return request(
     'POST',
-    `/1/indexes/${indexName}/${objectID}/partial${createIfNotExists ? '' : '?createIfNotExists=false'}`,
+    `${indexPath(indexName)}/${encodeURIComponent(objectID)}/partial${createIfNotExists ? '' : '?createIfNotExists=false'}`,
     attributes,
   )
 }
@@ -278,7 +282,7 @@ export async function deleteObject(
   indexName: string,
   objectID: string,
 ): Promise<AlgoliaTask> {
-  return request('DELETE', `/1/indexes/${indexName}/${objectID}`)
+  return request('DELETE', `${indexPath(indexName)}/${encodeURIComponent(objectID)}`)
 }
 
 /**
@@ -288,7 +292,7 @@ export async function deleteObjects(
   indexName: string,
   objectIDs: string[],
 ): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${indexName}/batch`, {
+  return request('POST', `${indexPath(indexName)}/batch`, {
     requests: objectIDs.map(objectID => ({
       action: 'deleteObject',
       body: { objectID },
@@ -303,7 +307,7 @@ export async function deleteBy(
   indexName: string,
   filters: string,
 ): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${indexName}/deleteByQuery`, { filters })
+  return request('POST', `${indexPath(indexName)}/deleteByQuery`, { filters })
 }
 
 /**
@@ -315,9 +319,9 @@ export async function getObject(
   attributesToRetrieve?: string[],
 ): Promise<AlgoliaHit> {
   const params = attributesToRetrieve
-    ? `?attributesToRetrieve=${attributesToRetrieve.join(',')}`
+    ? `?attributesToRetrieve=${encodeURIComponent(attributesToRetrieve.join(','))}`
     : ''
-  return request('GET', `/1/indexes/${indexName}/${objectID}${params}`)
+  return request('GET', `${indexPath(indexName)}/${encodeURIComponent(objectID)}${params}`)
 }
 
 /**
@@ -341,14 +345,14 @@ export async function getObjects(
  * Clear all objects from an index
  */
 export async function clearObjects(indexName: string): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${indexName}/clear`)
+  return request('POST', `${indexPath(indexName)}/clear`)
 }
 
 /**
  * Get index settings
  */
 export async function getSettings(indexName: string): Promise<AlgoliaIndexSettings> {
-  return request('GET', `/1/indexes/${indexName}/settings`)
+  return request('GET', `${indexPath(indexName)}/settings`)
 }
 
 /**
@@ -361,7 +365,7 @@ export async function setSettings(
 ): Promise<AlgoliaTask> {
   return request(
     'PUT',
-    `/1/indexes/${indexName}/settings${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
+    `${indexPath(indexName)}/settings${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
     settings,
   )
 }
@@ -395,7 +399,7 @@ export async function copyIndex(
   dstIndexName: string,
   scope?: Array<'settings' | 'synonyms' | 'rules'>,
 ): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${srcIndexName}/operation`, {
+  return request('POST', `${indexPath(srcIndexName)}/operation`, {
     operation: 'copy',
     destination: dstIndexName,
     scope,
@@ -409,7 +413,7 @@ export async function moveIndex(
   srcIndexName: string,
   dstIndexName: string,
 ): Promise<AlgoliaTask> {
-  return request('POST', `/1/indexes/${srcIndexName}/operation`, {
+  return request('POST', `${indexPath(srcIndexName)}/operation`, {
     operation: 'move',
     destination: dstIndexName,
   })
@@ -419,7 +423,7 @@ export async function moveIndex(
  * Delete an index
  */
 export async function deleteIndex(indexName: string): Promise<AlgoliaTask> {
-  return request('DELETE', `/1/indexes/${indexName}`)
+  return request('DELETE', indexPath(indexName))
 }
 
 /**
@@ -427,7 +431,7 @@ export async function deleteIndex(indexName: string): Promise<AlgoliaTask> {
  */
 export async function indexExists(indexName: string): Promise<boolean> {
   try {
-    await request('GET', `/1/indexes/${indexName}/settings`)
+    await request('GET', `${indexPath(indexName)}/settings`)
     return true
   }
   catch {
@@ -449,7 +453,7 @@ export async function waitTask(
   while (Date.now() - startTime < timeoutMs) {
     const response = await request<{ status: 'published' | 'notPublished' }>(
       'GET',
-      `/1/indexes/${indexName}/task/${taskID}`,
+      `${indexPath(indexName)}/task/${encodeURIComponent(String(taskID))}`,
     )
 
     if (response.status === 'published') {
@@ -481,7 +485,7 @@ export async function saveSynonym(
 ): Promise<AlgoliaTask> {
   return request(
     'PUT',
-    `/1/indexes/${indexName}/synonyms/${synonym.objectID}${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
+    `${indexPath(indexName)}/synonyms/${encodeURIComponent(synonym.objectID)}${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
     synonym,
   )
 }
@@ -496,7 +500,7 @@ export async function searchSynonyms(
   page = 0,
   hitsPerPage = 20,
 ): Promise<{ hits: any[], nbHits: number }> {
-  return request('POST', `/1/indexes/${indexName}/synonyms/search`, {
+  return request('POST', `${indexPath(indexName)}/synonyms/search`, {
     query,
     type,
     page,
@@ -513,7 +517,7 @@ export async function clearSynonyms(
 ): Promise<AlgoliaTask> {
   return request(
     'POST',
-    `/1/indexes/${indexName}/synonyms/clear${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
+    `${indexPath(indexName)}/synonyms/clear${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
   )
 }
 
@@ -543,7 +547,7 @@ export async function saveRule(
 ): Promise<AlgoliaTask> {
   return request(
     'PUT',
-    `/1/indexes/${indexName}/rules/${rule.objectID}${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
+    `${indexPath(indexName)}/rules/${encodeURIComponent(rule.objectID)}${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
     rule,
   )
 }
@@ -559,7 +563,7 @@ export async function searchRules(
   page = 0,
   hitsPerPage = 20,
 ): Promise<{ hits: any[], nbHits: number }> {
-  return request('POST', `/1/indexes/${indexName}/rules/search`, {
+  return request('POST', `${indexPath(indexName)}/rules/search`, {
     query,
     anchoring,
     context,
@@ -577,7 +581,7 @@ export async function clearRules(
 ): Promise<AlgoliaTask> {
   return request(
     'POST',
-    `/1/indexes/${indexName}/rules/clear${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
+    `${indexPath(indexName)}/rules/clear${forwardToReplicas ? '?forwardToReplicas=true' : ''}`,
   )
 }
 
@@ -593,7 +597,7 @@ export async function* browse(
   do {
     const response = await request<AlgoliaSearchResponse & { cursor?: string }>(
       'POST',
-      `/1/indexes/${indexName}/browse`,
+      `${indexPath(indexName)}/browse`,
       {
         ...params,
         cursor,
@@ -683,7 +687,7 @@ async function batch(
 ): Promise<AlgoliaTask | undefined> {
   let last: AlgoliaTask | undefined
   for (let i = 0; i < requests.length; i += BATCH_SIZE)
-    last = await request<AlgoliaTask>('POST', `/1/indexes/${indexName}/batch`, { requests: requests.slice(i, i + BATCH_SIZE) })
+    last = await request<AlgoliaTask>('POST', `${indexPath(indexName)}/batch`, { requests: requests.slice(i, i + BATCH_SIZE) })
   return last
 }
 
@@ -765,7 +769,7 @@ async function driverSearch(index: string, params: SearchEngineSearchParams = {}
       body[key] = params[key]
   }
 
-  const result = await request<AlgoliaSearchResponse>('POST', `/1/indexes/${index}/query`, body)
+  const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
 
   return {
     hits: result.hits ?? [],
@@ -963,7 +967,7 @@ async function updateSynonyms(index: string, synonyms: Synonyms): Promise<Enqueu
     input,
     synonyms: list,
   }))
-  const task = await request<AlgoliaTask>('POST', `/1/indexes/${index}/synonyms/batch?replaceExistingSynonyms=true`, objects)
+  const task = await request<AlgoliaTask>('POST', `${indexPath(index)}/synonyms/batch?replaceExistingSynonyms=true`, objects)
   return toTask(index, 'settingsUpdate', task)
 }
 

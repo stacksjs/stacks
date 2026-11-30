@@ -328,6 +328,20 @@ export async function send(message: ChatMessage, options?: RenderOptions): Promi
   return driver.send(message, options)
 }
 
+const DISCORD_WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'])
+
+function assertDiscordWebhookUrl(webhookUrl: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(webhookUrl)
+  }
+  catch {
+    throw new Error('Invalid Discord webhook URL')
+  }
+  if (parsed.protocol !== 'https:' || !DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) || !/^\/api(?:\/v\d+)?\/webhooks\//.test(parsed.pathname))
+    throw new Error('Discord webhook URL must be an https://discord.com/api/webhooks/... URL')
+}
+
 /**
  * Send a simple message via Discord webhook
  */
@@ -337,20 +351,12 @@ export async function sendWebhook(
   options?: Partial<DiscordMessage>,
 ): Promise<ChatResult> {
   try {
-    const response = await fetch(webhookUrl, {
+    assertDiscordWebhookUrl(webhookUrl)
+    await chatRequest(fetch, webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(discordPayload({ content, ...options })),
     })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      return {
-        success: false,
-        provider: 'discord',
-        message: `Webhook failed: ${response.status} - ${errorText}`,
-      }
-    }
 
     return {
       success: true,
@@ -363,7 +369,7 @@ export async function sendWebhook(
     return {
       success: false,
       provider: 'discord',
-      message: err.message,
+      message: err.message.replace(/https?:\/\/[^\s)\]"']+/g, '[REDACTED-URL]'),
     }
   }
 }
