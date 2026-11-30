@@ -158,7 +158,7 @@ export interface LinkedInTokenResponse {
 
 export interface LinkedInRefreshInput {
   clientId: string
-  clientSecret: string
+  clientSecret?: string
   refreshToken: string
 }
 
@@ -248,12 +248,13 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    * expired connection has to be made again.
    */
   async refreshAccessToken(input: LinkedInRefreshInput): Promise<LinkedInTokenResponse> {
-    return this.tokenRequest(new URLSearchParams({
+    const body = new URLSearchParams({
       grant_type: 'refresh_token',
       refresh_token: input.refreshToken,
       client_id: input.clientId,
-      client_secret: input.clientSecret,
-    }), 'LinkedIn did not return a refreshed access token.')
+    })
+    if (input.clientSecret) body.set('client_secret', input.clientSecret)
+    return this.tokenRequest(body, 'LinkedIn did not return a refreshed access token.')
   }
 
   protected async tokenRequest(body: URLSearchParams, missing: string): Promise<LinkedInTokenResponse> {
@@ -328,6 +329,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       method: 'PUT',
       headers: { 'authorization': `Bearer ${accessToken}`, 'content-type': mimeType || 'image/jpeg' },
       body: new Uint8Array(bytes),
+      signal: AbortSignal.timeout(60_000),
     })
 
     if (!upload.ok) {
@@ -379,6 +381,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       isReshareDisabledByAuthor: false,
     }
 
+    const warnings: string[] = []
     if (images.length === 1) {
       record.content = { media: images[0] }
     }
@@ -386,13 +389,20 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       record.content = { multiImage: { images } }
     }
     else if (post.external) {
-      record.content = {
-        article: {
-          source: post.external.uri,
-          title: post.external.title,
-          description: post.external.description || '',
-        },
+      const article: Record<string, unknown> = {
+        source: post.external.uri,
+        title: post.external.title,
+        description: post.external.description || '',
       }
+      if (post.external.thumb?.bytes?.length) {
+        try {
+          article.thumbnail = await this.uploadImage(identity.accessToken, author, post.external.thumb.bytes, post.external.thumb.mimeType)
+        }
+        catch {
+          warnings.push('LinkedIn did not take the link card\'s picture, so the card went out without it.')
+        }
+      }
+      record.content = { article }
     }
 
     const response = await fetch(`${this.apiBase}/rest/posts`, {
@@ -404,6 +414,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         'x-restli-protocol-version': RESTLI_PROTOCOL_VERSION,
       },
       body: JSON.stringify(record),
+      signal: AbortSignal.timeout(30_000),
     })
 
     const text = await response.text()
@@ -420,6 +431,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       provider: this.provider,
       uri,
       url: uri ? `https://www.linkedin.com/feed/update/${uri}` : undefined,
+      ...(warnings.length ? { warnings } : {}),
     }
   }
 
@@ -499,7 +511,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     url.searchParams.set('count', String(count))
     url.searchParams.set('start', String(start))
 
-    let payload: { elements?: Array<{ id?: string, commentary?: string, createdAt?: number }> }
+    let payload: { elements?: Array<{ id?: string, commentary?: string, createdAt?: number }>, paging?: { total?: number } }
     try {
       payload = await this.request(url.toString(), {
         headers: {
@@ -515,21 +527,25 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
           `LinkedIn will not list this account's posts - the Posts author finder needs the ${permission} permission, which this app does not hold.`,
           error.status,
           error.body,
+          error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs },
         )
       }
       throw error
     }
 
-    const posts = (payload.elements || []).filter(element => element?.id).map(element => ({
+    const elements = payload.elements || []
+    const posts = elements.filter(element => element?.id).map(element => ({
       uri: String(element.id),
       text: element.commentary,
       postedAt: element.createdAt ? new Date(element.createdAt).toISOString() : undefined,
       url: `https://www.linkedin.com/feed/update/${element.id}`,
     }))
 
+    const total = payload.paging?.total
+    const hasMore = elements.length === count && (typeof total !== 'number' || start + count < total)
     return {
-      // Offset paging: a short page means the history ended.
-      cursor: posts.length === count ? String(start + count) : undefined,
+      // Offset paging: a short page or reaching total means the history ended.
+      cursor: hasMore ? String(start + count) : undefined,
       posts,
     }
   }
@@ -683,6 +699,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         'linkedin-version': this.apiVersion,
         'x-restli-protocol-version': RESTLI_PROTOCOL_VERSION,
       },
+      signal: AbortSignal.timeout(30_000),
     })
 
     // 404 means it is already gone — the desired end state either way.
@@ -693,7 +710,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
   }
 
   protected async request<T>(url: string, init: RequestInit): Promise<T> {
-    const response = await fetch(url, init)
+    const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
     const text = await response.text()
 
     if (!response.ok) {

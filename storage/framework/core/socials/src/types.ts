@@ -299,6 +299,11 @@ export interface SocialDeletionDriver {
   /** Permanently delete one post the connected account authored. */
   deletePost: (identity: SocialIdentityCredentials, ref: RemotePostRef) => Promise<void>
   /**
+   * Permanently delete a batch of posts in fewer network calls when the
+   * platform offers a native bulk-delete endpoint (e.g. ATProto `applyWrites`).
+   */
+  deletePosts?: (identity: SocialIdentityCredentials, refs: RemotePostRef[]) => Promise<void>
+  /**
    * One page of the account's own posts, newest first. Omit the cursor for
    * the first page; a missing cursor in the result means the history ended.
    */

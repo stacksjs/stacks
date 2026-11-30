@@ -40,6 +40,76 @@ export function sniffImageType(bytes: Uint8Array): PostImageMimeType | null {
 }
 
 /**
+ * Read pixel dimensions from PNG, GIF, WebP or JPEG headers without decoding
+ * the full bitmap. Returns `undefined` for unrecognized or truncated inputs.
+ */
+export function readImageDimensions(bytes: Uint8Array): { width: number, height: number } | undefined {
+  const type = sniffImageType(bytes)
+  if (!type) return undefined
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+  if (type === 'image/png' && bytes.length >= 24) {
+    const width = view.getUint32(16)
+    const height = view.getUint32(20)
+    return width > 0 && height > 0 ? { width, height } : undefined
+  }
+
+  if (type === 'image/gif' && bytes.length >= 10) {
+    const width = view.getUint16(6, true)
+    const height = view.getUint16(8, true)
+    return width > 0 && height > 0 ? { width, height } : undefined
+  }
+
+  if (type === 'image/webp' && bytes.length >= 30) {
+    const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!)
+    if (chunk === 'VP8X' && bytes.length >= 30) {
+      const width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16))
+      const height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16))
+      return width > 0 && height > 0 ? { width, height } : undefined
+    }
+    if (chunk === 'VP8 ' && bytes.length >= 30 && bytes[23] === 0x9D && bytes[24] === 0x01 && bytes[25] === 0x2A) {
+      const width = view.getUint16(26, true) & 0x3FFF
+      const height = view.getUint16(28, true) & 0x3FFF
+      return width > 0 && height > 0 ? { width, height } : undefined
+    }
+    if (chunk === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2F) {
+      const bits = view.getUint32(21, true)
+      const width = (bits & 0x3FFF) + 1
+      const height = ((bits >> 14) & 0x3FFF) + 1
+      return width > 0 && height > 0 ? { width, height } : undefined
+    }
+    return undefined
+  }
+
+  if (type === 'image/jpeg') {
+    let offset = 2
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xFF) break
+      while (offset < bytes.length && bytes[offset] === 0xFF) offset++
+      if (offset >= bytes.length) break
+      const marker = bytes[offset]!
+      offset++
+      if (marker === 0xD8 || marker === 0xD9 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue
+      if (offset + 2 > bytes.length) break
+      const segmentLength = view.getUint16(offset)
+      if (segmentLength < 2 || offset + segmentLength > bytes.length) break
+      const isSof = (marker >= 0xC0 && marker <= 0xC3)
+        || (marker >= 0xC5 && marker <= 0xC7)
+        || (marker >= 0xC9 && marker <= 0xCB)
+        || (marker >= 0xCD && marker <= 0xCF)
+      if (isSof && segmentLength >= 7) {
+        const height = view.getUint16(offset + 3)
+        const width = view.getUint16(offset + 5)
+        return width > 0 && height > 0 ? { width, height } : undefined
+      }
+      offset += segmentLength
+    }
+  }
+
+  return undefined
+}
+
+/**
  * Download the image at `url`. Null when it is refused, cannot be fetched, or
  * is not a JPEG, PNG, GIF or WebP image: the driver decides what a missing
  * image means.

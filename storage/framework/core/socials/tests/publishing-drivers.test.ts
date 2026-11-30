@@ -13,7 +13,7 @@ import {
 import { MastodonPublishingDriver } from '../src/drivers/mastodon'
 import { ThreadsPublishingDriver } from '../src/drivers/threads'
 import { TwitterPublishingDriver } from '../src/drivers/twitter'
-import { fetchPostImage, PostImageError, resolvePostImage, sniffImageType } from '../src/media'
+import { fetchPostImage, PostImageError, readImageDimensions, resolvePostImage, sniffImageType } from '../src/media'
 
 /**
  * What each publishing driver sends, asserted on the requests themselves.
@@ -1243,5 +1243,69 @@ describe('LinkedIn text and versions', () => {
   it('has a default with at least two months left before LinkedIn retires it', () => {
     const twoMonths = 61 * 24 * 60 * 60 * 1000
     expect(linkedInVersionSunset(LINKEDIN_API_VERSION).getTime() - Date.now()).toBeGreaterThan(twoMonths)
+  })
+})
+
+describe('production driver improvements', () => {
+  it('reads PNG, GIF and WebP dimensions and embeds aspectRatio on Bluesky images', async () => {
+    const png16x9 = new Uint8Array(24)
+    png16x9.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    const view = new DataView(png16x9.buffer)
+    view.setUint32(16, 1600)
+    view.setUint32(20, 900)
+    expect(readImageDimensions(png16x9)).toEqual({ width: 1600, height: 900 })
+
+    const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x40, 0x01, 0xF0, 0x00])
+    expect(readImageDimensions(gif)).toEqual({ width: 320, height: 240 })
+
+    const sent = mockFetch((url) => {
+      if (url.includes('uploadBlob')) return { blob: { $type: 'blob', ref: { $link: 'bafy1' }, mimeType: 'image/png', size: 24 } }
+      return { uri: 'at://did:plc:me/app.bsky.feed.post/1', cid: 'bafy2' }
+    })
+    const driver = new BlueskyPublishingDriver()
+    await driver.publish(
+      { handle: 'me.bsky.social', did: 'did:plc:me', accessToken: 'jwt' },
+      { text: 'wide photo', media: [{ bytes: png16x9, mimeType: 'image/png', altText: 'landscape' }] },
+    )
+    const createCall = sent.find(item => item.url.includes('createRecord'))!
+    expect(json(createCall).record.embed.images[0].aspectRatio).toEqual({ width: 1600, height: 900 })
+  })
+
+  it('preserves balanced parentheses in Bluesky URLs and detects wrapped mentions/tags', () => {
+    const facets = detectFacetCandidates('See (https://en.wikipedia.org/wiki/TypeScript_(language)) by (@alice.bsky.social) (#postline).')
+    expect(facets.map(f => ({ type: f.type, value: f.value }))).toEqual([
+      { type: 'link', value: 'https://en.wikipedia.org/wiki/TypeScript_(language)' },
+      { type: 'mention', value: 'alice.bsky.social' },
+      { type: 'tag', value: 'postline' },
+    ])
+  })
+
+  it('uploads LinkedIn article link card thumbnails and refreshes public-client tokens without a secret', async () => {
+    const sent = mockFetch((url) => {
+      if (url.includes('initializeUpload')) return { value: { uploadUrl: 'https://upload.example/thumb', image: 'urn:li:image:thumb1' } }
+      if (url.startsWith('https://upload.example/')) return undefined
+      if (url.includes('/oauth/v2/accessToken')) return { access_token: 'NEW_AT', refresh_token: 'NEW_RT', expires_in: 3600 }
+      return new Response('', { status: 201, headers: { 'x-restli-id': 'urn:li:share:55' } })
+    })
+    const driver = new LinkedInPublishingDriver()
+    await driver.publish(
+      { handle: 'Chris', did: 'urn:li:person:abc', accessToken: 'AT' },
+      {
+        text: 'Check this out',
+        external: {
+          uri: 'https://postline.app',
+          title: 'Postline',
+          description: 'Compose once',
+          thumb: { bytes: new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), mimeType: 'image/png' },
+        },
+      },
+    )
+    const postCall = sent.find(item => item.url.endsWith('/rest/posts'))!
+    expect(json(postCall).content.article.thumbnail).toBe('urn:li:image:thumb1')
+
+    const refreshed = await driver.refreshAccessToken({ clientId: 'CID', refreshToken: 'RT' })
+    expect(refreshed.accessToken).toBe('NEW_AT')
+    const tokenCall = sent.find(item => item.url.includes('/oauth/v2/accessToken'))!
+    expect(String(tokenCall.body)).not.toContain('client_secret=')
   })
 })

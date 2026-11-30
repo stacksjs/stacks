@@ -201,6 +201,7 @@ export interface TwitterProfile {
   id: string
   username: string
   name?: string
+  avatar?: string
 }
 
 export interface TwitterDirectMessageEvent {
@@ -282,14 +283,19 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
 
   /** Resolve the authenticated account (id + handle). */
   async getProfile(accessToken: string): Promise<TwitterProfile> {
-    const payload = await this.request<{ data?: { id: string, username: string, name?: string } }>(
-      `${this.apiBase}/2/users/me?user.fields=username,name`,
+    const payload = await this.request<{ data?: { id: string, username: string, name?: string, profile_image_url?: string } }>(
+      `${this.apiBase}/2/users/me?user.fields=username,name,profile_image_url`,
       { headers: { authorization: `Bearer ${accessToken}` } },
     )
     if (!payload.data?.id || !payload.data.username) {
       throw new TwitterApiError('Twitter did not return the authenticated user.', 400, JSON.stringify(payload))
     }
-    return { id: payload.data.id, username: payload.data.username, name: payload.data.name }
+    return {
+      id: payload.data.id,
+      username: payload.data.username,
+      name: payload.data.name,
+      ...(payload.data.profile_image_url ? { avatar: payload.data.profile_image_url } : {}),
+    }
   }
 
   /** Upload one image and return its media id for attachment. */
@@ -519,17 +525,27 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     return results
   }
 
-  /** Permanently delete one tweet. */
+  /** Permanently delete one tweet. 404 is treated as already deleted. */
   async deletePost(identity: SocialIdentityCredentials, ref: RemotePostRef): Promise<void> {
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
     const id = String(ref.uri || '').trim()
     if (!id) throw new Error('A tweet id is required to delete a post.')
 
-    const payload = await this.request<{ data?: { deleted?: boolean } }>(
-      `${this.apiBase}/2/tweets/${encodeURIComponent(id)}`,
-      { method: 'DELETE', headers: { authorization: `Bearer ${identity.accessToken}` } },
-    )
+    const response = await fetch(`${this.apiBase}/2/tweets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${identity.accessToken}` },
+      signal: AbortSignal.timeout(30_000),
+    })
 
+    // 404 means the tweet is already gone — the desired end state either way.
+    if (response.status === 404) return
+
+    const text = await response.text()
+    if (!response.ok) {
+      throw new TwitterApiError(...apiFailure('Twitter API', response, text))
+    }
+
+    const payload = text ? JSON.parse(text) as { data?: { deleted?: boolean } } : {}
     // X answers 200 with `deleted: false` when the tweet is not the caller's.
     if (payload.data && payload.data.deleted === false) {
       throw new TwitterApiError(`X refused to delete tweet ${id}.`, 400, JSON.stringify(payload))
@@ -562,7 +578,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
   }
 
   protected async request<T>(url: string, init: RequestInit): Promise<T> {
-    const response = await fetch(url, init)
+    const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
     const text = await response.text()
 
     if (!response.ok) {

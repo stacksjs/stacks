@@ -109,6 +109,25 @@ describe('BlueskyPublishingDriver deletion', () => {
     await expect(new BlueskyPublishingDriver().deletePost({ handle: 'x' }, { uri: 'at://a/b/c' }))
       .rejects.toThrow(/access token/i)
   })
+
+  test('batch deletes posts via com.atproto.repo.applyWrites in chunks of 200', async () => {
+    const cap: Captured[] = []
+    mockApi(cap, () => new Response('{}', { status: 200 }))
+    const refs = Array.from({ length: 205 }, (_, i) => ({ uri: `at://did:plc:test/app.bsky.feed.post/k${i}` }))
+
+    await new BlueskyPublishingDriver().deletePosts(bluesky, refs)
+
+    expect(cap).toHaveLength(2)
+    expect(cap[0]?.url).toContain('com.atproto.repo.applyWrites')
+    expect(cap[0]?.body.repo).toBe('did:plc:test')
+    expect(cap[0]?.body.writes).toHaveLength(200)
+    expect(cap[0]?.body.writes[0]).toEqual({
+      $type: 'com.atproto.repo.applyWrites#delete',
+      collection: 'app.bsky.feed.post',
+      rkey: 'k0',
+    })
+    expect(cap[1]?.body.writes).toHaveLength(5)
+  })
 })
 
 describe('TwitterPublishingDriver deletion', () => {
@@ -125,6 +144,11 @@ describe('TwitterPublishingDriver deletion', () => {
   test('treats "deleted: false" as a failure rather than success', async () => {
     mockApi([], () => new Response(JSON.stringify({ data: { deleted: false } }), { status: 200 }))
     await expect(new TwitterPublishingDriver().deletePost(twitter, { uri: '111' })).rejects.toThrow(TwitterApiError)
+  })
+
+  test('treats 404 as already deleted', async () => {
+    mockApi([], () => new Response('not found', { status: 404 }))
+    await expect(new TwitterPublishingDriver().deletePost(twitter, { uri: '111' })).resolves.toBeUndefined()
   })
 
   test('pages through authored tweets', async () => {

@@ -16,7 +16,7 @@ import type {
   TimelineResult,
 } from '../types'
 import { fetchPublicUrl } from '@stacksjs/security'
-import { validatePostVideo } from '../media'
+import { readImageDimensions, validatePostVideo } from '../media'
 import { exceedsLimit } from '../text'
 import { apiFailure, SocialApiError } from '../errors'
 
@@ -99,6 +99,9 @@ export const BLUESKY_MAX_IMAGES = 4
 /** Bluesky keeps up to three languages on a post. */
 export const BLUESKY_MAX_LANGS = 3
 
+/** Maximum operations accepted by `com.atproto.repo.applyWrites` in one call. */
+export const BLUESKY_MAX_BATCH_WRITES = 200
+
 /** Whether `error` means the Bluesky session has to be refreshed or the account reconnected. */
 export function isBlueskySessionError(error: unknown): boolean {
   return error instanceof BlueskyApiError && error.isAuthError
@@ -140,12 +143,37 @@ function byteLength(value: string): number {
  * (ATProto facet ranges are byte-indexed, not character-indexed).
  * Mentions still need their DID resolved before they become facets.
  */
+function trimTrailingUrlPunctuation(raw: string): string {
+  let value = raw
+  while (value.length > 0) {
+    const last = value[value.length - 1]!
+    if (last === ')' || last === ']') {
+      const open = last === ')' ? '(' : '['
+      let depth = 0
+      for (const ch of value) {
+        if (ch === open) depth++
+        else if (ch === last) depth--
+      }
+      if (depth >= 0) break
+      value = value.slice(0, -1)
+      continue
+    }
+    if (/[.,;!?:'"”’]/.test(last)) {
+      value = value.slice(0, -1)
+      continue
+    }
+    break
+  }
+  return value
+}
+
 export function detectFacetCandidates(text: string): FacetCandidate[] {
   const candidates: FacetCandidate[] = []
 
   const linkPattern = /https?:\/\/[^\s<>"']+/g
   for (const match of text.matchAll(linkPattern)) {
-    const value = match[0].replace(/[),.;!?]+$/, '')
+    const value = trimTrailingUrlPunctuation(match[0])
+    if (!value) continue
     candidates.push({
       byteStart: byteLength(text.slice(0, match.index)),
       byteEnd: byteLength(text.slice(0, match.index)) + byteLength(value),
@@ -160,9 +188,8 @@ export function detectFacetCandidates(text: string): FacetCandidate[] {
   // A tag as Bluesky's own client reads one (stacksjs/stacks#3376): `#` or the
   // full-width `＃`, then letters from any script, ending before whitespace
   // and trailing punctuation, with at least one character that is not a
-  // digit, and at most 64 characters. This was `[A-Za-z0-9_]`, so `#café`
-  // stopped at the `é` and `#日本` was no tag at all.
-  const tagPattern = /(^|\s)([#＃])([^\s\u00AD\u2060\u200A-\u200D\u20E2]+)/gu
+  // digit, and at most 64 characters. Allow opening wrappers like `(` or `"`.
+  const tagPattern = /(^|[\s(["'“‘])([#＃])([^\s\u00AD\u2060\u200A-\u200D\u20E2]+)/gu
   for (const match of text.matchAll(tagPattern)) {
     const prefix = match[1]
     const sign = match[2]
@@ -178,7 +205,8 @@ export function detectFacetCandidates(text: string): FacetCandidate[] {
   }
 
   // Handles are domain-shaped (user.bsky.social), so require a dot.
-  const mentionPattern = /(^|\s)(@[a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi
+  // Allow opening wrappers like `(` or `"`.
+  const mentionPattern = /(^|[\s(["'“‘])(@[a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi
   for (const match of text.matchAll(mentionPattern)) {
     const prefix = match[1]
     const handle = match[2]
@@ -484,7 +512,8 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       const images = []
       for (const item of imageMedia) {
         const blob = await this.uploadBlob(identity, item.bytes!, item.mimeType || 'image/jpeg')
-        images.push({ image: blob, alt: item.altText || '' })
+        const aspectRatio = readImageDimensions(item.bytes!)
+        images.push({ image: blob, alt: item.altText || '', ...(aspectRatio ? { aspectRatio } : {}) })
       }
       record.embed = { $type: 'app.bsky.embed.images', images }
       if (post.external)
@@ -872,6 +901,42 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     )
   }
 
+  /**
+   * Permanently delete multiple records in batched `com.atproto.repo.applyWrites`
+   * calls (up to 200 deletes per call), grouped by repo.
+   */
+  async deletePosts(identity: SocialIdentityCredentials, refs: RemotePostRef[]): Promise<void> {
+    if (!identity.accessToken) throw new Error('Bluesky access token is missing for this identity.')
+    if (!refs.length) return
+
+    const byRepo = new Map<string, Array<{ collection: string, rkey: string }>>()
+    for (const ref of refs) {
+      const { repo, collection, rkey } = parseAtUri(ref.uri)
+      const list = byRepo.get(repo) ?? []
+      list.push({ collection, rkey })
+      byRepo.set(repo, list)
+    }
+
+    const headers = { authorization: `Bearer ${identity.accessToken}` }
+    for (const [repo, writes] of byRepo) {
+      for (let start = 0; start < writes.length; start += BLUESKY_MAX_BATCH_WRITES) {
+        const chunk = writes.slice(start, start + BLUESKY_MAX_BATCH_WRITES)
+        await this.post(
+          '/xrpc/com.atproto.repo.applyWrites',
+          {
+            repo,
+            writes: chunk.map(({ collection, rkey }) => ({
+              $type: 'com.atproto.repo.applyWrites#delete',
+              collection,
+              rkey,
+            })),
+          },
+          headers,
+        )
+      }
+    }
+  }
+
   protected async post<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
     return await this.request<T>(new URL(`${this.service}${path}`), {
       method: 'POST',
@@ -884,7 +949,11 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
   }
 
   protected async request<T>(url: URL, init: RequestInit): Promise<T> {
-    const response = await (this.fetcher ?? fetch)(url, { ...init, redirect: 'error' })
+    const response = await (this.fetcher ?? fetch)(url, {
+      ...init,
+      redirect: 'error',
+      signal: init.signal ?? AbortSignal.timeout(30_000),
+    })
     const text = await response.text()
 
     if (!response.ok) {
