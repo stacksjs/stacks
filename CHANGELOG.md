@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.743...v0.75.744)
+
+## ✅ Tests
+
+- **auth**: expect 500 when Role or Permission middleware has no parameters ([d532247](https://github.com/stacksjs/stacks/commit/d532247)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.742...v0.75.743)
 
 ## 🐛 Bug Fixes
