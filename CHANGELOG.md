@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.738...v0.75.739)
+
+## ✨ Features
+
+- **image**: sanitizeImageUpload can scale, re-encode and cut a thumbnail ([28c5d3d](https://github.com/stacksjs/stacks/commit/28c5d3d)) _(by glennmichael123)_
+
+## Contributors
+
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.737...v0.75.738)
 
 ## 🐛 Bug Fixes
