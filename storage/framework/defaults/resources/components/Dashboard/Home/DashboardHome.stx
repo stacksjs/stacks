@@ -122,8 +122,8 @@ onMount(() => {
   }
   .overview-metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-    gap: .625rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+    gap: .75rem;
     min-width: 0;
   }
   .overview-details {
