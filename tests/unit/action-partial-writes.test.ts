@@ -39,12 +39,13 @@ const { default: PostUpdateAction } = await import(`${cms}/PostUpdateAction`)
 const { default: TaggableUpdateAction } = await import(`${cms}/TaggableUpdateAction`)
 
 /** The slice of a request these actions read, with the router's semantics. */
-function request(params: Record<string, unknown>, input: Record<string, unknown>): any {
+function request(params: Record<string, unknown>, input: Record<string, unknown>, userId?: number): any {
   return {
     getParam: (key: string) => params[key],
     get: (key: string, fallback?: unknown) => input[key] !== undefined ? input[key] : fallback,
     only: (keys: string[]) => Object.fromEntries(keys.filter(key => key in input).map(key => [key, input[key]])),
     validate: async () => {},
+    user: async () => userId === undefined ? undefined : { id: userId },
   }
 }
 
@@ -220,9 +221,10 @@ describe('actions write only the fields the request sent', () => {
       body: 'True to size.',
       commentables_id: 1,
       commentables_type: 'products',
-    })))
+    }, 42)))
 
-    const row = await one(`SELECT status, is_active FROM commentables WHERE id = ?`, created.id)
+    const row = await one(`SELECT status, is_active, user_id FROM commentables WHERE id = ?`, created.id)
+    expect(row.user_id).toBe(42)
     expect(row.status).toBe('pending')
     expect(Boolean(row.is_active)).toBe(true)
   })
