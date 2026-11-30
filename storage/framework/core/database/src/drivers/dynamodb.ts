@@ -531,26 +531,47 @@ export class EntityQueryBuilder<T = unknown> {
     }
 
     // Build filter expression
-    if (this._filterConditions.length > 0) {
-      const filterParts: string[] = []
-      for (const cond of this._filterConditions) {
-        const nameKey = `#flt${idx}`
-        exprNames[nameKey] = cond.attribute
+    const ALLOWED_FILTER_OPS = new Set(['=', '<>', '<', '<=', '>', '>=', 'IN', 'begins_with', 'contains'])
+    const filterParts: string[] = []
 
-        if (cond.operator === 'IN' && cond.values) {
-          const valueKeys = cond.values.map((_, i) => `:flt${idx}_${i}`)
-          cond.values.forEach((val, i) => {
-            exprValues[`:flt${idx}_${i}`] = marshallValue(val)
-          })
-          filterParts.push(`${nameKey} IN (${valueKeys.join(', ')})`)
-        }
-        else {
-          const valueKey = `:flt${idx}`
-          exprValues[valueKey] = marshallValue(cond.value)
-          filterParts.push(`${nameKey} ${cond.operator} ${valueKey}`)
-        }
-        idx++
+    if (this._entityType) {
+      const etNameKey = `#flt${idx}`
+      const etValKey = `:flt${idx}`
+      exprNames[etNameKey] = this.entityTypeAttr
+      exprValues[etValKey] = { S: this._entityType }
+      filterParts.push(`${etNameKey} = ${etValKey}`)
+      idx++
+    }
+
+    for (const cond of this._filterConditions) {
+      if (!ALLOWED_FILTER_OPS.has(cond.operator)) {
+        throw new Error(`[dynamodb] unsupported filter operator: ${String(cond.operator)}`)
       }
+
+      const nameKey = `#flt${idx}`
+      exprNames[nameKey] = cond.attribute
+
+      if (cond.operator === 'IN' && cond.values) {
+        const valueKeys = cond.values.map((_, i) => `:flt${idx}_${i}`)
+        cond.values.forEach((val, i) => {
+          exprValues[`:flt${idx}_${i}`] = marshallValue(val)
+        })
+        filterParts.push(`${nameKey} IN (${valueKeys.join(', ')})`)
+      }
+      else if (cond.operator === 'begins_with' || cond.operator === 'contains') {
+        const valueKey = `:flt${idx}`
+        exprValues[valueKey] = marshallValue(cond.value)
+        filterParts.push(`${cond.operator}(${nameKey}, ${valueKey})`)
+      }
+      else {
+        const valueKey = `:flt${idx}`
+        exprValues[valueKey] = marshallValue(cond.value)
+        filterParts.push(`${nameKey} ${cond.operator} ${valueKey}`)
+      }
+      idx++
+    }
+
+    if (filterParts.length > 0) {
       request.FilterExpression = filterParts.join(' AND ')
     }
 

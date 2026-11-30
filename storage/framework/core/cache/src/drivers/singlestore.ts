@@ -147,8 +147,12 @@ export class SingleStoreCacheStore extends EventEmitter {
       return undefined
     }
     if (row.expires_at != null && row.expires_at <= this.nowMs()) {
-      // Lazily evict expired entries on read.
-      await this.del(key)
+      // Lazily evict expired entries on read, fenced by expires_at so a
+      // concurrent writer's fresh entry is never deleted.
+      await this.sql.unsafe(
+        `DELETE FROM ${this.qualified} WHERE cache_key = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
+        [this.k(key), this.nowMs()],
+      )
       this.misses++
       return undefined
     }
@@ -158,12 +162,56 @@ export class SingleStoreCacheStore extends EventEmitter {
 
   async mget<T>(keys: string[]): Promise<Record<string, T>> {
     const out: Record<string, T> = {}
-    // A single round-trip would be nicer, but per-key keeps expiry eviction
-    // and hit/miss accounting consistent with `get`.
+    if (keys.length === 0)
+      return out
+    await this.ensureReady()
+    const now = this.nowMs()
+    const uniqueKeys = [...new Set(keys)]
+    const prefixed = uniqueKeys.map(k => this.k(k))
+    const byPrefixed = new Map<string, { value: string, expires_at: number | null }>()
+    const CHUNK = 500
+    for (let i = 0; i < prefixed.length; i += CHUNK) {
+      const slice = prefixed.slice(i, i + CHUNK)
+      const placeholders = slice.map(() => '?').join(', ')
+      const rows = await this.sql.unsafe(
+        `SELECT cache_key, value, expires_at FROM ${this.qualified} WHERE cache_key IN (${placeholders})`,
+        slice,
+      ) as Array<{ cache_key: string, value: string, expires_at: number | null }>
+      for (const row of rows)
+        byPrefixed.set(row.cache_key, row)
+    }
+
+    const expired: string[] = []
     for (const key of keys) {
-      const v = await this.get<T>(key)
-      if (v !== undefined)
-        out[key] = v
+      const row = byPrefixed.get(this.k(key))
+      if (!row) {
+        this.misses++
+        continue
+      }
+      if (row.expires_at != null && row.expires_at <= now) {
+        expired.push(this.k(key))
+        this.misses++
+        continue
+      }
+      this.hits++
+      Object.defineProperty(out, key, {
+        value: JSON.parse(row.value) as T,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
+
+    if (expired.length > 0) {
+      const uniqueExpired = [...new Set(expired)]
+      for (let i = 0; i < uniqueExpired.length; i += CHUNK) {
+        const slice = uniqueExpired.slice(i, i + CHUNK)
+        const placeholders = slice.map(() => '?').join(', ')
+        await this.sql.unsafe(
+          `DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders}) AND expires_at IS NOT NULL AND expires_at <= ?`,
+          [...slice, now],
+        )
+      }
     }
     return out
   }
@@ -200,14 +248,19 @@ export class SingleStoreCacheStore extends EventEmitter {
     const list = Array.isArray(keys) ? keys : [keys]
     if (list.length === 0)
       return 0
-    const placeholders = list.map(() => '?').join(', ')
-    const result = await this.sql.unsafe(
-      `DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders})`,
-      list.map(k => this.k(k)),
-    ) as { affectedRows?: number } | Array<unknown>
-    // Bun's SQL returns an array for SELECTs and a result object for writes.
-    const affected = (result as { affectedRows?: number }).affectedRows
-    return typeof affected === 'number' ? affected : list.length
+    const CHUNK = 500
+    let total = 0
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const slice = list.slice(i, i + CHUNK)
+      const placeholders = slice.map(() => '?').join(', ')
+      const result = await this.sql.unsafe(
+        `DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders})`,
+        slice.map(k => this.k(k)),
+      ) as { affectedRows?: number } | Array<unknown>
+      const affected = (result as { affectedRows?: number }).affectedRows
+      total += typeof affected === 'number' ? affected : slice.length
+    }
+    return total
   }
 
   async has(key: string): Promise<boolean> {
@@ -247,6 +300,7 @@ export class SingleStoreCacheStore extends EventEmitter {
 
   async getTtl(key: string): Promise<number | undefined> {
     await this.ensureReady()
+    const now = this.nowMs()
     const rows = await this.sql.unsafe(
       `SELECT expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`,
       [this.k(key)],
@@ -254,16 +308,19 @@ export class SingleStoreCacheStore extends EventEmitter {
     const row = rows[0]
     if (!row)
       return undefined
+    if (row.expires_at != null && row.expires_at <= now)
+      return undefined
     // Contract mirrors ts-cache: 0 = no expiration, else remaining epoch ms.
     return row.expires_at == null ? 0 : row.expires_at
   }
 
   async ttl(key: string, ttl: number): Promise<boolean> {
     await this.ensureReady()
+    const now = this.nowMs()
     const expiresAt = this.expiryFor(ttl)
     const result = await this.sql.unsafe(
-      `UPDATE ${this.qualified} SET expires_at = ? WHERE cache_key = ?`,
-      [expiresAt, this.k(key)],
+      `UPDATE ${this.qualified} SET expires_at = ? WHERE cache_key = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      [expiresAt, this.k(key), now],
     ) as { affectedRows?: number }
     if ((result.affectedRows ?? 0) > 0)
       return true
@@ -283,25 +340,33 @@ export class SingleStoreCacheStore extends EventEmitter {
      * ask that. Only the zero path pays for the extra read.
      */
     const rows = await this.sql.unsafe(
-      `SELECT 1 FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`,
-      [this.k(key)],
+      `SELECT 1 FROM ${this.qualified} WHERE cache_key = ? AND (expires_at IS NULL OR expires_at > ?) LIMIT 1`,
+      [this.k(key), now],
     ) as Array<unknown>
     return Array.isArray(rows) && rows.length > 0
   }
 
   async take<T>(key: string): Promise<T | undefined> {
     const value = await this.get<T>(key)
-    if (value !== undefined)
-      await this.del(key)
+    if (value !== undefined) {
+      const deleted = await this.del(key)
+      if (deleted === 0)
+        return undefined
+    }
     return value
   }
 
   async getStats(): Promise<CacheStatsShape> {
     await this.ensureReady()
-    const rows = await this.sql.unsafe(
-      `SELECT COUNT(*) AS n FROM ${this.qualified} WHERE expires_at IS NULL OR expires_at > ?`,
-      [this.nowMs()],
-    ) as Array<{ n: number }>
+    const rows = this.prefix
+      ? await this.sql.unsafe(
+        `SELECT COUNT(*) AS n FROM ${this.qualified} WHERE cache_key LIKE ? AND (expires_at IS NULL OR expires_at > ?)`,
+        [`${escapeLike(this.prefix)}:%`, this.nowMs()],
+      ) as Array<{ n: number }>
+      : await this.sql.unsafe(
+        `SELECT COUNT(*) AS n FROM ${this.qualified} WHERE expires_at IS NULL OR expires_at > ?`,
+        [this.nowMs()],
+      ) as Array<{ n: number }>
     return {
       hits: this.hits,
       misses: this.misses,

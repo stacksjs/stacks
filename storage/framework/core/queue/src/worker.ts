@@ -544,7 +544,7 @@ async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]
 
     const updated = updatedRowCount(result)
     if (updated > 0) {
-      claimed.push({ ...job, payload })
+      claimed.push({ ...job, payload, reserved_at: now })
     }
     // If updated === 0, another worker claimed it first; try next
   }
@@ -587,7 +587,7 @@ async function processJob(job: any): Promise<void> {
       const { isBatchCancelled } = await import('./batch')
       if (await isBatchCancelled(batchId)) {
         log.info(`[Queue] Skipping job ${jobId} - batch ${batchId} has been cancelled`)
-        await deleteJob(jobId)
+        await deleteJob(jobId, job.reserved_at)
         activeJobCount--
         tracker.markIdle(workerId)
         return
@@ -630,7 +630,7 @@ async function processJob(job: any): Promise<void> {
   if (!jobError) {
     // Success - delete the job
     try {
-      await deleteJob(jobId)
+      await deleteJob(jobId, job.reserved_at)
       log.info(`[Queue] Job ${jobId} completed`)
       tracker.recordCompletion(workerId)
       // Feed the circuit breaker so successful jobs offset failures
@@ -655,8 +655,8 @@ async function processJob(job: any): Promise<void> {
           await recordBatchJobCompletion(batchId)
         }
       }
-      catch {
-        // Batch tracking is best-effort
+      catch (batchErr) {
+        log.warn(`[Queue] Batch completion tracking failed for job ${jobId}:`, batchErr)
       }
     }
     catch {
@@ -688,10 +688,14 @@ async function processJob(job: any): Promise<void> {
       // Malformed payload — use default max attempts
     }
     const currentAttempts = (job.attempts || 0) + 1
+    const nonRetryable = isNonRetryableError(jobError)
 
-    if (currentAttempts >= maxAttempts) {
+    if (nonRetryable || currentAttempts >= maxAttempts) {
       // Move to failed jobs
-      log.info(`[Queue] Job ${jobId} exceeded max attempts (${currentAttempts}/${maxAttempts})`)
+      if (nonRetryable)
+        log.info(`[Queue] Job ${jobId} failed with non-retryable error - skipping remaining retries`)
+      else
+        log.info(`[Queue] Job ${jobId} exceeded max attempts (${currentAttempts}/${maxAttempts})`)
       // Only delete the job from `jobs` once it is durably recorded somewhere.
       // Previously `deleteJob` ran unconditionally even when the failed_jobs
       // insert failed (missing table, lock, disk) — the exhausted job was then
@@ -736,7 +740,7 @@ async function processJob(job: any): Promise<void> {
       }
       if (persisted) {
         try {
-          await deleteJob(jobId)
+          await deleteJob(jobId, job.reserved_at)
         }
         catch {
           log.info(`[Queue] Failed to delete failed job ${jobId}`)
@@ -769,8 +773,8 @@ async function processJob(job: any): Promise<void> {
           await recordBatchJobFailure(batchId, String(jobId), jobError)
         }
       }
-      catch {
-        // Batch tracking is best-effort
+      catch (batchErr) {
+        log.warn(`[Queue] Batch failure tracking failed for job ${jobId}:`, batchErr)
       }
     }
     else {
@@ -801,7 +805,7 @@ async function processJob(job: any): Promise<void> {
 
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
       try {
-        await releaseJob(jobId, retryDelay)
+        await releaseJob(jobId, retryDelay, job.reserved_at)
         log.info(`[Queue] Job ${jobId} released for retry`)
       }
       catch {
@@ -815,27 +819,33 @@ async function processJob(job: any): Promise<void> {
 }
 
 /**
- * Delete a job from the queue
+ * Delete a job from the queue, fenced on the caller's reservation timestamp so
+ * a stale worker that lost its lease cannot delete another worker's claim.
  */
-async function deleteJob(jobId: number): Promise<void> {
+async function deleteJob(jobId: number, claimedAt?: number | null): Promise<void> {
   const { db } = await import('@stacksjs/database/runtime')
-  await db.deleteFrom('jobs').where('id', '=', jobId).execute()
+  let query = db.deleteFrom('jobs').where('id', '=', jobId)
+  if (claimedAt != null)
+    query = query.where('reserved_at', '=', claimedAt)
+  await query.execute()
 }
 
 /**
- * Release a job for retry
+ * Release a job for retry, fenced on the caller's reservation timestamp.
  */
-async function releaseJob(jobId: number, delaySeconds: number = 30): Promise<void> {
+async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: number | null): Promise<void> {
   const retryAt = Math.floor(Date.now() / 1000) + delaySeconds
   log.debug(`Releasing job ${jobId} for retry at ${retryAt}`)
 
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    await db
+    let query = db
       .updateTable('jobs')
       .set({ reserved_at: null, available_at: retryAt })
       .where('id', '=', jobId)
-      .execute()
+    if (claimedAt != null)
+      query = query.where('reserved_at', '=', claimedAt)
+    await query.execute()
     log.debug(`Job ${jobId} released successfully`)
   }
   catch {
@@ -1209,55 +1219,50 @@ export async function retryFailedJob(id: number): Promise<void> {
   const now = Math.floor(Date.now() / 1000)
   const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
-  const { db } = await import('@stacksjs/database/runtime')
+  const { db, lockRow, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
 
-  const failedJobs = await db
-    .selectFrom('failed_jobs')
-    .where('id', '=', id)
-    .selectAll()
-    .execute()
+  await db.transaction(async (tx) => {
+    const failedJob = await lockRow(tx, 'failed_jobs', { id }) as Record<string, unknown> | undefined
+    if (!failedJob) {
+      throw new Error(`Failed job ${id} not found`)
+    }
 
-  const failedJob = failedJobs[0]
+    // Mark the re-queued payload so that if it fails AGAIN it dead-letters
+    // instead of looping back into failed_jobs forever (stacksjs/stacks#1885 /
+    // #1984). The marker is a reserved envelope key the worker's terminal-
+    // failure path reads; if the payload isn't parseable JSON we re-queue it
+    // verbatim (no marker — same as before).
+    // The typed failed_jobs row stores the serialized payload as a JSON string.
+    const storedPayload = typeof failedJob.payload === 'string' ? failedJob.payload : ''
+    let payloadToRequeue: string = storedPayload
+    try {
+      const env = JSON.parse(storedPayload || '{}')
+      env._retriedFromFailed = true
+      payloadToRequeue = JSON.stringify(env)
+    }
+    catch {
+      // unparseable payload — re-queue as-is
+    }
 
-  if (!failedJob) {
-    throw new Error(`Failed job ${id} not found`)
-  }
+    // Re-queue the job and remove from failed_jobs atomically inside the transaction
+    // so concurrent retry calls cannot double-enqueue the same failed job.
+    await tx
+      .insertInto('jobs')
+      .values({
+        queue: String(failedJob.queue ?? 'default'),
+        payload: payloadToRequeue,
+        attempts: 0,
+        reserved_at: null,
+        available_at: now,
+        created_at: createdAt,
+      })
+      .execute()
 
-  // Mark the re-queued payload so that if it fails AGAIN it dead-letters
-  // instead of looping back into failed_jobs forever (stacksjs/stacks#1885 /
-  // #1984). The marker is a reserved envelope key the worker's terminal-
-  // failure path reads; if the payload isn't parseable JSON we re-queue it
-  // verbatim (no marker — same as before).
-  // The typed failed_jobs row stores the serialized payload as a JSON string.
-  const storedPayload = typeof failedJob.payload === 'string' ? failedJob.payload : ''
-  let payloadToRequeue: string = storedPayload
-  try {
-    const env = JSON.parse(storedPayload || '{}')
-    env._retriedFromFailed = true
-    payloadToRequeue = JSON.stringify(env)
-  }
-  catch {
-    // unparseable payload — re-queue as-is
-  }
-
-  // Re-queue the job
-  await db
-    .insertInto('jobs')
-    .values({
-      queue: failedJob.queue,
-      payload: payloadToRequeue,
-      attempts: 0,
-      reserved_at: null,
-      available_at: now,
-      created_at: createdAt,
-    })
-    .execute()
-
-  // Remove from failed jobs
-  await db
-    .deleteFrom('failed_jobs')
-    .where('id', '=', id)
-    .execute()
+    await tx
+      .deleteFrom('failed_jobs')
+      .where('id', '=', id)
+      .execute()
+  }, sqliteWriteOptions())
 
   log.info(`Failed job ${id} has been re-queued`)
 }

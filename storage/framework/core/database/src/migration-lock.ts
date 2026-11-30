@@ -134,72 +134,113 @@ function lockKeysForPostgres(): { key1: number, key2: number } {
   return { key1, key2 }
 }
 
+interface LockSession {
+  unsafe: (sql: string) => Promise<unknown>
+  release?: () => void | Promise<void>
+}
+
+interface LockableDb extends LockSession {
+  reserve?: () => LockSession | Promise<LockSession>
+}
+
+async function openLockSession(adminDb: LockableDb): Promise<LockSession> {
+  if (typeof adminDb.reserve === 'function')
+    return await adminDb.reserve()
+  return adminDb
+}
+
 async function acquirePostgresLock(
-  adminDb: { unsafe: (sql: string) => Promise<unknown> },
+  adminDb: LockableDb,
   timeoutMs: number,
 ): Promise<MigrationLockHandle> {
   const { key1, key2 } = lockKeysForPostgres()
   const start = Date.now()
   let backoff = INITIAL_BACKOFF_MS
+  const session = await openLockSession(adminDb)
 
-  while (true) {
-    const result = await adminDb.unsafe(`SELECT pg_try_advisory_lock(${key1}, ${key2}) AS acquired`)
-    const acquired = extractFirstBool(result, 'acquired')
+  try {
+    while (true) {
+      const result = await session.unsafe(`SELECT pg_try_advisory_lock(${key1}, ${key2}) AS acquired`)
+      const acquired = extractFirstBool(result, 'acquired')
 
-    if (acquired) {
-      return {
-        release: async () => {
-          try {
-            await adminDb.unsafe(`SELECT pg_advisory_unlock(${key1}, ${key2})`)
-          }
-          catch {
-            // Best effort. If the connection died we've already lost the
-            // lock anyway (advisory locks auto-release on disconnect).
-          }
-        },
+      if (acquired) {
+        let released = false
+        return {
+          release: async () => {
+            if (released) return
+            released = true
+            try {
+              await session.unsafe(`SELECT pg_advisory_unlock(${key1}, ${key2})`)
+            }
+            catch {
+              // Best effort. If the connection died we've already lost the
+              // lock anyway (advisory locks auto-release on disconnect).
+            }
+            finally {
+              await session.release?.()
+            }
+          },
+        }
       }
+
+      if (Date.now() - start >= timeoutMs)
+        throw new Error('[migration-lock] another migration is in progress - could not acquire postgres advisory lock within timeout')
+
+      await sleepWithJitter(backoff)
+      backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
     }
-
-    if (Date.now() - start >= timeoutMs)
-      throw new Error('[migration-lock] another migration is in progress - could not acquire postgres advisory lock within timeout')
-
-    await sleepWithJitter(backoff)
-    backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
+  }
+  catch (err) {
+    await session.release?.()
+    throw err
   }
 }
 
 async function acquireMySqlLock(
-  adminDb: { unsafe: (sql: string) => Promise<unknown> },
+  adminDb: LockableDb,
   timeoutMs: number,
 ): Promise<MigrationLockHandle> {
   const start = Date.now()
   let backoff = INITIAL_BACKOFF_MS
+  const session = await openLockSession(adminDb)
 
-  while (true) {
-    // MySQL's GET_LOCK returns 1 on success, 0 on timeout, NULL on
-    // error. Pass timeout=0 so each attempt returns immediately and
-    // our outer loop owns the backoff schedule.
-    const result = await adminDb.unsafe(`SELECT GET_LOCK('${LOCK_NAME}', 0) AS acquired`)
-    const acquired = extractFirstInt(result, 'acquired') === 1
+  try {
+    while (true) {
+      // MySQL's GET_LOCK returns 1 on success, 0 on timeout, NULL on
+      // error. Pass timeout=0 so each attempt returns immediately and
+      // our outer loop owns the backoff schedule.
+      const result = await session.unsafe(`SELECT GET_LOCK('${LOCK_NAME}', 0) AS acquired`)
+      const acquired = extractFirstInt(result, 'acquired') === 1
 
-    if (acquired) {
-      return {
-        release: async () => {
-          try {
-            await adminDb.unsafe(`SELECT RELEASE_LOCK('${LOCK_NAME}')`)
-          }
-          catch {
-            // Same best-effort rationale as PG.
-          }
-        },
+      if (acquired) {
+        let released = false
+        return {
+          release: async () => {
+            if (released) return
+            released = true
+            try {
+              await session.unsafe(`SELECT RELEASE_LOCK('${LOCK_NAME}')`)
+            }
+            catch {
+              // Same best-effort rationale as PG.
+            }
+            finally {
+              await session.release?.()
+            }
+          },
+        }
       }
+
+      if (Date.now() - start >= timeoutMs)
+        throw new Error('[migration-lock] another migration is in progress - could not acquire MySQL named lock within timeout')
+
+      await sleepWithJitter(backoff)
+      backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
     }
-
-    if (Date.now() - start >= timeoutMs)
-      throw new Error('[migration-lock] another migration is in progress - could not acquire MySQL named lock within timeout')
-
-    await sleepWithJitter(backoff)
-    backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
+  }
+  catch (err) {
+    await session.release?.()
+    throw err
   }
 }
 

@@ -32,14 +32,16 @@ import { batchMemberPayload, batchTerminalPayload } from './batch-payload'
  */
 
 import type { JobName } from './job'
+import { isAbsolute, resolve, sep } from 'node:path'
+import process from 'node:process'
 import { RedisClient } from 'bun'
 import { log } from '@stacksjs/logging'
-import { env as envVars } from '@stacksjs/env'
 import type { Job } from './action'
+import { resolveQueueDriver } from './driver'
 import { updatedRowCount } from './utils'
 
 function getQueueDriver(): string {
-  return envVars.QUEUE_DRIVER || 'sync'
+  return resolveQueueDriver()
 }
 
 /**
@@ -578,14 +580,42 @@ export class Batch {
 // In-memory callback registry (callbacks can't be serialized to DB)
 // =============================================================================
 
-const batchCallbackRegistry = new Map<string, BatchOptions>()
+const MAX_CALLBACK_ENTRIES = 1000
+const CALLBACK_TTL_MS = 24 * 60 * 60 * 1000
+
+const batchCallbackRegistry = new Map<string, { options: BatchOptions, registeredAt: number }>()
 
 function registerBatchCallbacks(batchId: string, options: BatchOptions): void {
-  batchCallbackRegistry.set(batchId, options)
+  const hasCallbacks = (options.thenCallbacks?.length ?? 0) > 0
+    || (options.catchCallbacks?.length ?? 0) > 0
+    || (options.finallyCallbacks?.length ?? 0) > 0
+    || (options.progressCallbacks?.length ?? 0) > 0
+  if (!hasCallbacks)
+    return
+
+  const now = Date.now()
+  if (batchCallbackRegistry.size >= MAX_CALLBACK_ENTRIES) {
+    for (const [id, entry] of batchCallbackRegistry) {
+      if (now - entry.registeredAt > CALLBACK_TTL_MS)
+        batchCallbackRegistry.delete(id)
+    }
+    while (batchCallbackRegistry.size >= MAX_CALLBACK_ENTRIES) {
+      const oldest = batchCallbackRegistry.keys().next().value
+      if (oldest === undefined) break
+      batchCallbackRegistry.delete(oldest)
+    }
+  }
+  batchCallbackRegistry.set(batchId, { options, registeredAt: now })
 }
 
 export function getBatchCallbacks(batchId: string): BatchOptions | undefined {
-  return batchCallbackRegistry.get(batchId)
+  const entry = batchCallbackRegistry.get(batchId)
+  if (!entry) return undefined
+  if (Date.now() - entry.registeredAt > CALLBACK_TTL_MS) {
+    batchCallbackRegistry.delete(batchId)
+    return undefined
+  }
+  return entry.options
 }
 
 function removeBatchCallbacks(batchId: string): void {
@@ -667,11 +697,11 @@ async function incrementBatchCounters(id: string, delta: number): Promise<boolea
 
   if (getQueueDriver() === 'redis') {
     try {
-      const client = await connectBatchRedis()
-      const key = `${REDIS_BATCH_PREFIX}${id}`
-      await client.hincrby(key, 'total_jobs', delta)
-      await client.hincrby(key, 'pending_jobs', delta)
-      client.close()
+      await withBatchRedis(async (client) => {
+        const key = `${REDIS_BATCH_PREFIX}${id}`
+        await client.hincrby(key, 'total_jobs', delta)
+        await client.hincrby(key, 'pending_jobs', delta)
+      })
       // Redis has no conditional-increment equivalent here: the two HINCRBYs
       // are individually atomic but are not a pair, and the cancel flag lives
       // in the same hash. `add`'s precondition read is the guard on this path.
@@ -951,13 +981,22 @@ export function batchRecordToHash(record: BatchRecord): Record<string, string> {
   }
 }
 
+async function withBatchRedis<T>(fn: (client: RedisClient) => Promise<T>): Promise<T> {
+  const client = await connectBatchRedis()
+  try {
+    return await fn(client)
+  }
+  finally {
+    client.close()
+  }
+}
+
 async function storeBatchInRedis(record: BatchRecord): Promise<void> {
   try {
-    const client = await connectBatchRedis()
-
-    await client.hset(`${REDIS_BATCH_PREFIX}${record.id}`, batchRecordToHash(record))
-    await client.sadd(REDIS_BATCH_INDEX, record.id)
-    client.close()
+    await withBatchRedis(async (client) => {
+      await client.hset(`${REDIS_BATCH_PREFIX}${record.id}`, batchRecordToHash(record))
+      await client.sadd(REDIS_BATCH_INDEX, record.id)
+    })
   }
   catch {
     // Fallback to database if Redis unavailable
@@ -996,12 +1035,7 @@ export function batchRecordFromHash(data: Record<string, string> | null): BatchR
 
 async function getBatchFromRedis(id: string): Promise<BatchRecord | null> {
   try {
-    const client = await connectBatchRedis()
-
-    const key = `${REDIS_BATCH_PREFIX}${id}`
-    const data = await client.hgetall(key)
-    client.close()
-
+    const data = await withBatchRedis(client => client.hgetall(`${REDIS_BATCH_PREFIX}${id}`))
     return batchRecordFromHash(data)
   }
   catch {
@@ -1011,19 +1045,18 @@ async function getBatchFromRedis(id: string): Promise<BatchRecord | null> {
 
 async function getAllBatchesFromRedis(): Promise<BatchRecord[]> {
   try {
-    const client = await connectBatchRedis()
+    return await withBatchRedis(async (client) => {
+      const ids = await client.smembers(REDIS_BATCH_INDEX)
+      const batches: BatchRecord[] = []
 
-    const ids = await client.smembers(REDIS_BATCH_INDEX)
-    const batches: BatchRecord[] = []
+      for (const id of ids) {
+        const record = batchRecordFromHash(await client.hgetall(`${REDIS_BATCH_PREFIX}${id}`))
+        if (record)
+          batches.push(record)
+      }
 
-    for (const id of ids) {
-      const record = batchRecordFromHash(await client.hgetall(`${REDIS_BATCH_PREFIX}${id}`))
-      if (record)
-        batches.push(record)
-    }
-
-    client.close()
-    return batches
+      return batches
+    })
   }
   catch {
     return getAllBatchesFromDatabase()
@@ -1032,8 +1065,6 @@ async function getAllBatchesFromRedis(): Promise<BatchRecord[]> {
 
 async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Promise<void> {
   try {
-    const client = await connectBatchRedis()
-
     const key = `${REDIS_BATCH_PREFIX}${id}`
     const hashUpdates: Record<string, string> = {}
 
@@ -1041,8 +1072,7 @@ async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Pr
       hashUpdates[k] = v === null ? '' : String(v)
     }
 
-    await client.hset(key, hashUpdates)
-    client.close()
+    await withBatchRedis(client => client.hset(key, hashUpdates))
   }
   catch {
     await updateBatchInDatabase(id, updates)
@@ -1079,11 +1109,10 @@ async function decrementBatchInRedis(id: string, failed: boolean, allowFailures:
 
 async function deleteBatchFromRedis(id: string): Promise<void> {
   try {
-    const client = await connectBatchRedis()
-
-    await client.del(`${REDIS_BATCH_PREFIX}${id}`)
-    await client.srem(REDIS_BATCH_INDEX, id)
-    client.close()
+    await withBatchRedis(async (client) => {
+      await client.del(`${REDIS_BATCH_PREFIX}${id}`)
+      await client.srem(REDIS_BATCH_INDEX, id)
+    })
   }
   catch {
     await deleteBatchFromDatabase(id)
@@ -1158,6 +1187,27 @@ function parsePersistentHandler(raw: string | null | undefined): PersistentBatch
  * Errors are caught and logged — the batch already finished, and
  * throwing here would corrupt the calling worker's view of completion.
  */
+function resolveSafePersistentModule(specifier: string): string | null {
+  if (!specifier || typeof specifier !== 'string')
+    return null
+  if (specifier.includes('\0') || specifier.includes('\\'))
+    return null
+  // Refuse URL schemes (data:, file:, http:, node:, bun:) and parent traversal.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(specifier))
+    return null
+  const segments = specifier.split('/')
+  if (segments.includes('..'))
+    return null
+
+  const root = resolve(process.cwd())
+  const resolved = isAbsolute(specifier)
+    ? resolve(specifier)
+    : resolve(root, specifier)
+  if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
+    return null
+  return resolved
+}
+
 async function firePersistentHandler(
   handler: PersistentBatchHandler,
   batchId: string,
@@ -1174,12 +1224,21 @@ async function firePersistentHandler(
 
     // kind === 'module' — import + invoke. The user's handler signature
     // is `(payload, batchId): unknown`. We swallow the return value.
-    const mod = await import(handler.module).catch((err) => {
+    const moduleSpec = resolveSafePersistentModule(handler.module)
+    if (!moduleSpec) {
+      log.warn(`[Batch] refused unsafe persistent handler module specifier: ${handler.module}`)
+      return
+    }
+    if (!handler.export || handler.export === '__proto__' || handler.export === 'constructor' || handler.export === 'prototype') {
+      log.warn(`[Batch] refused unsafe persistent handler export name: ${handler.export}`)
+      return
+    }
+    const mod = await import(moduleSpec).catch((err) => {
       log.warn(`[Batch] persistent handler module not found: ${handler.module} (${(err as Error).message})`)
       return null
     })
     if (!mod) return
-    const fn = (mod as Record<string, unknown>)[handler.export]
+    const fn = Object.hasOwn(mod, handler.export) ? (mod as Record<string, unknown>)[handler.export] : undefined
     if (typeof fn !== 'function') {
       log.warn(`[Batch] persistent handler export '${handler.export}' is not a function on ${handler.module}`)
       return
@@ -1216,11 +1275,11 @@ export async function recordBatchJobCompletion(batchId: string): Promise<void> {
   else {
   const { db, sql } = await import('@stacksjs/database/runtime')
 
-  // Step 1: atomic decrement. `GREATEST` clamps at 0 so a stray
-  // double-record can't push the counter negative.
+  // Step 1: atomic decrement. ANSI CASE clamps at 0 across SQLite, Postgres,
+  // and MySQL (SQLite does not implement GREATEST()).
   await db
     .updateTable('job_batches')
-    .set({ pending_jobs: sql`GREATEST(pending_jobs - 1, 0)` })
+    .set({ pending_jobs: sql`CASE WHEN pending_jobs > 0 THEN pending_jobs - 1 ELSE 0 END` })
     .where('id', '=', batchId)
     .where('pending_jobs', '>', 0)
     .execute()
@@ -1388,7 +1447,7 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
   await db
     .updateTable('job_batches')
     .set({
-      pending_jobs: sql`GREATEST(pending_jobs - 1, 0)`,
+      pending_jobs: sql`CASE WHEN pending_jobs > 0 THEN pending_jobs - 1 ELSE 0 END`,
       failed_jobs: sql`failed_jobs + 1`,
     })
     .where('id', '=', batchId)

@@ -23,7 +23,7 @@ describe('queue failure-path correctness (#1957)', () => {
     it('deleteJob only runs once the job is durably persisted', () => {
       // the delete is guarded by the persistence result, not unconditional
       expect(worker).toContain('persisted = await moveToFailedJobs(job, jobError, {')
-      expect(worker).toMatch(/if \(persisted\) \{[\s\S]*?await deleteJob\(jobId\)/)
+      expect(worker).toMatch(/if \(persisted\) \{[\s\S]*?await deleteJob\(jobId/)
       // the not-persisted branch keeps the row (no data loss)
       expect(worker).toContain('leaving it in the queue to avoid data loss')
     })
@@ -53,7 +53,7 @@ describe('queue failure-path correctness (#1957)', () => {
     const fn = batch.slice(fnStart, fnEnd === -1 ? undefined : fnEnd)
 
     it('decrements/increments counters with atomic SQL, not a read-modify-write', () => {
-      expect(fn).toContain('GREATEST(pending_jobs - 1, 0)')
+      expect(fn).toContain('CASE WHEN pending_jobs > 0 THEN pending_jobs - 1 ELSE 0 END')
       expect(fn).toContain('failed_jobs + 1')
       // the old absolute-value write is gone
       expect(fn).not.toContain('pending_jobs: newPending')

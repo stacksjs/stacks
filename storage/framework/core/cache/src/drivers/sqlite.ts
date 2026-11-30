@@ -179,8 +179,16 @@ export class SqliteCacheStore extends EventEmitter {
     const list = Array.isArray(keys) ? keys : [keys]
     if (list.length === 0)
       return 0
-    const placeholders = list.map(() => '?').join(', ')
-    return this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders})`).run(...list.map(key => this.k(key))).changes
+    // Chunk binds below SQLite's parameter limit (SQLITE_MAX_VARIABLE_NUMBER)
+    // so flushing a large tag never fails with "too many SQL variables".
+    const CHUNK = 500
+    let total = 0
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const slice = list.slice(i, i + CHUNK)
+      const placeholders = slice.map(() => '?').join(', ')
+      total += this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders})`).run(...slice.map(key => this.k(key))).changes
+    }
+    return total
   }
 
   async has(key: string): Promise<boolean> {

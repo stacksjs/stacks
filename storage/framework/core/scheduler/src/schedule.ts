@@ -963,14 +963,14 @@ export class Schedule implements UntimedSchedule {
 
   // --- Scheduling engine (powered by @stacksjs/cron parse) ---
 
-  private getNextRunTime(): Date | null {
+  private getNextRunTime(afterMs?: number): Date | null {
     if (!this.cronPattern || this.intervalMs !== null) return null
 
     // Not before the `between()` window opens, and nothing once it has closed.
     const { startAt, stopAt } = this.options
     // The base is always explicit: Bun's native parser reads its own clock when
     // given none, which is not the `Date.now()` the delay is measured against.
-    const now = Date.now()
+    const now = afterMs !== undefined ? Math.max(Date.now(), afterMs) : Date.now()
     const base = startAt && startAt.getTime() > now ? startAt.getTime() - 1 : now
     const next = this.nextCronTime(base)
     if (next && stopAt && next.getTime() > stopAt.getTime()) return null
@@ -1211,11 +1211,11 @@ export class Schedule implements UntimedSchedule {
       // Minute+ scheduling: parse() + setTimeout loop
       // setTimeout max is 2^31-1 ms (~24.8 days). For longer delays, chain shorter timeouts.
       const MAX_TIMEOUT = 2147483647
-      const scheduleNext = () => {
+      const scheduleNext = (afterMs?: number) => {
         if (stopped) return
         if (this.options.maxRuns && runCount >= this.options.maxRuns) return
 
-        const nextTime = this.getNextRunTime()
+        const nextTime = this.getNextRunTime(afterMs)
         if (!nextTime) {
           stop()
           return
@@ -1226,14 +1226,16 @@ export class Schedule implements UntimedSchedule {
           // Delay exceeds setTimeout max — wait the max then re-check
           timer = setTimeout(() => {
             if (stopped) return
-            scheduleNext()
+            scheduleNext(afterMs)
           }, MAX_TIMEOUT)
         }
         else {
           timer = setTimeout(() => {
             if (stopped) return
             void executeTask(nextTime.getTime()).catch(() => {})
-            scheduleNext()
+            // Advance strictly past the fired slot so a 1-2ms early timer
+            // wakeup cannot schedule the exact same cron slot a second time.
+            scheduleNext(nextTime.getTime() + 1000)
           }, delay)
         }
       }

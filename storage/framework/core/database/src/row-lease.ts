@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { db, getDatabaseDialect } from './utils'
 import { assertSqlIdentifier, lockRow } from './row-lock'
 import { mutationCount } from './affected-rows'
+import { sqlDateTime, sqlHelpers } from './sql-helpers'
 import { readCommittedTransactionOptions } from './transaction-options'
 
 export interface RowLeaseColumns { token: string, heartbeat: string }
@@ -27,14 +28,14 @@ export async function claimRowLease(table: string, scope: Record<string, string 
     for (const [column, value] of Object.entries(scope)) query = query.where(column, '=', value)
     return query
   }
-  const quote = getDatabaseDialect() === 'mysql' ? '`' : '"'
+  const quote = sqlHelpers(getDatabaseDialect()).isMysql ? '`' : '"'
   const column = (name: string) => `${quote}${name}${quote}`
   const claimed = await db.transaction(async (connection) => {
     // Validate uniqueness before changing any row. The count check also fences
     // a matching row inserted concurrently when the scope has no unique index.
     if (!await lockRow(connection, table, scope)) return false
-    const result = await scoped(connection.updateTable(table).set({ [columns.token]: token, [columns.heartbeat]: new Date().toISOString() }))
-      .where(db.raw(`(${column(columns.token)} IS NULL OR ${column(columns.heartbeat)} IS NULL OR ${column(columns.heartbeat)} <= ?)`, [new Date(Date.now() - ttlMs).toISOString()])).execute()
+    const result = await scoped(connection.updateTable(table).set({ [columns.token]: token, [columns.heartbeat]: sqlDateTime(new Date()) }))
+      .where(db.raw(`(${column(columns.token)} IS NULL OR ${column(columns.heartbeat)} IS NULL OR ${column(columns.heartbeat)} <= ?)`, [sqlDateTime(new Date(Date.now() - ttlMs))])).execute()
     const count = mutationCount(result)
     if (count > 1) throw new Error('A row lease requires a unique scope')
     return count === 1
@@ -53,7 +54,7 @@ export async function claimRowLease(table: string, scope: Record<string, string 
       })
     },
     async renew() {
-      const result = await scoped(db.updateTable(table).set({ [columns.heartbeat]: new Date().toISOString() })).where(columns.token, '=', token).execute()
+      const result = await scoped(db.updateTable(table).set({ [columns.heartbeat]: sqlDateTime(new Date()) })).where(columns.token, '=', token).execute()
       return mutationCount(result) > 0 || Boolean(await owned().executeTakeFirst())
     },
     async release() {

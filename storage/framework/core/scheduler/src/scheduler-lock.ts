@@ -100,11 +100,20 @@ export function lockFileName(taskName: string): string {
  *                  `null` falls back to file-lock-only
  * @param lockDir - file-lock directory; default is the project's `storage/framework/locks`
  */
+interface LockSession {
+  unsafe: (sql: string) => Promise<unknown>
+  release?: () => void | Promise<void>
+}
+
+interface LockableDb extends LockSession {
+  reserve?: () => LockSession | Promise<LockSession>
+}
+
 export async function acquireSchedulerLock(
   taskName: string,
   expiryMs: number,
   dialect: Dialect | null,
-  adminDb: { unsafe: (sql: string) => Promise<unknown> } | null,
+  adminDb: LockableDb | null,
   lockDir?: string,
 ): Promise<SchedulerLockHandle | null> {
   const resolvedDir = lockDir ?? frameworkPath('locks')
@@ -122,16 +131,34 @@ export async function acquireSchedulerLock(
   let dbRelease: (() => Promise<void>) | null = null
 
   if (adminDb && (dialect === 'postgres' || dialect === 'mysql')) {
-    const acquired = await tryDbLock(taskName, dialect, adminDb)
-    if (!acquired) return null
+    const session: LockSession = typeof adminDb.reserve === 'function'
+      ? await adminDb.reserve()
+      : adminDb
+    let acquired = false
+    try {
+      acquired = await tryDbLock(taskName, dialect, session)
+    }
+    catch (err) {
+      await session.release?.()
+      throw err
+    }
+    if (!acquired) {
+      await session.release?.()
+      return null
+    }
     dbRelease = async () => {
       if (dbReleased) return
       dbReleased = true
-      await releaseDbLock(taskName, dialect, adminDb).catch(() => {
-        // Advisory locks auto-release on disconnect; if release
-        // fails we're either disconnected (lock already gone) or
-        // the connection is sick. Either way, not actionable here.
-      })
+      try {
+        await releaseDbLock(taskName, dialect, session).catch(() => {
+          // Advisory locks auto-release on disconnect; if release
+          // fails we're either disconnected (lock already gone) or
+          // the connection is sick. Either way, not actionable here.
+        })
+      }
+      finally {
+        await session.release?.()
+      }
     }
   }
 
@@ -149,13 +176,17 @@ export async function acquireSchedulerLock(
     writeFileSync(lockFile, JSON.stringify(fileBody), { flag: 'wx' })
   }
   catch {
-    // File exists. Check whether it's stale and reclaim if so.
+    // File exists. Check whether it's stale and reclaim atomically if so.
     let stale = false
+    let staleToken: string | undefined
     try {
       const raw = readFileSync(lockFile, 'utf8')
       const body = JSON.parse(raw) as LockFileBody
       const ageMs = safeLockAgeMs(body)
-      if (ageMs >= expiryMs) stale = true
+      if (ageMs >= expiryMs) {
+        stale = true
+        staleToken = body.token
+      }
     }
     catch {
       // Lock file corrupt or unreadable — fall back to mtime check
@@ -167,8 +198,7 @@ export async function acquireSchedulerLock(
       }
       catch {
         // File vanished between exists() and stat() — race against
-        // another reclaimer. Treat as available; the next iteration
-        // will either succeed or hit the same path.
+        // another reclaimer.
         stale = true
       }
     }
@@ -178,9 +208,23 @@ export async function acquireSchedulerLock(
       return null
     }
 
-    // Reclaim the stale file lock.
+    // Reclaim atomically: remove the stale file only if it hasn't already been
+    // replaced by another contender, then acquire exclusively with `wx`.
     try {
-      writeFileSync(lockFile, JSON.stringify(fileBody))
+      if (staleToken !== undefined) {
+        try {
+          const current = JSON.parse(readFileSync(lockFile, 'utf8')) as LockFileBody
+          if (current.token !== staleToken) {
+            if (dbRelease) await dbRelease()
+            return null
+          }
+        }
+        catch {
+          // Already removed or corrupt — fall through to unlink + wx.
+        }
+      }
+      try { unlinkSync(lockFile) } catch { /* another reclaimer may have unlinked it */ }
+      writeFileSync(lockFile, JSON.stringify(fileBody), { flag: 'wx' })
     }
     catch {
       if (dbRelease) await dbRelease()

@@ -6,7 +6,7 @@ import { resolveQueueDriver } from './driver'
  * For class-based jobs, use bun-queue's JobBase directly.
  */
 
-import { basename } from 'node:path'
+import { basename, resolve, sep } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
@@ -723,20 +723,21 @@ export function jobBatch(jobs: Array<import('./action').Job | import('./batch').
  * run of a job that was sitting right there.
  */
 export async function resolveJobFile(name: string): Promise<string | null> {
+  if (!name || name.includes('\0'))
+    return null
+
   // `SendEmail`, then `SendEmailJob`. The mailer dispatches `SendEmail`
   // (`mail.queue()` and friends) while the framework ships its handler as
   // `SendEmailJob.ts`, so looking up only `${name}.ts` failed every queued
   // email with "Job SendEmail not found" in every app. Each place is tried
   // with both spellings before the next, so an app's own copy still wins.
+  const isSafeRelativePath = !name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..')
   const files = name.endsWith('Job') ? [`${name}.ts`] : [`${name}.ts`, `${name}Job.ts`]
-  const candidates = [
-    ...files.map(file => appPath(`Jobs/${file}`)),
-    ...files.map(file => frameworkPath(`defaults/app/Jobs/${file}`)),
-  ]
 
-  for (const candidate of candidates) {
-    if (await Bun.file(candidate).exists())
-      return candidate
+  const resolveContained = (root: string, file: string): string | null => {
+    const absRoot = resolve(root)
+    const candidate = resolve(absRoot, file)
+    return candidate.startsWith(`${absRoot}${sep}`) ? candidate : null
   }
 
   let packageRoot: string | undefined
@@ -746,15 +747,18 @@ export async function resolveJobFile(name: string): Promise<string | null> {
   }
   catch { /* not installed in this layout */ }
 
-  if (packageRoot) {
-    for (const file of files) {
-      const packageCandidate = `${packageRoot}app/Jobs/${file}`
-      if (await Bun.file(packageCandidate).exists())
-        return packageCandidate
+  const directories = [appPath('Jobs'), frameworkPath('defaults/app/Jobs'), ...(packageRoot ? [`${packageRoot}app/Jobs`] : [])]
+
+  if (isSafeRelativePath) {
+    for (const root of directories) {
+      for (const file of files) {
+        const candidate = resolveContained(root, file)
+        if (candidate && await Bun.file(candidate).exists())
+          return candidate
+      }
     }
   }
 
-  const directories = [appPath('Jobs'), frameworkPath('defaults/app/Jobs'), ...(packageRoot ? [`${packageRoot}app/Jobs`] : [])]
   for (const directory of directories) {
     const declared = (await declaredJobNames(directory)).get(name)
     if (declared)

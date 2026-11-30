@@ -61,7 +61,8 @@ describe('SingleStoreCacheStore.ttl (#2639)', () => {
     expect(await store.ttl('k', 60)).toBe(true)
     expect(issued).toHaveLength(2)
     expect(issued[1].query).toContain('SELECT')
-    expect(issued[1].params).toEqual(['k'])
+    expect(issued[1].params[0]).toBe('k')
+    expect(typeof issued[1].params[1]).toBe('number')
   })
 
   test('clearing the expiry of a key that never had one reports success', async () => {
@@ -83,6 +84,7 @@ describe('SingleStoreCacheStore.ttl (#2639)', () => {
     ;(store as any).prefix = 'app'
 
     expect(await store.ttl('k', 60)).toBe(true)
-    expect(issued[1].params).toEqual(['app:k'])
+    expect(issued[1].params[0]).toBe('app:k')
+    expect(typeof issued[1].params[1]).toBe('number')
   })
 })
