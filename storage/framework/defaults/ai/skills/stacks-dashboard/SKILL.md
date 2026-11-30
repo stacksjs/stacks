@@ -1844,6 +1844,15 @@ private/no-store. These preferences survive framework upgrades and runtime
 cache cleanup. They belong on the machine serving the dashboard, so browsers
 and Craft windows connected to that project share the saved order.
 
+Who gets it follows the routes' `guard()`: anyone on a local deployment, and
+only `admin` anywhere else. `GET /api/dashboard/auth/me` reports this as
+`capabilities.sidebarOrder`, and the layout loads the order, adds the grips and
+shows the footer controls only when it is true (`authStore.canOrderSidebar`).
+A hosted viewer admitted to an application's own dashboard pages without the
+admin role gets the default navigation, with no preference request and no
+retry button. A new shell feature served by a guarded route should report its
+capability the same way in `Dashboard/Auth/dashboard-capabilities.ts`.
+
 The current Inbox SDK requires the S3 mailbox provider. Native IMAP/SMTP mail
 servers do not publish Inbox/Mail Activity links; captured outgoing mail remains
 available. Mail Settings requires the native MailPreference schema.

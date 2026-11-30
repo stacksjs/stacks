@@ -33,6 +33,9 @@ export const authStore = defineStore('auth', () => {
   const loading = state(false)
   const error = state<string | null>(null)
   const loaded = state(false)
+  // What the shell may offer this viewer of its own features, as
+  // `/api/dashboard/auth/me` reports it (stacksjs/stacks#3526).
+  const capabilities = state<{ sidebarOrder: boolean }>({ sidebarOrder: false })
   let pendingLoad: Promise<void> | null = null
 
   const isAdmin = derived(() => {
@@ -50,6 +53,10 @@ export const authStore = defineStore('auth', () => {
     if (unauthenticated()) return false
     return roles().includes('client')
   })
+  // Whether to load, save and offer sidebar ordering. False until identity
+  // resolves and when it fails: a viewer the route would refuse is shown the
+  // default navigation, not a failed request and a retry button.
+  const canOrderSidebar = derived(() => loaded() && capabilities().sidebarOrder === true)
 
   async function resolveIdentity(): Promise<void> {
     loading.set(true)
@@ -59,6 +66,7 @@ export const authStore = defineStore('auth', () => {
         user: { id: number, name: string | null, email: string | null } | null
         roles: string[]
         unauthenticated?: true
+        capabilities?: { sidebarOrder?: boolean }
       }>('/api/dashboard/auth/me')
       if (data.user) {
         userId.set(data.user.id)
@@ -72,6 +80,7 @@ export const authStore = defineStore('auth', () => {
       }
       roles.set(data.roles ?? [])
       unauthenticated.set(Boolean(data.unauthenticated))
+      capabilities.set({ sidebarOrder: data.capabilities?.sidebarOrder === true })
       loaded.set(true)
     }
     catch (e) {
@@ -81,6 +90,7 @@ export const authStore = defineStore('auth', () => {
       userEmail.set(null)
       roles.set([])
       unauthenticated.set(false)
+      capabilities.set({ sidebarOrder: false })
       // Do not mark `loaded`, so a later explicit `refresh()` can retry.
     }
     finally {
@@ -121,6 +131,7 @@ export const authStore = defineStore('auth', () => {
     isAdmin,
     isDev,
     isClient,
+    canOrderSidebar,
     load,
     refresh,
   }

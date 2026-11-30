@@ -568,6 +568,31 @@ effect(() => {
   applyRoleFilter()
 })
 
+// Sidebar order is loaded, and its reorder handles added, only for a viewer
+// the sidebar-order routes allow: anyone on a local deployment, an admin
+// anywhere else. A hosted viewer admitted to the app's own dashboard pages
+// without the admin role was refused on every page, with the error and a
+// "Retry loading order" button in the footer (stacksjs/stacks#3526,
+// stacksjs/stacks#3519). They now get the default navigation. Identity comes
+// first, so nothing is asked for until it says yes.
+const shellMounted = state(false)
+let sidebarOrderStarted = false
+function startSidebarOrder() {
+  // Both signals are read before any return, so the effect below stays
+  // subscribed to each (the same trap as applySectionVisibility).
+  const allowed = auth.canOrderSidebar()
+  const mounted = shellMounted()
+  if (!allowed || !mounted || sidebarOrderStarted)
+    return
+  sidebarOrderStarted = true
+  sidebarOrder.attach()
+  void sidebarOrder.load()
+}
+
+effect(() => {
+  startSidebarOrder()
+})
+
 // ---------------------------------------------------------------------------
 // Appearance (Settings → Appearance).
 //
@@ -738,8 +763,7 @@ useEventListener('craft:ready', () => {
 
 onMount(() => {
   themes.sync()
-  sidebarOrder.attach()
-  void sidebarOrder.load()
+  shellMounted.set(true)
   syncActiveSidebarRow()
   applyRoleFilter()
   applySectionVisibility()
@@ -783,7 +807,7 @@ onDestroy(() => {
     </div>
     <DashboardSectionSidebar :sectionHubs="sectionHubs" />
     <template #footer>
-      <div class="px-3 py-2 text-neutral-600 text-xs dark:text-neutral-300" data-sidebar-order-controls data-dashboard-muted :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'">
+      <div :if="auth.canOrderSidebar()" class="px-3 py-2 text-neutral-600 text-xs dark:text-neutral-300" data-sidebar-order-controls data-dashboard-muted :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'">
         <p role="status" aria-live="polite" :text="sidebarOrderStatus.message"></p>
         <Button :if="sidebarOrderStatus.ready" class="dashboard-sidebar-order-mode" variant="ghost" size="xs" @click="sidebarReordering.set(!sidebarReordering())">
           <span :text="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'">Reorder sidebar</span>
