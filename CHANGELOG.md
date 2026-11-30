@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.734...v0.75.735)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: prevent overview KPI values overlapping icons ([9df58ab](https://github.com/stacksjs/stacks/commit/9df58ab)) _(by Chris Breuer)_
+- **buddy**: skip runtime output during manifest upgrades ([ad1d146](https://github.com/stacksjs/stacks/commit/ad1d146)) _(by Chris Breuer)_ ([#3524](https://github.com/stacksjs/stacks/issues/3524))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.733...v0.75.734)
 
 ## ✨ Features
