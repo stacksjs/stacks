@@ -14,6 +14,10 @@ test('published narrow commerce entries retain runtime, declarations and pure br
     ['geo', 'distanceInMeters'],
     ['hours', 'openStatus'],
     ['promo', 'evaluatePromoEligibility'],
+    ['availability', 'parseAvailabilityWindows'],
+    ['delivery-pins', 'readDeliveryPins'],
+    ['cadence', 'nextCadenceDate'],
+    ['modifiers', 'toggleModifierChoice'],
   ]) {
     const path = resolve(directory, `dist/${entry}.js`)
     expect(await Bun.file(path).exists()).toBe(true)

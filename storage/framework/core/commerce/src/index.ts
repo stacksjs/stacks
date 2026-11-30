@@ -1,11 +1,14 @@
 // Main commerce module index file
 import * as arrival from './arrival'
 import * as auctions from './auctions'
+import * as availability from './availability'
+import * as cadence from './cadence'
 import * as carts from './carts'
 import * as catalog from './catalog'
 import * as catalogImport from './imports'
 import * as coupons from './coupons'
 import * as customers from './customers'
+import * as deliveryPins from './delivery-pins'
 import * as devices from './devices'
 import * as discounts from './discounts'
 import * as errors from './errors'
@@ -14,6 +17,7 @@ import * as giftCards from './gift-cards'
 import * as hours from './hours'
 import * as licensing from './licensing'
 import * as marketplacePricing from './marketplace-pricing'
+import * as modifiers from './modifiers'
 import * as money from './money'
 import * as orders from './orders'
 import * as payments from './payments'
@@ -31,11 +35,15 @@ import * as restaurant from './waitlists/restaurant'
 
 type ArrivalModule = typeof arrival
 type AuctionsModule = typeof auctions
+type AvailabilityModule = typeof availability
+type CadenceModule = typeof cadence
 type CartsModule = typeof carts
 type CatalogModule = typeof catalog
+type DeliveryPinsModule = typeof deliveryPins
 type GeoModule = typeof geo
 type HoursModule = typeof hours
 type MarketplacePricingModule = typeof marketplacePricing
+type ModifiersModule = typeof modifiers
 type PromoModule = typeof promo
 type RegisterModule = typeof register
 type ReleasesModule = typeof releases
@@ -62,12 +70,18 @@ export interface CommerceNamespace {
   arrival: ArrivalModule
   /** Benefit auctions: lots, proxy bidding, anti-snipe, pledges, settlement. */
   auctions: AuctionsModule
+  /** Scheduled catalog and menu daypart availability windows. */
+  availability: AvailabilityModule
+  /** Recurring subscription and delivery cadence calendars with DST-safe billing resume. */
+  cadence: CadenceModule
   /** Shopping carts: the pre-order basket a customer builds before checkout. */
   carts: CartsModule
   /** A catalog's order (category, name, sizes small to large), search and low stock. */
   catalog: CatalogModule
   coupons: CouponsModule
   customers: CustomersModule
+  /** Verified anchor-bounded last-mile delivery pins. */
+  deliveryPins: DeliveryPinsModule
   /** Automatic and code discounts: buy X get Y, volume tiers, free shipping, combinations. */
   discounts: DiscountsModule
   errors: ErrorsModule
@@ -80,6 +94,8 @@ export interface CommerceNamespace {
   licensing: LicensingModule
   /** Multi-party marketplace order pricing, distance delivery fees, and ledger shares. */
   marketplace: MarketplacePricingModule
+  /** Product modifier groups, selection rules, and configured cart line pricing. */
+  modifiers: ModifiersModule
   orders: OrdersModule
   payments: PaymentsModule
   products: ProductsModule
@@ -104,10 +120,13 @@ export interface CommerceNamespace {
 export const commerce: CommerceNamespace = {
   arrival,
   auctions,
+  availability,
+  cadence,
   carts,
   catalog,
   coupons,
   customers,
+  deliveryPins,
   devices,
   discounts,
   errors,
@@ -116,6 +135,7 @@ export const commerce: CommerceNamespace = {
   hours,
   licensing,
   marketplace: marketplacePricing,
+  modifiers,
   orders,
   payments,
   products,
@@ -138,11 +158,14 @@ export default commerce
 export {
   arrival,
   auctions,
+  availability,
+  cadence,
   carts,
   catalog,
   catalogImport,
   coupons,
   customers,
+  deliveryPins,
   devices,
   discounts,
   errors,
@@ -150,6 +173,7 @@ export {
   giftCards,
   hours,
   marketplacePricing,
+  modifiers,
   money,
   orders,
   payments,
@@ -235,6 +259,52 @@ export {
 export type { LocalClockTime, OpeningInterval, OpenState, OpenStatus } from './hours'
 export { evaluatePromoEligibility, normalizePromoCode } from './promo'
 export type { PromoCodeRecord, PromoEvaluation, PromoRejectionReason } from './promo'
+export {
+  decodeAvailabilityWindows,
+  evaluateCatalogAvailability,
+  isAvailableAt,
+  parseAvailabilityWindows,
+} from './availability'
+export type {
+  AvailabilityClock,
+  AvailabilityScheduleRow,
+  AvailabilityWindow,
+  CatalogAvailabilityIndex,
+} from './availability'
+export {
+  encodeStoredPins,
+  parseStoredPins,
+  PIN_RANGE_METERS,
+  readDeliveryPins,
+} from './delivery-pins'
+export type { DeliveryPinPoint, DeliveryPins } from './delivery-pins'
+export {
+  addCalendarDays,
+  localMidnightUnixSeconds,
+  nextCadenceDate,
+  nextWeekday,
+  nextWeekdayAfter,
+  zonedCalendarDate,
+} from './cadence'
+export type { FulfillmentCadence, ZonedCalendarDate } from './cadence'
+export {
+  buildConfiguredLine,
+  configuredLineCents,
+  configuredSelectionCents,
+  defaultModifierChoices,
+  firstUnansweredModifierGroup,
+  indexCatalogItems,
+  parseMoneyTextToCents,
+  toggleModifierChoice,
+} from './modifiers'
+export type {
+  CatalogItem,
+  CatalogSection,
+  ConfiguredLine,
+  ItemConfiguration,
+  ModifierGroup,
+  ModifierOption,
+} from './modifiers'
 
 // Software licensing's shapes, for code that takes a license as an argument.
 // The functions are `licensing.*`; a desktop app's agent imports the client

@@ -1,24 +1,43 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  addCalendarDays,
   allocateByWeight,
   allocateSequentialShares,
   arrivalWindow,
   boundingBox,
+  buildConfiguredLine,
   calculateDistanceDeliveryFee,
   calculatePromoDiscount,
+  configuredLineCents,
+  configuredSelectionCents,
+  decodeAvailabilityWindows,
+  defaultModifierChoices,
   distanceInMeters,
+  encodeStoredPins,
+  evaluateCatalogAvailability,
   evaluatePromoEligibility,
   firstEstimateMinutes,
+  firstUnansweredModifierGroup,
   formatDistance,
   formatMinuteOfDay,
+  indexCatalogItems,
   isWithinRadius,
+  localMidnightUnixSeconds,
+  nextCadenceDate,
+  nextWeekdayAfter,
   normalizePromoCode,
   openStatus,
   orderLedgerShares,
   overnightClose,
+  parseAvailabilityWindows,
+  parseMoneyTextToCents,
+  parseStoredPins,
   priceMarketplaceOrder,
+  readDeliveryPins,
   splitEvenly,
+  toggleModifierChoice,
   waitLabel,
+  zonedCalendarDate,
 } from '../index'
 
 describe('marketplace pricing and ledger conservation', () => {
@@ -177,5 +196,118 @@ describe('arrival windows, geo, hours, and promo eligibility', () => {
       code: 'SAVE20',
       discount: { type: 'percentage', value: 20, maxCents: 1000 },
     })
+  })
+
+  it('parses and evaluates scheduled catalog availability windows', () => {
+    const windows = parseAvailabilityWindows([
+      { dayOfWeek: 4, opensAt: 1320, closesAt: 120 },
+      { dayOfWeek: 1, opensAt: 420, closesAt: 660 },
+    ])
+    expect(windows).toEqual([
+      { dayOfWeek: 1, opensAt: 420, closesAt: 660 },
+      { dayOfWeek: 4, opensAt: 1320, closesAt: 1560 },
+    ])
+    expect(parseAvailabilityWindows([{ dayOfWeek: 7, opensAt: 0, closesAt: 60 }])).toBeNull()
+    expect(decodeAvailabilityWindows('not-json')).toEqual([])
+
+    const index = evaluateCatalogAvailability(
+      [
+        { productId: 10, windows: JSON.stringify([{ dayOfWeek: 1, opensAt: 420, closesAt: 660 }]) },
+        { categoryId: 2, windows: [{ dayOfWeek: 1, opensAt: 720, closesAt: 900 }] },
+      ],
+      { dayOfWeek: 1, minuteOfDay: 500 },
+    )
+    expect(index.timed(10, 1)).toBe(true)
+    expect(index.available(10, 1)).toBe(true)
+    expect(index.available(11, 2)).toBe(false)
+    expect(index.available(99, 99)).toBe(true)
+  })
+
+  it('validates anchor-bounded delivery pins and round-trips stored pins', () => {
+    const anchor = { latitude: 34.0195, longitude: -118.4912 }
+    const pins = readDeliveryPins({
+      dropoff: { latitude: 34.0198, longitude: -118.4911 },
+      entrance: { latitude: 34.0196, longitude: -118.4913 },
+      parking: { latitude: 34.1, longitude: -118.4912 }, // far beyond 250m -> rejected
+    }, anchor)
+
+    expect(pins.dropoff).toEqual({ latitude: 34.0198, longitude: -118.4911 })
+    expect(pins.entrance).toEqual({ latitude: 34.0196, longitude: -118.4913 })
+    expect(pins.parking).toBeNull()
+
+    const encoded = encodeStoredPins(pins)
+    expect(parseStoredPins(encoded)).toEqual({
+      entrance: { latitude: 34.0196, longitude: -118.4913 },
+      parking: null,
+    })
+  })
+
+  it('computes recurring fulfillment cadence dates and DST-safe midnight timestamps', () => {
+    expect(addCalendarDays('2026-03-31', 1)).toBe('2026-04-01')
+    expect(nextWeekdayAfter(5, '2026-05-01')).toBe('2026-05-08') // Friday -> next Friday
+    expect(nextCadenceDate('2026-05-01', 'weekly')).toBe('2026-05-08')
+    expect(nextCadenceDate('2026-05-01', 'biweekly')).toBe('2026-05-15')
+    // 5th Friday of May 2026 (May 29) -> June 2026 has 4 Fridays, clamps to 4th Friday (June 26)
+    expect(nextCadenceDate('2026-05-29', 'monthly')).toBe('2026-06-26')
+    expect(zonedCalendarDate(new Date('2026-07-15T05:30:00Z'), 'America/Los_Angeles')).toEqual({
+      date: '2026-07-14',
+      hour: 22,
+    })
+    // Los Angeles PDT (UTC-7) midnight on 2026-07-15 is 2026-07-15T07:00:00Z
+    expect(localMidnightUnixSeconds('2026-07-15', 'America/Los_Angeles')).toBe(Date.parse('2026-07-15T07:00:00Z') / 1000)
+    expect(localMidnightUnixSeconds('2026-02-30', 'UTC')).toBeNull()
+  })
+
+  it('handles product modifier selection, line construction, and money text parsing', () => {
+    const item = {
+      id: 42,
+      name: 'Margherita',
+      priceCents: 1400,
+      groups: [
+        {
+          id: 1,
+          min: 1,
+          max: 1,
+          options: [
+            { id: 101, name: '12 inch', priceDeltaCents: 0, isDefault: true },
+            { id: 102, name: '16 inch', priceDeltaCents: 400 },
+          ],
+        },
+        {
+          id: 2,
+          min: 0,
+          max: 2,
+          options: [
+            { id: 201, name: 'Burrata', priceDeltaCents: 350 },
+            { id: 202, name: 'Basil', priceDeltaCents: 100 },
+            { id: 203, name: 'Olives', priceDeltaCents: 150 },
+          ],
+        },
+      ],
+    }
+
+    expect(indexCatalogItems({ sections: [{ items: [item] }] }).get(42)?.name).toBe('Margherita')
+    const defaults = defaultModifierChoices(item)
+    expect(defaults).toEqual({ 1: [101], 2: [] })
+    expect(firstUnansweredModifierGroup(item, defaults)).toBeNull()
+    expect(firstUnansweredModifierGroup(item, { 1: [], 2: [] })?.id).toBe(1)
+
+    // Required single-select cannot untick last option, switches cleanly on another option
+    expect(toggleModifierChoice(item.groups[0]!, [101], 101)).toBeNull()
+    expect(toggleModifierChoice(item.groups[0]!, [101], 102)).toEqual([102])
+    // Multi-select respects max=2
+    expect(toggleModifierChoice(item.groups[1]!, [201, 202], 203)).toBeNull()
+    expect(toggleModifierChoice(item.groups[1]!, [201], 202)).toEqual([201, 202])
+
+    const choices = { 1: [102], 2: [201] }
+    const line = buildConfiguredLine(item, 2, choices, 'extra crispy')
+    expect(line.modifierIds).toEqual([102, 201])
+    expect(line.labels).toEqual(['16 inch', 'Burrata'])
+    expect(configuredLineCents(item, line)).toBe((1400 + 400 + 350) * 2)
+    expect(configuredSelectionCents({ item, quantity: 2, choices })).toBe(4300)
+
+    expect(parseMoneyTextToCents('12,50')).toBe(1250)
+    expect(parseMoneyTextToCents('0.75')).toBe(75)
+    expect(parseMoneyTextToCents('abc')).toBeNull()
   })
 })
