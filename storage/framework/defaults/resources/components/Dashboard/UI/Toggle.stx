@@ -26,10 +26,12 @@ const thumbSizes: Record<ToggleSize, string> = {
   md: 'h-4 w-4',
   lg: 'h-5 w-5',
 }
+// On, the thumb stops as far from the right edge as it sits from the left when
+// off (translate-x-0.5): the track's width less the thumb's, less that 2px.
 const checkedTranslations: Record<ToggleSize, string> = {
-  sm: 'translate-x-3',
-  md: 'translate-x-4',
-  lg: 'translate-x-5',
+  sm: 'translate-x-3.5',
+  md: 'translate-x-4.5',
+  lg: 'translate-x-5.5',
 }
 
 const toggleId = derived(() => liveId() || generatedId)
@@ -42,7 +44,8 @@ const wrapperClass = derived(() => [
 ].join(' '))
 const trackClass = derived(() => [
   trackSizes[liveSize()] || trackSizes.md,
-  'relative inline-flex shrink-0 rounded-full transition-colors duration-150',
+  // items-center: the thumb sits 2px from the top and the bottom, not against the top.
+  'relative inline-flex shrink-0 items-center rounded-full transition-colors duration-150',
   'peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500/40',
   liveChecked() ? 'bg-green-500' : 'bg-black/15 dark:bg-white/20',
   liveDisabled() ? 'opacity-40' : '',
