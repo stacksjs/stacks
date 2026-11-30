@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.740...v0.75.741)
+
+## ✨ Features
+
+- **commerce**: add availability windows, delivery pins, cadence calendar, and modifier selection helpers ([6ebbdff](https://github.com/stacksjs/stacks/commit/6ebbdff)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh native skill catalog ([fd3703f](https://github.com/stacksjs/stacks/commit/fd3703f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.739...v0.75.740)
 
 ## ✨ Features
