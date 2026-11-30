@@ -1,0 +1,71 @@
+---
+name: stacks-analyticshq
+description: Use when configuring, connecting, or tracking product and web analytics with AnalyticsHQ in a Stacks application. Covers config/services.ts, config/analytics.ts, buddy hq:connect analyticshq, web cookieless collection, app-mode mobile/server event ingest, and site usage APIs.
+license: MIT
+compatibility: Bun >= 1.3.0, TypeScript
+allowed-tools: Read Edit Write Bash Grep Glob
+---
+
+# AnalyticsHQ Integration in Stacks
+
+AnalyticsHQ (`https://analyticshq.org`) is Stacks' privacy-first, cookieless web and application analytics service. It supports both lightweight browser page-view/event tracking and authenticated server/native app-mode event collection.
+
+## Quick Setup
+
+1. Ensure `config/services.ts` defines `analyticshq`:
+
+```ts
+analyticshq: {
+  url: env.ANALYTICSHQ_URL || 'https://analyticshq.org',
+  readKey: env.ANALYTICSHQ_READ_KEY || undefined,
+  project: env.ANALYTICSHQ_SITE_ID || undefined,
+},
+```
+
+2. Configure `config/analytics.ts` to use the native `analyticshq` driver:
+
+```ts
+import type { AnalyticsConfig } from '@stacksjs/types'
+import services from './services'
+
+export default {
+  driver: 'analyticshq',
+  environments: ['production', 'staging'],
+
+  drivers: {
+    analyticshq: {
+      siteId: services.analyticshq.project || '',
+      apiEndpoint: services.analyticshq.url,
+    },
+  },
+} satisfies AnalyticsConfig
+```
+
+3. Connect the app:
+
+```bash
+./buddy hq:connect analyticshq
+./buddy hq:status
+```
+
+`buddy hq:connect analyticshq` creates or reuses the AnalyticsHQ site for your app and writes `ANALYTICSHQ_SITE_ID` and `ANALYTICSHQ_READ_KEY` to `.env`.
+
+## Environment Variables
+
+| Variable | Purpose | Scope |
+| --- | --- | --- |
+| `ANALYTICSHQ_URL` | Service origin (defaults to `https://analyticshq.org`) | Server + browser |
+| `ANALYTICSHQ_SITE_ID` | Public site identifier for collection and queries | Public / server |
+| `ANALYTICSHQ_READ_KEY` | Read key for dashboard metrics and usage | Server-only secret |
+| `ANALYTICSHQ_APP_SECRET` | Optional secret when app-mode native/server collection is enabled | Server secret |
+
+## Native & Server Event Tracking (App Mode)
+
+AnalyticsHQ supports mobile/desktop Craft apps and server-side conversion tracking (such as checkout completed, search performed, order rated) when `appMode: true` is enabled on the site (`PATCH /api/sites/{siteId}` with `{"appMode": true}`).
+
+## Service Endpoints (`analyticshq.org`)
+
+- `POST /api/cli/connect` and `GET /api/cli/connect/{code}`: CLI approval handshake returning `project.id` (`ANALYTICSHQ_SITE_ID`) and `readKey`.
+- `GET /api/v1/usage`: Monthly event allowance (`Authorization: Bearer <ANALYTICSHQ_READ_KEY>`).
+- `POST /collect` / `/api/collect`: Privacy-first page views, custom events, and conversions.
+- `GET /api/sites/{siteId}/*`: Site overview, pages, referrers, geo, and conversion reports.

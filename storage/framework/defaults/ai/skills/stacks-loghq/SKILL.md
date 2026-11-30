@@ -1,0 +1,96 @@
+---
+name: stacks-loghq
+description: Use when configuring, connecting, or querying LogHQ structured log aggregation in a Stacks application. Covers config/services.ts, config/logging.ts, createLogHqTransport, buddy hq:connect loghq, dashboard log views, and LogHQ analytics/archive endpoints.
+license: MIT
+compatibility: Bun >= 1.3.0, TypeScript
+allowed-tools: Read Edit Write Bash Grep Glob
+---
+
+# LogHQ Integration in Stacks
+
+LogHQ (`https://loghq.org`) is Stacks' native structured log ingestion, search, and analytics service. It attaches directly to `@stacksjs/logging` via `createLogHqTransport` with asynchronous batching and zero impact on request latency.
+
+## Quick Setup
+
+1. Ensure `config/services.ts` defines `loghq`:
+
+```ts
+loghq: {
+  url: env.LOGHQ_BASE_URL || 'https://loghq.org',
+  key: env.LOGHQ_KEY || undefined,
+  readKey: env.LOGHQ_READ_KEY || undefined,
+  project: env.LOGHQ_PROJECT_ID || undefined,
+},
+```
+
+2. Wire the transport in `config/logging.ts`:
+
+```ts
+import type { LogHqLoggingOptions, LoggingConfig } from '@stacksjs/types'
+import { env, initializeIntegration, REMOTE_TELEMETRY_ENVIRONMENTS } from '@stacksjs/env'
+import { createLogHqTransport } from '@stacksjs/logging/loghq'
+import { storagePath } from '@stacksjs/path'
+import services from './services'
+
+const loghq = {
+  key: services.loghq.key,
+  baseUrl: services.loghq.url,
+  project: env.LOGHQ_PROJECT || env.APP_NAME,
+  level: 'info',
+  environments: REMOTE_TELEMETRY_ENVIRONMENTS,
+} satisfies LogHqLoggingOptions
+
+const loghqInit = loghq.key
+  ? initializeIntegration(loghq, ({ environment }) => createLogHqTransport({ ...loghq, environment }))
+  : null
+
+export default {
+  logsPath: storagePath('logs/stacks.log'),
+  deploymentsPath: storagePath('logs/deployments.log'),
+  loghq,
+  transports: loghqInit?.initialized ? [loghqInit.value] : [],
+} satisfies LoggingConfig
+```
+
+3. Connect the app and verify ingest + readback:
+
+```bash
+./buddy hq:connect loghq
+./buddy hq:status
+```
+
+`buddy hq:connect loghq` writes `LOGHQ_KEY`, `LOGHQ_READ_KEY`, and `LOGHQ_PROJECT_ID` to `.env`, ships a test log record, and verifies it via the read API.
+
+## Environment Variables
+
+| Variable | Purpose | Scope |
+| --- | --- | --- |
+| `LOGHQ_BASE_URL` | Service origin (defaults to `https://loghq.org`) | Server |
+| `LOGHQ_KEY` | Ingest key for shipping structured logs | Server secret |
+| `LOGHQ_READ_KEY` | Read key for querying logs and usage | Server-only secret |
+| `LOGHQ_PROJECT_ID` | LogHQ project identifier | Server |
+| `LOGHQ_PROJECT` | Optional human-readable project label | Server |
+
+`createLogHqTransport` buffers in memory and flushes asynchronously on a timer and on `beforeExit`. It only runs in `REMOTE_TELEMETRY_ENVIRONMENTS` (`production`, `staging`).
+
+## Dashboard & Programmatic Access
+
+- Enable LogHQ in `config/dashboard.ts` by setting `providers.logs = { driver: 'hq' }`.
+- Query logs server-side with `@stacksjs/hq/client`:
+
+```ts
+import { createHqClient } from '@stacksjs/hq/client'
+import services from '~/config/services'
+
+const hq = createHqClient({ services })
+const logs = await hq.logs.list({ limit: 50 })
+const usage = await hq.getUsage('loghq')
+```
+
+## Service Endpoints (`loghq.org`)
+
+- `POST /api/cli/connect` and `GET /api/cli/connect/{code}`: CLI approval handshake.
+- `GET /api/v1/usage`: Monthly log volume allowance (`Authorization: Bearer <LOGHQ_READ_KEY>`).
+- `GET /api/projects/{projectId}/logs`: Paginated log query.
+- `GET /api/projects/{projectId}/analytics/{volume,levels,facets}`: Log volume, severity breakdown, and facet aggregations.
+- `GET /api/projects/{projectId}/archive/{status,search}`: Long-term archive status and search.

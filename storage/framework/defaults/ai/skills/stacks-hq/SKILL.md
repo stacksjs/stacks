@@ -17,6 +17,12 @@ passed in.
 Import from the subpath you need: `@stacksjs/hq/meter`, `@stacksjs/hq/service`,
 `@stacksjs/hq/client`, `@stacksjs/hq/testing`.
 
+For service-specific setup, environment variables, and endpoints, read:
+- `stacks-bughq`: BugHQ error monitoring (`createBugHqReporter`, `config/monitoring.ts`)
+- `stacks-loghq`: LogHQ structured log aggregation (`createLogHqTransport`, `config/logging.ts`)
+- `stacks-commshq`: CommsHQ and self-hosted Stacks Mail Server (`CommsHqDriver`, `StacksMailDriver`)
+- `stacks-analyticshq`: AnalyticsHQ privacy-first web and app analytics (`config/analytics.ts`)
+
 ## Meter
 
 Two primitives, chosen by who is waiting on the answer.
