@@ -10,6 +10,7 @@ import { MailtrapDriver } from './drivers/mailtrap'
 import { SendGridDriver } from './drivers/sendgrid'
 import { SESDriver } from './drivers/ses'
 import { SMTPDriver } from './drivers/smtp'
+import { StacksMailDriver } from './drivers/stacks-mail'
 import { findEmailByIdempotencyKey, recordEmailIdempotency } from './idempotency'
 import type { MailSent } from './observer'
 import { mailSentChannel } from './observer'
@@ -148,6 +149,9 @@ export class Mail {
     this.drivers.set('mailgun', new MailgunDriver())
     this.drivers.set('mailtrap', new MailtrapDriver())
     this.drivers.set('smtp', new SMTPDriver())
+    // Self-hosted Stacks Zig Mail Server (HTTP transactional API + SMTP fallback).
+    this.drivers.set('stacks-mail', new StacksMailDriver())
+    this.drivers.set('mail', new StacksMailDriver())
     // An app connected with `buddy hq:connect commshq` sends through it.
     this.drivers.set('commshq', new CommsHqDriver())
     // Tests-only in-memory capture (stacksjs/stacks#1871 M-12). Cheap

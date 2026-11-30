@@ -11,18 +11,24 @@ import * as customers from './customers'
 import * as deliveryPins from './delivery-pins'
 import * as devices from './devices'
 import * as discounts from './discounts'
+import * as dispatch from './dispatch'
 import * as errors from './errors'
 import * as geo from './geo'
 import * as giftCards from './gift-cards'
 import * as hours from './hours'
+import * as issues from './issues'
+import * as kitchenStatus from './kitchen-status'
 import * as licensing from './licensing'
+import * as loyalty from './loyalty'
 import * as marketplacePricing from './marketplace-pricing'
+import * as menuImport from './menu-import'
 import * as modifiers from './modifiers'
 import * as money from './money'
 import * as orders from './orders'
 import * as payments from './payments'
 import * as products from './products'
 import * as promo from './promo'
+import * as ranking from './ranking'
 import * as register from './register'
 import * as releases from './releases'
 import * as receipts from './receipts'
@@ -62,6 +68,12 @@ type TaxModule = typeof tax
 type WaitlistsModule = typeof waitlists
 type DevicesModule = typeof devices
 type DiscountsModule = typeof discounts
+type DispatchModule = typeof dispatch
+type IssuesModule = typeof issues
+type KitchenStatusModule = typeof kitchenStatus
+type LoyaltyModule = typeof loyalty
+type MenuImportModule = typeof menuImport
+type RankingModule = typeof ranking
 type UpsellsModule = typeof upsells
 type ReceiptsModule = typeof receipts
 
@@ -84,16 +96,26 @@ export interface CommerceNamespace {
   deliveryPins: DeliveryPinsModule
   /** Automatic and code discounts: buy X get Y, volume tiers, free shipping, combinations. */
   discounts: DiscountsModule
+  /** Predictive courier dispatch, route-aware order batching, chaining, and upfront offer summaries. */
+  dispatch: DispatchModule
   errors: ErrorsModule
   /** Local commerce geospatial proximity, bounding boxes, and distance formatting. */
   geo: GeoModule
   giftCards: GiftCardsModule
   /** Timezone-aware store opening hours, overnight shifts, and wait labels. */
   hours: HoursModule
+  /** Self-serve post-order issue resolution, partial line-item refunds, and substitution deltas. */
+  issues: IssuesModule
+  /** Kitchen operational controls: busy mode, pause windows, and alert escalation. */
+  kitchenStatus: KitchenStatusModule
   /** Software licenses: issuing from payments, device activations, team seats, signed offline tokens. */
   licensing: LicensingModule
+  /** Merchant punch cards, transparent co-op membership passes, and dual-sided referral rewards. */
+  loyalty: LoyaltyModule
   /** Multi-party marketplace order pricing, distance delivery fees, and ledger shares. */
   marketplace: MarketplacePricingModule
+  /** Homegrown structured menu text parser for rapid merchant onboarding. */
+  menuImport: MenuImportModule
   /** Product modifier groups, selection rules, and configured cart line pricing. */
   modifiers: ModifiersModule
   orders: OrdersModule
@@ -101,6 +123,8 @@ export interface CommerceNamespace {
   products: ProductsModule
   /** Promo code normalization and pure eligibility evaluation. */
   promo: PromoModule
+  /** Bayesian rating smoothing, discovery relevance scoring, and dish sentiment aggregation. */
+  ranking: RankingModule
   /** A point-of-sale register's basket, held against the stock on the shelf. */
   register: RegisterModule
   /** When each part of a digital product opens for a buyer: all at once, a drip, or a schedule. */
@@ -129,17 +153,23 @@ export const commerce: CommerceNamespace = {
   deliveryPins,
   devices,
   discounts,
+  dispatch,
   errors,
   geo,
   giftCards,
   hours,
+  issues,
+  kitchenStatus,
   licensing,
+  loyalty,
   marketplace: marketplacePricing,
+  menuImport,
   modifiers,
   orders,
   payments,
   products,
   promo,
+  ranking,
   receipts,
   register,
   releases,
@@ -168,17 +198,23 @@ export {
   deliveryPins,
   devices,
   discounts,
+  dispatch,
   errors,
   geo,
   giftCards,
   hours,
+  issues,
+  kitchenStatus,
+  loyalty,
   marketplacePricing,
+  menuImport,
   modifiers,
   money,
   orders,
   payments,
   products,
   promo,
+  ranking,
   receipts,
   register,
   releases,
@@ -305,6 +341,78 @@ export type {
   ModifierGroup,
   ModifierOption,
 } from './modifiers'
+export {
+  aggregateDishSentiment,
+  bayesianRating,
+  scoreDiscoveryCandidate,
+} from './ranking'
+export type {
+  BayesianRatingOptions,
+  DiscoveryRankingCandidate,
+  DiscoveryRankingWeights,
+  DishRatingInput,
+  DishSentimentSummary,
+} from './ranking'
+export {
+  buildCourierOfferSummary,
+  calculatePeakIncentiveCents,
+  evaluateBatchEligibility,
+  isEligibleForChaining,
+  predictiveDispatchDelaySeconds,
+} from './dispatch'
+export type {
+  ActiveDeliveryStop,
+  BatchCandidate,
+  BatchEligibilityOptions,
+  BatchEligibilityResult,
+  CourierOfferSummary,
+  CourierOfferSummaryInput,
+  PredictiveDispatchInput,
+} from './dispatch'
+export {
+  calculateLineItemRefund,
+  calculateSubstitutionDelta,
+  evaluateBuyerIssueRisk,
+  faultPartyForIssue,
+} from './issues'
+export type {
+  AffectedOrderLine,
+  BuyerIssueHistory,
+  BuyerIssueRiskAssessment,
+  IssueFaultParty,
+  OrderIssueCategory,
+  PartialRefundCalculation,
+  PartialRefundInput,
+} from './issues'
+export {
+  evaluateMembershipPass,
+  evaluatePunchCard,
+  evaluateReferralReward,
+} from './loyalty'
+export type {
+  MembershipPassAdjustment,
+  MembershipPassBenefits,
+  PunchCardEvaluation,
+  PunchCardState,
+  ReferralRewardConfig,
+  ReferralRewardEvaluation,
+} from './loyalty'
+export {
+  evaluateKitchenTiming,
+  isKitchenPaused,
+  pauseUntilForMinutes,
+  shouldEscalateUnacknowledgedOrder,
+} from './kitchen-status'
+export type {
+  EffectiveKitchenTiming,
+  KitchenStatusSnapshot,
+} from './kitchen-status'
+export { parseRawMenuText } from './menu-import'
+export type {
+  ParsedMenuDocument,
+  ParsedMenuItem,
+  ParsedMenuSection,
+} from './menu-import'
 
 // Software licensing's shapes, for code that takes a license as an argument.
 // The functions are `licensing.*`; a desktop app's agent imports the client

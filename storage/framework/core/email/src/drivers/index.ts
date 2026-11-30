@@ -17,3 +17,6 @@ export * as mailtrap from './mailtrap'
 // providers; see stacksjs/stacks#1871 M-7.
 export * as sendgrid from './sendgrid'
 export * as ses from './ses'
+export * as stacksMail from './stacks-mail'
+export { StacksMailDriver } from './stacks-mail'
+export type { StacksMailDriverOptions, StacksMailSendPayload } from './stacks-mail'
