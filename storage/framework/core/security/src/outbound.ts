@@ -95,12 +95,16 @@ function privateIpv6(address: string): boolean {
   if (!g)
     return true
   const embeddedV4 = `${g[6]! >> 8}.${g[6]! & 255}.${g[7]! >> 8}.${g[7]! & 255}`
-  if (g.slice(0, 7).every(n => n === 0))
-    return true // :: and ::1 (and the deprecated IPv4-compatible range)
+  if (g.slice(0, 6).every(n => n === 0))
+    return true // ::/96 — ::, ::1, and deprecated IPv4-compatible addresses (e.g. ::127.0.0.1)
   if (g.slice(0, 5).every(n => n === 0) && g[5] === 0xFFFF)
-    return privateIpv4(embeddedV4) // IPv4-mapped
+    return privateIpv4(embeddedV4) // IPv4-mapped ::ffff:0:0/96
+  if (g.slice(0, 4).every(n => n === 0) && g[4] === 0xFFFF && g[5] === 0)
+    return true // IPv4-translated ::ffff:0:0:0/96 (SIIT, RFC 2765)
+  if (g[0] === 0x64 && g[1] === 0xFF9B && g[2] === 0x0001)
+    return true // Local-use NAT64 64:ff9b:1::/48 (RFC 8215)
   if (g[0] === 0x64 && g[1] === 0xFF9B && g.slice(2, 6).every(n => n === 0))
-    return privateIpv4(embeddedV4) // NAT64
+    return privateIpv4(embeddedV4) // Well-known NAT64 64:ff9b::/96
   if (g[0] === 0x2002)
     return privateIpv4(`${g[1]! >> 8}.${g[1]! & 255}.${g[2]! >> 8}.${g[2]! & 255}`) // 6to4
   return (g[0]! & 0xFE00) === 0xFC00 // unique local fc00::/7

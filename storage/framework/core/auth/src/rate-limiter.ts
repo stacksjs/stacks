@@ -52,6 +52,7 @@ export interface RateLimiterStore {
 }
 
 const INITIAL_EVICTION_SIZE = 10_000
+const MAX_ENTRIES = 100_000
 const EVICTION_INTERVAL = 5 * 60 * 1000 // Run eviction every 5 minutes
 
 /** Process-local store — the default. */
@@ -61,15 +62,16 @@ class MemoryStore implements RateLimiterStore {
   private nextEvictionSize = INITIAL_EVICTION_SIZE
 
   /**
-   * Sweep periodically or after substantial growth. This is a cleanup
-   * threshold, not a hard capacity: evicting live counters would weaken
-   * lockouts. Geometric growth amortizes scans while all entries remain live.
+   * Sweep periodically or after substantial growth, enforcing a hard cap so a
+   * spray of random emails/keys cannot exhaust process memory. When over cap,
+   * expired entries are dropped first, then the oldest unlocked counters
+   * (preserving active lockouts), and finally the oldest entries if needed.
    */
-  private evict(): void {
+  private evict(force = false): void {
     const now = Date.now()
     const intervalElapsed = now - this.lastEviction >= EVICTION_INTERVAL
     const grew = this.store.size >= this.nextEvictionSize
-    if (!intervalElapsed && !grew)
+    if (!force && !intervalElapsed && !grew && this.store.size < MAX_ENTRIES)
       return
 
     this.lastEviction = now
@@ -79,7 +81,22 @@ class MemoryStore implements RateLimiterStore {
       else if (value.entry.lockedUntil === 0 && value.entry.attempts === 0)
         this.store.delete(key)
     }
-    this.nextEvictionSize = Math.max(INITIAL_EVICTION_SIZE, this.store.size * 2)
+
+    if (this.store.size >= MAX_ENTRIES) {
+      for (const [key, value] of this.store) {
+        if (this.store.size < MAX_ENTRIES)
+          break
+        if (value.entry.lockedUntil <= now)
+          this.store.delete(key)
+      }
+      while (this.store.size >= MAX_ENTRIES) {
+        const oldest = this.store.keys().next().value
+        if (oldest === undefined) break
+        this.store.delete(oldest)
+      }
+    }
+
+    this.nextEvictionSize = Math.min(MAX_ENTRIES, Math.max(INITIAL_EVICTION_SIZE, this.store.size * 2))
   }
 
   get(key: string): RateLimitEntry | undefined {
@@ -95,6 +112,8 @@ class MemoryStore implements RateLimiterStore {
   }
 
   set(key: string, entry: RateLimitEntry, ttlMs: number): void {
+    if (!this.store.has(key) && this.store.size >= MAX_ENTRIES)
+      this.evict(true)
     this.store.set(key, { entry, expiresAt: Date.now() + ttlMs })
   }
 

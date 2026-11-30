@@ -156,6 +156,12 @@ describe('refusing an unsafe redirect target (#2236)', () => {
   it('rejects empty', () => {
     expect(isSafeHandoffTarget('')).toBeFalse()
   })
+
+  it('rejects backslash and control-character open-redirect tricks', () => {
+    expect(isSafeHandoffTarget('/\\evil.example/steal')).toBeFalse()
+    expect(isSafeHandoffTarget('/\tevil.example')).toBeFalse()
+    expect(isSafeHandoffTarget('/account\r\nSet-Cookie: a=1')).toBeFalse()
+  })
 })
 
 describe('socialHandoffRedirect (#2236)', () => {

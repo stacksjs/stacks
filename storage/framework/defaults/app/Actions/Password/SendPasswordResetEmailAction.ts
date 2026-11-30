@@ -1,7 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { RateLimiter } from '@stacksjs/auth'
+import { findAuthUserByEmail, normalizeAuthEmail, RateLimiter } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
-import { User } from '@stacksjs/orm'
 import { job } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
@@ -35,13 +34,14 @@ export default new Action({
     // addresses at all — the shape of the attack this endpoint invites. It
     // stays because it still limits hammering one mailbox, but it is not the
     // control that protects existence; the uniform response below is.
-    const rateLimitKey = `password_reset:${email.toLowerCase()}`
+    const normalizedEmail = normalizeAuthEmail(String(email))
+    const rateLimitKey = `password_reset:${normalizedEmail}`
     if (await RateLimiter.isRateLimited(rateLimitKey))
       return response.error('Too many password reset attempts. Please try again later.', 429)
 
     await RateLimiter.recordFailedAttempt(rateLimitKey)
 
-    const user = await User.where('email', email).first()
+    const user = await findAuthUserByEmail(normalizedEmail)
 
     // No early return for a missing user. It used to answer
     // `404 "No account found with this email address."`, which let anyone test
@@ -51,7 +51,7 @@ export default new Action({
     // directory rather than a disagreement about the threat.
     if (user) {
       try {
-        await job('SendPasswordResetEmailJob', { email })
+        await job('SendPasswordResetEmailJob', { email: user.email || normalizedEmail })
           .onQueue('emails')
           .dispatch()
       }

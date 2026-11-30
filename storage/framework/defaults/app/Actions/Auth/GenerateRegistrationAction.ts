@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { generateRegistrationOptions, getUserPasskeys, passkeyDescriptors, storeWebAuthnChallenge } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'PasskeyRegistrationAction',
@@ -18,6 +19,8 @@ export default new Action({
 
     if (!user)
       return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!await hasFullAccountAccess(request))
+      return Response.json({ error: 'A scoped token cannot enroll passkeys.' }, { status: 403 })
 
     const userPasskeys = await getUserPasskeys(user.id as number)
     const userEmail = user.email ?? ''

@@ -153,8 +153,20 @@ async function bodyPrefix(request: Request, limit: number): Promise<{ bytes?: Ui
     return { bytes: all.subarray(0, limit), oversized: all.length > limit }
   }
 
-  if (!request.body || request.bodyUsed)
+  if (!request.body)
     return { oversized: false }
+
+  if (request.bodyUsed) {
+    // Another middleware already consumed the stream without populating _rawBody.
+    // Reconstruct from parsed body fields if available so WAF still inspects it.
+    const parsed = (request as { jsonBody?: unknown, formBody?: unknown }).jsonBody
+      ?? (request as { jsonBody?: unknown, formBody?: unknown }).formBody
+    if (parsed !== undefined) {
+      const serialized = new TextEncoder().encode(JSON.stringify(parsed))
+      return { bytes: serialized.subarray(0, limit), oversized: serialized.length > limit }
+    }
+    return { oversized: false }
+  }
 
   const reader = request.clone().body!.getReader()
   const chunks: Uint8Array[] = []

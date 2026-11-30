@@ -781,16 +781,24 @@ export function getEnv(
     // Format output
     let output: string
 
+    const shellQuote = (value: string): string =>
+      /^[A-Za-z0-9_./:@+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
+    const assertSafeEnvKey = (key: string): string => {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+        throw new Error(`Invalid environment variable identifier: ${JSON.stringify(key)}`)
+      return key
+    }
+
     switch (options.format) {
       case 'shell':
         output = Object.entries(result)
-          .map(([k, v]) => `${k}=${v}`)
+          .map(([k, v]) => `${assertSafeEnvKey(k)}=${shellQuote(String(v))}`)
           .join(' ')
         break
 
       case 'eval':
         output = Object.entries(result)
-          .map(([k, v]) => `${k}="${v}"`)
+          .map(([k, v]) => `${assertSafeEnvKey(k)}=${shellQuote(String(v))}`)
           .join('\n')
         break
 

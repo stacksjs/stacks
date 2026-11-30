@@ -23,11 +23,13 @@ export interface RolePermissions<TRole extends string, TPermission extends strin
 export function defineRolePermissions<const TRole extends string, const TPermission extends string>(
   grants: RolePermissionMap<TRole, TPermission>,
 ): RolePermissions<TRole, TPermission> {
-  const frozenGrants = Object.fromEntries(
-    Object.entries(grants).map(([role, permissions]) => [role, Object.freeze([...(permissions as readonly TPermission[])])]),
-  ) as RolePermissionMap<TRole, TPermission>
+  const frozenGrants = Object.create(null) as RolePermissionMap<TRole, TPermission>
+  for (const [role, permissions] of Object.entries(grants)) {
+    frozenGrants[role as TRole] = Object.freeze([...(permissions as readonly TPermission[])])
+  }
 
-  const forRole = (role: TRole | null | undefined): readonly TPermission[] => role ? frozenGrants[role] ?? [] : []
+  const forRole = (role: TRole | null | undefined): readonly TPermission[] =>
+    role && Object.hasOwn(frozenGrants, role) ? frozenGrants[role] : []
   const roleCan = (role: TRole | null | undefined, permission: TPermission): boolean => forRole(role).includes(permission)
   const can = (subject: { role: TRole } | null | undefined, permission: TPermission): boolean => roleCan(subject?.role, permission)
   const canAny = (subject: { role: TRole } | null | undefined, permissions: readonly TPermission[]): boolean => permissions.some(permission => can(subject, permission))

@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { clearAuthCookie, revokeAllTokens, sessionDestroyAll } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'LogoutAllAction',
@@ -11,6 +12,9 @@ export default new Action({
 
     if (!user?.id) {
       return response.unauthorized('Authentication required')
+    }
+    if (!await hasFullAccountAccess(request)) {
+      return response.forbidden('A scoped token cannot revoke all sessions.')
     }
 
     // Revoke every access + refresh token, then destroy every session

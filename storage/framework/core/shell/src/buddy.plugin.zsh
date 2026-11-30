@@ -18,15 +18,10 @@ buddy() {
     return 1
   fi
 
-  local buddy_path=$(dirname $buddy_path)
-  local buddy_cmd
-
-  buddy_cmd="bun $buddy_path/buddy $*"
-
+  local buddy_path="$(dirname "$buddy_path")"
   local buddy_start_time=$(date +%s)
 
-  # shellcheck disable=SC2086
-  eval "$buddy_cmd" $*
+  bun "$buddy_path/buddy" "$@"
 
   local buddy_exit_status=$? # Store the exit status so we can return it later
 
@@ -44,19 +39,19 @@ buddy() {
 }
 
 bud() {
-  buddy $*
+  buddy "$@"
 }
 
 stacks() {
-  buddy $*
+  buddy "$@"
 }
 
 stx() {
-  buddy $*
+  buddy "$@"
 }
 
 b() {
-  buddy $*
+  buddy "$@"
 }
 
 bi() {

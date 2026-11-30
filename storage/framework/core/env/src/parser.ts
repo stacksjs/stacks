@@ -4,9 +4,8 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { arch, hostname, platform, release, userInfo } from 'node:os'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { decryptValue } from './crypto'
 import { plaintextEnv } from './plaintext-env'
 
@@ -167,7 +166,7 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
  * Only a small set of safe commands are allowed to prevent
  * arbitrary code execution from tampered .env files.
  */
-const ALLOWED_ENV_COMMANDS = new Set(['date', 'hostname', 'whoami', 'uname', 'pwd', 'echo', 'printf', 'cat', 'basename', 'dirname'])
+const ALLOWED_ENV_COMMANDS = new Set(['date', 'hostname', 'whoami', 'uname', 'pwd', 'echo', 'printf', 'basename', 'dirname'])
 
 function splitCommand(command: string): string[] {
   const parts: string[] = []
@@ -243,11 +242,6 @@ function portableCommand(parts: string[]): string | undefined {
     return basename(args[0] ?? '')
   if (executable === 'dirname' && args.length === 1)
     return dirname(args[0] ?? '')
-  if (executable === 'cat' && args.length > 0 && !hasFlags) {
-    return args
-      .map(path => readFileSync(resolve(process.cwd(), path), 'utf8'))
-      .join('')
-  }
   if (executable === 'uname') {
     const flag = args[0] ?? '-s'
     if (args.length <= 1 && flag === '-m')

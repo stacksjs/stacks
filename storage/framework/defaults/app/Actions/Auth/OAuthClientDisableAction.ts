@@ -3,6 +3,7 @@ import { disableOAuthClient, resolveOAuthProviderConfig } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
 import { oauthPositiveId } from './oauth-request'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'OAuthClientDisableAction',
@@ -18,6 +19,8 @@ export default new Action({
     const ownerId = user ? oauthPositiveId(user.id) : null
     if (!ownerId)
       return response.unauthorized('Authentication required')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot manage OAuth clients.')
 
     const rawClientId = request.getParam('id')
     const clientId = /^\d+$/.test(rawClientId) ? oauthPositiveId(rawClientId) : null

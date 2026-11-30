@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { generateTwoFactorSetup, stashPendingTwoFactorSecret } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'GenerateTwoFactorSecretAction',
@@ -11,6 +12,8 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot configure two-factor authentication.')
 
     const appName = config.app?.name || 'Stacks'
 

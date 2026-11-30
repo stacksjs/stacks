@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
@@ -21,13 +21,26 @@ export default new Action({
       return response.notFound('Magic-link sign-in is not enabled')
 
     const policy = resolveBrowserSessionPolicy(false)
-    const consumed = await withMagicLink(String(request.get('token')), async grant => ({
-      grant,
-      result: await Auth.loginUsingId(grant.userId, {
-        expiresInMinutes: policy.expiresInMinutes,
-        withRefreshToken: policy.withRefreshToken,
-      }),
-    }))
+    const consumed = await withMagicLink(String(request.get('token')), async (grant) => {
+      // Enforce TOTP 2FA on magic-link sign-in just like password sign-in so
+      // an intercepted email link cannot bypass a user's second factor.
+      const { enabled: twoFactorEnabled } = await getTwoFactorState(grant.userId)
+      if (twoFactorEnabled) {
+        return {
+          kind: 'challenge' as const,
+          grant,
+          challengeToken: await createTwoFactorChallenge(grant.userId, { remembered: policy.remembered }),
+        }
+      }
+      return {
+        kind: 'login' as const,
+        grant,
+        result: await Auth.loginUsingId(grant.userId, {
+          expiresInMinutes: policy.expiresInMinutes,
+          withRefreshToken: policy.withRefreshToken,
+        }),
+      }
+    })
     if (!consumed.ok) {
       const messages: Record<string, string> = {
         invalid: 'That sign-in link is not valid.',
@@ -36,6 +49,14 @@ export default new Action({
         'no-user': 'That sign-in link is not valid.',
       }
       return response.unauthorized(messages[consumed.reason] ?? 'That sign-in link is not valid.')
+    }
+
+    if (consumed.value.kind === 'challenge') {
+      return response.json({
+        requires_two_factor: true,
+        challenge_token: consumed.value.challengeToken,
+        redirect_to: consumed.value.grant.redirectTo,
+      })
     }
 
     // The same token pack + httpOnly cookie a password login issues, so

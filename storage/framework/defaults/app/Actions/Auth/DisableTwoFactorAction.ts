@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Auth, disableTwoFactor } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'DisableTwoFactorAction',
@@ -19,6 +20,8 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot disable two-factor authentication.')
 
     const password = request.get('password')
 

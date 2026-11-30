@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { currentAccessToken, revokeTokenById, tokens } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'RevokeTokenAction',
@@ -11,6 +12,9 @@ export default new Action({
 
     if (!user) {
       return response.unauthorized('Authentication required')
+    }
+    if (!await hasFullAccountAccess(request)) {
+      return response.forbidden('A scoped token cannot revoke other access tokens.')
     }
 
     const tokenId = Number(request.getParam('id'))

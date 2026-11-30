@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { verifyHash } from '@stacksjs/security'
 import { PasskeyError, removePasskey } from '@stacksjs/auth'
 import { passkeyParty, passkeyFailure, passkeyJSON } from './passkey-config'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'PasskeyDestroy',
@@ -12,6 +13,8 @@ export default new Action({
     try {
       const user = await request.user()
       if (!user) return new Response(null, { status: 401 })
+      if (!await hasFullAccountAccess(request))
+        return new Response(JSON.stringify({ error: 'A scoped token cannot remove passkeys.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
       const id = request.getParam('id')
       if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,1366}$/.test(id)) return new Response(null, { status: 422 })
       // The password proves another way in. A wrong one is its own answer:

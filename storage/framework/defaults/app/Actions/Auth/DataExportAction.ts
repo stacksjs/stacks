@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
 import { exportSubjectData } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 /**
  * Self-service data export: the signed-in user downloads their own personal
@@ -22,6 +23,8 @@ export default new Action({
 
     if (!user?.id)
       return response.unauthorized('Authentication required')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot export personal account data.')
 
     const result = await exportSubjectData(user.id, { actor: `api:user:${String(user.id)}` })
     log.info(`[gdpr] access export served to user ${String(user.id)}`)

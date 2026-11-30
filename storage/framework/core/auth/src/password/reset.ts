@@ -305,6 +305,10 @@ export function passwordResets(value: string): PasswordResetActions {
     })
   }
 
+// Precomputed dummy bcrypt hash so verifyToken() does equal bcrypt work when
+// no active reset row exists, closing the ~1ms vs ~250ms timing oracle.
+const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+
   async function verifyToken(token: string): Promise<boolean> {
     const result = await db.primary
       .selectFrom('password_resets')
@@ -312,8 +316,10 @@ export function passwordResets(value: string): PasswordResetActions {
       .select(['token', 'expires_at', 'created_at'])
       .executeTakeFirst()
 
-    if (!result)
+    if (!result) {
+      await verifyHash(token, DUMMY_RESET_HASH).catch(() => false)
       return false
+    }
 
     // Prefer the explicit `expires_at` column when present (it's set
     // at insert time). Fall back to clock-arithmetic against
@@ -325,6 +331,7 @@ export function passwordResets(value: string): PasswordResetActions {
         .where('email', '=', email)
         .where('token', '=', result.token)
         .execute()
+      await verifyHash(token, DUMMY_RESET_HASH).catch(() => false)
       return false
     }
 

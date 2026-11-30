@@ -33,12 +33,10 @@ export function isLoopbackHost(hostname: string): boolean {
  *   is deliberately absent: it is the one that ships in a template.
  */
 export function isLocalDeployment(): boolean {
-  const name = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
-
-  // An explicit deployment name is never local, whatever the URL says. A
-  // developer running a production build against a loopback URL is asking to
-  // be treated as production, and a gate that let the URL override this would
-  // have re-opened what stacksjs/stacks#1955 closed.
+  const appEnv = (process.env.APP_ENV ?? '').trim().toLowerCase()
+  const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase()
+  // Trim before falling back so an empty APP_ENV="" cannot mask NODE_ENV=production.
+  const name = appEnv || nodeEnv
   if (name === 'production' || name === 'prod' || name === 'staging')
     return false
 

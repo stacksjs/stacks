@@ -7,6 +7,7 @@ import {
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
 import { oauthPositiveId } from './oauth-request'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'OAuthConsentAction',
@@ -23,6 +24,8 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Authentication required')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot approve OAuth consent.')
     const id = oauthPositiveId(user.id)
     if (!id)
       return response.unauthorized('Authentication required')

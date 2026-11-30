@@ -3,6 +3,7 @@ import { disconnectOAuthGrant, resolveOAuthProviderConfig } from '@stacksjs/auth
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
 import { oauthPositiveId } from './oauth-request'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'OAuthDisconnectAction',
@@ -18,6 +19,8 @@ export default new Action({
     const id = user ? oauthPositiveId(user.id) : null
     if (!id)
       return response.unauthorized('Authentication required')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A scoped token cannot disconnect OAuth applications.')
 
     const grantId = request.getParam('id')
     if (!/^[a-f0-9]{32}$/.test(grantId))

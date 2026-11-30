@@ -42,13 +42,26 @@ export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] =
   if (!redirectTo)
     return false
 
+  // Reject backslashes and ASCII control characters (\t, \r, \n, \0, etc.).
+  // Browsers normalize `/\evil.example` and `/\t/evil.example` to `//evil.example`,
+  // turning a seemingly relative path into an open redirect carrying tokens.
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001F\u007F]/.test(redirectTo))
+    return false
+
   // A protocol-relative `//evil.example` is an absolute URL wearing a relative
   // costume — the single most missed case in redirect validation.
   if (redirectTo.startsWith('//'))
     return false
 
-  if (redirectTo.startsWith('/'))
-    return true
+  if (redirectTo.startsWith('/')) {
+    try {
+      return new URL(redirectTo, 'https://stacks.invalid').origin === 'https://stacks.invalid'
+    }
+    catch {
+      return false
+    }
+  }
 
   try {
     const url = new URL(redirectTo)
@@ -159,8 +172,11 @@ export function socialHandoffFailureRedirect(
   if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? []))
     throw new Error(`[socials] refusing to redirect to ${redirectTo}`)
 
-  const separator = redirectTo.includes('?') ? '&' : '?'
-  const location = `${redirectTo}${separator}social_error=${encodeURIComponent(reason)}`
+  const hashIndex = redirectTo.indexOf('#')
+  const base = hashIndex >= 0 ? redirectTo.slice(0, hashIndex) : redirectTo
+  const hash = hashIndex >= 0 ? redirectTo.slice(hashIndex) : ''
+  const separator = base.includes('?') ? '&' : '?'
+  const location = `${base}${separator}social_error=${encodeURIComponent(reason)}${hash}`
 
   return new Response(null, {
     status: 302,

@@ -117,6 +117,8 @@ export class Waf {
         return decided
 
       const body = request.body === undefined ? undefined : bytes(request.body)
+      if (body && body.length > this.maxBodyBytes && this.mode === 'blocking')
+        return { matched: true, enforced: true, status: 413 }
       if (body && body.length > 0)
         this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), Math.min(body.length, this.maxBodyBytes)), 'read the body')
       this.check(this.lib.zig_waf_transaction_process_request_body(tx), 'process the body')

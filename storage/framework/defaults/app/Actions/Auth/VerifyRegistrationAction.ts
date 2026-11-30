@@ -5,6 +5,7 @@ import {
   verifyRegistrationResponse,
 } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
+import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
   name: 'VerifyRegistrationAction',
@@ -21,6 +22,8 @@ export default new Action({
 
     if (!user)
       return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!await hasFullAccountAccess(request))
+      return Response.json({ error: 'A scoped token cannot enroll passkeys.' }, { status: 403 })
 
     // Read + delete the server-stored registration challenge for this
     // user. The previous flow accepted `body.challenge` from the
@@ -36,8 +39,9 @@ export default new Action({
 
     // Derive origin and rpID from app config instead of hardcoding localhost
     const appUrl = config.app?.url || 'http://localhost:3333'
-    const expectedOrigin = appUrl.startsWith('http') ? appUrl : `https://${appUrl}`
-    const expectedRPID = new URL(expectedOrigin).hostname
+    const parsedAppUrl = new URL(appUrl.startsWith('http') ? appUrl : `https://${appUrl}`)
+    const expectedOrigin = parsedAppUrl.origin
+    const expectedRPID = parsedAppUrl.hostname
 
     try {
       // Positional, as the function is declared. Passing one options object
@@ -49,6 +53,7 @@ export default new Action({
         expectedChallenge,
         expectedOrigin,
         expectedRPID,
+        { requireUserVerification: true },
       )
 
       await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification)
