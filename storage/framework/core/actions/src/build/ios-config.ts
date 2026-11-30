@@ -359,23 +359,29 @@ export function validateIosMobileConfig(config: IosMobileConfig): void {
   if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(config.bundleId)) {
     throw new Error(`Invalid iOS bundle identifier: ${config.bundleId}`)
   }
-  if (config.url && config.webAssets) {
-    throw new Error('Choose either ios.url or ios.webAssets in config/mobile.ts, not both')
-  }
-  if (!config.url && !config.webAssets) {
-    throw new Error('config/mobile.ts must define ios.url or ios.webAssets')
-  }
   if (config.renderer !== undefined && config.renderer !== 'web' && config.renderer !== 'native')
     throw new Error(`ios.renderer must be 'web' or 'native', not ${String(config.renderer)}`)
   if (config.renderer === 'native') {
     // No web view: every path is a screen, and the site is only where the
-    // API and the pages opened in the in-app browser live.
-    if (!Object.keys(config.nativeScreens ?? {}).length)
+    // API and the pages opened in the in-app browser live. Standalone local-first
+    // native apps that start at `/` can omit `url` (Craft defaults its start path to `/`).
+    const screens = config.nativeScreens ?? {}
+    if (!Object.keys(screens).length)
       throw new Error('ios.renderer \'native\' draws every screen natively: list them in ios.nativeScreens')
     if (config.webAssets)
       throw new Error('ios.renderer \'native\' has no web view to show ios.webAssets in: set ios.url to the app\'s site instead')
     if (config.fallbackWebAssets)
       throw new Error('ios.fallbackWebAssets is the web view\'s offline page; ios.renderer \'native\' has no web view')
+    if (!config.url && !Object.prototype.hasOwnProperty.call(screens, '/'))
+      throw new Error('ios.renderer \'native\' needs ios.url or a \'/\' entry in ios.nativeScreens as the initial screen')
+  }
+  else {
+    if (config.url && config.webAssets) {
+      throw new Error('Choose either ios.url or ios.webAssets in config/mobile.ts, not both')
+    }
+    if (!config.url && !config.webAssets) {
+      throw new Error('config/mobile.ts must define ios.url or ios.webAssets')
+    }
   }
   if (config.fallbackWebAssets && !config.url) {
     throw new Error('ios.fallbackWebAssets requires ios.url')

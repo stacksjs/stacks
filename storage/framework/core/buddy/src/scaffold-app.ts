@@ -42,6 +42,7 @@ export function templatePlaceholders(identity: AppIdentity): Record<string, stri
     __APP_SLUG__: identity.slug,
     __APP_TAG_PREFIX__: identity.kebab,
     __APP_BUNDLE_ID__: identity.bundleId,
+    __APP_PACKAGE_NAME__: `com.example.${identity.snake}`,
   }
 }
 

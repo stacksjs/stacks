@@ -20,8 +20,22 @@ export default {
       secureStorage: true,
       clipboard: true,
       localDatabase: true,
-      screenCapture: true,
-      pdfViewer: true,
+    },
+  },
+  android: {
+    appName: env.APP_NAME ?? '__APP_NAME__',
+    // Replace with your own reverse-DNS package name before releasing to Google Play.
+    packageName: '__APP_PACKAGE_NAME__',
+    version: '1.0.0',
+    versionCode: 1,
+    url: env.APP_URL,
+    darkMode: true,
+    backgroundColor: '#0a0a0a',
+    capabilities: {
+      haptics: true,
+      share: true,
+      secureStorage: true,
+      localDatabase: true,
     },
   },
 } satisfies MobileConfig

@@ -38,8 +38,8 @@ describe('appIdentity', () => {
   })
 
   test('renders every placeholder', () => {
-    const rendered = renderTemplate('__APP_NAME__|__APP_SLUG__|__APP_TAG_PREFIX__|__APP_BUNDLE_ID__', appIdentity('/tmp/acme-shop'))
-    expect(rendered).toBe('Acme Shop|acme-shop|acme-shop|com.example.acme-shop')
+    const rendered = renderTemplate('__APP_NAME__|__APP_SLUG__|__APP_TAG_PREFIX__|__APP_BUNDLE_ID__|__APP_PACKAGE_NAME__', appIdentity('/tmp/acme-shop'))
+    expect(rendered).toBe('Acme Shop|acme-shop|acme-shop|com.example.acme-shop|com.example.acme_shop')
   })
 })
 

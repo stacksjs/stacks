@@ -3,11 +3,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { applyWithheldEnv } from '@stacksjs/env'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderSpecifier, craftBuilderVersion } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { androidRelease, assertCraftSupportsAndroid, assertCraftSupportsAndroidMapProvider, toCraftAndroidConfig, uploadAndroidMapping, validateAndroidMobileConfig } from './android-config'
-import { assertCraftSupportsChromeFonts, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
+import { assertCraftSupportsChromeFonts, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
 import { writeAndroidIconTable } from './android-icons'
 import { reportMobileBuildTarget } from './mobile-target'
@@ -62,6 +63,7 @@ async function loadCraftAndroidBuilder(): Promise<CraftAndroidBuilder> {
 
 const configPath = projectPath('config/mobile.ts')
 if (!existsSync(configPath)) throw new Error('Missing config/mobile.ts. Add an android section before running `buddy build:android`.')
+applyWithheldEnv()
 const configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`) as { default: MobileConfig }
 const androidSection = configModule.default.android as AndroidMobileConfig | undefined
 if (!androidSection) throw new Error('config/mobile.ts must define an android section')
@@ -163,8 +165,10 @@ if (release && config.crashReporting?.key && config.crashReporting.uploadSymbols
 }
 
 const sourceRevision = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: projectPath() }).stdout.toString().trim()
-const generatedConfig = JSON.parse(readFileSync(`${output}/craft.config.json`, 'utf8')) as Record<string, unknown>
-writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify({
+const craftConfigPath = `${output}/craft.config.json`
+const generatedConfig = portablePaths(JSON.parse(readFileSync(craftConfigPath, 'utf8')) as Record<string, unknown>, output, projectPath())
+writeFileSync(craftConfigPath, `${JSON.stringify(generatedConfig, null, 2)}\n`)
+writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify(portablePaths({
   schemaVersion: '1.0.0',
   platform: 'android',
   sourceRevision,
@@ -176,7 +180,7 @@ writeFileSync(`${output}/stacks-mobile.json`, `${JSON.stringify({
   capabilities: config.capabilities ?? {},
   builder: resolveCraftBuilderProvenance(process.env.CRAFT_ANDROID_SRC),
   craft: generatedConfig,
-}, null, 2)}\n`)
+}, output, projectPath()), null, 2)}\n`)
 
 log.success(`Built the Craft Android project in ${output}`)
 await log.flush()

@@ -206,6 +206,8 @@ describe('Android mobile build configuration', () => {
 
   it('validates a native app the way ios.renderer is validated', () => {
     expect(() => validateAndroidMobileConfig(native)).not.toThrow()
+    expect(() => validateAndroidMobileConfig({ ...native, url: undefined, nativeScreens: { '/': 'Home' } })).not.toThrow()
+    expect(() => validateAndroidMobileConfig({ ...native, url: undefined, nativeScreens: { '/m': 'Today' } })).toThrow("needs android.url or a '/' entry")
     expect(() => validateAndroidMobileConfig({ ...native, nativeScreens: {} })).toThrow('list them in android.nativeScreens')
     expect(() => validateAndroidMobileConfig({ ...native, webAssets: 'dist' })).toThrow('has no web view')
     expect(() => validateAndroidMobileConfig({ ...native, tabs: [{ id: 'm', title: 'Today' }] })).toThrow('an app path')

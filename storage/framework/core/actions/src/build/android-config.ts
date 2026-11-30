@@ -235,13 +235,15 @@ export function validateAndroidMobileConfig(config: AndroidMobileConfig): void {
   if (config.renderer !== undefined && config.renderer !== 'web' && config.renderer !== 'native')
     throw new Error(`android.renderer must be 'web' or 'native', not ${String(config.renderer)}`)
   if (config.renderer === 'native') {
-    if (!Object.keys(config.nativeScreens ?? {}).length)
+    const screens = config.nativeScreens ?? {}
+    if (!Object.keys(screens).length)
       throw new Error('android.renderer \'native\' draws every screen natively: list them in android.nativeScreens')
     if (config.webAssets)
       throw new Error('android.renderer \'native\' has no web view to show android.webAssets in: set android.url to the app\'s site instead')
     if (config.fallbackWebAssets)
       throw new Error('android.fallbackWebAssets is the web view\'s offline page; android.renderer \'native\' has no web view')
-    if (!config.url) throw new Error('android.renderer \'native\' needs android.url: the app\'s site, where its API answers')
+    if (!config.url && !Object.prototype.hasOwnProperty.call(screens, '/'))
+      throw new Error('android.renderer \'native\' needs android.url or a \'/\' entry in android.nativeScreens as the initial screen')
   }
   else {
     if (config.url && config.webAssets) throw new Error('Choose either android.url or android.webAssets in config/mobile.ts, not both')
