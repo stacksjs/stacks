@@ -2,7 +2,7 @@
   "name": "@stacksjs/actions",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.735",
+  "version": "0.75.736",
   "description": "The Stacks actions.",
   "author": "Chris Breuer",
   "contributors": [

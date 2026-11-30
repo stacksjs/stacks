@@ -1,5 +1,208 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.705...v0.75.736)
+
+## ✨ Features
+
+- **release**: register the bundle id of an extension the app gained ([663eb39](https://github.com/stacksjs/stacks/commit/663eb39)) _(by Chris Breuer)_
+- **dashboard**: localize application sidebar labels ([e0a6df1](https://github.com/stacksjs/stacks/commit/e0a6df1)) _(by Chris Breuer)_ ([#3523](https://github.com/stacksjs/stacks/issues/3523))
+- **push**: type Craft's arriving accent and rating prompt for Live Activities ([6d072a6](https://github.com/stacksjs/stacks/commit/6d072a6)) _(by Chris Breuer)_
+- **dashboard**: render pages in a request-local language ([e7af072](https://github.com/stacksjs/stacks/commit/e7af072)) _(by Chris Breuer)_ ([#3521](https://github.com/stacksjs/stacks/issues/3521))
+- **push**: update and end Live Activities through APNs ([71d7000](https://github.com/stacksjs/stacks/commit/71d7000)) _(by Chris Breuer)_
+- **release**: invite a named tester to the App Store Connect team for one app ([1391276](https://github.com/stacksjs/stacks/commit/1391276)) _(by Chris Breuer)_
+- **release**: deliver iOS builds to TestFlight without Xcode Cloud ([35f4463](https://github.com/stacksjs/stacks/commit/35f4463)) _(by Chris Breuer)_
+- **server**: mount the debugbar in the dev and production servers ([efff447](https://github.com/stacksjs/stacks/commit/efff447)) _(by Chris Breuer)_
+- **core**: expose the debugbar package ([ec0b4ec](https://github.com/stacksjs/stacks/commit/ec0b4ec)) _(by Chris Breuer)_
+- **debugbar**: add the request inspector package ([027bf05](https://github.com/stacksjs/stacks/commit/027bf05)) _(by Chris Breuer)_
+- **config**: add debugbar configuration ([41a6199](https://github.com/stacksjs/stacks/commit/41a6199)) _(by Chris Breuer)_
+- **query-builder**: publish the model layer's statements on a diagnostics channel ([cf2b5b2](https://github.com/stacksjs/stacks/commit/cf2b5b2)) _(by Chris Breuer)_
+- **queue**: emit job:added from a single dispatch ([66f286c](https://github.com/stacksjs/stacks/commit/66f286c)) _(by Chris Breuer)_
+- **email**: publish each send on a diagnostics channel ([be32ce1](https://github.com/stacksjs/stacks/commit/be32ce1)) _(by Chris Breuer)_
+- **cache**: publish each cache operation on a diagnostics channel ([24c36e5](https://github.com/stacksjs/stacks/commit/24c36e5)) _(by Chris Breuer)_
+- **router**: publish the matched route on a diagnostics channel ([8417bd2](https://github.com/stacksjs/stacks/commit/8417bd2)) _(by Chris Breuer)_
+- **ai**: scan uploaded audio and fetched or read images before use ([adec499](https://github.com/stacksjs/stacks/commit/adec499)) _(by Chris Breuer)_ ([#3333](https://github.com/stacksjs/stacks/issues/3333))
+- **email**: honour SES virus verdicts and scan inbound attachments ([f3b1522](https://github.com/stacksjs/stacks/commit/f3b1522)) _(by Chris Breuer)_ ([#3331](https://github.com/stacksjs/stacks/issues/3331))
+- **validation**: add file().clean() and byte-sniffing file().mime() ([8ced77e](https://github.com/stacksjs/stacks/commit/8ced77e)) _(by Chris Breuer)_ ([#3329](https://github.com/stacksjs/stacks/issues/3329))
+- **uploads**: scan form, feedback and test uploads before writing ([0385b5f](https://github.com/stacksjs/stacks/commit/0385b5f)) _(by Chris Breuer)_ ([#3328](https://github.com/stacksjs/stacks/issues/3328))
+- **dashboard**: record a malware scan task for every stored file ([bfd8d4c](https://github.com/stacksjs/stacks/commit/bfd8d4c)) _(by Chris Breuer)_ ([#3327](https://github.com/stacksjs/stacks/issues/3327))
+- **storage**: stage presigned uploads and promote them after a scan ([3553d86](https://github.com/stacksjs/stacks/commit/3553d86)) _(by Chris Breuer)_ ([#3326](https://github.com/stacksjs/stacks/issues/3326))
+- **storage**: scan Storage.put, UploadedFile.store* and putStream ([1d5318d](https://github.com/stacksjs/stacks/commit/1d5318d)) _(by Chris Breuer)_ ([#3324](https://github.com/stacksjs/stacks/issues/3324), [#3325](https://github.com/stacksjs/stacks/issues/3325))
+- **malware**: add @stacksjs/malware with clamd and guardian drivers ([f32ba40](https://github.com/stacksjs/stacks/commit/f32ba40)) _(by Chris Breuer)_ ([#3323](https://github.com/stacksjs/stacks/issues/3323))
+- refresh dashboard analytics charts and buttons ([7a814cc](https://github.com/stacksjs/stacks/commit/7a814cc)) _(by Chris Breuer)_
+- verify standalone web-component packages in Stacks ([0071ed7](https://github.com/stacksjs/stacks/commit/0071ed7)) _(by Chris)_
+- **dashboard**: show GitHub issues across local projects ([1f5f069](https://github.com/stacksjs/stacks/commit/1f5f069)) _(by Chris Breuer)_
+- **socials**: support LinkedIn native PKCE authorization ([f4d0420](https://github.com/stacksjs/stacks/commit/f4d0420)) _(by Chris Breuer)_ ([#3491](https://github.com/stacksjs/stacks/issues/3491), [stacksjs/postline#192](https://github.com/stacksjs/postline/issues/192))
+- use Craft controls and highlighted source in dashboard settings ([f851b9c](https://github.com/stacksjs/stacks/commit/f851b9c)) _(by Chris Breuer)_
+- manage deployment DNS records in dashboard settings ([5e5f867](https://github.com/stacksjs/stacks/commit/5e5f867)) _(by Chris Breuer)_
+- organize dashboard project settings into sections ([c6fbe7c](https://github.com/stacksjs/stacks/commit/c6fbe7c)) _(by Chris Breuer)_
+- consolidate project configuration in dashboard settings ([c228b4f](https://github.com/stacksjs/stacks/commit/c228b4f)) _(by Chris Breuer)_
+- **telephony**: filter calls by their parent SID ([1579996](https://github.com/stacksjs/stacks/commit/1579996)) _(by Chris)_
+- **telephony**: filter calls by their parent SID ([698bbd3](https://github.com/stacksjs/stacks/commit/698bbd3)) _(by Chris)_
+- **release**: recover a historical npm umbrella from its original archive ([6f7fdcf](https://github.com/stacksjs/stacks/commit/6f7fdcf)) _(by Chris)_
+- **desktop**: opt in to managed auth schema initialization ([629382b](https://github.com/stacksjs/stacks/commit/629382b)) _(by Chris Breuer)_
+- **socials**: support paginated X direct messages and replies ([d7219c4](https://github.com/stacksjs/stacks/commit/d7219c4)) _(by Chris)_ ([#3461](https://github.com/stacksjs/stacks/issues/3461), [stacksjs/postline#123](https://github.com/stacksjs/postline/issues/123))
+- **socials**: publish processed Mastodon and Bluesky videos ([fdbaa79](https://github.com/stacksjs/stacks/commit/fdbaa79)) _(by Chris Breuer)_
+- **socials**: create LinkedIn and Instagram comments ([723bb80](https://github.com/stacksjs/stacks/commit/723bb80)) _(by Chris Breuer)_ ([stacksjs/postline#242](https://github.com/stacksjs/postline/issues/242))
+- **dashboard**: dialogs fade and drop away when they close ([bbaee16](https://github.com/stacksjs/stacks/commit/bbaee16)) _(by glennmichael123)_
+- **dashboard**: dialogs fade and lift in when they open ([36d835f](https://github.com/stacksjs/stacks/commit/36d835f)) _(by glennmichael123)_
+- **socials**: support native polls, quotes and self-labels ([e3f46d8](https://github.com/stacksjs/stacks/commit/e3f46d8)) _(by Chris Breuer)_ ([stacksjs/postline#254](https://github.com/stacksjs/postline/issues/254))
+- **buddy**: select a published Support SDK version ([435214f](https://github.com/stacksjs/stacks/commit/435214f)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **cloud**: ask for ts-cloud as a range, like every other package ([15946de](https://github.com/stacksjs/stacks/commit/15946de)) _(by glennmichael123)_ ([stacksjs/stacks#3260](https://github.com/stacksjs/stacks/issues/3260))
+- **dashboard**: confirmation dialogs take the default dialog width ([ef0656c](https://github.com/stacksjs/stacks/commit/ef0656c)) _(by glennmichael123)_
+- **dashboard**: prevent overview KPI values overlapping icons ([9df58ab](https://github.com/stacksjs/stacks/commit/9df58ab)) _(by Chris Breuer)_
+- **buddy**: skip runtime output during manifest upgrades ([ad1d146](https://github.com/stacksjs/stacks/commit/ad1d146)) _(by Chris Breuer)_ ([#3524](https://github.com/stacksjs/stacks/issues/3524))
+- **dashboard**: give buddy dev --dashboard enough time to bind before aborting ([df79610](https://github.com/stacksjs/stacks/commit/df79610)) _(by Chris Breuer)_
+- **release**: add a tester through this app's own record, and explain a refused invitation ([fd135e0](https://github.com/stacksjs/stacks/commit/fd135e0)) _(by Chris Breuer)_
+- **release**: await tester and upload messages before the exit code is set ([afdc3f4](https://github.com/stacksjs/stacks/commit/afdc3f4)) _(by Chris Breuer)_
+- **buddy**: run docs:links in consumer apps and resolve relative public assets ([82bae72](https://github.com/stacksjs/stacks/commit/82bae72)) _(by Chris Breuer)_
+- **release**: accept a never-published scoped package when resolving the npm channel ([ec9a409](https://github.com/stacksjs/stacks/commit/ec9a409)) _(by Chris Breuer)_
+- **dashboard**: type the scan badge title outside the template ([d474c3b](https://github.com/stacksjs/stacks/commit/d474c3b)) _(by Chris Breuer)_
+- **env**: declare the malware scanner env keys for config/malware.ts ([79af47d](https://github.com/stacksjs/stacks/commit/79af47d)) _(by Chris Breuer)_
+- **testing**: a page with a blob worker can settle, and a failed story says where ([2a91a17](https://github.com/stacksjs/stacks/commit/2a91a17)) _(by Chris Breuer)_
+- **validation**: load storage and malware lazily for a standalone dist ([f50ad2f](https://github.com/stacksjs/stacks/commit/f50ad2f)) _(by Chris Breuer)_
+- **storage**: type the scan verdict on the Storage.put upload overload ([1a59736](https://github.com/stacksjs/stacks/commit/1a59736)) _(by Chris Breuer)_
+- **database**: align strict migrations with the provisioned schema ([8f39006](https://github.com/stacksjs/stacks/commit/8f39006)) _(by Chris)_
+- **dashboard**: pin the published plot dependency ([485ffd3](https://github.com/stacksjs/stacks/commit/485ffd3)) _(by Chris Breuer)_
+- **dashboard**: use published ts-charts plot for analytics flow ([3b4eb32](https://github.com/stacksjs/stacks/commit/3b4eb32)) _(by Chris Breuer)_
+- **dashboard**: label analytics values without data ([4cf8980](https://github.com/stacksjs/stacks/commit/4cf8980)) _(by Chris)_
+- **deploy**: honor the approved GitHub workflow revision ([4004c10](https://github.com/stacksjs/stacks/commit/4004c10)) _(by Chris)_
+- **auth**: reserve SQLite writer before issuing credentials ([4efba94](https://github.com/stacksjs/stacks/commit/4efba94)) _(by Chris)_
+- refresh the registered action resolver on reload ([1b28778](https://github.com/stacksjs/stacks/commit/1b28778)) _(by Chris)_
+- inspect the registered action during route admission ([6b94ce0](https://github.com/stacksjs/stacks/commit/6b94ce0)) _(by Chris)_
+- **deploy**: adopt tenant-safe dashboard reconciliation ([a7a5d37](https://github.com/stacksjs/stacks/commit/a7a5d37)) _(by Chris Breuer)_ ([stacksjs/ts-cloud#249](https://github.com/stacksjs/ts-cloud/issues/249))
+- **dashboard**: reconnect the sidebar after mobile navigation ([89aed6b](https://github.com/stacksjs/stacks/commit/89aed6b)) _(by Chris)_
+- retain immutable hosted library revisions ([3c7c922](https://github.com/stacksjs/stacks/commit/3c7c922)) _(by Chris)_
+- **dashboard**: open workspace issues with a direct link ([e0e3ab7](https://github.com/stacksjs/stacks/commit/e0e3ab7)) _(by Chris Breuer)_
+- **dashboard**: move GitHub issues to workspace navigation ([517cff7](https://github.com/stacksjs/stacks/commit/517cff7)) _(by Chris Breuer)_
+- **buddy**: report certificate renewal failures after DNS ([61e19ee](https://github.com/stacksjs/stacks/commit/61e19ee)) _(by Chris)_
+- **release**: limit the Homebrew personal token to tap bootstrap ([783a017](https://github.com/stacksjs/stacks/commit/783a017)) _(by Chris)_
+- **testing**: include CDP handshake details in transport failures ([efb85fc](https://github.com/stacksjs/stacks/commit/efb85fc)) _(by Chris)_
+- preserve DNS record type literals in settings ([0bbd5d7](https://github.com/stacksjs/stacks/commit/0bbd5d7)) _(by Chris Breuer)_
+- emit valid declarations for dashboard DNS settings ([3bb4da5](https://github.com/stacksjs/stacks/commit/3bb4da5)) _(by Chris Breuer)_
+- require dotenv-capable syntax highlighting in dashboard settings ([b46f294](https://github.com/stacksjs/stacks/commit/b46f294)) _(by Chris Breuer)_
+- **ai**: preserve the input audio boundary for realtime usage ([bffa50d](https://github.com/stacksjs/stacks/commit/bffa50d)) _(by Chris)_
+- **dashboard**: use typed settings navigation ([2519ce8](https://github.com/stacksjs/stacks/commit/2519ce8)) _(by Chris Breuer)_
+- **actions**: declare dashboard DNS result types ([22b86c3](https://github.com/stacksjs/stacks/commit/22b86c3)) _(by Chris Breuer)_
+- **server**: validate read-only domain scope support ([1021f51](https://github.com/stacksjs/stacks/commit/1021f51)) _(by Chris Breuer)_
+- center dashboard settings dialogs in WebKit ([a4c113f](https://github.com/stacksjs/stacks/commit/a4c113f)) _(by Chris Breuer)_
+- polish keyboard navigation in dashboard settings ([5946e6c](https://github.com/stacksjs/stacks/commit/5946e6c)) _(by Chris Breuer)_
+- keep dashboard settings chrome steady during navigation ([2851ecb](https://github.com/stacksjs/stacks/commit/2851ecb)) _(by Chris Breuer)_
+- **telephony**: expose parent SID in the provider contract ([992aae5](https://github.com/stacksjs/stacks/commit/992aae5)) _(by Chris)_
+- **ai**: normalize Anthropic structured array bounds ([3783804](https://github.com/stacksjs/stacks/commit/3783804)) _(by Chris)_
+- **release**: keep npm latest from moving backward ([a8d388d](https://github.com/stacksjs/stacks/commit/a8d388d)) _(by Chris)_
+- **ci**: use same-commit Env in framework preview installs ([7211624](https://github.com/stacksjs/stacks/commit/7211624)) _(by Chris)_
+- **scaffold**: drop repository-only console and scanner settings ([92bad78](https://github.com/stacksjs/stacks/commit/92bad78)) _(by Chris Breuer)_
+- guard Buddy releases against concurrent tags ([f35d5d8](https://github.com/stacksjs/stacks/commit/f35d5d8)) _(by Chris)_
+- **dashboard**: combine model links under All Models ([7e4cf43](https://github.com/stacksjs/stacks/commit/7e4cf43)) _(by Chris Breuer)_
+- **realtime**: resolve acknowledged Redis registrations ([d0c6cb6](https://github.com/stacksjs/stacks/commit/d0c6cb6)) _(by Chris)_
+- **desktop**: sign Craft with the macOS bundle identifier ([a28f0a6](https://github.com/stacksjs/stacks/commit/a28f0a6)) _(by Chris Breuer)_
+- **dashboard**: a closing dialog fades instead of vanishing ([839cb73](https://github.com/stacksjs/stacks/commit/839cb73)) _(by glennmichael123)_
+
+## ⚡ Performance Improvements
+
+- **desktop**: cache and compress fingerprinted STX stylesheets ([478650b](https://github.com/stacksjs/stacks/commit/478650b)) _(by Chris)_ ([#3506](https://github.com/stacksjs/stacks/issues/3506))
+
+## 📝 Documentation
+
+- refresh the native skill catalog ([45fb206](https://github.com/stacksjs/stacks/commit/45fb206)) _(by Chris Breuer)_
+- count config/malware.ts among the config files ([19d7f22](https://github.com/stacksjs/stacks/commit/19d7f22)) _(by Chris Breuer)_
+- **debugbar**: add the skill, the package guide and the catalog entry ([bfeeaa3](https://github.com/stacksjs/stacks/commit/bfeeaa3)) _(by Chris Breuer)_
+- **malware**: add the stacks-malware skill, docs and catalog entries ([b2d4b44](https://github.com/stacksjs/stacks/commit/b2d4b44)) _(by Chris Breuer)_ ([#3334](https://github.com/stacksjs/stacks/issues/3334))
+- regenerate native database test catalog ([a87a7b1](https://github.com/stacksjs/stacks/commit/a87a7b1)) _(by Chris)_
+- refresh the native skill catalog ([5c416a5](https://github.com/stacksjs/stacks/commit/5c416a5)) _(by Chris)_
+- refresh generated framework skill counts ([43d93fa](https://github.com/stacksjs/stacks/commit/43d93fa)) _(by Chris)_
+- refresh release references after integrating main ([f479bbd](https://github.com/stacksjs/stacks/commit/f479bbd)) _(by Chris Breuer)_
+- refresh dashboard counts and native capability catalog ([fefee45](https://github.com/stacksjs/stacks/commit/fefee45)) _(by Chris Breuer)_
+- refresh evidence for the domain scope startup guard ([7e0b5a6](https://github.com/stacksjs/stacks/commit/7e0b5a6)) _(by Chris Breuer)_
+- refresh generated dashboard and native skill references ([5280d89](https://github.com/stacksjs/stacks/commit/5280d89)) _(by Chris Breuer)_
+- explain compiled stx bindings under page CSP ([aae7f23](https://github.com/stacksjs/stacks/commit/aae7f23)) _(by Chris Breuer)_
+- **skills**: refresh socials test evidence ([c96ffc8](https://github.com/stacksjs/stacks/commit/c96ffc8)) _(by Chris)_
+
+## 💄 Styles
+
+- tidy an unused import and badge class order ([f5e7cc3](https://github.com/stacksjs/stacks/commit/f5e7cc3)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard**: the render cache contract follows per-language rendering ([77a4e22](https://github.com/stacksjs/stacks/commit/77a4e22)) _(by Chris Breuer)_ ([#3521](https://github.com/stacksjs/stacks/issues/3521))
+- **dashboard**: exercise Settings writes through the current controls ([2255e93](https://github.com/stacksjs/stacks/commit/2255e93)) _(by Chris)_
+- **dashboard**: wait for rendered Settings history entries ([cded28b](https://github.com/stacksjs/stacks/commit/cded28b)) _(by Chris)_
+- **dashboard**: cover the consolidated Settings controls and routes ([7e963bf](https://github.com/stacksjs/stacks/commit/7e963bf)) _(by Chris)_
+- **dns**: distinguish missing records from forbidden DMARC duplicates ([f08f829](https://github.com/stacksjs/stacks/commit/f08f829)) _(by Chris)_
+- align dashboard checks with consolidated settings ([026eac2](https://github.com/stacksjs/stacks/commit/026eac2)) _(by Chris Breuer)_
+- **release**: exercise the stx sample publisher with npm ([862f666](https://github.com/stacksjs/stacks/commit/862f666)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: stx 0.2.969, with Server-Timing on every rendered page ([cee5a46](https://github.com/stacksjs/stacks/commit/cee5a46)) _(by Chris Breuer)_
+- **types**: regenerate database types for the scan task kind ([d4a0a7d](https://github.com/stacksjs/stacks/commit/d4a0a7d)) _(by Chris Breuer)_
+- **deps**: record @stacksjs/malware in pantry.lock ([7cd3871](https://github.com/stacksjs/stacks/commit/7cd3871)) _(by Chris Breuer)_
+- refresh dashboard declarations and component counts ([a66f6d3](https://github.com/stacksjs/stacks/commit/a66f6d3)) _(by Chris)_
+- **deploy**: sync Pantry lock for ts-cloud 0.16.158 ([33b9fe6](https://github.com/stacksjs/stacks/commit/33b9fe6)) _(by Chris Breuer)_
+- qualify voice receipts with current Stacks dashboard fixes ([94db6ec](https://github.com/stacksjs/stacks/commit/94db6ec)) _(by Chris)_
+- qualify voice receipts on Stacks 0.75.715 source ([64fed46](https://github.com/stacksjs/stacks/commit/64fed46)) _(by Chris)_
+- integrate current Stacks release source for voice qualification ([086e64f](https://github.com/stacksjs/stacks/commit/086e64f)) _(by Chris)_
+- qualify voice usage with regenerated framework artifacts ([3744faa](https://github.com/stacksjs/stacks/commit/3744faa)) _(by Chris)_
+- qualify voice usage with the dashboard build repair ([ddd8dab](https://github.com/stacksjs/stacks/commit/ddd8dab)) _(by Chris)_
+- integrate current Stacks main for voice qualification ([c755e0c](https://github.com/stacksjs/stacks/commit/c755e0c)) _(by Chris)_
+- integrate current Stacks main ([ba0dfcb](https://github.com/stacksjs/stacks/commit/ba0dfcb)) _(by Chris)_
+- integrate current Stacks main ([3bde93e](https://github.com/stacksjs/stacks/commit/3bde93e)) _(by Chris)_
+- integrate current Stacks main ([9e0e63d](https://github.com/stacksjs/stacks/commit/9e0e63d)) _(by Chris)_
+- integrate current Stacks main ([b9fbbaa](https://github.com/stacksjs/stacks/commit/b9fbbaa)) _(by Chris)_
+- integrate current Stacks main ([ca75173](https://github.com/stacksjs/stacks/commit/ca75173)) _(by Chris)_
+- integrate current Stacks main ([0adea56](https://github.com/stacksjs/stacks/commit/0adea56)) _(by Chris)_
+- **deps**: adopt stx 0.2.960 ([4d6de74](https://github.com/stacksjs/stacks/commit/4d6de74)) _(by Chris)_
+- verify Mail and Buddy with stx 0.2.958 ([6801b86](https://github.com/stacksjs/stacks/commit/6801b86)) _(by Chris)_
+- **deps**: adopt stx 0.2.958 ([23b4bc4](https://github.com/stacksjs/stacks/commit/23b4bc4)) _(by glennmichael123)_
+- integrate Stacks 0.75.708 for Mail and Buddy ([74c7adc](https://github.com/stacksjs/stacks/commit/74c7adc)) _(by Chris)_
+- include verified recovery and support fixes for Mail ([804c67e](https://github.com/stacksjs/stacks/commit/804c67e)) _(by Chris Breuer)_
+- integrate current Stacks main for Mail account setup ([2ca53ea](https://github.com/stacksjs/stacks/commit/2ca53ea)) _(by Chris Breuer)_
+- include the verified Buddy startup fix in redirect CI ([69d2daa](https://github.com/stacksjs/stacks/commit/69d2daa)) _(by Chris Breuer)_
+- verify redirects against current Stacks main ([4a8960c](https://github.com/stacksjs/stacks/commit/4a8960c)) _(by Chris Breuer)_
+- refresh external view redirects against Stacks main ([fda7860](https://github.com/stacksjs/stacks/commit/fda7860)) _(by Chris)_
+- refresh the recovery link against current Stacks main ([a4a46a1](https://github.com/stacksjs/stacks/commit/a4a46a1)) _(by Chris)_
+- integrate current Stacks main with external view redirects ([add0383](https://github.com/stacksjs/stacks/commit/add0383)) _(by Chris)_
+- integrate current Stacks main with password recovery accessibility ([197a127](https://github.com/stacksjs/stacks/commit/197a127)) _(by Chris)_
+- **buddy**: integrate Stacks v0.75.706 ([eb14ef6](https://github.com/stacksjs/stacks/commit/eb14ef6)) _(by Chris)_
+- **buddy**: integrate the current Mail settings fix ([7f52de5](https://github.com/stacksjs/stacks/commit/7f52de5)) _(by Chris)_
+
+## 🎉 Miscellaneous
+
+- Merge pull request #3509 from stacksjs/codex/standalone-web-component-package-check ([621ad6c](https://github.com/stacksjs/stacks/commit/621ad6c)) _(by Chris)_ ([#3509](https://github.com/stacksjs/stacks/issues/3509))
+- Merge commit '806b825666cf08e164a4adc46d8ccd15156494fa' into HEAD ([a84fb98](https://github.com/stacksjs/stacks/commit/a84fb98)) _(by Chris)_
+- Merge commit '2255e932054f7c6ee3966b5f28c4c1ba15d7932b' into HEAD ([34a0223](https://github.com/stacksjs/stacks/commit/34a0223)) _(by Chris)_
+- Merge commit '2255e932054f7c6ee3966b5f28c4c1ba15d7932b' into HEAD ([806b825](https://github.com/stacksjs/stacks/commit/806b825)) _(by Chris)_
+- Merge commit 'cded28b2d0a93a5eb441b305b0a2fd0f6bdd89f5' into HEAD ([a6966f0](https://github.com/stacksjs/stacks/commit/a6966f0)) _(by Chris)_
+- Merge commit 'cded28b2d0a93a5eb441b305b0a2fd0f6bdd89f5' into HEAD ([bba575d](https://github.com/stacksjs/stacks/commit/bba575d)) _(by Chris)_
+- Merge commit 'f08f8295c99d9fefee3f77af3c9ea4ac728c9b85' into HEAD ([a91d7b9](https://github.com/stacksjs/stacks/commit/a91d7b9)) _(by Chris)_
+- Merge commit '48b87b5046b7a1c22d9269db3469ff7b4b28eed8' into HEAD ([f9e7592](https://github.com/stacksjs/stacks/commit/f9e7592)) _(by Chris)_
+- Merge commit '48b87b5046b7a1c22d9269db3469ff7b4b28eed8' into HEAD ([f2822d3](https://github.com/stacksjs/stacks/commit/f2822d3)) _(by Chris)_
+- Merge remote-tracking branch 'origin/codex/dashboard-dns-declaration' into codex/stacks-scoped-domain-routes ([55792b9](https://github.com/stacksjs/stacks/commit/55792b9)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/codex/refresh-dashboard-path-contracts' into codex/dashboard-dns-declaration ([c7e31cc](https://github.com/stacksjs/stacks/commit/c7e31cc)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/main' into codex/dashboard-dns-declaration ([d72b823](https://github.com/stacksjs/stacks/commit/d72b823)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/codex/dashboard-dns-declaration' into codex/stacks-scoped-domain-routes ([d8c53b8](https://github.com/stacksjs/stacks/commit/d8c53b8)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/codex/refresh-native-agent-artifacts' into codex/dashboard-dns-declaration ([47d03cd](https://github.com/stacksjs/stacks/commit/47d03cd)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/codex/dashboard-dns-declaration' into codex/stacks-scoped-domain-routes ([c9bb1a6](https://github.com/stacksjs/stacks/commit/c9bb1a6)) _(by Chris Breuer)_
+- Merge pull request #3484 from stacksjs/codex/telephony-filter-contract ([b36f3ed](https://github.com/stacksjs/stacks/commit/b36f3ed)) _(by Chris)_ ([#3484](https://github.com/stacksjs/stacks/issues/3484))
+- Merge remote-tracking branch 'origin/main' into codex/clean-buddy-starter ([52cb44e](https://github.com/stacksjs/stacks/commit/52cb44e)) _(by Chris)_
+- Merge remote-tracking branch 'origin/main' into codex/document-page-csp-compilation ([c0ce558](https://github.com/stacksjs/stacks/commit/c0ce558)) _(by Chris)_
+- Merge remote-tracking branch 'origin/main' into codex/webview-managed-auth-schema ([61c5e0b](https://github.com/stacksjs/stacks/commit/61c5e0b)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/main' into codex/buddy-release-concurrency ([f8e06e8](https://github.com/stacksjs/stacks/commit/f8e06e8)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/main' into codex/redis-invalidation-topic-readiness ([41abaf6](https://github.com/stacksjs/stacks/commit/41abaf6)) _(by Chris)_
+- Merge remote-tracking branch 'origin/main' into codex/redis-invalidation-topic-readiness ([91c9df6](https://github.com/stacksjs/stacks/commit/91c9df6)) _(by Chris)_
+- Merge remote-tracking branch 'origin/main' into codex/support-release-deploy-integration ([630e185](https://github.com/stacksjs/stacks/commit/630e185)) _(by Chris)_
+- Merge remote-tracking branch 'origin/main' into codex/support-release-deploy-integration ([5b686e1](https://github.com/stacksjs/stacks/commit/5b686e1)) _(by Chris Breuer)_
+- Merge remote-tracking branch 'origin/main' into codex/password-recovery-link ([1307980](https://github.com/stacksjs/stacks/commit/1307980)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.734...v0.75.735)
 
 ## 🐛 Bug Fixes
