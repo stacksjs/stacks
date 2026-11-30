@@ -216,6 +216,9 @@ async function save(): Promise<void> {
   const fields = modelFormPayload(current.fields, values(), initial())
   const related = modelRelatedSaveChanges(panels(), drafts())
   if (Object.keys(fields).length === 0 && related.length === 0) {
+    // Said, not claimed as a success: nothing was written. Returning in
+    // silence read as the click doing nothing.
+    pushToast('info', 'No changes to save', { detail: `${current.modelName} ${recordId()} is as it was.` })
     navigate(returnHref())
     return
   }
