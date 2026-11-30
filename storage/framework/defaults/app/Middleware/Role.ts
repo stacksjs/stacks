@@ -23,9 +23,13 @@ export default new Middleware({
   priority: 3,
 
   async handle(request) {
-    const requiredRoles = request._middlewareParams?.role?.split(',').map((r: string) => r.trim()) || []
+    const requiredRoles = (request._middlewareParams?.role?.split(',') || [])
+      .map((r: string) => r.trim())
+      .filter(Boolean)
 
-    if (requiredRoles.length === 0) return
+    if (requiredRoles.length === 0) {
+      throw new HttpError(500, 'Role middleware requires at least one role parameter')
+    }
 
     const user = await authenticatedUser(request)
 

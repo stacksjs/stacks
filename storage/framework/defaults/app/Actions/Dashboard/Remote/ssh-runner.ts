@@ -24,6 +24,52 @@ import { sshArgv, sshTerminalArgv } from './remote-commands'
  * operators, and a shared file is one where a stale entry for a decommissioned
  * box silently authorizes whoever picked up its address.
  */
+const MAX_SSH_STREAM_BYTES = 256 * 1024
+
+async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null | undefined, maxBytes = MAX_SSH_STREAM_BYTES): Promise<string> {
+  if (!stream)
+    return ''
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  let truncated = false
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      if (!value || value.byteLength === 0)
+        continue
+      const remaining = maxBytes - total
+      if (remaining <= 0) {
+        truncated = true
+        await reader.cancel().catch(() => {})
+        break
+      }
+      if (value.byteLength > remaining) {
+        chunks.push(value.subarray(0, remaining))
+        total += remaining
+        truncated = true
+        await reader.cancel().catch(() => {})
+        break
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  const text = new TextDecoder().decode(combined)
+  return truncated ? `${text}\n[output truncated]` : text
+}
+
 export function createSshRunner(host: RemoteHost, command: RemoteCommand): RemoteRunner {
   return async (_argv, options) => {
     const dir = mkdtempSync(join(tmpdir(), 'stacks-remote-'))
@@ -38,6 +84,12 @@ export function createSshRunner(host: RemoteHost, command: RemoteCommand): Remot
         stdin: 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',
+        // Minimal subprocess environment so app secrets (APP_KEY, DB_*, STRIPE_*) never leak to ssh.
+        env: {
+          PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
+          HOME: process.env.HOME ?? tmpdir(),
+          ...(process.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK } : {}),
+        },
       })
 
       // A run that has not finished is killed rather than left. Without this a
@@ -50,8 +102,8 @@ export function createSshRunner(host: RemoteHost, command: RemoteCommand): Remot
 
       try {
         const [stdout, stderr, exitCode] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
+          readBoundedStreamText(proc.stdout),
+          readBoundedStreamText(proc.stderr),
           proc.exited,
         ])
 

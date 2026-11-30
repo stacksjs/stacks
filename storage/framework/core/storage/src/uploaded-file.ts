@@ -98,6 +98,14 @@ export class UploadedFile {
     return this._file.size > 0
   }
 
+  private sanitizeDirectory(path: string): string {
+    if (!path)
+      return ''
+    if (path.includes('\0') || path.includes('..') || path.includes('\\') || path.startsWith('/'))
+      throw new Error('Invalid upload directory: path traversal or absolute path detected')
+    return path
+  }
+
   /**
    * Store the file to a disk
    * @param path Directory path or full path
@@ -105,8 +113,9 @@ export class UploadedFile {
    * @returns The stored path
    */
   async store(path: string = '', disk: string = 'local', options: StoreOptions = {}): Promise<string> {
+    const safeDir = this.sanitizeDirectory(path)
     const filename = this.hashName()
-    const fullPath = path ? join(path, filename) : filename
+    const fullPath = safeDir ? join(safeDir, filename) : filename
     await this.writeTo(disk, fullPath, options)
     return fullPath
   }
@@ -119,11 +128,12 @@ export class UploadedFile {
    * @returns The stored path
    */
   async storeAs(path: string, name: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
-    if (name.includes('..') || name.includes('/') || name.includes('\\')) {
+    const safeDir = this.sanitizeDirectory(path)
+    if (name.includes('\0') || name.includes('..') || name.includes('/') || name.includes('\\')) {
       throw new Error('Invalid filename: path traversal or directory separator detected')
     }
     const sanitizedName = basename(name)
-    const fullPath = path ? join(path, sanitizedName) : sanitizedName
+    const fullPath = safeDir ? join(safeDir, sanitizedName) : sanitizedName
     await this.writeTo(disk, fullPath, options)
     return fullPath
   }

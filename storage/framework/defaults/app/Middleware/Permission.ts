@@ -24,9 +24,13 @@ export default new Middleware({
   priority: 3,
 
   async handle(request) {
-    const requiredPermissions = request._middlewareParams?.permission?.split(',').map((p: string) => p.trim()) || []
+    const requiredPermissions = (request._middlewareParams?.permission?.split(',') || [])
+      .map((p: string) => p.trim())
+      .filter(Boolean)
 
-    if (requiredPermissions.length === 0) return
+    if (requiredPermissions.length === 0) {
+      throw new HttpError(500, 'Permission middleware requires at least one permission parameter')
+    }
 
     const user = await authenticatedUser(request)
 

@@ -67,8 +67,7 @@ export default new Middleware({
     const params = request._middlewareParams?.can?.split(',') || []
 
     if (params.length === 0) {
-      // No ability specified, pass through (should this be an error?)
-      return
+      throw new HttpError(500, 'Authorization middleware requires an ability parameter')
     }
 
     const ability = params[0]?.trim()

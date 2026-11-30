@@ -55,7 +55,7 @@ export function createStore(options: { directory: string, maxRequests: number })
   const summaries = new Map<string, { startedAt: string, summary: DebugbarSummary }>()
   let ready: Promise<void> | undefined
   let writesSincePrune = 0
-  let pending: Promise<unknown> = Promise.resolve()
+  const inFlight = new Set<Promise<unknown>>()
 
   function prepare(): Promise<void> {
     return ready ??= (async () => {
@@ -112,7 +112,8 @@ export function createStore(options: { directory: string, maxRequests: number })
         // must never reach the request that produced it.
       }
     })()
-    pending = Promise.allSettled([pending, run])
+    inFlight.add(run)
+    void run.finally(() => { inFlight.delete(run) })
     return run
   }
 
@@ -166,6 +167,9 @@ export function createStore(options: { directory: string, maxRequests: number })
     list,
     clear,
     prune,
-    async flush() { await pending },
+    async flush() {
+      while (inFlight.size > 0)
+        await Promise.allSettled([...inFlight])
+    },
   }
 }

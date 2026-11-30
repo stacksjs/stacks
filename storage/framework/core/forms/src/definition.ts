@@ -25,11 +25,31 @@ function validField(field: FormFieldDefinition): boolean {
       && (rule.value === undefined || typeof rule.value === 'string' || typeof rule.value === 'number'))
 }
 
+function isSafeRedirectUrl(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
+    return false
+  if (trimmed.startsWith('/'))
+    return !trimmed.startsWith('//') && !trimmed.startsWith('/\\') && !trimmed.includes('\\')
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  }
+  catch {
+    return false
+  }
+}
+
 function validSettings(settings: FormSettings): boolean {
   if (settings.submitLabel !== undefined && typeof settings.submitLabel !== 'string') return false
   if (settings.notifyEmails !== undefined && (!Array.isArray(settings.notifyEmails) || !settings.notifyEmails.every(email => typeof email === 'string'))) return false
-  if (settings.confirmation !== undefined && (!settings.confirmation || typeof settings.confirmation !== 'object'
-    || !['message', 'redirect'].includes(settings.confirmation.type) || typeof settings.confirmation.value !== 'string')) return false
+  if (settings.confirmation !== undefined) {
+    if (!settings.confirmation || typeof settings.confirmation !== 'object'
+      || !['message', 'redirect'].includes(settings.confirmation.type) || typeof settings.confirmation.value !== 'string')
+      return false
+    if (settings.confirmation.type === 'redirect' && !isSafeRedirectUrl(settings.confirmation.value))
+      return false
+  }
   if (settings.payment !== undefined && (!settings.payment || typeof settings.payment !== 'object'
     || !['fixed', 'user_amount', 'field_sum'].includes(settings.payment.mode))) return false
   return true
@@ -129,7 +149,7 @@ export function publicDefinition(form: FormDefinition): PublicFormDefinition {
           minAmountCents: form.settings.payment.minAmountCents,
         }
       : null,
-    fields: form.fields
+    fields: [...form.fields]
       .sort((a, b) => a.position - b.position)
       .map(field => ({
         name: field.name,

@@ -5,7 +5,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
+import { dashboardOperationalError, dashboardOperationalIssue, requireDashboardAdmin } from '../dashboard-response'
 
 export default new Action({
   name: 'UpdateDeployScript',
@@ -14,6 +14,10 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const content = String(request.get('content') || '')
     if (!content.trim())
       return response.json({ success: false, message: 'Deploy script content is required.' }, { status: 422 })

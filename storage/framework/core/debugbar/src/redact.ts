@@ -165,7 +165,7 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
     return value ?? null
   switch (typeof value) {
     case 'string':
-      return truncate(value, limits.maxString)
+      return looksLikeSecret(value) ? REDACTED : truncate(value, limits.maxString)
     case 'number':
       return Number.isFinite(value) ? value : String(value)
     case 'boolean':

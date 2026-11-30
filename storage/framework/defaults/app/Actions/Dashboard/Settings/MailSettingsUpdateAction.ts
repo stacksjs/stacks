@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { updateMailSettings } from './mail-settings'
 
 export default new Action({
@@ -11,6 +11,10 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     let result
     try {
       result = await updateMailSettings(await request.all())

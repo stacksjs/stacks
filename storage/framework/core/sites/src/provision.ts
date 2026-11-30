@@ -1,4 +1,6 @@
-import { db } from '@stacksjs/database/runtime'
+import { randomUUIDv7 } from 'bun'
+import { db, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { clearSiteCache } from './resolver'
 
 /**
  * Creating a site and giving it something to serve.
@@ -64,38 +66,52 @@ export interface SiteProvisionResult {
  * pages never touches it at all.
  */
 export async function provisionSite(input: SiteProvisionInput): Promise<SiteProvisionResult> {
-  const existing = input.siteId
-    ? await db.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
-    : await db.selectFrom('sites').selectAll().where('subdomain', '=', input.subdomain).executeTakeFirst()
-
   const settings = JSON.stringify(input.settings ?? {})
-  let siteId: number
-  let created = false
 
-  if (existing) {
-    siteId = Number((existing as { id: number }).id)
-    await db
-      .updateTable('sites')
-      .set({ settings, ...(input.timezone ? { timezone: input.timezone } : {}) })
-      .where('id', '=', siteId)
-      .execute()
-  }
-  else {
-    const inserted = await db
+  const { siteId, created } = await db.transaction(async (trx: any) => {
+    const existing = input.siteId
+      ? await trx.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
+      : await trx.selectFrom('sites').selectAll().where('subdomain', '=', input.subdomain).executeTakeFirst()
+
+    if (existing) {
+      const id = Number((existing as { id: number }).id)
+      await trx
+        .updateTable('sites')
+        .set({ settings, ...(input.timezone ? { timezone: input.timezone } : {}) })
+        .where('id', '=', id)
+        .execute()
+      return { siteId: id, created: false }
+    }
+
+    const uuid = randomUUIDv7()
+    const inserted = await trx
       .insertInto('sites')
       .values({
+        uuid,
         name: input.name,
         subdomain: input.subdomain,
         status: 'active',
         settings,
         ...(input.timezone ? { timezone: input.timezone } : {}),
       })
-      .returning('id')
       .executeTakeFirst()
 
-    siteId = Number((inserted as { id: number } | undefined)?.id)
-    created = true
-  }
+    let id = Number((inserted as { insertId?: number | bigint, id?: number } | undefined)?.insertId
+      ?? (inserted as { id?: number } | undefined)?.id)
+    if (!Number.isFinite(id) || id <= 0) {
+      const row = await trx
+        .selectFrom('sites')
+        .select('id')
+        .where('subdomain', '=', input.subdomain)
+        .executeTakeFirst() as { id?: number } | undefined
+      id = Number(row?.id)
+    }
+
+    return { siteId: id, created: true }
+  }, sqliteWriteOptions())
+
+  // Invalidate any cached negative or stale site lookup immediately.
+  clearSiteCache()
 
   const pagesCreated: string[] = []
   const pagesKept: string[] = []

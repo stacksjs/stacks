@@ -70,6 +70,29 @@ export function isLocalRequest(request: Request, options: LocalRequestOptions = 
   if (forwarded && !forwarded.split(',').every(entry => isLoopbackAddress(entry)))
     return false
 
+  // Also check single-value proxy/CDN client IP headers so reverse proxies or
+  // tunnels that omit X-Forwarded-For cannot be mistaken for local clients.
+  for (const headerName of ['x-real-ip', 'cf-connecting-ip', 'true-client-ip']) {
+    const ip = request.headers.get(headerName)
+    if (ip && !isLoopbackAddress(ip))
+      return false
+  }
+
+  // RFC 7239 Forwarded header (`for=...;host=...`)
+  const rfcForwarded = request.headers.get('forwarded')
+  if (rfcForwarded) {
+    for (const part of rfcForwarded.split(',')) {
+      const forMatch = /\bfor=(?:"([^"]+)"|([^;\s]+))/i.exec(part)
+      const forValue = (forMatch?.[1] ?? forMatch?.[2])?.replace(/^\[|\]$/g, '').replace(/:\d+$/, '')
+      if (forValue && !isLoopbackAddress(forValue))
+        return false
+      const hostMatch = /\bhost=(?:"([^"]+)"|([^;\s]+))/i.exec(part)
+      const hostValue = hostMatch?.[1] ?? hostMatch?.[2]
+      if (hostValue && !isLocalHostname(hostValue, options.appUrl))
+        return false
+    }
+  }
+
   const forwardedHost = request.headers.get('x-forwarded-host')
   if (forwardedHost && !forwardedHost.split(',').every(entry => isLocalHostname(entry, options.appUrl)))
     return false
@@ -107,9 +130,20 @@ export function isSameOriginRequest(request: Request): boolean {
     catch {
       return false
     }
-    const hosts = [request.headers.get('x-forwarded-host'), request.headers.get('host')]
-      .flatMap(value => value ? value.split(',') : [])
-      .map(value => value.trim().toLowerCase())
+    const directHost = request.headers.get('host')?.trim().toLowerCase()
+    const hosts: string[] = []
+    if (directHost)
+      hosts.push(directHost)
+    // Only consider x-forwarded-host when it names a local dev host, preventing
+    // remote attackers from spoofing X-Forwarded-Host to bypass same-origin checks.
+    const forwardedHost = request.headers.get('x-forwarded-host')
+    if (forwardedHost) {
+      for (const entry of forwardedHost.split(',')) {
+        const trimmed = entry.trim().toLowerCase()
+        if (trimmed && isLocalHostname(trimmed))
+          hosts.push(trimmed)
+      }
+    }
     try {
       hosts.push(new URL(request.url).host.toLowerCase())
     }

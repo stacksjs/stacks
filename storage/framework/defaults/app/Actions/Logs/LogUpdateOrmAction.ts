@@ -13,7 +13,7 @@ export default new Action({
     const id = request.getParam('id')
     const model = await Log.findOrFail(id)
 
-    const result = model?.update(request.all())
+    const result = await model?.update(request.all())
 
     return response.json(result)
   },

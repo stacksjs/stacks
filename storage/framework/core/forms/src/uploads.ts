@@ -46,7 +46,7 @@ function uploadConfig(): FormsUploadConfig {
 
 /** Lowercase extension of a filename, without the dot. `''` when it has none. */
 export function extensionOf(filename: string): string {
-  const base = filename.split('/').pop() ?? ''
+  const base = filename.split(/[/\\]/).pop() ?? ''
   const dot = base.lastIndexOf('.')
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
 }
@@ -96,13 +96,12 @@ export function isOwnedUploadPath(form: Pick<FormDefinition, 'uuid'>, path: unkn
   if (typeof path !== 'string' || path.length === 0 || path.length > 1024)
     return false
 
-  // No traversal, no absolute paths, no protocol-relative or absolute URLs —
-  // any of which would take the value out of the prefix while still starting
-  // with it.
-  if (path.includes('..') || path.startsWith('/') || path.includes('://') || path.includes('\\'))
+  // No traversal, no absolute paths, no protocol-relative or absolute URLs, no control bytes.
+  if (path.includes('..') || path.startsWith('/') || path.includes('://') || path.includes('\\') || /[\u0000-\u001F\u007F]/.test(path))
     return false
 
-  return path.startsWith(`${formUploadPrefix(form)}/`)
+  const prefix = `${formUploadPrefix(form)}/`
+  return path.startsWith(prefix) && path.length > prefix.length && !path.endsWith('/')
 }
 
 /**

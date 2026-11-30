@@ -40,7 +40,9 @@ export function sitesOptions(): ResolvedSitesOptions {
     baseDomain: normalizeHost(raw.baseDomain ?? ''),
     platformHosts: (raw.platformHosts ?? []).map(normalizeHost),
     strict: raw.strict ?? false,
-    trustProxyHost: raw.trustProxyHost ?? true,
+    // Fail closed by default: only trust X-Forwarded-Host when explicitly opted in
+    // behind a reverse proxy that strips/overwrites client-supplied headers.
+    trustProxyHost: raw.trustProxyHost ?? false,
     cacheTtlSeconds: raw.cacheTtlSeconds ?? 60,
   }
 }
@@ -152,11 +154,28 @@ export const databaseSiteStore: SiteStore = {
 // network hop. `clearSiteCache()` is wired to Site/SiteDomain observe events
 // for the common single-process case.
 const CACHE_KEY = Symbol.for('stacks.sites.hostCache')
+const MAX_HOST_CACHE_ENTRIES = 1000
 const hostCache = ((globalThis as Record<symbol, unknown>)[CACHE_KEY]
   ??= new Map<string, { site: SiteContext | null, expiresAt: number }>()) as Map<string, { site: SiteContext | null, expiresAt: number }>
 
 export function clearSiteCache(): void {
   hostCache.clear()
+}
+
+function setHostCache(host: string, site: SiteContext | null, ttlSeconds: number): void {
+  const now = Date.now()
+  if (hostCache.size >= MAX_HOST_CACHE_ENTRIES) {
+    for (const [key, entry] of hostCache) {
+      if (entry.expiresAt <= now)
+        hostCache.delete(key)
+    }
+    while (hostCache.size >= MAX_HOST_CACHE_ENTRIES) {
+      const oldest = hostCache.keys().next().value
+      if (oldest === undefined) break
+      hostCache.delete(oldest)
+    }
+  }
+  hostCache.set(host, { site, expiresAt: now + Math.max(1, ttlSeconds) * 1000 })
 }
 
 /**
@@ -177,8 +196,15 @@ export async function resolveSiteByHost(
     return null
 
   const cached = hostCache.get(host)
-  if (cached && cached.expiresAt > Date.now())
-    return cached.site
+  if (cached) {
+    if (cached.expiresAt > Date.now()) {
+      // Refresh LRU recency on hit.
+      hostCache.delete(host)
+      hostCache.set(host, cached)
+      return cached.site
+    }
+    hostCache.delete(host)
+  }
 
   const kind = classifyHost(host, options)
   let site: SiteContext | null = null
@@ -187,7 +213,7 @@ export async function resolveSiteByHost(
   else if (kind.kind === 'subdomain')
     site = await store.bySubdomain(kind.subdomain)
 
-  hostCache.set(host, { site, expiresAt: Date.now() + options.cacheTtlSeconds * 1000 })
+  setHostCache(host, site, options.cacheTtlSeconds)
   return site
 }
 

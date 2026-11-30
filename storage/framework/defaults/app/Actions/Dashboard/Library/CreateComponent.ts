@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { Action, createComponent as scaffoldComponent } from '@stacksjs/actions'
 import { userComponentsPath } from '@stacksjs/path'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { componentSourceRows } from './library-source'
 
 export default new Action({
@@ -13,6 +13,10 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const name = String(request.get('name') || '').trim()
 
     if (!/^[A-Z][A-Za-z0-9]*$/.test(name))

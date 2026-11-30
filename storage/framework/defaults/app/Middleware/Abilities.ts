@@ -22,11 +22,12 @@ export default new Middleware({
   async handle(request) {
     // Get the required abilities from middleware parameters
     // This would be passed like 'abilities:read,write'
-    const requiredAbilities = request._middlewareParams?.abilities?.split(',') || []
+    const requiredAbilities = (request._middlewareParams?.abilities?.split(',') || [])
+      .map((a: string) => a.trim())
+      .filter(Boolean)
 
     if (requiredAbilities.length === 0) {
-      // No abilities required, pass through
-      return
+      throw new HttpError(500, 'Abilities middleware requires at least one ability parameter')
     }
 
     // Get the current access token

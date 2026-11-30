@@ -112,10 +112,14 @@ route.post('/api/forms/{uuid}/submissions', async (request: any) => {
   const body = (typeof request.all === 'function' ? request.all() : request.body) ?? {}
   const { _hp, _renderedMs, ...payload } = body as Record<string, unknown>
 
+  const renderedAtMs = typeof _renderedMs === 'number'
+    ? _renderedMs
+    : (typeof _renderedMs === 'string' && /^\d+$/.test(_renderedMs.trim()) ? Number(_renderedMs.trim()) : undefined)
+
   const result = await submitForm(form, payload, {
     ip: typeof request.ip === 'function' ? request.ip() : request.ip,
     honeypot: typeof _hp === 'string' ? _hp : undefined,
-    renderedAtMs: typeof _renderedMs === 'number' ? _renderedMs : undefined,
+    renderedAtMs,
   })
 
   if (!result.ok) {

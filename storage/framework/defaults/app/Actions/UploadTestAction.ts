@@ -1,4 +1,8 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { isLocalDeployment } from '@stacksjs/env'
+
+const SAFE_TEST_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'csv'])
+const MAX_UPLOAD_TEST_BYTES = 10 * 1024 * 1024
 
 interface Request {
   file: (key: string) => any
@@ -8,9 +12,13 @@ interface Request {
 
 export default new Action({
   name: 'Upload Test',
-  description: 'Test file upload to public directory',
+  description: 'Test file upload to public directory (local development only)',
 
   async handle(request?: Request) {
+    if (!isLocalDeployment()) {
+      return { success: false, message: 'Upload test endpoint is only available in local development.' }
+    }
+
     if (!request) {
       return { success: false, message: 'No request provided' }
     }
@@ -25,8 +33,19 @@ export default new Action({
       return { success: false, message: 'File is empty' }
     }
 
-    // Get optional directory from request
-    const directory = request.get('directory', 'uploads')
+    const size = Number(file.getSize?.() ?? 0)
+    if (size <= 0 || size > MAX_UPLOAD_TEST_BYTES) {
+      return { success: false, message: 'File must be between 1 byte and 10 MB.' }
+    }
+
+    const ext = String(file.extension ?? '').toLowerCase().replace(/^\./, '')
+    if (!SAFE_TEST_EXTENSIONS.has(ext)) {
+      return { success: false, message: `Unsupported file extension: ${ext || '(none)'}` }
+    }
+
+    // Restrict optional directory to a single safe segment under uploads.
+    const rawDir = String(request.get('directory', 'uploads') ?? 'uploads').trim()
+    const directory = /^[a-z0-9_-]{1,64}$/i.test(rawDir) ? rawDir : 'uploads'
 
     try {
       // Store to public directory using UploadedFile methods. storePublicly

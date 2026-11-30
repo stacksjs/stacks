@@ -179,12 +179,18 @@ export async function applyCompression(request: Request, response: Response, bod
   const encoding = pickEncoding(request.headers.get('accept-encoding'))
   if (!encoding) return response
 
+  // Skip buffering/compressing oversized responses to avoid OOM on large downloads/streams.
+  const MAX_COMPRESS_BYTES = 10 * 1024 * 1024
+  const declaredLen = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_COMPRESS_BYTES)
+    return response
+
   // Buffer the body. We need the full payload to compress synchronously
   // (Bun.gzipSync / brotliCompressSync) AND to know the post-compression
   // length for the Content-Length header.
   const bodyBuf = Buffer.from(await response.arrayBuffer())
-  if (bodyBuf.byteLength < MIN_COMPRESS_BYTES) {
-    // Body too small — re-emit as a fresh Response since we already
+  if (bodyBuf.byteLength < MIN_COMPRESS_BYTES || bodyBuf.byteLength > MAX_COMPRESS_BYTES) {
+    // Body too small or too large — re-emit as a fresh Response since we already
     // consumed `response.body` above.
     return new Response(bodyBuf, {
       status: response.status,
@@ -215,6 +221,10 @@ export async function applyCompression(request: Request, response: Response, bod
   const newHeaders = new Headers(response.headers)
   newHeaders.set('Content-Encoding', encoding)
   newHeaders.set('Content-Length', String(compressed.byteLength))
+  // RFC 9110 §8.8.3.3: changing the representation encoding invalidates a strong ETag.
+  const etag = newHeaders.get('ETag')
+  if (etag && !etag.startsWith('W/'))
+    newHeaders.set('ETag', `W/${etag}`)
   // Caches MUST key on Accept-Encoding once we vary the body by it,
   // otherwise a gzip-only proxy serves a brotli body to a gzip-only
   // client and the response is undecodable.

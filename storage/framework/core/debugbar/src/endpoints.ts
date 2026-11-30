@@ -89,6 +89,10 @@ export async function signInAsUsers(runtime: DebugbarRuntime): Promise<DebugbarU
 }
 
 function signInAsEnabled(runtime: DebugbarRuntime): boolean {
+  // Never leave user impersonation enabled by default when the debugbar is
+  // exposed remotely; remote impersonation requires explicit opt-in.
+  if (runtime.config.allowRemote === true)
+    return runtime.config.signInAs?.enabled === true
   return runtime.config.signInAs?.enabled !== false
 }
 

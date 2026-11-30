@@ -95,7 +95,11 @@ export async function completeSubmissionPayment(submissionUuid: string, paymentI
     .where('status', '=', 'pending_payment')
     .execute() as unknown
 
-  const count = typeof updated === 'number' ? updated : Number((updated as { changes?: number })?.changes ?? 0)
+  const first = Array.isArray(updated) ? updated[0] : updated
+  const row = first as { changes?: number | bigint, affectedRows?: number | bigint, numAffectedRows?: number | bigint, numUpdatedRows?: number | bigint } | null | undefined
+  const count = typeof updated === 'number'
+    ? updated
+    : Number(row?.changes ?? row?.affectedRows ?? row?.numAffectedRows ?? row?.numUpdatedRows ?? 0)
   return count > 0
 }
 
@@ -180,10 +184,9 @@ export async function submissionIdentity(submissionId: number): Promise<{ email:
 
 function csvEscape(value: unknown): string {
   const text = value === undefined || value === null ? '' : String(value)
-  // A leading =, +, -, @ would execute as a formula when the export opens in
-  // a spreadsheet - the classic CSV-injection trap for anything
-  // parent-supplied.
-  const defused = /^[=+\-@]/.test(text) ? `'${text}` : text
+  // A leading =, +, -, @ (even after leading whitespace/tabs/CR) would execute
+  // as a formula when the export opens in a spreadsheet.
+  const defused = /^[\s\t\r\n]*[=+\-@]|^[\t\r]/.test(text) ? `'${text}` : text
   return /[",\n\r]/.test(defused) ? `"${defused.replace(/"/g, '""')}"` : defused
 }
 

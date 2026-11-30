@@ -1,3 +1,4 @@
+import { resolveAuthenticatedMembership } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware } from '@stacksjs/router'
@@ -23,15 +24,28 @@ export default new Middleware({
       throw new HttpError(401, 'Unauthenticated.')
     }
 
-    // Check if user belongs to any team
-    if (!user.current_team_id && !user.team_id) {
+    let teamId = user.current_team_id ?? user.team_id ?? null
+    let teamRole: string | null = user.team_role ?? null
+
+    if (!teamId) {
+      const membership = await resolveAuthenticatedMembership(request).catch(() => null)
+      if (membership) {
+        teamId = membership.teamId
+        teamRole = membership.role
+      }
+    }
+
+    if (!teamId) {
       throw new HttpError(403, 'You must belong to a team to access this resource.')
     }
 
-    // If a specific role is required (e.g., 'team:owner')
-    const requiredRole = request._middlewareParams?.team
-    if (requiredRole && user.team_role !== requiredRole) {
-      throw new HttpError(403, `This action requires the '${requiredRole}' team role.`)
+    // If a specific role is required (e.g., 'team:owner' or 'team:owner,admin')
+    const rawRequired = request._middlewareParams?.team
+    if (rawRequired) {
+      const allowedRoles = rawRequired.split(',').map((r: string) => r.trim()).filter(Boolean)
+      if (allowedRoles.length > 0 && (!teamRole || !allowedRoles.includes(teamRole))) {
+        throw new HttpError(403, `This action requires the '${allowedRoles.join("' or '")}' team role.`)
+      }
     }
   },
 })

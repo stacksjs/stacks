@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { Deployment } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
+import { dashboardOperationalError, dashboardOperationalIssue, requireDashboardAdmin } from '../dashboard-response'
 import { booleanValue, deploymentCommandArgs, deploymentPreviewCommandArgs } from './deployment-input'
 import { runDeploymentPreview } from './deployment-preview'
 
@@ -26,6 +26,10 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const dryRun = booleanValue(request.get('dryRun') || request.get('dry_run'))
     if (dryRun) {
       let previewArgs: string[]

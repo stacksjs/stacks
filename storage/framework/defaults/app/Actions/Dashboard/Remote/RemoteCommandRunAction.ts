@@ -23,6 +23,9 @@ export default new Action({
       // `request.user()` answers `AuthenticatedUser | undefined`; the gate and
       // the audit identity both want the model or an explicit null.
       const user = (await request.user()) ?? null
+      if (!user)
+        return response.json({ message: 'Authentication required.' }, 401)
+
       const hostKey = request.get('host')
       const commandKey = request.get('command')
 

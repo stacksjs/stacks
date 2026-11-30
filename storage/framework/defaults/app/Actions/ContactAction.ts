@@ -28,14 +28,16 @@ export default new Action({
     // flood tops out fast.
     await rateLimit('contact-form', 5).per('minute')
 
-    const name = String(request.get('name') || '').trim()
+    const name = String(request.get('name') || '').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 120)
     const email = String(request.get('email') || '').trim()
     const message = String(request.get('message') || '').trim()
 
-    if (!email.includes('@'))
+    if (!email || email.length > 254 || /[\r\n\0]/.test(email) || !/^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]+$/.test(email))
       return { success: false, message: 'A valid email is required' }
     if (!message)
       return { success: false, message: 'A message is required' }
+    if (message.length > 10_000)
+      return { success: false, message: 'Message must be 10,000 characters or fewer' }
 
     const appName = config.app.name || 'Stacks'
     const fromAddress = config.email.from?.address || 'hello@stacksjs.com'

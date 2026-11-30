@@ -8,6 +8,7 @@
  */
 import type { BootOptions, DebugbarRuntime } from './runtime'
 import process from 'node:process'
+import { peerAddress } from '@stacksjs/router'
 import { recordException } from './collectors/exceptions'
 import { runWithCollection } from './context'
 import { isLocalRequest } from './guard'
@@ -41,7 +42,8 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
     catch {
       return next()
     }
-    if (request.method === 'OPTIONS' || !shouldCollect(runtime, path) || !isLocalRequest(request, local))
+    const peer = peerAddress(request)
+    if (request.method === 'OPTIONS' || !shouldCollect(runtime, path) || !isLocalRequest(request, peer ? { ...local, peer } : local))
       return next()
 
     const collection = beginCollection(runtime, request)

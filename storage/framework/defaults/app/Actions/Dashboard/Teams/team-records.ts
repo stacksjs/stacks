@@ -69,8 +69,16 @@ export function invitationStatus(status: unknown, expiresAt: unknown, now: Date 
   if (value !== 'pending')
     return value
 
-  const expires = new Date(String(expiresAt || '').replace(' ', 'T'))
-  return Number.isNaN(expires.getTime()) || expires.getTime() > now.getTime()
+  const raw = String(expiresAt || '').trim()
+  if (!raw)
+    return 'expired'
+
+  // `sqlTimestamp` writes UTC without a timezone suffix; parse as UTC so
+  // non-UTC servers never drift expiry by the local offset.
+  const iso = raw.replace(' ', 'T')
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`
+  const expires = new Date(normalized)
+  return !Number.isNaN(expires.getTime()) && expires.getTime() > now.getTime()
     ? value
     : 'expired'
 }

@@ -21,7 +21,8 @@ import { Middleware, verifySignedUrl } from '@stacksjs/router'
  */
 export default new Middleware({
   name: 'Signed',
-  priority: 5,
+  // Priority 0 so signed-URL verification runs ahead of Auth (priority 1).
+  priority: 0,
   async handle(request) {
     const result = verifySignedUrl(request.url)
     if (result.valid) return
