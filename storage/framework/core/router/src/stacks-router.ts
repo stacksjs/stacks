@@ -825,17 +825,40 @@ class BoundedMap<K, V> {
  *   to anyone who hit the URL in a `STACKS_EXPOSE_ROUTES=1`
  *   production deployment (stacksjs/stacks#1859 R-4).
  */
+function isLocalExposeEnvironment(): boolean {
+  const appEnv = (process.env.APP_ENV ?? '').trim().toLowerCase()
+  const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase()
+  const name = appEnv || nodeEnv
+  if (name === 'production' || name === 'prod' || name === 'staging')
+    return false
+  if (name === 'test' || name === 'testing')
+    return true
+
+  const appUrl = (process.env.APP_URL ?? '').trim()
+  if (appUrl) {
+    try {
+      const host = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`).hostname.toLowerCase()
+      return host === 'localhost'
+        || host.endsWith('.localhost')
+        || host === '127.0.0.1'
+        || host === '0.0.0.0'
+        || host === '::1'
+        || host === '[::1]'
+    }
+    catch {
+      return false
+    }
+  }
+
+  return name === '' || name === 'local' || name === 'dev'
+}
+
+let routerTimingSafeEqual: ((a: Buffer, b: Buffer) => boolean) | undefined
+
 function isExposeRoutesAuthorized(req: Request): boolean {
   const flag = process.env.STACKS_EXPOSE_ROUTES ?? ''
-  if (!flag) {
-    const env = (process.env.APP_ENV ?? '').toLowerCase()
-    const isProd = env === 'production' || process.env.NODE_ENV === 'production'
-    return !isProd
-  }
-  if (flag === '1') {
-    const env = (process.env.APP_ENV ?? '').toLowerCase()
-    const isProd = env === 'production' || process.env.NODE_ENV === 'production'
-    return !isProd
+  if (!flag || flag === '1') {
+    return isLocalExposeEnvironment()
   }
 
   // Token mode — flag is the required value; request must echo it.
@@ -844,10 +867,13 @@ function isExposeRoutesAuthorized(req: Request): boolean {
     || req.headers.get('X-Stacks-Routes-Token')
     || url.searchParams.get('token')
     || ''
-  if (typeof submitted !== 'string' || submitted.length === 0 || submitted.length !== flag.length) return false
+  if (typeof submitted !== 'string' || submitted.length === 0) return false
   try {
-    const encoder = new TextEncoder()
-    return crypto.timingSafeEqual(encoder.encode(submitted), encoder.encode(flag))
+    const a = Buffer.from(submitted, 'utf8')
+    const b = Buffer.from(flag, 'utf8')
+    if (a.length !== b.length) return false
+    routerTimingSafeEqual ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).timingSafeEqual
+    return routerTimingSafeEqual(a, b)
   }
   catch {
     return false
@@ -2799,6 +2825,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
             // JSON-RPC has its own wire envelope; correlation belongs in headers.
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jsonrpc !== '2.0') {
               const newHeaders = new Headers(response.headers)
+              newHeaders.delete('content-length')
               setHeaders(newHeaders)
               return new Response(JSON.stringify({ ...parsed, request_id: reqId }), {
                 status: response.status,
@@ -4885,7 +4912,9 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
   },
   // File handling — returns UploadedFile with store/storeAs methods.
   file(key: string) {
-    const files = (this.files || {}) as Record<string, File | File[]>
+    const files = this.files as Record<string, File | File[]> | undefined
+    if (!files || !Object.hasOwn(files, key))
+      return null
     const file = files[key]
     if (!file)
       return null
@@ -4893,7 +4922,9 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     return rawFile ? createUploadedFile(rawFile) : null
   },
   getFiles(key: string) {
-    const files = (this.files || {}) as Record<string, File | File[]>
+    const files = this.files as Record<string, File | File[]> | undefined
+    if (!files || !Object.hasOwn(files, key))
+      return []
     const file = files[key]
     if (!file)
       return []
@@ -4901,8 +4932,8 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     return fileArray.map(createUploadedFile)
   },
   hasFile(key: string) {
-    const files = (this.files || {}) as Record<string, File | File[]>
-    return key in files && files[key] !== undefined
+    const files = this.files as Record<string, File | File[]> | undefined
+    return !!files && Object.hasOwn(files, key) && files[key] !== undefined
   },
   allFiles() {
     const files = (this.files || {}) as Record<string, File | File[]>
@@ -5461,11 +5492,11 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
     else if (mediaType.includes('multipart/form-data')) {
       const formData = await req.clone().formData()
       const formBody: Record<string, unknown> = Object.create(null)
-      const files: Record<string, File | File[]> = {}
+      const files: Record<string, File | File[]> = Object.create(null)
 
       formData.forEach((value, key) => {
         if (value instanceof File) {
-          if (files[key]) {
+          if (Object.hasOwn(files, key) && files[key]) {
             if (Array.isArray(files[key])) {
               (files[key] as File[]).push(value)
             }
@@ -7090,9 +7121,11 @@ async function handleLoadedServerRequest(request: Request): Promise<Response> {
           path,
           method,
         }
+        const newHeaders = new Headers(response.headers)
+        newHeaders.delete('content-length')
         return new Response(JSON.stringify(enriched), {
           status: 404,
-          headers: response.headers,
+          headers: newHeaders,
         })
       }
     }

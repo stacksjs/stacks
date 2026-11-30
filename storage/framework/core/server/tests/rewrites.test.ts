@@ -84,6 +84,16 @@ describe('resolveRewrite', () => {
     const rules = resolveRewriteRules({ '/part-*': '/api/part-*' })
     expect(resolveRewrite('/part-7.xml', rules)).toBe('/api/part-7.xml')
   })
+
+  it('enforces directory boundary on /* rules and lets exact + prefix coexist', () => {
+    const mixed = resolveRewriteRules({
+      '/blog': '/api/blog-index',
+      '/blog/*': '/api/blog/*',
+    })
+    expect(resolveRewrite('/blog', mixed)).toBe('/api/blog-index')
+    expect(resolveRewrite('/blog/post-1', mixed)).toBe('/api/blog/post-1')
+    expect(resolveRewrite('/blogging', mixed)).toBeUndefined()
+  })
 })
 
 describe('describeRewriteRules', () => {

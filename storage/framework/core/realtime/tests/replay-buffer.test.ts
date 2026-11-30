@@ -98,8 +98,8 @@ describe('Replay buffer (stacksjs/stacks#1877 R-3)', () => {
 
     pruneExpired()
     const snap = debugSnapshot()
-    expect(snap.a?.count).toBe(0)
-    expect(snap.b?.count).toBe(0)
+    expect(snap.a).toBeUndefined()
+    expect(snap.b).toBeUndefined()
   })
 
   test('glob-ish channel matching: * matches all', () => {

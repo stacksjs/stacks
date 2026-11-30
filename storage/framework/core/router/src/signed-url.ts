@@ -80,6 +80,12 @@ function timingSafeEqual(a: Buffer, b: Buffer): boolean {
  * runtimes — normalise to lower then compare byte-wise.
  */
 function safeEqualHex(a: string, b: string): boolean {
+  // Reject non-hex characters explicitly: Buffer.from(str, 'hex') stops at the
+  // first invalid char and would otherwise accept trailing garbage.
+  if (a.length === 0 || a.length !== b.length || a.length % 2 !== 0)
+    return false
+  if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b))
+    return false
   const ba = Buffer.from(a.toLowerCase(), 'hex')
   const bb = Buffer.from(b.toLowerCase(), 'hex')
   if (ba.length !== bb.length) return false
@@ -127,7 +133,7 @@ export interface SignedUrlOptions {
  */
 export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   const secret = getSigningSecret()
-  const url = input.startsWith('http')
+  const url = /^https?:\/\//i.test(input)
     ? new URL(input)
     : new URL(input.startsWith('/') ? input : `/${input}`, configuredAppOrigin() ?? 'https://localhost')
 
@@ -209,11 +215,18 @@ export type SignedUrlVerifyResult =
  */
 export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
   const url = typeof input === 'string' ? new URL(input, configuredAppOrigin() ?? 'https://localhost') : input
-  const presented = url.searchParams.get(SIGNATURE_PARAM)
-  if (!presented) return { valid: false, reason: 'missing-signature' }
+  const signatures = url.searchParams.getAll(SIGNATURE_PARAM)
+  if (signatures.length === 0 || !signatures[0]) return { valid: false, reason: 'missing-signature' }
+  if (signatures.length > 1) return { valid: false, reason: 'invalid-signature' }
+  const presented = signatures[0]
 
-  const expiresRaw = url.searchParams.get(EXPIRES_PARAM)
+  const expiresValues = url.searchParams.getAll(EXPIRES_PARAM)
+  if (expiresValues.length > 1) return { valid: false, reason: 'invalid-signature' }
+  const expiresRaw = expiresValues[0] ?? null
   if (expiresRaw !== null) {
+    if (!/^\d+$/.test(expiresRaw)) {
+      return { valid: false, reason: 'expired' }
+    }
     const expires = Number.parseInt(expiresRaw, 10)
     if (!Number.isFinite(expires) || Date.now() / 1000 > expires) {
       return { valid: false, reason: 'expired' }

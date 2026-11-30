@@ -125,4 +125,13 @@ describe('signed links behind a proxy', () => {
     expect(verifySignedUrl(signed)).toEqual({ valid: true })
     expect(verifySignedUrl(`http://127.0.0.1:3000${new URL(signed).pathname}${new URL(signed).search}`)).toEqual({ valid: true })
   })
+
+  test('rejects duplicate signature/expires, trailing non-hex garbage, and supports /http-prefixed paths', () => {
+    const signed = signUrl('/http-status?ok=1', { ttl: 60 })
+    expect(signed).toContain('/http-status?')
+    expect(verifySignedUrl(signed)).toEqual({ valid: true })
+    expect(verifySignedUrl(`${signed}ZZ`)).toEqual({ valid: false, reason: 'invalid-signature' })
+    expect(verifySignedUrl(`${signed}&signature=deadbeef`)).toEqual({ valid: false, reason: 'invalid-signature' })
+    expect(verifySignedUrl(`${signed}&expires=9999999999`)).toEqual({ valid: false, reason: 'invalid-signature' })
+  })
 })

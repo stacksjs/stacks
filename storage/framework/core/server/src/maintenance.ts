@@ -332,16 +332,35 @@ export function bypassCookieName(mode: SiteMode = 'maintenance'): string {
   return mode === 'coming-soon' ? 'stacks_coming_soon_bypass' : 'stacks_maintenance_bypass'
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  if (!a || !b)
+    return false
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length)
+    return false
+  const cryptoMod = process.getBuiltinModule('node:crypto') as typeof import('node:crypto')
+  return cryptoMod.timingSafeEqual(bufA, bufB)
+}
+
 export function hasValidBypassCookie(cookies: Record<string, string>, secret: string, mode: SiteMode = 'maintenance'): boolean {
   const bypassCookie = cookies[bypassCookieName(mode)]
-  return bypassCookie === secret
+  if (!bypassCookie || !secret)
+    return false
+  return constantTimeEqual(bypassCookie, secret)
 }
 
 /**
- * Check if a request path matches the bypass secret
+ * Check if a request path matches the bypass secret (constant-time on the
+ * first path segment so response timing cannot leak secret prefixes).
  */
 export function isSecretPath(path: string, secret: string): boolean {
-  return path === `/${secret}` || path.startsWith(`/${secret}/`)
+  if (!secret || !path.startsWith('/'))
+    return false
+  const rest = path.slice(1)
+  const slash = rest.indexOf('/')
+  const firstSegment = slash === -1 ? rest : rest.slice(0, slash)
+  return constantTimeEqual(firstSegment, secret)
 }
 
 /**
@@ -483,7 +502,12 @@ export function siteModeResponse(payload: MaintenancePayload): Response {
  * Create bypass cookie
  */
 export function bypassCookieValue(secret: string, mode: SiteMode = 'maintenance'): string {
-  return `${bypassCookieName(mode)}=${secret}; Path=/; HttpOnly; SameSite=Lax`
+  // Reject cookie delimiters / control chars that could inject attributes.
+  // eslint-disable-next-line no-control-regex
+  const safeSecret = secret.replace(/[;\r\n\u0000-\u001F\u007F]/g, '')
+  const appUrl = (process.env.APP_URL || '').trim().toLowerCase()
+  const secure = appUrl.startsWith('https://') ? '; Secure' : ''
+  return `${bypassCookieName(mode)}=${safeSecret}; Path=/; HttpOnly; SameSite=Lax${secure}`
 }
 
 /**
@@ -718,6 +742,9 @@ function applyMaintenanceGate(req: Request, payload: MaintenancePayload | null):
       headers: {
         'Location': location,
         'Set-Cookie': bypassCookieValue(payload.secret, mode),
+        'Cache-Control': 'no-store',
+        'Pragma': 'no-cache',
+        'Referrer-Policy': 'no-referrer',
       },
     })
   }

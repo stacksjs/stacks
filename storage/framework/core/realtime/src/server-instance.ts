@@ -56,14 +56,81 @@ export function createBroadcastHub(config: ServerConfig = {}): BroadcastServer {
   return server
 }
 
+function isLoopbackHostname(host: string): boolean {
+  const normalized = host.toLowerCase()
+  return normalized === 'localhost'
+    || normalized.endsWith('.localhost')
+    || normalized === '127.0.0.1'
+    || normalized === '::1'
+    || normalized === '[::1]'
+}
+
+function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
+  const originHeader = req.headers.get('origin')
+  if (!originHeader)
+    return true
+
+  let parsedOrigin: URL
+  try {
+    parsedOrigin = new URL(originHeader)
+  }
+  catch {
+    return false
+  }
+
+  const origin = parsedOrigin.origin
+
+  // Same-origin upgrades are always allowed.
+  try {
+    const reqUrl = new URL(req.url)
+    if (reqUrl.origin === origin)
+      return true
+    // Allow loopback-to-loopback during local development (e.g. dashboard on :3000 -> ws on :6001).
+    if (isLoopbackHostname(reqUrl.hostname) && isLoopbackHostname(parsedOrigin.hostname))
+      return true
+  }
+  catch { /* ignore invalid req.url */ }
+
+  const configuredCors = (config as { cors?: { origin?: string | string[] | boolean }, allowedOrigins?: string[] })
+  const explicitOrigins = configuredCors.allowedOrigins
+  if (Array.isArray(explicitOrigins)) {
+    if (explicitOrigins.includes('*') || explicitOrigins.includes(origin))
+      return true
+  }
+
+  const corsOrigin = configuredCors.cors?.origin
+  if (corsOrigin === true || corsOrigin === '*')
+    return true
+  if (typeof corsOrigin === 'string' && corsOrigin === origin)
+    return true
+  if (Array.isArray(corsOrigin) && (corsOrigin.includes('*') || corsOrigin.includes(origin)))
+    return true
+
+  const appUrl = process.env.APP_URL?.trim()
+  if (appUrl) {
+    try {
+      const appOrigin = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).origin
+      if (appOrigin === origin)
+        return true
+    }
+    catch { /* ignore malformed APP_URL */ }
+  }
+
+  return false
+}
+
 /**
- * The connection authorizer Stacks gives the broadcast server: the
- * authenticator installed with `setWsAuthenticator()` (read on every
+ * The connection authorizer Stacks gives the broadcast server: validates
+ * browser `Origin` headers against cross-site WebSocket hijacking (CSWSH),
+ * runs the authenticator installed with `setWsAuthenticator()` (read on every
  * upgrade, so one installed after the server started still applies), then
- * any `authorizeConnection` the app passed in its own config.
+ * runs any `authorizeConnection` the app passed in its own config.
  */
 function stacksConnectionAuthorizer(config: ServerConfig): NonNullable<ServerConfig['authorizeConnection']> {
   return async (req, user) => {
+    if (!isAllowedWsOrigin(req, config))
+      return { ok: false, status: 403, message: 'Forbidden origin' }
+
     let accepted: { user?: User | null, data?: Record<string, unknown> } = {}
 
     const authenticate = getWsAuthenticator()

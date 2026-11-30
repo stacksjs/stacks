@@ -55,6 +55,12 @@ export interface ReplayBufferConfig {
    * than this are evicted lazily on read. Default: 5 minutes.
    */
   ttlMs?: number
+  /**
+   * Maximum distinct channels tracked in memory at once. When reached,
+   * expired channels are pruned first and the oldest channel is evicted.
+   * Default: 10000.
+   */
+  maxChannels?: number
 }
 
 export interface BufferedMessage {
@@ -79,6 +85,7 @@ interface BufferRegistry {
   channels: string[]
   maxPerChannel: number
   ttlMs: number
+  maxChannels: number
   state: Map<string, ChannelState>
 }
 
@@ -104,6 +111,7 @@ export function setReplayBuffer(cfg: ReplayBufferConfig | null): void {
     channels: cfg.channels ?? [],
     maxPerChannel: cfg.maxPerChannel ?? 100,
     ttlMs: cfg.ttlMs ?? 5 * 60_000,
+    maxChannels: Math.max(1, cfg.maxChannels ?? 10_000),
     state: new Map(),
   }
 }
@@ -142,15 +150,29 @@ function shouldBuffer(channel: string): boolean {
 export function recordBroadcast(channel: string, event: string, data: unknown): number | null {
   if (!registry || !shouldBuffer(channel)) return null
 
+  const now = Date.now()
   let state = registry.state.get(channel)
   if (!state) {
+    if (registry.state.size >= registry.maxChannels) {
+      pruneExpired()
+      while (registry.state.size >= registry.maxChannels) {
+        const oldestKey = registry.state.keys().next().value
+        if (oldestKey === undefined) break
+        registry.state.delete(oldestKey)
+      }
+    }
     state = { messages: [], nextSeq: firstSeq() }
     registry.state.set(channel, state)
+  }
+  else {
+    // Drop expired entries from this channel before appending.
+    while (state.messages.length > 0 && now - state.messages[0]!.ts > registry.ttlMs)
+      state.messages.shift()
   }
 
   const msg: BufferedMessage = {
     seq: state.nextSeq++,
-    ts: Date.now(),
+    ts: now,
     event,
     data,
   }
@@ -191,7 +213,10 @@ export function replaySince(channel: string, sinceSeq: number): BufferedMessage[
   while (state.messages.length > 0 && now - state.messages[0]!.ts > ttl)
     state.messages.shift()
 
-  if (state.messages.length === 0) return []
+  if (state.messages.length === 0) {
+    registry.state.delete(channel)
+    return []
+  }
   // Binary-search would be marginally faster; linear is fine at
   // maxPerChannel=100 and clearer for the buffer's volume.
   return state.messages.filter(m => m.seq > sinceSeq)
@@ -206,9 +231,11 @@ export function pruneExpired(): void {
   if (!registry) return
   const now = Date.now()
   const ttl = registry.ttlMs
-  for (const state of registry.state.values()) {
+  for (const [channel, state] of registry.state.entries()) {
     while (state.messages.length > 0 && now - state.messages[0]!.ts > ttl)
       state.messages.shift()
+    if (state.messages.length === 0)
+      registry.state.delete(channel)
   }
 }
 

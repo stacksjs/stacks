@@ -61,4 +61,30 @@ describe('the dev error page', () => {
     expect(html).toMatch(/<title>[^<]*\S[^<]*<\/title>/)
     expect(html.length).toBeGreaterThan(10_000)
   })
+
+  it('escapes inline script breakouts in markdownJson and redacts sensitive headers/body', async () => {
+    const { buildErrorPageViewModel } = await import('../src/error-page-view-model')
+    const vm = await buildErrorPageViewModel({
+      error: new Error('</script><script>alert(1)</script>'),
+      status: 500,
+      config: { snippetLines: 0 },
+      request: {
+        method: 'POST',
+        url: 'http://localhost/login',
+        headers: {
+          'authorization': 'Bearer secret-token',
+          'cookie': 'session=topsecret',
+          'content-type': 'application/json',
+        },
+        body: { email: 'alice@example.com', password: 'super-secret-password' },
+      },
+    })
+
+    expect(vm.markdownJson).not.toContain('</script>')
+    expect(vm.markdownJson).toContain('\\u003c/script\\u003e')
+    expect(vm.headers.find(h => h.key === 'authorization')?.value).toBe('[REDACTED]')
+    expect(vm.headers.find(h => h.key === 'cookie')?.value).toBe('[REDACTED]')
+    expect(vm.bodyContent).not.toContain('super-secret-password')
+    expect(vm.bodyContent).toContain('[REDACTED]')
+  })
 })

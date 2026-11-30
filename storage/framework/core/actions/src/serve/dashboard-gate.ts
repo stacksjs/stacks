@@ -41,20 +41,59 @@ export interface GateOptions {
 const DEFAULT_PUBLIC_PATHS = ['/login', '/health'] as const
 
 /**
+ * Static asset extensions that may render without a session so the sign-in
+ * page has its stylesheets, scripts, fonts and images.
+ *
+ * Intentionally excludes page/template extensions (`.stx`, `.html`, `.htm`,
+ * `.md`) and arbitrary dotted identifiers (such as `/users/jane.doe` or
+ * `/releases/v1.2`), which must always pass through the auth gate.
+ */
+const PUBLIC_ASSET_EXTENSIONS = new Set([
+  '.css',
+  '.js',
+  '.mjs',
+  '.map',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+  '.eot',
+  '.svg',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.avif',
+  '.ico',
+  '.json',
+  '.txt',
+  '.webmanifest',
+  '.xml',
+])
+
+/**
  * A request for a file rather than a page.
  *
  * Assets are allowed through unauthenticated because the sign-in page needs
- * its stylesheet and scripts to render at all, and because a filename is not
- * the data being protected. The test is deliberately narrow: a trailing
- * extension, or one of the runtime's own prefixes. Every extensionless path -
- * which is what a dashboard page looks like - falls through to the gate.
+ * its stylesheet and scripts to render at all, and because a static asset
+ * filename is not the data being protected. Only known static asset extensions
+ * or the runtime's own internal asset prefixes pass; dotted route parameters
+ * like `/users/jane.doe` or `/messages/report.stx` fall through to the gate.
  */
 export function isAssetPath(pathname: string): boolean {
+  if (pathname.includes('..'))
+    return false
+
   if (pathname.startsWith('/_stx/') || pathname.startsWith('/@'))
     return true
 
   const last = pathname.slice(pathname.lastIndexOf('/') + 1)
-  return last.includes('.')
+  const dot = last.lastIndexOf('.')
+  if (dot <= 0 || dot === last.length - 1)
+    return false
+
+  return PUBLIC_ASSET_EXTENSIONS.has(last.slice(dot).toLowerCase())
 }
 
 /**

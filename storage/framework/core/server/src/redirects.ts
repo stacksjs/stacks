@@ -210,8 +210,18 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   // lands on the matching page rather than the target's root.
   if (rule.subtree) {
     const remainder = pathname.slice(rule.from.length)
-    if (remainder)
-      location = location.replace(/\/$/, '') + remainder
+    if (remainder) {
+      // Collapse leading slashes/backslashes so `/old///evil.com` or a root
+      // target `/` cannot construct a protocol-relative `//evil.com` redirect.
+      const safeRemainder = remainder.replace(/\\/g, '/').replace(/^\/+/, '/')
+      location = location.replace(/\/$/, '') + safeRemainder
+    }
+  }
+
+  // Relative redirect targets must never turn into protocol-relative (`//host`)
+  // or backslash (`/\host`) open redirects.
+  if (!/^https?:\/\//i.test(rule.to) && /^\/[/\\]/.test(location)) {
+    location = `/${location.replace(/^[/\\]+/, '')}`
   }
 
   if (rule.preserveQuery && url.search) {

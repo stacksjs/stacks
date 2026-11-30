@@ -154,6 +154,40 @@ async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: n
   }
 }
 
+const SENSITIVE_HEADER_PATTERN = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token|x-xsrf-token)$|secret|token|password|api[-_]?key/i
+const SENSITIVE_BODY_KEY_PATTERN = /passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|authorization|credit[-_]?card|card[-_]?number|cvv|cvc|ssn/i
+
+function redactSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? '[REDACTED]' : value
+  }
+  return out
+}
+
+function redactSensitiveBody(value: unknown, depth = 0): unknown {
+  if (depth > 8 || value === null || typeof value !== 'object')
+    return value
+  if (Array.isArray(value))
+    return value.map(item => redactSensitiveBody(item, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = SENSITIVE_BODY_KEY_PATTERN.test(key)
+      ? '[REDACTED]'
+      : redactSensitiveBody(val, depth + 1)
+  }
+  return out
+}
+
+function safeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
 export async function buildErrorPageViewModel(opts: {
   error: Error
   status: number
@@ -195,8 +229,16 @@ export async function buildErrorPageViewModel(opts: {
     }
   }
 
-  const headers: KeyValueRow[] = opts.request
-    ? Object.entries(opts.request.headers).map(([key, value]) => ({ key, value }))
+  const redactedRequest: RequestContext | undefined = opts.request
+    ? {
+        ...opts.request,
+        headers: redactSensitiveHeaders(opts.request.headers),
+        ...(opts.request.body !== undefined ? { body: redactSensitiveBody(opts.request.body) } : {}),
+      }
+    : undefined
+
+  const headers: KeyValueRow[] = redactedRequest
+    ? Object.entries(redactedRequest.headers).map(([key, value]) => ({ key, value }))
     : []
 
   const routing: KeyValueRow[] = []
@@ -226,12 +268,12 @@ export async function buildErrorPageViewModel(opts: {
     time: q.time !== undefined ? q.time.toFixed(2) : '0.00',
   }))
 
-  const bodyContent = opts.request?.body
-    ? JSON.stringify(opts.request.body, null, 2)
+  const bodyContent = redactedRequest?.body
+    ? JSON.stringify(redactedRequest.body, null, 2)
     : '// No request body'
 
-  const routeParamsJson = opts.request?.queryParams && Object.keys(opts.request.queryParams).length > 0
-    ? JSON.stringify(opts.request.queryParams, null, 2)
+  const routeParamsJson = redactedRequest?.queryParams && Object.keys(redactedRequest.queryParams).length > 0
+    ? JSON.stringify(redactedRequest.queryParams, null, 2)
     : ''
 
   const markdown = buildErrorMarkdown({
@@ -241,7 +283,7 @@ export async function buildErrorPageViewModel(opts: {
     status,
     file: topFrame?.file,
     line: topFrame?.line,
-    request: opts.request,
+    request: redactedRequest,
     framework: opts.framework,
     frames,
   })
@@ -251,7 +293,7 @@ export async function buildErrorPageViewModel(opts: {
   return {
     pageTitle: statusTitle,
     statusTitle,
-    markdownJson: JSON.stringify(markdown),
+    markdownJson: safeInlineJson(markdown),
     exceptionClass: error.name || 'Error',
     message: error.message,
     fileLine: topFrame ? `${topFrame.file}:${topFrame.line}` : '',

@@ -59,11 +59,14 @@ function normalizePath(value: string): string {
  * not stop a site booting — and so is a rule that rewrites a path to itself,
  * which would otherwise proxy the views server to the API and back.
  */
+const slashBoundaryRules = new WeakSet<RewriteRule>()
+
 export function resolveRewriteRules(input: RewriteConfig = {}): RewriteRules {
   const rules: RewriteRules = new Map()
 
   for (const [rawFrom, rawTo] of Object.entries(input ?? {})) {
     const prefix = rawFrom.endsWith('*')
+    const slashBoundary = rawFrom.endsWith('/*')
     const from = normalizePath(prefix ? rawFrom.slice(0, -1) : rawFrom)
     if (!from)
       continue
@@ -76,7 +79,27 @@ export function resolveRewriteRules(input: RewriteConfig = {}): RewriteRules {
     if (!to || to === from)
       continue
 
-    rules.set(from, { from, to, prefix })
+    const rule: RewriteRule = { from, to, prefix }
+    if (slashBoundary)
+      slashBoundaryRules.add(rule)
+
+    // Keep exact and prefix rules that share a base path (e.g. `/blog` and
+    // `/blog/*`) from clobbering each other in the map, while preserving plain
+    // `rules.get(from)` lookups when only one is declared.
+    const existing = rules.get(from)
+    if (!existing) {
+      rules.set(from, rule)
+    }
+    else if (!prefix && existing.prefix) {
+      rules.set(`${from}*`, existing)
+      rules.set(from, rule)
+    }
+    else if (prefix && !existing.prefix) {
+      rules.set(`${from}*`, rule)
+    }
+    else {
+      rules.set(from, rule)
+    }
   }
 
   return rules
@@ -103,7 +126,12 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
 
   let best: RewriteRule | undefined
   for (const rule of rules.values()) {
-    if (!rule.prefix || !path.startsWith(rule.from))
+    if (!rule.prefix)
+      continue
+    const matches = slashBoundaryRules.has(rule)
+      ? (path === rule.from || path.startsWith(`${rule.from}/`))
+      : path.startsWith(rule.from)
+    if (!matches)
       continue
     if (!best || rule.from.length > best.from.length)
       best = rule

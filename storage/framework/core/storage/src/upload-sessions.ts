@@ -333,10 +333,54 @@ export interface UploadRouteRequest {
   method: string
   params?: Record<string, unknown>
   headers: { get: (name: string) => string | null }
+  body?: ReadableStream<Uint8Array> | null
   json?: () => Promise<unknown>
   arrayBuffer?: () => Promise<ArrayBuffer>
   get?: (name: string) => unknown
   file?: (name: string) => unknown
+}
+
+async function readBoundedPartBody(request: UploadRouteRequest, maxBytes: number): Promise<Uint8Array | null> {
+  if (request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done)
+          break
+        if (!value || value.byteLength === 0)
+          continue
+        total += value.byteLength
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {})
+          return null
+        }
+        chunks.push(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
+    if (chunks.length === 1)
+      return chunks[0]!
+    const combined = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      combined.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return combined
+  }
+
+  if (!request.arrayBuffer)
+    throw new Error('NO_BODY_READER')
+
+  const buffer = new Uint8Array(await request.arrayBuffer())
+  if (buffer.byteLength > maxBytes)
+    return null
+  return buffer
 }
 
 export interface UploadRouteOptions {
@@ -394,9 +438,12 @@ export async function handleUploadSessionRequest(request: UploadRouteRequest, se
       const declared = Number(request.headers.get('content-length'))
       if (Number.isFinite(declared) && declared > view.partBytes)
         return json({ error: `A part is at most ${view.partBytes} bytes.`, code: 'bad-part' }, 413)
-      if (!request.arrayBuffer)
+      if (!request.body && !request.arrayBuffer)
         return json({ error: 'This route cannot read a request body.' }, 500)
-      return json({ upload: await sessions.receive(id, owner, index, new Uint8Array(await request.arrayBuffer())) })
+      const bytes = await readBoundedPartBody(request, view.partBytes)
+      if (!bytes)
+        return json({ error: `A part is at most ${view.partBytes} bytes.`, code: 'bad-part' }, 413)
+      return json({ upload: await sessions.receive(id, owner, index, bytes) })
     }
     if (method === 'GET' && id)
       return json({ upload: await sessions.status(id, owner) })

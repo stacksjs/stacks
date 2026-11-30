@@ -131,7 +131,7 @@ export class WhoIsParser {
 
       const colon = line.indexOf(':')
       const field = colon === -1 ? null : line.slice(0, colon).trim()
-      if (field !== null && field in outputData) {
+      if (field !== null && Object.hasOwn(outputData, field)) {
         const value = line.slice(colon + 1).trim()
         if (value) {
           assign(field, value)
@@ -188,6 +188,13 @@ export class WhoIsParser {
  * @param proxy {@link ProxyData}
  * @returns The {string} WhoIs response for the query. Empty string is returned for errors
  */
+const MAX_WHOIS_RESPONSE_BYTES = 1024 * 1024 // 1 MiB
+
+function assertSafeWhoisQueryToken(value: string, label: string): void {
+  if (/[\r\n\0]/.test(value))
+    throw new Error(`Invalid WHOIS ${label}: control characters are not allowed`)
+}
+
 export async function tcpWhois(
   domain: string,
   queryOptions: string,
@@ -196,41 +203,70 @@ export async function tcpWhois(
   encoding: string,
   proxy: ProxyData | null,
 ): Promise<string> {
+  assertSafeWhoisQueryToken(domain, 'domain')
+  assertSafeWhoisQueryToken(queryOptions, 'query options')
+
   const decoder = new TextDecoder(encoding)
   const encoder = new TextEncoder()
+  const wirePayload = queryOptions !== '' ? `${queryOptions} ${domain}\r\n` : `${domain}\r\n`
+
+  const readAllFromSocket = (
+    socket: Net.Socket,
+    resolve: (value: string) => void,
+    reject: (reason?: unknown) => void,
+  ): void => {
+    const chunks: Uint8Array[] = []
+    let totalBytes = 0
+    let settled = false
+
+    const finish = (err?: unknown): void => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      if (err) {
+        reject(err)
+        return
+      }
+      const combined = new Uint8Array(totalBytes)
+      let offset = 0
+      for (const chunk of chunks) {
+        combined.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      resolve(decoder.decode(combined))
+    }
+
+    socket.setTimeout(30_000)
+
+    socket.on('data', (data) => {
+      const bytes = typeof data === 'string'
+        ? encoder.encode(data)
+        : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      totalBytes += bytes.byteLength
+      if (totalBytes > MAX_WHOIS_RESPONSE_BYTES) {
+        finish(new Error(`WHOIS response from ${server}:${port} exceeded ${MAX_WHOIS_RESPONSE_BYTES} bytes`))
+        return
+      }
+      chunks.push(bytes)
+    })
+
+    socket.on('end', () => finish())
+    socket.on('close', () => finish())
+    socket.on('error', error => finish(error))
+    socket.on('timeout', () => finish(new Error(`WHOIS request to ${server}:${port} timed out after 30s`)))
+  }
 
   if (!proxy) {
     const socket = new Net.Socket()
-    // 30s socket timeout — without this, an unresponsive WHOIS server
-    // (or a network partition) leaves the lookup hanging indefinitely
-    // and any caller awaiting it freezes alongside it.
-    socket.setTimeout(30_000)
     return new Promise((resolve, reject) => {
       try {
+        readAllFromSocket(socket, resolve, reject)
         socket.connect({ port, host: server }, () => {
-          if (queryOptions !== '')
-            socket.write(encoder.encode(`${queryOptions} ${domain}\r\n`))
-          else socket.write(encoder.encode(`${domain}\r\n`))
-        })
-
-        socket.on('data', (data) => {
-          // A socket's `data` is `string | Buffer` depending on whether an
-          // encoding was set; only the buffer needs decoding.
-          resolve(typeof data === 'string'
-            ? data
-            : decoder.decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)))
-        })
-
-        socket.on('error', (error) => {
-          reject(error)
-        })
-
-        socket.on('timeout', () => {
-          socket.destroy()
-          reject(new Error(`WHOIS request to ${server}:${port} timed out after 30s`))
+          socket.write(encoder.encode(wirePayload))
         })
       }
       catch (e) {
+        socket.destroy()
         reject(e)
       }
     })
@@ -262,21 +298,14 @@ export async function tcpWhois(
         reject(err)
       }
       else {
-        if (!info)
+        if (!info?.socket) {
           reject(new Error('No socket info received!'))
-
-        if (queryOptions !== '') {
-          info?.socket.write(encoder.encode(`${queryOptions} ${domain}\r\n`))
-        }
-        else {
-          info?.socket.write(encoder.encode(`${domain}\r\n`))
+          return
         }
 
-        info?.socket.on('data', (data: any) => {
-          resolve(decoder.decode(data))
-        })
-
-        info?.socket.resume()
+        readAllFromSocket(info.socket, resolve, reject)
+        info.socket.write(encoder.encode(wirePayload))
+        info.socket.resume()
       }
     })
   })
@@ -401,11 +430,10 @@ export async function batchWhois(
   let response: WhoIsResponse[] = []
 
   if (parallel) {
-    if (threads > domains.length)
-      threads = domains.length
+    const batchSize = Math.max(1, Math.min(domains.length || 1, Math.floor(Number.isFinite(threads) ? threads : 1)))
 
-    for (let i = 0; i < domains.length; i += threads) {
-      const batch = domains.slice(i, i + threads)
+    for (let i = 0; i < domains.length; i += batchSize) {
+      const batch = domains.slice(i, i + batchSize)
       // Accumulate batch results — the previous `response = await Promise.all(...)`
       // overwrote the array each iteration, so a 100-domain batch with
       // threads=10 returned only the last 10 entries instead of all 100.

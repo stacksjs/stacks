@@ -134,6 +134,39 @@ function normalizeContentType(contentType: string): string {
  * }
  * ```
  */
+async function readHeadBytes(
+  disk: { getStream?: (path: string) => Promise<ReadableStream<Uint8Array>>, readToUint8Array: (path: string) => Promise<Uint8Array> },
+  path: string,
+  limit = 32,
+): Promise<Uint8Array> {
+  if (typeof disk.getStream === 'function') {
+    const stream = await disk.getStream(path)
+    const reader = stream.getReader()
+    const head = new Uint8Array(limit)
+    let filled = 0
+    try {
+      while (filled < limit) {
+        const { done, value } = await reader.read()
+        if (done)
+          break
+        if (!value || value.byteLength === 0)
+          continue
+        const take = Math.min(value.byteLength, limit - filled)
+        head.set(value.subarray(0, take), filled)
+        filled += take
+      }
+    }
+    finally {
+      await reader.cancel().catch(() => {})
+      reader.releaseLock()
+    }
+    return head.subarray(0, filled)
+  }
+
+  const bytes = await disk.readToUint8Array(path)
+  return bytes.subarray(0, limit)
+}
+
 export async function verifyUploadedMime(
   path: string,
   expectedContentType: string,
@@ -141,9 +174,9 @@ export async function verifyUploadedMime(
 ): Promise<MimeVerifyResult> {
   const { Storage } = await import('./facade')
   const disk = Storage.disk(options.disk)
-  const bytes = await disk.readToUint8Array(path)
+  const head = await readHeadBytes(disk, path, 32)
   const expected = normalizeContentType(expectedContentType)
-  const detected = detectMimeFromMagicBytes(bytes.slice(0, 32))
+  const detected = detectMimeFromMagicBytes(head)
 
   // JPEG has two MIME aliases that match the same magic bytes —
   // accept either as a match for the `image/jpeg` family.

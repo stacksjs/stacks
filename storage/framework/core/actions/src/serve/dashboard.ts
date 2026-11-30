@@ -60,6 +60,10 @@ const defaultsRoot = resolveDefaultsRoot()
 const frameworkDashboard = join(defaultsRoot, 'views/dashboard')
 const appDashboard = projectPath('resources/views/dashboard')
 
+// Feature flags, ports, proxy rules and cookie names come from app config;
+// wait for user overrides before reading any of them.
+await overridesReady
+
 const { authCookieName } = await import('@stacksjs/auth')
 const authCookie = authCookieName()
 
@@ -78,8 +82,14 @@ function readCookie(header: string | null, name: string): string | undefined {
     const eq = raw.indexOf('=')
     if (eq < 1)
       continue
-    if (raw.slice(0, eq) === name)
-      return decodeURIComponent(raw.slice(eq + 1))
+    if (raw.slice(0, eq) === name) {
+      try {
+        return decodeURIComponent(raw.slice(eq + 1))
+      }
+      catch {
+        return undefined
+      }
+    }
   }
 
   return undefined
@@ -106,8 +116,6 @@ const { Auth } = await import('@stacksjs/auth')
 const { registerPeerSource } = await import('@stacksjs/router')
 const { serve } = await import('bun-plugin-stx/serve')
 
-// Feature flags are config, and config is framework defaults until this settles.
-await overridesReady
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')

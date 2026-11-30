@@ -207,6 +207,7 @@ route.use((async (request: any, next: any) => {
           request_id: id,
         }
         const headers = new Headers(response.headers)
+        headers.delete('content-length')
         headers.set('X-Request-ID', id)
         return new Response(JSON.stringify(enriched), { status: 404, headers })
       }

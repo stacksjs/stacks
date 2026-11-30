@@ -23,13 +23,20 @@ interface ZipOptions {
  * in it also works now, which the string form could never have managed.
  */
 
+function safeZipArg(path: string): string {
+  if (path.includes('\0'))
+    throw new Error('Zip path must not contain null bytes')
+  // Prevent Info-ZIP option injection (e.g. `-TT`, `-x`, `-d`) when a filename starts with `-`.
+  return path.startsWith('-') ? `./${path}` : path
+}
+
 export async function zip(
   from: string | string[],
   to?: string,
   options?: ZipOptions,
 ): Promise<Result<Subprocess, CommandError>> {
-  const toPath = to || 'archive.zip'
-  const sources = Array.isArray(from) ? from : [from]
+  const toPath = safeZipArg(to || 'archive.zip')
+  const sources = (Array.isArray(from) ? from : [from]).map(safeZipArg)
 
   return runCommand(['zip', '-r', toPath, ...sources], options)
 }
@@ -50,11 +57,11 @@ export async function unzip(
   if (first === undefined)
     throw new Error('unzip() needs at least one archive')
 
-  let result = await runCommand(['unzip', '-o', first], options)
+  let result = await runCommand(['unzip', '-o', safeZipArg(first)], options)
   for (const source of rest) {
     if (result.isErr)
       break
-    result = await runCommand(['unzip', '-o', source], options)
+    result = await runCommand(['unzip', '-o', safeZipArg(source)], options)
   }
 
   return result

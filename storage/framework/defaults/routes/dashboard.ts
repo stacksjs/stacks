@@ -166,22 +166,24 @@ route.group({ prefix: '/ai', middleware: guarded('/ai') }, () => {
 // Always auth-gated.
 // ============================================================================
 
-route.group({ prefix: '/voide', middleware: guarded('/voide') }, () => {
-  route.get('/state', 'Actions/Buddy/BuddyStateAction')
-  route.post('/repo', 'Actions/Buddy/BuddyRepoOpenAction')
-  route.post('/repo/validate', 'Actions/Buddy/BuddyRepoValidateAction')
-  route.post('/process', 'Actions/Buddy/BuddyProcessAction')
-  route.post('/process/stream', 'Actions/Buddy/BuddyProcessStreamAction')
-  route.post('/commit', 'Actions/Buddy/BuddyCommitAction')
-  route.post('/push', 'Actions/Buddy/BuddyPushAction')
-  route.post('/cancel', 'Actions/Buddy/BuddyCancelAction')
-  route.post('/browse', 'Actions/Buddy/BuddyBrowseAction')
-  route.post('/title', 'Actions/Buddy/BuddyTitleAction')
-  route.get('/settings', 'Actions/Buddy/BuddySettingsAction')
-  route.post('/settings', 'Actions/Buddy/BuddySettingsUpdateAction')
-  route.post('/github/connect', 'Actions/Buddy/BuddyGitHubConnectAction')
-  route.post('/github/disconnect', 'Actions/Buddy/BuddyGitHubDisconnectAction')
-})
+if (IS_LOCAL_ENV) {
+  route.group({ prefix: '/voide', middleware: guarded('/voide') }, () => {
+    route.get('/state', 'Actions/Buddy/BuddyStateAction')
+    route.post('/repo', 'Actions/Buddy/BuddyRepoOpenAction')
+    route.post('/repo/validate', 'Actions/Buddy/BuddyRepoValidateAction')
+    route.post('/process', 'Actions/Buddy/BuddyProcessAction')
+    route.post('/process/stream', 'Actions/Buddy/BuddyProcessStreamAction')
+    route.post('/commit', 'Actions/Buddy/BuddyCommitAction')
+    route.post('/push', 'Actions/Buddy/BuddyPushAction')
+    route.post('/cancel', 'Actions/Buddy/BuddyCancelAction')
+    route.post('/browse', 'Actions/Buddy/BuddyBrowseAction')
+    route.post('/title', 'Actions/Buddy/BuddyTitleAction')
+    route.get('/settings', 'Actions/Buddy/BuddySettingsAction')
+    route.post('/settings', 'Actions/Buddy/BuddySettingsUpdateAction')
+    route.post('/github/connect', 'Actions/Buddy/BuddyGitHubConnectAction')
+    route.post('/github/disconnect', 'Actions/Buddy/BuddyGitHubDisconnectAction')
+  })
+}
 
 // ============================================================================
 // Dashboard

@@ -21,7 +21,7 @@
  */
 
 import { Buffer } from 'node:buffer'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import type { SignedUrlOptions } from './types'
 
@@ -38,18 +38,53 @@ interface SignedTokenClaims {
 }
 
 const ALG = 'HS256'
+let ephemeralLocalKey: string | undefined
 
-function getAppKey(): string {
-  const k = process.env.APP_KEY
-  if (!k || k.length < 16) {
-    // Fail loud rather than silently using a weak default in production —
-    // a 16-char key is the minimum we'll accept for HMAC-SHA256 since
-    // anything shorter has insufficient entropy to resist offline attack.
-    if (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production') {
-      throw new Error('[storage/signed-url] APP_KEY is missing or too short (need ≥16 chars). Cannot sign URL.')
+function isLocalRuntime(): boolean {
+  const appEnv = (process.env.APP_ENV ?? '').trim().toLowerCase()
+  const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase()
+  const name = appEnv || nodeEnv
+  if (name === 'production' || name === 'prod' || name === 'staging')
+    return false
+  if (name === 'test' || name === 'testing')
+    return true
+
+  const url = (process.env.APP_URL ?? '').trim()
+  if (url) {
+    try {
+      const host = new URL(url.includes('://') ? url : `https://${url}`).hostname.toLowerCase()
+      return host === 'localhost'
+        || host.endsWith('.localhost')
+        || host === '127.0.0.1'
+        || host === '0.0.0.0'
+        || host === '::1'
+        || host === '[::1]'
+    }
+    catch {
+      // Fall through to name check.
     }
   }
-  return k || 'stacks-default-key-dev-only-do-not-use-prod'
+
+  return name === '' || name === 'local' || name === 'dev' || name === 'test' || name === 'testing'
+}
+
+function getAppKey(): string {
+  const k = process.env.APP_KEY?.trim()
+  if (k && k.length >= 16)
+    return k
+
+  // Fail closed in any non-local deployment (production, staging, or public APP_URL),
+  // or whenever APP_KEY was explicitly provided but is too short to be safe.
+  if (!isLocalRuntime() || (k && k.length < 16)) {
+    throw new Error('[storage/signed-url] APP_KEY is missing or too short (need >= 16 chars). Cannot sign URL.')
+  }
+
+  // Never fall back to a hardcoded public secret: mint a per-process random
+  // key for local development / unit tests when APP_KEY is unset.
+  if (!ephemeralLocalKey) {
+    ephemeralLocalKey = randomBytes(32).toString('base64')
+  }
+  return ephemeralLocalKey
 }
 
 function base64UrlEncode(buf: Buffer): string {

@@ -245,7 +245,7 @@ export async function proxyToBackend(req: Request, backendBase: string, stripPre
 
   const body = req.method === 'GET' || req.method === 'HEAD'
     ? undefined
-    : await req.arrayBuffer()
+    : req.body
 
   const upstream = await fetch(target, {
     method: req.method,

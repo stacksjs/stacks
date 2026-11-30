@@ -91,6 +91,13 @@ describe('assets', () => {
     expect(isAssetPath('/messages')).toBe(false)
     expect(isAssetPath('/')).toBe(false)
   })
+
+  test('dotted dynamic routes, page templates, and traversal paths are NOT public assets', async () => {
+    for (const path of ['/users/jane.doe', '/releases/v1.2', '/messages/report.stx', '/secret.html', '/_stx/../messages', '/assets/../secret.css']) {
+      expect(isAssetPath(path)).toBe(false)
+      expect((await decideDashboardAccess(get(path), onlyValid)).allow).toBe(false)
+    }
+  })
 })
 
 describe('what the router owns', () => {

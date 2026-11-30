@@ -16,9 +16,9 @@ import type {
   RepoState,
   StreamingResult,
 } from './types'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { claudeAgent } from './agents'
 import { anthropicApiVersion, createAnthropicDriver, createClaudeAgentSDKDriver, createOllamaDriver, createOpenAIDriver } from './drivers'
 import { buildProjectContext } from './context'
@@ -264,7 +264,17 @@ export async function openRepository(input: string): Promise<RepoState> {
   let repoName: string
 
   if (input.includes('github.com') || input.startsWith('git@')) {
-    repoName = input.split('/').pop()?.replace('.git', '') || 'repo'
+    const trimmedInput = input.trim()
+    const isAllowedRemote = /^https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\.git)?$/.test(trimmedInput)
+      || /^git@[A-Za-z0-9.-]+:[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\.git)?$/.test(trimmedInput)
+    if (!isAllowedRemote || trimmedInput.startsWith('-')) {
+      throw new Error(`Invalid repository URL: ${trimmedInput}`)
+    }
+
+    repoName = trimmedInput.split('/').pop()?.replace(/\.git$/, '') || 'repo'
+    if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..') {
+      throw new Error(`Invalid repository name: ${repoName}`)
+    }
     repoPath = join(CONFIG.workDir, repoName)
 
     if (existsSync(repoPath)) {
@@ -272,8 +282,8 @@ export async function openRepository(input: string): Promise<RepoState> {
       await _$`cd ${repoPath} && git pull --rebase`.quiet()
     }
     else {
-      // Clone the repository
-      await _$`git clone ${input} ${repoPath}`.quiet()
+      // Clone the repository (pass `--` so input cannot be parsed as git flags)
+      await _$`git clone -- ${trimmedInput} ${repoPath}`.quiet()
     }
   }
   else {
@@ -322,6 +332,9 @@ export async function applyChanges(aiResponse: string): Promise<string[]> {
     throw new Error('No repository opened')
   }
 
+  const repoRoot = existsSync(currentState.repo.path)
+    ? realpathSync(currentState.repo.path)
+    : resolve(currentState.repo.path)
   const modifiedFiles: string[] = []
   const filePattern = /FILE:\s*([^\n]+)\n```\w*\n([\s\S]*?)```/g
 
@@ -329,7 +342,32 @@ export async function applyChanges(aiResponse: string): Promise<string[]> {
     const filePath = match[1]!.trim()
     const content = match[2]!
 
-    const fullPath = join(currentState.repo.path, filePath)
+    if (!filePath || filePath.includes('\0') || isAbsolute(filePath) || /^[A-Za-z]:/.test(filePath)) {
+      throw new Error(`Refusing to write outside repository: ${filePath}`)
+    }
+
+    const fullPath = resolve(repoRoot, filePath)
+    const rel = relative(repoRoot, fullPath)
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+      throw new Error(`Refusing to write outside repository: ${filePath}`)
+    }
+
+    // Never allow AI output to modify git internals (hooks, config, refs).
+    if (rel === '.git' || rel.startsWith(`.git${sep}`)) {
+      throw new Error(`Refusing to write to .git directory: ${filePath}`)
+    }
+
+    // Verify existing ancestor directory does not escape repoRoot via symlink.
+    let ancestor = dirname(fullPath)
+    while (!existsSync(ancestor) && ancestor !== dirname(ancestor)) {
+      ancestor = dirname(ancestor)
+    }
+    if (existsSync(ancestor)) {
+      const realAncestor = realpathSync(ancestor)
+      if (realAncestor !== repoRoot && !realAncestor.startsWith(repoRoot + sep)) {
+        throw new Error(`Refusing to follow symlink outside repository: ${filePath}`)
+      }
+    }
 
     const dir = dirname(fullPath)
     if (!existsSync(dir)) {

@@ -323,4 +323,14 @@ export const routeRedirects = {
       done()
     }
   })
+
+  test('subtree redirects never emit protocol-relative or backslash open redirects', () => {
+    const rules = resolveRedirectRules({ '/old/*': '/' })
+    const res1 = resolveRedirect(at('/old///evil.com/phish'), rules)
+    expect(res1?.headers.get('Location')).toBe('/evil.com/phish')
+
+    const res2 = resolveRedirect(at('/old/\\evil.com/phish'), rules)
+    expect(res2?.headers.get('Location')).not.toStartWith('//')
+    expect(res2?.headers.get('Location')).not.toStartWith('/\\')
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { parseIanaWhoisServer, WhoIsParser } from '../src'
+import { parseIanaWhoisServer, tcpWhois, WhoIsParser } from '../src'
 
 /**
  * The parser read a record a character at a time and dropped every colon, so
@@ -41,6 +41,18 @@ describe('WhoIsParser.parseData', () => {
       'Registrar': 'Tucows Inc [Tag = TUCOWS]',
       'Registered on': '26-Aug-2020',
     })
+  })
+
+  it('ignores prototype property names when parsing WHOIS lines', () => {
+    const raw = 'constructor: evil\ntoString: bad\nDomain Name: SAFE.COM\n'
+    const parsed = WhoIsParser.parseData(raw, null)
+    expect(parsed['Domain Name']).toBe('SAFE.COM')
+    expect(typeof parsed.toString).toBe('function')
+  })
+
+  it('rejects CRLF injection in tcpWhois domain and queryOptions', async () => {
+    await expect(tcpWhois('example.com\r\nEXTRA', '', '127.0.0.1', 43, 'utf-8', null)).rejects.toThrow(/control characters/i)
+    await expect(tcpWhois('example.com', 'opt\n', '127.0.0.1', 43, 'utf-8', null)).rejects.toThrow(/control characters/i)
   })
 })
 
