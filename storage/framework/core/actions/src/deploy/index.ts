@@ -1137,7 +1137,7 @@ systemctl enable stacks-api`,
         const { S3Client, AWSClient, EC2Client } = await import('@stacksjs/ts-cloud')
         const { readFileSync: readSmtpFile, existsSync: smtpFileExists } = await import('node:fs')
         const { resolve: resolvePath, join: joinPath } = await import('node:path')
-        const { execSync } = await import('node:child_process')
+        const { execFileSync } = await import('node:child_process')
 
         const s3 = new S3Client(region)
         const awsClient = new AWSClient()
@@ -1378,7 +1378,7 @@ SVCEOF`,
             // Serverless mode: Deploy the TypeScript SMTP proxy (existing behavior)
             const smtpServerSrc = resolvePath(p.projectPath('storage/framework/core/cloud/src/imap/smtp-server.ts'))
             const bundleOutDir = p.frameworkRuntimePath('tmp/smtp-bundle')
-            execSync(`bun build ${smtpServerSrc} --target=bun --outdir=${bundleOutDir}`, { stdio: 'pipe' })
+            execFileSync('bun', ['build', smtpServerSrc, '--target=bun', `--outdir=${bundleOutDir}`], { stdio: 'pipe' })
 
             const bundlePath = joinPath(bundleOutDir, 'smtp-server.js')
             if (smtpFileExists(bundlePath)) {

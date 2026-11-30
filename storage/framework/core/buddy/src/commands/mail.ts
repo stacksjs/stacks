@@ -4,8 +4,24 @@ import { getErrorMessage } from '@stacksjs/utils'
 import { CLI } from '@stacksjs/clapp'
 import { randomBytes, timingSafeEqual } from 'crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { execSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { addMailUser, mailUserClient, resolveMailUserBackend } from '../mail-users'
+
+function openUrlInBrowser(url: string): boolean {
+  const opener = process.platform === 'darwin'
+    ? 'open'
+    : process.platform === 'win32'
+      ? 'cmd'
+      : 'xdg-open'
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
+  try {
+    const res = spawnSync(opener, args, { stdio: 'ignore' })
+    return res.status === 0
+  }
+  catch {
+    return false
+  }
+}
 
 async function mailboxUserSettings() {
   const { config, overridesReady } = await import('@stacksjs/config')
@@ -1588,7 +1604,7 @@ export function mailCommands(buddy: CLI): void {
         const filter = options.filter ? options.filter.replace(/[^a-zA-Z0-9_.@\s-]/g, '') : ''
         const command = `journalctl -u mail --no-pager -n ${lines}${filter ? ` | grep -iE ${shellQuote(filter)}` : ''}`
         try {
-          const output = execSync(`ssh -o BatchMode=yes -o ConnectTimeout=10 root@${shellQuote(directHost)} ${shellQuote(command)}`, { encoding: 'utf8' })
+          const output = execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', `root@${directHost}`, command], { encoding: 'utf8' })
           console.log(output)
           process.exit(ExitCode.Success)
         }
@@ -1713,7 +1729,7 @@ export function mailCommands(buddy: CLI): void {
       if (directHost) {
         const command = 'set -eu; systemctl is-active --quiet mail; systemctl is-enabled --quiet mail-health.timer; systemctl is-active --quiet mail-health.timer; test -x /usr/local/sbin/mail-protocol-health-check || { echo "Protocol monitoring is missing. Deploy the current mail release."; exit 1; }; systemctl start mail-health.service; systemctl show mail-health.service -p Result -p ExecMainStatus; cat /var/lib/mail-health/public/status.json'
         try {
-          const output = execSync(`ssh -o BatchMode=yes -o ConnectTimeout=10 root@${shellQuote(directHost)} ${shellQuote(command)}`, { encoding: 'utf8' })
+          const output = execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', `root@${directHost}`, command], { encoding: 'utf8' })
           console.log(output)
           process.exit(ExitCode.Success)
         }
@@ -1849,13 +1865,23 @@ export function mailCommands(buddy: CLI): void {
             if (mailServer) {
               const serverIp = mailServer.public_net?.ipv4?.ip
               log.info(`Found Hetzner server: ${mailServer.name} (${serverIp})`)
-              const result = execSync(`ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 root@${serverIp} "timeout 5 bash -c 'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED"`, { encoding: 'utf-8' })
+              const result = execFileSync('ssh', [
+                '-o', 'StrictHostKeyChecking=accept-new',
+                '-o', 'ConnectTimeout=10',
+                `root@${serverIp}`,
+                'timeout 5 bash -c \'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25\' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
+              ], { encoding: 'utf-8' })
               printPort25Status(result.trim(), 'Hetzner', serverIp)
             } else {
               log.error('No mail server found on Hetzner')
             }
           } else {
-            const result = execSync(`ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 root@${ip} "timeout 5 bash -c 'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED"`, { encoding: 'utf-8' })
+            const result = execFileSync('ssh', [
+              '-o', 'StrictHostKeyChecking=accept-new',
+              '-o', 'ConnectTimeout=10',
+              `root@${ip}`,
+              'timeout 5 bash -c \'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25\' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
+            ], { encoding: 'utf-8' })
             printPort25Status(result.trim(), 'Hetzner', ip)
           }
         } catch (error: unknown) {
@@ -2004,12 +2030,7 @@ export function mailCommands(buddy: CLI): void {
       log.info('(Make sure `./buddy dev:api` is running.)')
 
       if (options.open !== false) {
-        try {
-          execSync(`open "${url}" 2>/dev/null || xdg-open "${url}" 2>/dev/null || true`, { encoding: 'utf-8' })
-        }
-        catch {
-          /* Silent — printing the URL above is sufficient for headless envs. */
-        }
+        openUrlInBrowser(url)
       }
 
       await log.flush()
@@ -2061,14 +2082,9 @@ export function resolveMailBinary(root: string = process.cwd()): string | undefi
   if (existsSync(local))
     return local
 
-  try {
-    const found = execSync('command -v mail 2>/dev/null', { encoding: 'utf-8' }).trim()
-    if (found && isMailServer(found))
-      return found
-  }
-  catch {
-    /* Nothing on PATH — fall through to the install hint below. */
-  }
+  const found = Bun.which('mail')
+  if (found && isMailServer(found))
+    return found
 
   return undefined
 }
@@ -2093,9 +2109,14 @@ export function resolveMailBinary(root: string = process.cwd()): string | undefi
  */
 function isMailServer(binary: string): boolean {
   try {
-    const probe = execSync(`${shellQuote(binary)} </dev/null 2>&1 || true`, { encoding: 'utf-8', timeout: 5000 })
+    const probe = spawnSync(binary, [], {
+      encoding: 'utf-8',
+      timeout: 5000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const combined = `${probe.stdout ?? ''}${probe.stderr ?? ''}`
 
-    return probe.includes('Mail server management CLI')
+    return combined.includes('Mail server management CLI')
   }
   catch {
     // A probe that timed out or could not be spawned is not our binary as far
@@ -2184,12 +2205,7 @@ async function runLocalMailCatcher(options: { smtpPort: number, uiPort: number, 
   console.log('')
 
   if (options.open) {
-    try {
-      execSync(`open "http://localhost:${options.uiPort}" 2>/dev/null || xdg-open "http://localhost:${options.uiPort}" 2>/dev/null || true`, { encoding: 'utf-8' })
-    }
-    catch {
-      /* Silent — the URL is printed above, which is enough headless. */
-    }
+    openUrlInBrowser(`http://localhost:${options.uiPort}`)
   }
 
   /*
@@ -2377,17 +2393,21 @@ async function requestAwsPort25(
 
   // Try Support API first (requires Business/Enterprise support plan)
   try {
-    const result = execSync(
-      `aws support create-case \
-        --subject "Request to remove email sending limitations" \
-        --communication-body "${useCase}\n\nElastic IP: ${elasticIp || 'N/A'}\nInstance ID: ${instanceId || 'N/A'}\nReverse DNS: ${rdns}\nRegion: ${region}" \
-        --service-code "amazon-ec2" \
-        --category-code "port-25-throttle" \
-        --severity-code "normal" \
-        --cc-email-addresses "" \
-        --language "en" \
-        --region us-east-1 2>&1`,
-      { encoding: 'utf-8' },
+    const result = execFileSync(
+      'aws',
+      [
+        'support',
+        'create-case',
+        '--subject', 'Request to remove email sending limitations',
+        '--communication-body', `${useCase}\n\nElastic IP: ${elasticIp || 'N/A'}\nInstance ID: ${instanceId || 'N/A'}\nReverse DNS: ${rdns}\nRegion: ${region}`,
+        '--service-code', 'amazon-ec2',
+        '--category-code', 'port-25-throttle',
+        '--severity-code', 'normal',
+        '--cc-email-addresses', '',
+        '--language', 'en',
+        '--region', 'us-east-1',
+      ],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
     )
 
     if (result.includes('caseId')) {
@@ -2414,16 +2434,31 @@ async function requestAwsPort25(
     log.info('Setting up reverse DNS (rDNS) for Elastic IP...')
     try {
       // First, get the allocation ID for the Elastic IP
-      const allocResult = execSync(
-        `aws ec2 describe-addresses --public-ips ${elasticIp} --region ${region} --query 'Addresses[0].AllocationId' --output text 2>&1`,
-        { encoding: 'utf-8' },
+      const allocResult = execFileSync(
+        'aws',
+        [
+          'ec2',
+          'describe-addresses',
+          '--public-ips', elasticIp,
+          '--region', region,
+          '--query', 'Addresses[0].AllocationId',
+          '--output', 'text',
+        ],
+        { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
       ).trim()
 
       if (allocResult && !allocResult.includes('error')) {
         // Request rDNS update
-        execSync(
-          `aws ec2 modify-address-attribute --allocation-id ${allocResult} --domain-name ${rdns} --region ${region} 2>&1`,
-          { encoding: 'utf-8' },
+        execFileSync(
+          'aws',
+          [
+            'ec2',
+            'modify-address-attribute',
+            '--allocation-id', allocResult,
+            '--domain-name', rdns,
+            '--region', region,
+          ],
+          { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
         )
         log.success(`Reverse DNS requested: ${elasticIp} -> ${rdns}`)
         console.log('  (rDNS propagation may take a few minutes)')
@@ -2450,10 +2485,9 @@ async function requestAwsPort25(
   console.log('')
 
   const formUrl = 'https://console.aws.amazon.com/support/contacts#/rdns-limits'
-  try {
-    execSync(`open "${formUrl}" 2>/dev/null || xdg-open "${formUrl}" 2>/dev/null || echo ""`, { encoding: 'utf-8' })
+  if (openUrlInBrowser(formUrl)) {
     log.info(`Opened: ${formUrl}`)
-  } catch {
+  } else {
     console.log(`  Open this URL in your browser:`)
     console.log(`  ${formUrl}`)
   }
@@ -2573,10 +2607,9 @@ async function requestHetznerPort25(
 
   // Try to open the console
   const consoleUrl = 'https://console.hetzner.cloud'
-  try {
-    execSync(`open "${consoleUrl}" 2>/dev/null || xdg-open "${consoleUrl}" 2>/dev/null || echo ""`, { encoding: 'utf-8' })
+  if (openUrlInBrowser(consoleUrl)) {
     log.info(`Opened: ${consoleUrl}`)
-  } catch {
+  } else {
     console.log(`  Open: ${consoleUrl}`)
   }
 

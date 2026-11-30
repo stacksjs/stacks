@@ -1,5 +1,5 @@
 import type { CliOptions } from '@stacksjs/types'
-import { execSync, spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,6 +11,41 @@ const HOSTS_FILE = process.platform === 'win32'
   : '/etc/hosts'
 
 const SSL_DIR = path.join(os.homedir(), '.stacks', 'ssl')
+
+function assertValidDomain(domain: string): string {
+  const trimmed = domain.trim()
+  if (
+    !trimmed
+    || trimmed.length > 253
+    || trimmed.includes('..')
+    || !/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?$/.test(trimmed)
+  ) {
+    throw new Error(`Invalid domain name: ${domain}`)
+  }
+  return trimmed
+}
+
+function runSudoCommand(
+  args: string[],
+  sudoPassword: string | undefined,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = sudoPassword
+      ? spawn('sudo', ['-S', ...args], { stdio: ['pipe', 'inherit', 'inherit'] })
+      : spawn('sudo', args, { stdio: 'inherit' })
+
+    if (sudoPassword && child.stdin) {
+      child.stdin.write(`${sudoPassword}\n`)
+      child.stdin.end()
+    }
+
+    child.on('close', code => resolve(code === 0))
+    child.on('error', () => {
+      log.error('Failed to run sudo command')
+      resolve(false)
+    })
+  })
+}
 
 /**
  * Check if we're running in an interactive terminal
@@ -43,18 +78,23 @@ export interface SSLSetupOptions extends CliOptions {
  * Check if a domain is in the hosts file
  */
 export function isDomainInHosts(domain: string): boolean {
+  const safeDomain = assertValidDomain(domain)
   try {
     const hostsContent = fs.readFileSync(HOSTS_FILE, 'utf-8')
-    return hostsContent.includes(`127.0.0.1 ${domain}`) || hostsContent.includes(`::1 ${domain}`)
+    return hostsContent.includes(`127.0.0.1 ${safeDomain}`) || hostsContent.includes(`::1 ${safeDomain}`)
   }
   catch {
-    // /etc/hosts may not be readable without sudo — use sudo cat if SUDO_PASSWORD is available
+    // /etc/hosts may not be readable without sudo — pass password via stdin, never argv
     if (process.platform !== 'win32') {
       const sudoPassword = getSudoPassword()
       if (sudoPassword) {
         try {
-          const result = execSync(`echo '${sudoPassword}' | sudo -S cat "${HOSTS_FILE}" 2>/dev/null`, { encoding: 'utf-8' })
-          return result.includes(`127.0.0.1 ${domain}`) || result.includes(`::1 ${domain}`)
+          const result = execFileSync('sudo', ['-S', 'cat', HOSTS_FILE], {
+            input: `${sudoPassword}\n`,
+            encoding: 'utf-8',
+            stdio: ['pipe', 'pipe', 'ignore'],
+          })
+          return result.includes(`127.0.0.1 ${safeDomain}`) || result.includes(`::1 ${safeDomain}`)
         }
         catch {
           return false
@@ -69,19 +109,20 @@ export function isDomainInHosts(domain: string): boolean {
  * Add a domain to the hosts file (requires sudo on Unix)
  */
 export async function addDomainToHosts(domain: string, verbose?: boolean): Promise<boolean> {
-  if (isDomainInHosts(domain)) {
+  const safeDomain = assertValidDomain(domain)
+  if (isDomainInHosts(safeDomain)) {
     if (verbose)
-      log.info(`${domain} already in hosts file`)
+      log.info(`${safeDomain} already in hosts file`)
     return true
   }
 
-  const hostsEntry = `\n# Added by Stacks\n127.0.0.1 ${domain}\n::1 ${domain}\n`
+  const hostsEntry = `\n# Added by Stacks\n127.0.0.1 ${safeDomain}\n::1 ${safeDomain}\n`
 
   if (process.platform === 'win32') {
     // Windows: need to run as admin
     log.warn('Please add this to your hosts file manually:')
-    log.warn(`127.0.0.1 ${domain}`)
-    log.warn(`::1 ${domain}`)
+    log.warn(`127.0.0.1 ${safeDomain}`)
+    log.warn(`::1 ${safeDomain}`)
     log.warn(`File location: ${HOSTS_FILE}`)
     return false
   }
@@ -89,60 +130,37 @@ export async function addDomainToHosts(domain: string, verbose?: boolean): Promi
   // Check if we can run sudo (either interactive or have password)
   if (!canRunSudo()) {
     if (verbose) {
-      log.warn(`Cannot add ${domain} to hosts file (non-interactive mode and no SUDO_PASSWORD set)`)
+      log.warn(`Cannot add ${safeDomain} to hosts file (non-interactive mode and no SUDO_PASSWORD set)`)
       log.info('Run `buddy setup:ssl` in a terminal or set SUDO_PASSWORD environment variable')
     }
     return false
   }
 
-  const sudoPassword = getSudoPassword()
+  const ok = await runSudoCommand(
+    ['sh', '-c', 'printf "%s" "$1" >> "$2"', '--', hostsEntry, HOSTS_FILE],
+    getSudoPassword(),
+  )
+  if (ok) {
+    if (verbose)
+      log.success(`Added ${safeDomain} to hosts file`)
+    return true
+  }
 
-  // Unix: use sudo
-  return new Promise((resolve) => {
-
-    let child
-    if (sudoPassword) {
-      // Use sudo -S to read password from stdin
-      child = spawn('sh', ['-c', `echo '${sudoPassword}' | sudo -S sh -c "echo '${hostsEntry}' >> '${HOSTS_FILE}'"`], {
-        stdio: ['pipe', 'inherit', 'inherit'],
-      })
-    }
-    else {
-      // Interactive mode - let user enter password
-      child = spawn('sudo', ['sh', '-c', `echo '${hostsEntry}' >> "${HOSTS_FILE}"`], {
-        stdio: 'inherit',
-      })
-    }
-
-    child.on('close', (code) => {
-      if (code === 0) {
-        if (verbose)
-          log.success(`Added ${domain} to hosts file`)
-        resolve(true)
-      }
-      else {
-        if (verbose) {
-          log.error(`Failed to add ${domain} to hosts file`)
-          log.warn(`Manually add: 127.0.0.1 ${domain}`)
-        }
-        resolve(false)
-      }
-    })
-
-    child.on('error', () => {
-      log.error('Failed to run sudo command')
-      resolve(false)
-    })
-  })
+  if (verbose) {
+    log.error(`Failed to add ${safeDomain} to hosts file`)
+    log.warn(`Manually add: 127.0.0.1 ${safeDomain}`)
+  }
+  return false
 }
 
 /**
  * Check if SSL certificates exist for a domain
  */
 export function sslCertificatesExist(domain: string): boolean {
-  const certPath = path.join(SSL_DIR, `${domain}.crt`)
-  const keyPath = path.join(SSL_DIR, `${domain}.key`)
-  const caPath = path.join(SSL_DIR, `${domain}.ca.crt`)
+  const safeDomain = assertValidDomain(domain)
+  const certPath = path.join(SSL_DIR, `${safeDomain}.crt`)
+  const keyPath = path.join(SSL_DIR, `${safeDomain}.key`)
+  const caPath = path.join(SSL_DIR, `${safeDomain}.ca.crt`)
 
   return fs.existsSync(certPath) && fs.existsSync(keyPath) && fs.existsSync(caPath)
 }
@@ -154,24 +172,31 @@ export function isCertificateTrusted(domain: string): boolean {
   if (process.platform !== 'darwin')
     return true // Assume trusted on other platforms
 
-  const certPath = path.join(SSL_DIR, `${domain}.crt`)
+  const safeDomain = assertValidDomain(domain)
+  const certPath = path.join(SSL_DIR, `${safeDomain}.crt`)
 
   if (!fs.existsSync(certPath))
     return false
 
   try {
-    // Get certificate fingerprint
-    const fingerprint = execSync(`openssl x509 -noout -fingerprint -sha256 -in "${certPath}"`, { encoding: 'utf-8' })
+    // Get certificate SHA-256 fingerprint without invoking a shell
+    const fingerprint = execFileSync('openssl', ['x509', '-noout', '-fingerprint', '-sha256', '-in', certPath], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
     const eqIdx = fingerprint.indexOf('=')
-    const fingerprintValue = eqIdx >= 0 ? fingerprint.slice(eqIdx + 1).trim() : ''
+    const fingerprintHex = (eqIdx >= 0 ? fingerprint.slice(eqIdx + 1).trim() : '').replace(/:/g, '').toUpperCase()
 
-    if (!fingerprintValue)
+    if (!fingerprintHex)
       return false
 
-    // Check if fingerprint exists in keychain
-    const keychainOutput = execSync('security find-certificate -a -Z -p | openssl x509 -noout -fingerprint -sha256 2>/dev/null || true', { encoding: 'utf-8' })
+    // `security find-certificate -a -Z` prints the SHA-256 hash of every keychain cert
+    const keychainOutput = execFileSync('security', ['find-certificate', '-a', '-Z'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
 
-    return keychainOutput.includes(fingerprintValue)
+    return keychainOutput.toUpperCase().includes(fingerprintHex)
   }
   catch {
     return false
@@ -182,8 +207,9 @@ export function isCertificateTrusted(domain: string): boolean {
  * Trust a certificate on macOS
  */
 export async function trustCertificate(domain: string, verbose?: boolean): Promise<boolean> {
-  const caCertPath = path.join(SSL_DIR, `${domain}.ca.crt`)
-  const certPath = path.join(SSL_DIR, `${domain}.crt`)
+  const safeDomain = assertValidDomain(domain)
+  const caCertPath = path.join(SSL_DIR, `${safeDomain}.ca.crt`)
+  const certPath = path.join(SSL_DIR, `${safeDomain}.crt`)
 
   if (!fs.existsSync(caCertPath)) {
     log.error(`CA certificate not found: ${caCertPath}`)
@@ -191,7 +217,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
   }
 
   // First check if already trusted to avoid unnecessary sudo prompts
-  if (isCertificateTrusted(domain)) {
+  if (isCertificateTrusted(safeDomain)) {
     if (verbose)
       log.info('Certificate is already trusted, skipping trust step')
     return true
@@ -209,82 +235,56 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
   const sudoPassword = getSudoPassword()
 
   if (process.platform === 'darwin') {
-    return new Promise((resolve) => {
+    const ok = await runSudoCommand(
+      [
+        'sh',
+        '-c',
+        'security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$1" && security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$2"',
+        '--',
+        caCertPath,
+        certPath,
+      ],
+      sudoPassword,
+    )
 
-      // Combine both CA and host cert trust into a single sudo command to minimize password prompts
-      const combinedCommand = `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain '${caCertPath}' && security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain '${certPath}'`
-
-      let child
-      if (sudoPassword) {
-        // Use sudo -S to read password from stdin
-        child = spawn('sh', ['-c', `echo '${sudoPassword}' | sudo -S sh -c "${combinedCommand}"`], {
-          stdio: ['pipe', 'inherit', 'inherit'],
+    if (ok) {
+      // Also add host cert to login keychain (no sudo needed)
+      try {
+        const loginKeychain = path.join(os.homedir(), 'Library', 'Keychains', 'login.keychain-db')
+        execFileSync('security', ['add-trusted-cert', '-d', '-r', 'trustRoot', '-k', loginKeychain, certPath], {
+          stdio: 'ignore',
         })
       }
-      else {
-        // Interactive mode - combine both operations into a single sudo call
-        child = spawn('sudo', ['sh', '-c', combinedCommand], {
-          stdio: 'inherit',
-        })
+      catch {
+        // Ignore login keychain errors
       }
+      return true
+    }
 
-      child.on('close', (code) => {
-        if (code === 0) {
-          // Also add host cert to login keychain (no sudo needed)
-          try {
-            execSync(`security add-trusted-cert -d -r trustRoot -k ~/Library/Keychains/login.keychain-db "${certPath}" 2>/dev/null || true`)
-          }
-          catch {
-            // Ignore login keychain errors
-          }
-
-          resolve(true)
-        }
-        else {
-          if (verbose) {
-            log.warn('Could not trust certificate automatically')
-            log.info(`  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${caCertPath}"`)
-          }
-          resolve(false)
-        }
-      })
-
-      child.on('error', () => {
-        log.error('Failed to run sudo command')
-        resolve(false)
-      })
-    })
+    if (verbose) {
+      log.warn('Could not trust certificate automatically')
+      log.info(`  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${caCertPath}"`)
+    }
+    return false
   }
   else if (process.platform === 'linux') {
-    return new Promise((resolve) => {
+    const ok = await runSudoCommand(
+      [
+        'sh',
+        '-c',
+        'mkdir -p /usr/local/share/ca-certificates/stacks && cp -- "$1" /usr/local/share/ca-certificates/stacks/ && update-ca-certificates',
+        '--',
+        caCertPath,
+      ],
+      sudoPassword,
+    )
 
-      const linuxCommands = `mkdir -p /usr/local/share/ca-certificates/stacks && cp '${caCertPath}' /usr/local/share/ca-certificates/stacks/ && update-ca-certificates`
-
-      let child
-      if (sudoPassword) {
-        child = spawn('sh', ['-c', `echo '${sudoPassword}' | sudo -S sh -c "${linuxCommands}"`], {
-          stdio: ['pipe', 'inherit', 'inherit'],
-        })
-      }
-      else {
-        child = spawn('sudo', ['sh', '-c', linuxCommands], {
-          stdio: 'inherit',
-        })
-      }
-
-      child.on('close', (code) => {
-        if (code === 0) {
-          log.success('Certificate trusted')
-          resolve(true)
-        }
-        else {
-          log.warn('Could not trust certificate automatically')
-          resolve(false)
-        }
-      })
-
-      child.on('error', () => resolve(false))
-    })
+    if (ok) {
+      log.success('Certificate trusted')
+      return true
+    }
+    log.warn('Could not trust certificate automatically')
+    return false
   }
   else if (process.platform === 'win32') {
     log.warn('Please manually trust the certificate in Windows:')
@@ -302,6 +302,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
  */
 export async function generateCertificates(domain: string, verbose?: boolean): Promise<boolean> {
   try {
+    const safeDomain = assertValidDomain(domain)
     const tlsxModule = await import('@stacksjs/tlsx')
     const { generateCertificate, createRootCA } = tlsxModule
     // (tlsx exposes no `httpsConfig`; the binding it was read into was never
@@ -313,24 +314,24 @@ export async function generateCertificates(domain: string, verbose?: boolean): P
     }
 
     const config = {
-      domain,
-      hostCertCN: domain,
+      domain: safeDomain,
+      hostCertCN: safeDomain,
       basePath: SSL_DIR,
-      caCertPath: path.join(SSL_DIR, `${domain}.ca.crt`),
-      certPath: path.join(SSL_DIR, `${domain}.crt`),
-      keyPath: path.join(SSL_DIR, `${domain}.key`),
+      caCertPath: path.join(SSL_DIR, `${safeDomain}.ca.crt`),
+      certPath: path.join(SSL_DIR, `${safeDomain}.crt`),
+      keyPath: path.join(SSL_DIR, `${safeDomain}.key`),
       altNameIPs: ['127.0.0.1', '::1'],
-      altNameURIs: ['localhost', domain],
+      altNameURIs: ['localhost', safeDomain],
       organizationName: 'Stacks Development',
       countryName: 'US',
       stateName: 'California',
       localityName: 'Playa Vista',
-      commonName: domain,
+      commonName: safeDomain,
       validityDays: 825,
       verbose: verbose || false,
       subjectAltNames: [
-        { type: 2, value: domain },
-        { type: 2, value: `*.${domain.split('.').slice(1).join('.')}` },
+        { type: 2, value: safeDomain },
+        { type: 2, value: `*.${safeDomain.split('.').slice(1).join('.')}` },
         { type: 2, value: 'localhost' },
         { type: 2, value: '*.localhost' },
       ],
@@ -352,10 +353,10 @@ export async function generateCertificates(domain: string, verbose?: boolean): P
       },
     })
 
-    // Save certificates
+    // Save certificates (restrict private key to owner-only permissions)
     fs.writeFileSync(config.caCertPath, caCert.certificate)
     fs.writeFileSync(config.certPath, hostCert.certificate)
-    fs.writeFileSync(config.keyPath, hostCert.privateKey)
+    fs.writeFileSync(config.keyPath, hostCert.privateKey, { mode: 0o600 })
 
     if (verbose)
       log.success(`SSL certificates generated for ${domain}`)

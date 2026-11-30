@@ -1019,9 +1019,9 @@ export async function assertFragmentIsOurs(
 
   let remote = ''
   try {
-    const { execSync } = await import('node:child_process')
+    const { execFileSync } = await import('node:child_process')
     const args = sshCliArgs(toSshTarget(where))
-    remote = execSync(`ssh ${args.map(a => `'${a}'`).join(' ')} bash -s`, {
+    remote = execFileSync('ssh', [...args, 'bash', '-s'], {
       input: `cat /etc/rpx/sites.d/${slug}.json 2>/dev/null || true`,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -1091,11 +1091,11 @@ export async function assertPortsAreFree(
 
   let listing = ''
   try {
-    const { execSync } = await import('node:child_process')
+    const { execFileSync } = await import('node:child_process')
     const args = sshCliArgs(toSshTarget(where))
     // `ss -lntp` gives port plus the owning pid; the unit name resolves the
     // owner, which is what tells a redeploy apart from a collision.
-    listing = execSync(`ssh ${args.map(a => `'${a}'`).join(' ')} bash -s`, {
+    listing = execFileSync('ssh', [...args, 'bash', '-s'], {
       input: `for p in ${[...wanted.keys()].join(' ')}; do
   pid=$(ss -lntpH "sport = :$p" 2>/dev/null | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)
   [ -n "$pid" ] || continue
@@ -2381,7 +2381,7 @@ console.log(JSON.stringify(ports))
   const target = toSshTarget(where)
   const output = await sshExecOrThrow(
     target.host,
-    `/usr/local/bin/bun -e "eval(Buffer.from('${encoded}','base64').toString())"`,
+    `printf '%s' '${encoded}' | base64 -d | /usr/local/bin/bun run -`,
     remoteExecOptions(target, 10),
   )
   const line = output.trim().split('\n').at(-1) || '{}'
@@ -2529,14 +2529,17 @@ async function resolveSiteGithubSource(root: string): Promise<{ repo: string, re
 /** POST a deployment status. Best-effort; a failure here never fails the deploy. */
 async function setGithubDeploymentStatus(record: GithubDeploymentRecord, state: 'in_progress' | 'success' | 'failure'): Promise<void> {
   try {
-    const { execSync } = await import('node:child_process')
+    const { execFileSync } = await import('node:child_process')
     const body = JSON.stringify({
       state,
       environment: record.environment,
       ...(record.environmentUrl ? { environment_url: record.environmentUrl } : {}),
       description: state === 'success' ? 'Deployed' : state === 'failure' ? 'Deploy failed' : 'Deploying',
     })
-    execSync(`gh api -X POST repos/${record.repo}/deployments/${record.id}/statuses --input -`, { input: body, stdio: ['pipe', 'ignore', 'ignore'] })
+    execFileSync('gh', ['api', '-X', 'POST', `repos/${record.repo}/deployments/${record.id}/statuses`, '--input', '-'], {
+      input: body,
+      stdio: ['pipe', 'ignore', 'ignore'],
+    })
   }
   catch (err) {
     log.warn(`GitHub deployment status (${state}) skipped for ${record.repo}: ${getErrorMessage(err)}`)
@@ -2546,7 +2549,7 @@ async function setGithubDeploymentStatus(record: GithubDeploymentRecord, state: 
 /** POST a GitHub deployment + mark it in_progress. Best-effort → null on failure. */
 async function startGithubDeployment(source: { repo: string, ref: string }, environment: string, environmentUrl?: string): Promise<GithubDeploymentRecord | null> {
   try {
-    const { execSync } = await import('node:child_process')
+    const { execFileSync } = await import('node:child_process')
     const body = JSON.stringify({
       ref: source.ref,
       environment,
@@ -2555,7 +2558,10 @@ async function startGithubDeployment(source: { repo: string, ref: string }, envi
       required_contexts: [],
       production_environment: environment === 'production',
     })
-    const out = execSync(`gh api -X POST repos/${source.repo}/deployments --input - --jq '.id'`, { input: body, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim()
+    const out = execFileSync('gh', ['api', '-X', 'POST', `repos/${source.repo}/deployments`, '--input', '-', '--jq', '.id'], {
+      input: body,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    }).toString().trim()
     const id = Number(out)
     if (!out || !Number.isInteger(id) || id <= 0)
       return null
@@ -6110,18 +6116,10 @@ async function buildContainerImageWithPantry(args: {
   verbose: boolean
 }): Promise<void> {
   const { slug, sites, verbose } = args
-  const { execSync } = await import('node:child_process')
+  const { execFileSync } = await import('node:child_process')
 
   // Resolve the pantry CLI (system install preferred; falls back to ts-pantry).
-  let cli: string | undefined
-  for (const candidate of ['pantry', 'ts-pantry']) {
-    try {
-      execSync(`command -v ${candidate}`, { stdio: 'pipe' })
-      cli = candidate
-      break
-    }
-    catch { /* not on PATH */ }
-  }
+  const cli = ['pantry', 'ts-pantry'].find(candidate => Boolean(Bun.which(candidate)))
   if (!cli) {
     log.warn('pantry CLI not found on PATH - skipping container image build. Install pantry to enable `--docker`.')
     return
@@ -6143,7 +6141,7 @@ async function buildContainerImageWithPantry(args: {
     ]
     if (canPush)
       flags.push('--push')
-    execSync(`${cli} ${flags.map(f => (f.includes(' ') ? `'${f}'` : f)).join(' ')}`, {
+    execFileSync(cli, flags, {
       stdio: verbose ? 'inherit' : 'pipe',
       maxBuffer: 1024 * 1024 * 512,
     })
