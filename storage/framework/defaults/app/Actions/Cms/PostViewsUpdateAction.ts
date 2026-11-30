@@ -1,39 +1,26 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { posts } from '@stacksjs/cms'
+import { db, sql } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
-import { schema } from '@stacksjs/validation/runtime'
 
 export default new Action({
   name: 'Post Views Update',
   description: 'Updates the view count for a post',
   method: 'PATCH',
   async handle(request: RequestInstance) {
-    /*
-     * PATCH, so these are NOT required: a partial update sends the fields it
-     * means to change. The messages used to say "X is required", which fires on
-     * a type failure and never on absence - a message describing a rule the
-     * block does not have.
-     */
-    await request.validate({
-      views: {
-        rule: schema.number(),
-        message: {
-          views: 'Views must be a number.',
-        },
-      },
-    })
     const postId = Number(request.getParam('id'))
-    if (!postId)
-      throw new Error('Post ID is required')
+    if (!Number.isSafeInteger(postId) || postId <= 0)
+      return response.json({ error: 'Valid Post ID is required' }, 400)
 
-    const post = await posts.fetchById(postId)
+    await db
+      .updateTable('posts')
+      .set({ views: sql`COALESCE(views, 0) + 1` } as never)
+      .where('id', '=', postId)
+      .execute()
 
-    if (!post)
-      throw new Error(`Post with ID ${postId} not found`)
-
-    const updatedPost = await posts.update(postId, {
-      views: (post.views || 0) + 1,
-    })
+    const updatedPost = await posts.fetchById(postId)
+    if (!updatedPost)
+      return response.json({ error: `Post with ID ${postId} not found` }, 404)
 
     return response.json(updatedPost)
   },

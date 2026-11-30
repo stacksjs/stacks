@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { pages } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
+import { currentSiteId } from '@stacksjs/sites'
 
 export default new Action({
   name: 'Page Update',
@@ -11,6 +12,15 @@ export default new Action({
     await request.validate()
 
     const id = Number(request.getParam('id'))
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return response.json({ error: 'Invalid page ID' }, 400)
+
+    const siteId = currentSiteId()
+    if (siteId !== undefined) {
+      const existing = await pages.fetchById(id)
+      if (!existing || (existing as { site_id?: number | null }).site_id !== siteId)
+        return response.json({ error: 'Page not found' }, 404)
+    }
 
     // Only what the request actually sent. Spreading every field would write
     // `undefined` over a title the caller never mentioned, and a slug or

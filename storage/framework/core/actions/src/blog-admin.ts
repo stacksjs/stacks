@@ -134,8 +134,10 @@ function parseFrontmatter(md: string): { data: Record<string, string>, body: str
       continue
     const key = line.slice(0, i).trim()
     let val = line.slice(i + 1).trim()
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith('\'') && val.endsWith('\'')))
-      val = val.slice(1, -1)
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2)
+      val = val.slice(1, -1).replace(/\\(["\\])/g, '$1')
+    else if (val.startsWith('\'') && val.endsWith('\'') && val.length >= 2)
+      val = val.slice(1, -1).replace(/''/g, '\'')
     data[key] = val
   }
 
@@ -158,10 +160,10 @@ function serialiseValue(key: string, value: string): string {
   if (!needsQuotes)
     return value
 
-  if (value.includes('"'))
+  if (value.includes('"') && !value.includes('\''))
     return `'${value}'`
 
-  return `"${value}"`
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
 function toFileContents(post: BlogPost): string {

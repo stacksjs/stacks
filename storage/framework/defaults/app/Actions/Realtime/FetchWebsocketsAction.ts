@@ -7,7 +7,12 @@ export default new Action({
   description: 'Websockets Index ORM Action',
   method: 'GET',
   async handle() {
-    const results = await db.selectFrom('websockets').selectAll().execute()
+    const results = await db
+      .selectFrom('websockets')
+      .selectAll()
+      .orderBy('id', 'desc')
+      .limit(100)
+      .execute()
 
     return response.json(results)
   },

@@ -140,15 +140,24 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
       .selectFrom('products')
       .where('is_available', '=', 1)
       .select(['slug', 'updated_at'])
+      .limit(50_000)
       .execute()
     return rows
       .filter(r => r.slug)
-      .map(r => ({
-        loc: `/products/${r.slug}`,
-        changefreq: 'weekly' as const,
-        priority: 0.8,
-        lastmod: r.updated_at ? new Date(r.updated_at).toISOString().split('T')[0] : undefined,
-      }))
+      .map((r) => {
+        let lastmod: string | undefined
+        if (r.updated_at) {
+          const parsed = new Date(r.updated_at)
+          if (!Number.isNaN(parsed.getTime()))
+            lastmod = parsed.toISOString().split('T')[0]
+        }
+        return {
+          loc: `/products/${encodeURIComponent(r.slug)}`,
+          changefreq: 'weekly' as const,
+          priority: 0.8,
+          lastmod,
+        }
+      })
   }
   catch {
     return []
@@ -231,14 +240,23 @@ function normalizeSiteUrl(siteUrl: string): string {
   return u
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
 function renderXml(siteUrl: string, entries: SitemapEntry[]): string {
   const url = normalizeSiteUrl(siteUrl)
   const xmlEntries = entries.map((e) => {
-    const tags: string[] = [`    <loc>${url}${e.loc}</loc>`]
+    const tags: string[] = [`    <loc>${escapeXml(`${url}${e.loc}`)}</loc>`]
     if (e.lastmod)
-      tags.push(`    <lastmod>${e.lastmod}</lastmod>`)
+      tags.push(`    <lastmod>${escapeXml(e.lastmod)}</lastmod>`)
     if (e.changefreq)
-      tags.push(`    <changefreq>${e.changefreq}</changefreq>`)
+      tags.push(`    <changefreq>${escapeXml(e.changefreq)}</changefreq>`)
     if (typeof e.priority === 'number')
       tags.push(`    <priority>${e.priority.toFixed(1)}</priority>`)
     return `  <url>\n${tags.join('\n')}\n  </url>`

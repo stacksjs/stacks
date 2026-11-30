@@ -13,8 +13,8 @@ export default new Action({
 
   validations: {
     text: {
-      rule: schema.string().min(3).required(),
-      message: 'The text must be at least 3 characters long.',
+      rule: schema.string().min(3).max(50_000).required(),
+      message: 'The text must be between 3 and 50,000 characters long.',
     },
   },
 

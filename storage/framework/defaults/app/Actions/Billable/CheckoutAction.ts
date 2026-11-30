@@ -1,5 +1,6 @@
 import type { UserModel } from '@stacksjs/orm'
 import { Action } from '@stacksjs/actions/runtime'
+import { config } from '@stacksjs/config'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED, manageCheckout } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
@@ -12,12 +13,14 @@ export default new Action({
     const user = await request.user()
 
     if (!user) {
-      return response.json({ message: 'User not found' }, 404)
+      return response.json({ message: 'Authentication required' }, 401)
     }
 
+    const rawBase = String(config.app.url || 'http://localhost:3000').trim().replace(/\/+$/, '')
+    const baseUrl = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`
     const params = {
-      success_url: 'https://localhost:3000/success',
-      cancel_url: 'https://localhost:3000/cancel',
+      success_url: `${baseUrl}/success`,
+      cancel_url: `${baseUrl}/cancel`,
     }
 
     // Checkout needs the billable trait, which the default User model leaves
