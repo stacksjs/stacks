@@ -6,6 +6,8 @@ import { basename, extname, join } from 'node:path'
 export interface ModelRegistryOptions {
   userRoot: string
   defaultsRoot?: string
+  /** Append a cache-busting query string when loading model files (for dev/CLI reloads). */
+  bustCache?: boolean
   onImportError?: (file: string, error: unknown) => void
 }
 
@@ -55,11 +57,13 @@ async function loadRoot(
   origin: ModelOrigin,
   registry: LoadedModelRegistry,
   onImportError?: ModelRegistryOptions['onImportError'],
+  bustCache = false,
 ): Promise<void> {
   for (const file of modelFiles(root)) {
     try {
       const extension = extname(file)
-      const module = await import(`${file}?t=${Date.now()}`)
+      const specifier = bustCache ? `${file}?t=${Date.now()}` : file
+      const module = await import(specifier)
       const definition = module.default ?? module
       const name = definition.name ?? basename(file, extension)
       registry.models[name] = { ...definition, name }
@@ -75,8 +79,8 @@ async function loadRoot(
 export async function loadModelRegistryWithOrigins(options: ModelRegistryOptions): Promise<LoadedModelRegistry> {
   const registry: LoadedModelRegistry = { models: {}, origins: {} }
 
-  if (options.defaultsRoot) await loadRoot(options.defaultsRoot, 'default', registry, options.onImportError)
-  await loadRoot(options.userRoot, 'app', registry, options.onImportError)
+  if (options.defaultsRoot) await loadRoot(options.defaultsRoot, 'default', registry, options.onImportError, options.bustCache)
+  await loadRoot(options.userRoot, 'app', registry, options.onImportError, options.bustCache)
 
   return registry
 }

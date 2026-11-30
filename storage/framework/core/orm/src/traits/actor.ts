@@ -7,6 +7,7 @@
  * to record. Two copies of that answer is two chances to disagree about whether
  * `remember_token` is a secret, so there is one.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { log } from '@stacksjs/logging'
 
 /**
@@ -28,6 +29,7 @@ const SENSITIVE_FIELD_PATTERNS = [
  * jobs, CLI commands, cron tasks. Set it once at the top of the run and every
  * row written during it carries the same id.
  */
+const actorStorage = new AsyncLocalStorage<number | string | null>()
 let explicitActorId: number | string | null = null
 
 /**
@@ -38,9 +40,18 @@ export function setTrailActor(id: number | string | null): void {
   explicitActorId = id
 }
 
+/**
+ * Run `fn` with an async-context-isolated trail actor id, safe under
+ * concurrent HTTP requests and parallel queue jobs.
+ */
+export function withTrailActor<T>(id: number | string | null, fn: () => T): T {
+  return actorStorage.run(id, fn)
+}
+
 /** The override, for callers that need to know whether one is set. */
 export function currentTrailActor(): number | string | null {
-  return explicitActorId
+  const scoped = actorStorage.getStore()
+  return scoped !== undefined ? scoped : explicitActorId
 }
 
 /**
@@ -57,8 +68,9 @@ export function currentTrailActor(): number | string | null {
  * to fail the write being described.
  */
 export async function resolveTrailActorId(): Promise<number | string | null> {
-  if (explicitActorId != null)
-    return explicitActorId
+  const actor = currentTrailActor()
+  if (actor != null)
+    return actor
 
   return resolveRequestTrailActorId()
 }

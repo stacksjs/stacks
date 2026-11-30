@@ -210,15 +210,23 @@ function resolveChildModel(
   return { className, model }
 }
 
-/** Lowercase + (optionally) pluralize a class name for relation matching. */
+function toSnakeCase(str: string): string {
+  return str
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/[-\s]+/g, '_')
+    .toLowerCase()
+}
+
+/** Lowercase/snake_case + (optionally) pluralize a class name for relation matching. */
 function relationMatches(className: string, relationName: string, plural: boolean): boolean {
-  const base = className.toLowerCase()
-  if (relationName === base) return true
-  if (plural && relationName === `${base}s`) return true
-  // Trailing-y plurals (Category → categories). Cheap heuristic; if a
-  // user names something that escapes this, they can pass the exact
-  // relation name and it'll still match the singular branch above.
-  if (plural && base.endsWith('y') && relationName === `${base.slice(0, -1)}ies`) return true
+  const candidates = new Set<string>([className.toLowerCase(), toSnakeCase(className)])
+  const normalizedRel = toSnakeCase(relationName)
+  for (const base of candidates) {
+    if (relationName === base || normalizedRel === base) return true
+    if (plural && (relationName === `${base}s` || normalizedRel === `${base}s`)) return true
+    if (plural && base.endsWith('y') && (relationName === `${base.slice(0, -1)}ies` || normalizedRel === `${base.slice(0, -1)}ies`)) return true
+  }
   return false
 }
 
@@ -348,11 +356,8 @@ export async function cascadeSoftDelete(
   if (!cascade || cascade.length === 0) return
 
   // Convention: a child's foreign key to its parent is `<parent>_id` in
-  // snake_case. This matches Stacks model generators and bun-query-builder's
-  // default. Models that override the foreign key on the child side aren't
-  // currently supported by the cascade — flagged below as a future
-  // extension point.
-  const parentFk = `${parentDefinition.name.toLowerCase()}_id`
+  // snake_case (e.g. BlogPost -> blog_post_id, not blogpost_id).
+  const parentFk = `${toSnakeCase(parentDefinition.name)}_id`
 
   for (const relationName of cascade) {
     const resolved = resolveChildModel(parentDefinition, relationName)

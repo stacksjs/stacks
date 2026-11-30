@@ -151,8 +151,7 @@ export function encryptValueInPlace(value: unknown): unknown | Promise<unknown> 
 
 function encryptWith(value: string, key: Buffer | null): unknown {
   if (!key) {
-    log.warn('[orm] encrypted attribute: APP_KEY not set - storing value in plaintext')
-    return value
+    throw new Error('[orm] encrypted attribute: APP_KEY is not set - refusing to store encrypted attribute in plaintext')
   }
 
   const iv = randomBytes(IV_LEN)
@@ -206,8 +205,13 @@ function decryptEnvelope(value: string, key: Buffer | null): unknown {
       log.warn('[orm] encrypted attribute: APP_KEY not set - cannot decrypt')
       return null
     }
-    const [, ivB64, tagB64, ctB64] = value.split(':')
-    if (!ivB64 || !tagB64 || !ctB64) {
+    const parts = value.split(':')
+    if (parts.length !== 4) {
+      log.warn('[orm] encrypted attribute: malformed envelope, returning null')
+      return null
+    }
+    const [, ivB64, tagB64, ctB64] = parts
+    if (!ivB64 || !tagB64 || ctB64 === undefined) {
       log.warn('[orm] encrypted attribute: malformed envelope, returning null')
       return null
     }

@@ -42,6 +42,7 @@
  * `storage/framework/core/database/src/custom/audits.ts`.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { resolveRequestTrailActorId } from './actor'
@@ -68,6 +69,7 @@ const AUDITS_TABLE = 'model_audits'
  * top of the job and the same id is used for every audit row written during
  * the run. Cleared with `setAuditUser(null)`.
  */
+const auditUserStorage = new AsyncLocalStorage<number | string | null>()
 let _explicitAuditUserId: number | string | null = null
 
 /**
@@ -75,46 +77,44 @@ let _explicitAuditUserId: number | string | null = null
  * workers, scheduled jobs, and CLI commands where there is no current HTTP
  * request to extract the user from. Pass `null` to clear the override and
  * fall back to the request-derived id.
- *
- * @example
- * ```ts
- * import { setAuditUser } from '@stacksjs/orm'
- *
- * // In a queue job that's running on behalf of user 42:
- * setAuditUser(42)
- * try { await processOrder(orderId) } finally { setAuditUser(null) }
- * ```
  */
 export function setAuditUser(id: number | string | null): void {
   _explicitAuditUserId = id
 }
 
 /**
+ * Run `fn` with an async-context-isolated audit user id, safe under
+ * concurrent HTTP requests and parallel queue jobs.
+ */
+export function withAuditUser<T>(id: number | string | null, fn: () => T): T {
+  return auditUserStorage.run(id, fn)
+}
+
+/**
  * Resolve the user id to attach to an audit row. Priority order:
- *   1. The explicit override set via `setAuditUser()` (queue / CLI use).
+ *   1. The async-scoped override via `withAuditUser()` or explicit `setAuditUser()`.
  *   2. The current HTTP request's authed user.
  *   3. `null` — perfectly fine; the table column is nullable.
- *
- * Failures are swallowed: the auth/router packages may not be loaded in
- * every runtime (tests, scripts), and a missing user should never block a
- * write. The audit table just gets a `null` user_id in that case.
  */
 async function resolveAuditUserId(): Promise<number | string | null> {
+  const scoped = auditUserStorage.getStore()
+  if (scoped !== undefined) return scoped
   if (_explicitAuditUserId != null) return _explicitAuditUserId
 
   return resolveRequestTrailActorId()
 }
 
 /**
- * Strip fields whose names match the sensitive-field denylist. Returns a
- * new object — never mutates the input, since the caller is also using
- * the original to actually write to the database.
+ * Strip fields whose names match the sensitive-field denylist or the model's
+ * hidden/encrypted attribute set. Returns a new object — never mutates the
+ * input, since the caller is also using the original to write to the database.
  */
-function redactSensitive(row: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+function redactSensitive(row: Record<string, unknown> | null | undefined, extraHidden?: ReadonlySet<string>): Record<string, unknown> | null {
   if (!row || typeof row !== 'object') return null
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(row)) {
     if (SENSITIVE_FIELD_PATTERNS.some(rx => rx.test(k))) continue
+    if (extraHidden?.has(k)) continue
     out[k] = v
   }
   return out
@@ -298,8 +298,15 @@ export function resolveAuditOptions(useAudit: unknown): { transactional: boolean
  * defineModel({ traits: { useAudit: { transactional: true } } })
  * ```
  */
-export function applyAudit(baseModel: Record<string, unknown>, modelName: string, primaryKey: string = 'id', opts: { transactional?: boolean } = {}): void {
+export function applyAudit(
+  baseModel: Record<string, unknown>,
+  modelName: string,
+  primaryKey: string = 'id',
+  opts: { transactional?: boolean } = {},
+  hidden: readonly string[] = [],
+): void {
   const transactional = opts.transactional === true
+  const extraHidden = hidden.length > 0 ? new Set(hidden) : undefined
   const model = baseModel as AuditCapableModel & Record<string, unknown>
 
   // Expose the public `Model.audits(id)` query helper. Assigned only if the
@@ -336,7 +343,7 @@ export function applyAudit(baseModel: Record<string, unknown>, modelName: string
               auditable_id: id,
               event: 'created',
               old_values: null,
-              new_values: redactSensitive(newAttrs),
+              new_values: redactSensitive(newAttrs, extraHidden),
               user_id: userId,
             }, transactional)
           }
@@ -369,7 +376,7 @@ export function applyAudit(baseModel: Record<string, unknown>, modelName: string
               auditable_id: id,
               event: 'created',
               old_values: null,
-              new_values: redactSensitive(newAttrs),
+              new_values: redactSensitive(newAttrs, extraHidden),
               user_id: userId,
             }, transactional)
           }
@@ -405,8 +412,8 @@ export function applyAudit(baseModel: Record<string, unknown>, modelName: string
               auditable_type: modelName,
               auditable_id: id,
               event: 'updated',
-              old_values: redactSensitive(old),
-              new_values: redactSensitive(next),
+              old_values: redactSensitive(old, extraHidden),
+              new_values: redactSensitive(next, extraHidden),
               user_id: userId,
             }, transactional)
           }
@@ -440,7 +447,7 @@ export function applyAudit(baseModel: Record<string, unknown>, modelName: string
               auditable_type: modelName,
               auditable_id: id,
               event: 'deleted',
-              old_values: redactSensitive(before),
+              old_values: redactSensitive(before, extraHidden),
               new_values: null,
               user_id: userId,
             }, transactional)

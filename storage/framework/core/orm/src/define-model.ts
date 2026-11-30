@@ -889,11 +889,13 @@ function wrapModelInstance<T extends object>(
         const rels = target._relations
         if (rels && Object.hasOwn(rels, prop)) {
           const related = rels[prop]
-          if (Array.isArray(related)) return related.map(x => wrapModelInstance(x as object, casts))
+          const childCastsFor = (item: unknown): Record<string, CastType | CasterInterface> | undefined =>
+            (item as { _definition?: { casts?: Record<string, CastType | CasterInterface> } } | null | undefined)?._definition?.casts
+          if (Array.isArray(related)) return related.map(x => wrapModelInstance(x as object, childCastsFor(x)))
           // A relation is a row, a list of rows, or nothing. `wrapModelInstance`
           // returns anything non-object unchanged, so the guard is only here to
           // satisfy its `T extends object`.
-          return related && typeof related === 'object' ? wrapModelInstance(related, casts) : related
+          return related && typeof related === 'object' ? wrapModelInstance(related, childCastsFor(related)) : related
         }
 
         // Trait instance methods (taggable/categorizable/commentable/
@@ -1391,13 +1393,11 @@ function applyDefinedSetters(
     if (!setters || typeof setters !== 'object') return data
     const out: Record<string, unknown> = { ...data }
     for (const [key, fn] of Object.entries(setters)) {
-      if (typeof fn !== 'function' || !(key in out)) continue
-      try {
-        out[key] = (yield* wait(fn(out)))
-      }
-      catch (err) {
-        log.error(`[orm] ${definition.name}.set.${key} threw - skipping setter`, err)
-      }
+      if (typeof fn !== 'function') continue
+      const snakeKey = snakeCase(key)
+      const targetKey = key in out ? key : (snakeKey in out ? snakeKey : null)
+      if (!targetKey) continue
+      out[targetKey] = (yield* wait(fn(out)))
     }
     return out
 })
@@ -1644,9 +1644,13 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (existing) {
           applyMassAssignmentRules(definition, values)
           const id = (existing as Record<string, unknown>)[pk]
-          yield* wait(getWhere('updateOrCreate').call(baseModel, pk, id).update(values))
+          if (typeof baseModel.update === 'function') {
+            return (yield* wait((baseModel.update as Function).call(baseModel, id, values)))
+          }
+          const hookedValues = (yield* wait(applyDefinedSetters(definition, values))) as Record<string, unknown>
+          yield* wait(getWhere('updateOrCreate').call(baseModel, pk, id).update(hookedValues))
           const f = baseModel.find as Function | undefined
-          return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : { ...existing, ...values }
+          return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : { ...existing, ...hookedValues }
         }
 
         const payload = { ...attrs, ...values }
@@ -2527,6 +2531,9 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
           if (args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) {
             args[0] = castAttributes(args[0], casts, 'set')
           }
+          if ((method === 'updateOrCreate' || method === 'firstOrCreate') && args[1] && typeof args[1] === 'object' && !Array.isArray(args[1])) {
+            args[1] = castAttributes(args[1], casts, 'set')
+          }
           return (yield* wait((original as Function).apply(self, args)))
         })
       }
@@ -3041,10 +3048,15 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // write — required for compliance scenarios), declare
   // `traits.useAudit: { transactional: true }` instead
   // (stacksjs/stacks#1876 X-2).
+  const trailHidden = [
+    ...hiddenAttributeNames(definition as unknown as BQBModelDefinition),
+    ...encryptedKeys.flatMap(k => [k, snakeCase(k)]),
+  ]
+
   const useAuditDecl = (definition as { traits?: { useAudit?: unknown } }).traits?.useAudit
   if (useAuditDecl) {
     const auditOpts = resolveAuditOptions(useAuditDecl)
-    applyAudit(baseModel, definition.name, definition.primaryKey || 'id', auditOpts)
+    applyAudit(baseModel, definition.name, definition.primaryKey || 'id', auditOpts, trailHidden)
   }
 
   // The activity feed, wrapped the same way and for the same reason: the
@@ -3056,7 +3068,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
       definition.name,
       definition.primaryKey || 'id',
       activityOptions,
-      [...hiddenAttributeNames(definition as unknown as BQBModelDefinition)],
+      trailHidden,
     )
   }
 

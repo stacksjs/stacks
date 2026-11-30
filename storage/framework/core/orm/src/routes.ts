@@ -243,28 +243,55 @@ async function applyIncludes(
     const relatedHidden = getHiddenFields(related)
     const relatedAttrs = (id: any) => stripHidden(applyReadCasts(id, related), relatedHidden)
 
-    if (meta.kind === 'belongsTo' || meta.kind === 'hasOne') {
+    if (meta.kind === 'belongsTo') {
       const fkOnParent = meta.foreignKey ?? `${toSnakeCase(meta.modelName)}_id`
       const ids = [...new Set(rows.map(r => r[fkOnParent]).filter(v => v != null))]
       if (!ids.length) {
         for (const r of rows) r[include] = null
         continue
       }
-      const childRows = await dynamicDb().selectFrom(relatedTable).whereIn('id', ids).get()
+      let relQuery = dynamicDb().selectFrom(relatedTable).whereIn('id', ids)
+      if (related.traits?.useSoftDeletes)
+        relQuery = relQuery.whereNull('deleted_at')
+      const childRows = await relQuery.get()
       const byId = new Map<string, any>()
       for (const cr of childRows ?? []) byId.set(String(cr.id), relatedAttrs(cr))
       for (const r of rows) r[include] = byId.get(String(r[fkOnParent])) ?? null
     }
+    else if (meta.kind === 'hasOne') {
+      // hasOne: child row carries parent_id pointing back at the parent.
+      const parentName = String(model.name ?? '')
+      const fkOnChild = meta.foreignKey ?? `${toSnakeCase(parentName)}_id`
+      const parentIds = [...new Set(rows.map(r => r.id).filter(v => v != null))]
+      if (!parentIds.length) {
+        for (const r of rows) r[include] = null
+        continue
+      }
+      let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
+      if (related.traits?.useSoftDeletes)
+        relQuery = relQuery.whereNull('deleted_at')
+      const childRows = await relQuery.get()
+      const byParent = new Map<string, any>()
+      for (const cr of childRows ?? []) {
+        const key = String(cr[fkOnChild])
+        if (!byParent.has(key))
+          byParent.set(key, relatedAttrs(cr))
+      }
+      for (const r of rows) r[include] = byParent.get(String(r.id)) ?? null
+    }
     else {
       // hasMany: child rows have parent_id pointing back at us.
       const parentName = String(model.name ?? '')
-      const fkOnChild = `${toSnakeCase(parentName)}_id`
+      const fkOnChild = meta.foreignKey ?? `${toSnakeCase(parentName)}_id`
       const parentIds = [...new Set(rows.map(r => r.id).filter(v => v != null))]
       if (!parentIds.length) {
         for (const r of rows) r[include] = []
         continue
       }
-      const childRows = await dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds).get()
+      let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
+      if (related.traits?.useSoftDeletes)
+        relQuery = relQuery.whereNull('deleted_at')
+      const childRows = await relQuery.get()
       const grouped = new Map<string, any[]>()
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
@@ -280,21 +307,18 @@ async function applyIncludes(
 
 // Apply user-defined `set:` hooks (e.g. User.set.password = bcrypt) before
 // raw DB writes so the auto-CRUD store/update endpoints don't end up storing
-// plaintext where the model declared a transformation. Mirrors the helper
-// in @stacksjs/orm/define-model — duplicated here to avoid a circular
-// import. Errors from individual setters are swallowed (logged in
-// define-model's version) so a single broken setter can't kill the whole
-// payload.
+// plaintext where the model declared a transformation. Errors MUST propagate:
+// swallowing a failing password-hash setter would silently persist plaintext.
 async function applyDefinedSetters(data: Record<string, any>, model: any): Promise<Record<string, any>> {
   const setters: Record<string, (attrs: Record<string, unknown>) => unknown> | undefined = model?.set
   if (!setters || typeof setters !== 'object') return data
   const out: Record<string, any> = { ...data }
   for (const [key, fn] of Object.entries(setters)) {
-    if (typeof fn !== 'function' || !(key in out)) continue
-    try {
-      out[key] = await fn(out)
-    }
-    catch { /* surfaced via define-model's logger */ }
+    if (typeof fn !== 'function') continue
+    const snakeKey = toSnakeCase(key)
+    const targetKey = key in out ? key : (snakeKey in out ? snakeKey : null)
+    if (!targetKey) continue
+    out[targetKey] = await fn(out)
   }
   return out
 }
@@ -775,24 +799,36 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // than emitted as raw SQL (e.g. `WHERE limit = ?` would blow up because `limit`
         // is a SQL keyword), and hidden columns can't be equality-probed.
         const RESERVED = new Set(['page', 'per_page', 'sort', 'fields', 'search', 'include', 'limit', 'offset', 'with_count', 'withTrashed', 'onlyTrashed'])
+        const activeFilters: Array<[string, string]> = []
         for (const [key, value] of url.searchParams.entries()) {
           if (RESERVED.has(key) || !value) continue
           if (!/^[a-z_][a-z0-9_]*$/i.test(key)) continue
           const col = readColumns.get(key)
           if (col) {
+            activeFilters.push([col, value])
             query = query.where(col, '=', value)
           }
         }
 
-        // Apply search across fillable text fields: ?search=keyword.
-        // Fillable names are attribute spellings — map to the snake_case
-        // column so a camelCase fillable doesn't hit a ghost column.
+        // Apply search across non-hidden, non-encrypted fillable fields: ?search=keyword.
+        // Hidden/encrypted columns are excluded to prevent blind substring exfiltration,
+        // and LIKE wildcards in the query term are escaped so `%` / `_` match literally.
         const searchTerm = url.searchParams.get('search')
-        if (searchTerm && fillableFields.length > 0) {
-          const textFields = fillableFields.slice(0, 5) // Limit to first 5 fields for performance
+        const hiddenSet = new Set(hiddenFields.flatMap(f => [f, toSnakeCase(f)]))
+        const searchableFields = fillableFields
+          .filter((field) => {
+            const snake = toSnakeCase(field)
+            if (hiddenSet.has(field) || hiddenSet.has(snake)) return false
+            const attr = model.attributes?.[field]
+            if (attr?.encrypted === true) return false
+            return true
+          })
+          .slice(0, 5)
+        const escapedSearch = searchTerm ? searchTerm.replace(/[\\%_]/g, ch => `\\${ch}`) : ''
+        if (searchTerm && searchableFields.length > 0) {
           query = query.where((qb: DynamicQuery) => {
-            for (const field of textFields) {
-              qb = qb.orWhere(toSnakeCase(field), 'like', `%${searchTerm}%`)
+            for (const field of searchableFields) {
+              qb = qb.orWhere(toSnakeCase(field), 'like', `%${escapedSearch}%`)
             }
             return qb
           })
@@ -877,6 +913,18 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             // would leak the cross-tenant total even though the page data is
             // team-filtered.
             let countQuery = dynamicDb().selectFrom(table)
+            for (const [col, value] of activeFilters)
+              countQuery = countQuery.where(col, '=', value)
+            if (searchTerm && searchableFields.length > 0) {
+              countQuery = countQuery.where((qb: DynamicQuery) => {
+                for (const field of searchableFields)
+                  qb = qb.orWhere(toSnakeCase(field), 'like', `%${escapedSearch}%`)
+                return qb
+              })
+            }
+            if (usesSoftDeletes && !withTrashed) {
+              countQuery = onlyTrashed ? countQuery.whereNotNull('deleted_at') : countQuery.whereNull('deleted_at')
+            }
             if (own.enforced && !own.bypass && own.value != null) {
               countQuery = Array.isArray(own.value)
                 ? countQuery.where(own.field, 'in', own.value)
@@ -892,16 +940,15 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         const respHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
         if (total !== undefined && !Number.isNaN(total)) respHeaders['X-Total-Count'] = String(total)
-        // Modest caching for unauthenticated browse — list views change
-        // less frequently than detail views and SPAs naturally re-hit them
-        // on navigation. Authed lists (which include user-specific filter
-        // results) carry a `Vary: Authorization` so caches don't merge
-        // them with the public response. Team-scoped listings are per-caller
-        // and must NEVER land in a shared cache, so they go `private, no-store`.
-        respHeaders['Cache-Control'] = (own.enforced && !own.bypass)
-          ? 'private, no-store'
-          : 'public, max-age=15, must-revalidate'
-        respHeaders.Vary = 'Authorization'
+        // Shared caching is safe ONLY when the route is genuinely public: no
+        // auth/role middleware, no row ownership scoping (even for admins with
+        // bypass, who see every tenant's rows!), and no policy. Otherwise keep
+        // responses private so CDNs/proxies never leak authed/multi-tenant data.
+        const isPublicIndex = indexMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        respHeaders['Cache-Control'] = isPublicIndex
+          ? 'public, max-age=15, must-revalidate'
+          : 'private, no-store'
+        respHeaders.Vary = 'Authorization, Cookie'
 
         const paginator = buildIndexPaginator(url, page, perPage, records.length, hasMore, total)
         return new Response(JSON.stringify({
@@ -987,13 +1034,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         const headers: Record<string, string> = { 'Content-Type': 'application/json' }
         if (etag) headers.ETag = etag
-        // Public caches default to a short TTL — long enough for SPA list/detail
-        // hops to share, short enough that a stale row clears within a minute.
-        // Team-scoped rows are per-caller and must never be shared-cached.
-        headers['Cache-Control'] = (own.enforced && !own.bypass)
-          ? 'private, no-store'
-          : 'public, max-age=30, must-revalidate'
-        headers.Vary = 'Authorization'
+        // Only emit public caching for unauthenticated, unscoped, policy-free
+        // models. Admin bypass responses on row-scoped tables and authed/policy
+        // models MUST stay `private, no-store`.
+        const isPublicShow = showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        headers['Cache-Control'] = isPublicShow
+          ? 'public, max-age=30, must-revalidate'
+          : 'private, no-store'
+        headers.Vary = 'Authorization, Cookie'
         return new Response(JSON.stringify({ data: payload }), { status: 200, headers })
       }
       catch (err) {
@@ -1139,7 +1187,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // matched zero rows and we returned the request body as if it had
         // succeeded, which masked legit "deleted between read and write" bugs.
         const existing = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
-        if (!existing) {
+        if (!existing || (model.traits?.useSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
 
@@ -1219,7 +1267,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         // Need the row both for the 404 fast-path and the ownership check.
         const existing = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
-        if (!existing) {
+        if (!existing || (model.traits?.useSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
 
@@ -1299,12 +1347,27 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         // For ownership-enforced models, refuse the whole batch if any row
         // isn't owned by the caller. Partial deletes are worse than nothing.
+        // Fetch ONLY the requested IDs (never the entire table) and reuse the
+        // fetched rows when policies are also configured.
+        const needPolicies = await hasPolicyFor(modelName)
+        let fetchedRows: Array<Record<string, unknown>> | null = null
+
+        if ((own.enforced && !own.bypass) || needPolicies) {
+          if (own.enforced && !own.bypass) {
+            if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
+            if (own.value == null) return jsonResponse({ error: 'Caller has no ownership identity' }, 403)
+          }
+          let fetchQuery = dynamicDb().selectFrom(table).whereIn('id', validIds)
+          if (usesSoftDeletes)
+            fetchQuery = fetchQuery.whereNull('deleted_at')
+          if (!needPolicies && own.enforced && !own.bypass)
+            fetchQuery = fetchQuery.select(['id', own.field])
+          fetchedRows = (await fetchQuery.execute()) as Array<Record<string, unknown>>
+        }
+
         if (own.enforced && !own.bypass) {
-          if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
-          if (own.value == null) return jsonResponse({ error: 'Caller has no ownership identity' }, 403)
-          const rows = await dynamicDb().selectFrom(table).select(['id', own.field]).execute()
           const ownedIds = new Set(
-            (rows as Array<Record<string, unknown>>)
+            (fetchedRows ?? [])
               .filter(r => ownsRow(r[own.field], own.value))
               .map(r => String(r.id)),
           )
@@ -1313,18 +1376,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             return jsonResponse({ error: `Cannot delete ${modelName} you don't own`, ids: notOwned }, 403)
         }
 
-        // Per row, and all of them BEFORE anything is deleted: a bulk delete
-        // that refused halfway would leave the caller's own request half
-        // applied, with no way to tell which half.
-        //
-        // Behind `hasPolicyFor`, because this is the one path where consulting
-        // a policy costs a query: it needs the row as the subject. Without the
-        // guard every bulk delete on the 107 models that have no policy would
-        // have paid a SELECT per id that it did not pay before.
-        if (await hasPolicyFor(modelName)) {
+        if (needPolicies) {
+          const byId = new Map<string, Record<string, unknown>>()
+          for (const row of fetchedRows ?? [])
+            byId.set(String(row.id), row)
           const refusedRows: Array<string | number> = []
           for (const id of validIds) {
-            const row = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
+            const row = byId.get(String(id))
             if (!row) continue
             if (await policyRefusal(modelName, 'delete', req, row))
               refusedRows.push(id)
@@ -1334,17 +1392,25 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         const now = writeTimestamp()
-        for (const id of validIds) {
-          if (usesSoftDeletes) {
-            await dynamicDb().updateTable(table)
-              .set({ deleted_at: now, updated_at: now })
-              .where({ id })
-              .execute()
+        const applyDelete = async (conn: any) => {
+          let mut = usesSoftDeletes
+            ? conn.updateTable(table).set({ deleted_at: now, updated_at: now }).whereIn('id', validIds)
+            : conn.deleteFrom(table).whereIn('id', validIds)
+          if (usesSoftDeletes)
+            mut = mut.whereNull('deleted_at')
+          if (own.enforced && !own.bypass) {
+            mut = Array.isArray(own.value)
+              ? mut.where(own.field, 'in', own.value)
+              : mut.where(own.field, '=', own.value)
           }
-          else {
-            await dynamicDb().deleteFrom(table).where({ id }).execute()
-          }
+          await mut.execute()
         }
+
+        const dbConn = dynamicDb() as DynamicDb & { transaction?: <T>(fn: (tx: DynamicDb) => Promise<T>) => Promise<T> }
+        if (typeof dbConn.transaction === 'function')
+          await dbConn.transaction(async tx => applyDelete(tx))
+        else
+          await applyDelete(dbConn)
 
         return jsonResponse({ message: `Successfully deleted ${validIds.length} ${uri}` })
       }
