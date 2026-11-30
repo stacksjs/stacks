@@ -30,7 +30,6 @@ try {
     for (const name of [
       '@stacksjs/auth',
       '@stacksjs/auth/enterprise-oidc',
-      '@stacksjs/auth/enterprise-saml',
       '@stacksjs/support',
       '@stacksjs/support/server',
       '@stacksjs/support/browser',
@@ -53,6 +52,18 @@ try {
     }
   }
   bun(['run', 'probe.ts'])
+
+  const samlPackages = ['@node-saml/node-saml', '@xmldom/xmldom', 'xml-crypto']
+  const lockfile = readFileSync(join(directory, 'bun.lock'), 'utf8')
+  const auth = JSON.parse(readFileSync(join(directory, 'node_modules/@stacksjs/auth/package.json'), 'utf8'))
+  for (const name of samlPackages) {
+    if (lockfile.includes(`${name}@`)) throw new Error(`Default auth consumer installed ${name}`)
+    if (!auth.peerDependenciesMeta?.[name]?.optional) throw new Error(`SAML peer ${name} must be optional`)
+  }
+
+  bun(['add', '--ignore-scripts', ...samlPackages.map(name => `${name}@${auth.peerDependencies[name]}`)])
+  bun(['install', '--frozen-lockfile', '--ignore-scripts'])
+  bun(['-e', 'import { enterpriseSamlRequest } from "@stacksjs/auth/enterprise-saml"; if (!enterpriseSamlRequest().requestId) throw new Error("Missing SAML request identifier")'])
 }
 finally {
   rmSync(directory, { recursive: true, force: true })

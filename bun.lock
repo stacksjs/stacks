@@ -288,7 +288,6 @@
       "name": "@stacksjs/auth",
       "version": "0.75.739",
       "dependencies": {
-        "@node-saml/node-saml": "^5.2.0",
         "@stacksjs/bun-router": "^0.1.24",
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -304,14 +303,25 @@
         "@stacksjs/socials": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/ts-auth": "^0.4.7",
-        "@xmldom/xmldom": "^0.9.12",
         "oauth4webapi": "^3.8.8",
         "ts-qr-codes": "^0.1.8",
-        "xml-crypto": "^6.4.0",
       },
       "devDependencies": {
+        "@node-saml/node-saml": "^5.2.0",
+        "@xmldom/xmldom": "^0.9.12",
         "better-dx": "^0.2.39",
+        "xml-crypto": "^6.4.0",
       },
+      "peerDependencies": {
+        "@node-saml/node-saml": "^5.2.0",
+        "@xmldom/xmldom": "^0.9.12",
+        "xml-crypto": "^6.4.0",
+      },
+      "optionalPeers": [
+        "@node-saml/node-saml",
+        "@xmldom/xmldom",
+        "xml-crypto",
+      ],
     },
     "storage/framework/core/browser": {
       "name": "@stacksjs/browser",

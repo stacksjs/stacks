@@ -1026,6 +1026,12 @@ as `issuer`. If the signing keys also use a separate origin, approve their exact
 URL with `approvedEndpoints.jwksUri`. Leave approvals unset for endpoints that
 follow the issuer-origin default.
 
+For an application using the SAML subpath, install its optional peers directly:
+
+```sh
+bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.9.12 xml-crypto@^6.4.0
+```
+
 SAML requires persistent NameIDs, RSA-SHA256 and SHA256 digests, exact audience and
 callback recipient, request correlation and bounded assertion lifetime. Provider
 configuration and private keys belong to the operator, never login input.

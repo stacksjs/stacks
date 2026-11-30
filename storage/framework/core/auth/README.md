@@ -112,3 +112,13 @@ and already consumed tokens never invoke the callback. A failed callback rolls
 everything back, leaving recovery retryable. Notifications belong after commit.
 This API is for high-entropy digest tokens; `passwordResets(email)` continues to
 serve existing email-based bcrypt recovery credentials.
+
+## Enterprise SAML
+
+Applications that use `@stacksjs/auth/enterprise-saml` install its optional peers:
+
+```sh
+bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.9.12 xml-crypto@^6.4.0
+```
+
+The regular authentication and `@stacksjs/auth/enterprise-oidc` entry points work without these packages.
