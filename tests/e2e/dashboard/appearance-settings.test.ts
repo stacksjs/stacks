@@ -216,7 +216,9 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     try {
       for (const { theme, link, path } of [
         { theme: 'system-cleaner', link: '[data-dashboard-section-sidebar] [href="/sections/app"]', path: '/sections/app' },
-        { theme: 'original', link: '[data-dashboard-sidebar-tree] [href="/jobs/history"]', path: '/jobs/history' },
+        // A page that sits in the tree itself. Job History moved into the
+        // collapsed Jobs dropdown, where there is nothing to click until it opens.
+        { theme: 'original', link: '[data-dashboard-sidebar-tree] [href="/queue"]', path: '/queue' },
       ]) {
         await openAppearance(cdp, origin)
         await click(cdp, `button[data-theme-id="${theme}"]`)

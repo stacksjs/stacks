@@ -129,7 +129,8 @@ describe('the generator\'s staging directory is the generator\'s alone', () => {
   it('read-only model consumers ask for the list', () => {
     const listing: Array<[string, RegExp]> = [
       ['search-engine/src/documents/models.ts', /\(listModelSources\(\) \?\? \[\]\)\.map\(\(?model\)? => model\.file\)/],
-      ['actions/src/dev/dashboard-utils.ts', /for \(const model of listModelSources\(\) \?\? \[\]\)/],
+      // Filtered before it is walked since the sidebar began grouping related models.
+      ['actions/src/dev/dashboard-utils.ts', /const candidates = \(listModelSources\(\) \?\? \[\]\)\.filter\(/],
       ['actions/src/generate/erd.ts', /const sources = listModelSources\(\)/],
       ['actions/src/generate/vschema.ts', /const sources = listModelSources\(\)/],
     ]
