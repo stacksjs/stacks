@@ -18,7 +18,7 @@
  *
  * Requires a single `@` separating local part and domain.
  */
-export const ENVELOPE_ADDRESS = /^[^\s<>"\\\r\n\t]+@[^\s<>"\\\r\n\t]+$/
+export const ENVELOPE_ADDRESS = /^[^\s<>"\\@\x00-\x1f\x7f]+@[^\s<>"\\@\x00-\x1f\x7f]+$/
 
 /**
  * Throw if `addr` isn't a clean envelope address. The error message
@@ -42,8 +42,8 @@ export function assertEnvelopeAddress(addr: unknown, role: string): void {
  * (stacksjs/stacks#1871 M-6).
  */
 export function assertHeaderSafeSubject(subject: string): void {
-  if (/[\r\n]/.test(subject)) {
-    throw new Error('Email subject contains forbidden line break characters (CR/LF)')
+  if (/[\r\n\0]/.test(subject)) {
+    throw new Error('Email subject contains forbidden control or line break characters (CR/LF/NUL)')
   }
 }
 

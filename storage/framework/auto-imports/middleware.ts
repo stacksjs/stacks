@@ -28,6 +28,7 @@ export const middleware = {
   'Maintenance': '../defaults/app/Middleware/Maintenance.ts',
   'Permission': '../defaults/app/Middleware/Permission.ts',
   'Role': '../defaults/app/Middleware/Role.ts',
+  'SameOrigin': '../defaults/app/Middleware/SameOrigin.ts',
   'Signed': '../defaults/app/Middleware/Signed.ts',
   'Site': '../defaults/app/Middleware/Site.ts',
   'Team': '../defaults/app/Middleware/Team.ts',

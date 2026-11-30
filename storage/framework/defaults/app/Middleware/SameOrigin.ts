@@ -1,0 +1,130 @@
+import { HttpError } from '@stacksjs/error-handling/http-error'
+import { Middleware, parseBearerToken } from '@stacksjs/router/middleware'
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'] as const)
+
+export type SameOriginDecision
+  = | { readonly allowed: true, readonly reason: 'safe-method' | 'bearer-auth' | 'same-origin' | 'no-browser-origin' }
+    | { readonly allowed: false, readonly reason: 'cross-site-fetch-metadata' | 'null-origin' | 'origin-mismatch' | 'referer-mismatch' | 'malformed-origin' }
+
+function normalizeHost(raw: string): string {
+  const lower = raw.trim().toLowerCase()
+  if (lower.startsWith('[')) {
+    const close = lower.indexOf(']')
+    if (close !== -1) {
+      const host = lower.slice(0, close + 1)
+      const port = lower.slice(close + 1)
+      if (port === ':80' || port === ':443' || port === '')
+        return host
+      return `${host}${port}`
+    }
+  }
+  const idx = lower.lastIndexOf(':')
+  if (idx > 0) {
+    const port = lower.slice(idx + 1)
+    if (port === '80' || port === '443')
+      return lower.slice(0, idx)
+  }
+  return lower
+}
+
+function trustedConfiguredHosts(): ReadonlySet<string> {
+  const hosts = new Set<string>()
+  for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL]) {
+    if (!raw)
+      continue
+    try {
+      const parsed = new URL(raw.trim())
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+        hosts.add(normalizeHost(parsed.host))
+    }
+    catch {
+      // Ignore malformed env URLs
+    }
+  }
+  return hosts
+}
+
+function requestAllowedHosts(request: Request): ReadonlySet<string> {
+  const allowed = new Set<string>(trustedConfiguredHosts())
+  const hostHeader = request.headers.get('host')
+  if (hostHeader)
+    allowed.add(normalizeHost(hostHeader))
+  try {
+    const url = new URL(request.url)
+    allowed.add(normalizeHost(url.host))
+  }
+  catch {
+    // Request URL may be relative in unit harnesses
+  }
+  return allowed
+}
+
+/**
+ * Verify that a browser state-changing request originated from the same origin
+ * using Fetch Metadata (`Sec-Fetch-Site`) and `Origin` / `Referer` checks.
+ *
+ * Designed for progressive-enhancement HTML forms (such as storefront cart &
+ * checkout) that intentionally opt out of JS-minted CSRF tokens while still
+ * needing defense against cross-site form POSTs carrying HttpOnly cookies.
+ */
+export function evaluateSameOriginRequest(request: Request): SameOriginDecision {
+  const method = request.method.toUpperCase()
+  if (SAFE_METHODS.has(method as 'GET' | 'HEAD' | 'OPTIONS'))
+    return { allowed: true, reason: 'safe-method' }
+
+  const authHeader = request.headers.get('authorization')
+  if (parseBearerToken(authHeader))
+    return { allowed: true, reason: 'bearer-auth' }
+
+  const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
+    return { allowed: false, reason: 'cross-site-fetch-metadata' }
+
+  const allowedHosts = requestAllowedHosts(request)
+
+  const originHeader = request.headers.get('origin')?.trim()
+  if (originHeader !== undefined) {
+    if (originHeader === '' || originHeader.toLowerCase() === 'null')
+      return { allowed: false, reason: 'null-origin' }
+    let parsedOrigin: URL
+    try {
+      parsedOrigin = new URL(originHeader)
+    }
+    catch {
+      return { allowed: false, reason: 'malformed-origin' }
+    }
+    if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:')
+      return { allowed: false, reason: 'malformed-origin' }
+    if (!allowedHosts.has(normalizeHost(parsedOrigin.host)))
+      return { allowed: false, reason: 'origin-mismatch' }
+    return { allowed: true, reason: 'same-origin' }
+  }
+
+  const refererHeader = request.headers.get('referer')?.trim()
+  if (refererHeader) {
+    let parsedReferer: URL
+    try {
+      parsedReferer = new URL(refererHeader)
+    }
+    catch {
+      return { allowed: false, reason: 'referer-mismatch' }
+    }
+    if (!allowedHosts.has(normalizeHost(parsedReferer.host)))
+      return { allowed: false, reason: 'referer-mismatch' }
+    return { allowed: true, reason: 'same-origin' }
+  }
+
+  return { allowed: true, reason: 'no-browser-origin' }
+}
+
+export default new Middleware({
+  name: 'SameOrigin',
+  priority: 1,
+
+  handle(request) {
+    const decision = evaluateSameOriginRequest(request as unknown as Request)
+    if (!decision.allowed)
+      throw new HttpError(403, `Cross-site request blocked (${decision.reason}).`)
+  },
+})

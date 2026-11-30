@@ -1,7 +1,18 @@
 import type { EnhancedRequest, MiddlewareHandler } from '@stacksjs/bun-router'
+import { parseBearerToken as parseRawBearerToken } from '@stacksjs/bun-router'
 
-/** The one reader of `Authorization: Bearer …` - Auth and CSRF must agree on it. */
-export { parseBearerToken } from '@stacksjs/bun-router'
+const SAFE_BEARER_TOKEN_RE = /^[^\s\x00-\x1f\x7f]+$/
+
+/**
+ * The one reader of `Authorization: Bearer …` - Auth and CSRF must agree on it.
+ * Enforces RFC 6750 single-token syntax (no internal whitespace or ASCII control chars).
+ */
+export function parseBearerToken(header: string | null | undefined): string | null {
+  const token = parseRawBearerToken(header)
+  if (!token || !SAFE_BEARER_TOKEN_RE.test(token))
+    return null
+  return token
+}
 
 /**
  * Middleware class for defining route middleware

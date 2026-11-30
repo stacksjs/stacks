@@ -48,6 +48,7 @@ export default defineMiddleware({
   'permission': 'Permission',
   'verified': 'EnsureEmailIsVerified',
   'csrf': 'Csrf',
+  'same-origin': 'SameOrigin',
   'compress': 'Compress',
   'waf': 'Waf',
   // Add more middleware aliases here
