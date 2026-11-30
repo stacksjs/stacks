@@ -61,7 +61,7 @@ await check('EnsureEmailIsVerified', undefined, {}, 401)
 await check('EnsureEmailIsVerified', { id: 1 }, {}, 403)
 await check('EnsureEmailIsVerified', { id: 1, email_verified_at: '2026-09-08 00:00:00' })
 for (const [name, key, value] of [['Role', 'role', 'admin'], ['Permission', 'permission', 'edit']]) {
-  await check(name, undefined, {}, undefined)
+  await check(name, undefined, {}, 500)
   await check(name, undefined, { [key]: value }, 401)
   await check(name, { id: 1 }, { [key]: value })
   await check(name, { id: 2 }, { [key]: value }, 403)
