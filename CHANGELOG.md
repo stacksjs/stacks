@@ -1,5 +1,24 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.742...v0.75.743)
+
+## 🐛 Bug Fixes
+
+- **runtime**: deduplicate cold-start middleware loading, resolve dashboard MeAction auth, and quiet env plugin spam ([b98d12a](https://github.com/stacksjs/stacks/commit/b98d12a)) _(by Chris Breuer)_
+- **security**: harden prerelease dist-tags, CSRF behind TLS gateways, bench deps, and Buddy Bot audit ([1be0531](https://github.com/stacksjs/stacks/commit/1be0531)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **beta**: add Coming from Laravel guide, wire-level S3/SMTP round-trip tests, and 1.0 beta roadmap ([2361729](https://github.com/stacksjs/stacks/commit/2361729)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **commerce**: update commerce namespace submodule count to 31 ([13300ca](https://github.com/stacksjs/stacks/commit/13300ca)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.741...v0.75.742)
 
 ## ✨ Features
