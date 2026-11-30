@@ -1394,8 +1394,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const now = writeTimestamp()
         const applyDelete = async (conn: any) => {
           let mut = usesSoftDeletes
-            ? conn.updateTable(table).set({ deleted_at: now, updated_at: now }).whereIn('id', validIds)
-            : conn.deleteFrom(table).whereIn('id', validIds)
+            ? conn.updateTable(table).set({ deleted_at: now, updated_at: now }).where('id', 'in', validIds)
+            : conn.deleteFrom(table).where('id', 'in', validIds)
           if (usesSoftDeletes)
             mut = mut.whereNull('deleted_at')
           if (own.enforced && !own.bypass) {
