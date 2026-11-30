@@ -90,7 +90,7 @@ function buildUrl(config: ClientConfig, route: string, input: Record<string, unk
     if (value === undefined) throw new TypeError('Missing path parameter: ' + key)
     return value
   })
-  const url = new URL(filled.replace(/^\/+/, '/'), config.baseUrl.endsWith('/') ? config.baseUrl : config.baseUrl + '/')
+  const url = new URL(filled.replace(/^\/+/, ''), config.baseUrl.endsWith('/') ? config.baseUrl : config.baseUrl + '/')
   for (const parameter of parameters) {
     const value = parameterValue(input, parameter)
     if (parameter.in === 'query' && value !== undefined && value !== null) queryParameter(url, parameter, value)

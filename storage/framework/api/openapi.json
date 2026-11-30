@@ -291,7 +291,8 @@
                 "properties": {
                   "text": {
                     "type": "string",
-                    "minLength": 3
+                    "minLength": 3,
+                    "maxLength": 50000
                   }
                 },
                 "required": [
