@@ -76,7 +76,7 @@ panx buddy new my-project
 
 Pantry executes Buddy in an isolated environment and provisions the generated project's declared toolchain during setup.
 
-From there: the [documentation](https://stacksjs.com/docs/guide/intro), the [Buddy command reference](https://stacksjs.com/docs/guide/buddy/commands), and the [agent skills](https://stacksjs.com/docs/skills) that teach Claude Code, Codex, and Cursor how each subsystem works.
+From there: the [documentation](https://stacksjs.com/docs/guide/intro), [Coming from Laravel](https://stacksjs.com/docs/guide/coming-from-laravel), the [Buddy command reference](https://stacksjs.com/docs/guide/buddy/commands), and the [agent skills](https://stacksjs.com/docs/skills) that teach Claude Code, Codex, and Cursor how each subsystem works.
 
 For frontend experiments in the browser, open the live stx starter:
 

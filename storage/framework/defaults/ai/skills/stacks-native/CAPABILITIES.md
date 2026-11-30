@@ -326,11 +326,12 @@ Prerequisites:
 
 Limitations:
 
-- CI covers request construction but not a live provider round trip.
+- CI covers SigV4 signing and an in-process HTTP wire round trip, not a hosted cloud bucket.
 
 Retained evidence:
 
 - [storage/framework/core/storage/tests/s3-presigned-post.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/s3-presigned-post.test.ts)
+- [storage/framework/core/storage/tests/s3-roundtrip.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/s3-roundtrip.test.ts)
 
 ## storage: bun
 
@@ -411,11 +412,12 @@ Prerequisites:
 
 Limitations:
 
-- CI validates configuration and request behavior without a live delivery assertion.
+- CI covers a real loopback TCP RFC-5321 round trip (EHLO, AUTH, DATA, 550 bounce), not a remote mail relay.
 
 Retained evidence:
 
 - [storage/framework/core/email/tests/driver-credentials.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/driver-credentials.test.ts)
+- [storage/framework/core/email/tests/smtp-live-roundtrip.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/smtp-live-roundtrip.test.ts)
 
 ## mail: ses
 

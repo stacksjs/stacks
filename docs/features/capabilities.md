@@ -100,14 +100,14 @@ is a driver you cannot select.
 |---|---|---|---|---|
 | `local` | **supported** | local-filesystem | - | `localStorage.test.ts`<br>`deep-integration.test.ts` |
 | `memory` | **supported** | in-process | - | `memoryAdapter.test.ts` |
-| `s3` | **partial** | managed-object-storage | - | `s3-presigned-post.test.ts` |
+| `s3` | **partial** | managed-object-storage | - | `s3-presigned-post.test.ts`<br>`s3-roundtrip.test.ts` |
 | `bun` | **partial** | local-filesystem | - | `bunAdapter.test.ts` |
 | `azure` | **partial** | managed-object-storage | - | `azure-adapter.test.ts`<br>`azure-signing.test.ts` |
 
 **Limitations**
 
 - **`memory`** - Not persistent.
-- **`s3`** - CI covers request construction but not a live provider round trip.
+- **`s3`** - CI covers SigV4 signing and an in-process HTTP wire round trip, not a hosted cloud bucket.
 - **`bun`** - Adapter-specific feature parity is not fully reported.
 - **`azure`** - CI covers Shared Key and service-SAS signing plus request construction, not a live container round trip.
 - **`azure`** - Visibility is a container property on Azure, so changeVisibility() refuses rather than silently doing nothing; a per-object grant is signedUrl().
@@ -119,7 +119,7 @@ is a driver you cannot select.
 |---|---|---|---|---|
 | `log` | **supported** | local-file | - | `email.test.ts` |
 | `capture` | **supported** | in-process | - | `email.test.ts` |
-| `smtp` | **partial** | smtp-server | - | `driver-credentials.test.ts` |
+| `smtp` | **partial** | smtp-server | - | `driver-credentials.test.ts`<br>`smtp-live-roundtrip.test.ts` |
 | `ses` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `sendgrid` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `mailgun` | **partial** | managed-service | - | `driver-credentials.test.ts` |
@@ -130,7 +130,7 @@ is a driver you cannot select.
 
 - **`log`** - Development/testing transport only.
 - **`capture`** - Testing transport only.
-- **`smtp`** - CI validates configuration and request behavior without a live delivery assertion.
+- **`smtp`** - CI covers a real loopback TCP RFC-5321 round trip (EHLO, AUTH, DATA, 550 bounce), not a remote mail relay.
 - **`ses`** - CI validates configuration and request behavior without a live delivery assertion.
 - **`sendgrid`** - CI validates configuration and request behavior without a live delivery assertion.
 - **`mailgun`** - CI validates configuration and request behavior without a live delivery assertion.

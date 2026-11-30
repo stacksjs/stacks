@@ -90,6 +90,7 @@ const config: BunPressOptions = {
           items: [
             { text: 'Introduction', link: '/guide/intro' },
             { text: 'Quick Start', link: '/guide/get-started' },
+            { text: 'Coming from Laravel', link: '/guide/coming-from-laravel' },
             { text: 'StackBlitz', link: '/guide/stackblitz' },
           ],
         },

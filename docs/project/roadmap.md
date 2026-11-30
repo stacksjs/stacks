@@ -1,157 +1,67 @@
 ---
 title: Project Roadmap
-description: "This document outlines the planned development direction for Stacks. Our roadmap is community-driven and subject to change based on feedback and priorities..."
+description: "Current v1.0 beta scope, supported vs. experimental subsystems, and planned direction for Stacks."
 ---
 # Roadmap
 
-This document outlines the planned development direction for Stacks. Our roadmap is community-driven and subject to change based on feedback and priorities.
+This document tracks what is in scope for the **Stacks v1.0 Public Beta**, what stays explicitly marked experimental until GA or post-1.0, and where the framework is headed next. Every driver support claim is backed by CI evidence in [Driver Capabilities](/features/capabilities).
 
-## Current Focus
+## v1.0 Beta Scope (Supported Core)
 
-### v1.0 - Stable Foundation
+The v1.0 beta focuses on a fast, secure, batteries-included full-stack TypeScript web and API platform on Bun:
 
-The current focus is on stabilizing the core framework:
+- **ORM & Migrations** - `defineModel()` with automatic SQLite, PostgreSQL 17, and MySQL 26 schema diffing, relationships, factories, and multi-dialect migration corpora
+- **Router & Actions** - Native Bun HTTP router, typed Actions, OpenAPI generation, default-on CSRF protection (including behind TLS-terminating gateways), rate limiting, and middleware
+- **Authentication & Security** - Bearer tokens, cookie/session auth, passkeys, 2FA/TOTP, RBAC roles/permissions/gates, `./buddy security:scan`, and malware upload scanning (`@stacksjs/malware`)
+- **Frontend (`stx` + `ts-css`)** - Server-first `.stx` views, components, signals, and layouts with zero Vite/Webpack boilerplate
+- **Queues, Cache & Realtime** - `sync`/`database`/`redis` queues, `memory`/`sqlite`/`redis` caches, native Bun WebSockets, and SQLite/PostgreSQL durable replay
+- **Storage & Email** - `local`/`memory` disks plus S3-compatible and Azure adapters; `log`/`capture`/`smtp`/`ses`/`sendgrid`/`mailgun`/`mailtrap` mailers with DKIM and inbound parsing
+- **Domain Modules** - Built-in CMS, E-commerce & Payments, Admin Dashboard, Debugbar, Analytics, Full-text Search, and AI/MCP drivers
+- **CLI & Tooling** - `buddy` CLI, Pickier linting/formatting, Pantry toolchain pinning, and `@buddysh/buddy` automated dependency updates & transitive security auditing (`buddy audit`)
 
-- **ORM** - Complete Eloquent-style ORM with migrations
-- **Router** - Full-featured routing with middleware support
-- **Authentication** - Complete auth system with social providers
-- **Queue System** - Background job processing
-- **CLI (Buddy)** - Comprehensive command-line tooling
-- **Cloud Deployment** - AWS deployment automation
+## Experimental / Preview During 1.0 Beta
 
-### Database Migration Hardening
+These subsystems work today and carry unit/contract tests, but stay explicitly labelled **experimental** or **partial** during beta until external qualification completes:
 
-- [x] Expose the database type generator's explicit dialect through the CLI for applications that develop and deploy on different engines.
+- **Environment Encryption v2** (`#2058`, `#2061`) - Implemented and tested; pending independent third-party cryptographic review
+- **Desktop & Mobile Store Delivery** (`#2059`, `#2062`, `#2199`, `#2961`, `#2962`) - Craft desktop/mobile packaging and signing automation pending live store signing identities
+- **Alternative SQL Engines** - `vitess`, `turso` (libSQL), and `singlestore` drivers pending live CI cluster matrices
+- **Cloud Deploy Drivers** - `ts-cloud-hetzner` and `ts-cloud-ssh` pending retained live-hardware rollback conformance in CI
 
-- [x] Reindex only the application's model scope and make search maintenance commands fail when the provider returns an error.
+## Path to v1.0 GA
 
-- [x] Remove an obsolete conflicting parent foreign key on request only when the model's correct reference is already enforced.
+- **Protocol 1.0 Conformance** (`#2050`, `#2060`) - Complete automated requirement verification across all published core packages
+- **Live Cloud Provider Proof** - Promote `s3` storage, `smtp`/`ses` mail, and a primary `ts-cloud` deploy target from wire/partial evidence to live-provider CI evidence
+- **Zero-Friction Upgrades** - Harden `buddy upgrade` and `buddy upgrade:bun` across all beta-to-GA transitions
+- **Documentation & Migration Guides** - Expand recipes, interactive playgrounds, and the [Coming from Laravel](/guide/coming-from-laravel) transition guide
 
-- [x] Keep each dialect in its own migration corpus after connection setup, including MySQL development with an existing Postgres production corpus.
+## Post-1.0
 
-- [x] Offer opt-in, model-derived removal of obsolete NOT NULL constraints and foreign keys on polymorphic references without deleting data.
+- **Multi-Framework Adapters** - First-class optional adapters for external UI ecosystems
+- **Plugin Marketplace** - Community stack registry (`buddy add <stack>`)
+- **Multi-Region & Edge Deployments** - Automated multi-region cloud topologies and managed database proxies
 
-## Near Term
+## Completed Milestones
 
-### Enhanced Developer Experience
+- [x] Full-stack Bun runtime, `stx` templating engine, and `ts-css` utility styling
+- [x] Pickier linting and formatting toolchain (`./buddy lint`, `./buddy format`)
+- [x] `defineModel()` ORM with multi-dialect migration generation (SQLite, PostgreSQL, MySQL)
+- [x] Default-on CSRF, RBAC, passkeys, TOTP/2FA, and `./buddy security:scan`
+- [x] Built-in Admin Dashboard, Debugbar, CMS, E-commerce, Search, Queues, Realtime, and AI/MCP
+- [x] Evidence-backed [Driver Capabilities](/features/capabilities) matrix enforced in CI
+- [x] Native `@buddysh/buddy` dependency updates and transitive lockfile security auditing
 
-- **Improved Error Messages** - Clear, actionable error output
-- **IDE Integration** - Better VS Code extension support
-- **Hot Module Replacement** - Faster development feedback
-- **Dev Tools** - Browser extension for debugging
-
-### Testing Improvements
-
-- **Parallel Tests** - Run tests concurrently
-- **Snapshot Testing** - Visual regression testing
-- **Coverage Reporting** - Integrated code coverage
-
-### Documentation
-
-- **Interactive Examples** - Live code playgrounds
-- **Video Tutorials** - Step-by-step guides
-- **API Reference** - Complete API documentation
-- **Cookbook** - Common patterns and recipes
-
-## Medium Term
-
-### Performance
-
-- **Build Optimization** - Faster production builds
-- **Tree Shaking** - Better dead code elimination
-- **Lazy Loading** - Component-level code splitting
-- **SSR Streaming** - Streaming server-side rendering
-
-### Framework Features
-
-- **GraphQL Support** - Built-in GraphQL layer
-- **WebSocket Abstraction** - Simplified real-time features
-- **File Storage** - S3-compatible storage abstraction
-- **Search** - Full-text search integration
-
-### Multi-Platform
-
-- **React Support** - First-class React integration
-- **Svelte Support** - Svelte component libraries
-- **React Native** - Mobile app support
-- **Electron Alternative** - Lightweight desktop apps
-
-## Long Term
-
-### Ecosystem
-
-- **Plugin System** - Community plugin marketplace
-- **Starter Templates** - Project templates for common use cases
-- **Component Library** - Official UI component library
-- **Admin Dashboard** - Pre-built admin interface
-
-### Infrastructure
-
-- **Edge Functions** - Deploy to edge networks
-- **Multi-Region** - Automatic multi-region deployment
-- **Database Proxy** - Connection pooling and optimization
-- **CDN Integration** - Built-in CDN configuration
-
-### Enterprise
-
-- **Team Features** - Collaboration tools
-- **Audit Logging** - Compliance-ready logging
-- **SSO Integration** - Enterprise authentication
-- **Support Plans** - Commercial support options
-
-## Completed
-
-### Core Framework ✓
-
-- [x] Project scaffolding
-- [x] TypeScript configuration
-- [x] ESLint and Prettier setup
-- [x] Basic routing
-- [x] Model definitions
-- [x] Database migrations
-- [x] Authentication basics
-
-### Build System ✓
-
-- [x] Vite integration
-- [x] Component bundling
-- [x] Function bundling
-- [x] Type generation
-- [x] Library builds
-
-### Deployment ✓
-
-- [x] AWS CDK integration
-- [x] Lambda deployment
-- [x] CloudFront distribution
-- [x] Route 53 DNS
-
-## How to Contribute
-
-We welcome community input on our roadmap:
-
-1. **Feature Requests** - Open an issue with `[Feature]` prefix
-2. **Discussions** - Join our Discord for roadmap discussions
-3. **Pull Requests** - Contribute directly to planned features
-4. **Sponsorship** - Support development of specific features
-
-## Versioning
+## Versioning & Release Channels
 
 Stacks follows [Semantic Versioning](https://semver.org/):
 
-- **Major versions** (2.0, 3.0) - Breaking changes
-- **Minor versions** (1.1, 1.2) - New features, backwards compatible
-- **Patch versions** (1.0.1, 1.0.2) - Bug fixes only
+- **Prereleases** (`1.0.0-beta.x`, `1.0.0-rc.x`) - Published to matching npm dist-tags (`@beta`, `@rc`), never overwriting `@latest`
+- **Patch releases** (`1.0.x`) - Backwards-compatible bug and security fixes
+- **Minor releases** (`1.x.0`) - Backwards-compatible features
+- **Major releases** (`2.0.0`) - Breaking changes with documented upgrade guides
 
-## Release Schedule
+## How to Contribute
 
-- **Patch releases** - As needed for bug fixes
-- **Minor releases** - Monthly feature releases
-- **Major releases** - Annual major versions
-
-## Stay Updated
-
-- **GitHub** - Watch the repository for updates
-- **Discord** - Join for real-time discussions
-- **Twitter** - Follow [@stacksjs](https://twitter.com/stacksjs)
-- **Blog** - Read release announcements
+1. **Bug Reports & Feature Requests** - Open an issue on [GitHub](https://github.com/stacksjs/stacks/issues)
+2. **Pull Requests** - See the [Contribution Guide](/contribution-guide)
+3. **Security Issues** - Report privately per [SECURITY.md](https://github.com/stacksjs/stacks/blob/main/.github/SECURITY.md)
