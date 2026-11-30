@@ -1227,8 +1227,9 @@ export function reconcileVendoredManifests(
     }
 
     for (const entry of entries) {
-      // Skip installed and built trees: their manifests are not ours to edit.
-      if (entry === 'node_modules' || entry === 'dist' || entry === '.git')
+      // The framework's runtime directory stores machine-local output, including
+      // production bundles. Only the top-level runtime directory is reserved.
+      if (entry === 'node_modules' || entry === 'dist' || entry === '.git' || (dir === root && entry === 'runtime'))
         continue
 
       const full = join(dir, entry)

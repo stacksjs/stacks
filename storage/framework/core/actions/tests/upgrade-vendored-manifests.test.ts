@@ -140,6 +140,23 @@ describe('reconcileVendoredManifests', () => {
     expect(reconcileVendoredManifests(root, '0.70.193')).toEqual([])
   })
 
+  it.each([false, true])('ignores runtime output but upgrades vendored manifests (dry run: %s)', (dryRun) => {
+    const generated = writeManifest('storage/framework/runtime/production/package.json', {
+      dependencies: { '@stacksjs/utils': 'workspace:*' },
+    })
+    const vendoredPath = 'storage/framework/libs/runtime/package.json'
+    writeManifest(vendoredPath, {
+      dependencies: { '@stacksjs/utils': 'workspace:*' },
+    })
+    const original = readFileSync(generated, 'utf-8')
+
+    const changes = reconcileVendoredManifests(root, '0.70.193', { dryRun })
+
+    expect(changes.map(change => change.file)).toEqual([vendoredPath])
+    expect(readFileSync(generated, 'utf-8')).toBe(original)
+    expect(readManifest(vendoredPath).dependencies['@stacksjs/utils']).toBe(dryRun ? 'workspace:*' : '^0.70.193')
+  })
+
   it.each([false, true])('preserves installed defaults reached through a directory link (dry run: %s)', (dryRun) => {
     const installed = writeManifest('node_modules/@stacksjs/defaults/package.json', {
       name: '@stacksjs/defaults', dependencies: { '@stacksjs/utils': '^0.70.100' },
