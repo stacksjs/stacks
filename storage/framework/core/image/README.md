@@ -86,3 +86,26 @@ contains no source EXIF, XMP or comments. Defaults are 12 MiB and 40 million pix
 the encoded result must fit the byte budget too. Store the returned bytes and use
 its dimensions, since orientation can swap width and height. Authorization and
 retention remain the application's responsibility.
+
+To compress as well, pass any of:
+
+- `maxDimension`: scale down so the longest side is at most that many pixels. It
+  never scales up.
+- `format` (`'jpeg'`, `'png'` or `'webp'`) and `quality` (1 to 100): the encoding
+  to return. The default is unchanged: the source's format at 90.
+- `keepIfSmaller`: when the requested encoding is not smaller than the source's
+  format at 90 at the same size, return that instead. Metadata is stripped either
+  way; the upload itself is never returned.
+- `thumbnail: { maxDimension, format?, quality? }`: also return
+  `thumbnail: { bytes, width, height, format }`, cut from the same decoded pixels.
+  Format and quality default to the main result's.
+
+```ts
+const photo = await sanitizeImageUpload(bytes, {
+  maxDimension: 1600,
+  format: 'webp',
+  quality: 75,
+  keepIfSmaller: true,
+  thumbnail: { maxDimension: 400, quality: 70 },
+})
+```

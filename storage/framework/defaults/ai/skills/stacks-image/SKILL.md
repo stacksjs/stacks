@@ -43,3 +43,10 @@ JPEG, PNG or WebP. It bounds bytes and pixels, applies camera orientation, strip
 source metadata by encoding only pixels, and returns canonical bytes/dimensions.
 The default caps are 12 MiB and 40 million pixels. Authorization, referencing and
 object retention remain application policy.
+
+To compress a photo as it is stored, add `maxDimension` (scale the longest side
+down, never up), `format` and `quality` (default: the source's format at 90),
+`keepIfSmaller` (return the source's format at 90 when the requested encoding is
+not smaller; never the raw upload) and `thumbnail: { maxDimension, format?,
+quality? }`, which returns `thumbnail: { bytes, width, height, format }` from the
+same decode. Evidence: core/image/tests/upload.test.ts.
