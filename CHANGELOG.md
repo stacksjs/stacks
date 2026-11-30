@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.748...v0.75.749)
+
+## 🐛 Bug Fixes
+
+- **config**: register stacks-mail email driver in capability registry ([fe4971f](https://github.com/stacksjs/stacks/commit/fe4971f)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh capability docs for stacks-mail driver ([c7845f2](https://github.com/stacksjs/stacks/commit/c7845f2)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.747...v0.75.748)
 
 ## 📝 Documentation
