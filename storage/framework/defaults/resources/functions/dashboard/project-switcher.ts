@@ -1,4 +1,5 @@
-import { basename } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import process from 'node:process'
 
 /**
@@ -18,11 +19,67 @@ export interface DashboardProjectIdentity {
   name: string
 }
 
+function readEnvAppName(root: string): string | null {
+  const envFile = join(root, '.env')
+  if (!existsSync(envFile))
+    return null
+  try {
+    const source = readFileSync(envFile, 'utf8')
+    const match = source.match(/^\s*APP_NAME\s*=\s*(.+)$/m)
+    if (!match?.[1])
+      return null
+    const raw = match[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+    // Ignore encrypted or template placeholder values.
+    if (!raw || raw.startsWith('enc:') || raw.startsWith('${'))
+      return null
+    return raw
+  }
+  catch {
+    return null
+  }
+}
+
+function readConfigAppName(root: string): string | null {
+  const configFile = join(root, 'config/app.ts')
+  if (!existsSync(configFile))
+    return null
+  try {
+    const source = readFileSync(configFile, 'utf8')
+    const match = source.match(/\bname\s*:\s*(?:env\.APP_NAME\s*(?:\?\?|\|\|)\s*)?(['"])([^'"]+)\1/)
+    const raw = match?.[2]?.trim()
+    return raw || null
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * Resolve the human-facing display name for a Stacks project root.
+ *
+ * Prefers the app's configured name (`.env` `APP_NAME` or `config/app.ts`
+ * `name`) over the checkout directory name, falling back to `basename(root)`
+ * when neither declares one.
+ */
+export function resolveDashboardProjectName(root: string, env?: Record<string, string | undefined>): string {
+  const fromEnvFile = readEnvAppName(root)
+  if (fromEnvFile)
+    return fromEnvFile
+
+  const fromProcessEnv = root === process.cwd() ? env?.APP_NAME?.trim() : ''
+  if (fromProcessEnv && !fromProcessEnv.startsWith('enc:'))
+    return fromProcessEnv
+
+  const fromConfig = readConfigAppName(root)
+  if (fromConfig)
+    return fromConfig
+
+  return basename(root)
+}
+
 export function dashboardProjectIdentity(root: string = process.cwd(), env: Record<string, string | undefined> = process.env): DashboardProjectIdentity {
   return {
     enabled: env.STACKS_DASHBOARD_PROJECTS === '1',
-    // The directory name is what a developer calls the project, and it is the
-    // name `buddy projects` and `--project` use for it.
-    name: basename(root),
+    name: resolveDashboardProjectName(root, env),
   }
 }

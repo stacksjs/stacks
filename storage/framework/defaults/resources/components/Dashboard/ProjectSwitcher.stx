@@ -190,7 +190,7 @@ onDestroy(() => {
   ref="projectSwitcher"
   data-project-switcher
   :data-open="String(isOpen())"
-  class="relative pb-1.5 px-2 [-webkit-app-region:no-drag]"
+  class="flex relative items-center px-2 h-12 border-b border-black/5 dark:border-white/5 [-webkit-app-region:no-drag]"
   @keydown.escape="handleEscape()"
 >
   <button
@@ -212,7 +212,7 @@ onDestroy(() => {
     :if="isOpen()"
     role="dialog"
     aria-label="Projects"
-    class="absolute left-2 overflow-hidden right-2 top-full z-50 text-neutral-800 dark:text-neutral-100 bg-white/95 dark:bg-neutral-800/95 border border-black/10 rounded-xl dark:border-white/10 shadow-black/15 shadow-xl dark:shadow-black/40 backdrop-blur-xl backdrop-saturate-150"
+    class="absolute left-2 overflow-hidden right-2 top-full z-50 mt-1 text-neutral-800 dark:text-neutral-100 bg-white/95 dark:bg-neutral-800/95 border border-black/10 rounded-xl dark:border-white/10 shadow-black/15 shadow-xl dark:shadow-black/40 backdrop-blur-xl backdrop-saturate-150"
   >
     <div class="flex gap-2 items-center px-2.5 border-b border-black/10 dark:border-white/10">
       <span aria-hidden="true" class="shrink-0 h-4 w-4 opacity-50 i-hugeicons-search-01"></span>

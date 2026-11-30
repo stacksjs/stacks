@@ -1,6 +1,33 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findProjectRoot, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
+
+function readProjectDisplayName(root: string, fallback: string): string {
+  const envFile = join(root, '.env')
+  if (existsSync(envFile)) {
+    try {
+      const match = readFileSync(envFile, 'utf8').match(/^\s*APP_NAME\s*=\s*(.+)$/m)
+      const raw = match?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+      if (raw && !raw.startsWith('enc:') && !raw.startsWith('${'))
+        return raw
+    }
+    catch {}
+  }
+
+  const configFile = join(root, 'config/app.ts')
+  if (existsSync(configFile)) {
+    try {
+      const match = readFileSync(configFile, 'utf8').match(/\bname\s*:\s*(?:env\.APP_NAME\s*(?:\?\?|\|\|)\s*)?(['"])([^'"]+)\1/)
+      const raw = match?.[2]?.trim()
+      if (raw)
+        return raw
+    }
+    catch {}
+  }
+
+  return fallback
+}
 
 /**
  * The dashboard server's side of the project switcher.
@@ -63,9 +90,10 @@ export function listSwitcherProjects(options: Pick<ProjectRoutesOptions, 'root' 
   // Served straight from its source file (a test, a script), a dashboard may
   // be the first thing ever to run in its project.
   const self = registerProject(options.root)
+  const fallbackName = self?.name ?? options.root.split('/').pop() ?? options.root
   const current: SwitcherProject = {
     id: self?.id ?? '',
-    name: self?.name ?? options.root.split('/').pop() ?? options.root,
+    name: readProjectDisplayName(options.root, fallbackName),
     path: displayPath(options.root),
     current: true,
     running: true,
@@ -80,7 +108,7 @@ export function listSwitcherProjects(options: Pick<ProjectRoutesOptions, 'root' 
       const dashboard = readProjectService(project.path, 'dashboard')
       return {
         id: project.id,
-        name: project.name,
+        name: readProjectDisplayName(project.path, project.name),
         path: displayPath(project.path),
         current: false,
         running: dashboard !== null,

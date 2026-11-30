@@ -414,6 +414,19 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
   z-index: 30;
 }
 
+/* Native macOS traffic-light spacer. Inside a frameless Craft window, Craft
+   publishes `--craft-window-controls-width` (~78px), opening a 38px strip
+   above the project switcher. In a regular browser (or titled window), that
+   variable is unset (0px), so the empty strip collapses and the project
+   switcher sits at the top aligned with the 48px workspace header. */
+.dashboard-sidebar-chrome [class*="h-[52px]"] {
+  height: min(38px, var(--craft-window-controls-width, 0px));
+  min-height: 0;
+}
+.dashboard-sidebar-chrome:not(:has(~ [data-project-switcher])) [class*="h-[52px]"] {
+  height: max(12px, min(38px, var(--craft-window-controls-width, 0px)));
+}
+
 /* A viewer can hide navigation sections they never use. Kept as CSS on an
    attribute rather than a DOM removal so the rows stay hydrated and a later
    change re-shows them without a re-render - the same approach the role
@@ -548,9 +561,16 @@ function sidebarPanes(): HTMLElement[] {
 function applyRoleFilter() {
   const roleList = auth.roles()
   const unauth = auth.unauthenticated()
+  const entries = Object.entries(sidebarRoles)
+  if (!entries.length) return
   for (const pane of sidebarPanes()) {
-    for (const [itemId, required] of Object.entries(sidebarRoles)) {
-      const row = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${itemId}"]`)
+    const rowsById = new Map<string, HTMLElement>()
+    for (const row of pane.querySelectorAll<HTMLElement>('[data-sidebar-row][data-item-id]')) {
+      const id = row.dataset.itemId
+      if (id) rowsById.set(id, row)
+    }
+    for (const [itemId, required] of entries) {
+      const row = rowsById.get(itemId)
       if (!row) continue
       // Unauthenticated viewers see everything, which keeps the dev dashboard
       // usable. Once authenticated, role membership is authoritative. CSS
@@ -685,13 +705,38 @@ function syncActiveSidebarRow(url?: string): void {
     if (bestMatch) {
       bestMatch.setAttribute('data-active', 'true')
       bestMatch.setAttribute('aria-current', 'page')
+      // Expand any collapsed ancestor dropdowns so an active nested page
+      // stays visible in the sidebar after navigation or a direct reload.
+      const activeRow = bestMatch.closest<HTMLElement>('[data-sidebar-row]')
+      const ancestors = (activeRow?.dataset.parents || '').split('/').filter(Boolean)
+      for (const ancestorId of ancestors) {
+        const ancestorRow = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${ancestorId}"][data-expanded="false"]`)
+        ancestorRow?.querySelector<HTMLElement>('[data-sidebar-disclosure]')?.click()
+      }
     }
   }
 }
 
-function handleSidebarItemClick(payload: { item?: { href?: string }, event?: { preventDefault: () => void } } | undefined): void {
+function handleSidebarItemClick(payload: { item?: { id?: string, href?: string }, event?: { preventDefault: () => void, target?: EventTarget | null } } | undefined): void {
   const href = payload?.item?.href
-  if (!href || href.startsWith('http')) return
+  if (!href) {
+    // Group-only expandable row (no direct route): clicking anywhere on the
+    // row label toggles its dropdown instead of requiring a click on the
+    // small disclosure chevron.
+    const itemId = payload?.item?.id
+    if (itemId) {
+      for (const pane of sidebarPanes()) {
+        const row = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${itemId}"]`)
+        const disclosure = row?.querySelector<HTMLElement>('[data-sidebar-disclosure]')
+        if (disclosure) {
+          disclosure.click()
+          return
+        }
+      }
+    }
+    return
+  }
+  if (href.startsWith('http')) return
   payload.event?.preventDefault()
   if (!openDashboardSettings(href))
     navigate(href)
@@ -794,10 +839,10 @@ onDestroy(() => {
           measures its own window: the far edge of the real buttons where they
           float over this sidebar, and nothing where they do not: a window
           that keeps them in a titlebar, a fullscreen one whose titlebar has
-          slid away, or a browser, which has no window buttons at all. It is also the window drag
-          region, and in a browser it is the same empty strip macOS sidebars
-          carry above their first row. -->
-      <SidebarHeader windowControls="native" />
+          slid away, or a browser, which has no window buttons at all. -->
+      <div class="dashboard-sidebar-chrome">
+        <SidebarHeader windowControls="native" />
+      </div>
       @if(dashboardProject.enabled)
         <ProjectSwitcher :name="dashboardProject.name" />
       @endif

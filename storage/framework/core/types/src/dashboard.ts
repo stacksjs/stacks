@@ -46,6 +46,20 @@ export type DashboardRouteGroup =
   | '/releases'
   | '/voide'
 
+export interface DashboardNavItemOption {
+  label: string
+  /** Translation key for the row label. The literal label is the fallback. */
+  labelKey?: string
+  href?: string
+  icon?: string
+  /** Role gate, matching the per-model `dashboard.roles` metadata. */
+  roles?: string[]
+  /** Optional nested dropdown items shown beneath this row. */
+  children?: DashboardNavItemOption[]
+  /** Whether a dropdown group starts expanded. Defaults to false. */
+  expanded?: boolean
+}
+
 export interface DashboardOptions {
   /**
    * Top-level feature gate. When `false`, the entire admin SPA + dashboard
@@ -104,15 +118,7 @@ export interface DashboardOptions {
     title: string
     /** Translation key for the section title. The literal title is the fallback. */
     titleKey?: string
-    items: Array<{
-      label: string
-      /** Translation key for the row label. The literal label is the fallback. */
-      labelKey?: string
-      href: string
-      icon?: string
-      /** Role gate, matching the per-model `dashboard.roles` metadata. */
-      roles?: string[]
-    }>
+    items: DashboardNavItemOption[]
   }>
   /**
    * Built-in dashboard sections and their pages. Set `enabled: false` to hide

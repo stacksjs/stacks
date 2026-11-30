@@ -96,7 +96,15 @@ const ROOT_MODEL_CATEGORY: Record<string, ModelCategory> = {
 
   // Marketing / outreach
   campaign: 'marketing',
+  campaignsend: 'marketing',
+  campaignvariant: 'marketing',
+  communicationsuppression: 'marketing',
   emaillist: 'marketing',
+  emaillistsubscriber: 'marketing',
+  referral: 'marketing',
+  referralcode: 'marketing',
+  smsoptout: 'marketing',
+  socialaccount: 'marketing',
   socialpost: 'marketing',
   subscriberemail: 'marketing',
 
@@ -105,20 +113,32 @@ const ROOT_MODEL_CATEGORY: Record<string, ModelCategory> = {
   tag: 'content',
 
   // Commerce-adjacent root models
+  loyaltypoint: 'commerce',
+  loyaltyreward: 'commerce',
   paymentmethod: 'commerce',
   paymentproduct: 'commerce',
   paymenttransaction: 'commerce',
   subscription: 'commerce',
+  transaction: 'commerce',
 
   // Framework-internal / app system models
+  automation: 'system',
+  automationrun: 'system',
   deployment: 'system',
   error: 'system',
   failedjob: 'system',
   job: 'system',
   log: 'system',
+  magiclinktoken: 'system',
+  mailpreference: 'system',
   notification: 'system',
+  notificationdelivery: 'system',
+  personalaccesstoken: 'system',
+  querylog: 'system',
   release: 'system',
   request: 'system',
+  senderdomain: 'system',
+  websocket: 'system',
 }
 
 export interface DiscoveredModel {
@@ -174,10 +194,21 @@ export function getModelIcon(name: string): string {
  * based on the first path segment (commerce/, Content/, realtime/, …) and
  * fall back to ROOT_MODEL_CATEGORY for files at the dir root.
  */
-function categorizeModel(relativePath: string, modelId: string, defaultCategory?: ModelCategory): ModelCategory {
+export function categorizeModel(filePath: string, modelId: string, defaultCategory?: ModelCategory): ModelCategory {
   if (defaultCategory) return defaultCategory
 
-  const firstSeg = relativePath.includes('/') ? (relativePath.split('/')[0] ?? '').toLowerCase() : ''
+  // `filePath` may be relative (`commerce/Cart.ts`) or absolute
+  // (`.../app/Models/commerce/Cart.ts`). Always inspect the segment right
+  // after `Models/` when an absolute path is passed so subdirectory models
+  // (commerce/, Content/, realtime/) never fall back to `data`.
+  const normalized = filePath.replace(/\\/g, '/')
+  const modelsMarker = '/models/'
+  const markerIndex = normalized.toLowerCase().lastIndexOf(modelsMarker)
+  const relative = markerIndex !== -1
+    ? normalized.slice(markerIndex + modelsMarker.length)
+    : normalized.replace(/^\/+/, '')
+
+  const firstSeg = relative.includes('/') ? (relative.split('/')[0] ?? '').toLowerCase() : ''
   if (firstSeg === 'commerce') return 'commerce'
   if (firstSeg === 'content') return 'content'
   if (firstSeg === 'realtime') return 'system'
@@ -219,6 +250,7 @@ export async function scanModelsDir(
   if (!existsSync(dir))
     return
 
+  const candidates: Array<{ file: string, name: string, id: string, excluded: boolean, absolutePath: string }> = []
   const glob = new Glob('**/*.ts')
   for await (const file of glob.scan({ cwd: dir })) {
     if (file.includes('README') || file.includes('.d.ts')) continue
@@ -227,18 +259,32 @@ export async function scanModelsDir(
     const excluded = excludeModels.has(nameLower)
     if (name && !seenNames.has(nameLower) && (!excluded || defaultCategory === 'userland')) {
       seenNames.add(nameLower)
-      const id = modelNameToId(name)
-      const absolutePath = path.resolve(dir, file)
-      const dashboard = await readModelDashboardConfig(absolutePath)
-      if (excluded && !optedInToDashboard(dashboard)) continue
-      models.push({
+      candidates.push({
+        file,
         name,
-        icon: dashboard?.icon ?? getModelIcon(name),
-        id,
-        category: categorizeModel(file, id, defaultCategory),
-        dashboard,
+        id: modelNameToId(name),
+        excluded,
+        absolutePath: path.resolve(dir, file),
       })
     }
+  }
+
+  const loaded = await Promise.all(
+    candidates.map(async candidate => ({
+      candidate,
+      dashboard: await readModelDashboardConfig(candidate.absolutePath),
+    })),
+  )
+
+  for (const { candidate, dashboard } of loaded) {
+    if (candidate.excluded && !optedInToDashboard(dashboard)) continue
+    models.push({
+      name: candidate.name,
+      icon: dashboard?.icon ?? getModelIcon(candidate.name),
+      id: candidate.id,
+      category: categorizeModel(candidate.file, candidate.id, defaultCategory),
+      dashboard,
+    })
   }
 }
 
@@ -258,20 +304,31 @@ export async function discoverProjectModels(): Promise<DiscoveredModel[]> {
   const { overridesReady } = await import('@stacksjs/config')
   const { listModelSources } = await import('@stacksjs/database/model-sources')
   await overridesReady
-  const models: DiscoveredModel[] = []
   // Listed from the directories alone. Starting the dashboard must not rebuild
   // the migration generator's staging directory, which a generate running
   // beside it may be reading.
-  for (const model of listModelSources() ?? []) {
+  const candidates = (listModelSources() ?? []).filter((model) => {
     const excluded = excludeModels.has(model.name.toLowerCase())
-    if (excluded && model.origin !== 'user') continue
-    const dashboard = await readModelDashboardConfig(model.file)
+    return !(excluded && model.origin !== 'user')
+  })
+
+  const loaded = await Promise.all(
+    candidates.map(async model => ({
+      model,
+      dashboard: await readModelDashboardConfig(model.file),
+    })),
+  )
+
+  const models: DiscoveredModel[] = []
+  for (const { model, dashboard } of loaded) {
+    const excluded = excludeModels.has(model.name.toLowerCase())
     if (excluded && !optedInToDashboard(dashboard)) continue
+    const id = modelNameToId(model.name)
     models.push({
       name: model.name,
-      id: modelNameToId(model.name),
+      id,
       icon: dashboard?.icon ?? getModelIcon(model.name),
-      category: categorizeModel(model.file, modelNameToId(model.name), model.origin === 'framework' ? undefined : 'userland'),
+      category: categorizeModel(model.file, id, model.origin === 'framework' ? undefined : 'userland'),
       dashboard,
     })
   }

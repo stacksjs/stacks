@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { categorizeModel } from '../../storage/framework/core/actions/src/dev/dashboard-utils'
+import { resolveDashboardProjectName } from '../../storage/framework/defaults/resources/functions/dashboard/project-switcher'
 import { activeDashboardSection, buildDashboardSectionHubs, canSeeDashboardCard } from '../../storage/framework/defaults/resources/functions/dashboard/section-navigation'
 import {
   DEFAULT_TOGGLES,
@@ -10,6 +12,7 @@ import {
   buildNavSections,
   buildWebSidebarSections,
   filterSchemaNavSections,
+  groupRelatedModelItems,
   loadDiscoveredManifest,
   parseDiscoveredManifest,
   webSidebarRoleMap,
@@ -322,4 +325,79 @@ describe('discovered-models manifest location', () => {
 it('private models do not leave broken links in the sidebar', () => {
   const sections = buildNavSections([{ id: 'private-record', name: 'PrivateRecord', category: 'userland', dashboard: { access: false } }])
   expect(sections.flatMap(([, , items]) => items).some(item => item.to === '/models/private-record')).toBe(false)
+})
+
+describe('sidebar organization and project naming', () => {
+  it('categorizes framework models from both relative and absolute paths so commerce models stay out of Data', () => {
+    expect(categorizeModel('commerce/Cart.ts', 'cart')).toBe('commerce')
+    expect(categorizeModel('/Users/chris/Code/Apps/smakelo/storage/framework/defaults/app/Models/commerce/Cart.ts', 'cart')).toBe('commerce')
+    expect(categorizeModel('/Users/chris/Code/Apps/smakelo/storage/framework/defaults/app/Models/Content/Page.ts', 'page')).toBe('content')
+    expect(categorizeModel('/Users/chris/Code/Apps/smakelo/storage/framework/defaults/app/Models/realtime/Websocket.ts', 'websocket')).toBe('system')
+  })
+
+  it('groups related model rows into collapsible dropdowns and keeps singletons flat', () => {
+    const grouped = groupRelatedModelItems([
+      { to: '/models/address', icon: 'table', text: 'Addresses' },
+      { to: '/models/business-hour', icon: 'table', text: 'Business Hours' },
+      { to: '/models/business-photo', icon: 'table', text: 'Business Photos' },
+      { to: '/models/payment-method', icon: 'invoice', text: 'Payment Methods' },
+      { to: '/models/payment-transaction', icon: 'invoice', text: 'Payment Transactions' },
+    ], 'data-models')
+
+    expect(grouped.map(item => item.text)).toEqual(['Addresses', 'Businesses', 'Payments'])
+    expect(grouped[0]).toMatchObject({ to: '/models/address' })
+    expect(grouped[1]).toMatchObject({ id: 'data-models-business', to: '', expanded: false })
+    expect(grouped[1]?.children?.map(child => child.to)).toEqual(['/models/business-hour', '/models/business-photo'])
+    expect(grouped[2]).toMatchObject({ id: 'data-models-payment', to: '', expanded: false })
+    expect(grouped[2]?.children?.map(child => child.to)).toEqual(['/models/payment-method', '/models/payment-transaction'])
+  })
+
+  it('groups Commerce payment models under the Payments dropdown with zero Data overlap', () => {
+    const models = [
+      { id: 'payment-method', name: 'PaymentMethod', category: 'commerce' as const },
+      { id: 'payment-product', name: 'PaymentProduct', category: 'commerce' as const },
+      { id: 'payment-transaction', name: 'PaymentTransaction', category: 'commerce' as const },
+      { id: 'cart', name: 'Cart', category: 'commerce' as const, dashboard: { highlight: true } },
+    ]
+    const sections = buildNavSections(models)
+    const dataLinks = sections.find(([id]) => id === 'data')![2].flatMap(item => [item.to, ...(item.children ?? []).map(c => c.to)])
+    expect(dataLinks).not.toContain('/models/cart')
+    expect(dataLinks).not.toContain('/models/payment-method')
+
+    const commerce = sections.find(([id]) => id === 'commerce')![2]
+    const payments = commerce.find(item => item.id === 'commerce-payments-group')
+    expect(payments?.to).toBe('/commerce/payments')
+    expect(payments?.expanded).toBe(false)
+    expect(payments?.children?.map(c => c.to)).toEqual([
+      '/commerce/taxes',
+      '/models/payment-method',
+      '/models/payment-product',
+      '/models/payment-transaction',
+    ])
+  })
+
+  it('promotes available nested children when a parent route is unavailable', () => {
+    const sections = buildNavSections([])
+    const filtered = filterSchemaNavSections(sections, [], { inbox: false })
+    const app = filtered.find(([id]) => id === 'app')![2]
+    expect(app.some(item => item.to === '/inbox')).toBe(false)
+    expect(app.some(item => item.to === '/inbox/captured')).toBe(true)
+  })
+
+  it('resolves project display name from .env APP_NAME or config/app.ts before directory basename', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'smakelo-'))
+    try {
+      expect(resolveDashboardProjectName(dir)).toBe(dir.split('/').pop())
+
+      mkdirSync(join(dir, 'config'), { recursive: true })
+      writeFileSync(join(dir, 'config/app.ts'), "export default { name: env.APP_NAME ?? 'Tipami' }\n")
+      expect(resolveDashboardProjectName(dir)).toBe('Tipami')
+
+      writeFileSync(join(dir, '.env'), 'APP_NAME=Tipami Live\n')
+      expect(resolveDashboardProjectName(dir)).toBe('Tipami Live')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
