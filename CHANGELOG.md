@@ -1,5 +1,31 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.736...v0.75.737)
+
+## ✨ Features
+
+- **dashboard**: align project switcher, resolve app display name, organize sidebar dropdowns, and fix model categorization ([737fb18](https://github.com/stacksjs/stacks/commit/737fb18)) _(by Chris Breuer)_
+- **dashboard**: the identity endpoint says who may use sidebar order ([7f24322](https://github.com/stacksjs/stacks/commit/7f24322)) _(by glennmichael123)_ ([stacksjs/stacks#3526](https://github.com/stacksjs/stacks/issues/3526), [stacksjs/stacks#3519](https://github.com/stacksjs/stacks/issues/3519))
+
+## 🐛 Bug Fixes
+
+- **dashboard**: a switch's thumb sits centred in its track ([4451f7d](https://github.com/stacksjs/stacks/commit/4451f7d)) _(by glennmichael123)_
+- **dashboard**: disable settings history before hydration ([7a02cb1](https://github.com/stacksjs/stacks/commit/7a02cb1)) _(by Chris Breuer)_ ([#3529](https://github.com/stacksjs/stacks/issues/3529))
+- **dashboard**: toasts stack in the top right again ([6e47a36](https://github.com/stacksjs/stacks/commit/6e47a36)) _(by glennmichael123)_
+- **dashboard**: only offer sidebar ordering to viewers who may use it ([f3d33b7](https://github.com/stacksjs/stacks/commit/f3d33b7)) _(by glennmichael123)_ ([stacksjs/stacks#3526](https://github.com/stacksjs/stacks/issues/3526), [stacksjs/stacks#3519](https://github.com/stacksjs/stacks/issues/3519))
+- **socials**: guard Mastodon provider requests ([fb7e1c7](https://github.com/stacksjs/stacks/commit/fb7e1c7)) _(by Chris Breuer)_ ([#3528](https://github.com/stacksjs/stacks/issues/3528), [stacksjs/postline#237](https://github.com/stacksjs/postline/issues/237))
+- **dashboard**: a Modal or Drawer fills the window outside the dashboard ([c92faa7](https://github.com/stacksjs/stacks/commit/c92faa7)) _(by glennmichael123)_ ([stacksjs/stacks#3522](https://github.com/stacksjs/stacks/issues/3522))
+- **dashboard**: say what Save changes did, in the top left ([f983870](https://github.com/stacksjs/stacks/commit/f983870)) _(by glennmichael123)_
+
+## 📝 Documentation
+
+- regenerate default action counts ([00bea04](https://github.com/stacksjs/stacks/commit/00bea04)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.705...v0.75.736)
 
 ## ✨ Features
