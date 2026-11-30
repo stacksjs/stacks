@@ -1,5 +1,32 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.739...v0.75.740)
+
+## ✨ Features
+
+- **commerce**: add marketplace pricing, splits, arrival windows, geo, hours, and promo abstractions ([2283c9a](https://github.com/stacksjs/stacks/commit/2283c9a)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **auth**: make enterprise SAML dependencies opt-in ([ef23892](https://github.com/stacksjs/stacks/commit/ef23892)) _(by Chris)_ ([#3530](https://github.com/stacksjs/stacks/issues/3530), [stacksjs/postline#289](https://github.com/stacksjs/postline/issues/289))
+- **security**: eliminate shell interpolation and command injection in SSL, deploy, and mail CLIs ([f87fef1](https://github.com/stacksjs/stacks/commit/f87fef1)) _(by Chris Breuer)_
+- **domain**: harden email webhooks, CMS allowlist sanitizer, payments, commerce, and async validation ([5f30818](https://github.com/stacksjs/stacks/commit/5f30818)) _(by Chris Breuer)_
+- **server**: harden dashboard gate, malware fail-closed, storage, router, realtime, and error page ([f3b31a3](https://github.com/stacksjs/stacks/commit/f3b31a3)) _(by Chris Breuer)_
+- **auth**: enforce token scope boundaries, 2FA on magic links, passkey UV, and env/WAF hardening ([2a016d2](https://github.com/stacksjs/stacks/commit/2a016d2)) _(by Chris Breuer)_
+- **orm**: close encryption, setter, audit, caching, and bulk-delete bugs ([5511439](https://github.com/stacksjs/stacks/commit/5511439)) _(by Chris Breuer)_
+- **data**: harden queue, database, scheduler, and cache concurrency and durability ([ab526f1](https://github.com/stacksjs/stacks/commit/ab526f1)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh API artifacts and native skill catalog ([0c4498b](https://github.com/stacksjs/stacks/commit/0c4498b)) _(by Chris Breuer)_
+- **deps**: ts-videos 0.5.0 and ts-audio 0.2.0 ([dc42c57](https://github.com/stacksjs/stacks/commit/dc42c57)) _(by glennmichael123)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.738...v0.75.739)
 
 ## ✨ Features
