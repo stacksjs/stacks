@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertNpmLatestMayAdvance, npmLatestVersion } from './npm-publication'
-import { npmReleaseChannel } from './npm-release-channel'
+import { npmReleaseChannel, prereleaseChannel } from './npm-release-channel'
 
 const stacks = { name: 'stacks', version: '0.75.709' }
 const support = { name: '@stacksjs/support', version: '0.75.709' }
@@ -40,6 +40,21 @@ describe('npm release channels', () => {
     await expect(npmLatestVersion(stacks.name, 'https://registry.npmjs.org', async () => new Response(null, { status: 503 }))).rejects.toThrow('HTTP 503')
     await expect(npmLatestVersion(stacks.name, 'https://registry.npmjs.org', async () => Response.json({ latest: 'unexpected' }))).rejects.toThrow('invalid latest')
     await expect(npmLatestVersion(stacks.name, 'https://registry.npmjs.org', async () => Response.json(null))).rejects.toThrow('invalid dist-tags')
+  })
+
+  it('routes prerelease versions to their prerelease dist-tag instead of latest', async () => {
+    let fetchCalled = false
+    const read = async () => {
+      fetchCalled = true
+      return Response.json({ latest: '0.75.741' })
+    }
+    expect(prereleaseChannel('1.0.0-beta.1')).toBe('beta')
+    expect(prereleaseChannel('1.0.0-rc.2')).toBe('rc')
+    expect(prereleaseChannel('1.0.0-alpha.0')).toBe('alpha')
+    expect(prereleaseChannel('1.0.0')).toBeNull()
+    expect(await npmReleaseChannel([{ name: 'stacks', version: '1.0.0-beta.1' }], '1.0.0-beta.1', read)).toBe('beta')
+    expect(await npmReleaseChannel([{ name: 'stacks', version: '1.0.0-rc.1' }], '1.0.0-rc.1', read)).toBe('rc')
+    expect(fetchCalled).toBe(false)
   })
 
   it('refuses a latest write after a newer release appears between checks', async () => {

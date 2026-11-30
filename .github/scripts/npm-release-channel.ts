@@ -6,9 +6,26 @@ import { sampleLibraryNames } from './publish-verified-sample'
 
 type Identity = Pick<AcceptedPublication, 'name' | 'version'>
 type ReadLatestTag = NonNullable<Parameters<typeof npmLatestVersion>[2]>
-type ReleaseTag = 'latest' | `backfill-${string}`
+type ReleaseTag = 'latest' | `backfill-${string}` | string
+
+/**
+ * Extract the npm dist-tag for a prerelease semver version (e.g.
+ * `1.0.0-beta.1` -> `beta`, `1.0.0-rc.2` -> `rc`, `1.0.0-alpha.0` -> `alpha`),
+ * or `null` for stable versions.
+ */
+export function prereleaseChannel(version: string): string | null {
+  const match = /^\d+\.\d+\.\d+-([a-zA-Z][a-zA-Z0-9-]*)(?:\.|$)/.exec(version)
+  if (!match)
+    return null
+  const channel = match[1].toLowerCase()
+  return channel === 'latest' ? 'prerelease' : channel
+}
 
 export async function npmReleaseChannel(packages: readonly Identity[], version: string, read: ReadLatestTag = fetch): Promise<ReleaseTag> {
+  const pre = prereleaseChannel(version)
+  if (pre)
+    return pre
+
   const newer = await inParallel(packages, PROMOTE_CONCURRENCY, async (pkg) => {
     const latest = await npmLatestVersion(pkg.name, undefined, read)
     return latest !== undefined && Bun.semver.order(latest, pkg.version) > 0

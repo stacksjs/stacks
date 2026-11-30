@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
-import csrf, { validateCsrfRequest } from '../../../defaults/app/Middleware/Csrf'
+import csrf, { createCsrfCookie, validateCsrfRequest } from '../../../defaults/app/Middleware/Csrf'
 import { clearMiddlewareCache, createStacksRouter } from '../src/stacks-router'
 
 const token = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
@@ -120,5 +120,55 @@ describe('built-in CSRF middleware hot path', () => {
     })
 
     expect(csrf.handle(request as EnhancedRequest)).toBeUndefined()
+  })
+})
+
+describe('CSRF Secure cookie flag behind TLS-terminating gateway (#3527)', () => {
+  test('preserves Secure for configured HTTPS APP_URL host/origin while keeping localhost HTTP working and ignoring spoofed X-Forwarded-Proto', () => {
+    const prevAppUrl = process.env.APP_URL
+    const prevFrontendUrl = process.env.FRONTEND_APP_URL
+    const marker = Symbol.for('@stacksjs/router:csrf-secure-transport')
+    try {
+      process.env.APP_URL = 'https://store.example.com'
+      delete process.env.FRONTEND_APP_URL
+
+      // HTTP listener behind TLS gateway serving configured HTTPS Host
+      const behindGateway = new Request('http://127.0.0.1:3000/api/cart', {
+        headers: { host: 'store.example.com' },
+      })
+      ;(behindGateway as unknown as Record<symbol, unknown>)[marker] = false
+      expect(createCsrfCookie(behindGateway, token)).toContain('; Secure')
+
+      // HTTP listener behind TLS gateway with matching HTTPS Origin
+      const matchingOrigin = new Request('http://127.0.0.1:3000/api/cart', {
+        headers: { origin: 'https://store.example.com' },
+      })
+      ;(matchingOrigin as unknown as Record<symbol, unknown>)[marker] = false
+      expect(createCsrfCookie(matchingOrigin, token)).toContain('; Secure')
+
+      // Localhost HTTP dev request stays non-Secure
+      const localDev = new Request('http://localhost:3000/api/cart', {
+        headers: { host: 'localhost:3000' },
+      })
+      ;(localDev as unknown as Record<symbol, unknown>)[marker] = false
+      expect(createCsrfCookie(localDev, token)).not.toContain('; Secure')
+
+      // Untrusted X-Forwarded-Proto on an unknown host is NOT trusted
+      const spoofed = new Request('http://127.0.0.1:3000/api/cart', {
+        headers: { host: 'evil.example.net', 'x-forwarded-proto': 'https' },
+      })
+      ;(spoofed as unknown as Record<symbol, unknown>)[marker] = false
+      expect(createCsrfCookie(spoofed, token)).not.toContain('; Secure')
+    }
+    finally {
+      if (prevAppUrl === undefined)
+        delete process.env.APP_URL
+      else
+        process.env.APP_URL = prevAppUrl
+      if (prevFrontendUrl === undefined)
+        delete process.env.FRONTEND_APP_URL
+      else
+        process.env.FRONTEND_APP_URL = prevFrontendUrl
+    }
   })
 })

@@ -28,6 +28,7 @@ on:
           - check
           - update
           - dashboard
+          - audit
       # Update job inputs
       strategy:
         description: Update strategy
@@ -96,6 +97,7 @@ jobs:
       run_check: ${{ steps.determine.outputs.run_check }}
       run_update: ${{ steps.determine.outputs.run_update }}
       run_dashboard: ${{ steps.determine.outputs.run_dashboard }}
+      run_audit: ${{ steps.determine.outputs.run_audit }}
     steps:
       - name: Determine which jobs to run
         id: determine
@@ -107,6 +109,7 @@ jobs:
           echo "run_check=false" >> $GITHUB_OUTPUT
           echo "run_update=false" >> $GITHUB_OUTPUT
           echo "run_dashboard=false" >> $GITHUB_OUTPUT
+          echo "run_audit=false" >> $GITHUB_OUTPUT
 
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             # PR body was edited — check if it's a buddy-bot PR with rebase checkbox
@@ -135,12 +138,16 @@ jobs:
             if [ "$JOB" = "all" ] || [ "$JOB" = "dashboard" ]; then
               echo "run_dashboard=true" >> $GITHUB_OUTPUT
             fi
+            if [ "$JOB" = "all" ] || [ "$JOB" = "audit" ]; then
+              echo "run_audit=true" >> $GITHUB_OUTPUT
+            fi
           elif [ "${{ github.event_name }}" = "schedule" ]; then
             # Determine based on cron schedule
             if [ "${{ github.event.schedule }}" = "0 */2 * * *" ]; then
               echo "run_update=true" >> $GITHUB_OUTPUT
             elif [ "${{ github.event.schedule }}" = "15 */2 * * *" ]; then
               echo "run_dashboard=true" >> $GITHUB_OUTPUT
+              echo "run_audit=true" >> $GITHUB_OUTPUT
             elif [ "${{ github.event.schedule }}" = "0 4 * * *" ]; then
               echo "run_check=true" >> $GITHUB_OUTPUT
             fi
@@ -151,7 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: determine-jobs
-    if: ${{ needs.determine-jobs.outputs.run_check == 'true' || needs.determine-jobs.outputs.run_update == 'true' || needs.determine-jobs.outputs.run_dashboard == 'true' }}
+    if: ${{ needs.determine-jobs.outputs.run_check == 'true' || needs.determine-jobs.outputs.run_update == 'true' || needs.determine-jobs.outputs.run_dashboard == 'true' || needs.determine-jobs.outputs.run_audit == 'true' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -560,3 +567,28 @@ jobs:
 
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "📊 View detailed logs above for dashboard update results." >> $GITHUB_STEP_SUMMARY
+
+  # Dependency security audit job (replaces Dependabot alerts with Buddy Bot transitive audit)
+  security-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [determine-jobs, setup]
+    if: ${{ needs.determine-jobs.outputs.run_audit == 'true' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        with:
+          version: '0.11.75'
+          install: 'false'
+
+      - name: Run Buddy Bot dependency security audit
+        run: |
+          bunx @buddysh/buddy audit --format pretty --github-summary --fail-on none
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -95,6 +95,7 @@ interface MailStorageSecret {
 }
 
 const mailStorageRemote = '/usr/local/sbin/mail-storage-external'
+// security-ignore: secret/hardcoded-credential systemd credstore path, not a credential value
 const mailStorageCredential = '/etc/credstore.encrypted/mail-storage-key.cred'
 const mailStorageMachineUnit = '/etc/systemd/system/mail-storage.service.machine-bound-backup'
 
@@ -478,6 +479,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     throw new Error('AWS IAM did not return the Restic access key.')
   const password = randomBytes(48).toString('base64url')
   const repository = `s3:s3.amazonaws.com/${bucket}/restic-mail`
+  // security-ignore: secret/hardcoded-credential AWS Secrets Manager name identifier, not a secret value
   const secretId = 'stacks/production/mail-restic'
   const secretPayload = JSON.stringify({
     version: 1,

@@ -138,9 +138,16 @@
     if (e.key === 'Escape' && root.getAttribute('aria-hidden') === 'false') shut()
   })
 
-  function escapeHtml(s: string) {
-    const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-    return String(s ?? '').replace(/[&<>"']/g, c => entities[c] ?? c)
+  const safeUrl = (raw: string | undefined, allowRelative = true): string => {
+    const val = String(raw ?? '').trim()
+    if (!val) return ''
+    if (allowRelative && val.startsWith('/') && !val.startsWith('//')) return val
+    try {
+      const parsed = new URL(val, window.location.origin)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href
+    }
+    catch { /* fall through */ }
+    return ''
   }
 
   // Amounts arrive from /api/cart already formatted (`priceLabel`,
@@ -158,26 +165,47 @@
     empty.classList.add('hidden')
     list.classList.remove('hidden')
     footer.classList.remove('hidden')
-    list.innerHTML = items.map((it) => {
-      const slug = escapeHtml(it.slug || '')
-      const name = escapeHtml(it.name || '')
-      const image = escapeHtml(it.image || '')
+    list.replaceChildren(...items.map((it) => {
+      const slug = encodeURIComponent(String(it.slug || ''))
+      const name = String(it.name || '')
+      const image = safeUrl(it.image)
       const qty = Number(it.qty) || 0
-      const priceLabel = escapeHtml(it.priceLabel || '')
-      const lineTotalLabel = escapeHtml(it.lineTotalLabel || '')
-      return [
-        '<li class="flex gap-3 items-start">',
-        '  <a href="/products/' + slug + '" class="block overflow-hidden flex-shrink-0 h-16 w-16 bg-stone-200 rounded-xl">',
-        '    <img src="' + image + '" alt="' + name + '" class="object-cover h-full w-full">',
-        '  </a>',
-        '  <div class="flex-1 min-w-0">',
-        '    <p class="font-semibold text-sm text-stone-900 truncate">' + name + '</p>',
-        '    <p class="mt-0.5 text-stone-500 text-xs">Qty ' + qty + ' · ' + priceLabel + '</p>',
-        '  </div>',
-        '  <p class="font-semibold text-sm text-stone-900">' + lineTotalLabel + '</p>',
-        '</li>',
-      ].join('')
-    }).join('')
+      const priceLabel = String(it.priceLabel || '')
+      const lineTotalLabel = String(it.lineTotalLabel || '')
+
+      const li = document.createElement('li')
+      li.className = 'flex gap-3 items-start'
+
+      const link = document.createElement('a')
+      link.href = `/products/${slug}`
+      link.className = 'block overflow-hidden flex-shrink-0 h-16 w-16 bg-stone-200 rounded-xl'
+
+      const img = document.createElement('img')
+      if (image) img.src = image
+      img.alt = name
+      img.className = 'object-cover h-full w-full'
+      link.appendChild(img)
+
+      const meta = document.createElement('div')
+      meta.className = 'flex-1 min-w-0'
+
+      const titleEl = document.createElement('p')
+      titleEl.className = 'font-semibold text-sm text-stone-900 truncate'
+      titleEl.textContent = name
+
+      const qtyEl = document.createElement('p')
+      qtyEl.className = 'mt-0.5 text-stone-500 text-xs'
+      qtyEl.textContent = `Qty ${qty} · ${priceLabel}`
+
+      meta.append(titleEl, qtyEl)
+
+      const lineTotalEl = document.createElement('p')
+      lineTotalEl.className = 'font-semibold text-sm text-stone-900'
+      lineTotalEl.textContent = lineTotalLabel
+
+      li.append(link, meta, lineTotalEl)
+      return li
+    }))
     if (subtotalEl) subtotalEl.textContent = subtotalLabel
   }
 

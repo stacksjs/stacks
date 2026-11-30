@@ -138,12 +138,69 @@ function responseAlreadySeeds(response: Response): boolean {
   return false
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower.endsWith('.localhost')
+}
+
+function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostname: string }> {
+  const origins: Array<{ origin: string, host: string, hostname: string }> = []
+  for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL]) {
+    if (!raw)
+      continue
+    try {
+      const parsed = new URL(raw.trim())
+      if (parsed.protocol !== 'https:' || isLoopbackHost(parsed.hostname))
+        continue
+      origins.push({
+        origin: parsed.origin.toLowerCase(),
+        host: parsed.host.toLowerCase(),
+        hostname: parsed.hostname.toLowerCase(),
+      })
+    }
+    catch {
+      // Ignore malformed env values
+    }
+  }
+  return origins
+}
+
+/**
+ * Determine whether a request came over HTTPS — either directly via TLS or
+ * through a TLS-terminating gateway serving a verified configured HTTPS origin
+ * (`APP_URL` / `FRONTEND_APP_URL`). Never trusts arbitrary `X-Forwarded-Proto`
+ * headers, and preserves plain HTTP on localhost development.
+ */
+export function isSecureCsrfOrigin(req: Request, checkUrl = true): boolean {
+  if (checkUrl && req.url.startsWith('https://'))
+    return true
+
+  const configured = configuredHttpsOrigins()
+  if (configured.length === 0)
+    return false
+
+  const rawOrigin = req.headers.get('origin')?.trim().toLowerCase()
+  if (rawOrigin && configured.some(entry => entry.origin === rawOrigin))
+    return true
+
+  const rawHost = req.headers.get('host')?.trim().toLowerCase()
+  if (rawHost) {
+    const hostWithoutPort = rawHost.startsWith('[')
+      ? rawHost.slice(0, rawHost.indexOf(']') + 1)
+      : (rawHost.split(':')[0] ?? '')
+    if (hostWithoutPort && !isLoopbackHost(hostWithoutPort) && configured.some(entry => entry.host === rawHost || entry.hostname === hostWithoutPort))
+      return true
+  }
+
+  return false
+}
+
 export function createCsrfCookie(req: Request, minted?: string): string {
   const token = minted || generateCsrfToken()
   const knownSecureTransport = (req as unknown as Record<symbol, unknown>)[CSRF_SECURE_TRANSPORT]
-  const suffix = knownSecureTransport === true || (knownSecureTransport === undefined && req.url.startsWith('https://'))
-    ? CSRF_COOKIE_SECURE_SUFFIX
-    : CSRF_COOKIE_SUFFIX
+  // Never read `req.url` when the native server already supplied the transport hint.
+  const isSecure = knownSecureTransport === true || isSecureCsrfOrigin(req, knownSecureTransport === undefined)
+  const suffix = isSecure ? CSRF_COOKIE_SECURE_SUFFIX : CSRF_COOKIE_SUFFIX
   return `${CSRF_COOKIE_PREFIX}${token}${suffix}`
 }
 
