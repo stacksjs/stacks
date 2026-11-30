@@ -64,6 +64,18 @@ describe('buy X get Y', () => {
     expect(result.discount).toBe(500)
     expect(result.lines[1]!.discount).toBe(500)
   })
+
+  it('handles huge quantities in O(L) time without unit expansion DoS', () => {
+    const rule: DiscountRule = {
+      id: 99,
+      title: 'Buy 2 get 1 free',
+      effect: { type: 'buy_x_get_y', buyQuantity: 2, getQuantity: 1, getPercent: 100 },
+    }
+    const start = performance.now()
+    const result = applyDiscounts({ lines: [line(1, 1, 1_000_000, 100)], rules: [rule], now: NOW })
+    expect(performance.now() - start).toBeLessThan(200)
+    expect(result.productDiscount).toBe(333_333 * 100)
+  })
 })
 
 describe('volume tiers', () => {

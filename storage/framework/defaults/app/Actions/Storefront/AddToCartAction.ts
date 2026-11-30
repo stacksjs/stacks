@@ -38,7 +38,8 @@ export default new Action({
 
   async handle(request: any) {
     const slug = String(request.get('slug') ?? '').trim()
-    const quantity = Math.max(1, Math.min(99, Number(request.get('quantity') ?? 1) || 1))
+    const rawQty = Number(request.get('quantity') ?? 1)
+    const quantity = Number.isFinite(rawQty) ? Math.max(1, Math.min(99, Math.floor(rawQty))) : 1
 
     if (!slug)
       return refuse('Choose a product to add.', { field: 'slug' })
@@ -107,12 +108,14 @@ export default new Action({
       .executeTakeFirst()
 
     if (existingItem) {
-      const newQty = Number(existingItem.quantity) + quantity
+      const newQty = Math.min(99, Number(existingItem.quantity) + quantity)
+      const unitPrice = Number(product.price)
       await (db as any)
         .updateTable('cart_items')
         .set({
           quantity: newQty,
-          total_price: newQty * Number(existingItem.unit_price),
+          unit_price: unitPrice,
+          total_price: newQty * unitPrice,
         })
         .where('id', '=', existingItem.id)
         .execute()

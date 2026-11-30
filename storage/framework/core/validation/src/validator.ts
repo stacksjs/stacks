@@ -159,6 +159,13 @@ export async function validateField(modelFile: string, params: RequestData): Pro
       throw new HttpError(422, 'Validation failed', { errors: result.errors })
     }
 
+    const asyncErrors = await runFieldAsyncValidators(ruleObject, input)
+    if (asyncErrors) {
+      applyFieldMessages(asyncErrors, ruleObject, messages, input)
+      reportError(toMessageObjects(asyncErrors, input))
+      throw new HttpError(422, 'Validation failed', { errors: asyncErrors })
+    }
+
     return result
   }
   catch (error: unknown) {
@@ -277,6 +284,12 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
     if (!result.valid)
       throw new HttpError(422, 'Validation failed', { errors: result.errors })
 
+    const asyncErrors = await runFieldAsyncValidators(ruleObject, params)
+    if (asyncErrors) {
+      applyFieldMessages(asyncErrors, ruleObject, messages, params)
+      throw new HttpError(422, 'Validation failed', { errors: asyncErrors })
+    }
+
     return result
   }
   catch (error: unknown) {
@@ -286,6 +299,26 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
     throw new HttpError(500, getErrorMessage(error) || 'An unexpected validation error occurred')
   }
 }
+async function runFieldAsyncValidators(
+  rules: Record<string, Validator<any>>,
+  params: RequestData,
+): Promise<Record<string, { message: string }[]> | null> {
+  const errors: Record<string, { message: string }[]> = Object.create(null)
+  for (const [field, rule] of Object.entries(rules)) {
+    const validateAsync = (rule as { validateAsync?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> }> } | undefined)?.validateAsync
+    if (typeof validateAsync !== 'function')
+      continue
+    const value = params[field]
+    if (value === undefined || value === null)
+      continue
+    const asyncResult = await validateAsync.call(rule, value)
+    if (!asyncResult.valid) {
+      errors[field] = asyncResult.errors
+    }
+  }
+  return Object.keys(errors).length > 0 ? errors : null
+}
+
 /** Put each field's custom messages on its errors, in place. */
 function applyMessages(
   result: { valid: boolean, errors?: unknown },

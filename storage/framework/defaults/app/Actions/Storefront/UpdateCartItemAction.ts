@@ -24,7 +24,12 @@ export default new Action({
 
   async handle(request: any) {
     const itemId = Number(request.get('item_id') ?? 0)
-    const quantity = Math.max(0, Math.min(99, Number(request.get('quantity') ?? 1)))
+    const rawQty = Number(request.get('quantity') ?? 1)
+    if (!Number.isInteger(itemId) || itemId <= 0)
+      return refuse('Invalid cart item.', { status: 422 })
+    if (!Number.isFinite(rawQty))
+      return refuse('Invalid quantity.', { status: 422 })
+    const quantity = Math.max(0, Math.min(99, Math.floor(rawQty)))
 
     // HMAC-verified cookie. Tampered tokens look like "no cookie" so
     // an attacker can't probe for the existence of arbitrary carts.

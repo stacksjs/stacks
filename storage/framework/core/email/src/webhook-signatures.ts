@@ -78,6 +78,9 @@ export function verifyMailgunSignature(input: MailgunSignatureInput): SignatureV
     .update(`${input.timestamp}${input.token}`)
     .digest('hex')
 
+  if (!/^[0-9a-f]+$/i.test(input.signature) || input.signature.length !== expected.length)
+    return { ok: false, reason: 'bad-signature' }
+
   let provided: Buffer
   try { provided = Buffer.from(input.signature, 'hex') }
   catch { return { ok: false, reason: 'bad-signature' } }
@@ -127,8 +130,10 @@ export function verifyPostmarkAuth(input: PostmarkAuthInput): SignatureVerificat
   }
   catch { return { ok: false, reason: 'bad-signature' } }
 
-  const [user, pass] = decoded.split(':')
-  if (!user || pass === undefined) return { ok: false, reason: 'bad-signature' }
+  const colonIndex = decoded.indexOf(':')
+  if (colonIndex <= 0) return { ok: false, reason: 'bad-signature' }
+  const user = decoded.slice(0, colonIndex)
+  const pass = decoded.slice(colonIndex + 1)
 
   // Constant-time compare both fields. Equal-length pad prevents
   // length-leak via timingSafeEqual's own length check.
@@ -190,9 +195,32 @@ export interface SesSnsSignatureInput {
    * matches every AWS region.
    */
   certUrlHostAllowlist?: RegExp
+  /**
+   * Expected SNS TopicArn (or list of allowed TopicArns). Strongly
+   * recommended in production so another AWS account's SNS topic
+   * cannot forge notifications signed by a legitimate AWS SNS cert.
+   */
+  expectedTopicArn?: string | ReadonlyArray<string>
+  /**
+   * Maximum age of `message.Timestamp` in seconds before rejecting as
+   * a replay. Default 3600 (1 hour). Set to `Infinity` to disable.
+   */
+  toleranceSeconds?: number
 }
 
 const DEFAULT_SNS_HOST_ALLOWLIST = /^sns\.[a-z0-9-]+\.amazonaws\.com$/
+
+export function isTrustedSnsUrl(rawUrl: string, allowlist: RegExp = DEFAULT_SNS_HOST_ALLOWLIST, requirePemPath = false): boolean {
+  let parsed: URL
+  try { parsed = new URL(rawUrl) }
+  catch { return false }
+  if (parsed.protocol !== 'https:') return false
+  if (parsed.username || parsed.password) return false
+  if (parsed.port && parsed.port !== '443') return false
+  if (!allowlist.test(parsed.hostname)) return false
+  if (requirePemPath && !parsed.pathname.endsWith('.pem')) return false
+  return true
+}
 
 async function defaultCertFetcher(url: string): Promise<string> {
   const res = await fetch(url, { redirect: 'error' })
@@ -216,12 +244,27 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
   const msg = input.message
   if (!msg || !msg.Signature || !msg.SigningCertURL) return { ok: false, reason: 'missing-signature' }
 
+  if (input.expectedTopicArn !== undefined) {
+    const allowedTopics = Array.isArray(input.expectedTopicArn) ? input.expectedTopicArn : [input.expectedTopicArn]
+    if (!msg.TopicArn || !allowedTopics.includes(msg.TopicArn))
+      return { ok: false, reason: 'bad-signature' }
+  }
+
+  const tolerance = input.toleranceSeconds ?? 3600
+  if (Number.isFinite(tolerance)) {
+    const tsMs = Date.parse(msg.Timestamp)
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > tolerance * 1000)
+      return { ok: false, reason: 'expired' }
+  }
+
   const allowlist = input.certUrlHostAllowlist ?? DEFAULT_SNS_HOST_ALLOWLIST
-  let certUrl: URL
-  try { certUrl = new URL(msg.SigningCertURL) }
-  catch { return { ok: false, reason: 'untrusted-cert-url' } }
-  if (certUrl.protocol !== 'https:') return { ok: false, reason: 'untrusted-cert-url' }
-  if (!allowlist.test(certUrl.host)) return { ok: false, reason: 'untrusted-cert-url' }
+  if (!isTrustedSnsUrl(msg.SigningCertURL, allowlist, true))
+    return { ok: false, reason: 'untrusted-cert-url' }
+
+  if ((msg.Type === 'SubscriptionConfirmation' || msg.Type === 'UnsubscribeConfirmation') && msg.SubscribeURL) {
+    if (!isTrustedSnsUrl(msg.SubscribeURL, allowlist, false))
+      return { ok: false, reason: 'untrusted-cert-url' }
+  }
 
   let certPem: string
   try { certPem = await (input.fetchCert ?? defaultCertFetcher)(msg.SigningCertURL) }

@@ -262,6 +262,14 @@ describe('sanitizeRichText', () => {
     expect(sanitizeRichText(copy)).toBe(copy)
     expect(sanitizeRichText('<a href="/admissions" title="Apply">Apply</a>')).toContain('href="/admissions"')
   })
+
+  it('blocks slash-separated handlers, entity-encoded javascript URLs, style/srcdoc, and enforces rel on _blank', () => {
+    expect(sanitizeRichText('<img/src="https://example.com/a.png"/onerror=alert(1)>')).not.toContain('onerror')
+    expect(sanitizeRichText('<a href="&#106;avascript:alert(1)">x</a>')).not.toContain('javascript:')
+    expect(sanitizeRichText('<p style="background:url(javascript:alert(1))">ok</p>')).toBe('<p>ok</p>')
+    expect(sanitizeRichText('<details open ontoggle="alert(1)"><summary>s</summary></details>')).not.toContain('ontoggle')
+    expect(sanitizeRichText('<a href="https://example.com" target="_blank">ext</a>')).toContain('rel="noopener noreferrer"')
+  })
 })
 
 /**

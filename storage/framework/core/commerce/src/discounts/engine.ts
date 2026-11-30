@@ -538,41 +538,99 @@ function buyXGetY(
   const buyTarget = effect.buyTarget ?? rule.target
   const getTarget = effect.getTarget ?? buyTarget
 
-  interface Unit { line: number, price: number, buy: boolean, get: boolean, used: boolean }
-  const units: Unit[] = []
+  if (effect.buyQuantity <= 0 || effect.getQuantity <= 0)
+    return { perLine, shipping: 0, shortfall: 'requirements-not-met' }
+
+  interface Bucket { line: number, price: number, remaining: number, buy: boolean, get: boolean }
+  const buckets: Bucket[] = []
   for (const { l, i } of eligible) {
     const buy = matchesTarget(l.input, buyTarget)
     const get = matchesTarget(l.input, getTarget)
-    if (!buy && !get)
+    if ((!buy && !get) || l.input.quantity <= 0)
       continue
-    for (let n = 0; n < l.input.quantity; n++)
-      units.push({ line: i, price: l.input.unitPrice, buy, get, used: false })
+    buckets.push({ line: i, price: l.input.unitPrice, remaining: l.input.quantity, buy, get })
   }
 
-  const buyLines = [...new Set(units.filter(u => u.buy).map(u => u.line))]
+  const buyLines = buckets.filter(b => b.buy).map(b => b.line)
   if (buyLines.length === 0)
     return { perLine, shipping: 0, shortfall: 'no-eligible-items' }
   if (!meetsMinimums(rule, buyLines, lines))
     return { perLine, shipping: 0, shortfall: 'requirements-not-met' }
 
-  const byPriceDesc = [...units].sort((a, b) => b.price - a.price)
-  const byPriceAsc = [...units].sort((a, b) => a.price - b.price)
+  // Operate on O(L) line-level quantity buckets rather than expanding O(Q)
+  // individual units so large quantities remain O(L log L) time and O(L) space.
+  const buyBuckets = buckets.filter(b => b.buy).sort((a, b) => b.price - a.price)
+  const getBuckets = buckets.filter(b => b.get).sort((a, b) => a.price - b.price)
   const limit = effect.maxApplications ?? Number.POSITIVE_INFINITY
   let applications = 0
+  let buyIdx = 0
+  let getIdx = 0
 
   while (applications < limit) {
-    const buys = byPriceDesc.filter(u => u.buy && !u.used).slice(0, effect.buyQuantity)
-    if (buys.length < effect.buyQuantity)
+    while (buyIdx < buyBuckets.length && buyBuckets[buyIdx]!.remaining <= 0) buyIdx++
+    while (getIdx < getBuckets.length && getBuckets[getIdx]!.remaining <= 0) getIdx++
+    if (buyIdx >= buyBuckets.length || getIdx >= getBuckets.length)
       break
-    for (const u of buys) u.used = true
-    const gets = byPriceAsc.filter(u => u.get && !u.used).slice(0, effect.getQuantity)
-    if (gets.length === 0) {
-      for (const u of buys) u.used = false
+
+    const topBuy = buyBuckets[buyIdx]!
+    const bottomGet = getBuckets[getIdx]!
+
+    if (topBuy === bottomGet) {
+      const bundle = effect.buyQuantity + effect.getQuantity
+      const batch = Math.min(limit - applications, Math.floor(topBuy.remaining / bundle))
+      if (batch >= 1) {
+        topBuy.remaining -= batch * bundle
+        const gotUnits = batch * effect.getQuantity
+        perLine.set(topBuy.line, (perLine.get(topBuy.line) ?? 0) + gotUnits * percentOf(topBuy.price, effect.getPercent))
+        applications += batch
+        continue
+      }
+    }
+    else {
+      const batch = Math.min(
+        limit - applications,
+        Math.floor(topBuy.remaining / effect.buyQuantity),
+        Math.floor(bottomGet.remaining / effect.getQuantity),
+      )
+      if (batch >= 1) {
+        topBuy.remaining -= batch * effect.buyQuantity
+        bottomGet.remaining -= batch * effect.getQuantity
+        const gotUnits = batch * effect.getQuantity
+        perLine.set(bottomGet.line, (perLine.get(bottomGet.line) ?? 0) + gotUnits * percentOf(bottomGet.price, effect.getPercent))
+        applications += batch
+        continue
+      }
+    }
+
+    const consumedBuys: Array<{ bucket: Bucket, qty: number }> = []
+    let needBuy = effect.buyQuantity
+    for (let j = buyIdx; j < buyBuckets.length && needBuy > 0; j++) {
+      const b = buyBuckets[j]!
+      if (b.remaining <= 0) continue
+      const take = Math.min(b.remaining, needBuy)
+      b.remaining -= take
+      consumedBuys.push({ bucket: b, qty: take })
+      needBuy -= take
+    }
+    if (needBuy > 0) {
+      for (const { bucket, qty } of consumedBuys) bucket.remaining += qty
       break
     }
-    for (const u of gets) {
-      u.used = true
-      perLine.set(u.line, (perLine.get(u.line) ?? 0) + percentOf(u.price, effect.getPercent))
+
+    let needGet = effect.getQuantity
+    let gotAny = false
+    for (let j = getIdx; j < getBuckets.length && needGet > 0; j++) {
+      const b = getBuckets[j]!
+      if (b.remaining <= 0) continue
+      const take = Math.min(b.remaining, needGet)
+      b.remaining -= take
+      perLine.set(b.line, (perLine.get(b.line) ?? 0) + take * percentOf(b.price, effect.getPercent))
+      needGet -= take
+      gotAny = true
+    }
+    if (!gotAny) {
+      for (const { bucket, qty } of consumedBuys) bucket.remaining += qty
+      break
     }
     applications++
   }

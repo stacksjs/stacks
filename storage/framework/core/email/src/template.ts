@@ -374,8 +374,14 @@ export function htmlToText(html: string): string {
     .replace(/&quot;/g, `"`)
     .replace(/&#39;|&apos;/g, `'`)
     .replace(/&copy;/g, '(c)')
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => {
+      const cp = Number(code)
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
+    })
+    .replace(/&#x([\da-f]+);/gi, (_, code: string) => {
+      const cp = Number.parseInt(code, 16)
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
+    })
     // Last, so an escaped entity (`&amp;lt;`) comes out as its text.
     .replace(/&amp;/g, '&')
 

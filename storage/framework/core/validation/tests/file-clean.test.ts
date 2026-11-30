@@ -125,6 +125,17 @@ describe('the router runs the async rules', () => {
     expect(ok.status).toBe(200)
     expect(handled).toBe(true)
   })
+
+  test('validate() and customValidate() execute FileValidator async rules', async () => {
+    const { validate, customValidate } = await import('../src/validator')
+    await expect(
+      validate({ document: upload(EICAR, 'bad.pdf', 'application/pdf') }, { document: file().required().clean() }),
+    ).rejects.toMatchObject({ status: 422 })
+
+    await expect(
+      customValidate({ document: { rule: file().required().clean() as never, message: {} } }, { document: upload(EICAR, 'bad.pdf', 'application/pdf') }),
+    ).rejects.toMatchObject({ status: 422 })
+  })
 })
 
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))

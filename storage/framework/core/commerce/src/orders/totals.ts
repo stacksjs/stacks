@@ -143,9 +143,19 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
   const resolvedItems: RecomputeOrderResult['resolvedItems'] = []
 
   for (const item of input.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new RangeError(`Invalid item quantity for product ${item.productId}: expected positive integer`)
+    }
     // Prefer the caller's explicit override (admin discount, B2B
-    // contract pricing) over the products-table lookup.
-    const unitCents = item.unitPriceCents ?? priceMap.get(item.productId) ?? 0
+    // contract pricing) over the products-table lookup, but fail closed
+    // when neither exists rather than pricing an unknown product at 0.
+    const unitCents = item.unitPriceCents ?? priceMap.get(item.productId)
+    if (unitCents === undefined) {
+      throw new Error(`Product ${item.productId} not found`)
+    }
+    if (!Number.isFinite(unitCents) || unitCents < 0) {
+      throw new RangeError(`Invalid unit price for product ${item.productId}: expected non-negative finite cents`)
+    }
     const lineCents = Math.round(unitCents * item.quantity)
     subtotalCents += lineCents
     resolvedItems.push({
@@ -156,14 +166,17 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
     })
   }
 
-  const discountCents = Math.max(0, input.discountCents ?? 0)
+  // Cap discount at subtotal so totalCents can never become negative.
+  const rawDiscount = Number.isFinite(input.discountCents ?? 0) ? (input.discountCents ?? 0) : 0
+  const discountCents = Math.min(subtotalCents, Math.max(0, rawDiscount))
   // Tax applies to (subtotal - discount), clamped to non-negative.
   const taxableCents = Math.max(0, subtotalCents - discountCents)
   // Round half-up at the cent boundary to match how most payment
   // processors round (Stripe documents this).
   const taxCents = Math.round(taxableCents * taxRate)
-  const shippingCents = Math.max(0, input.shippingCents ?? 0)
-  const totalCents = subtotalCents - discountCents + taxCents + shippingCents
+  const rawShipping = Number.isFinite(input.shippingCents ?? 0) ? (input.shippingCents ?? 0) : 0
+  const shippingCents = Math.max(0, rawShipping)
+  const totalCents = Math.max(0, subtotalCents - discountCents + taxCents + shippingCents)
 
   // Drift detection against client-supplied total. Default tolerance
   // is 5 cents — covers most rounding-disagreement cases (one side

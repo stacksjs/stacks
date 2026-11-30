@@ -9,6 +9,8 @@ export default new Action({
   method: 'POST',
   async handle(request: RequestInstance) {
     const productId = Number(request.get('productId'))
+    if (!Number.isInteger(productId) || productId <= 0)
+      return response.error('A valid `productId` is required.', 422)
 
     const user = await request.user()
 
@@ -18,14 +20,16 @@ export default new Action({
     if (!isBillable(user))
       return response.error(BILLING_NOT_ENABLED, 503)
 
-    // A transaction records a payment that already happened, so it needs the
-    // Stripe id of that payment and the card brand it was made with. The call
-    // used to pass neither, and threw reading `options.description`.
-    const providerId = String(request.get('providerId') ?? '')
-    const brand = String(request.get('brand') ?? '')
+    // A transaction records a payment that already happened, so it needs a
+    // verifiable Stripe PaymentIntent (`pi_`) or Charge (`ch_`) ID and card brand.
+    const providerId = String(request.get('providerId') ?? '').trim()
+    const brand = String(request.get('brand') ?? '').trim()
 
     if (!providerId || !brand)
       return response.error('A transaction needs the `providerId` of the Stripe payment and the card `brand`.', 422)
+
+    if (!providerId.startsWith('pi_') && !providerId.startsWith('ch_'))
+      return response.error('`providerId` must be a valid Stripe PaymentIntent (`pi_`) or Charge (`ch_`) identifier.', 422)
 
     const transaction = await user.storeTransaction(productId, {
       provider_id: providerId,

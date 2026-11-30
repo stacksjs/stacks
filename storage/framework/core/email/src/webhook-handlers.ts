@@ -116,6 +116,9 @@ export async function handleMailgunWebhook(rawBody: string, config: MailgunWebho
   })
   if (!v.ok) return unauthorized(v.reason)
 
+  const freshToken = await recordWebhookEventOrSkip('mailgun', `token:${sig.token}`)
+  if (!freshToken) return OK_DUPLICATE
+
   const fresh = await recordWebhookEventOrSkip('mailgun', event.id)
   if (!fresh) return OK_DUPLICATE
 
@@ -248,6 +251,15 @@ export interface SesWebhookConfig {
    */
   fetchCert?: (url: string) => Promise<string>
   /**
+   * Expected SNS TopicArn (or list of allowed TopicArns). Falls back to
+   * `process.env.SES_SNS_TOPIC_ARN` when omitted.
+   */
+  expectedTopicArn?: string | ReadonlyArray<string>
+  /**
+   * Maximum age of SNS `Timestamp` in seconds. Default 3600 (1 hour).
+   */
+  toleranceSeconds?: number
+  /**
    * When `true`, SubscriptionConfirmation messages will GET the
    * `SubscribeURL` automatically to confirm the subscription. Set
    * `false` to require manual confirmation. Default `true`.
@@ -260,19 +272,25 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   try { snsMessage = JSON.parse(rawBody) }
   catch { return badRequest('invalid-json') }
 
+  const expectedTopicArn = config.expectedTopicArn ?? (process.env.SES_SNS_TOPIC_ARN || undefined)
   const v = await verifySesSnsSignature({
     message: snsMessage,
     certUrlHostAllowlist: config.certUrlHostAllowlist,
     fetchCert: config.fetchCert,
+    expectedTopicArn,
+    toleranceSeconds: config.toleranceSeconds,
   })
   if (!v.ok) return unauthorized(v.reason)
 
   // Handle SNS topic management messages
   if (snsMessage.Type === 'SubscriptionConfirmation') {
     if (config.autoConfirmSubscriptions !== false && snsMessage.SubscribeURL) {
-      // GET the SubscribeURL to complete the subscription handshake
-      try { await fetch(snsMessage.SubscribeURL) }
-      catch { /* topic-config issue; operator can confirm manually */ }
+      const { isTrustedSnsUrl } = await import('./webhook-signatures')
+      if (isTrustedSnsUrl(snsMessage.SubscribeURL, config.certUrlHostAllowlist, false)) {
+        // GET the validated SubscribeURL without following redirects
+        try { await fetch(snsMessage.SubscribeURL, { redirect: 'error' }) }
+        catch { /* topic-config issue; operator can confirm manually */ }
+      }
     }
     return { status: 200, body: { ok: true, processed: true, reason: 'subscription-confirmed' as never } }
   }

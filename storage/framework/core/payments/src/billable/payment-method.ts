@@ -54,13 +54,22 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
 
     const paymentMethod = await stripe.paymentMethods.retrieve(paymentMethodId)
 
-    const paymentMethodModel = await db.selectFrom('payment_methods').where('provider_id', '=', paymentMethodId).selectAll().executeTakeFirst()
+    const paymentMethodModel = await db
+      .selectFrom('payment_methods')
+      .where('provider_id', '=', paymentMethodId)
+      .where('user_id', '=', user.id)
+      .selectAll()
+      .executeTakeFirst()
 
     if (!user.stripe_id) {
       throw new Error('User has no Stripe ID')
     }
 
-    if (paymentMethod.customer !== user.stripe_id) {
+    if (paymentMethod.customer && paymentMethod.customer !== user.stripe_id) {
+      throw new Error('Payment method does not belong to this customer')
+    }
+
+    if (!paymentMethod.customer) {
       await stripe.paymentMethods.attach(paymentMethod.id, {
         customer: user.stripe_id,
       })
@@ -76,7 +85,12 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
     await db.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
 
     if (paymentMethodModel) {
-      await updateDefault(paymentMethodModel as unknown as PaymentMethodInstance)
+      await db
+        .updateTable('payment_methods')
+        .set({ is_default: true })
+        .where('id', '=', paymentMethodModel.id)
+        .where('user_id', '=', user.id)
+        .executeTakeFirst()
     }
 
     return updatedCustomer
@@ -87,7 +101,12 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       throw new Error('Customer does not exist in Stripe')
     }
 
-    const pm = await db.selectFrom('payment_methods').where('id', '=', paymentId).selectAll().executeTakeFirst()
+    const pm = await db
+      .selectFrom('payment_methods')
+      .where('id', '=', paymentId)
+      .where('user_id', '=', user.id)
+      .selectAll()
+      .executeTakeFirst()
 
     if (!pm?.provider_id) {
       throw new Error(`Payment method with id ${paymentId} not found`)
@@ -95,14 +114,18 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
 
     const paymentMethod = await stripe.paymentMethods.retrieve(String(pm.provider_id))
 
-    if (paymentMethod.customer !== user.stripe_id) {
-      await stripe.paymentMethods.attach(paymentMethod.id, {
-        customer: user.stripe_id!,
-      })
-    }
-
     if (!user.stripe_id) {
       throw new Error('User has no Stripe ID')
+    }
+
+    if (paymentMethod.customer && paymentMethod.customer !== user.stripe_id) {
+      throw new Error('Payment method does not belong to this customer')
+    }
+
+    if (!paymentMethod.customer) {
+      await stripe.paymentMethods.attach(paymentMethod.id, {
+        customer: user.stripe_id,
+      })
     }
 
     const updatedCustomer = await stripe.customers.update(user.stripe_id, {
@@ -113,7 +136,12 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
 
     await db.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
 
-    await db.updateTable('payment_methods').set({ is_default: true }).where('id', '=', paymentId).executeTakeFirst()
+    await db
+      .updateTable('payment_methods')
+      .set({ is_default: true })
+      .where('id', '=', paymentId)
+      .where('user_id', '=', user.id)
+      .executeTakeFirst()
 
     return updatedCustomer
   }
@@ -153,21 +181,26 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
     return model as unknown as PaymentMethodInstance
   }
 
-  async function updateDefault(paymentMethodModel: PaymentMethodInstance): Promise<PaymentMethodInstance> {
-    const paymentMethod = await paymentMethodModel.update({ is_default: true })
-
-    return paymentMethod as unknown as PaymentMethodInstance
-  }
-
   async function deletePaymentMethod(user: UserModel, paymentMethodId: string | number): Promise<Stripe.Response<Stripe.PaymentMethod>> {
     if (!manageCustomer.hasStripeId(user)) {
       throw new Error('Customer does not exist in Stripe')
     }
 
-    // Support both numeric database IDs and Stripe payment method ID strings (pm_xxx)
+    // Support both numeric database IDs and Stripe payment method ID strings (pm_xxx),
+    // always scoped to the authenticated user's rows.
     const pm = typeof paymentMethodId === 'string'
-      ? await db.selectFrom('payment_methods').where('provider_id', '=', paymentMethodId).selectAll().executeTakeFirst() as PaymentMethodInstance | undefined
-      : await PaymentMethod.find(paymentMethodId)
+      ? await db
+          .selectFrom('payment_methods')
+          .where('provider_id', '=', paymentMethodId)
+          .where('user_id', '=', user.id)
+          .selectAll()
+          .executeTakeFirst()
+      : await db
+          .selectFrom('payment_methods')
+          .where('id', '=', paymentMethodId)
+          .where('user_id', '=', user.id)
+          .selectAll()
+          .executeTakeFirst()
 
     if (!pm?.provider_id) {
       throw new Error(`Payment method with id ${paymentMethodId} not found`)
@@ -179,7 +212,11 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       throw new Error('Payment method does not belong to this customer')
     }
 
-    await pm.delete()
+    await db
+      .deleteFrom('payment_methods')
+      .where('id', '=', pm.id)
+      .where('user_id', '=', user.id)
+      .execute()
 
     return await stripe.paymentMethods.detach(String(pm.provider_id))
   }
@@ -215,7 +252,12 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       throw new Error('Customer does not exist in Stripe')
     }
 
-    const paymentMethod = await db.selectFrom('payment_methods').where('id', '=', paymentMethodId).selectAll().executeTakeFirst()
+    const paymentMethod = await db
+      .selectFrom('payment_methods')
+      .where('id', '=', paymentMethodId)
+      .where('user_id', '=', user.id)
+      .selectAll()
+      .executeTakeFirst()
 
     return paymentMethod as unknown as PaymentMethodInstance | undefined
   }

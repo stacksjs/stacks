@@ -141,6 +141,16 @@ describe('verifyPostmarkAuth', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.reason).toBe('missing-config')
   })
+
+  test('accepts passwords containing colons', () => {
+    const colonAuth = `Basic ${Buffer.from('user:pass:with:colons').toString('base64')}`
+    const result = verifyPostmarkAuth({
+      authorizationHeader: colonAuth,
+      expectedUsername: 'user',
+      expectedPassword: 'pass:with:colons',
+    })
+    expect(result.ok).toBe(true)
+  })
 })
 
 describe('verifySendgridSignature', () => {

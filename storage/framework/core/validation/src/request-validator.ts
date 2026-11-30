@@ -73,5 +73,26 @@ export async function validate<T = Record<string, unknown>>(request: RequestLike
     applyFieldMessages(errors, ruleObject, messages, input)
     throw new HttpError(422, 'Validation failed', { errors: Object.fromEntries(Object.entries(errors).map(([field, entries]) => [field, entries.map(error => error.message)])) })
   }
+
+  // Run async validation rules (such as FileValidator.mime() / .clean()) that
+  // require inspecting bytes or calling scanners asynchronously.
+  const asyncErrors: Record<string, { message: string }[]> = Object.create(null)
+  for (const [field, rule] of Object.entries(ruleObject)) {
+    const validateAsync = (rule as { validateAsync?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> }> }).validateAsync
+    if (typeof validateAsync !== 'function')
+      continue
+    const value = (result.value as Record<string, unknown> | undefined)?.[field] ?? input[field]
+    if (value === undefined || value === null)
+      continue
+    const asyncResult = await validateAsync.call(rule, value)
+    if (!asyncResult.valid) {
+      asyncErrors[field] = asyncResult.errors
+    }
+  }
+  if (Object.keys(asyncErrors).length > 0) {
+    applyFieldMessages(asyncErrors, ruleObject, messages, input)
+    throw new HttpError(422, 'Validation failed', { errors: Object.fromEntries(Object.entries(asyncErrors).map(([field, entries]) => [field, entries.map(error => error.message)])) })
+  }
+
   return result.value as T
 }

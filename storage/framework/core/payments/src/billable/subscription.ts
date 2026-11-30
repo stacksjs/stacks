@@ -238,6 +238,13 @@ export const manageSubscription: SubscriptionManager = (() => {
     }
 
     const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    const customerId = typeof subscription.customer === 'string'
+      ? subscription.customer
+      : subscription.customer?.id
+
+    if (customerId !== user.stripe_id) {
+      throw new Error('Subscription does not belong to this customer')
+    }
 
     return subscription
   }

@@ -65,7 +65,11 @@ async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array |
   const shaped = file as { bytes?: () => Promise<Uint8Array>, arrayBuffer?: () => Promise<ArrayBuffer>, buffer?: ArrayBuffer | Uint8Array }
   if (typeof shaped.bytes === 'function') return (await shaped.bytes()).slice(0, count)
   if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer()).slice(0, count)
-  if (shaped.buffer) return new Uint8Array(shaped.buffer instanceof ArrayBuffer ? shaped.buffer : shaped.buffer.buffer).slice(0, count)
+  if (shaped.buffer) {
+    return shaped.buffer instanceof ArrayBuffer
+      ? new Uint8Array(shaped.buffer, 0, Math.min(shaped.buffer.byteLength, count))
+      : new Uint8Array(shaped.buffer.buffer, shaped.buffer.byteOffset, Math.min(shaped.buffer.byteLength, count))
+  }
   return undefined
 }
 

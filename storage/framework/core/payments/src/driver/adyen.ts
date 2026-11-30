@@ -119,8 +119,16 @@ interface NotificationItem {
 }
 
 /**
+ * Escape a field per Adyen's HMAC notification specification:
+ * backslashes become `\\` and colons become `\:`.
+ */
+function escapeAdyenField(value: unknown): string {
+  return String(value ?? '').replace(/\\/g, '\\\\').replace(/:/g, '\\:')
+}
+
+/**
  * The string Adyen signs for a standard webhook item: eight fields joined by
- * colons, empty ones as empty strings.
+ * colons, empty ones as empty strings, with backslashes and colons escaped.
  */
 export function adyenSigningPayload(item: NotificationItem): string {
   return [
@@ -131,8 +139,8 @@ export function adyenSigningPayload(item: NotificationItem): string {
     item.amount?.value ?? '',
     item.amount?.currency ?? '',
     item.eventCode ?? '',
-    String(item.success ?? ''),
-  ].join(':')
+    item.success ?? '',
+  ].map(escapeAdyenField).join(':')
 }
 
 /** HMAC-SHA256 of the signing payload under the hex key, base64. */

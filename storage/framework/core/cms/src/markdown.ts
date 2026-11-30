@@ -18,10 +18,14 @@ export interface SafeMarkdownOptions {
 const LINK_SCHEMES = ['http', 'https', 'mailto']
 const IMAGE_SCHEMES = ['http', 'https']
 
+function safeFromCodePoint(cp: number): string {
+  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
+}
+
 function decodeEntities(value: string): string {
   return value
-    .replace(/&#x([\da-f]+);?/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);?/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([\da-f]+);?/gi, (_, hex: string) => safeFromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, dec: string) => safeFromCodePoint(Number(dec)))
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, '\'')
     .replace(/&lt;/g, '<')
