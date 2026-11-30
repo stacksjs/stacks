@@ -125,6 +125,7 @@ is a driver you cannot select.
 | `mailgun` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `mailtrap` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `commshq` | **partial** | managed-service | - | `commshq-driver.test.ts` |
+| `stacks-mail` | **experimental** | managed-service | - | none retained |
 
 **Limitations**
 
@@ -137,6 +138,7 @@ is a driver you cannot select.
 - **`mailtrap`** - CI validates configuration and request behavior without a live delivery assertion.
 - **`commshq`** - CI validates the request against a stand-in for CommsHQ without a live delivery assertion.
 - **`commshq`** - Attachments are refused: use the smtp driver for a message that carries one.
+- **`stacks-mail`** - CI does not yet run a live Stacks Mail delivery assertion.
 
 ### Realtime
 

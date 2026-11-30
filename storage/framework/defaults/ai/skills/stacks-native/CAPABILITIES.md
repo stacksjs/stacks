@@ -510,6 +510,20 @@ Retained evidence:
 
 - [storage/framework/core/email/tests/commshq-driver.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/commshq-driver.test.ts)
 
+## mail: stacks-mail
+
+Status: **experimental**. Topology: managed-service.
+
+Implementation: [storage/framework/core/email/src/drivers/stacks-mail.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/drivers/stacks-mail.ts).
+
+Prerequisites:
+
+- Stacks Mail API credentials
+
+Limitations:
+
+- CI does not yet run a live Stacks Mail delivery assertion.
+
 ## realtime: websocket
 
 Status: **supported**. Topology: single-process-websocket.
