@@ -2,7 +2,7 @@
   "name": "@stacksjs/docs",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.737",
+  "version": "0.75.738",
   "description": "The Stacks way to document.",
   "author": "Chris Breuer",
   "contributors": [

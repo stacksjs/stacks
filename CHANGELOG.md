@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.737...v0.75.738)
+
+## 🐛 Bug Fixes
+
+- **release**: publish the build's tag when main moved on during the build ([90ced7c](https://github.com/stacksjs/stacks/commit/90ced7c)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard**: follow the sidebar's dropdowns in two tests it left behind ([82aa61b](https://github.com/stacksjs/stacks/commit/82aa61b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.736...v0.75.737)
 
 ## ✨ Features
