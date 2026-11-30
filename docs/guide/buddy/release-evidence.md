@@ -112,9 +112,9 @@ on GitHub-hosted runners. Every platform calls the same committed
 `source-release-evidence.ts` build, test and stress commands. The Mac job also
 asserts its actual platform, architecture and pinned Bun version. Publication
 requires that job's successful execution, without depending on execution
-metadata from another forge. The independent ReviewOS workflow retains the same
-contract for projects that opt into its execution gates. Fork pull requests
-use hosted Mac runners and are never offered to trusted self-hosted runners.
+metadata from another forge. Stacks itself commits no ReviewOS workflow and uses no
+self-hosted runner. The ReviewOS execution gates above remain available to
+projects that opt into them.
 
 ## Retained adoption evidence
 

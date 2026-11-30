@@ -125,13 +125,9 @@ export const SITE_ONLY_PATHS: readonly string[] = [
   'public/images/logos/visa.png',
   'public/images/logos/visa.svgz',
 
-  // The operations of the machine stacksjs.com runs on, and the framework's
-  // own release gate. `cloud/production` backs up and restores that one host by
-  // name. `.reviewos/workflows` runs `.github/scripts/source-release-evidence.ts`
-  // on a self-hosted `stacks-release` runner, and `buddy new` replaces
-  // `.github` with the app's own workflows, so the script is not even there.
+  // The operations of the machine stacksjs.com runs on. `cloud/production`
+  // backs up and restores that one host by name.
   'cloud/production',
-  '.reviewos',
 
   // The desktop-OS demo.
   'resources/assets/scripts/main.ts',
@@ -208,7 +204,7 @@ const KEPT_ROOTS = new Set(['resources', 'public'])
  *
  * `scaffold-site.test.ts` holds this against the repository: a top-level path
  * committed here later is either added to this list, because an app wants it,
- * or to one of the lists that remove it. Host operations and `.reviewos/` reached every
+ * or to one of the lists that remove it. Host operations reached every
  * new app because nothing asked that question.
  */
 export const APP_TOP_LEVEL: readonly string[] = [

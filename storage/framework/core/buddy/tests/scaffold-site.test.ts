@@ -39,7 +39,7 @@ let removed: string[]
 
 beforeAll(() => {
   app = mkdtempSync(join(tmpdir(), 'stacks-scaffold-site-'))
-  for (const dir of ['app', 'resources', 'public', 'docs', 'content', 'cloud/production', '.reviewos', APP_SITE_TEMPLATE])
+  for (const dir of ['app', 'resources', 'public', 'docs', 'content', 'cloud/production', APP_SITE_TEMPLATE])
     cpSync(join(REPO, dir), join(app, dir), { recursive: true })
 
   removed = applyAppSiteTemplate(app)
@@ -240,8 +240,7 @@ describe('the site-only list', () => {
 
 describe('the template\'s top level', () => {
   test('every committed path is kept on purpose or removed by a named step', () => {
-    // `cloud/production` (the stacksjs.com host's backup operators) and
-    // `.reviewos/` (the framework's release gate) shipped in every new app,
+    // `cloud/production` (the stacksjs.com host's backup operators) shipped in every new app,
     // found scaffolding cursio: nothing listed what an app is meant to keep.
     const listed = Bun.spawnSync(['git', 'ls-tree', '--name-only', 'HEAD'], { cwd: REPO, stdout: 'pipe', stderr: 'pipe' })
     // A tarball of the repository has no history to ask.
@@ -277,9 +276,8 @@ describe('the template\'s top level', () => {
     expect(missing).toEqual([])
   })
 
-  test('the framework host\'s operations and release gate do not ship', () => {
+  test('the framework host\'s operations do not ship', () => {
     expect(existsSync(join(app, 'cloud/production'))).toBe(false)
-    expect(existsSync(join(app, '.reviewos'))).toBe(false)
   })
 
   test('removes the legacy host operations directory from older templates', () => {

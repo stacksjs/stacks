@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 
 /**
  * Every GitHub Actions job in this repository runs on a GitHub-hosted runner.
- * Owned ReviewOS runners serve `.reviewos/workflows/` on the ReviewOS forge and
- * are never wired into `.github/workflows/`, neither as a `runs-on` target nor
- * as a step that waits on their execution.
+ * Stacks commits no ReviewOS workflow and wires no owned runner into
+ * `.github/workflows/`, neither as a `runs-on` target nor as a step that waits
+ * on its execution.
  */
 const hosted = /^(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-(?:arm|arm64|intel|xlarge|large))?$/
 const directory = new URL('../workflows/', import.meta.url)
@@ -42,4 +42,8 @@ test('no GitHub Actions workflow waits on an owned ReviewOS runner', () => {
     const source = readFileSync(new URL(name, directory), 'utf8')
     expect(/self-hosted|reviewos/i.test(source.replace(/^\s*#.*$/gm, '')), `${name} references an owned runner`).toBe(false)
   }
+})
+
+test('the repository commits no ReviewOS workflow', () => {
+  expect(existsSync(new URL('../../.reviewos', import.meta.url))).toBe(false)
 })

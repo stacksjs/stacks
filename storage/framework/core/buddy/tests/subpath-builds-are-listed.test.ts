@@ -149,7 +149,7 @@ describe('subpath imports', () => {
     const directory = mkdtempSync(join(tmpdir(), 'stacks-missing-subpath-discovery-'))
     const bash = Bun.which('bash')
     expect(bash).toBeTruthy()
-    const workflows = ['.github/workflows/ci.yml', '.github/workflows/mobile-packed-contract.yml', '.reviewos/workflows/release-evidence.yml']
+    const workflows = ['.github/workflows/ci.yml', '.github/workflows/mobile-packed-contract.yml']
     const exercised = new Set<string>()
     try {
       mkdirSync(join(directory, '.github/scripts'), { recursive: true })
@@ -261,8 +261,7 @@ describe('subpath imports', () => {
     const workflow = Bun.YAML.parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf-8')) as {
       jobs: Record<string, { steps: Array<{ name?: string, run?: string }> }>
     }
-    const nativeWorkflow = Bun.YAML.parse(readFileSync(join(root, '.reviewos/workflows/release-evidence.yml'), 'utf8')) as typeof workflow
-    const jobs = { ...workflow.jobs, ...Object.fromEntries(Object.entries(nativeWorkflow.jobs).map(([name, job]) => [`reviewos:${name}`, job])) }
+    const jobs = workflow.jobs
     const exempt: Record<string, string> = {
       'lint': 'pickier reads files rather than resolving imports, and `bun buddy lint` loads no subpath',
       'scaffold-smoke': 'the standalone scaffolder builds and links this checkout\'s complete runtime graph internally',
