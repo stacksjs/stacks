@@ -31,9 +31,9 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@ts-audio/core": "^0.1.2",
+    "@ts-audio/core": "^0.2.0",
     "ts-video-player": "^0.1.6",
-    "ts-videos": "^0.3.2"
+    "ts-videos": "^0.5.0"
   },
   "devDependencies": {
     "better-dx": "^0.2.39"
