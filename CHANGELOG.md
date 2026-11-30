@@ -1,5 +1,25 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.733...v0.75.734)
+
+## ✨ Features
+
+- **release**: register the bundle id of an extension the app gained ([663eb39](https://github.com/stacksjs/stacks/commit/663eb39)) _(by Chris Breuer)_
+- **dashboard**: localize application sidebar labels ([e0a6df1](https://github.com/stacksjs/stacks/commit/e0a6df1)) _(by Chris Breuer)_ ([#3523](https://github.com/stacksjs/stacks/issues/3523))
+
+## 🐛 Bug Fixes
+
+- **dashboard**: give buddy dev --dashboard enough time to bind before aborting ([df79610](https://github.com/stacksjs/stacks/commit/df79610)) _(by Chris Breuer)_
+- **release**: add a tester through this app's own record, and explain a refused invitation ([fd135e0](https://github.com/stacksjs/stacks/commit/fd135e0)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: stx 0.2.969, with Server-Timing on every rendered page ([cee5a46](https://github.com/stacksjs/stacks/commit/cee5a46)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.732...v0.75.733)
 
 ## ✅ Tests
