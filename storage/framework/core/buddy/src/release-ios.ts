@@ -98,7 +98,17 @@ export function nextUploadBuildTag(version: string, tags: readonly string[], sto
   return `${prefix}${nextBuildNumber(0, used)}`
 }
 
-/** Atomically publish the candidate and its tag, retaining the commit on rejection. */
+/**
+ * Atomically publish the candidate and its tag, retaining the commit on rejection.
+ *
+ * A build takes many minutes, and on a busy repository main moves while it
+ * runs. A release that committed nothing of its own then has nothing to put on
+ * the branch: the commit it built is already part of the remote's main, only
+ * no longer its tip. The branch push is refused as a non-fast-forward, and the
+ * tag, which names a commit the remote has, is published by itself. A release
+ * that did commit (a version bump) is still refused, since its commit is not
+ * on the remote and the tag must not go without it.
+ */
 export function pushIosReleaseTag(cwd: string, tag: string): void {
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   // An existing tag is never ours to remove, including on a failed retry.
@@ -108,6 +118,14 @@ export function pushIosReleaseTag(cwd: string, tag: string): void {
     git('push', '--quiet', '--atomic', 'origin', 'main', tag)
   }
   catch (error) {
+    try {
+      git('fetch', '--quiet', 'origin', 'main')
+      // Exits non-zero, and so throws, unless the remote's main contains what was built.
+      git('merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD')
+      git('push', '--quiet', 'origin', tag)
+      return
+    }
+    catch { /* Not on the remote, or the remote is away: the rejection stands. */ }
     try {
       // A network error can follow an accepted push. Only a successful remote
       // read proving absence permits removing this invocation's local tag.
