@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import * as security from '@stacksjs/security'
 import { BlueskyPublishingDriver } from '../src/drivers/bluesky'
 import { InstagramApiError, InstagramPublishingDriver } from '../src/drivers/instagram'
 import { LinkedInApiError, LinkedInPublishingDriver } from '../src/drivers/linkedin'
@@ -14,6 +15,7 @@ import { supportsMetrics } from '../src/types'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
+  mock.restore()
   globalThis.fetch = realFetch
 })
 
@@ -91,6 +93,10 @@ describe('Bluesky', () => {
 })
 
 describe('Mastodon', () => {
+  beforeEach(() => {
+    spyOn(security, 'fetchPublicUrl').mockImplementation((url, init) => globalThis.fetch(url, init))
+  })
+
   const identity = { handle: 'glenn', did: 'https://social.example', accessToken: 'AT' }
 
   it('asks for every status in one request and answers by the uri it was given', async () => {

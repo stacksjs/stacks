@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import * as security from '@stacksjs/security'
 import {
   BlueskyPublishingDriver,
   LinkedInApiError,
@@ -19,7 +20,10 @@ import {
  */
 
 const realFetch = globalThis.fetch
-afterEach(() => { globalThis.fetch = realFetch })
+afterEach(() => {
+  mock.restore()
+  globalThis.fetch = realFetch
+})
 
 interface Captured { url: string, method: string, body: any }
 
@@ -139,6 +143,10 @@ describe('TwitterPublishingDriver deletion', () => {
 })
 
 describe('MastodonPublishingDriver deletion', () => {
+  beforeEach(() => {
+    spyOn(security, 'fetchPublicUrl').mockImplementation((url, init) => globalThis.fetch(url, init))
+  })
+
   test('normalizes instance URLs', () => {
     expect(normalizeInstance('mastodon.social')).toBe('https://mastodon.social')
     expect(normalizeInstance('https://hachyderm.io/home')).toBe('https://hachyderm.io')

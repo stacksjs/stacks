@@ -13,6 +13,7 @@ import type {
   TimelineQuery,
   TimelineResult,
 } from '../types'
+import { fetchPublicUrl } from '@stacksjs/security'
 import { fetchPostImage, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit, graphemes } from '../text'
 import { apiFailure, SocialApiError } from '../errors'
@@ -197,7 +198,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     if (cached && Date.now() < cached.expires) return cached.value
 
     try {
-      const response = await fetch(`${instance}/api/v2/instance`, { signal: AbortSignal.timeout(5_000) })
+      const response = await fetchPublicUrl(`${instance}/api/v2/instance`, {}, { maxRedirects: 0, timeoutMs: 5_000 })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const json = await response.json() as {
         configuration?: { statuses?: Record<string, unknown>, polls?: Record<string, unknown>, media_attachments?: Record<string, unknown> }
@@ -500,7 +501,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   }
 
   protected async request<T>(url: string, init: RequestInit): Promise<T> {
-    const response = await fetch(url, init)
+    const response = await fetchPublicUrl(url, init, { maxRedirects: 0, timeoutMs: 60_000 })
     const text = await response.text()
 
     if (!response.ok) {

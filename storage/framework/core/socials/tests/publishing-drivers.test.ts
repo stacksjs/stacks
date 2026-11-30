@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import * as security from '@stacksjs/security'
 import { createHash } from 'node:crypto'
 import { blueskyRecordKey, BlueskyPublishingDriver, detectFacetCandidates, resolveBlueskyService } from '../src/drivers/bluesky'
 import { InstagramPublishingDriver } from '../src/drivers/instagram'
@@ -25,6 +26,7 @@ import { fetchPostImage, PostImageError, resolvePostImage, sniffImageType } from
 
 const realFetch = globalThis.fetch
 afterEach(() => {
+  mock.restore()
   globalThis.fetch = realFetch
 })
 
@@ -47,6 +49,15 @@ function mockFetch(answer: (url: string, sent: Sent) => unknown | Response): Sen
     if (reply instanceof Response) return reply
     return new Response(reply === undefined ? '' : JSON.stringify(reply), { status: 200 })
   }) as typeof fetch
+  return sent
+}
+
+function mockMastodonFetch(answer: (url: string, sent: Sent) => unknown | Response): Sent[] {
+  const sent = mockFetch(answer)
+  spyOn(security, 'fetchPublicUrl').mockImplementation((url, init, options) => {
+    expect(options?.maxRedirects).toBe(0)
+    return globalThis.fetch(url, init)
+  })
   return sent
 }
 
@@ -96,7 +107,7 @@ describe('publishing video', () => {
 
   it('publishes Mastodon video only after the instance has finished processing', async () => {
     let statusChecks = 0
-    const sent = mockFetch((url) => {
+    const sent = mockMastodonFetch((url) => {
       const path = new URL(url).pathname
       if (path === '/api/v2/instance') return { configuration: { media_attachments: { video_size_limit: 20, supported_mime_types: ['video/mp4'] } } }
       if (path === '/api/v2/media') return Response.json({ id: '42', url: null }, { status: 202 })
@@ -126,7 +137,7 @@ describe('publishing video', () => {
   })
 
   it('keeps Mastodon video failures and incompatible attachments from publishing', async () => {
-    const sent = mockFetch((url) => {
+    const sent = mockMastodonFetch((url) => {
       const path = new URL(url).pathname
       if (path === '/api/v2/instance') return { configuration: { media_attachments: { video_size_limit: 12 } } }
       if (path === '/api/v2/media') return Response.json({ id: '42', url: null }, { status: 202 })
@@ -587,12 +598,45 @@ describe('Bluesky hashtags', () => {
   })
 })
 
+describe('Mastodon outbound transport', () => {
+  it('refuses a local-only instance before an authenticated request is sent', async () => {
+    const sent = mockFetch(() => ({ id: '1', username: 'fixture', url: 'https://instance.example.internal/@fixture' }))
+    const identity = { handle: 'fixture', did: 'https://instance.example.internal', accessToken: 'fixture-token' }
+
+    const driver = new MastodonPublishingDriver()
+    await expect(driver.instanceLimits(identity)).resolves.toMatchObject({ characters: 500 })
+    await expect(driver.verifyCredentials(identity)).rejects.toMatchObject({ reason: 'private' })
+    expect(sent).toHaveLength(0)
+  })
+
+  it('refuses an account redirect after one guarded request', async () => {
+    const sent = mockFetch(() => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/api' } }))
+    const identity = { handle: 'fixture', did: 'https://93.184.216.34', accessToken: 'fixture-token' }
+
+    await expect(new MastodonPublishingDriver().verifyCredentials(identity)).rejects.toMatchObject({ reason: 'redirects' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.headers.get('authorization')).toBe('Bearer fixture-token')
+  })
+
+  it('passes the complete multipart attachment through the default transport', async () => {
+    const sent = mockFetch(() => ({ id: 'media-id' }))
+    const identity = { handle: 'fixture', did: 'https://93.184.216.34', accessToken: 'fixture-token' }
+
+    await expect(new MastodonPublishingDriver().uploadMedia(identity, PNG, 'image/png', 'A picture')).resolves.toBe('media-id')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.headers.get('authorization')).toBe('Bearer fixture-token')
+    const body = sent[0]?.body as FormData
+    expect(body.get('description')).toBe('A picture')
+    expect(new Uint8Array(await (body.get('file') as File).arrayBuffer())).toEqual(PNG)
+  })
+})
+
 describe('Mastodon', () => {
   const identity = { handle: 'glenn', did: 'https://social.example', accessToken: 'AT' }
 
   function api(instance: unknown | Response = { configuration: { statuses: { max_characters: 1000, characters_reserved_per_url: 23, max_media_attachments: 6 } } }): Sent[] {
     let media = 0
-    return mockFetch((url) => {
+    return mockMastodonFetch((url) => {
       if (url.endsWith('/api/v2/instance')) return instance
       if (url.endsWith('/api/v2/media')) return { id: `m${++media}` }
       return { id: 's1', url: 'https://social.example/@glenn/s1' }
@@ -632,7 +676,7 @@ describe('Mastodon', () => {
 
   it('resolves a federated quote to the instance-local status ID and sends it', async () => {
     const address = 'https://remote.example/@author/456'
-    const sent = mockFetch((url) => {
+    const sent = mockMastodonFetch((url) => {
       if (url.endsWith('/api/v2/instance')) return { api_versions: { mastodon: 7 } }
       if (new URL(url).pathname === '/api/v2/search')
         return { statuses: [{ id: '899', url: 'https://remote.example/@another/457' }, { id: '944', url: address }] }

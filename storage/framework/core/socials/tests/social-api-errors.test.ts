@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import * as security from '@stacksjs/security'
 import { BlueskyApiError, BlueskyPublishingDriver } from '../src/drivers/bluesky'
 import { InstagramApiError } from '../src/drivers/instagram'
 import { LinkedInApiError, LinkedInPublishingDriver } from '../src/drivers/linkedin'
@@ -15,6 +16,7 @@ import { retryAfterMs, SocialApiError } from '../src/errors'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
+  mock.restore()
   globalThis.fetch = realFetch
 })
 
@@ -54,6 +56,7 @@ describe('every driver error is a SocialApiError', () => {
 describe('a failed answer', () => {
   it('says the network\'s reason, and keeps the raw body on the error', async () => {
     const body = { error: 'Validation failed: Text character limit of 500 exceeded' }
+    spyOn(security, 'fetchPublicUrl').mockImplementation((url, init) => globalThis.fetch(url, init))
     answerWith(422, body)
     const error = await failure(() => new MastodonPublishingDriver().publish({ handle: 'glenn', did: 'https://social.example', accessToken: 'AT' }, { text: 'hi' }))
     expect(error).toBeInstanceOf(MastodonApiError)
@@ -61,6 +64,14 @@ describe('a failed answer', () => {
     expect(error.body).toBe(JSON.stringify(body))
     expect(error.kind).toBe('content')
     expect(error.reason).toBe('Validation failed: Text character limit of 500 exceeded')
+  })
+
+  it('retains Mastodon’s retry delay through the guarded transport', async () => {
+    spyOn(security, 'fetchPublicUrl').mockImplementation((url, init) => globalThis.fetch(url, init))
+    answerWith(429, { error: 'Wait before publishing again' }, { 'Retry-After': '7' })
+    const error = await failure(() => new MastodonPublishingDriver().publish({ handle: 'fixture', did: 'https://social.example', accessToken: 'AT' }, { text: 'hi' }))
+    expect(error.status).toBe(429)
+    expect(error.retryAfterMs).toBe(7_000)
   })
 
   it('falls back to the status text, never to a dump', async () => {
