@@ -5,7 +5,16 @@ test('published narrow commerce entries retain runtime, declarations and pure br
   const directory = resolve(import.meta.dir, '../..')
   const built = Bun.spawnSync({ cmd: [process.execPath, 'build.ts'], cwd: directory, stdout: 'pipe', stderr: 'pipe' })
   expect(built.exitCode, new TextDecoder().decode(built.stderr)).toBe(0)
-  for (const [entry, name] of [['inventory', 'restockedQuantity'], ['tax-input', 'parseSalesTaxSetup']]) {
+  for (const [entry, name] of [
+    ['inventory', 'restockedQuantity'],
+    ['tax-input', 'parseSalesTaxSetup'],
+    ['splits', 'allocateByWeight'],
+    ['marketplace-pricing', 'priceMarketplaceOrder'],
+    ['arrival', 'arrivalWindow'],
+    ['geo', 'distanceInMeters'],
+    ['hours', 'openStatus'],
+    ['promo', 'evaluatePromoEligibility'],
+  ]) {
     const path = resolve(directory, `dist/${entry}.js`)
     expect(await Bun.file(path).exists()).toBe(true)
     expect(await Bun.file(resolve(directory, `dist/${entry}.d.ts`)).exists()).toBe(true)

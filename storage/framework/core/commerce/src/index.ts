@@ -1,4 +1,5 @@
 // Main commerce module index file
+import * as arrival from './arrival'
 import * as auctions from './auctions'
 import * as carts from './carts'
 import * as catalog from './catalog'
@@ -8,26 +9,37 @@ import * as customers from './customers'
 import * as devices from './devices'
 import * as discounts from './discounts'
 import * as errors from './errors'
+import * as geo from './geo'
 import * as giftCards from './gift-cards'
+import * as hours from './hours'
 import * as licensing from './licensing'
+import * as marketplacePricing from './marketplace-pricing'
 import * as money from './money'
 import * as orders from './orders'
 import * as payments from './payments'
 import * as products from './products'
+import * as promo from './promo'
 import * as register from './register'
 import * as releases from './releases'
 import * as receipts from './receipts'
 import * as shippings from './shippings'
+import * as splits from './splits'
 import * as tax from './tax'
 import * as upsells from './upsells'
 import * as waitlists from './waitlists'
 import * as restaurant from './waitlists/restaurant'
 
+type ArrivalModule = typeof arrival
 type AuctionsModule = typeof auctions
 type CartsModule = typeof carts
 type CatalogModule = typeof catalog
+type GeoModule = typeof geo
+type HoursModule = typeof hours
+type MarketplacePricingModule = typeof marketplacePricing
+type PromoModule = typeof promo
 type RegisterModule = typeof register
 type ReleasesModule = typeof releases
+type SplitsModule = typeof splits
 type CouponsModule = typeof coupons
 type CustomersModule = typeof customers
 type ErrorsModule = typeof errors
@@ -46,6 +58,8 @@ type UpsellsModule = typeof upsells
 type ReceiptsModule = typeof receipts
 
 export interface CommerceNamespace {
+  /** Delivery and pickup ETA arrival windows. */
+  arrival: ArrivalModule
   /** Benefit auctions: lots, proxy bidding, anti-snipe, pledges, settlement. */
   auctions: AuctionsModule
   /** Shopping carts: the pre-order basket a customer builds before checkout. */
@@ -57,18 +71,28 @@ export interface CommerceNamespace {
   /** Automatic and code discounts: buy X get Y, volume tiers, free shipping, combinations. */
   discounts: DiscountsModule
   errors: ErrorsModule
+  /** Local commerce geospatial proximity, bounding boxes, and distance formatting. */
+  geo: GeoModule
   giftCards: GiftCardsModule
+  /** Timezone-aware store opening hours, overnight shifts, and wait labels. */
+  hours: HoursModule
   /** Software licenses: issuing from payments, device activations, team seats, signed offline tokens. */
   licensing: LicensingModule
+  /** Multi-party marketplace order pricing, distance delivery fees, and ledger shares. */
+  marketplace: MarketplacePricingModule
   orders: OrdersModule
   payments: PaymentsModule
   products: ProductsModule
+  /** Promo code normalization and pure eligibility evaluation. */
+  promo: PromoModule
   /** A point-of-sale register's basket, held against the stock on the shelf. */
   register: RegisterModule
   /** When each part of a digital product opens for a buyer: all at once, a drip, or a schedule. */
   releases: ReleasesModule
   restaurant: RestaurantModule
   shippings: ShippingsModule
+  /** Exact integer bill splitting, weighted cent allocation, and order-stable refund shares. */
+  splits: SplitsModule
   tax: TaxModule
   /** Post-purchase offers: discounted, one-time additions to an order just placed. */
   upsells: UpsellsModule
@@ -78,6 +102,7 @@ export interface CommerceNamespace {
 }
 
 export const commerce: CommerceNamespace = {
+  arrival,
   auctions,
   carts,
   catalog,
@@ -86,16 +111,21 @@ export const commerce: CommerceNamespace = {
   devices,
   discounts,
   errors,
+  geo,
   giftCards,
+  hours,
   licensing,
+  marketplace: marketplacePricing,
   orders,
   payments,
   products,
+  promo,
   receipts,
   register,
   releases,
   restaurant,
   shippings,
+  splits,
   tax,
   upsells,
   waitlists,
@@ -106,6 +136,7 @@ export default commerce
 // Catalog import (Shopify, WooCommerce) is a tool rather than a store module,
 // so it is exported beside the namespace rather than inside it.
 export {
+  arrival,
   auctions,
   carts,
   catalog,
@@ -115,16 +146,21 @@ export {
   devices,
   discounts,
   errors,
+  geo,
   giftCards,
+  hours,
+  marketplacePricing,
   money,
   orders,
   payments,
   products,
+  promo,
   receipts,
   register,
   releases,
   restaurant,
   shippings,
+  splits,
   tax,
   upsells,
   waitlists,
@@ -157,6 +193,48 @@ export { restockedQuantity } from './inventory'
 export { receiptLinesText, type ReceiptTextLine } from './receipt-text'
 export { parseSalesTaxSetup, parseTaxRateWriteData } from './tax-input'
 export type { SalesTaxSetup, SalesTaxInputOptions } from './tax-input'
+
+// Marketplace pricing, bill splits, ETA arrival windows, local geo, hours, and promo eligibility.
+export {
+  calculateDistanceDeliveryFee,
+  calculatePromoDiscount,
+  DEFAULT_DELIVERY_FEE_SCHEDULE,
+  DEFAULT_PRIORITY_FEE_CENTS,
+  marketplaceLineTotalCents,
+  orderLedgerShares,
+  priceMarketplaceOrder,
+} from './marketplace-pricing'
+export type {
+  DeliveryFeeSchedule,
+  MarketplaceDiscount,
+  MarketplacePricing,
+  MarketplacePricingInput,
+  OrderLedgerShare,
+  PricedLine,
+  PricedModifier,
+} from './marketplace-pricing'
+export { allocateByWeight, allocateSequentialShares, splitEvenly } from './splits'
+export {
+  arrivalWindow,
+  DEFAULT_RIDE_MINUTES,
+  firstEstimateMinutes,
+  parseOrderInstant,
+} from './arrival'
+export type { ArrivalInput, ArrivalWindow, ArrivalWindowOptions, RideMinutesConfig } from './arrival'
+export { boundingBox, distanceInMeters, formatDistance, isWithinRadius } from './geo'
+export type { BoundingBox, Coordinates } from './geo'
+export {
+  formatMinuteOfDay,
+  localTime,
+  MINUTES_PER_DAY,
+  openMinutesRemaining,
+  openStatus,
+  overnightClose,
+  waitLabel,
+} from './hours'
+export type { LocalClockTime, OpeningInterval, OpenState, OpenStatus } from './hours'
+export { evaluatePromoEligibility, normalizePromoCode } from './promo'
+export type { PromoCodeRecord, PromoEvaluation, PromoRejectionReason } from './promo'
 
 // Software licensing's shapes, for code that takes a license as an argument.
 // The functions are `licensing.*`; a desktop app's agent imports the client
