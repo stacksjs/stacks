@@ -25,7 +25,10 @@ async function campaign(args: string[], options: { direct?: 'shell' | 'binary' |
   mkdirSync(directory, { recursive: true })
   mkdirSync(home, { recursive: true })
   mkdirSync(join(tools, 'dist'), { recursive: true })
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'fixture', dependencies: { stacks: '0.0.1-fixture.1' } }))
+  const manifest = JSON.stringify({ name: 'fixture', dependencies: { stacks: '0.0.1-fixture.1' } })
+  const bunPin = '1.3.1\n'
+  writeFileSync(join(app, 'package.json'), manifest)
+  writeFileSync(join(app, '.bun-version'), bunPin)
   mkdirSync(join(checkout, 'storage/framework/core/buddy'), { recursive: true })
   writeFileSync(join(checkout, 'storage/framework/core/buddy/package.json'), JSON.stringify({ name: '@stacksjs/buddy', version: '0.70.113' }))
   writeFileSync(join(checkout, 'buddy'), 'new buddy')
@@ -46,6 +49,13 @@ Bun.$ = (strings, ...values) => {
   return nativeShell(strings, ...values)
 }
 Bun.$.cwd = (value) => nativeShell.cwd(value)
+` : ''}
+${stage === 'dependencies' || stage === 'bun' ? `
+import { appendFileSync as fixtureAppend } from 'node:fs'
+Bun.spawnSync = (command) => {
+  fixtureAppend(${JSON.stringify(join(app, 'commands'))}, JSON.stringify(command) + '\\n')
+  throw new Error('A dry run may not execute an upgrade command')
+}
 ` : ''}`, target: 'bun', conditions: ['development'], outdir: directory, naming: `${stage}.ts`,
       plugins: [{
         name: 'owned-external-tool-boundaries',
@@ -58,6 +68,7 @@ Bun.$.cwd = (value) => nativeShell.cwd(value)
             if (args.path === '@stacksjs/path') {
               return { contents: `
 import * as native from 'node:path'
+export const projectPath = (value = '') => native.join(${JSON.stringify(app)}, value)
 export const path = { ...native,
   homeDir: (value = '') => native.join(${JSON.stringify(home)}, value),
   shellPath: () => ${JSON.stringify(join(tools, 'buddy.plugin.zsh'))},
@@ -108,6 +119,8 @@ export async function runCommand(command, options) {
       operations: existsSync(join(app, 'file-operations')) ? readFileSync(join(app, 'file-operations'), 'utf8') : '',
       commands: existsSync(join(app, 'commands')) ? readFileSync(join(app, 'commands'), 'utf8') : '',
       shell: readFileSync(join(home, '.zshrc'), 'utf8'),
+      projectFilesUnchanged: readFileSync(join(app, 'package.json'), 'utf8') === manifest
+        && readFileSync(join(app, '.bun-version'), 'utf8') === bunPin,
       plugin: existsSync(join(home, '.oh-my-zsh/custom/plugins/buddy/buddy.plugin.zsh')),
       installed: existsSync(join(home, '.stacks/bin/stacks')),
       compiled: existsSync(join(tools, 'dist/stacks')),
@@ -127,6 +140,7 @@ for (const stage of ['dependencies', 'bun', 'shell', 'binary'] as const) {
       expect(result.plugin).toBe(false)
       expect(result.installed).toBe(false)
       expect(result.compiled).toBe(false)
+      expect(result.projectFilesUnchanged).toBe(true)
       expect(result.stdout).toContain('DRY RUN')
     })
   }
@@ -137,8 +151,8 @@ test('the actual --all --dry-run dispatcher previews every stage without executi
   expect(result.code, result.stderr).toBe(0)
   expect(result.stdout).not.toContain('STAGE')
   expect(result.stdout).toContain('would update')
-  expect(result.stdout).toContain('Dependency upgrades are not implemented')
-  expect(result.stdout).toContain('Bun upgrades are not implemented')
+  expect(result.stdout).toContain('would update project dependencies')
+  expect(result.stdout).toContain('would update project Bun version pins')
   expect(result.stdout).toContain('would update the Oh My Zsh configuration')
   expect(result.stdout).toContain('would compile and install the Stacks binary')
   expect(result.commands).toBe('')
@@ -147,6 +161,7 @@ test('the actual --all --dry-run dispatcher previews every stage without executi
   expect(result.plugin).toBe(false)
   expect(result.installed).toBe(false)
   expect(result.compiled).toBe(false)
+  expect(result.projectFilesUnchanged).toBe(true)
 })
 
 test('a normal real shell stage updates only the fixture shell and plugin', async () => {
@@ -174,8 +189,8 @@ test('a real binary compile failure remains nonzero without installing', async (
 })
 
 for (const [selector, description] of [
-  ['dependencies', 'Dependency upgrades are not implemented'],
-  ['bun', 'Bun upgrades are not implemented'],
+  ['dependencies', 'would update project dependencies'],
+  ['bun', 'would update project Bun version pins'],
   ['shell', 'would update the Oh My Zsh configuration'],
   ['binary', 'would compile and install the Stacks binary'],
 ]) {
