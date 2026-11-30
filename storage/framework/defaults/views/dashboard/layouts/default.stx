@@ -846,11 +846,11 @@ onDestroy(() => {
 
 <GlobalSearch />
 
-<!-- Global toast container. Top-left stack, newest at the bottom: in the
-    top right a save's "User 13 updated" went unseen. Pointer-events-none on
-    the wrapper + auto on individual toasts so surrounding UI stays clickable
+<!-- Global toast container. Top-right stack, newest at the bottom, over the
+    workspace bar rather than the sidebar's project switcher. Pointer-events-none
+    on the wrapper + auto on individual toasts so surrounding UI stays clickable
     while a toast is up. -->
-<div class="flex fixed left-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
+<div class="flex fixed right-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
   <div :for="toast in toasts" role="alert" aria-live="assertive" :class="toastWrapperClass(toast.type)">
     <div class="flex gap-3 items-start p-4">
       <div :class="toastIconClass(toast.type)"></div>

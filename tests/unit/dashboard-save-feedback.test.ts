@@ -5,22 +5,22 @@ import { resolve } from 'node:path'
 /**
  * What a record's edit page says when Save changes is clicked.
  *
- * Saving an edit pushed "User 13 updated", but in the top right, where it
- * went unseen beside the page it returned to. Saving with nothing changed
- * returned to the list in silence, which read as the click doing nothing.
- * The toasts now stack in the top left, and a save with no changes says so
- * rather than claiming a success it did not have.
+ * Saving with nothing changed returned to the list in silence, which read as
+ * the click doing nothing; a save with no changes now says so rather than
+ * claiming a success it did not have. The toasts stack in the top right,
+ * over the workspace bar, where the dashboard's owner wants them (they spent
+ * a day in the top left, over the sidebar's project switcher).
  */
 const layout = readFileSync(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
 const edit = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx'), 'utf8')
 
 describe('feedback after Save changes', () => {
-  test('the dashboard\'s toasts stack in the top left', () => {
+  test('the dashboard\'s toasts stack in the top right', () => {
     const container = layout.match(/<div class="([^"]*)">\s*<div :for="toast in toasts"/)
     expect(container).not.toBeNull()
     const classes = container![1]!.split(/\s+/)
-    expect(classes).toEqual(expect.arrayContaining(['fixed', 'left-4', 'top-4']))
-    expect(classes.filter(name => /^right-/.test(name))).toEqual([])
+    expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-4']))
+    expect(classes.filter(name => /^left-/.test(name))).toEqual([])
   })
 
   test('a save with nothing changed says so before returning', () => {
