@@ -41,7 +41,7 @@ function iconName(): string {
   :description="description()"
   :closable="!busy()"
   role="alertdialog"
-  size="sm"
+  size="md"
   @close="close"
 >
   <template #header-leading>

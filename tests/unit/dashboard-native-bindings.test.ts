@@ -1075,6 +1075,9 @@ describe('dashboard native STX bindings', () => {
     expect(confirmation).toContain("const open = useReactiveProp('isOpen', false)")
     expect(confirmation).toContain('<Modal')
     expect(confirmation).toContain('role="alertdialog"')
+    // The dialog's own default width (max-w-lg): at the small size a
+    // two-sentence warning wrapped onto five or six short lines.
+    expect(confirmation).toMatch(/<Modal[^>]*\ssize="md"/)
     expect(confirmation).toContain(':closable="!busy()"')
     expect(confirmation).toContain('<template #header-leading>')
     expect(confirmation).toContain("const error = useReactiveProp('error', '')")
