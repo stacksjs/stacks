@@ -20,18 +20,23 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface PantryToolchainOptions {
-  /** The project being released. */
+  /** The project whose dependency installation or release will run. */
   cwd: string
   env?: Record<string, string | undefined>
+  /** The executable already selected by the caller, relative to cwd if needed. */
+  bin?: string
+  /** A caller's own SDK declaration still applies when an app declares none. */
+  required?: { range: string, file: string }
+  timeoutMs?: number
   /** Publishers invoking bare `pantry` must check PATH and ignore PANTRY_BIN. */
   allowOverride?: boolean
   /** Runs `<bin> --version`; injectable for tests. */
-  probe?: (bin: string) => { exitCode: number, stdout: string }
+  probe?: (bin: string) => { exitCode: number, stdout: string, missing?: boolean }
 }
 
 export type PantryToolchain
   = | { ok: true, bin: string, version: string, declared?: string, declaredIn?: string }
-    | { ok: false, bin: string, message: string }
+    | { ok: false, bin: string, message: string, missing?: boolean }
 
 /** `pantry 0.11.103 (986749281)` → `0.11.103`. */
 export function parsePantryVersion(output: string): string | undefined {
@@ -80,44 +85,52 @@ export function declaredPantryWorkflowVersions(cwd: string): Array<{ file: strin
   return versions
 }
 
-function probeVersion(bin: string): { exitCode: number, stdout: string } {
+function probeVersion(bin: string, options: PantryToolchainOptions): { exitCode: number, stdout: string, missing?: boolean } {
+  const env = options.env ?? process.env
   try {
-    const result = Bun.spawnSync([bin, '--version'], { stdout: 'pipe', stderr: 'pipe' })
+    const result = Bun.spawnSync([bin, '--version'], { cwd: options.cwd, env, stdout: 'pipe', stderr: 'pipe', timeout: options.timeoutMs ?? 15_000 })
     return { exitCode: result.exitCode ?? 1, stdout: `${result.stdout.toString()}${result.stderr.toString()}` }
   }
-  catch {
-    return { exitCode: 127, stdout: '' }
+  catch (error) {
+    // An executable with a missing interpreter is broken, not an invitation to
+    // acquire/replace it. A command that itself exits 127 is also not missing.
+    const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      && !Bun.which(bin, { cwd: options.cwd, PATH: env.PATH })
+    return { exitCode: 127, stdout: '', missing }
   }
 }
 
-/** Resolve the Pantry this release will run, and check it against the declared toolchain. */
+/** Check the actual executable against the caller's and project's SDK declarations. */
 export function resolvePantryToolchain(options: PantryToolchainOptions): PantryToolchain {
   const env = options.env ?? process.env
   const allowOverride = options.allowOverride !== false
-  const bin = (allowOverride && env.PANTRY_BIN?.trim()) || 'pantry'
-  const result = (options.probe ?? probeVersion)(bin)
+  const bin = options.bin ?? ((allowOverride && env.PANTRY_BIN?.trim()) || 'pantry')
+  const remedy = options.bin
+    ? 'Select an executable that satisfies the declared range, then re-run.'
+    : allowOverride
+      ? 'Set PANTRY_BIN to a Pantry that satisfies the declared range (or put one first on PATH), then re-run.'
+      : 'Install a Pantry that satisfies the declared range and put it first on PATH, then re-run.'
+  const result = options.probe ? options.probe(bin) : probeVersion(bin, options)
   const version = result.exitCode === 0 ? parsePantryVersion(result.stdout) : undefined
   if (!version) {
     return {
       ok: false,
       bin,
-      message: `Release aborted: could not run \`${bin} --version\`, so the Pantry that would regenerate pantry.lock is unknown. `
-        + (allowOverride
-          ? 'Install the declared Pantry, or set PANTRY_BIN to it, then re-run.'
-          : 'Install the declared Pantry and put it first on PATH, then re-run.'),
+      missing: result.missing === true,
+      message: `Pantry refused: could not run \`${bin} --version\`, so the dependency toolchain is unknown. `
+        + remedy,
     }
   }
 
   const declared = declaredPantryRange(options.cwd)
-  if (declared && !Bun.semver.satisfies(version, declared.range)) {
+  const incompatible = [options.required, declared].find(requirement => requirement && !Bun.semver.satisfies(version, requirement.range))
+  if (incompatible) {
     return {
       ok: false,
       bin,
-      message: `Release aborted before any file changed: \`${bin}\` is Pantry ${version}, but ${declared.file} declares ts-pantry ${declared.range}. `
+      message: `Pantry refused before any file changed: \`${bin}\` is Pantry ${version}, but ${incompatible.file} declares ts-pantry ${incompatible.range}. `
         + 'A different Pantry writes a different pantry.lock than the one CI validates. '
-        + (allowOverride
-          ? 'Set PANTRY_BIN to a Pantry that satisfies the declared range (or put one first on PATH), then re-run.'
-          : 'Install a Pantry that satisfies the declared range and put it first on PATH, then re-run.'),
+        + remedy,
     }
   }
 
@@ -146,5 +159,6 @@ export function resolvePantryToolchain(options: PantryToolchainOptions): PantryT
     }
   }
 
-  return { ok: true, bin, version, declared: declared?.range, declaredIn: declared?.file }
+  const requirement = declared ?? options.required
+  return { ok: true, bin, version, declared: requirement?.range, declaredIn: requirement?.file }
 }

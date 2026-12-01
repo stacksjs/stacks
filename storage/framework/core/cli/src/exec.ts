@@ -93,39 +93,63 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   const [stdioIn, stdioOut, stdioErr] = Array.isArray(options?.stdio) ? options.stdio : []
   const quiet = options?.silent || options?.quiet
 
-  const proc = Bun.spawn(cmd, {
-    stdin: options?.stdin ?? stdioIn ?? 'inherit',
-    stdout: (quiet ? 'ignore' : (options?.stdout ?? stdioOut ?? 'inherit')) as SpawnOptions.Readable,
-    stderr: (quiet ? 'ignore' : (options?.stderr ?? stdioErr ?? 'inherit')) as SpawnOptions.Readable,
-    ...(ownProcessGroup ? { detached: true } : {}),
-    cwd,
-    env: { ...process.env, ...options?.env },
-    onExit(
-      subprocess: Subprocess<SpawnOptions.Writable, SpawnOptions.Readable, SpawnOptions.Readable>,
-      exitCode: number | null,
-      signalCode: number | null,
-      error: ErrorLike | undefined,
-    ) {
-      exitHandler('spawn', subprocess, exitCode, signalCode, error)
-    },
-  })
+  let proc: Subprocess<SpawnOptions.Writable, SpawnOptions.Readable, SpawnOptions.Readable> | undefined
+  let pendingSignal: NodeJS.Signals | undefined
+  let stopSignalForwarding: (() => void) | undefined
+
+  const forwardSignal = (signal: NodeJS.Signals) => {
+    if (!proc) {
+      pendingSignal = signal
+      return
+    }
+    if (proc.exitCode !== null || proc.signalCode)
+      return
+    if (ownProcessGroup && typeof proc.pid === 'number' && proc.pid > 0) {
+      try { process.kill(-proc.pid, signal) }
+      catch { /* The child group can exit between the check and signal delivery. */ }
+    }
+    try { proc.kill(signal) }
+    catch { /* The child can exit between the check and signal delivery. */ }
+  }
 
   if (options?.forwardSignals) {
-    const forward = (signal: NodeJS.Signals) => {
-      if (proc.exitCode !== null || proc.signalCode) return
-      try { proc.kill(signal) }
-      catch { /* The child can exit between the check and signal delivery. */ }
-    }
-    const interrupt = () => forward('SIGINT')
-    const terminate = () => forward('SIGTERM')
+    const interrupt = () => forwardSignal('SIGINT')
+    const terminate = () => forwardSignal('SIGTERM')
     process.on('SIGINT', interrupt)
     process.on('SIGTERM', terminate)
-    const stop = () => {
+    stopSignalForwarding = () => {
       process.off('SIGINT', interrupt)
       process.off('SIGTERM', terminate)
     }
-    void proc.exited.then(stop, stop)
   }
+
+  try {
+    proc = Bun.spawn(cmd, {
+      stdin: options?.stdin ?? stdioIn ?? 'inherit',
+      stdout: (quiet ? 'ignore' : (options?.stdout ?? stdioOut ?? 'inherit')) as SpawnOptions.Readable,
+      stderr: (quiet ? 'ignore' : (options?.stderr ?? stdioErr ?? 'inherit')) as SpawnOptions.Readable,
+      ...(ownProcessGroup ? { detached: true } : {}),
+      cwd,
+      env: { ...process.env, ...options?.env },
+      onExit(
+        subprocess: Subprocess<SpawnOptions.Writable, SpawnOptions.Readable, SpawnOptions.Readable>,
+        exitCode: number | null,
+        signalCode: number | null,
+        error: ErrorLike | undefined,
+      ) {
+        exitHandler('spawn', subprocess, exitCode, signalCode, error)
+      },
+    })
+  }
+  catch (error) {
+    stopSignalForwarding?.()
+    throw error
+  }
+
+  if (pendingSignal)
+    forwardSignal(pendingSignal)
+  if (stopSignalForwarding)
+    void proc.exited.then(stopSignalForwarding, stopSignalForwarding)
 
   // Check if we need to write to stdin
   // this is currently only used for `buddy aws:configure`

@@ -1,9 +1,10 @@
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CLI, CliOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { IosToolchainError, loadIosDependencies, pantryExecutable, pantryInstallArgs, resolveXcodegen, runAction, XCODE_NOTE, xcodeDeveloperDir } from '@stacksjs/actions'
+import { resolvePantryToolchain } from '@stacksjs/actions/pantry-toolchain'
 import { log, onUnknownSubcommand, runCommand } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
 import { handleError } from '@stacksjs/error-handling'
@@ -16,6 +17,7 @@ import { runInitialMigration } from '../initial-migration'
 import { syncDatabasePortToEnv } from '../pantry-service-ports'
 import { resolveCreatePolicy } from '../database-preflight'
 import { resultFailed } from '../result'
+import { dependencies } from '../../package.json'
 
 interface SetupOptions extends CliOptions {
   skipAws?: boolean
@@ -96,6 +98,11 @@ export function setup(buddy: CLI): void {
       const root = p.projectPath()
       const dependencies = await loadIosDependencies(root)
       const pantry = pantryExecutable(root)
+      const toolchain = pantryToolchain(root, pantry)
+      if (!toolchain.ok) {
+        await log.error(toolchain.message)
+        process.exit(ExitCode.FatalError)
+      }
       log.info(`Installing ${Object.entries(dependencies).map(([pkg, version]) => `${pkg}@${version}`).join(', ')} through Pantry`)
       const install = Bun.spawnSync([pantry, ...pantryInstallArgs(dependencies)], { cwd: root, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
       if (install.exitCode !== 0) {
@@ -210,68 +217,92 @@ export function setup(buddy: CLI): void {
   onUnknownSubcommand(buddy, "setup")
 }
 
-async function isPantryInstalled(): Promise<boolean> {
+async function attemptPantryInstall(cwd: string): Promise<{ error: unknown } | null> {
+  const bundledInstaller = join(cwd, 'storage/framework/scripts/pantry-install')
+  let result
   try {
-    const result = await runCommand('pantry --version', {
-      silent: true,
-      timeoutMs: PANTRY_CHECK_TIMEOUT_MS,
-    })
-
-    return result.isOk
+    result = existsSync(bundledInstaller)
+      ? await runCommand([bundledInstaller], { cwd, timeoutMs: PANTRY_INSTALL_TIMEOUT_MS })
+      : await downloadPantryInstaller(cwd)
   }
-  catch {
-    // runCommand/spawn throws (not a soft error result) when the `pantry`
-    // executable isn't on PATH — e.g. a node_modules app on a CI runner that
-    // never installed pantry. Treat that as "not installed" rather than letting
-    // the throw bubble up as an unhandled rejection that silently exits the CLI.
-    return false
+  catch (error) {
+    return { error }
   }
-}
-
-const PANTRY_NOT_ON_PATH = 'Pantry installed but is not available on PATH. Open a new shell and run `buddy setup` again.'
-
-/** Installs Pantry. Resolves to why it failed, or `null`; `installPantry` is the exiting form. */
-async function attemptPantryInstall(): Promise<{ error: unknown } | null> {
-  const bundledInstaller = p.frameworkPath('scripts/pantry-install')
-  const command = existsSync(bundledInstaller)
-    ? [bundledInstaller]
-    : ['sh', '-c', 'curl -fsSL https://pantry.dev | bash']
-  const result = await runCommand(command, {
-    timeoutMs: PANTRY_INSTALL_TIMEOUT_MS,
-  })
 
   const localBin = join(homedir(), '.local', 'bin')
   if (!process.env.PATH?.split(':').includes(localBin))
     process.env.PATH = `${localBin}:${process.env.PATH || ''}`
 
-  if (result.isOk && await isPantryInstalled())
+  if (result.isOk)
     return null
 
-  return { error: resultFailed(result) ? result.error : new Error(PANTRY_NOT_ON_PATH) }
+  return { error: resultFailed(result) ? result.error : new Error('Pantry installation failed.') }
 }
 
 async function reportPantryFailure(error: unknown): Promise<void> {
-  if (error instanceof Error && error.message === PANTRY_NOT_ON_PATH)
-    await log.error(PANTRY_NOT_ON_PATH)
+  if (error instanceof Error)
+    await log.error(error.message)
   else
     handleError(error)
 }
 
-async function installPantry(): Promise<void> {
-  const failure = await attemptPantryInstall()
-  if (failure === null)
-    return
+async function downloadPantryInstaller(cwd: string) {
+  const directory = mkdtempSync(join(tmpdir(), 'stacks-pantry-install-'))
+  const file = join(directory, 'install.sh')
+  const cleanup = () => rmSync(directory, { recursive: true, force: true })
+  process.once('exit', cleanup)
+  try {
+    const deadline = performance.now() + PANTRY_INSTALL_TIMEOUT_MS
+    const options = { cwd, timeoutMs: PANTRY_INSTALL_TIMEOUT_MS, forwardSignals: true }
+    const download = await runCommand(['curl', '-fsSL', '-o', file, 'https://pantry.dev'], options)
+    if (resultFailed(download))
+      throw new Error('Could not download the Pantry installer. No installation was started.', { cause: download.error })
 
-  await reportPantryFailure(failure.error)
-  process.exit(ExitCode.FatalError)
+    const remainingMs = deadline - performance.now()
+    if (remainingMs <= 0)
+      throw new Error('Pantry acquisition timed out before the installer could start.')
+    return await runCommand(['bash', file], { ...options, timeoutMs: remainingMs })
+  }
+  finally {
+    process.removeListener('exit', cleanup)
+    cleanup()
+  }
 }
 
-export async function ensurePantryInstalled(): Promise<void> {
-  if (await isPantryInstalled())
-    return
+function pantryToolchain(cwd: string, bin?: string) {
+  return resolvePantryToolchain({
+    cwd,
+    bin,
+    allowOverride: false,
+    required: { range: dependencies['ts-pantry'], file: '@stacksjs/buddy/package.json' },
+    timeoutMs: PANTRY_CHECK_TIMEOUT_MS,
+  })
+}
 
-  log.info('Pantry is required. Installing it from https://pantry.dev...')
-  await installPantry()
+async function attemptPantryInstalled(cwd: string): Promise<{ error: unknown } | null> {
+  let toolchain = pantryToolchain(cwd)
+  if (toolchain.ok)
+    return null
+
+  if (toolchain.missing) {
+    log.info('Pantry is required. Installing it from https://pantry.dev...')
+    const installFailure = await attemptPantryInstall(cwd)
+    if (installFailure !== null)
+      return installFailure
+    toolchain = pantryToolchain(cwd)
+    if (toolchain.ok)
+      return null
+  }
+
+  return { error: new Error(toolchain.message) }
+}
+
+export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<void> {
+  const failure = await attemptPantryInstalled(cwd)
+  if (failure !== null) {
+    await reportPantryFailure(failure.error)
+    process.exit(ExitCode.FatalError)
+  }
 }
 
 /**
@@ -282,12 +313,9 @@ export async function ensurePantryInstalled(): Promise<void> {
  * (stacksjs/stacks#3209). `ensurePantryDependencies` is the exiting form.
  */
 export async function attemptPantryDependencies(cwd: string): Promise<{ error: unknown } | null> {
-  if (!await isPantryInstalled()) {
-    log.info('Pantry is required. Installing it from https://pantry.dev...')
-    const installFailure = await attemptPantryInstall()
-    if (installFailure !== null)
-      return installFailure
-  }
+  const pantryFailure = await attemptPantryInstalled(cwd)
+  if (pantryFailure !== null)
+    return pantryFailure
 
   log.info('Installing project dependencies with Pantry...')
 

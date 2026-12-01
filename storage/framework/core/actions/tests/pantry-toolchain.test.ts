@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { declaredPantryRange, declaredPantryWorkflowVersions, parsePantryVersion, resolvePantryToolchain } from '../src/pantry-toolchain'
@@ -19,6 +19,47 @@ const framework = {
 }
 
 const answers = (output: string, exitCode = 0) => () => ({ exitCode, stdout: output })
+
+describe('the Pantry an installation caller selects', () => {
+  it('enforces the caller declaration without an app SDK declaration and cannot weaken it with an app range', () => {
+    const { cwd, done } = workspace({ 'package.json': { name: 'installed-app' } })
+    const required = { range: '^9.8.7', file: '@stacksjs/buddy/package.json' }
+    try {
+      const options = { cwd, required, env: {}, probe: answers('pantry 9.8.7') }
+      expect(resolvePantryToolchain(options)).toMatchObject({ ok: true, declared: '^9.8.7', declaredIn: required.file })
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ dependencies: { 'ts-pantry': '^0.0.1' } }))
+      const old = resolvePantryToolchain({ ...options, probe: answers('pantry 0.0.1') })
+      expect(old.ok).toBe(false)
+      if (!old.ok) expect(old.message).toContain(required.file)
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ dependencies: { 'ts-pantry': '^10.0.0' } }))
+      const stricterApp = resolvePantryToolchain(options)
+      expect(stricterApp.ok).toBe(false)
+      if (!stricterApp.ok) expect(stricterApp.message).toContain('package.json declares ts-pantry ^10.0.0')
+    }
+    finally { done() }
+  })
+
+  it('probes the exact selected relative executable in the installation cwd and effective environment', () => {
+    const { cwd, done } = workspace({ 'package.json': { dependencies: { 'ts-pantry': '^9.8.7' } } })
+    try {
+      mkdirSync(join(cwd, 'tools'))
+      writeFileSync(join(cwd, 'tools/pantry'), '#!/bin/sh\n[ "$PWD" = "$EXPECTED_CWD" ] || exit 42\nprintf "pantry %s\\n" "$EXPECTED_VERSION"\n', { mode: 0o755 })
+      const result = resolvePantryToolchain({ cwd, bin: './tools/pantry', env: { PATH: '', PANTRY_BIN: '/unused/other-pantry', EXPECTED_CWD: realpathSync(cwd), EXPECTED_VERSION: '9.8.7' } })
+      expect(result).toMatchObject({ ok: true, bin: './tools/pantry', version: '9.8.7' })
+    }
+    finally { done() }
+  })
+
+  it('resolves bare PATH from the supplied environment while ignoring an unrelated override', () => {
+    const { cwd, done } = workspace({ 'package.json': { dependencies: { 'ts-pantry': '^9.8.7' } } })
+    try {
+      mkdirSync(join(cwd, 'bin'))
+      writeFileSync(join(cwd, 'bin/pantry'), '#!/bin/sh\nprintf "pantry 9.8.7\\n"\n', { mode: 0o755 })
+      expect(resolvePantryToolchain({ cwd, allowOverride: false, env: { PATH: join(cwd, 'bin'), PANTRY_BIN: '/unused/other-pantry' } })).toMatchObject({ ok: true, bin: 'pantry', version: '9.8.7' })
+    }
+    finally { done() }
+  })
+})
 
 describe('the Pantry a release regenerates pantry.lock with', () => {
   it('rejects an older CI publisher even when the local executable satisfies the SDK', () => {
