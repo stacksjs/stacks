@@ -52,6 +52,7 @@ test.skipIf(!process.env.STACKS_TEST_POSTGRES_URL)('an aware column is found, re
         DB_USERNAME: decodeURIComponent(url.username),
         DB_PASSWORD: decodeURIComponent(url.password),
         STACKS_CONVERT_AWARE_TIMESTAMPS: '',
+        STACKS_AWARE_TIMESTAMPS_WRITTEN_IN: '',
       },
       stdout: 'pipe',
       stderr: 'pipe',

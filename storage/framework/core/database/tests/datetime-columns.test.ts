@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { AWARE_TIMESTAMP_CONVERSION_ENV, convertAwareTimestampsRequested, convertToNaiveSql, ensureUtcDatetimeColumns, formatAwareTimestampWarning, frameworkDatetimeTables, modifyToDatetimeSql } from '../src/datetime-columns'
+import { AWARE_TIMESTAMP_CONVERSION_ENV, AWARE_TIMESTAMP_WRITTEN_IN_ENV, awareTimestampsWrittenIn, convertAwareTimestampsRequested, convertToNaiveSql, ensureUtcDatetimeColumns, formatAwareTimestampWarning, frameworkDatetimeTables, isUtcEquivalentZone, modifyToDatetimeSql } from '../src/datetime-columns'
 import { notificationsTableSql } from '../src/notification-tables'
 import { rolesTableSql } from '../src/rbac-tables'
 import { sqlHelpers } from '../src/sql-helpers'
@@ -217,13 +217,44 @@ describe('an aware timestamp column on Postgres', () => {
     })
   })
 
+  describe('the zone the rows were written in', () => {
+    test('is read from its own variable, trimmed, and absent when unset or blank', () => {
+      expect(awareTimestampsWrittenIn({})).toBeUndefined()
+      expect(awareTimestampsWrittenIn({ [AWARE_TIMESTAMP_WRITTEN_IN_ENV]: '  ' })).toBeUndefined()
+      expect(awareTimestampsWrittenIn({ [AWARE_TIMESTAMP_WRITTEN_IN_ENV]: ' Asia/Manila ' })).toBe('Asia/Manila')
+    })
+
+    test('is UTC-equivalent only when it has no offset in winter or summer', () => {
+      for (const zone of ['UTC', 'Etc/UTC', 'GMT', 'utc'])
+        expect(isUtcEquivalentZone(zone)).toBe(true)
+      // London is on GMT in January and an hour ahead in July.
+      for (const zone of ['Asia/Manila', 'Europe/London', 'America/New_York', 'Not/AZone'])
+        expect(isUtcEquivalentZone(zone)).toBe(false)
+    })
+  })
+
   describe('the ALTER it builds', () => {
-    test('casts through the session timezone, recovering what was written', () => {
-      // `::timestamp` from `timestamptz` reads the instant through the session
-      // zone - the same interpretation applied when the naive literal was
-      // written - so the value that lands is the literal the app wrote.
+    test('keeps each instant, read in UTC whatever the session zone', () => {
+      // Values written since connections open in UTC are exact, so reading them
+      // in UTC gives back the literal the app wrote. Naming the zone rather
+      // than casting (`::timestamp`) makes the printed statement mean the same
+      // in psql, whose session takes the server's zone.
       expect(convertToNaiveSql(column))
-        .toBe('ALTER TABLE "oauth_access_tokens" ALTER COLUMN "expires_at" TYPE timestamp USING "expires_at"::timestamp')
+        .toBe('ALTER TABLE "oauth_access_tokens" ALTER COLUMN "expires_at" TYPE timestamp USING "expires_at" AT TIME ZONE \'UTC\'')
+    })
+
+    test('reads values in the zone they were written in, which repairs rows from before the upgrade', () => {
+      // Before connections opened in UTC, a value written on a server in
+      // Asia/Manila was read in Manila and stored 8 hours early. Its wall clock
+      // in Manila is the literal the app wrote.
+      expect(convertToNaiveSql(column, 'Asia/Manila'))
+        .toBe('ALTER TABLE "oauth_access_tokens" ALTER COLUMN "expires_at" TYPE timestamp USING "expires_at" AT TIME ZONE \'Asia/Manila\'')
+    })
+
+    test('refuses a zone it cannot vouch for', () => {
+      // An operator types the zone, and it is spliced into DDL.
+      expect(() => convertToNaiveSql(column, 'Asia/Manila\'; DROP TABLE users; --')).toThrow('unsafe time zone')
+      expect(() => convertToNaiveSql(column, '')).toThrow('unsafe time zone')
     })
 
     test('refuses an identifier it cannot vouch for', () => {
@@ -247,6 +278,24 @@ describe('an aware timestamp column on Postgres', () => {
     test('gives both ways out: the flag and the statement', () => {
       expect(report).toContain(`${AWARE_TIMESTAMP_CONVERSION_ENV}=1`)
       expect(report).toContain(convertToNaiveSql(column))
+    })
+
+    test('offers the repair, in the zone the rows were written in, when that zone was not UTC', () => {
+      const legacy = formatAwareTimestampWarning([column], { legacyZone: 'Asia/Manila' })
+      expect(legacy).toContain('Asia/Manila')
+      expect(legacy).toContain(`${AWARE_TIMESTAMP_CONVERSION_ENV}=1 ${AWARE_TIMESTAMP_WRITTEN_IN_ENV}=Asia/Manila`)
+      expect(legacy).toContain(convertToNaiveSql(column, 'Asia/Manila'))
+      expect(legacy).toContain(convertToNaiveSql(column))
+    })
+
+    test('offers no repair when sessions were in UTC before too, because nothing is shifted', () => {
+      const exact = formatAwareTimestampWarning([column], { legacyZone: 'Etc/UTC' })
+      expect(exact).not.toContain(AWARE_TIMESTAMP_WRITTEN_IN_ENV)
+      expect(exact).toContain(convertToNaiveSql(column))
+    })
+
+    test('asks for the zone when it could not be read', () => {
+      expect(formatAwareTimestampWarning([column])).toContain(`${AWARE_TIMESTAMP_WRITTEN_IN_ENV}=<zone>`)
     })
 
     test('does not print a hundred columns at an operator', () => {

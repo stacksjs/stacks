@@ -27,7 +27,9 @@
  * aware column in that zone (stacksjs/stacks#2902). Every Postgres connection
  * now opens in UTC, so new values land correctly in either type. Such columns
  * are still reported, and converted when asked, because they are not the type
- * the framework declares; see `ensureNaiveTimestampColumns` below.
+ * the framework declares; the conversion can also repair rows written before
+ * that, given the zone they were written in. See `ensureNaiveTimestampColumns`
+ * below.
  *
  * ## Why the conversion preserves the intended value
  *
@@ -51,9 +53,12 @@
  */
 
 import process from 'node:process'
+import { SQL } from 'bun'
 import { log } from '@stacksjs/logging'
 import { db } from './utils'
 import { dialectCapabilities, resolvedDatabaseDriver } from './dialect'
+import type { MaintenanceClient } from './ensure-database'
+import { buildConnectionUrl, resolveConnectionTarget } from './ensure-database'
 import { traitTableNames } from './trait-tables'
 
 /**
@@ -181,6 +186,72 @@ export function convertAwareTimestampsRequested(env: Record<string, string | und
   return raw === '1' || raw === 'true'
 }
 
+/**
+ * Environment: the zone the values in aware columns were written in. The
+ * conversion reads them in it, which repairs rows written before Stacks
+ * 0.75.756 on a server whose zone was not UTC. Unset, it reads them in UTC.
+ */
+export const AWARE_TIMESTAMP_WRITTEN_IN_ENV = 'STACKS_AWARE_TIMESTAMPS_WRITTEN_IN'
+
+/** The zone an operator says the values were written in, if they said one. */
+export function awareTimestampsWrittenIn(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env[AWARE_TIMESTAMP_WRITTEN_IN_ENV]?.trim() || undefined
+}
+
+/** A time zone name safe to splice into DDL, which takes no placeholder. */
+const SAFE_ZONE = /^[\w+\-/]{1,64}$/
+
+/**
+ * Whether a zone has no offset in winter or in summer, so values read in it
+ * are values read in UTC. `Europe/London` is UTC in January only.
+ */
+export function isUtcEquivalentZone(zone: string): boolean {
+  try {
+    const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+    return [Date.UTC(2026, 0, 15), Date.UTC(2026, 6, 15)].every(instant =>
+      /^GMT(?:[+-]00:?00)?$/.test(format.formatToParts(instant).find(part => part.type === 'timeZoneName')?.value ?? ''))
+  }
+  catch {
+    return false
+  }
+}
+
+/** One connection without the UTC startup parameter: what every session was before. */
+function connectWithoutZone(url: string): MaintenanceClient {
+  // Bun's PGDATABASE default otherwise overrides the URL path.
+  const database = decodeURIComponent(new URL(url).pathname.slice(1))
+  return new SQL(url, { max: 1, database }) as unknown as MaintenanceClient
+}
+
+/**
+ * The zone a Postgres connection gets when it does not ask for one: the
+ * database's default, else the server's.
+ *
+ * Every session took it before Stacks 0.75.756 opened its connections in UTC,
+ * so it is the zone values written into aware columns then were read in. Asked
+ * of a separate connection, because the framework's own sessions now report
+ * UTC. Null when it cannot be read, which callers treat as unknown.
+ */
+export async function legacySessionZone(connect: (url: string) => MaintenanceClient = connectWithoutZone): Promise<string | null> {
+  const target = resolveConnectionTarget()
+  if (!target || target.dialect !== 'postgres')
+    return null
+
+  let client: MaintenanceClient | undefined
+  try {
+    client = connect(buildConnectionUrl(target, target.database))
+    const rows = await client.unsafe('SHOW TimeZone') as Array<Record<string, unknown>>
+    const zone = Object.values(rows[0] ?? {})[0]
+    return typeof zone === 'string' && zone ? zone : null
+  }
+  catch {
+    return null
+  }
+  finally {
+    await client?.close()
+  }
+}
+
 /** A framework column Postgres stores WITH a timezone, against the convention. */
 export interface AwareTimestampColumn {
   table: string
@@ -225,24 +296,33 @@ export async function findAwareTimestampColumns(): Promise<AwareTimestampColumn[
 }
 
 /**
- * The `ALTER` that makes one aware column naive.
+ * The `ALTER` that makes one aware column naive, reading each value in
+ * `writtenIn`: the zone it was written in.
  *
- * The cast reads the stored instant through the session timezone, UTC, which
- * is the same interpretation applied when the naive literal was written, so
- * what lands in the naive column is the literal the application wrote. Rows
- * written while sessions took a different zone - before connections opened in
- * UTC on a server that was not, a server that moved, or a DST boundary - are
- * shifted by that zone's offset, and this conversion keeps them as they are.
+ * A naive UTC literal written into an aware column was read in the session's
+ * zone, so the stored value's wall clock in that zone is the literal the
+ * application wrote. Since Stacks 0.75.756 that zone is UTC, the default here.
+ * Before it, it was the database's own default; reading rows from then in that
+ * zone repairs them. The zone is named rather than left to the session (a
+ * `::timestamp` cast), so the printed statement means the same in psql, whose
+ * session takes the server's zone.
  *
- * Identifiers come from `information_schema` and are re-validated here before
- * being spliced into DDL, which cannot take a placeholder.
+ * Identifiers come from `information_schema` and the zone from an operator;
+ * both are re-validated here before being spliced into DDL, which cannot take
+ * a placeholder.
  */
-export function convertToNaiveSql(column: AwareTimestampColumn): string {
+export function convertToNaiveSql(column: AwareTimestampColumn, writtenIn: string = 'UTC'): string {
   const safe = /^[a-z_]\w*$/i
   if (!safe.test(column.table) || !safe.test(column.column))
     throw new Error(`[datetime-columns] Refusing to alter unsafe identifier: ${column.table}.${column.column}`)
+  if (!SAFE_ZONE.test(writtenIn))
+    throw new Error(`[datetime-columns] Refusing an unsafe time zone: ${writtenIn}`)
 
-  return `ALTER TABLE "${column.table}" ALTER COLUMN "${column.column}" TYPE timestamp USING "${column.column}"::timestamp`
+  return alterToNaive(column, writtenIn)
+}
+
+function alterToNaive(column: AwareTimestampColumn, zone: string): string {
+  return `ALTER TABLE "${column.table}" ALTER COLUMN "${column.column}" TYPE timestamp USING "${column.column}" AT TIME ZONE '${zone}'`
 }
 
 /**
@@ -250,24 +330,57 @@ export function convertToNaiveSql(column: AwareTimestampColumn): string {
  *
  * Reported rather than converted, because the repair is DDL on a column that
  * may be large and is someone else's data. The flag converts.
+ *
+ * `legacyZone` is the zone sessions took before Stacks 0.75.756 (see
+ * {@link legacySessionZone}). When it is UTC every value is exact and keeping
+ * them is the whole answer. Otherwise values written before the upgrade are
+ * off by its offset, and the operator is offered the conversion that reads
+ * them in it. Which rows were written before the upgrade is something only
+ * the operator can know, so nothing here guesses: keeping each value is the
+ * default, and never makes a value worse than it is.
  */
-export function formatAwareTimestampWarning(columns: readonly AwareTimestampColumn[]): string {
-  const sample = columns.slice(0, 5).map(column => `  ${column.table}.${column.column}`)
+export function formatAwareTimestampWarning(columns: readonly AwareTimestampColumn[], options: { legacyZone?: string | null } = {}): string {
+  const shown = columns.slice(0, 5)
+  const zone = options.legacyZone ?? null
+  const exact = zone !== null && isUtcEquivalentZone(zone)
+  const statements = (writtenIn?: string) => shown.map(column => `  ${writtenIn === undefined ? convertToNaiveSql(column) : alterToNaive(column, writtenIn)};`)
 
-  return [
+  const lines: Array<string | null> = [
     `[datetime-columns] ${columns.length} framework column(s) are \`timestamp with time zone\`, where the framework declares \`timestamp\` (without time zone):`,
-    ...sample,
-    columns.length > sample.length ? `  ... and ${columns.length - sample.length} more` : '',
+    ...shown.map(column => `  ${column.table}.${column.column}`),
+    columns.length > shown.length ? `  ... and ${columns.length - shown.length} more` : null,
     '',
     'The framework writes timestamps without a zone, meaning UTC, and Postgres reads one written into one of these',
-    'columns in the session timezone. Sessions now open in UTC, so new values are stored correctly. Values written',
-    'by earlier versions on a server whose zone was not UTC were read in that zone and are off by its offset (#2902);',
-    'converting keeps them as they are.',
+    'columns in the session timezone. Connections open in UTC since Stacks 0.75.756, so values written since are exact.',
+  ]
+
+  if (exact) {
+    lines.push(
+      `Before that they took this database's default, ${zone}, which is UTC as well, so every value is exact.`,
+      '',
+      `Convert them to the declared type, keeping each value: re-run with ${AWARE_TIMESTAMP_CONVERSION_ENV}=1, or by hand:`,
+      ...statements(),
+    )
+    return lines.filter(line => line !== null).join('\n')
+  }
+
+  const named = zone ?? '<zone>'
+  lines.push(
+    zone !== null
+      ? `Before that they took this database's default, ${zone}, so values written then are off by its offset (#2902).`
+      : 'Before that they took the database\'s default zone, which could not be read here. If it was not UTC, values written then are off by its offset (#2902).',
     '',
-    `Convert them to the declared type: re-run with ${AWARE_TIMESTAMP_CONVERSION_ENV}=1, or`,
-    'by hand:',
-    ...columns.slice(0, 5).map(column => `  ${convertToNaiveSql(column)};`),
-  ].filter(line => line !== '').join('\n')
+    `If the values were written since the upgrade, or you are not sure, convert keeping each value: re-run with`,
+    `${AWARE_TIMESTAMP_CONVERSION_ENV}=1, or by hand:`,
+    ...statements(),
+    '',
+    `If every value was written before the upgrade, convert reading them in ${zone ?? 'that zone'}, which repairs them: re-run with`,
+    `${AWARE_TIMESTAMP_CONVERSION_ENV}=1 ${AWARE_TIMESTAMP_WRITTEN_IN_ENV}=${named}, or by hand:`,
+    ...statements(named),
+    '',
+    'A conversion cannot tell rows written before the upgrade from rows written after it. Repair a mix of both by hand.',
+  )
+  return lines.filter(line => line !== null).join('\n')
 }
 
 /**
@@ -280,9 +393,10 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean } = 
   const driver = resolvedDatabaseDriver()
   const wire = dialectCapabilities(driver).wire
 
-  // Postgres keeps the framework's convention for as long as its columns are
-  // naive, which the table creators make them. One that is aware shifts every
-  // timestamp it holds, so it is reported - or, behind the flag, repaired.
+  // Postgres keeps the framework's declared types for as long as its columns
+  // are naive, which the table creators make them. One that is aware is
+  // reported - or, behind the flag, converted, repairing rows from before
+  // connections opened in UTC when the operator names the zone they took.
   if (wire === 'postgres')
     return await ensureNaiveTimestampColumns(options)
 
@@ -315,8 +429,10 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean } = 
 }
 
 /**
- * Report, or behind {@link AWARE_TIMESTAMP_CONVERSION_ENV} repair, every
- * framework column Postgres holds with a timezone.
+ * Report, or behind {@link AWARE_TIMESTAMP_CONVERSION_ENV} convert, every
+ * framework column Postgres holds with a timezone. With
+ * {@link AWARE_TIMESTAMP_WRITTEN_IN_ENV} the conversion reads the values in
+ * that zone, which repairs rows written before connections opened in UTC.
  *
  * Reporting is the default because the repair is DDL on someone else's data:
  * it rewrites a column that may be large, and on a table the application is
@@ -327,6 +443,14 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean } = 
  * Idempotent either way: once a column is naive the query returns nothing and
  * this is a single cheap SELECT.
  */
+/** Whether Postgres knows `zone` as a full name: not an abbreviation, which is a fixed offset. */
+async function isKnownZoneName(zone: string): Promise<boolean> {
+  if (!SAFE_ZONE.test(zone))
+    return false
+  const rows = await db.unsafe('SELECT 1 FROM pg_timezone_names WHERE name = $1', [zone]).execute() as unknown[]
+  return rows.length > 0
+}
+
 async function ensureNaiveTimestampColumns(options: { verbose?: boolean }): Promise<{ success: boolean, converted: number, error?: string }> {
   try {
     const columns = await findAwareTimestampColumns()
@@ -336,13 +460,23 @@ async function ensureNaiveTimestampColumns(options: { verbose?: boolean }): Prom
     }
 
     if (!convertAwareTimestampsRequested()) {
-      log.warn(formatAwareTimestampWarning(columns))
+      log.warn(formatAwareTimestampWarning(columns, { legacyZone: await legacySessionZone() }))
       return { success: true, converted: 0 }
     }
 
+    // Checked against Postgres before any DDL: a misspelt zone would otherwise
+    // fail on the first column, or worse, an abbreviation it accepts with a
+    // fixed offset would repair winter rows and break summer ones.
+    const writtenIn = awareTimestampsWrittenIn()
+    if (writtenIn !== undefined && !await isKnownZoneName(writtenIn)) {
+      const message = `${AWARE_TIMESTAMP_WRITTEN_IN_ENV}=${writtenIn} is not a time zone name Postgres knows, so nothing was converted. Use a name from pg_timezone_names, such as Asia/Manila.`
+      log.error(`[datetime-columns] ${message}`)
+      return { success: false, converted: 0, error: message }
+    }
+
     for (const column of columns) {
-      if (options.verbose) log.info(`Converting ${column.table}.${column.column} to a naive timestamp...`)
-      await db.unsafe(convertToNaiveSql(column)).execute()
+      if (options.verbose) log.info(`Converting ${column.table}.${column.column} to a naive timestamp${writtenIn ? `, reading values in ${writtenIn}` : ''}...`)
+      await db.unsafe(convertToNaiveSql(column, writtenIn)).execute()
     }
 
     log.debug(`[datetime-columns] Converted ${columns.length} aware timestamp column(s) to naive`)

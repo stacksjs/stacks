@@ -20,7 +20,7 @@ assert(host && ['127.0.0.1', 'localhost', '[::1]'].includes(host))
 const { overridesReady } = await import('@stacksjs/config')
 await overridesReady
 const { db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('../../src/utils')
-const { AWARE_TIMESTAMP_CONVERSION_ENV, ensureUtcDatetimeColumns, findAwareTimestampColumns } = await import('../../src/datetime-columns')
+const { AWARE_TIMESTAMP_CONVERSION_ENV, AWARE_TIMESTAMP_WRITTEN_IN_ENV, ensureUtcDatetimeColumns, findAwareTimestampColumns, legacySessionZone } = await import('../../src/datetime-columns')
 const { migrateAuthTables } = await import('../../src/auth-tables')
 
 await ensureDatabaseConfigLoaded()
@@ -78,6 +78,42 @@ assert.equal((await storedInstant()).getTime(), intended.getTime(), 'the convers
 // Idempotent: nothing left to find or convert.
 assert.deepEqual(await findAwareTimestampColumns(), [])
 assert.deepEqual(await ensureUtcDatetimeColumns(), { success: true, converted: 0 })
+
+// A row from before connections opened in UTC. A connection that does not
+// ask for a zone gets the database's default, as every session did before
+// Stacks 0.75.756, and the naive literal it writes into an aware column is
+// read in Manila: 8 hours early.
+assert.equal(await legacySessionZone(), 'Asia/Manila')
+await db.unsafe(`ALTER TABLE oauth_access_tokens ALTER COLUMN expires_at TYPE timestamptz USING expires_at AT TIME ZONE 'UTC'`).execute()
+await db.unsafe(`DELETE FROM oauth_access_tokens WHERE token = 'aware-probe'`).execute()
+const { SQL } = await import('bun')
+const before = new SQL(`postgres://${encodeURIComponent(username ?? '')}${password ? `:${encodeURIComponent(password)}` : ''}@${host}:${port || 5432}/${name}`, { max: 1, database: name })
+try {
+  await before.unsafe(`INSERT INTO oauth_access_tokens (tokenable_type, tokenable_id, user_id, oauth_client_id, token, name, scopes, revoked, expires_at, created_at, updated_at)
+    VALUES ('User', 1, 1, 1, 'aware-probe', 'probe', '[]', false, $1, $2, $2)`, [written, written])
+}
+finally {
+  await before.close()
+}
+assert.equal((await storedInstant()).getTime(), intended.getTime() - 8 * 3_600_000, 'a row from before the upgrade is 8 hours early')
+
+// A zone Postgres does not know converts nothing, and neither does an
+// abbreviation: Postgres would accept PST as a fixed offset, wrong half the
+// year for a zone with daylight saving.
+for (const zone of ['Mars/Olympus_Mons', 'PST']) {
+  process.env[AWARE_TIMESTAMP_WRITTEN_IN_ENV] = zone
+  const refused = await ensureUtcDatetimeColumns()
+  assert.equal(refused.success, false)
+  assert.equal(refused.converted, 0)
+  assert(refused.error?.includes(`=${zone} is not a time zone name`), refused.error)
+  assert.equal(await columnType(), 'timestamp with time zone', `${zone} must not run DDL`)
+}
+
+// Read in the zone it was written in, the row is repaired.
+process.env[AWARE_TIMESTAMP_WRITTEN_IN_ENV] = 'Asia/Manila'
+assert.deepEqual(await ensureUtcDatetimeColumns(), { success: true, converted: 1 })
+assert.equal(await columnType(), 'timestamp without time zone')
+assert.equal((await storedInstant()).getTime(), intended.getTime(), 'reading the row in Manila recovers what the application wrote')
 
 console.log('aware timestamp columns OK')
 process.exit(0)
