@@ -61,7 +61,7 @@
     "pickier": "^0.1.97"
   },
   "devDependencies": {
-    "better-dx": "^0.2.41"
+    "better-dx": "^0.2.42"
   },
   "publishConfig": {
     "exports": {

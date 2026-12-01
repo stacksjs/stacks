@@ -63,7 +63,7 @@
   "devDependencies": {
     "@stacksjs/browser": "workspace:*",
     "@stacksjs/security": "workspace:*",
-    "better-dx": "^0.2.41"
+    "better-dx": "^0.2.42"
   },
   "sideEffects": false
 }

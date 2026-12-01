@@ -79,7 +79,7 @@
   "devDependencies": {
     "@node-saml/node-saml": "^5.2.0",
     "@xmldom/xmldom": "^0.9.12",
-    "better-dx": "^0.2.41",
+    "better-dx": "^0.2.42",
     "xml-crypto": "^6.4.0"
   },
   "peerDependencies": {

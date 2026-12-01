@@ -82,7 +82,7 @@
   "devDependencies": {
     "@stacksjs/actions": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.41"
+    "better-dx": "^0.2.42"
   },
   "peerDependencies": {
     "@stacksjs/api": "workspace:*",
