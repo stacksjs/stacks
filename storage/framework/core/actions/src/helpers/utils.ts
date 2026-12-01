@@ -2,7 +2,7 @@ import type { Action as ActionType } from '@stacksjs/actions'
 import type { Result } from '@stacksjs/error-handling'
 import type { ActionOptions, CliOptions, CommandError, Subprocess } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import process from 'node:process'
 import { buddyOptionArgs, runCommand } from '@stacksjs/cli'
 import { app } from '@stacksjs/config'
@@ -207,13 +207,18 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // Most core actions are like "dev/views", "build/app", etc.
   const isLikelyCoreAction = action.includes('/') || ['dev', 'build', 'install', 'upgrade', 'migrate'].some(prefix => action.startsWith(prefix))
 
+  // Normalize an explicit cwd once against the invoking process before resolving
+  // action files or spawning a child that changes into that directory, so a
+  // relative cwd is never applied twice (stacksjs/stacks#3290).
+  const normalizedCwd = options?.cwd ? resolve(String(options.cwd)) : undefined
+
   // `app/Actions` of the project the action runs IN, which is not necessarily
   // the project this process booted from: `buddy new` scaffolds into a fresh
   // directory and then runs actions there via `options.cwd`. `p.userActionsPath()`
   // derives from `process.cwd()`, so without honoring the override the scan
   // below targets the host project (e.g. the directory `buddy new` was invoked
   // from, which has no `app/` at all).
-  const userActionsBase = options?.cwd ? join(String(options.cwd), 'app/Actions') : p.userActionsPath()
+  const userActionsBase = normalizedCwd ? join(normalizedCwd, 'app/Actions') : p.userActionsPath()
 
   // Bun.Glob#scan rejects with ENOENT when `cwd` does not exist, and this call
   // site is not wrapped — an uncaught rejection kills the CLI. A project
@@ -274,7 +279,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   //
   // Bun resolves either an absolute path or a `bun .../foo.ts` arg the same
   // way, so we just pick the first existing candidate and hand it to `bun`.
-  const path = await resolveActionFile(action, options?.cwd ? String(options.cwd) : undefined)
+  const path = await resolveActionFile(action, normalizedCwd)
   if (!path) {
     return err(new Error(`Action '${action}' not found in storage/framework/core/actions/src or @stacksjs/actions`))
   }
@@ -295,7 +300,10 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // An argv array, not a joined string: `runCommand` splits a string on
   // whitespace without a shell, so a value or a path containing a space was
   // cut into several arguments (see `buddyOptionArgs`).
-  const { replaceProcess, ...forwardedOptions } = options ?? {}
+  const { replaceProcess, ...rawForwardedOptions } = options ?? {}
+  const forwardedOptions = normalizedCwd
+    ? { ...rawForwardedOptions, cwd: normalizedCwd }
+    : rawForwardedOptions
   const opts = isDevAction || !options ? [] : buddyOptionArgs(forwardedOptions as Record<string, any>)
   // Only optional launcher flags may disappear. An empty option value is
   // still an argv token: dropping it turns `--model ''` into `--model true`.
@@ -311,8 +319,8 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   const shouldInherit = options?.verbose || (isDevAction && !options?.quiet)
 
   const optionsWithCwd: CliOptions = {
-    cwd: options?.cwd || p.projectPath(),
     ...options,
+    cwd: normalizedCwd || p.projectPath(),
     // A supervisor can signal only buddy, rather than its whole process group.
     // The queue worker owns the actual drain and must receive that signal.
     forwardSignals: action === ActionEnum.QueueWork || options?.forwardSignals,
