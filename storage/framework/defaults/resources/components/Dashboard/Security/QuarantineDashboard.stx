@@ -1,0 +1,218 @@
+<script client>
+interface QuarantinedItem {
+  id: string
+  originalDisk: string
+  originalPath: string | null
+  originalName: string | null
+  storageKey: string | null
+  size: number
+  sha256: string
+  signature: string | null
+  verdict: string
+  driver: string
+  surface: string | null
+  uploader: string | null
+  quarantinedAt: string
+}
+
+const items = state<QuarantinedItem[]>([])
+const loading = state(true)
+const errorMessage = state('')
+const noticeMessage = state('')
+const surfaceFilter = state('all')
+const verdictFilter = state('all')
+const searchQuery = state('')
+const retentionDays = state(30)
+const busyId = state('')
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+async function loadQuarantine(): Promise<void> {
+  loading.set(true)
+  errorMessage.set('')
+  try {
+    const params = new URLSearchParams()
+    if (surfaceFilter() !== 'all') params.set('surface', surfaceFilter())
+    if (verdictFilter() !== 'all') params.set('verdict', verdictFilter())
+    if (searchQuery().trim()) params.set('search', searchQuery().trim())
+    const qs = params.toString()
+    const res = await fetch(`/api/dashboard/security/quarantine${qs ? `?${qs}` : ''}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json() as { items?: QuarantinedItem[], retentionDays?: number }
+    items.set(Array.isArray(data.items) ? data.items : [])
+    if (typeof data.retentionDays === 'number') retentionDays.set(data.retentionDays)
+  }
+  catch (err) {
+    errorMessage.set(err instanceof Error ? err.message : 'Unable to load quarantined files.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function restoreItem(id: string, force = false): Promise<void> {
+  busyId.set(id)
+  errorMessage.set('')
+  noticeMessage.set('')
+  try {
+    const res = await fetch(`/api/dashboard/security/quarantine/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ force }),
+    })
+    const payload = await res.json() as { error?: string, path?: string }
+    if (!res.ok) {
+      errorMessage.set(payload.error || 'Restore refused.')
+      return
+    }
+    noticeMessage.set(`Restored ${payload.path || id}.`)
+    await loadQuarantine()
+  }
+  catch (err) {
+    errorMessage.set(err instanceof Error ? err.message : 'Restore failed.')
+  }
+  finally {
+    busyId.set('')
+  }
+}
+
+async function deleteItem(id: string): Promise<void> {
+  busyId.set(id)
+  errorMessage.set('')
+  noticeMessage.set('')
+  try {
+    const res = await fetch(`/api/dashboard/security/quarantine/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+    if (!res.ok) {
+      const payload = await res.json() as { error?: string }
+      errorMessage.set(payload.error || 'Delete failed.')
+      return
+    }
+    noticeMessage.set(`Deleted quarantined file ${id}.`)
+    await loadQuarantine()
+  }
+  catch (err) {
+    errorMessage.set(err instanceof Error ? err.message : 'Delete failed.')
+  }
+  finally {
+    busyId.set('')
+  }
+}
+
+onMount(() => {
+  void loadQuarantine()
+})
+</script>
+
+<section data-quarantine-dashboard class="space-y-6 p-6">
+  <header class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Malware Quarantine</h1>
+      <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+        Refused uploads stored privately under SHA-256 with no original extension. Retention: {{ retentionDays() }} days.
+      </p>
+    </div>
+    <Button variant="secondary" :loading="loading()" @click="loadQuarantine()">Refresh</Button>
+  </header>
+
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+      Search
+      <input
+        type="search"
+        placeholder="Filename, SHA-256, signature..."
+        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
+        :value="searchQuery()"
+        @input="searchQuery.set($event.target.value)"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+      Surface
+      <select
+        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
+        :value="surfaceFilter()"
+        @change="surfaceFilter.set($event.target.value); loadQuarantine()"
+      >
+        <option value="all">All surfaces</option>
+        <option value="storage">Storage</option>
+        <option value="forms">Forms</option>
+        <option value="email">Email</option>
+        <option value="ai">AI</option>
+        <option value="fileManager">File Manager</option>
+        <option value="validation">Validation</option>
+      </select>
+    </label>
+
+    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+      Verdict
+      <select
+        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
+        :value="verdictFilter()"
+        @change="verdictFilter.set($event.target.value); loadQuarantine()"
+      >
+        <option value="all">All verdicts</option>
+        <option value="infected">Infected</option>
+        <option value="suspicious">Suspicious</option>
+        <option value="error">Scan Error</option>
+      </select>
+    </label>
+
+    <Button variant="secondary" @click="loadQuarantine()">Apply</Button>
+  </div>
+
+  <div :if="errorMessage()" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+    {{ errorMessage() }}
+  </div>
+
+  <div :if="noticeMessage()" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
+    {{ noticeMessage() }}
+  </div>
+
+  <div :if="!loading() && items().length === 0" class="rounded-xl border border-dashed border-black/10 px-6 py-12 text-center text-sm text-neutral-500 dark:border-white/10 dark:text-neutral-400">
+    No quarantined files match the current filter.
+  </div>
+
+  <div :if="items().length > 0" class="overflow-x-auto rounded-xl border border-black/10 dark:border-white/10">
+    <table class="w-full text-left text-sm">
+      <thead class="border-b border-black/10 bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-neutral-900/60 dark:text-neutral-400">
+        <tr>
+          <th class="px-4 py-2.5">File</th>
+          <th class="px-4 py-2.5">Verdict / Signature</th>
+          <th class="px-4 py-2.5">Surface</th>
+          <th class="px-4 py-2.5">Size</th>
+          <th class="px-4 py-2.5">SHA-256</th>
+          <th class="px-4 py-2.5 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-black/5 dark:divide-white/5">
+        <tr :for="item in items()" class="bg-white dark:bg-neutral-950">
+          <td class="px-4 py-3">
+            <div class="font-medium text-neutral-900 dark:text-neutral-100">{{ item.originalName || item.originalPath || item.id }}</div>
+            <div class="text-xs text-neutral-500 dark:text-neutral-400">{{ item.originalDisk }}:{{ item.originalPath || '—' }}</div>
+          </td>
+          <td class="px-4 py-3">
+            <span class="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+              {{ item.verdict }}
+            </span>
+            <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ item.signature || '—' }}</div>
+          </td>
+          <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ item.surface || '—' }}</td>
+          <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ formatBytes(item.size) }}</td>
+          <td class="px-4 py-3 font-mono text-xs text-neutral-500 dark:text-neutral-400">{{ item.sha256.slice(0, 16) }}…</td>
+          <td class="px-4 py-3 text-right">
+            <div class="inline-flex items-center gap-2">
+              <Button size="xs" variant="secondary" :disabled="busyId() === item.id" @click="restoreItem(item.id, false)">Restore</Button>
+              <Button size="xs" variant="danger" :disabled="busyId() === item.id" @click="deleteItem(item.id)">Delete</Button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

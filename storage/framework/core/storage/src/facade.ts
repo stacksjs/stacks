@@ -26,7 +26,7 @@ import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
 import { parseDiskPath } from './path-sanitize'
 import type { MalwareScanResult, MalwareSurface } from '@stacksjs/malware'
-import { assertClean } from '@stacksjs/malware'
+import { assertClean, quarantineRoot } from '@stacksjs/malware'
 import { putUploadedFile } from './put-file'
 import { scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
 import type { StorageScanOption } from './scan'
@@ -77,6 +77,13 @@ function buildConfig(): FilesystemConfig {
         // not use for this disk.
         url: appUrl || '/',
         visibility: 'public',
+      },
+
+      // Private quarantine disk - holds refused uploads under sha256, never public
+      quarantine: {
+        driver: 'local',
+        root: quarantineRoot(),
+        visibility: 'private',
       },
     },
   }

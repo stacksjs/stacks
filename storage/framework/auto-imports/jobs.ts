@@ -6,6 +6,7 @@ export { default as GenerateStoragePreviewJob } from '../defaults/app/Jobs/Gener
 export { default as Inspire } from '../defaults/app/Jobs/Inspire'
 export { default as OptimizeStorageImageJob } from '../defaults/app/Jobs/OptimizeStorageImageJob'
 export { default as PruneModelsJob } from '../defaults/app/Jobs/PruneModelsJob'
+export { default as PruneQuarantinedFilesJob } from '../defaults/app/Jobs/PruneQuarantinedFilesJob'
 export { default as PruneQueryLogsJob } from '../defaults/app/Jobs/PruneQueryLogsJob'
 export { default as PruneRetainedDataJob } from '../defaults/app/Jobs/PruneRetainedDataJob'
 export { default as PublishScheduledPagesJob } from '../defaults/app/Jobs/PublishScheduledPagesJob'

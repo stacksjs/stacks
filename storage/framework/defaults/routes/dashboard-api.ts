@@ -600,4 +600,11 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.post('/email/read', 'Actions/Dashboard/Email/InboxMarkReadAction'))
   guard(route.post('/email/unread', 'Actions/Dashboard/Email/InboxMarkUnreadAction'))
   guard(route.delete('/email/inbox/{id}', 'Actions/Dashboard/Email/InboxDeleteAction'))
+
+  // Malware quarantine management (Guardian P8.08, stacksjs/stacks#3330).
+  // Lists refused uploads on the private quarantine disk, re-scans before
+  // restoring, and permanently deletes confirmed threats.
+  guard(route.get('/security/quarantine', 'Actions/Dashboard/Security/QuarantineIndexAction'))
+  guard(route.post('/security/quarantine/{id}/restore', 'Actions/Dashboard/Security/QuarantineRestoreAction'))
+  guard(route.delete('/security/quarantine/{id}', 'Actions/Dashboard/Security/QuarantineDestroyAction'))
 })

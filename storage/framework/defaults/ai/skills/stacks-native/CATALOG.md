@@ -62,7 +62,7 @@ Browser runtime bindings are documented separately in `stacks-auto-imports`.
 | `@stacksjs/image` | [`stacks-image`](../stacks-image/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/image/src/index.ts) | 5 |
 | `@stacksjs/lint` | [`stacks-lint`](../stacks-lint/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/lint/src/index.ts) | 3 |
 | `@stacksjs/logging` | [`stacks-logging`](../stacks-logging/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/logging/src/index.ts) | 16 |
-| `@stacksjs/malware` | [`stacks-malware`](../stacks-malware/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts) | 2 |
+| `@stacksjs/malware` | [`stacks-malware`](../stacks-malware/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts) | 3 |
 | `@stacksjs/mobile` | [`stacks-mobile`](../stacks-mobile/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/mobile/src/index.ts) | 23 |
 | `@stacksjs/model-meta` | [`stacks-models`](../stacks-models/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/model-meta/src/index.ts) | 1 |
 | `@stacksjs/newsletter` | [`stacks-newsletter`](../stacks-newsletter/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/newsletter/src/index.ts) | 12 |
@@ -617,11 +617,11 @@ Evidence directory: [16 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-malware`](../stacks-malware/SKILL.md). Source: [storage/framework/core/malware/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/index.ts).
 
-Declared runtime exports: `DEFAULT_ZAVD_SOCKET`, `EICAR`, `FRAME_BYTES`, `MalwareDetectedError`, `MalwareScanError`, `PROBED_SOCKETS`, `assertClean`, `clamdDriver`, `configureMalware`, `deleteQuarantined`, `eicarBytes`, `eicarDriver`, `health`, `isClean`, `isMalwareRefusal`, `listQuarantine`, `malwareConfig`, `malwareScanCount`, `noneDriver`, `parseScanReply`, `quarantine`, `quarantineRoot`, `registerMalwareDriver`, `rememberVerdict`, `rememberedVerdict`, `resetMalwareConfig`, `scan`, `scanEnabled`, `toChunks`.
+Declared runtime exports: `DEFAULT_ZAVD_SOCKET`, `EICAR`, `FRAME_BYTES`, `MalwareDetectedError`, `MalwareScanError`, `PROBED_SOCKETS`, `assertClean`, `clamdDriver`, `configureMalware`, `deleteQuarantined`, `eicarBytes`, `eicarDriver`, `health`, `isClean`, `isMalwareRefusal`, `listQuarantine`, `malwareConfig`, `malwareScanCount`, `noneDriver`, `parseScanReply`, `pruneQuarantine`, `quarantine`, `quarantineRoot`, `registerMalwareDriver`, `rememberVerdict`, `rememberedVerdict`, `resetMalwareConfig`, `restoreQuarantined`, `scan`, `scanEnabled`, `toChunks`.
 
 Local source modules: [src/config.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/config.ts), [src/drivers/clamd.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/clamd.ts), [src/drivers/resolve.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/resolve.ts), [src/drivers/simple.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/drivers/simple.ts), [src/errors.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/errors.ts), [src/input.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/input.ts), [src/quarantine.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/quarantine.ts), [src/scan.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/src/scan.ts).
 
-Evidence directory: [2 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [3 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/malware/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/mobile
 
