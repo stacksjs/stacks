@@ -18,7 +18,7 @@
  * when the table is missing.
  */
 
-import { db, lockRow, sqliteWriteOptions, parseSqlDateTime } from '@stacksjs/database/runtime'
+import { db, lockRow, sqliteWriteOptions, parseSqlDateTime, tableExists } from '@stacksjs/database/runtime'
 import type { QueueStateConnection } from './state-row'
 import { seedStateRow } from './state-row'
 import { isMissingTableError } from './missing-table'
@@ -46,6 +46,18 @@ function warnOnceAboutMissingTable(): void {
   )
 }
 
+/**
+ * Avoid repeatedly opening `BEGIN IMMEDIATE` -> `ROLLBACK` transactions once we
+ * have observed that the optional `queue_circuit_state` table is absent. Zero
+ * overhead when the table exists; re-enables automatically if migrated later.
+ */
+async function hasCircuitTable(): Promise<boolean> {
+  if (!warnedAboutMissingTable) return true
+  if (!await tableExists('queue_circuit_state')) return false
+  warnedAboutMissingTable = false
+  return true
+}
+
 
 interface CircuitRow {
   queue_name: string
@@ -66,6 +78,7 @@ async function seedCircuitRow(tx: QueueStateConnection, queue: string, now: stri
 /** Read and, when necessary, resume a queue while holding its state row. */
 export async function isCircuitOpen(queue: string): Promise<boolean> {
   try {
+    if (!await hasCircuitTable()) return false
     return await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
       if (!row?.paused_at) return false
@@ -91,6 +104,7 @@ async function recordObservation(queue: string, success: boolean, config: Circui
   const now = new Date()
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
   try {
+    if (!await hasCircuitTable()) return false
     return await db.transaction(async (tx) => {
       await seedCircuitRow(tx, queue, nowStr)
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue }) as unknown as CircuitRow
@@ -132,6 +146,7 @@ export async function pauseQueue(queue: string, pauseSeconds = 300): Promise<voi
   const now = new Date()
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
   try {
+    if (!await hasCircuitTable()) return
     await db.transaction(async (tx) => {
       await seedCircuitRow(tx, queue, nowStr)
       await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
@@ -149,6 +164,7 @@ export async function pauseQueue(queue: string, pauseSeconds = 300): Promise<voi
 
 export async function resumeQueue(queue: string): Promise<void> {
   try {
+    if (!await hasCircuitTable()) return
     await db.transaction(async (tx) => {
       if (!await lockRow(tx, 'queue_circuit_state', { queue_name: queue })) return
       await tx.updateTable('queue_circuit_state').set({

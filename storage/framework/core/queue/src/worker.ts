@@ -819,15 +819,32 @@ async function processJob(job: any): Promise<void> {
 }
 
 /**
+ * Serialize queue row mutations on SQLite through the connection's transaction
+ * queue. On a single shared SQLite connection, a bare `DELETE`/`UPDATE`/`INSERT`
+ * issued concurrently with another coroutine's `BEGIN IMMEDIATE` transaction
+ * (for example `recordCircuitSuccess`, `recordFailureForPoison`, or a sibling
+ * job's own transaction) attaches to that open transaction and is silently
+ * rolled back if the sibling rolls back — stranding a completed job in
+ * `reserved_at` until the reservation sweep re-runs it.
+ */
+async function runQueueWrite<T>(fn: (runner: any) => Promise<T>): Promise<T> {
+  const { db, getDatabaseDialect, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
+  if (getDatabaseDialect() === 'sqlite')
+    return db.transaction(async tx => fn(tx), sqliteWriteOptions())
+  return fn(db)
+}
+
+/**
  * Delete a job from the queue, fenced on the caller's reservation timestamp so
  * a stale worker that lost its lease cannot delete another worker's claim.
  */
 async function deleteJob(jobId: number, claimedAt?: number | null): Promise<void> {
-  const { db } = await import('@stacksjs/database/runtime')
-  let query = db.deleteFrom('jobs').where('id', '=', jobId)
-  if (claimedAt != null)
-    query = query.where('reserved_at', '=', claimedAt)
-  await query.execute()
+  await runQueueWrite(async (runner) => {
+    let query = runner.deleteFrom('jobs').where('id', '=', jobId)
+    if (claimedAt != null)
+      query = query.where('reserved_at', '=', claimedAt)
+    await query.execute()
+  })
 }
 
 /**
@@ -838,14 +855,15 @@ async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: 
   log.debug(`Releasing job ${jobId} for retry at ${retryAt}`)
 
   try {
-    const { db } = await import('@stacksjs/database/runtime')
-    let query = db
-      .updateTable('jobs')
-      .set({ reserved_at: null, available_at: retryAt })
-      .where('id', '=', jobId)
-    if (claimedAt != null)
-      query = query.where('reserved_at', '=', claimedAt)
-    await query.execute()
+    await runQueueWrite(async (runner) => {
+      let query = runner
+        .updateTable('jobs')
+        .set({ reserved_at: null, available_at: retryAt })
+        .where('id', '=', jobId)
+      if (claimedAt != null)
+        query = query.where('reserved_at', '=', claimedAt)
+      await query.execute()
+    })
     log.debug(`Job ${jobId} released successfully`)
   }
   catch {
@@ -875,22 +893,23 @@ async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetric
     const uuid = crypto.randomUUID()
     const exception = error.stack || error.message
 
-    const { db } = await import('@stacksjs/database/runtime')
-    await db
-      .insertInto('failed_jobs')
-      .values({
-        uuid,
-        connection: 'database',
-        queue: job.queue,
-        payload: job.payload,
-        exception,
-        attempts: metrics.attempts,
-        max_attempts: metrics.maxAttempts,
-        duration_ms: metrics.durationMs,
-        failed_at: failedAt,
-      })
-      .execute()
-    return true
+    return await runQueueWrite(async (runner) => {
+      await runner
+        .insertInto('failed_jobs')
+        .values({
+          uuid,
+          connection: 'database',
+          queue: job.queue,
+          payload: job.payload,
+          exception,
+          attempts: metrics.attempts,
+          max_attempts: metrics.maxAttempts,
+          duration_ms: metrics.durationMs,
+          failed_at: failedAt,
+        })
+        .execute()
+      return true
+    })
   }
   catch (insertError) {
     log.error('Failed to log failed job:', insertError)

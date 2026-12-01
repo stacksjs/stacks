@@ -165,6 +165,52 @@ try {
         finally { useRealTime() }
       }
     }
+    else if (scenario === 'concurrent-delete-without-circuit-table') {
+      await db.unsafe('DROP TABLE queue_circuit_state').execute()
+      await db.unsafe('DROP TABLE job_quarantine').execute()
+      const { startProcessor, stopProcessor } = await import('../../src/worker')
+      const { sqliteWriteOptions } = await import('@stacksjs/database/runtime')
+      const processed: number[] = []
+      ;(globalThis as any).__onConcurrentDrainJob = async (payload: { seq: number }) => {
+        await Bun.sleep(5)
+        // Exercise a concurrent rolling-back transaction on the shared SQLite
+        // connection while sibling jobs are executing deleteJob().
+        if (payload.seq % 2 === 0) {
+          await db.transaction(async () => {
+            await Bun.sleep(2)
+            throw new Error('intentional sibling rollback')
+          }, sqliteWriteOptions()).catch(() => {})
+        }
+        processed.push(payload.seq)
+      }
+      const now = Math.floor(Date.now() / 1000)
+      for (let seq = 1; seq <= 10; seq++) {
+        await db.insertInto('jobs').values({
+          queue: 'notifications',
+          payload: JSON.stringify({ envelopeVersion: 1, jobName: 'ConcurrentDrainJob', payload: { seq }, options: {} }),
+          attempts: 0,
+          reserved_at: null,
+          available_at: now,
+          created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        }).execute()
+      }
+      const worker = startProcessor('notifications', { concurrency: 5 })
+      const deadline = Date.now() + 8_000
+      try {
+        while (Date.now() < deadline) {
+          const remaining = await db.selectFrom('jobs').selectAll().execute()
+          if (remaining.length === 0) break
+          await Bun.sleep(25)
+        }
+        const remaining = await db.selectFrom('jobs').selectAll().execute()
+        assert.equal(remaining.length, 0, `expected all concurrent jobs to delete cleanly, found ${remaining.length} stranded`)
+        assert.equal(processed.length, 10, 'every queued job ran once')
+      }
+      finally {
+        await stopProcessor({ graceMs: 2_000 })
+        await worker
+      }
+    }
     else throw new Error(`Unknown reliability scenario: ${scenario}`)
     console.log(`${scenario} OK`)
   }

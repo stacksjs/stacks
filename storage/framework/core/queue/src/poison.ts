@@ -21,7 +21,7 @@
  */
 
 import { hash } from 'node:crypto'
-import { db, lockRow, sqliteWriteOptions, parseSqlDateTime } from '@stacksjs/database/runtime'
+import { db, lockRow, sqliteWriteOptions, parseSqlDateTime, tableExists } from '@stacksjs/database/runtime'
 import { seedStateRow } from './state-row'
 import { isMissingTableError } from './missing-table'
 
@@ -42,6 +42,13 @@ function warnOnceAboutMissingTable(): void {
     '[queue/poison] job_quarantine table missing - poison detection disabled. '
     + 'Run migrations to enable.',
   )
+}
+
+async function hasPoisonTable(): Promise<boolean> {
+  if (!warnedAboutMissingTable) return true
+  if (!await tableExists('job_quarantine')) return false
+  warnedAboutMissingTable = false
+  return true
 }
 
 
@@ -127,6 +134,7 @@ export async function recordFailureForPoison(
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
 
   try {
+    if (!await hasPoisonTable()) return false
     return await db.transaction(async (tx) => {
       const row = await payloadState(tx, jobName, keys, nowStr, windowMinutes * 60_000)
       if (row.quarantined_at) return true
@@ -198,6 +206,7 @@ export async function quarantineJob(jobName: string, payload?: unknown): Promise
   const keys = payload === undefined ? { current: '*', legacy: '*' } : payloadKeys(payload)
   const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ')
   try {
+    if (!await hasPoisonTable()) return
     await db.transaction(async (tx) => {
       const row = await payloadState(tx, jobName, keys, nowStr, 60 * 60_000)
       await tx.updateTable('job_quarantine').set({ quarantined_at: nowStr }).where('id', '=', Number(row.id)).execute()
