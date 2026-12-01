@@ -1,10 +1,10 @@
 import type { UpdateStore } from '@stacksjs/desktop-build'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkForDesktopUpdate, generateUpdateKeypair, macosReleasePlan, serveUpdateFeed, verifyUpdateManifestSignature } from '@stacksjs/desktop-build'
-import { assertReleasable, publishPlannedReleases, releaseSigningKey, releaseStore } from '../src/build/desktop-release-shared'
+import { assertReleasable, publishPlannedReleases, publishStagedDesktopRelease, releaseSigningKey, releaseStore, stageDesktopRelease } from '../src/build/desktop-release-shared'
 import { craftSupportsUpdater } from '../src/build/macos-native'
 
 /**
@@ -35,8 +35,94 @@ function memoryStore(): UpdateStore & { files: Map<string, string | Uint8Array> 
     read: async key => (typeof files.get(key) === 'string' ? files.get(key) as string : null),
     write: async (key, contents) => { files.set(key, contents) },
     publicUrl: async key => `https://cdn.example.com/${key}`,
+    open: async (key) => {
+      const stored = files.get(key)
+      if (stored === undefined) return null
+      const bytes = typeof stored === 'string' ? new TextEncoder().encode(stored) : stored
+      return { size: bytes.byteLength, stream: async () => new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(bytes); controller.close() },
+      }) }
+    },
   }
 }
+
+describe('retaining and publishing the same desktop release', () => {
+  const version = '1.4.0'
+  const sourceRevision = 'b'.repeat(40)
+  const prefix = 'desktop-updates'
+  const folder = `${prefix}/stable/darwin-arm64`
+  const updateKey = `${folder}/${version}/Library-${version}-arm64.zip`
+  const diskKey = `${folder}/${version}/Library-${version}-arm64.dmg`
+  const manifestKey = `${folder}/latest.json`
+  const recordKey = `${prefix}/stable/release.json`
+
+  async function checkpoint() {
+    const root = temporary()
+    const plan = macosReleasePlan({ output: root, appName: 'Library', version, architecture: 'arm64' })
+    mkdirSync(plan.staged, { recursive: true })
+    writeFileSync(plan.update, 'notarized update')
+    writeFileSync(plan.dmg, 'notarized installer')
+    const store = memoryStore()
+    const options = { store, updates, channel: 'stable', prefix, dryRun: false, appName: 'Library', version, sourceRevision, releaseDir: join(root, 'release') }
+    await stageDesktopRelease({ ...options, planned: [{ target: plan.target, directory: plan.staged, update: plan.update, downloads: [plan.dmg] }], privateKey: keys.privateKey, keyId: 'main' })
+    expect(store.files.size).toBe(0)
+    const restored = temporary()
+    cpSync(options.releaseDir, restored, { recursive: true })
+    rmSync(root, { recursive: true, force: true })
+    return { store, options: { ...options, releaseDir: restored }, restored }
+  }
+
+  for (const failOn of [manifestKey, recordKey]) {
+    test(`resumes from a different checkout after failure when writing ${failOn.split('/').at(-1)}`, async () => {
+      const { store, options, restored } = await checkpoint()
+      const manifest = readFileSync(join(restored, 'darwin-arm64', 'latest.json'), 'utf8')
+      const interrupted = { ...store, write: async (key: string, bytes: string | Uint8Array) => {
+        if (key === failOn) throw new Error('Publication interrupted')
+        await store.write(key, bytes)
+      } }
+      await expect(publishStagedDesktopRelease({ ...options, store: interrupted })).rejects.toThrow('Publication interrupted')
+      expect(store.files.has(updateKey)).toBe(true)
+      expect(store.files.has(diskKey)).toBe(true)
+      const writes: string[] = []
+      const retry = { ...store, write: async (key: string, bytes: string | Uint8Array) => {
+        writes.push(key)
+        await store.write(key, bytes)
+      } }
+      await publishStagedDesktopRelease({ ...options, store: retry })
+      expect(await store.read(manifestKey)).toBe(manifest)
+      expect(writes).toEqual(failOn === manifestKey ? [manifestKey, recordKey] : [recordKey])
+      writes.length = 0
+      await publishStagedDesktopRelease({ ...options, store: retry })
+      expect(writes).toEqual([])
+    })
+  }
+
+  test('rejects an altered checkpoint, a different source revision, and an equal-length altered installer', async () => {
+    const { store, options, restored } = await checkpoint()
+    await expect(publishStagedDesktopRelease({ ...options, sourceRevision: 'a'.repeat(40) })).rejects.toThrow('source revision')
+    const indexPath = join(restored, 'release-index.json')
+    const original = readFileSync(indexPath, 'utf8')
+    const envelope = JSON.parse(original)
+    writeFileSync(indexPath, JSON.stringify({ ...envelope, index: envelope.index.replace('Library', 'Example') }))
+    await expect(publishStagedDesktopRelease(options)).rejects.toThrow('index signature verification failed')
+    writeFileSync(indexPath, original)
+    writeFileSync(join(restored, 'darwin-arm64', diskKey.split('/').at(-1)!), 'notarized Installer')
+    await expect(publishStagedDesktopRelease(options)).rejects.toThrow('staged SHA-256')
+    expect(store.files.size).toBe(0)
+  })
+
+  test('rejects a conflicting remote package and a newer feed before uploading', async () => {
+    const { store, options, restored } = await checkpoint()
+    const manifest = readFileSync(join(restored, 'darwin-arm64', 'latest.json'), 'utf8')
+    await store.write(diskKey, new TextEncoder().encode('notarized Installer'))
+    await expect(publishStagedDesktopRelease(options)).rejects.toThrow('different artifact already exists')
+    expect([...store.files.keys()]).toEqual([diskKey])
+    store.files.clear()
+    await store.write(manifestKey, manifest.replace('"1.4.0"', '"1.5.0"'))
+    await expect(publishStagedDesktopRelease(options)).rejects.toThrow('already serves a newer version')
+    expect([...store.files.keys()]).toEqual([manifestKey])
+  })
+})
 
 describe('craftSupportsUpdater', () => {
   test('recognises the option in source and once minified', () => {

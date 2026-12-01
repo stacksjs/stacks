@@ -64,6 +64,13 @@ describe('what the flags hand the actions', () => {
     })
   })
 
+  test('preparation and publication are separate release phases', () => {
+    expect(releaseDesktopEnvironment({ prepareOnly: true }, { DESKTOP_PACKAGE: '1' })).toEqual({ DESKTOP_RELEASE_PHASE: 'prepare' })
+    expect(releaseDesktopEnvironment({ publishPrepared: true }, { DESKTOP_PACKAGE: '1' })).toEqual({ DESKTOP_RELEASE_PHASE: 'publish' })
+    expect(releaseDesktopKind({ webview: true, macos: false }, { prepareOnly: true, publishPrepared: true })).toEqual({ error: expect.stringContaining('Choose only one') })
+    expect(releaseDesktopKind({ webview: false, macos: true }, { prepareOnly: true, packageOnly: true })).toEqual({ error: expect.stringContaining('Choose only one') })
+  })
+
   test('nothing is set for a flag that was not given, so CI secrets stand', () => {
     expect(releaseDesktopEnvironment({}, { DESKTOP_PACKAGE: '1' })).toEqual({})
   })

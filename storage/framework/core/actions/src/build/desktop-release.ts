@@ -17,7 +17,7 @@ import {
   splitDesktopTarget,
 } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
-import { assertReleasable, assertReleaseSource, publishPlannedReleases, releaseSigningKey, releaseStore } from './desktop-release-shared'
+import { assertReleasable, assertReleaseSource, currentReleaseRevision, publishPlannedReleases, publishStagedDesktopRelease, releaseSigningKey, releaseStore, stageDesktopRelease } from './desktop-release-shared'
 import { notaryArguments, packageMacRelease } from './notarize'
 
 /**
@@ -58,11 +58,22 @@ const collision = desktopUpdatesCollision((await loadDesktopConfig(root)) ?? {})
 if (collision) throw new Error(collision)
 
 const dryRun = process.env.DESKTOP_RELEASE_DRY_RUN === '1'
+const phase = process.env.DESKTOP_RELEASE_PHASE
+if (phase && dryRun) throw new Error('Choose either --dry-run or a separate desktop release phase.')
 const updates = config.updates
 const channel = process.env.DESKTOP_RELEASE_CHANNEL || config.updates.channel || 'stable'
 const prefix = config.updates.prefix ?? DEFAULT_UPDATE_PREFIX
 const output = resolve(root, config.output)
 const releaseDir = join(output, 'release')
+const destination = { store: await releaseStore(updates, dryRun), updates, channel, prefix, dryRun }
+if (phase === 'publish') {
+  const sourceRevision = currentReleaseRevision(root)
+  assertReleaseSource(root, sourceRevision)
+  await publishStagedDesktopRelease({ ...destination, appName: config.appName, version: config.version, sourceRevision, releaseDir })
+  await log.success(`Published the prepared release of ${config.appName} ${config.version} on ${channel}.`)
+  process.exit(0)
+}
+
 
 interface BuildRecord {
   version: string
@@ -83,8 +94,6 @@ const { privateKey, keyId } = releaseSigningKey(updates, 'webview.updates')
 
 const notes = process.env.DESKTOP_RELEASE_NOTES ? readFileSync(resolve(root, process.env.DESKTOP_RELEASE_NOTES), 'utf8').trim() : undefined
 const { signingIdentity, notary } = resolveDmgPackaging({ flags: {}, env: process.env })
-
-const destination = { store: await releaseStore(updates, dryRun), updates, channel, prefix, dryRun }
 
 interface Planned extends PlannedRelease {
   prepare: () => Promise<void>
@@ -178,5 +187,7 @@ for (const item of planned) {
   await item.prepare()
 }
 
-await publishPlannedReleases({ ...destination, planned, appName: config.appName, version: config.version, sourceRevision, privateKey, keyId, notes, releaseDir })
+const release = { ...destination, planned, appName: config.appName, version: config.version, sourceRevision, privateKey, keyId, notes, releaseDir }
+if (phase === 'prepare') await log.success(`Prepared desktop release at ${await stageDesktopRelease(release)}.`)
+else await publishPlannedReleases(release)
 process.exitCode = 0

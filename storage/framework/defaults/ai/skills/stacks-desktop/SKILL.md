@@ -481,6 +481,17 @@ and `.dmg`), so the same feed route, artifact route and download page serve it. 
   give `macos.updates` its own `prefix` and `feedUrl`, and answer that path from an action of your own with
   `answerUpdateFeed({ app: 'macos', ... })` and `answerUpdateArtifact({ app: 'macos', ... })`.
 
+**CI artifact retention.** Run `buddy release:desktop --prepare-only` to
+sign and notarize the release, then save `release-index.json` and the target
+subdirectories it names from the desktop output's `release/` directory.
+Restore them to the same location in a clean checkout of the same commit
+and run `buddy release:desktop --publish-prepared` with the same app and
+channel. The publication job needs access to the update store and the app's
+public keys. It checks the signed index, the original artifact digests, and
+any files already in the feed before uploading. A retry can finish an
+interrupted release with the retained files. An older release or a conflicting
+manifest or byte digest is refused. Serialize publishers for the same feed.
+
 **Pantry.** `--package-only` is the build step of Pantry's native app pipeline (`ts-pantry/native`
 `prepareNativeRelease`): it builds the Developer ID app and a signed DMG and writes `.pantry/native/artifact.json`
 (the DMG as `path`, the `.app` as `appPath`, the executable name, bundle id, version, build number), then stops.

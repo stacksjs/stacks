@@ -18,7 +18,7 @@ import {
   validateMacosDesktop,
 } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
-import { assertReleasable, assertReleaseSource, publishPlannedReleases, releaseSigningKey, releaseStore } from './desktop-release-shared'
+import { assertReleasable, assertReleaseSource, currentReleaseRevision, publishPlannedReleases, publishStagedDesktopRelease, releaseSigningKey, releaseStore, stageDesktopRelease } from './desktop-release-shared'
 import { notaryArguments, packageMacRelease } from './notarize'
 
 /**
@@ -49,7 +49,8 @@ import { notaryArguments, packageMacRelease } from './notarize'
  */
 process.exitCode = 1
 
-if (process.platform !== 'darwin') throw new Error('A native macOS app is signed and notarized on macOS. Run this release on a Mac.')
+const phase = process.env.DESKTOP_RELEASE_PHASE
+if (phase !== 'publish' && process.platform !== 'darwin') throw new Error('A native macOS app is signed and notarized on macOS. Run this release on a Mac.')
 
 const root = projectPath()
 const pkg = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string } : {}
@@ -60,6 +61,7 @@ if (errors.length) throw new Error(`config/desktop.ts macos cannot be released:\
 
 const dryRun = process.env.DESKTOP_RELEASE_DRY_RUN === '1'
 const packageOnly = process.env.DESKTOP_RELEASE_PACKAGE_ONLY === '1'
+if (phase && (dryRun || packageOnly)) throw new Error('Choose a separate desktop release phase without --dry-run or --package-only.')
 if (dryRun && packageOnly) throw new Error('--package-only publishes nothing, so there is nothing for --dry-run to hold back. Pass one of them.')
 const updates = config.updates
 if (!updates && !packageOnly)
@@ -70,6 +72,19 @@ if (updates && !packageOnly) {
 }
 
 const output = macosOutputDirectory(root, config)
+const releaseDir = join(output, 'release')
+if (phase === 'publish' && updates) {
+  const sourceRevision = currentReleaseRevision(root)
+  assertReleaseSource(root, sourceRevision)
+  const channel = process.env.DESKTOP_RELEASE_CHANNEL || updates.channel || 'stable'
+  await publishStagedDesktopRelease({
+    store: await releaseStore(updates, false), updates, channel, prefix: updates.prefix ?? DEFAULT_UPDATE_PREFIX, dryRun: false,
+    appName: config.appName, version: config.version, sourceRevision, releaseDir,
+  })
+  await log.success(`Published the prepared release of ${config.appName} ${config.version} on ${channel}.`)
+  process.exit(0)
+}
+
 const app = join(output, `${config.appName}.app`)
 const build = readMacosBuildRecord(output, config.appName)
 if (!build || !existsSync(app)) throw new Error('Nothing was built. Run this without --skip-build, which builds the Developer ID app first.')
@@ -80,8 +95,6 @@ if (updates && !packageOnly && !build.updater)
   throw new Error(`${app} was built without the updater, so the release it published would be the last one it ever installed. Build again with a craft-native that has it.`)
 
 const { target, staged, update, dmg } = macosReleasePlan({ output, appName: config.appName, version: config.version, architecture: build.architecture })
-const releaseDir = join(output, 'release')
-
 let sourceRevision = ''
 if (!packageOnly) {
   if (!build.sourceRevision || !/^[0-9a-f]{40}$/.test(build.sourceRevision)) throw new Error('A release names the commit it was built from, and this build has none. Build from a Git checkout.')
@@ -103,6 +116,8 @@ if (!dryRun && !unsignedPackage) {
 const signingIdentity = process.env.DESKTOP_SIGNING_IDENTITY || process.env.APPLE_SIGNING_IDENTITY || (build.signedWith === 'ad hoc' ? undefined : build.signedWith)
 // A release is notarized, so the App Store Connect key is used without `--notarize` having to ask for it.
 const notary = dryRun || packageOnly ? undefined : resolveDmgPackaging({ flags: { notarize: true }, env: process.env }).notary
+if (phase === 'prepare' && (!notary || !signingIdentity))
+  throw new Error('--prepare-only requires a Developer ID identity and notary credentials.')
 
 const planned: PlannedRelease = { target: target as DesktopTargetName, directory: staged, update, downloads: [dmg] }
 
@@ -140,10 +155,12 @@ finally {
 }
 
 if (publishing) {
-  await publishPlannedReleases({
+  const release = {
     ...publishing.destination, planned: [planned], appName: config.appName, version: config.version, sourceRevision,
     privateKey: publishing.key.privateKey, keyId: publishing.key.keyId, notes: publishing.notes, releaseDir,
-  })
+  }
+  if (phase === 'prepare') await log.success(`Prepared desktop release at ${await stageDesktopRelease(release)}.`)
+  else await publishPlannedReleases(release)
 }
 else {
   await log.success(`Packaged ${dmg}`)

@@ -1,6 +1,6 @@
 import type { DesktopUpdatesConfig } from '@stacksjs/types'
 import type { DesktopUpdateManifest } from './updater'
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { createReadStream, statSync } from 'node:fs'
 import { updateManifestPayload, validateUpdateManifest, verifyUpdateManifestSignature } from './updater'
 
@@ -98,6 +98,24 @@ export function signUpdateManifest(unsigned: UnsignedUpdateManifest, privateKey:
   validateUpdateManifest(manifest)
   verifyUpdateManifestSignature(manifest, { [keyId]: updatePublicKey(privateKey) })
   return manifest
+}
+
+/** Sign the staged release index separately from the manifest an app installs. */
+export function signDesktopReleaseIndex(index: string, keyId: string, privateKey: string): string {
+  return sign(null, releaseIndexPayload(index, keyId), privateKeyObject(privateKey)).toString('base64url')
+}
+
+export function verifyDesktopReleaseIndex(index: string, keyId: string, signature: string, trustedKeys: Record<string, string>): void {
+  const encoded = Object.hasOwn(trustedKeys, keyId) ? trustedKeys[keyId] : undefined
+  if (!encoded?.startsWith(UPDATE_PUBLIC_PREFIX)) throw new Error('Desktop release index signing key is not trusted.')
+  const key = createPublicKey({ key: Buffer.from(encoded.slice(UPDATE_PUBLIC_PREFIX.length), 'base64url'), format: 'der', type: 'spki' })
+  const bytes = Buffer.from(signature, 'base64url')
+  if (key.asymmetricKeyType !== 'ed25519' || bytes.length !== 64 || !verify(null, releaseIndexPayload(index, keyId), key, bytes))
+    throw new Error('Desktop release index signature verification failed.')
+}
+
+function releaseIndexPayload(index: string, keyId: string): Buffer {
+  return Buffer.from(JSON.stringify(['stacks-desktop-release-index-v1', keyId, index]), 'utf8')
 }
 
 /** A file's size and SHA-256, read as a stream: an installer is too large to hold twice. */

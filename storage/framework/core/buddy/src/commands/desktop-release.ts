@@ -17,6 +17,8 @@ interface ReleaseDesktopOptions {
   apiKeyPath?: string
   native?: boolean
   packageOnly?: boolean
+  prepareOnly?: boolean
+  publishPrepared?: boolean
   channel?: string
   notes?: string
   skipBuild?: boolean
@@ -43,6 +45,8 @@ export function releaseDesktopEnvironment(options: ReleaseDesktopOptions, env: R
   if (options.channel) set.DESKTOP_RELEASE_CHANNEL = options.channel
   if (options.notes) set.DESKTOP_RELEASE_NOTES = options.notes
   if (options.dryRun) set.DESKTOP_RELEASE_DRY_RUN = '1'
+  if (options.prepareOnly) set.DESKTOP_RELEASE_PHASE = 'prepare'
+  if (options.publishPrepared) set.DESKTOP_RELEASE_PHASE = 'publish'
   if (options.allowDirty) set.DESKTOP_RELEASE_ALLOW_DIRTY = '1'
   // The installers a release publishes are made by the build.
   if (!env.DESKTOP_PACKAGE) set.DESKTOP_PACKAGE = '1'
@@ -64,7 +68,9 @@ export function releaseMacosEnvironment(options: Pick<ReleaseDesktopOptions, 'pa
  * for the AppKit one, the rule `build:desktop` and `dev:desktop` already
  * follow, so the three commands always mean the same app.
  */
-export function releaseDesktopKind(declared: { webview: boolean, macos: boolean }, options: Pick<ReleaseDesktopOptions, 'native' | 'packageOnly' | 'dryRun'> = {}): { kind: 'webview' | 'macos' } | { error: string } {
+export function releaseDesktopKind(declared: { webview: boolean, macos: boolean }, options: Pick<ReleaseDesktopOptions, 'native' | 'packageOnly' | 'dryRun' | 'prepareOnly' | 'publishPrepared'> = {}): { kind: 'webview' | 'macos' } | { error: string } {
+  if ((options.prepareOnly && options.publishPrepared) || ((options.prepareOnly || options.publishPrepared) && (options.packageOnly || options.dryRun)))
+    return { error: 'Choose only one of --prepare-only, --publish-prepared, --package-only, and --dry-run.' }
   if (options.native && !declared.macos) return { error: 'config/desktop.ts has no macos section, so there is no AppKit app for --native to release.' }
   const kind = options.native || !declared.webview ? (declared.macos ? 'macos' : undefined) : 'webview'
   if (!kind) return { error: 'config/desktop.ts has no webview or macos section. `release:desktop` releases a desktop app people download; a Mac App Store app is `desktop:apple:publish`.' }
@@ -158,6 +164,8 @@ export function desktopRelease(buddy: CLI): void {
     .option('--notes <file>', 'Release notes, shown by the app before it updates')
     .option('--skip-build', 'Release what was already built: `buddy build:desktop` targets (including `--import`ed ones), or the Developer ID AppKit app of an earlier run', { default: false })
     .option('--package-only', 'AppKit app: stop at the Developer ID app and a signed DMG, and record them in .pantry/native/artifact.json. Nothing is notarized or published: the build step of Pantry\'s native app pipeline', { default: false })
+    .option('--prepare-only', 'Sign and notarize the release, then stage the files and signed release index without uploading', { default: false })
+    .option('--publish-prepared', 'Publish the verified files retained from --prepare-only without building or notarizing again', { default: false })
     .option('--dry-run', 'Do everything except notarize and upload; write the signed manifests locally', { default: false })
     .option('--allow-dirty', 'Release from a working tree with uncommitted changes', { default: false })
     .option('--verbose', 'Enable verbose output', { default: false })
@@ -195,7 +203,7 @@ export function desktopRelease(buddy: CLI): void {
 
       const build = macos ? Action.BuildDesktopMacos : Action.BuildDesktopWebview
       const release = macos ? Action.ReleaseDesktopMacos : Action.ReleaseDesktop
-      for (const action of options.skipBuild ? [release] : [build, release]) {
+      for (const action of (options.skipBuild || options.publishPrepared) ? [release] : [build, release]) {
         const result = await runAction(action, options)
         if (resultFailed(result)) {
           await outro('While running the release:desktop command, there was an issue', { startTime: perf, useSeconds: true }, result.error)
@@ -206,7 +214,7 @@ export function desktopRelease(buddy: CLI): void {
       // Pantry's native app pipeline reads what was built from here. A project
       // that uses it (pantry.json has `native`) gets the record after every
       // real release too, so the released app is the one Pantry can publish.
-      if (macos && !options.dryRun) {
+      if (macos && !options.dryRun && !options.prepareOnly && !options.publishPrepared) {
         const { readNativeAppConfig } = await import('ts-pantry/native')
         if (options.packageOnly) {
           await log.success(`Recorded ${await recordMacosPantryArtifact(root, pkgVersion)} in .pantry/native/artifact.json`)
