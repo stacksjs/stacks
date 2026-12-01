@@ -1023,6 +1023,14 @@
       "devDependencies": {
         "better-dx": "^0.2.41",
       },
+      "peerDependencies": {
+        "@stacksjs/database": "workspace:*",
+        "@stacksjs/storage": "workspace:*",
+      },
+      "optionalPeers": [
+        "@stacksjs/database",
+        "@stacksjs/storage",
+      ],
     },
     "storage/framework/core/mobile": {
       "name": "@stacksjs/mobile",

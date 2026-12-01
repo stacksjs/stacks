@@ -17,6 +17,23 @@ interface QuarantinedItem {
   quarantinedAt: string
 }
 
+const SURFACE_OPTIONS = [
+  { value: 'all', label: 'All surfaces' },
+  { value: 'storage', label: 'Storage' },
+  { value: 'forms', label: 'Forms' },
+  { value: 'email', label: 'Email' },
+  { value: 'ai', label: 'AI' },
+  { value: 'fileManager', label: 'File Manager' },
+  { value: 'validation', label: 'Validation' },
+]
+
+const VERDICT_OPTIONS = [
+  { value: 'all', label: 'All verdicts' },
+  { value: 'infected', label: 'Infected' },
+  { value: 'suspicious', label: 'Suspicious' },
+  { value: 'error', label: 'Scan Error' },
+]
+
 const VERDICT_CLASSES: Record<string, string> = {
   infected: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
   suspicious: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
@@ -33,7 +50,8 @@ const COLUMNS = [
 
 const ROW_ACTIONS = [
   { action: 'restore', label: 'Restore', icon: 'i-hugeicons-undo-02' },
-  { action: 'delete', label: 'Delete', icon: 'i-hugeicons-delete-02', class: 'text-red-500' },
+  // The table gives delete its standard icon and colour.
+  { action: 'delete', label: 'Delete' },
 ]
 
 const items = state<QuarantinedItem[]>([])
@@ -135,6 +153,11 @@ async function deleteItem(id: string): Promise<void> {
   }
 }
 
+// A dropdown filters at once; the search box waits for Apply.
+function applyFilters(): void {
+  void loadQuarantine()
+}
+
 function handleRowAction(payload: { action: string, row: QuarantinedItem }): void {
   if (payload.action === 'restore')
     void restoreItem(payload.row.id, false)
@@ -147,10 +170,10 @@ onMount(() => {
 })
 </script>
 
-<section data-quarantine-dashboard class="space-y-6 p-6">
+<section data-quarantine-dashboard class="flex flex-col gap-6 p-6">
   <header class="flex flex-wrap items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Malware Quarantine</h1>
+      <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Malware Quarantine</h1>
       <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
         Refused uploads stored privately under SHA-256 with no original extension. Retention: {{ retentionDays() }} days.
       </p>
@@ -158,50 +181,11 @@ onMount(() => {
     <Button variant="secondary" :loading="loading()" @click="loadQuarantine()">Refresh</Button>
   </header>
 
-  <div class="flex flex-wrap items-end gap-3">
-    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-      Search
-      <input
-        type="search"
-        placeholder="Filename, SHA-256, signature..."
-        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
-        :value="searchQuery()"
-        @input="searchQuery.set($event.target.value)"
-      />
-    </label>
-
-    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-      Surface
-      <select
-        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
-        :value="surfaceFilter()"
-        @change="surfaceFilter.set($event.target.value); loadQuarantine()"
-      >
-        <option value="all">All surfaces</option>
-        <option value="storage">Storage</option>
-        <option value="forms">Forms</option>
-        <option value="email">Email</option>
-        <option value="ai">AI</option>
-        <option value="fileManager">File Manager</option>
-        <option value="validation">Validation</option>
-      </select>
-    </label>
-
-    <label class="flex flex-col gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-      Verdict
-      <select
-        class="h-8 rounded-lg border border-black/10 bg-white px-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
-        :value="verdictFilter()"
-        @change="verdictFilter.set($event.target.value); loadQuarantine()"
-      >
-        <option value="all">All verdicts</option>
-        <option value="infected">Infected</option>
-        <option value="suspicious">Suspicious</option>
-        <option value="error">Scan Error</option>
-      </select>
-    </label>
-
-    <Button variant="secondary" @click="loadQuarantine()">Apply</Button>
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="sm:col-span-2"><SearchFilter v-model:searchValue="searchQuery" placeholder="Filename, SHA-256, signature..." ariaLabel="Search quarantined files" /></div>
+    <Select v-model:value="surfaceFilter" @change="applyFilters" ariaLabel="Upload surface" placeholder="" :options="SURFACE_OPTIONS" />
+    <Select v-model:value="verdictFilter" @change="applyFilters" ariaLabel="Scan verdict" placeholder="" :options="VERDICT_OPTIONS" />
+    <div><Button variant="secondary" @click="applyFilters()">Apply</Button></div>
   </div>
 
   <div :if="errorMessage()" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
