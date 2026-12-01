@@ -72,6 +72,7 @@ jobs:
         # The CLI only, as in ci.yml: a preview deploy needs none of the app's
         # system packages, and one of them has no Linux download.
         with:
+          version: '0.11.231'
           install: 'false'
 
       - name: Install dependencies
