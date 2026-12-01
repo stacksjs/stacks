@@ -1,5 +1,32 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.749...v0.75.750)
+
+## ✨ Features
+
+- **actions**: resolve latest stable Bun release and verify lockfile in upgrade:bun ([949a2a7](https://github.com/stacksjs/stacks/commit/949a2a7)) _(by Chris Breuer)_ ([#3517](https://github.com/stacksjs/stacks/issues/3517), [#3280](https://github.com/stacksjs/stacks/issues/3280), [#3279](https://github.com/stacksjs/stacks/issues/3279))
+
+## 🐛 Bug Fixes
+
+- **commerce**: no-op same-status stop transitions and deduplicate courier backfill pings ([80757d8](https://github.com/stacksjs/stacks/commit/80757d8)) _(by Chris Breuer)_ ([#3518](https://github.com/stacksjs/stacks/issues/3518), [#3508](https://github.com/stacksjs/stacks/issues/3508))
+- **buddy**: accept whitespace and equals --queue/-q values in queue:work ([e6044bd](https://github.com/stacksjs/stacks/commit/e6044bd)) _(by Chris Breuer)_ ([#3531](https://github.com/stacksjs/stacks/issues/3531))
+
+## 📝 Documentation
+
+- **skills**: add docs pages and sidebar entries for AnalyticsHQ, BugHQ, CommsHQ, and LogHQ skills ([e00bec7](https://github.com/stacksjs/stacks/commit/e00bec7)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **router,dashboard**: cover TLS gateway CSRF seeding, cold middleware deduplication, and soft-auth MeAction ([dbc92d2](https://github.com/stacksjs/stacks/commit/dbc92d2)) _(by Chris Breuer)_ ([#3527](https://github.com/stacksjs/stacks/issues/3527), [#3507](https://github.com/stacksjs/stacks/issues/3507), [#3485](https://github.com/stacksjs/stacks/issues/3485))
+
+## 🔧 Chores
+
+- **docs**: refresh native skills catalog ([efc9ed5](https://github.com/stacksjs/stacks/commit/efc9ed5)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.748...v0.75.749)
 
 ## 🐛 Bug Fixes
