@@ -26,7 +26,7 @@ overrides, rather than editing framework-managed files.
 | `-V, --version <version>` | Select a published framework version |
 | `--stable` | Select the latest stable release |
 | `--canary` | Select the canary channel; vendored apps sync `main`, package-managed apps use the npm `canary` dist-tag |
-| `--from <path>` | Sync a vendored app from a local Stacks source checkout |
+| `--from <path>` | Use a local Stacks checkout: a vendored app syncs its source, a package-managed app builds and installs its packages |
 | `--dry-run` | Preview without writing files, installing dependencies, running migrations, or refreshing AI setup |
 | `--allow-downgrade` | Accept older dependency versions that the target release requires |
 | `-f, --force` | Reapply the selected target; in vendored apps, also allow overwriting uncommitted managed files |
@@ -43,8 +43,9 @@ buddy upgrade --from ~/Code/stacks --dry-run
 An explicit version selects that release. Otherwise the saved channel applies,
 with stable as the default. A vendored app can auto-detect a nearby Stacks
 checkout when no explicit release/channel choice prevents it. Read the printed
-`source:` line to confirm what will be installed. `--from` is for vendored apps;
-package-managed apps install published releases.
+`source:` line to confirm what will be installed. In a package-managed app,
+`--from` installs the checkout's own build instead of a published release; see
+[A local Stacks checkout](#a-local-stacks-checkout).
 
 Stable refers to the published release channel, not a guarantee that your app
 needs no compatibility testing. Review the [release notes](https://github.com/stacksjs/stacks/releases)
@@ -58,6 +59,35 @@ When `storage/framework/core` is absent, the upgrade selects a published
 `stacks` release, aligns applicable framework declarations in `package.json`,
 and installs that exact target. It checks the installed version before syncing
 managed project files from `@stacksjs/defaults`.
+
+#### A local Stacks checkout
+
+`buddy upgrade --from <checkout>` runs unpublished framework changes in a
+package-managed app, including when the checkout and the registry share a
+version number:
+
+- It builds `stacks` and every `@stacksjs/*` package that `stacks` pins, in the
+  checkout, packs them under `storage/framework/runtime/local-stacks/`, points
+  the `overrides` in `package.json` at those tarballs and installs them. Your
+  other overrides stay.
+- The checkout must be a git clone with its dependencies installed, and the
+  build may only write ignored output there. The upgrade records the revision
+  it used and how many uncommitted changes it carried.
+- `--dry-run` names the revision, the packages and the `bun.lock` entries that
+  would move, without building or writing anything.
+- If a build or the install fails, `package.json`, the lockfiles and the
+  installed packages are put back as they were.
+- The overrides point at gitignored files, so do not commit `package.json` or
+  `bun.lock` while they are there. A plain `buddy upgrade` first restores
+  `package.json`, `bun.lock` and `pantry.lock` as they were on the registry and
+  reinstalls the published packages, then upgrades as usual. Add
+  `--version <the release you had>` to return without moving to a newer one.
+
+```bash
+buddy upgrade --from ~/Code/stacks --dry-run
+buddy upgrade --from ~/Code/stacks
+buddy upgrade --version 0.75.755
+```
 
 The invoking CLI bootstraps the install. Completion then runs once in a fresh
 Bun process using the installed target's matching actions package. This lets
