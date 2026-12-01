@@ -41,7 +41,7 @@ export function scaffoldNativeProject(root: string, options: { adopt?: boolean, 
     throw new Error('This project already declares a different Stacks application type.')
   const name = basename(root).replace(/(^|[-_ ])\w/g, word => word.replace(/[-_ ]/g, ' ').toUpperCase())
   pkg.stacks = { ...pkg.stacks, type: 'native' }
-  pkg.devDependencies = { '@buddysh/buddy': '^0.11.13', '@stacksjs/buddy': `^${options.buddyVersion}`, ...pkg.devDependencies }
+  pkg.devDependencies = { '@stacksjs/buddy': `^${options.buddyVersion}`, ...pkg.devDependencies }
   pkg.dependencies = { '@stacksjs/stx': `^${options.stxVersion}`, '@stacksjs/desktop': `^${options.stxVersion}`, ...pkg.dependencies }
   pkg.scripts = { dev: './buddy dev', build: './buddy build', package: './buddy package', 'release:patch': './buddy release --bump patch', 'release:minor': './buddy release --bump minor', 'release:major': './buddy release --bump major', ...pkg.scripts }
 

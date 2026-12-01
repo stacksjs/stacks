@@ -1,4 +1,4 @@
-import type { BuddyConfig } from '@buddysh/buddy'
+import type { BuddyBotConfig } from '@stacksjs/types'
 
 /**
  * buddy-bot is the one dependency bot a Stacks app runs.
@@ -47,4 +47,4 @@ export default {
   },
 
   verbose: false,
-} satisfies BuddyConfig
+} satisfies BuddyBotConfig

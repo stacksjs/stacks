@@ -7,6 +7,7 @@ export * from './auth'
 export * from './oauth'
 export * from './auto-imports'
 export * from './binary'
+export * from './buddy-bot'
 // `./build` removed — exposed `vite` / `vite-ssg` types we no longer use
 // (Stacks builds with Bun). The same applies to `./inspect`, `./pwa`,
 // `./ssg`, and `./layout` which all wrapped vite-* plugins.

@@ -591,14 +591,13 @@ export function migrateAppGatesUser(
 }
 
 /**
- * Point an app's dependency-bot config at the package's current name.
+ * Point an app's dependency-bot config at `@stacksjs/types`.
  *
- * buddy-bot is `@buddysh/buddy` now, and better-dx ships it under that name
- * with its config type renamed `BuddyConfig`. `config/buddy-bot.ts` as every
- * app was scaffolded imports `BuddyBotConfig` from `buddy-bot`, which resolved
- * only while an older lock still held the old package: the first install that
- * re-resolves better-dx drops it, and the file stops compiling (predicthq).
- * The file keeps its name, which the bot still reads.
+ * `better-dx` no longer bundles `@buddysh/buddy` (whose bins collided with
+ * Stacks' own `buddy`/`stacks` under hoisted installs; CI runs it via
+ * `bunx @buddysh/buddy`). Apps previously scaffolded with `buddy-bot` or
+ * `@buddysh/buddy` imports would otherwise fail `tsc` with TS2307. The file
+ * keeps its name, which the bot still reads.
  */
 export function migrateBuddyBotConfig(
   projectRoot: string,
@@ -609,13 +608,13 @@ export function migrateBuddyBotConfig(
     return []
 
   const raw = readFileSync(path, 'utf8')
-  const oldImport = /^import type \{ BuddyBotConfig \} from 'buddy-bot'$/m
+  const oldImport = /^import type \{ (?:BuddyBotConfig|BuddyConfig) \} from '(?:buddy-bot|@buddysh\/buddy)'$/m
   if (!oldImport.test(raw))
     return []
 
   const next = raw
-    .replace(oldImport, `import type { BuddyConfig } from '@buddysh/buddy'`)
-    .replace(/\bBuddyBotConfig\b/g, 'BuddyConfig')
+    .replace(oldImport, `import type { BuddyBotConfig } from '@stacksjs/types'`)
+    .replace(/\bBuddyConfig\b/g, 'BuddyBotConfig')
 
   if (!options.dryRun)
     writeFileSync(path, next)

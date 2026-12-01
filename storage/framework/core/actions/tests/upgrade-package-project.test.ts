@@ -548,20 +548,27 @@ describe('app/Gates.ts moves to GateUser', () => {
   })
 })
 
-describe('config/buddy-bot.ts follows the bot to @buddysh/buddy', () => {
-  const scaffolded = `import type { BuddyBotConfig } from 'buddy-bot'\n\nexport default {\n  repository: { provider: 'github' },\n} satisfies BuddyBotConfig\n`
+describe('config/buddy-bot.ts migrates away from standalone bot packages to @stacksjs/types', () => {
+  const legacyBuddyBot = `import type { BuddyBotConfig } from 'buddy-bot'\n\nexport default {\n  repository: { provider: 'github' },\n} satisfies BuddyBotConfig\n`
+  const legacyBuddySh = `import type { BuddyConfig } from '@buddysh/buddy'\n\nexport default {\n  repository: { provider: 'github' },\n} satisfies BuddyConfig\n`
+  const expected = `import type { BuddyBotConfig } from '@stacksjs/types'\n\nexport default {\n  repository: { provider: 'github' },\n} satisfies BuddyBotConfig\n`
 
-  it('imports BuddyConfig from @buddysh/buddy, once', () => {
-    write('config/buddy-bot.ts', scaffolded)
+  it('imports BuddyBotConfig from @stacksjs/types from either legacy form, once', () => {
+    write('config/buddy-bot.ts', legacyBuddyBot)
     expect(migrateBuddyBotConfig(root)).toEqual([{ path: 'config/buddy-bot.ts', action: 'update' }])
-    expect(readFileSync(join(root, 'config/buddy-bot.ts'), 'utf8')).toBe(`import type { BuddyConfig } from '@buddysh/buddy'\n\nexport default {\n  repository: { provider: 'github' },\n} satisfies BuddyConfig\n`)
+    expect(readFileSync(join(root, 'config/buddy-bot.ts'), 'utf8')).toBe(expected)
+    expect(migrateBuddyBotConfig(root)).toEqual([])
+
+    write('config/buddy-bot.ts', legacyBuddySh)
+    expect(migrateBuddyBotConfig(root)).toEqual([{ path: 'config/buddy-bot.ts', action: 'update' }])
+    expect(readFileSync(join(root, 'config/buddy-bot.ts'), 'utf8')).toBe(expected)
     expect(migrateBuddyBotConfig(root)).toEqual([])
   })
 
   it('writes nothing in a dry run or without a config', () => {
     expect(migrateBuddyBotConfig(root)).toEqual([])
-    write('config/buddy-bot.ts', scaffolded)
+    write('config/buddy-bot.ts', legacyBuddyBot)
     expect(migrateBuddyBotConfig(root, { dryRun: true })).toHaveLength(1)
-    expect(readFileSync(join(root, 'config/buddy-bot.ts'), 'utf8')).toBe(scaffolded)
+    expect(readFileSync(join(root, 'config/buddy-bot.ts'), 'utf8')).toBe(legacyBuddyBot)
   })
 })

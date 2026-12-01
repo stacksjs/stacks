@@ -31,7 +31,8 @@ async function fixture(run: (root: string, project: string, env: Record<string, 
     await executable(join(project, 'buddy'), 'printf "buddy|%s\\n" "$*" >> "$CALLS"; exit 91')
     const env = { PATH: join(root, 'bin'), HOME: join(root, 'home'), TMPDIR: join(root, 'downloads'), CALLS: join(root, 'calls'), PANTRY_VERSION: fixtureVersion, STACKS_VERSION: '0.75.424' }
     for (const name of ['cat', 'grep', 'tr', 'mkdir', 'mktemp', 'rm', 'chmod', 'mv', 'ln', 'unzip']) {
-      const command = name === 'ln' && existsSync('/bin/ln') ? '/bin/ln' : Bun.which(name)
+      // Prefer real OS binaries over Pantry coreutils shims, whose relative wrapper paths break when symlinked into a minimal PATH.
+      const command = Bun.which(name, { PATH: '/usr/bin:/bin' }) ?? Bun.which(name)
       if (!command) throw new Error(`The root bootstrap fixture requires ${name}`)
       await symlink(command, join(root, 'bin', name))
     }

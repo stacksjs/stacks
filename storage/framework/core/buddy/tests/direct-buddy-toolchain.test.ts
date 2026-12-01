@@ -25,7 +25,8 @@ async function fixture(run: (root: string, project: string, env: Record<string, 
     await copyFile(launcher, join(project, 'buddy'))
     const env = { PATH: join(root, 'bin'), HOME: join(root, 'home'), TMPDIR: join(root, 'scratch'), CALLS: join(root, 'calls'), SLEEPS: join(root, 'sleeps'), WATCHDOGS: join(root, 'watchdogs'), PANTRY_VERSION: fixtureVersion }
     for (const name of ['dirname', 'rm', 'sh', 'ls', 'env', 'cat', 'mktemp', 'mkdir', 'cp']) {
-      const command = Bun.which(name)
+      // Prefer real OS binaries over Pantry coreutils shims, whose relative wrapper paths break when symlinked into a minimal PATH.
+      const command = Bun.which(name, { PATH: '/usr/bin:/bin' }) ?? Bun.which(name)
       if (!command) throw new Error(`The direct launcher fixture requires ${name}`)
       await symlink(command, join(root, 'bin', name))
     }
@@ -192,7 +193,7 @@ for (const interpreter of ['/bin/sh', ...(existsSync('/bin/dash') ? ['/bin/dash'
       const ownedPid = join(root, 'owned-pid')
       const timerReady = join(root, 'timer-ready')
       const commandStatus = join(root, 'command-status')
-      const mkfifo = Bun.which('mkfifo')
+      const mkfifo = Bun.which('mkfifo', { PATH: '/usr/bin:/bin' }) ?? Bun.which('mkfifo')
       if (!mkfifo) throw new Error('The process boundary fixture requires native mkfifo')
       expect(Bun.spawnSync([mkfifo, release]).exitCode).toBe(0)
       await executable(broken, '')
