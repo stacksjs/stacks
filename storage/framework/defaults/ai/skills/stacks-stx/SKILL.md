@@ -179,10 +179,32 @@ its POST endpoint is enabled.
 
 Server scripts run per render; client scripts run in the browser. Serialize
 server data through the supported hydration bridge rather than sharing mutable
-process state. In server templates read the request snapshot (including site)
-through `requestContext`; API AsyncLocalStorage site context does not extend
-through STX's asynchronous render boundary. Pair tenant features with
-`stacks-sites`.
+process state.
+
+Distinguish server-installed `requestContext` from render-local STX bindings:
+
+- **`requestContext`** is installed only by Stacks web-server processes
+  (`buddy dev`, `buddy serve`). Use it in server-rendered views to read the
+  per-request snapshot (such as `requestContext.site()`, flash errors, or
+  redirect notices), because API `AsyncLocalStorage` context does not cross
+  STX's async render boundary. Standalone or static builds (`buildStaticSite` /
+  SSG) do **not** install `requestContext`, so reading it in a template built
+  statically fails with `requestContext is not defined`.
+- **Render-local `cookies`** is provided by STX directly for every render: live
+  requests propagate the current request's cookies into pages and components,
+  and static renders receive an empty record `{}`. Use it when a shared header
+  or layout must render cleanly in both static and dynamic builds (for example,
+  a portable cookie-presence hint):
+
+```ts
+// Inside <script server> of a component used in both SSR and static builds
+const hasSessionCookie = Boolean(cookies?.session_id)
+```
+
+Keep per-render isolation (never cache cookies or request snapshots in
+module-level variables) and treat cookie presence as a UI hint only — real
+authentication and authorization always happen on authenticated server/API
+routes. Pair tenant features with `stacks-sites`.
 
 The browser has both eagerly delivered and demand-bundled composables.
 Observers, motion helpers, STX `useForm` and `useCompletion` (inline AI ghost
