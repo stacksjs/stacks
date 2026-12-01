@@ -17,9 +17,11 @@ export const bedrockModels = [
   // Anthropic Claude (inference profiles)
   'global.anthropic.claude-opus-5-5',
   'global.anthropic.claude-sonnet-5-5',
+  'global.anthropic.claude-haiku-5-5',
   'global.anthropic.claude-haiku-4-5-20251001-v1:0',
   'us.anthropic.claude-opus-5-5',
   'us.anthropic.claude-sonnet-5-5',
+  'us.anthropic.claude-haiku-5-5',
   'us.anthropic.claude-haiku-4-5-20251001-v1:0',
   // Amazon Nova
   'amazon.nova-micro-v1:0',

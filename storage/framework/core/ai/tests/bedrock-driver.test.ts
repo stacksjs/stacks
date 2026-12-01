@@ -79,22 +79,62 @@ describe('the Bedrock driver', () => {
     expect(sent[0]!.url).toStartWith('https://bedrock-runtime.us-west-2.amazonaws.com/model/global.anthropic.claude-sonnet-5-5/')
   })
 
-  test('returns structured output from the forced tool call', async () => {
+  test('returns structured output via native Converse outputConfig without forcing a tool (#3380)', async () => {
     const sent = converseReturns({
-      stopReason: 'tool_use',
-      output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't1', name: 'answer', input: { city: 'Paris' } } }] } },
+      stopReason: 'end_turn',
+      output: { message: { role: 'assistant', content: [{ text: '{"city":"Paris"}' }] } },
     })
-    const schema = { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] }
+    const schema = {
+      type: 'object',
+      properties: { city: { type: 'string', minLength: 1 } },
+      required: ['city'],
+    }
+    const before = JSON.stringify(schema)
 
     const result = await bedrock.chat([{ role: 'user', content: 'Where is the Louvre?' }], {
-      responseFormat: { type: 'json_schema', json_schema: { name: 'answer', schema } },
+      responseFormat: { type: 'json_schema', json_schema: { name: 'answer', description: 'City answer', schema } },
     })
 
     expect(JSON.parse(result.content)).toEqual({ city: 'Paris' })
-    expect(sent[0]!.body.toolConfig).toEqual({
-      tools: [{ toolSpec: { name: 'answer', description: 'Returns the result as JSON matching the \'answer\' schema.', inputSchema: { json: schema } } }],
-      toolChoice: { tool: { name: 'answer' } },
+    expect(result.toolCalls).toBeUndefined()
+    expect(sent[0]!.body.toolConfig).toBeUndefined()
+    expect(sent[0]!.body.outputConfig).toEqual({
+      textFormat: {
+        type: 'json_schema',
+        structure: {
+          jsonSchema: {
+            name: 'answer',
+            description: 'City answer',
+            schema: JSON.stringify({
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+              additionalProperties: false,
+            }),
+          },
+        },
+      },
     })
+    expect(JSON.stringify(schema)).toBe(before)
+  })
+
+  test('requests json_object via system instruction without forcing a tool (#3380)', async () => {
+    const sent = converseReturns({
+      stopReason: 'end_turn',
+      output: { message: { role: 'assistant', content: [{ text: '{"ok":true}' }] } },
+    })
+
+    const result = await bedrock.chat([{ role: 'user', content: 'Return JSON' }], {
+      system: 'Be terse.',
+      responseFormat: { type: 'json_object' },
+    })
+
+    expect(JSON.parse(result.content)).toEqual({ ok: true })
+    expect(sent[0]!.body.toolConfig).toBeUndefined()
+    expect(sent[0]!.body.outputConfig).toBeUndefined()
+    expect(sent[0]!.body.system).toEqual([
+      { text: 'Be terse.\n\nReply with a single JSON object and nothing else: no prose and no code fence.' },
+    ])
   })
 })
 

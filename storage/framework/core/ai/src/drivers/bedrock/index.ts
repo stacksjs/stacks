@@ -9,6 +9,7 @@
 
 import type { ConverseCommandInput, ConverseCommandOutput } from '@stacksjs/ts-cloud/aws'
 import type { AIMessage, AIMessageContent, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions } from '../../types'
+import { anthropicJsonSchema } from '../anthropic'
 import { converse, converseStream } from '../../utils/client-bedrock-runtime'
 import { streamText } from '../../utils/stream'
 import { parseToolArguments } from '../../utils/tools'
@@ -106,28 +107,32 @@ export function toConverseMessages(messages: AIMessage[], system?: string): Pick
   return { messages: turns, ...(systemBlocks.length > 0 ? { system: systemBlocks } : {}) }
 }
 
-/**
- * The tool that captures structured output: the model is made to call it, and
- * its input is the object. The same idiom the Anthropic driver uses, since
- * Converse has no JSON mode of its own.
- */
-function structuredOutputTool(format: NonNullable<ChatCompletionOptions['responseFormat']>) {
-  if (format.type === 'json_schema') {
-    return {
-      name: format.json_schema.name,
-      description: `Returns the result as JSON matching the '${format.json_schema.name}' schema.`,
-      inputSchema: { json: format.json_schema.schema },
-    }
-  }
+/** What `json_object` adds to the system prompt: Converse has no schema-free JSON mode. */
+const JSON_OBJECT_INSTRUCTION = 'Reply with a single JSON object and nothing else: no prose and no code fence.'
+
+function withJsonObjectInstruction(system?: string): string {
+  return system ? `${system}\n\n${JSON_OBJECT_INSTRUCTION}` : JSON_OBJECT_INSTRUCTION
+}
+
+function outputConfig(format: ChatCompletionOptions['responseFormat']): ConverseCommandInput['outputConfig'] {
+  if (format?.type !== 'json_schema')
+    return undefined
   return {
-    name: 'structured_output',
-    description: 'Returns the result as a JSON object.',
-    inputSchema: { json: { type: 'object', additionalProperties: true } },
+    textFormat: {
+      type: 'json_schema',
+      structure: {
+        jsonSchema: {
+          schema: JSON.stringify(anthropicJsonSchema(format.json_schema.schema)),
+          name: format.json_schema.name,
+          ...(format.json_schema.description ? { description: format.json_schema.description } : {}),
+        },
+      },
+    },
   }
 }
 
 function toolConfig(options: ChatCompletionOptions): ConverseCommandInput['toolConfig'] {
-  const { tools = [], toolChoice, responseFormat } = options
+  const { tools = [], toolChoice } = options
   const specs = toolChoice === 'none'
     ? []
     : tools.map(tool => ({
@@ -144,40 +149,28 @@ function toolConfig(options: ChatCompletionOptions): ConverseCommandInput['toolC
   else if (toolChoice === 'auto')
     choice = { auto: {} }
 
-  if (responseFormat && responseFormat.type !== 'text') {
-    const output = structuredOutputTool(responseFormat)
-    specs.push(output)
-    // The caller's explicit choice wins, as in the Anthropic driver.
-    choice = choice ?? { tool: { name: output.name } }
-  }
-
   if (specs.length === 0)
     return undefined
   return { tools: specs.map(toolSpec => ({ toolSpec })), ...(choice ? { toolChoice: choice } : {}) }
 }
 
 /**
- * The text and tool calls of a Converse answer. The structured-output tool is
- * internal: its input is the answer, so it is the content, not a call.
+ * The text and tool calls of a Converse answer. Structured output arrives as
+ * text via `outputConfig.textFormat`, so every toolUse block is a real call.
  */
-function readOutput(output: ConverseCommandOutput, outputTool: string | undefined): Pick<AIResult, 'content' | 'toolCalls'> {
+function readOutput(output: ConverseCommandOutput): Pick<AIResult, 'content' | 'toolCalls'> {
   const blocks = output.output.message?.content ?? []
-  const uses = blocks.filter((block): block is Extract<ConverseBlock, { toolUse: unknown }> => 'toolUse' in block)
-  const structured = outputTool ? uses.find(block => block.toolUse.name === outputTool) : undefined
-  const toolCalls: AIToolCall[] = uses
-    .filter(block => block !== structured)
+  const toolCalls: AIToolCall[] = blocks
+    .filter((block): block is Extract<ConverseBlock, { toolUse: unknown }> => 'toolUse' in block)
     .map(block => ({ id: block.toolUse.toolUseId, name: block.toolUse.name, arguments: block.toolUse.input ?? {} }))
-  const content = structured
-    ? JSON.stringify(structured.toolUse.input)
-    : blocks.filter((block): block is { text: string } => 'text' in block).map(block => block.text).join('')
+  const content = blocks.filter((block): block is { text: string } => 'text' in block).map(block => block.text).join('')
   return { content, ...(toolCalls.length > 0 ? { toolCalls } : {}) }
 }
 
 /**
- * The Converse request for a chat completion, streamed or not, and the name
- * of the internal structured-output tool when `responseFormat` asks for one.
+ * The Converse request for a chat completion, streamed or not.
  */
-function converseRequest(messages: AIMessage[], options: ChatCompletionOptions & { system?: string }): { input: ConverseCommandInput, outputTool?: string, region?: string } {
+function converseRequest(messages: AIMessage[], options: ChatCompletionOptions & { system?: string }): { input: ConverseCommandInput, region?: string } {
   const config = resolveConfig()
   const model = options.model || config.model
 
@@ -188,19 +181,20 @@ function converseRequest(messages: AIMessage[], options: ChatCompletionOptions &
   if (options.topP !== undefined) inferenceConfig.topP = options.topP
   if (options.stop !== undefined) inferenceConfig.stopSequences = Array.isArray(options.stop) ? options.stop : [options.stop]
 
+  const system = options.responseFormat?.type === 'json_object'
+    ? withJsonObjectInstruction(options.system)
+    : options.system
   const tools = toolConfig(options)
-  const outputTool = options.responseFormat && options.responseFormat.type !== 'text'
-    ? structuredOutputTool(options.responseFormat).name
-    : undefined
+  const output = outputConfig(options.responseFormat)
 
   return {
     input: {
       modelId: model,
-      ...toConverseMessages(messages, options.system),
+      ...toConverseMessages(messages, system),
       ...(Object.keys(inferenceConfig).length > 0 ? { inferenceConfig } : {}),
+      ...(output ? { outputConfig: output } : {}),
       ...(tools ? { toolConfig: tools } : {}),
     },
-    ...(outputTool ? { outputTool } : {}),
     region: config.region,
   }
 }
@@ -223,11 +217,11 @@ function report(model: string, usage: NonNullable<AIResult['usage']>, startedAt:
  */
 export async function chat(messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> {
   const startedAt = Date.now()
-  const { input, outputTool, region } = converseRequest(messages, options)
+  const { input, region } = converseRequest(messages, options)
   const response = await raceAbort(converse(input, region), options.signal)
 
   const result: AIResult = {
-    ...readOutput(response, outputTool),
+    ...readOutput(response),
     model: input.modelId,
     usage: {
       promptTokens: response.usage?.inputTokens ?? 0,
@@ -247,16 +241,15 @@ export async function chat(messages: AIMessage[], options: ChatCompletionOptions
  *
  * Converse streams a tool call as a `contentBlockStart` carrying its id and
  * name, then `toolUse.input` fragments of one JSON string, so a call is
- * reported at its `contentBlockStop`, whole. The structured-output tool is
- * internal, as in `chat()`: its JSON streams as text. Usage arrives last, in
- * `metadata`.
+ * reported at its `contentBlockStop`, whole. Structured output streams as
+ * text via `outputConfig.textFormat`. Usage arrives last, in `metadata`.
  */
 export async function* streamChatEvents(messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): AsyncGenerator<AIStreamEvent> {
   const startedAt = Date.now()
-  const { input, outputTool, region } = converseRequest(messages, options)
+  const { input, region } = converseRequest(messages, options)
   const { stream } = await converseStream(input, region)
 
-  const toolBlocks = new Map<number, { id: string, name: string, json: string, structured: boolean }>()
+  const toolBlocks = new Map<number, { id: string, name: string, json: string }>()
   const toolCalls: AIToolCall[] = []
   let content = ''
   let usage: AIResult['usage']
@@ -266,7 +259,7 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
     if ('contentBlockStart' in event) {
       const use = event.contentBlockStart.start.toolUse
       if (use)
-        toolBlocks.set(event.contentBlockStart.contentBlockIndex, { id: use.toolUseId, name: use.name, json: '', structured: use.name === outputTool })
+        toolBlocks.set(event.contentBlockStart.contentBlockIndex, { id: use.toolUseId, name: use.name, json: '' })
     }
     else if ('contentBlockDelta' in event) {
       const { contentBlockIndex, delta } = event.contentBlockDelta
@@ -279,15 +272,11 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
         if (!block)
           continue
         block.json += delta.toolUse.input
-        if (block.structured && delta.toolUse.input) {
-          content += delta.toolUse.input
-          yield { type: 'text', text: delta.toolUse.input }
-        }
       }
     }
     else if ('contentBlockStop' in event) {
       const block = toolBlocks.get(event.contentBlockStop.contentBlockIndex)
-      if (block && !block.structured) {
+      if (block) {
         const call: AIToolCall = { id: block.id, name: block.name, arguments: parseToolArguments(block.json, block.name) }
         toolCalls.push(call)
         yield { type: 'tool_call', call }
