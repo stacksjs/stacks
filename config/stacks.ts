@@ -16,11 +16,4 @@ import type { StackExtensionRegistry } from '@stacksjs/types'
  * ] satisfies StackExtensionRegistry
  * ```
  */
-export default [
-  {
-    name: 'my-stack',
-    url: 'stacksjs.com',
-    github: 'stacksjs/my-stack',
-  },
-  // 'blog' // string shorthand works as well
-] satisfies StackExtensionRegistry
+export default [] satisfies StackExtensionRegistry
