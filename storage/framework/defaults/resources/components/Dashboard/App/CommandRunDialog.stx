@@ -1,0 +1,119 @@
+<script client>
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
+
+interface CommandRunResult {
+  command: string
+  args: string[]
+  exitCode: number | null
+  stdout: string
+  stderr: string
+  durationMs: number
+  timedOut: boolean
+  truncated: boolean
+}
+
+// Runs one of the app's commands through the local-only run endpoint and shows
+// what it printed. The server refuses on a hosted dashboard; `allowed` and
+// `reason` come from the inventory so the dialog can say so before trying.
+const open = useReactiveProp('open', false)
+const command = useReactiveProp('command', '')
+const options = useReactiveProp('options', '')
+const allowed = useReactiveProp('allowed', false)
+const reason = useReactiveProp('reason', '')
+const emit = defineEmits(['close'])
+const typed = state('')
+const running = state(false)
+const error = state('')
+const result = state<CommandRunResult | null>(null)
+let wasOpen = false
+
+effect(() => {
+  const isOpen = open()
+  if (isOpen && !wasOpen) {
+    typed.set('')
+    error.set('')
+    result.set(null)
+  }
+  wasOpen = isOpen
+})
+
+const invocation = derived(() => `./buddy ${command()}${typed().trim() ? ` ${typed().trim()}` : ''}`)
+const hint = derived(() => `${options() ? `Options: ${options()}. ` : ''}Runs ${invocation()} in the project, with no input and a one-minute limit.`)
+const stdout = derived(() => result()?.stdout ?? '')
+const stderr = derived(() => result()?.stderr ?? '')
+const truncated = derived(() => Boolean(result()?.truncated))
+const succeeded = derived(() => result()?.exitCode === 0)
+const outcome = derived(() => {
+  const run = result()
+  if (!run)
+    return ''
+  const took = run.durationMs < 1000 ? `${run.durationMs} ms` : `${(run.durationMs / 1000).toFixed(1)} s`
+  if (run.timedOut)
+    return `Stopped after ${took}: it ran past the one-minute limit.`
+  if (run.exitCode === 0)
+    return `Finished in ${took}.`
+  return `Exited with code ${run.exitCode} after ${took}.`
+})
+
+function close(): void {
+  if (!running())
+    emit('close')
+}
+
+async function run(): Promise<void> {
+  if (!allowed() || running())
+    return
+  running.set(true)
+  error.set('')
+  result.set(null)
+  try {
+    result.set(await dashboardApi<CommandRunResult>('/api/dashboard/source/commands/run', {
+      method: 'POST',
+      body: { name: command(), arguments: typed() },
+    }))
+  }
+  catch (failure) {
+    // The route needs a signed-in user even locally; the auth middleware answers first.
+    if (failure instanceof DashboardApiError && failure.status === 401)
+      error.set('Sign in to the dashboard to run commands.')
+    else
+      error.set(failure instanceof Error ? failure.message : 'The command could not be run.')
+  }
+  finally {
+    running.set(false)
+  }
+}
+</script>
+
+<Modal :isOpen="open()" :title="'Run ' + command()" description="Run this command in the project and see what it prints." size="lg" :closable="!running()" @close="close">
+  <form id="command-run-form" @submit.prevent="run">
+    <Input v-model:value="typed" name="arguments" label="Arguments" :hint="hint()" :disabled="!allowed() || running()" autocomplete="off" :spellcheck="false" :monospace="true" />
+  </form>
+
+  <div :if="!allowed()" role="note" class="mt-4 p-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">{{ reason() }}</div>
+  <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+
+  <div :if="outcome()" class="flex flex-col gap-3 mt-4" aria-live="polite" data-command-run-result>
+    <p class="text-sm" :class="succeeded() ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">{{ outcome() }}</p>
+    <div :if="stdout()">
+      <p class="mb-1 font-medium text-neutral-500 text-xs dark:text-neutral-400">Output</p>
+      <pre class="overflow-auto p-3 max-h-80 font-mono text-neutral-800 text-xs whitespace-pre-wrap break-words dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-700" data-command-run-stdout>{{ stdout() }}</pre>
+    </div>
+    <div :if="stderr()">
+      <p class="mb-1 font-medium text-neutral-500 text-xs dark:text-neutral-400">{{ succeeded() ? 'Logs and warnings' : 'Errors' }}</p>
+      <pre class="overflow-auto p-3 max-h-60 font-mono text-xs whitespace-pre-wrap break-words border rounded-lg" :class="succeeded() ? 'text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700' : 'text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900'" data-command-run-stderr>{{ stderr() }}</pre>
+    </div>
+    <p :if="!stdout() && !stderr()" class="text-neutral-500 text-sm dark:text-neutral-400">It printed nothing.</p>
+    <p :if="truncated()" class="text-neutral-500 text-xs dark:text-neutral-400">The output was longer than 256 KB and was cut.</p>
+  </div>
+
+  <template #footer>
+    <div class="flex gap-2 justify-end w-full">
+      <Button :disabled="running()" variant="secondary" @click="close">Close</Button>
+      <Button type="submit" form="command-run-form" :disabled="!allowed()" :loading="running()">
+        <span :if="!running()" class="h-4 w-4 i-hugeicons-play"></span>
+        Run
+      </Button>
+    </div>
+  </template>
+</Modal>

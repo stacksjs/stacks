@@ -1,4 +1,5 @@
 @import('../UI/Table')
+@import('./CommandRunDialog')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -19,6 +20,8 @@ interface SourceItem {
 interface InventoryResponse {
   items: SourceItem[]
   stats: Record<string, number>
+  /** Commands only: whether this dashboard may run them, and why not. */
+  run?: { allowed: boolean, reason: string | null }
 }
 
 const mode = useReactiveProp<InventoryMode>('mode', 'actions')
@@ -28,6 +31,16 @@ const search = state('')
 const loading = state(true)
 const loadError = state('')
 const copyMessage = state('')
+const runPolicy = state<{ allowed: boolean, reason: string | null }>({ allowed: false, reason: null })
+const runTarget = state<SourceItem | null>(null)
+
+/** A Run button on each command. On a hosted dashboard the dialog says why it cannot run. */
+const RUN_ACTIONS = [{ action: 'run', label: 'Run', icon: 'i-hugeicons-play' }]
+
+function handleRowAction(payload: { action: string, row: Record<string, any> }): void {
+  if (payload.action === 'run')
+    runTarget.set(items().find(item => item.path === payload.row.path) ?? null)
+}
 
 /**
  * Actions and Commands read the same way but do not have the same shape.
@@ -56,7 +69,7 @@ const page = derived(() => mode() === 'actions'
     }
   : {
       title: 'Commands',
-      description: 'Inspect the commands this application defines in app/Commands.',
+      description: 'Inspect and run the commands this application defines in app/Commands.',
       empty: 'No command files in app/Commands.',
       scaffold: 'buddy make:command my-command',
       icon: 'i-hugeicons-command-line',
@@ -167,6 +180,7 @@ async function loadInventory(): Promise<void> {
     const response = await dashboardApi<InventoryResponse>(endpoint)
     items.set(response.items || [])
     stats.set(response.stats || {})
+    runPolicy.set(response.run ?? { allowed: false, reason: null })
   }
   catch (error) {
     items.set([])
@@ -255,6 +269,18 @@ onMount(() => {
       :page-size="25"
       :empty-title="search() ? 'No matching source files' : page().empty"
       :empty-description="search() ? 'Try a different name, path, method, or alias.' : 'Use the scaffold command to add one through the native framework workflow.'"
+      :row-actions="mode() === 'commands' ? RUN_ACTIONS : []"
+      action-label-key="name"
+      @row-action="handleRowAction"
     />
   </Card>
+
+  <CommandRunDialog
+    :open="runTarget() !== null"
+    :command="runTarget()?.name ?? ''"
+    :options="(runTarget()?.options ?? []).join(', ')"
+    :allowed="runPolicy().allowed"
+    :reason="runPolicy().reason ?? ''"
+    @close="runTarget.set(null)"
+  />
 </div>

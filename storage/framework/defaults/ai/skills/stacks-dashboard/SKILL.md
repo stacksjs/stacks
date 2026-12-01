@@ -163,6 +163,28 @@ command that hung and the one whose process died with the box. The audit sink
 writes to the application log rather than the dashboard's own database, which is
 the thing an operator with dashboard access could edit.
 
+### Running the app's commands (Commands page)
+
+The Commands page lists `app/Commands` and can run one: Run opens a dialog for
+the arguments, then shows the exit code, the output and how long it took. It
+runs `./buddy <name> ...arguments` in the project through
+`POST /api/dashboard/source/commands/run` (`Infrastructure/CommandRunAction`,
+with the logic in `Infrastructure/command-run.ts`). The rules, each with a test:
+
+- **Local only, for every role.** The action refuses (403) unless
+  `isLocalDeployment()`; the inventory's `run` field says so, and the dialog
+  shows the reason instead of offering Run.
+- **A signed-in user even locally.** The route uses `authenticatedGuard`, not
+  `guard()`, for the reason the remote runner above gives; the action also
+  answers 401 without a user. `command-run-action.test.ts` asserts the route.
+- **Only listed commands, never a shell.** The name must be one the inventory
+  lists. The typed arguments are split into argv (quotes group words, a
+  backslash escapes the next character) and passed as separate words, so
+  `$(...)`, `;` and `|` are just text.
+- **Bounded.** No input (a prompt ends at EOF), a one-minute deadline that
+  stops the run's whole process group, 256 KB of output per stream, colour
+  codes stripped. Each run is logged before it starts and when it ends.
+
 ### Remote terminals (stacksjs/stacks#960)
 
 `/remote` in the dashboard also opens an interactive shell on a host that sets
