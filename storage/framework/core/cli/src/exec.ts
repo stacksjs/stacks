@@ -26,6 +26,55 @@ import { italic } from './utils'
  * const result = await exec('ls', { cwd: '/home' })
  * ```
  */
+function isProcessGroupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0)
+    return true
+  }
+  catch (error: unknown) {
+    return (error as NodeJS.ErrnoException)?.code === 'EPERM'
+  }
+}
+
+async function settleProcessTree(
+  proc: Subprocess<SpawnOptions.Writable, SpawnOptions.Readable, SpawnOptions.Readable>,
+  ownProcessGroup: boolean,
+): Promise<void> {
+  const pid = proc.pid
+  const posixGroup = ownProcessGroup && process.platform !== 'win32' && typeof pid === 'number' && pid > 0
+
+  const signalTree = (signal: NodeJS.Signals) => {
+    if (posixGroup) {
+      try { process.kill(-pid, signal) }
+      catch { /* group may have already exited */ }
+    }
+    try { proc.kill(signal) }
+    catch { /* child may have already exited */ }
+  }
+
+  signalTree('SIGTERM')
+  const termDeadline = Date.now() + 250
+  while (Date.now() < termDeadline) {
+    if (proc.exitCode !== null && (!posixGroup || !isProcessGroupAlive(pid)))
+      return
+    await Promise.race([proc.exited, Bun.sleep(20)])
+  }
+
+  // Escalate to SIGKILL for TERM-ignoring descendants and wait until both the
+  // direct child and its process group have settled (stacksjs/stacks#3207).
+  signalTree('SIGKILL')
+  await Promise.race([proc.exited, Bun.sleep(2000)])
+
+  if (posixGroup) {
+    const killDeadline = Date.now() + 1500
+    while (Date.now() < killDeadline && isProcessGroupAlive(pid)) {
+      try { process.kill(-pid, 'SIGKILL') }
+      catch { break }
+      await Bun.sleep(25)
+    }
+  }
+}
+
 export async function exec(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, Error>> {
   const cmd = Array.isArray(command) ? command : command.match(/(?:[^\s"]|"[^"]*")+/g)
 
@@ -34,6 +83,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
 
   const cwd = options?.cwd ?? process.cwd()
   const timeoutMs = options?.timeoutMs
+  const ownProcessGroup = Boolean(timeoutMs && process.platform !== 'win32')
 
   // Each stream as the caller asked for it, from `stdin`/`stdout`/`stderr` or a
   // `stdio` triple. stdout used to follow stdin whenever stdin was set - and
@@ -47,8 +97,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
     stdin: options?.stdin ?? stdioIn ?? 'inherit',
     stdout: (quiet ? 'ignore' : (options?.stdout ?? stdioOut ?? 'inherit')) as SpawnOptions.Readable,
     stderr: (quiet ? 'ignore' : (options?.stderr ?? stdioErr ?? 'inherit')) as SpawnOptions.Readable,
-
-    // detached: options?.background || false,
+    ...(ownProcessGroup ? { detached: true } : {}),
     cwd,
     env: { ...process.env, ...options?.env },
     onExit(
@@ -90,6 +139,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   }
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
   const exited = await Promise.race([
     proc.exited,
     new Promise<number>((resolve) => {
@@ -97,12 +147,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
         return
 
       timeoutId = setTimeout(() => {
-        try {
-          proc.kill()
-        }
-        catch {
-        }
-
+        timedOut = true
         resolve(ExitCode.FatalError)
       }, timeoutMs)
     }),
@@ -111,8 +156,10 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   if (timeoutId)
     clearTimeout(timeoutId)
 
-  if (timeoutMs && exited === ExitCode.FatalError && proc.exitCode === null)
+  if (timedOut) {
+    await settleProcessTree(proc, ownProcessGroup)
     return err(handleError(`Command timed out after ${timeoutMs}ms: ${italic(cmd.join(' '))} in ${italic(cwd)}`, options))
+  }
 
   if (exited === ExitCode.Success)
     return ok(proc)

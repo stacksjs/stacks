@@ -48,6 +48,16 @@ if ! BUDDY_ENTRY=$(resolve_buddy_entry); then
   exit 1
 fi
 
+kill_descendants() {
+  parent_pid="$1"
+  signal_name="$2"
+  children=$(ps -o pid= --ppid "${parent_pid}" 2>/dev/null || ps -eo pid=,ppid= 2>/dev/null | awk -v p="${parent_pid}" '$2 == p { print $1 }')
+  for child_pid in ${children}; do
+    kill_descendants "${child_pid}" "${signal_name}"
+    kill "-${signal_name}" "${child_pid}" 2>/dev/null || true
+  done
+}
+
 run_with_timeout() {
   timeout_seconds="$1"
   shift
@@ -69,20 +79,23 @@ run_with_timeout() {
     if kill -0 "${cmd_pid}" 2>/dev/null; then
       echo "Command timed out after ${timeout_seconds}s: $*" >&2
       : > "${timeout_flag}"
-      kill "${cmd_pid}" 2>/dev/null || true
-      sleep 2
-      kill -9 "${cmd_pid}" 2>/dev/null || true
+      kill_descendants "${cmd_pid}" TERM
+      kill -TERM "${cmd_pid}" 2>/dev/null || true
+      sleep 1
+      kill_descendants "${cmd_pid}" KILL
+      kill -KILL "${cmd_pid}" 2>/dev/null || true
     fi
   ) &
   watchdog_pid=$!
 
-  wait "${cmd_pid}"
-  status=$?
+  wait "${cmd_pid}" || status=$?
+  status=${status:-0}
 
   kill "${watchdog_pid}" 2>/dev/null || true
   wait "${watchdog_pid}" 2>/dev/null || true
 
   if [ -f "${timeout_flag}" ]; then
+    kill_descendants "${cmd_pid}" KILL
     rm -f "${timeout_flag}"
     return 124
   fi
