@@ -34,6 +34,7 @@ jobs:
     # this app's preview credentials and SSH access to the box.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: preview
     env:
       PREVIEW: pr-${{ github.event.pull_request.number }}
@@ -56,7 +57,7 @@ jobs:
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # The pull request's head, not the merge commit GitHub builds.
           ref: ${{ github.event.pull_request.head.sha }}
@@ -67,7 +68,7 @@ jobs:
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
         # The CLI only, as in ci.yml: a preview deploy needs none of the app's
         # system packages, and one of them has no Linux download.
         with:

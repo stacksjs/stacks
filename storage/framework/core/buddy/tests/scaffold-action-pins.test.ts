@@ -67,3 +67,10 @@ test('every Pantry action in the scaffold is the same pinned commit', () => {
   for (const ref of pinned)
     expect(ref).toMatch(/^pantry-pm\/pantry\/packages\/action@[0-9a-f]{40}\b/)
 })
+
+test('no scaffolded workflow uses Node 20 deprecated action majors', () => {
+  const deprecated = everyRef.filter(ref =>
+    /(?:actions\/checkout@v[1-4]|actions\/cache@v[1-4]|actions\/upload-artifact@v[1-4]|actions\/download-artifact@v[1-4]|webfactory\/ssh-agent@v0\.[0-9]\.)/.test(ref),
+  )
+  expect(deprecated).toEqual([])
+})

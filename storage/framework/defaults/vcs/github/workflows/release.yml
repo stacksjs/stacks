@@ -31,12 +31,12 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       # Always execute the current verifier. Historical source is retained data.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
         with:
           install: 'false'
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -59,7 +59,7 @@ jobs:
         run: bun buddy release:accept --tag "$RELEASE_TAG" --directory storage/framework/runtime/accepted-library-release
       - name: Retain accepted candidate and source receipt
         if: steps.library.outputs.accepted == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stacks-accepted-library
           path: storage/framework/runtime/accepted-library-release/
@@ -71,20 +71,21 @@ jobs:
     needs: accept
     if: needs.accept.outputs.accepted == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
         with:
           install: 'false'
       - run: bun install --frozen-lockfile --ignore-scripts
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: stacks-accepted-library
           path: storage/framework/runtime/library-release/
@@ -102,7 +103,7 @@ jobs:
           chmod 600 .npmrc
           bun buddy release:publish
       - name: Retain registry receipt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stacks-library-registry-receipt
           path: |
@@ -116,21 +117,22 @@ jobs:
     needs: [accept, publish]
     if: always() && needs.accept.result == 'success' && (needs.publish.result == 'success' || needs.accept.outputs.accepted != 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
         with:
           install: 'false'
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Fetch durable release receipts
         if: needs.accept.outputs.accepted == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: stacks-library-registry-receipt
           path: storage/framework/runtime/library-release-receipts/

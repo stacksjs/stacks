@@ -27,6 +27,9 @@ concurrency:
   # activated, or services restarted against the previous release's env.
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   # Is the commit CI passed still the tip of main?
   #
@@ -38,6 +41,7 @@ jobs:
   current:
     if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -76,6 +80,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       needs.current.outputs.latest == 'true'))
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     # Attach a GitHub Environment to get required reviewers and to scope these
     # secrets to it.
     environment: ${{ github.event.inputs.environment || 'production' }}
@@ -103,7 +108,7 @@ jobs:
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # The exact commit CI approved, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
@@ -114,7 +119,7 @@ jobs:
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
         # The CLI only, as in ci.yml. Installing the app's system packages here
         # pulls in the local mail catcher too, which has no Linux download, and
         # a deploy needs none of them: Bun comes from the step above.
@@ -126,11 +131,11 @@ jobs:
         run: bun install --frozen-lockfile
 
       # The deploy talks to the server as root over SSH with BatchMode on, so
-      # the key has to be in an agent before it runs — there is no prompt to
+      # the key has to be in an agent before it runs - there is no prompt to
       # fall back to.
       - name: Load the deploy key
         if: steps.check.outputs.configured == 'true'
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
@@ -186,8 +191,9 @@ jobs:
       - name: Roll back what this deploy made live
         if: failure() && steps.deploy.outcome == 'failure'
         run: |
-          ./buddy deploy:rollback --env ${{ github.event.inputs.environment || 'production' }} --all --only-if-live "$GITHUB_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
-          echo "::error::Deploy of ${GITHUB_SHA::7} failed; sites it had switched were rolled back."
+          ./buddy deploy:rollback --env ${{ github.event.inputs.environment || 'production' }} --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
+          echo "::error::Deploy of ${TARGET_SHA::7} failed; sites it had switched were rolled back."
           exit 1
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
