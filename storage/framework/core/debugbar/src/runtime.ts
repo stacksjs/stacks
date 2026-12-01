@@ -135,6 +135,7 @@ export function beginCollection(active: DebugbarRuntime, request: Request): Coll
 
 function summarize(collection: Collection, response: ResponseSnapshot, sections: Record<string, unknown>): DebugbarSummary {
   const queries = sections.queries as QueriesSection | undefined
+  const models = sections.models as { total?: number } | undefined
   const route = sections.route as RouteSection | undefined
   const view = sections.views as ViewSection | undefined
   const auth = sections.auth as { user?: { id: number | string, name?: string, email?: string } | null } | undefined
@@ -150,6 +151,7 @@ function summarize(collection: Collection, response: ResponseSnapshot, sections:
     memory: Math.round(process.memoryUsage().rss / 1048576 * 10) / 10,
     queries: queries?.count ?? 0,
     queryDuration: queries?.duration ?? 0,
+    ...(models?.total ? { models: models.total } : {}),
     logs: list('logs') + list('messages'),
     exceptions: list('exceptions'),
     route: route ? `${route.method} ${route.path}` : view?.template,

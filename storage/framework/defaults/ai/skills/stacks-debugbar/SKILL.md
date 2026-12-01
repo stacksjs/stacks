@@ -41,15 +41,15 @@ first. Every response carries `X-Debugbar-Id` and a `Server-Timing` entry
 is how the bar finds the record of a `fetch` the page made.
 
 Built-in collectors, each switchable with `collectors: { name: false }`:
-`messages`, `timeline`, `queries`, `exceptions`, `logs`, `views`, `route`,
+`messages`, `timeline`, `queries`, `models`, `exceptions`, `logs`, `views`, `route`,
 `events`, `cache`, `mail`, `jobs`, `auth`, `request`, `environment`.
 
-Queries come from two sources, because the query builder and the model layer
-run on different connections. `db.selectFrom(...)` is heard through
-`registerPersistentQueryHooks`. Model calls (`User.find(1)`) are heard through
-`observeModelQueries` in `@stacksjs/query-builder`, which wraps the model
-executor's SQLite handle. Model statements on MySQL and Postgres, and model
-statements inside a transaction, are not observed.
+Queries from both the query builder (`db.selectFrom(...)`) and the ORM model
+layer (`User.find(1)`, eager relations, and statements inside `db.transaction()`
+across SQLite, PostgreSQL, and MySQL) are observed through
+`registerPersistentQueryHooks` in `@stacksjs/query-builder`. Hydrated model
+counts are recorded via `onModelHydrate` in the `models` collector, with zero
+hook overhead when the debugbar is disabled.
 
 A statement repeated with identical bindings is a duplicate. A read whose
 shape repeats `queries.nPlusOneThreshold` (5) times is flagged as a possible

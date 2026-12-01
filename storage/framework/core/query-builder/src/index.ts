@@ -52,7 +52,7 @@ function hasConfiguredQueryHooks(hooks?: QueryHooks): boolean {
   return Boolean(hooks && Object.values(hooks).some(value => value !== undefined))
 }
 
-function callQueryHooks<K extends 'onQueryStart' | 'onQueryEnd' | 'onQueryError' | 'onSlowQuery'>(
+function callQueryHooks<K extends 'onQueryStart' | 'onQueryEnd' | 'onQueryError' | 'onSlowQuery' | 'onModelHydrate'>(
   hook: K,
   event: Parameters<NonNullable<QueryHooks[K]>>[0],
   configuredHooks?: QueryHooks,
@@ -78,7 +78,7 @@ function callQueryHooks<K extends 'onQueryStart' | 'onQueryEnd' | 'onQueryError'
   }
 }
 
-const DISPATCHED_QUERY_HOOKS = ['onQueryStart', 'onQueryEnd', 'onQueryError', 'onSlowQuery'] as const
+const DISPATCHED_QUERY_HOOKS = ['onQueryStart', 'onQueryEnd', 'onQueryError', 'onSlowQuery', 'onModelHydrate'] as const
 
 function hasListener(kind: typeof DISPATCHED_QUERY_HOOKS[number], configuredHooks?: QueryHooks): boolean {
   if (configuredHooks?.[kind] !== undefined)

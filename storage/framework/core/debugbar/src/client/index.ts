@@ -13,7 +13,7 @@
 import type { DebugbarRecord, DebugbarSummary } from '../types'
 import type { ClientOptions, Entry, PanelHost } from './panels'
 import { bytes, clear, empty, h, ms, safe } from './dom'
-import { authPanel, cachePanel, customPanel, environmentPanel, eventsPanel, exceptionsPanel, jobsPanel, logsPanel, mailPanel, messagesPanel, queriesPanel, requestPanel, requestsPanel, routePanel, signInPanel, timelinePanel } from './panels'
+import { authPanel, cachePanel, customPanel, environmentPanel, eventsPanel, exceptionsPanel, jobsPanel, logsPanel, mailPanel, messagesPanel, modelsPanel, queriesPanel, requestPanel, requestsPanel, routePanel, signInPanel, timelinePanel } from './panels'
 import { styles } from './styles'
 
 const ID_HEADER = 'x-debugbar-id'
@@ -47,6 +47,7 @@ const BUILT_IN_TABS: Array<[string, string]> = [
   ['messages', 'Messages'],
   ['timeline', 'Timeline'],
   ['queries', 'Queries'],
+  ['models', 'Models'],
   ['exceptions', 'Exceptions'],
   ['logs', 'Logs'],
   ['route', 'Route'],
@@ -489,6 +490,9 @@ class App implements PanelHost {
         else if ((queries?.nPlusOne?.length ?? 0) > 0 || (queries?.slow ?? 0) > 0)
           spec.tone = 'warn'
       }
+      else if (id === 'models') {
+        spec.count = (sections.models as { total?: number } | undefined)?.total
+      }
       else if (id === 'cache') {
         spec.count = (sections.cache as { operations?: unknown[] } | undefined)?.operations?.length
       }
@@ -575,6 +579,7 @@ class App implements PanelHost {
         case 'messages': return messagesPanel(record)
         case 'timeline': return timelinePanel(record)
         case 'queries': return queriesPanel(record, this)
+        case 'models': return modelsPanel(record)
         case 'exceptions': return exceptionsPanel(record)
         case 'logs': return logsPanel(record)
         case 'route': return routePanel(record)
@@ -620,6 +625,8 @@ class App implements PanelHost {
       this.chip('queries', 'Queries. Opens Queries.', queryTone, h('span', { class: 'lbl' }, 'SQL'), h('b', null, String(summary.queries)), summary.queries > 0 && h('span', { class: 'lbl' }, ms(summary.queryDuration))),
       this.chip('timeline', 'Resident memory of the server process. Opens Timeline.', '', h('span', { class: 'lbl' }, 'MEM'), h('b', null, bytes(summary.memory * 1048576))),
     )
+    if ((summary.models ?? 0) > 0)
+      this.chips.appendChild(this.chip('models', 'Hydrated models. Opens Models.', '', h('span', { class: 'lbl' }, 'MOD'), h('b', null, String(summary.models))))
     if (summary.logs > 0)
       this.chips.appendChild(this.chip(record.collectors.messages ? 'messages' : 'logs', 'Messages and log lines.', '', h('span', { class: 'lbl' }, 'LOG'), h('b', null, String(summary.logs))))
     if (summary.exceptions > 0)

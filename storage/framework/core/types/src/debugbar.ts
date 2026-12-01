@@ -15,6 +15,7 @@ export type DebugbarCollectorName
     | 'route'
     | 'timeline'
     | 'queries'
+    | 'models'
     | 'views'
     | 'messages'
     | 'logs'

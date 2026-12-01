@@ -63,6 +63,19 @@ export interface QueriesSection {
   statements: QueryEntry[]
 }
 
+export interface ModelCountEntry {
+  model: string
+  table?: string
+  count: number
+}
+
+export interface ModelsSection {
+  /** Total hydrated model instances during this request. */
+  total: number
+  /** Per-model hydration counts, highest count first. */
+  models: ModelCountEntry[]
+}
+
 export interface LogEntry {
   level: string
   message: string
@@ -153,6 +166,7 @@ export interface DebugbarSummary {
   memory: number
   queries: number
   queryDuration: number
+  models?: number
   logs: number
   exceptions: number
   route?: string

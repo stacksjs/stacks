@@ -10,6 +10,7 @@ import { jobsCollector } from './jobs'
 import { logsCollector } from './logs'
 import { mailCollector } from './mail'
 import { messagesCollector } from './messages'
+import { modelsCollector } from './models'
 import { queriesCollector } from './queries'
 import { requestCollector } from './request'
 import { routeCollector } from './route'
@@ -21,6 +22,7 @@ const BUILT_IN: Record<DebugbarCollectorName, Collector> = {
   messages: messagesCollector,
   timeline: timelineCollector,
   queries: queriesCollector,
+  models: modelsCollector,
   exceptions: exceptionsCollector,
   logs: logsCollector,
   views: viewsCollector,

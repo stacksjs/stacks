@@ -97,29 +97,22 @@ export function createQueryHooks({ current, config }: Pick<CollectorContext, 'cu
   }
 }
 
-let followModelExecutor: (() => void) | undefined
-
 export const queriesCollector: Collector = {
   name: 'queries',
   label: 'Queries',
   async install(context) {
-    const { ensureModelQueryObservation, observeModelQueries, registerPersistentQueryHooks } = await import('@stacksjs/query-builder')
-    followModelExecutor = ensureModelQueryObservation
-    const { onModelQuery, ...builderHooks } = createQueryHooks(context)
-    // Two sources, because the query builder and the model layer run their
-    // statements on different connections and only the first calls hooks.
-    const stopBuilder = registerPersistentQueryHooks(builderHooks as Parameters<typeof registerPersistentQueryHooks>[0])
-    const stopModels = observeModelQueries(onModelQuery)
-    return () => {
-      followModelExecutor = undefined
-      stopBuilder()
-      stopModels()
-    }
-  },
-  // The model layer opens its connection on first use and may replace it, so
-  // each request checks that the handle in use is the one being observed.
-  begin() {
-    followModelExecutor?.()
+    const { registerPersistentQueryHooks } = await import('@stacksjs/query-builder')
+    const hooks = createQueryHooks(context)
+    // bun-query-builder@0.6.5 routes both query-builder and ORM model
+    // executors (SQLite, Postgres, MySQL, libSQL, standalone and inside
+    // transactions) through config.hooks, so a single persistent hook
+    // registration covers every statement without SQLite-only patching or
+    // double-counting.
+    return registerPersistentQueryHooks({
+      ...(hooks.onQueryStart ? { onQueryStart: hooks.onQueryStart } : {}),
+      onQueryEnd: hooks.onQueryEnd,
+      onQueryError: hooks.onQueryError,
+    } as Parameters<typeof registerPersistentQueryHooks>[0])
   },
   collect(collection) {
     return analyzeQueries(collection.list<QueryEntry>('queries'), {

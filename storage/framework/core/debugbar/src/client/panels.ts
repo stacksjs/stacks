@@ -2,7 +2,7 @@
  * One renderer per tab. Each takes a record's section and returns an element;
  * none of them keeps state beyond what its own controls hold.
  */
-import type { CacheEntry, DebugbarRecord, DebugbarSummary, EventEntry, ExceptionEntry, JobEntry, LogEntry, MailEntry, MeasureEntry, MessageEntry, QueriesSection, QueryEntry, RouteSection, SignInAsListing, ViewSection } from '../types'
+import type { CacheEntry, DebugbarRecord, DebugbarSummary, EventEntry, ExceptionEntry, JobEntry, LogEntry, MailEntry, MeasureEntry, MessageEntry, ModelsSection, QueriesSection, QueryEntry, RouteSection, SignInAsListing, ViewSection } from '../types'
 import type { Child } from './dom'
 import { bytes, clear, copyButton, empty, h, keyValues, ms, plural, safe, tree } from './dom'
 import { format, highlight, interpolate } from './sql'
@@ -238,6 +238,30 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
     callouts,
     list,
   )
+}
+
+// Models ---------------------------------------------------------------------
+
+export function modelsPanel(record: DebugbarRecord): HTMLElement {
+  const models = section<ModelsSection>(record, 'models')
+  if (!models || models.models.length === 0)
+    return empty('No models were hydrated during this request.')
+  const largest = Math.max(...models.models.map(entry => entry.count))
+  return filterable(models.models, entry => `${entry.model} ${entry.table ?? ''}`, (entry) => {
+    const share = largest > 0 ? Math.max(4, Math.round(entry.count / largest * 100)) : 0
+    return h('li', { class: 'row' },
+      h('div', { class: 'main' },
+        h('div', { class: 'mono' }, entry.model),
+        entry.table && h('div', { class: 'meta' }, h('span', { class: 'dim' }, entry.table)),
+      ),
+      h('div', { class: 'side' },
+        h('span', { class: 'bar' }, h('span', { style: `width:${share}%` })),
+        h('span', { class: 'num' }, String(entry.count)),
+      ),
+    )
+  }, 'Filter models', (toolbar) => {
+    toolbar.append(h('span', { class: 'stat' }, h('b', null, String(models.total)), ' hydrated across ', h('b', null, plural(models.models.length, 'model'))))
+  })
 }
 
 // Timeline -------------------------------------------------------------------
