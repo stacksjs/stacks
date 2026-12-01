@@ -31,7 +31,7 @@ export { Collection, createRecordId, currentCollection, isRecordId, runWithColle
 export { DEBUGBAR_PREFIX, handleDebugbarRequest, isDebugbarPath, signInAsUsers } from './endpoints'
 export type { EndpointContext, SignInAuth } from './endpoints'
 export { isLocalHostname, isLocalRequest, isLoopbackAddress, isSameOriginRequest } from './guard'
-export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, injectDebugbar, isInjectableDocument, withRecordId } from './inject'
+export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, withRecordId } from './inject'
 export type { InjectOptions } from './inject'
 export { createApiDebugbarMiddleware, installApiDebugbar } from './middleware'
 export type { DebugbarMiddleware } from './middleware'

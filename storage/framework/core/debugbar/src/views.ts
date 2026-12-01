@@ -11,7 +11,7 @@ import { clientBundle, clientVersion } from './assets'
 import { enterCollection } from './context'
 import { handleDebugbarRequest, isDebugbarPath } from './endpoints'
 import { isLocalRequest } from './guard'
-import { DEBUGBAR_ID_HEADER, injectDebugbar, withRecordId } from './inject'
+import { DEBUGBAR_ID_HEADER, injectDebugbarResponse, withRecordId } from './inject'
 import { captureSocketPeers, peerAwareServer } from './peer'
 import { beginCollection, bootDebugbar, debugbarToken, finishCollection, shouldCollect } from './runtime'
 
@@ -41,7 +41,7 @@ export interface ViewsDebugbar {
    * will receive. Returns the response to send instead, or undefined.
    */
   // eslint-disable-next-line pickier/no-unused-vars
-  onResponse: (request: Request, response: Response) => Response | undefined
+  onResponse: (request: Request, response: Response) => Response | Promise<Response> | undefined
 }
 
 /**
@@ -127,26 +127,33 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
 
       const type = response.headers.get('content-type')?.toLowerCase() ?? ''
       const html = type.startsWith('text/html')
-      // A static file that slipped past the path filter, or a redirect.
-      if (!html && !type.includes('json')) {
+      const redirect = response.status >= 300 && response.status < 400 && response.headers.has('location')
+      // A static file that slipped past the path filter.
+      if (!html && !type.includes('json') && !redirect) {
         collection.finished = true
         return undefined
       }
 
       const fragment = response.headers.get('x-stx-fragment') === 'true'
-      const kind = fragment ? 'fragment' : html ? 'page' : 'api'
-      let answered = response
-      if (kind === 'page') {
-        answered = injectDebugbar(response, {
+      const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
+      const finalize = (candidate: Response): Response => {
+        const stamped = withRecordId(candidate, collection.id)
+        void finishCollection(runtime, collection, stamped, kind)
+        return stamped
+      }
+
+      if (kind === 'page' && html) {
+        const injected = injectDebugbarResponse(response, {
           id: collection.id,
           token: debugbarToken(runtime),
           version: clientVersion(),
           client,
-        }) ?? response
+        })
+        if (injected instanceof Promise)
+          return injected.then(finalize)
+        return finalize(injected ?? response)
       }
-      answered = withRecordId(answered, collection.id)
-      void finishCollection(runtime, collection, answered, kind)
-      return answered
+      return finalize(response)
     },
   }
 }

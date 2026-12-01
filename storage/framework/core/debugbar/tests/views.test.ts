@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import type { MessageEntry, ViewSection } from '../src/types'
 import type { ViewsDebugbar } from '../src/views'
 import { info } from '../src/api'
@@ -57,13 +58,44 @@ describe('the views integration', () => {
     expect(record.collectors.views).toMatchObject({ fragment: true, layout: 'default' })
   })
 
-  it('does not inject into a compressed page, and still records it', async () => {
+  it('injects into a real compressed page and falls back safely when compressed bytes are invalid (#3533)', async () => {
     const debugbar = boot()
-    const request = new Request('http://localhost:3000/cars')
+
+    // Real gzip HTML is decompressed, injected, and recompressed
+    const req1 = new Request('http://localhost:3000/cars')
+    debugbar.onRequest(req1, loopback)
+    const gz = gzipSync(Buffer.from('<!doctype html><html><body><h1>Cars</h1></body></html>'))
+    const res1 = await debugbar.onResponse(req1, new Response(gz, {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' },
+    }))!
+    expect(res1.headers.get('x-debugbar-id')).toBeTruthy()
+    expect(res1.headers.get('content-encoding')).toBe('gzip')
+    const html1 = gunzipSync(Buffer.from(await res1.arrayBuffer())).toString('utf8')
+    expect(html1).toContain('data-stacks-debugbar')
+
+    // Invalid gzip bytes pass through untouched while still recording the request
+    const req2 = new Request('http://localhost:3000/cars')
+    debugbar.onRequest(req2, loopback)
+    const res2 = await debugbar.onResponse(req2, page({ 'content-encoding': 'gzip' }))!
+    expect(res2.headers.get('x-debugbar-id')).toBeTruthy()
+    expect(await res2.text()).not.toContain('data-stacks-debugbar')
+  })
+
+  it('captures and stamps 3xx redirect responses so they surface in the request switcher (#3533)', async () => {
+    const debugbar = boot()
+    const request = new Request('http://localhost:3000/login', { method: 'POST' })
     debugbar.onRequest(request, loopback)
-    const response = debugbar.onResponse(request, page({ 'content-encoding': 'gzip' }))!
-    expect(response.headers.get('x-debugbar-id')).toBeTruthy()
-    expect(await response.text()).not.toContain('data-stacks-debugbar')
+    info('redirecting after login')
+    const response = await debugbar.onResponse(request, Response.redirect('http://localhost:3000/dashboard', 302))!
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('http://localhost:3000/dashboard')
+    const id = response.headers.get('x-debugbar-id')!
+    expect(id).toBeTruthy()
+    expect(response.headers.get('server-timing')).toContain(`debugbar;desc="${id}"`)
+
+    const record = await recordOf(debugbar.runtime, id)
+    expect(record.summary).toMatchObject({ kind: 'page', process: 'views', method: 'POST', path: '/login', status: 302 })
+    expect((record.collectors.messages as MessageEntry[])[0]!.message).toBe('redirecting after login')
   })
 
   it('ignores assets, static files and requests it never began', () => {

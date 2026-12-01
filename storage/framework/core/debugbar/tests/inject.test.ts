@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { debugbarScriptTag, injectDebugbar, isInjectableDocument, withHeader } from '../src/inject'
+import { brotliCompressSync, brotliDecompressSync, deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib'
+import { debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, withHeader } from '../src/inject'
 
 const options = { id: '0abc0000000000000000000', token: 'tok', version: 'v1', client: { shortcut: 'alt+shift+d' } }
 
@@ -60,6 +61,51 @@ describe('injecting the bar', () => {
     expect(tag).not.toContain('<script>alert')
     expect(tag).not.toContain('<img>')
     expect(tag.match(/<script/g)).toHaveLength(1)
+  })
+
+  it('propagates a CSP script nonce onto the injected script tag (#3533)', async () => {
+    const withScriptSrc = html('<!doctype html><html><body><main>csp</main></body></html>', {
+      'content-security-policy': "default-src 'self'; script-src 'self' 'nonce-rAnd0mN0nce=='",
+    })
+    const out1 = await injectDebugbar(withScriptSrc, options)!.text()
+    expect(out1).toContain('nonce="rAnd0mN0nce=="')
+
+    const withDefaultSrc = html('<!doctype html><html><body><main>csp</main></body></html>', {
+      'content-security-policy': "default-src 'self' 'nonce-fallbackNonce'",
+    })
+    const out2 = await injectDebugbar(withDefaultSrc, options)!.text()
+    expect(out2).toContain('nonce="fallbackNonce"')
+
+    expect(extractCspScriptNonce(new Headers({ 'content-security-policy': "default-src 'self'; script-src 'self'" }))).toBeUndefined()
+  })
+
+  it('injects into gzip, br, and deflate compressed HTML and recompresses with the same encoding (#3533)', async () => {
+    const raw = '<!doctype html><html><body><main>compressed</main></body></html>'
+    const cases = [
+      { encoding: 'gzip', compress: gzipSync, decompress: gunzipSync },
+      { encoding: 'br', compress: brotliCompressSync, decompress: brotliDecompressSync },
+      { encoding: 'deflate', compress: deflateSync, decompress: inflateSync },
+    ] as const
+
+    for (const { encoding, compress, decompress } of cases) {
+      const payload = compress(Buffer.from(raw))
+      const response = new Response(payload, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': encoding,
+          'content-length': String(payload.byteLength),
+          'content-security-policy': "script-src 'nonce-compNonce'",
+        },
+      })
+      const rewritten = await injectDebugbarResponse(response, options)
+      expect(rewritten).toBeDefined()
+      expect(rewritten!.headers.get('content-encoding')).toBe(encoding)
+      expect(rewritten!.headers.has('content-length')).toBe(false)
+      const decoded = decompress(Buffer.from(await rewritten!.arrayBuffer())).toString('utf8')
+      expect(decoded).toContain('data-stacks-debugbar')
+      expect(decoded).toContain('nonce="compNonce"')
+      expect(decoded).toMatch(/<\/script><\/body><\/html>$/)
+    }
   })
 })
 
