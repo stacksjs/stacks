@@ -1,5 +1,22 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.751...v0.75.752)
+
+## 🐛 Bug Fixes
+
+- **malware,orm,dashboard**: fix quarantine typecheck, ORM export, Table adoption, and test paths ([8d96745](https://github.com/stacksjs/stacks/commit/8d96745)) _(by Chris Breuer)_
+- **buddy**: verify Pantry before direct pre-Bun launcher provisioning ([b065074](https://github.com/stacksjs/stacks/commit/b065074)) _(by Chris Breuer)_ ([#3129](https://github.com/stacksjs/stacks/issues/3129), [#3103](https://github.com/stacksjs/stacks/issues/3103), [#3107](https://github.com/stacksjs/stacks/issues/3107), [#3108](https://github.com/stacksjs/stacks/issues/3108), [#3207](https://github.com/stacksjs/stacks/issues/3207))
+- **bootstrap**: establish and verify pre-Bun Pantry acquisition identity ([aa46715](https://github.com/stacksjs/stacks/commit/aa46715)) _(by Chris Breuer)_ ([#3108](https://github.com/stacksjs/stacks/issues/3108), [#3103](https://github.com/stacksjs/stacks/issues/3103), [#3104](https://github.com/stacksjs/stacks/issues/3104), [#3406](https://github.com/stacksjs/stacks/issues/3406))
+- **setup**: verify the selected Pantry before installing dependencies ([2504919](https://github.com/stacksjs/stacks/commit/2504919)) _(by Chris Breuer)_ ([#3107](https://github.com/stacksjs/stacks/issues/3107), [#3103](https://github.com/stacksjs/stacks/issues/3103), [#3207](https://github.com/stacksjs/stacks/issues/3207), [#3209](https://github.com/stacksjs/stacks/issues/3209))
+
+## 🔧 Chores
+
+- **docs**: refresh native skills catalog ([4663587](https://github.com/stacksjs/stacks/commit/4663587)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.750...v0.75.751)
 
 ## ✨ Features
