@@ -1,5 +1,22 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.754...v0.75.755)
+
+## ✨ Features
+
+- **debugbar**: observe non-SQLite/transactional queries and add Models tab ([552e1fd](https://github.com/stacksjs/stacks/commit/552e1fd)) _(by Chris Breuer)_ ([#3532](https://github.com/stacksjs/stacks/issues/3532), [#3520](https://github.com/stacksjs/stacks/issues/3520))
+
+## 🐛 Bug Fixes
+
+- **buddy,ai**: fix wantsNoIgnore option typing and add optional json_schema.description ([27b3171](https://github.com/stacksjs/stacks/commit/27b3171)) _(by Chris Breuer)_
+- **desktop**: support selecting the published Craft webview ([28555ce](https://github.com/stacksjs/stacks/commit/28555ce)) _(by Chris)_ ([#3536](https://github.com/stacksjs/stacks/issues/3536), [stacksjs/postline#287](https://github.com/stacksjs/postline/issues/287))
+- **ai**: use native Bedrock Converse outputConfig and add Haiku 5.5 profiles ([ebc51f8](https://github.com/stacksjs/stacks/commit/ebc51f8)) _(by Chris Breuer)_ ([#3380](https://github.com/stacksjs/stacks/issues/3380))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.753...v0.75.754)
 
 ## 🐛 Bug Fixes
