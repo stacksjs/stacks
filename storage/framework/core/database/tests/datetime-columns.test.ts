@@ -113,15 +113,16 @@ describe('the legacy-column guarantee', () => {
     })
   })
 
-  test('is a no-op on dialects that do not convert on read', () => {
-    // SQLite stores text and Postgres' `timestamp without time zone` is
-    // already naive, so there is nothing to repair there.
+  test('is a no-op on SQLite, which stores text', async () => {
+    // SQLite has no zone to convert through, so there is nothing to repair and
+    // no query is run. Postgres is not a no-op: it looks for framework columns
+    // held with a timezone and reports them, which needs a real server and is
+    // covered by aware-timestamp-columns.test.ts. Asking it here sent the
+    // Postgres inspection to this file's SQLite connection.
     const original = process.env.DB_CONNECTION
     try {
-      for (const driver of ['sqlite', 'postgres']) {
-        process.env.DB_CONNECTION = driver
-        expect(ensureUtcDatetimeColumns()).resolves.toEqual({ success: true, converted: 0 })
-      }
+      process.env.DB_CONNECTION = 'sqlite'
+      expect(await ensureUtcDatetimeColumns()).toEqual({ success: true, converted: 0 })
     }
     finally {
       if (original === undefined) delete process.env.DB_CONNECTION
