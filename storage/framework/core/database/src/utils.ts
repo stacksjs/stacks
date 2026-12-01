@@ -25,7 +25,7 @@ import { resolvePoolConfig } from './pool-defaults'
 import { getConnectionDefaults } from './defaults'
 import { isLibsqlDriver, isMysqlWire, isVitessSharded, normalizeDatabaseDriver, setConfiguredDatabaseDriver, toQueryBuilderDialect } from './dialect'
 import { relativeMigrationDirectory, resolveMigrationDirectory, snapshotDirForQueryBuilder } from './migration-path'
-import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote, replicaConnectionKey, resolveReplicaConnection, runInDatabaseRoutingContext, selectReplica, shouldRouteToReplica, withDatabaseRoutingContext, withTransactionContext } from './replicas'
+import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote, replicaConnectionKey, replicaSqlOptions, resolveReplicaConnection, runInDatabaseRoutingContext, selectReplica, shouldRouteToReplica, withDatabaseRoutingContext, withTransactionContext } from './replicas'
 import { aggregateFunctions } from './types'
 
 interface DbConnectionConfig {
@@ -1113,7 +1113,7 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
     : ''
   const url = `${scheme}://${auth}${resolved.host}:${resolved.port}/${resolved.database}`
 
-  const sql = new SQL(url, { ...toBunPoolOptions(getPoolConfig()), database: resolved.database })
+  const sql = new SQL(url, replicaSqlOptions(scheme, toBunPoolOptions(getPoolConfig()), resolved.database))
   const instance = createQueryBuilder({ sql })
   _replicaInstances.set(key, instance)
   return instance

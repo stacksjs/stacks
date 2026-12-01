@@ -20,6 +20,7 @@ import {
   contextInTransaction,
   markContextWrote,
   replicaConnectionKey,
+  replicaSqlOptions,
   resetReplicaCursor,
   resolveReplicaConnection,
   selectReplica,
@@ -291,5 +292,20 @@ describe('resolveReplicaConnection', () => {
   test('accepts the sqlite-style `database` key as the primary name', () => {
     const resolved = resolveReplicaConnection({ host: 'r' }, { database: 'other', port: 5432 })
     expect(resolved.database).toBe('other')
+  })
+})
+
+describe('replica connection options', () => {
+  // The primary's connections open in UTC (bun-query-builder), so a replica
+  // has to as well: a zone-less timestamp in a `timestamptz` comparison is
+  // read in the session's zone, and a read routed to a replica on a server
+  // set to Asia/Manila would compare 8 hours off from the same read on the
+  // primary.
+  test('a Postgres replica opens in UTC, with the pool settings and its own database', () => {
+    expect(replicaSqlOptions('postgres', { max: 4 }, 'app')).toEqual({ max: 4, database: 'app', connection: { TimeZone: 'UTC' } })
+  })
+
+  test('a MySQL replica takes no Postgres runtime parameters', () => {
+    expect(replicaSqlOptions('mysql', { max: 4 }, 'app')).toEqual({ max: 4, database: 'app' })
   })
 })

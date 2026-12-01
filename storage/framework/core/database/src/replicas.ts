@@ -262,3 +262,25 @@ export function replicaConnectionKey(connection: ResolvedReplicaConnection): str
     connection.password ?? null,
   ])).digest('hex')
 }
+
+/**
+ * Runtime parameters every Postgres connection opens with. Matches what
+ * bun-query-builder sends for the primary (0.6.6 and later).
+ *
+ * `TimeZone: 'UTC'`, because the framework writes timestamps without a zone,
+ * meaning UTC, and Postgres reads one going into or compared with a
+ * `timestamptz` column in the session's zone. That is the server's unless the
+ * client asks, so on a server set to Asia/Manila every such value was 8 hours
+ * early. Bun sends these as each pooled connection opens; a `SET` would reach
+ * only the one connection it ran on.
+ */
+export const POSTGRES_SESSION_PARAMETERS = { TimeZone: 'UTC' } as const
+
+/** Bun `SQL` options for a replica pool: the pool settings, its database, and the Postgres session. */
+export function replicaSqlOptions(scheme: 'mysql' | 'postgres', pool: Record<string, number | boolean>, database: string): Record<string, unknown> {
+  return {
+    ...pool,
+    database,
+    ...(scheme === 'postgres' ? { connection: { ...POSTGRES_SESSION_PARAMETERS } } : {}),
+  }
+}
