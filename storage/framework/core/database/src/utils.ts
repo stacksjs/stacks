@@ -578,8 +578,11 @@ function updateQueryBuilderConfig(): void {
   const dbConfigForQb = getDbConfig()
   const pool = getPoolConfig()
 
+  const sqlitePragmas = (dbConfig.connections.sqlite as { pragmas?: string[] } | undefined)?.pragmas
+
   setConfig({
     dialect: dialect as Parameters<typeof setConfig>[0]['dialect'],
+    ...(Array.isArray(sqlitePragmas) ? { sqlite: { pragmas: sqlitePragmas } } : {}),
     vitess: {
       sharded: isVitessSharded(dbConfig.connections.vitess?.sharded),
     },

@@ -174,6 +174,8 @@ export interface DatabaseOptions {
       url?: string
       database?: string
       prefix?: string
+      /** Additional PRAGMA statements appended after SQLITE_BOOTSTRAP_PRAGMAS on every connection. */
+      pragmas?: string[]
     }
 
     /**

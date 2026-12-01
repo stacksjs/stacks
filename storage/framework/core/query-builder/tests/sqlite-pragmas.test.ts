@@ -41,10 +41,22 @@ setConfig({ dialect: 'sqlite', database: { database: ':memory:' } } as any)
 const db = createQueryBuilder() as any
 
 describe('wrapped createQueryBuilder sqlite pragmas (stacksjs/stacks#1951)', () => {
-  it('exports the bootstrap pragma list with FK enforcement', () => {
+  it('exports the bootstrap pragma list with FK enforcement and WAL performance settings', () => {
+    expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA synchronous = NORMAL')
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA foreign_keys = ON')
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA busy_timeout = 5000')
+    expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA temp_store = MEMORY')
+    expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA cache_size = -16000')
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA wal_autocheckpoint = 100')
+  })
+
+  it('applies WAL performance pragmas on a self-bootstrapped builder connection', async () => {
+    const syncRows = await db.unsafe('PRAGMA synchronous').execute()
+    expect(syncRows).toEqual([{ synchronous: 1 }])
+    const tempRows = await db.unsafe('PRAGMA temp_store').execute()
+    expect(tempRows).toEqual([{ temp_store: 2 }])
+    const cacheRows = await db.unsafe('PRAGMA cache_size').execute()
+    expect(cacheRows).toEqual([{ cache_size: -16000 }])
   })
 
   it('enables foreign_keys on a self-bootstrapped builder connection', async () => {

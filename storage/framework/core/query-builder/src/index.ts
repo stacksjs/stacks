@@ -192,8 +192,15 @@ export const SQLITE_BOOTSTRAP_PRAGMAS = [
   // WAL is also set by bun-query-builder's SQLiteWrapper at connect time;
   // re-applying is a cheap no-op that guards against upstream drift.
   'PRAGMA journal_mode = WAL',
+  // Official SQLite recommendation for WAL mode: crash-safe without triggering
+  // a full disk fsync on every single commit (5-10x faster writes on macOS APFS).
+  'PRAGMA synchronous = NORMAL',
   'PRAGMA foreign_keys = ON',
   'PRAGMA busy_timeout = 5000',
+  // Keep temporary B-trees (ORDER BY / GROUP BY / DISTINCT) in RAM and give
+  // SQLite a 16 MB page cache instead of the 2 MB default.
+  'PRAGMA temp_store = MEMORY',
+  'PRAGMA cache_size = -16000',
   // Checkpoint after 100 WAL pages (about 400KB with SQLite's usual page
   // size). This keeps the sidecar far below bun:sqlite's 1000-page default
   // without forcing a checkpoint after every write transaction. Applications
