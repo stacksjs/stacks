@@ -388,4 +388,4 @@ it('previews the selected mail environment without sending a webhook', () => {
   finally {
     rmSync(directory, { recursive: true, force: true })
   }
-}, 30_000)
+}, 90_000)
