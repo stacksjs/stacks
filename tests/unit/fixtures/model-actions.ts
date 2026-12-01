@@ -19,7 +19,7 @@ await ensureDatabaseConfigLoaded()
 initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database } }, queryLogging: { enabled: false } } })
 const { configureOrm } = await import('bun-query-builder')
 configureOrm({ database })
-const { ormReady, User } = await import('@stacksjs/orm')
+const { defineModel, ormReady, User } = await import('@stacksjs/orm')
 await ormReady
 const { ensureFrameworkAuthTables } = await import('../../../storage/framework/core/auth/tests/helpers/auth-schema')
 const { provideActions, route } = await import('@stacksjs/router')
@@ -248,6 +248,87 @@ assert.deepEqual(Object.keys(unanswered.body.errors).sort(), ['method', 'reason'
 assert.deepEqual(unanswered.body.errors.reason, ['Say why.'])
 assert.equal(ran.filter(entry => entry.startsWith('refund:')).length, 1)
 console.log('PASS an action that takes input is given a form of its own validations')
+
+// 5. Custom string primary key model (no `id` column) + action with a form field named `slug` (stacksjs/stacks#3350).
+await db.unsafe(`CREATE TABLE queue_workers (
+  worker_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  last_slug TEXT
+)`).execute()
+await db.insertInto('queue_workers').values([
+  { worker_id: 'worker-alpha', status: 'idle', last_slug: null },
+  { worker_id: 'worker-beta', status: 'draining', last_slug: null },
+] as never).execute()
+
+const QueueWorkerModel = defineModel({
+  name: 'QueueWorker',
+  table: 'queue_workers',
+  primaryKey: 'worker_id',
+  autoIncrement: false,
+  attributes: {
+    worker_id: { validation: { rule: schema.string().required() } },
+    status: { validation: { rule: schema.string().required() } },
+    last_slug: { validation: { rule: schema.string().optional() } },
+  },
+  dashboard: {
+    actions: [
+      {
+        name: 'drain',
+        action: 'Actions/Fixture/DrainWorker',
+        when: { status: 'idle' },
+      },
+    ],
+  },
+} as any)
+;(globalThis as Record<string, unknown>).QueueWorker = QueueWorkerModel
+
+provideActions({
+  'Actions/Fixture/DrainWorker': async () => ({
+    default: {
+      validations: {
+        slug: { rule: schema.string().min(1).required(), message: 'Provide a drain slug.' },
+      },
+      async handle(request: any) {
+        const workerId = String(request.getParam('id') ?? '')
+        const slugValue = String(request.get('slug') ?? '')
+        await db.unsafe('UPDATE queue_workers SET status = ?, last_slug = ? WHERE worker_id = ?', ['draining', slugValue, workerId]).execute()
+        return { message: `Drained ${workerId} (${slugValue}).` }
+      },
+    },
+  }),
+})
+
+const workerListRes = await fetch(`${origin}/api/dashboard/models/queue-worker`, { headers: { accept: 'application/json' } })
+assert.equal(workerListRes.status, 200, await workerListRes.clone().text())
+const workerList = await workerListRes.json() as { primaryKey: string, rows: Array<Record<string, unknown>>, rowActions: Record<string, string[]> }
+assert.equal(workerList.primaryKey, 'worker_id')
+assert.equal(workerList.rows.length, 2)
+assert.deepEqual(workerList.rowActions, { 'worker-alpha': ['drain'] }, 'only the eligible custom-PK row is offered the action')
+
+const drainOk = await fetch(`${origin}/api/dashboard/models/queue-worker/worker-alpha/actions/drain`, {
+  method: 'POST',
+  headers: { 'accept': 'application/json', 'content-type': 'application/json' },
+  body: JSON.stringify({ slug: 'maintenance-window' }),
+})
+assert.equal(drainOk.status, 200, await drainOk.clone().text())
+const drainOkBody = await drainOk.json() as { ok: boolean, message: string }
+assert.equal(drainOkBody.ok, true)
+assert.equal(drainOkBody.message, 'Drained worker-alpha (maintenance-window).')
+
+const updatedRows = await db.selectFrom('queue_workers').selectAll().orderBy('worker_id', 'asc').execute() as Array<Record<string, unknown>>
+assert.deepEqual(updatedRows, [
+  { worker_id: 'worker-alpha', status: 'draining', last_slug: 'maintenance-window' },
+  { worker_id: 'worker-beta', status: 'draining', last_slug: null },
+])
+
+const drainIneligible = await fetch(`${origin}/api/dashboard/models/queue-worker/worker-beta/actions/drain`, {
+  method: 'POST',
+  headers: { 'accept': 'application/json', 'content-type': 'application/json' },
+  body: JSON.stringify({ slug: 'second-try' }),
+})
+assert.equal(drainIneligible.status, 409)
+delete (globalThis as Record<string, unknown>).QueueWorker
+console.log('PASS custom primary key model renders list and runs guarded action with slug field (#3350)')
 
 ;(User as any).dashboard.actions = declared
 server?.stop?.()

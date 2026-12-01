@@ -67,7 +67,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/bun-router": "^0.1.24",
+    "@stacksjs/bun-router": "^0.1.25",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/collections": "workspace:*",
     "@stacksjs/config": "workspace:*",
@@ -82,7 +82,7 @@
   "devDependencies": {
     "@stacksjs/actions": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   },
   "peerDependencies": {
     "@stacksjs/api": "workspace:*",

@@ -64,7 +64,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/utils": "workspace:*",
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   },
   "sideEffects": false
 }

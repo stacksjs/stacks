@@ -36,6 +36,6 @@
     "ts-images": "0.2.35"
   },
   "devDependencies": {
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   }
 }

@@ -109,6 +109,6 @@
   },
   "devDependencies": {
     "@dtsx/dtsx": "^0.11.56",
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   }
 }

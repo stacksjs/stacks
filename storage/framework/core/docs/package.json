@@ -71,6 +71,6 @@
   "devDependencies": {
     "@stacksjs/alias": "workspace:*",
     "@stacksjs/server": "workspace:*",
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   }
 }

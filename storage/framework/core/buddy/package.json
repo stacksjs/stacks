@@ -168,7 +168,7 @@
     "ts-pantry": "^0.11.205"
   },
   "devDependencies": {
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   },
   "web-types": "./web-types.json"
 }

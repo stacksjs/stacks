@@ -68,7 +68,7 @@
   },
   "devDependencies": {
     "@stacksjs/utils": "workspace:*",
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   },
   "peerDependencies": {
     "@stacksjs/router": "workspace:*"

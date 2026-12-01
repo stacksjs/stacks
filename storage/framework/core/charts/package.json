@@ -64,6 +64,6 @@
     "@ts-charts/shape": "^0.2.9"
   },
   "devDependencies": {
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   }
 }

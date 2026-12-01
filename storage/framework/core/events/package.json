@@ -60,7 +60,7 @@
     "prepublishOnly": "bun run build"
   },
   "devDependencies": {
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.41"
   },
   "dependencies": {
     "@stacksjs/path": "workspace:*"
