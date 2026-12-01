@@ -43,11 +43,11 @@ describe('checkApplicationComponents', () => {
     expect(report.services[1]?.status).toBe('failing')
   })
 
-  it('is degraded with 503 when only an optional component fails', async () => {
+  it('is degraded, and still serving, when only an optional component fails', async () => {
     const report = await checkApplicationComponents({ components: [ok('database'), ok('cache'), failing('queue', false)] })
 
     expect(report.status).toBe('degraded')
-    expect(healthReportStatusCode(report)).toBe(503)
+    expect(healthReportStatusCode(report)).toBe(200)
   })
 
   it('reports a stalled probe as a timeout', async () => {

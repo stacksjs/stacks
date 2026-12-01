@@ -1,0 +1,180 @@
+import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  applyHealthConfig,
+  checkApplicationComponents,
+  checkReadiness,
+  fileExistsHealthProbe,
+  healthReportStatusCode,
+  livenessReport,
+  objectStorageHealthProbe,
+  registeredHealthProbes,
+  registerHealthProbe,
+  resetHealthProbes,
+} from '../src/health'
+import { searchEngineHealthProbe } from '@stacksjs/search-engine'
+import { createStacksRouter } from '../src/stacks-router'
+
+/**
+ * Pluggable health probes and the liveness/readiness split
+ * (stacksjs/stacks#3569).
+ */
+const passing = { name: 'database', required: true, run: async () => true }
+
+afterEach(() => resetHealthProbes())
+
+describe('registerHealthProbe', () => {
+  it('registers, replaces and unregisters probes', () => {
+    const off = registerHealthProbe('tiles', async () => true, { required: true, timeoutMs: 50 })
+    registerHealthProbe('search', async () => true, { readinessOnly: true })
+    expect(registeredHealthProbes().map(probe => [probe.name, probe.required, probe.readinessOnly, probe.timeoutMs])).toEqual([
+      ['tiles', true, false, 50],
+      ['search', false, true, undefined],
+    ])
+
+    registerHealthProbe('tiles', async () => true)
+    expect(registeredHealthProbes().find(probe => probe.name === 'tiles')?.required).toBe(false)
+
+    off()
+    expect(registeredHealthProbes().map(probe => probe.name)).toEqual(['search'])
+  })
+
+  it('refuses a built-in component name and a missing function', () => {
+    expect(() => registerHealthProbe('database', async () => true)).toThrow('built-in')
+    expect(() => registerHealthProbe('x', undefined as never)).toThrow('function')
+  })
+
+  it('takes probes and settings from a config/health.ts default export', () => {
+    applyHealthConfig({ cacheMs: 0, probes: { tiles: { run: async () => true, required: true } } })
+    expect(registeredHealthProbes().map(probe => probe.name)).toEqual(['tiles'])
+  })
+})
+
+describe('checkReadiness', () => {
+  it('turns 503 when a required probe fails, and stays 200 when only an optional one does', async () => {
+    const required = await checkReadiness({ components: [passing, { name: 'tiles', required: true, run: async () => { throw new Error('missing') } }] })
+    expect(required.status).toBe('critical')
+    expect(healthReportStatusCode(required)).toBe(503)
+
+    const optional = await checkReadiness({ components: [passing, { name: 'tiles', required: false, run: async () => { throw new Error('missing') } }] })
+    expect(optional.status).toBe('degraded')
+    expect(healthReportStatusCode(optional)).toBe(200)
+    expect(optional.services.find(service => service.name === 'tiles')?.status).toBe('failing')
+  })
+
+  it('cuts a slow probe off at its own timeout without delaying the others', async () => {
+    const started = performance.now()
+    const report = await checkReadiness({
+      components: [
+        { name: 'slow', required: true, timeoutMs: 30, run: () => new Promise(() => {}) },
+        { name: 'quick', required: true, run: async () => true },
+      ],
+      timeoutMs: 5_000,
+    })
+    const elapsed = performance.now() - started
+
+    expect(report.services.find(service => service.name === 'slow')).toMatchObject({ status: 'failing', message: 'timeout' })
+    expect(report.services.find(service => service.name === 'quick')?.status).toBe('healthy')
+    expect(elapsed).toBeLessThan(1_000)
+  })
+
+  it('serves concurrent requests from one run and reuses it for the cache interval', async () => {
+    let runs = 0
+    // Only registered probes, so the built-in database probe does not run here.
+    registerHealthProbe('counted', async () => {
+      runs++
+      await Bun.sleep(20)
+    }, { required: true })
+
+    let clock = 1_000
+    const now = () => clock
+    const [a, b, c] = await Promise.all([
+      checkReadiness({ cacheMs: 500, now }),
+      checkReadiness({ cacheMs: 500, now }),
+      checkReadiness({ cacheMs: 500, now }),
+    ])
+    expect(runs).toBe(1)
+    expect(a).toBe(b)
+    expect(b).toBe(c)
+
+    clock += 400
+    await checkReadiness({ cacheMs: 500, now })
+    expect(runs).toBe(1)
+
+    clock += 200
+    await checkReadiness({ cacheMs: 500, now })
+    expect(runs).toBe(2)
+  })
+
+  it('reports each probe\'s status and duration, and no secret', async () => {
+    const report = await checkReadiness({ components: [{ name: 'db', required: true, run: async () => { throw new Error('postgres://app:hunter2@db.internal/app refused') } }] })
+    const body = JSON.stringify(report)
+    expect(report.services[0]).toMatchObject({ name: 'db', status: 'failing', message: 'failed' })
+    expect(typeof report.services[0]?.latencyMs).toBe('number')
+    expect(body).not.toContain('hunter2')
+    expect(body).not.toContain('postgres://')
+  })
+
+  it('leaves readiness-only probes out of the /health component report', async () => {
+    registerHealthProbe('warmup', async () => true, { readinessOnly: true })
+    registerHealthProbe('tiles', async () => true)
+    const report = await checkApplicationComponents({ components: registeredHealthProbes().filter(probe => !probe.readinessOnly) })
+    expect(report.services.map(service => service.name)).toEqual(['tiles'])
+  })
+})
+
+describe('the endpoints', () => {
+  it('a failing required probe turns ready to 503 while live stays 200', async () => {
+    registerHealthProbe('tiles', async () => { throw new Error('no tiles') }, { required: true })
+    const router = createStacksRouter()
+    router.health()
+
+    const live = await router.handleRequest(new Request('http://localhost/api/health/live'))
+    const ready = await router.handleRequest(new Request('http://localhost/api/health/ready'))
+    const alias = await router.handleRequest(new Request('http://localhost/api/health'))
+
+    expect(live.status).toBe(200)
+    expect((await live.json()).status).toBe('ok')
+    expect(ready.status).toBe(503)
+    const body = await ready.json()
+    expect(body.services.find((service: { name: string }) => service.name === 'tiles')).toMatchObject({ status: 'failing', required: true })
+    expect(alias.status).toBe(503)
+  })
+
+  it('liveness touches no dependency', () => {
+    expect(livenessReport(() => 42)).toMatchObject({ status: 'ok', timestamp: 42 })
+  })
+})
+
+describe('ready-made probes', () => {
+  it('fileExistsHealthProbe passes for a present file and fails without naming the path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-health-'))
+    try {
+      const file = join(dir, 'tiles.pmtiles')
+      writeFileSync(file, 'x')
+      await expect(fileExistsHealthProbe(file)()).resolves.toBeUndefined()
+      await expect(fileExistsHealthProbe(join(dir, 'missing'))()).rejects.toThrow('required file is missing')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('registers the search engine probe from @stacksjs/search-engine as it is', async () => {
+    const driver = (ok: boolean) => async () => ({ health: async () => ok ? { ok: true } : { ok: false, detail: 'loading index' } }) as never
+    registerHealthProbe(searchEngineHealthProbe(driver(false)), { required: true, readinessOnly: true })
+    expect(registeredHealthProbes().map(probe => [probe.name, probe.required, probe.readinessOnly])).toEqual([['search', true, true]])
+
+    const loading = await checkReadiness({ components: registeredHealthProbes() })
+    expect(loading.status).toBe('critical')
+
+    registerHealthProbe(searchEngineHealthProbe(driver(true)), { required: true })
+    expect((await checkReadiness({ components: registeredHealthProbes() })).status).toBe('ok')
+  })
+
+  it('objectStorageHealthProbe asks the local disk', async () => {
+    await expect(objectStorageHealthProbe({ disk: 'local' })()).resolves.toBeUndefined()
+  })
+})

@@ -231,13 +231,16 @@ Stacks provides a built-in health check route:
 
 ```typescript
 
-// Adds GET /api/health: the database and cache checks,
-// 200 when both pass and 503 when one fails
+// GET /api/health/live: the process answers (no dependency checks)
+// GET /api/health/ready: every required probe passes, else 503
+// GET /api/health: alias of ready
 route.health()
 
 ```
 
-This returns a JSON response with service status information.
+Readiness probes the database, the cache, the queue when it has a real driver, and any probe the
+app registers with `registerHealthProbe` or in `config/health.ts`. See
+[the router package](/packages/router#health-check-route) for probes, timeouts and caching.
 
 ### Email Route
 

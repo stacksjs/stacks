@@ -381,7 +381,7 @@ For each settings category (AI, Analytics, App, Cache, Cloud, Database, DNS, Ema
 - CRUD actions for: Posts, Pages, Authors, Categories, Tags, Comments
 
 ### System Actions
-- `HealthAction` — GET /health: probes the configured database, cache and queue and returns `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs }] }`, 503 when a component fails
+- `HealthAction` — GET /health: probes the configured database, cache and queue and returns `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs }] }`, 503 when a required one fails (registered probes from `registerHealthProbe` / `config/health.ts` are included unless `readinessOnly`)
 - `GetUserCountAction` — user count for dashboard
 - `GetSubscriberCountAction` — subscriber count
 - Deployment CRUD actions

@@ -564,11 +564,48 @@ route.get('/profile', async (req) => {
 ## Health Check Route
 
 ```typescript
-// Add health check endpoint
 route.health()
-// Creates GET /api/health returning { status: 'healthy' | 'degraded', checks, timestamp },
-// with 503 when a check fails
+// GET /api/health/live   200 while the process answers; touches no dependency
+// GET /api/health/ready  every required probe passes: 200, else 503
+// GET /api/health        alias of ready
 ```
+
+Readiness runs the database and cache probes, the queue when a driver other than `sync` is
+configured, and every probe the app registers. Probes run concurrently, each with its own deadline
+(1500ms by default), and the result is reused for 2s so a burst of load-balancer checks reaches each
+dependency once. The body lists each probe's `status` and `latencyMs`, plus `message: 'timeout' |
+'failed'` for a failure. It never includes the error text, which can name hosts or credentials. A
+failing optional probe is reported as `degraded` and readiness stays 200.
+
+Register probes from the app's bootstrap, or in `config/health.ts`, which is loaded on the first
+health request:
+
+```typescript
+// config/health.ts
+import { fileExistsHealthProbe, objectStorageHealthProbe } from '@stacksjs/router'
+import { searchEngineHealthProbe, searchEngineReady } from '@stacksjs/search-engine'
+
+export default {
+  cacheMs: 2000,
+  timeoutMs: 1500,
+  probes: {
+    search: { run: searchEngineHealthProbe(searchEngineReady).run, required: true, readinessOnly: true },
+    tiles: { run: fileExistsHealthProbe('/data/planet.pmtiles'), required: true },
+    uploads: { run: objectStorageHealthProbe({ disk: 's3' }) },
+  },
+}
+```
+
+`registerHealthProbe(name, fn, { required, timeoutMs, readinessOnly })` does the same from code, and
+`registerHealthProbe(searchEngineHealthProbe(searchEngineReady), { required: true })` takes a
+`{ name, run }` probe as it is.
+A `readinessOnly` probe gates `/api/health/ready` but is left out of the `/health` component
+report that the default `HealthAction` serves.
+
+Point a deploy's post-release health check (ts-cloud's per-site `healthCheck.path`) and the rpx
+gateway's upstream checks at `/api/health/ready`, so traffic only reaches a box that can serve it.
+Point anything that restarts a process (systemd watchdogs, container liveness) at
+`/api/health/live`, so a database outage does not turn into a restart loop.
 
 ## Route Loading
 

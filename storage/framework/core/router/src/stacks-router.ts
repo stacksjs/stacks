@@ -5976,14 +5976,28 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     //
     // Registered at `/api/health` rather than `/health` so it doesn't
     // collide with a userland `health/index.stx` page (the dev dashboard
-    // ships one). LBs and uptime monitors should be pointed at
-    // `/api/health`.
+    // ships one).
+    //
+    // Two questions, two endpoints (stacksjs/stacks#3569):
+    //   /api/health/live   the process answers; no dependency is touched, so
+    //                      a restart policy never kills a box for a database
+    //                      outage it cannot fix by restarting.
+    //   /api/health/ready  every required probe passes (database, cache, the
+    //                      queue when configured, and whatever the app
+    //                      registered); gate traffic on this one.
+    // `/api/health` stays as an alias of ready.
     health() {
-      bunRouter.get('/api/health', async () => {
-        const { checkApplicationHealth } = await import('./health')
-        const health = await checkApplicationHealth()
-        return Response.json(health, { status: health.status === 'healthy' ? 200 : 503 })
+      const ready = async () => {
+        const { checkReadiness, healthReportStatusCode } = await import('./health')
+        const report = await checkReadiness()
+        return Response.json(report, { status: healthReportStatusCode(report), headers: { 'Cache-Control': 'no-store' } })
+      }
+      bunRouter.get('/api/health/live', async () => {
+        const { livenessReport } = await import('./health')
+        return Response.json(livenessReport(), { headers: { 'Cache-Control': 'no-store' } })
       })
+      bunRouter.get('/api/health/ready', ready)
+      bunRouter.get('/api/health', ready)
       // Internal route-introspection endpoint. Powers `buddy dev` route
       // listing on startup and future `buddy route:list` consumers.
       //

@@ -29,7 +29,7 @@ route.put('/users/{id}', handler)
 route.patch('/users/{id}', handler)
 route.delete('/users/{id}', handler)
 route.options('/users', handler)
-route.health()  // GET /api/health endpoint
+route.health()  // GET /api/health/live, /api/health/ready (and /api/health, its alias)
 ```
 
 ### Redirects
@@ -409,7 +409,9 @@ bundles, and feature gates decide the mounted surface; inspect `buddy route:list
 - `/monitoring/errors/*`
 
 ### Health
-- `GET /api/health`: `{ status: 'healthy' | 'degraded', checks: { database, cache }, timestamp }`, 503 when a check fails
+- `GET /api/health/live`: `{ status: 'ok', timestamp, uptimeSeconds }`, no dependency checks (point restart policies here)
+- `GET /api/health/ready` (and its alias `GET /api/health`): `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs, message? }], timestamp }`, 503 when a required probe fails (point deploy health checks and the rpx gateway here)
+- Probes: database, cache, the queue when configured, plus `registerHealthProbe(name, fn, { required, timeoutMs, readinessOnly })` or `config/health.ts` (`{ cacheMs, timeoutMs, probes }`). Ready-made: `searchEngineHealthProbe(searchEngineReady)` from `@stacksjs/search-engine` (pass the `{ name, run }` probe straight to `registerHealthProbe`), `objectStorageHealthProbe({ disk })`, `fileExistsHealthProbe(path)`, `databaseHealthProbe`, `cacheHealthProbe`, `queueHealthProbe`. Concurrent, per-probe timeouts, cached 2s
 
 ## Server Integration
 

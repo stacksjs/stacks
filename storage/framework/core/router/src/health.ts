@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 export interface ApplicationHealthCheck {
   ok: boolean
   message?: string
@@ -13,6 +15,8 @@ export interface ApplicationHealthResult {
 export interface HealthProbe {
   name: string
   run: () => Promise<unknown>
+  /** This probe's own deadline; falls back to the run's `timeoutMs`. */
+  timeoutMs?: number
 }
 
 export interface HealthProbeOptions {
@@ -27,7 +31,7 @@ export async function runHealthProbes(
   const timeoutMs = options.timeoutMs ?? 1500
   const now = options.now ?? Date.now
 
-  const entries = await Promise.all(probes.map(async ({ name, run }): Promise<[string, ApplicationHealthCheck]> => {
+  const entries = await Promise.all(probes.map(async ({ name, run, timeoutMs: probeTimeoutMs }): Promise<[string, ApplicationHealthCheck]> => {
     const startedAt = now()
     let timeout: ReturnType<typeof setTimeout> | undefined
 
@@ -35,7 +39,7 @@ export async function runHealthProbes(
       await Promise.race([
         run(),
         new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(() => reject(new Error('timeout')), timeoutMs)
+          timeout = setTimeout(() => reject(new Error('timeout')), probeTimeoutMs ?? timeoutMs)
         }),
       ])
       return [name, { ok: true, ms: Math.max(0, now() - startedAt) }]
@@ -71,13 +75,15 @@ export async function checkApplicationHealth(
  * One dependency the application health report covers.
  *
  * `required` decides what a failure means: a required component failing makes
- * the app unable to serve (`critical`), an optional one leaves it serving with
- * less (`degraded`). Either way the report is a 503, as `/api/health` is.
+ * the app unable to serve (`critical`, 503), an optional one leaves it serving
+ * with less (`degraded`, still 200).
  */
 export interface HealthComponent {
   name: string
   required: boolean
   run: () => Promise<unknown>
+  /** This component's own deadline; falls back to the report's `timeoutMs`. */
+  timeoutMs?: number
 }
 
 /** A component as the report shows it: what was measured, nothing invented. */
@@ -97,9 +103,13 @@ export interface ApplicationHealthReport {
   services: HealthComponentReport[]
 }
 
-/** The HTTP status for a report: 200 when every component passed, 503 otherwise. */
+/**
+ * The HTTP status for a report: 503 when a required component failed, 200
+ * otherwise. An optional component that fails is reported (`degraded`) but
+ * does not take the app out of service.
+ */
 export function healthReportStatusCode(report: Pick<ApplicationHealthReport, 'status'>): 200 | 503 {
-  return report.status === 'ok' ? 200 : 503
+  return report.status === 'critical' ? 503 : 200
 }
 
 /** Turn probe results into a report, judging failures by each component's `required` flag. */
@@ -191,8 +201,220 @@ export async function checkApplicationComponents(
 ): Promise<ApplicationHealthReport> {
   let components = options.components
   if (!components) {
+    await loadHealthConfig()
     const { config } = await import('@stacksjs/config')
-    components = configuredHealthComponents(config as { queue?: { default?: unknown } })
+    components = [
+      ...configuredHealthComponents(config as { queue?: { default?: unknown } }),
+      ...registeredHealthProbes().filter(probe => !probe.readinessOnly),
+    ]
   }
-  return healthReport(await runHealthProbes(components, options), components)
+  return healthReport(await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options }), components)
 }
+
+// ---------------------------------------------------------------------------
+// Pluggable probes, liveness and readiness (stacksjs/stacks#3569)
+// ---------------------------------------------------------------------------
+
+/** How a probe is registered. */
+export interface HealthProbeRegistrationOptions {
+  /** A failing required probe turns readiness to 503. Optional probes only report. Default false. */
+  required?: boolean
+  /** Deadline for this probe. Defaults to the configured `timeoutMs` (1500ms). */
+  timeoutMs?: number
+  /** Only gates `/api/health/ready`; left out of the `/health` component report. */
+  readinessOnly?: boolean
+}
+
+export interface RegisteredHealthProbe extends HealthComponent {
+  readinessOnly: boolean
+}
+
+/** What `config/health.ts` may export as its default. */
+export interface HealthConfig {
+  /** How long a readiness result is reused, in ms. Default 2000; 0 disables. */
+  cacheMs?: number
+  /** Default per-probe deadline, in ms. Default 1500. */
+  timeoutMs?: number
+  /** Probes to register, by name. */
+  probes?: Record<string, HealthProbeRegistrationOptions & { run: () => Promise<unknown> }>
+}
+
+const registry = new Map<string, RegisteredHealthProbe>()
+const healthSettings: { cacheMs: number, timeoutMs: number } = { cacheMs: 2000, timeoutMs: 1500 }
+const BUILT_IN = new Set(['database', 'cache', 'queue'])
+
+/**
+ * Register a probe for readiness (and, unless `readinessOnly`, the `/health`
+ * report). Call it from the app's bootstrap or `config/health.ts`.
+ * Re-registering a name replaces it. Returns a function that unregisters it.
+ *
+ * Takes a name and a function, or a `{ name, run }` probe such as
+ * `searchEngineHealthProbe(useSearchEngine)` from `@stacksjs/search-engine`.
+ */
+export function registerHealthProbe(probe: HealthProbe, options?: HealthProbeRegistrationOptions): () => void
+export function registerHealthProbe(name: string, run: () => Promise<unknown>, options?: HealthProbeRegistrationOptions): () => void
+export function registerHealthProbe(
+  nameOrProbe: string | HealthProbe,
+  runOrOptions?: (() => Promise<unknown>) | HealthProbeRegistrationOptions,
+  maybeOptions: HealthProbeRegistrationOptions = {},
+): () => void {
+  const probe = typeof nameOrProbe === 'string' ? undefined : nameOrProbe
+  const name = probe ? probe.name : nameOrProbe as string
+  const run = probe ? probe.run : runOrOptions as (() => Promise<unknown>) | undefined
+  const options: HealthProbeRegistrationOptions = probe
+    ? { ...(probe.timeoutMs !== undefined ? { timeoutMs: probe.timeoutMs } : {}), ...(runOrOptions as HealthProbeRegistrationOptions | undefined) }
+    : maybeOptions
+  if (!name || typeof name !== 'string')
+    throw new Error('registerHealthProbe needs a name')
+  if (BUILT_IN.has(name))
+    throw new Error(`'${name}' is a built-in health component; register the probe under another name`)
+  if (typeof run !== 'function')
+    throw new Error(`registerHealthProbe('${name}') needs a function to run`)
+  registry.set(name, {
+    name,
+    run,
+    required: options.required === true,
+    readinessOnly: options.readinessOnly === true,
+    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+  })
+  readinessCache = undefined
+  return () => unregisterHealthProbe(name)
+}
+
+export function unregisterHealthProbe(name: string): void {
+  registry.delete(name)
+  readinessCache = undefined
+}
+
+/** Every registered probe, in registration order. */
+export function registeredHealthProbes(): RegisteredHealthProbe[] {
+  return [...registry.values()]
+}
+
+/** Set the readiness cache interval and the default probe deadline. */
+export function configureHealth(settings: Pick<HealthConfig, 'cacheMs' | 'timeoutMs'>): void {
+  if (settings.cacheMs !== undefined)
+    healthSettings.cacheMs = Math.max(0, settings.cacheMs)
+  if (settings.timeoutMs !== undefined)
+    healthSettings.timeoutMs = Math.max(1, settings.timeoutMs)
+  readinessCache = undefined
+}
+
+/** Forget every registered probe, the settings and the cached result. For tests. */
+export function resetHealthProbes(): void {
+  registry.clear()
+  healthSettings.cacheMs = 2000
+  healthSettings.timeoutMs = 1500
+  readinessCache = undefined
+  healthConfigLoad = undefined
+}
+
+/** Apply a `config/health.ts` default export. */
+export function applyHealthConfig(config: HealthConfig | undefined): void {
+  if (!config || typeof config !== 'object')
+    return
+  configureHealth(config)
+  for (const [name, probe] of Object.entries(config.probes ?? {}))
+    registerHealthProbe(name, probe.run, probe)
+}
+
+let healthConfigLoad: Promise<void> | undefined
+
+/**
+ * Load the app's `config/health.ts` once, if it exists. Its default export is
+ * applied with {@link applyHealthConfig}; calls to `registerHealthProbe` at its
+ * top level work too.
+ */
+export function loadHealthConfig(): Promise<void> {
+  healthConfigLoad ??= (async () => {
+    try {
+      const { existsSync } = await import('node:fs')
+      const { path } = await import('@stacksjs/path')
+      const file = path.projectPath('config/health.ts')
+      if (!existsSync(file))
+        return
+      const module = await import(file) as { default?: HealthConfig }
+      applyHealthConfig(module.default)
+    }
+    catch (error) {
+      console.error(`[health] config/health.ts could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  })()
+  return healthConfigLoad
+}
+
+/** The liveness answer: the process is up and serving. No dependency is checked. */
+export function livenessReport(now: () => number = Date.now): { status: 'ok', timestamp: number, uptimeSeconds: number } {
+  return { status: 'ok', timestamp: now(), uptimeSeconds: Math.floor(process.uptime()) }
+}
+
+let readinessCache: { at: number, report: Promise<ApplicationHealthReport> } | undefined
+
+/**
+ * Whether the app can serve traffic: every configured component and every
+ * registered probe, run concurrently with per-probe deadlines. A failing
+ * required probe is `critical` (503); a failing optional one is reported as
+ * `degraded` and readiness stays 200.
+ *
+ * The result is reused for `cacheMs`, and concurrent requests share one run,
+ * so a probe storm from load balancers reaches each dependency once per
+ * interval.
+ */
+export async function checkReadiness(
+  options: HealthProbeOptions & { components?: HealthComponent[], cacheMs?: number } = {},
+): Promise<ApplicationHealthReport> {
+  const now = options.now ?? Date.now
+  const cacheMs = options.cacheMs ?? healthSettings.cacheMs
+  if (!options.components && cacheMs > 0 && readinessCache && now() - readinessCache.at < cacheMs)
+    return readinessCache.report
+
+  const run = (async () => {
+    let components = options.components
+    if (!components) {
+      await loadHealthConfig()
+      const { config } = await import('@stacksjs/config')
+      components = [
+        ...configuredHealthComponents(config as { queue?: { default?: unknown } }),
+        ...registeredHealthProbes(),
+      ]
+    }
+    return healthReport(await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options }), components)
+  })()
+
+  if (!options.components && cacheMs > 0) {
+    readinessCache = { at: now(), report: run }
+    // A run that throws must not be served from the cache.
+    run.catch(() => {
+      if (readinessCache?.report === run)
+        readinessCache = undefined
+    })
+  }
+  return run
+}
+
+// Ready-made probes. Each returns a function for `registerHealthProbe`.
+
+/**
+ * Object storage: one existence check against a disk (a HEAD request on S3).
+ * The answer does not matter, only that the disk could be asked.
+ */
+export function objectStorageHealthProbe(options: { disk?: string, key?: string } = {}): () => Promise<void> {
+  return async () => {
+    const { Storage } = await import('@stacksjs/storage')
+    await (Storage.disk as (name?: string) => { fileExists: (key: string) => Promise<boolean> })(options.disk).fileExists(options.key ?? '.stacks-health')
+  }
+}
+
+/** A file the app cannot serve without (a data file, a model, a mounted volume). */
+export function fileExistsHealthProbe(path: string): () => Promise<void> {
+  return async () => {
+    const { existsSync } = await import('node:fs')
+    if (!existsSync(path))
+      throw new Error('required file is missing')
+  }
+}
+
+/** The built-in components as probe functions, for apps that register them under their own names. */
+export const databaseHealthProbe = (): Promise<unknown> => databaseHealthComponent.run()
+export const cacheHealthProbe = (): Promise<unknown> => cacheHealthComponent.run()
+export const queueHealthProbe = (): Promise<unknown> => queueHealthComponent.run()
