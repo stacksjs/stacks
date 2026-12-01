@@ -22,11 +22,17 @@ export function deploymentRetirements<T extends { cloud?: any, sites?: Record<st
   return { ...config, cloud: { ...config.cloud, retiredDomains: [...new Set([...(config.cloud?.retiredDomains ?? []), ...domains])] } }
 }
 
-/** Refuse provider paths that cannot preserve the selected runtime contract. */
-export function validateDeploymentProviderInputs(provider: string, options: { envFile?: string, retireDomains?: string }): void {
-  const ssh = provider === 'ssh' || provider === 'hetzner'
-  if (options.envFile && !ssh && provider !== 'fly')
-    throw new Error('--env-file requires an SSH, Hetzner or Fly deployment')
-  if (options.retireDomains !== undefined && !ssh)
-    throw new Error('--retire-domains requires an SSH or Hetzner gateway')
+/**
+ * Refuse provider paths that cannot preserve the selected runtime contract.
+ *
+ * `mode` is the config's deployment mode: AWS in server mode deploys one box
+ * behind the same rpx gateway as Hetzner and ssh, so it takes both flags. A
+ * caller that does not pass it gets the CloudFormation answer for AWS.
+ */
+export function validateDeploymentProviderInputs(provider: string, options: { envFile?: string, retireDomains?: string, mode?: 'server' | 'serverless' }): void {
+  const box = provider === 'ssh' || provider === 'hetzner' || (provider === 'aws' && options.mode === 'server')
+  if (options.envFile && !box && provider !== 'fly')
+    throw new Error('--env-file requires a server-mode (SSH, Hetzner or AWS) or Fly deployment')
+  if (options.retireDomains !== undefined && !box)
+    throw new Error('--retire-domains requires a server-mode (SSH, Hetzner or AWS) gateway')
 }

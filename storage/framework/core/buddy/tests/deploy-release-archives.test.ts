@@ -25,7 +25,7 @@ describe('release archives', () => {
 
   it('are removed after shipping, and on exit', () => {
     expect(source).toContain('process.once(\'exit\', removeReleaseDir)')
-    const shipped = source.indexOf('const ok = await deployAllComputeSites(')
+    const shipped = source.indexOf('const { ok, deployConfig, rpxConfig } = await shipBoxRelease(')
     const removed = source.indexOf('removeReleaseDir()', shipped)
     expect(shipped).toBeGreaterThan(-1)
     expect(removed).toBeGreaterThan(shipped)

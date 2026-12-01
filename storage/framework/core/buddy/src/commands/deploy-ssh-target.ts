@@ -365,6 +365,9 @@ export function deployTargetLabel(provider: string, profile?: SshProfile): strin
   if (provider === 'hetzner')
     return 'Hetzner Cloud'
 
+  if (provider === 'aws')
+    return 'AWS EC2'
+
   if (provider === 'ssh')
     return profile === 'raspberry-pi' ? 'Raspberry Pi over SSH' : 'SSH host'
 

@@ -11,7 +11,8 @@ description: "buddy deploy builds the application and ships it to one of three t
 
 | `cloud.provider` | Target | How it gets there |
 |---|---|---|
-| `'aws'` (default) | AWS | Generates the infrastructure and creates or updates a CloudFormation stack |
+| `'aws'` (default), `mode: 'server'` | One EC2 instance | Provisions the instance through the ts-cloud AWS driver, then deploys to it over SSM |
+| `'aws'`, `mode: 'serverless'` | AWS | Generates the infrastructure and creates or updates a CloudFormation stack |
 | `'hetzner'` | A Hetzner Cloud server | Provisions the server through the Hetzner API, then deploys over SSH |
 | `'ssh'` | A Linux host you already own | Adopts and bootstraps the host over SSH, then deploys to it |
 | `'fly'` | Fly.io Machines | Builds a container image, pushes it to Fly's registry, and rolls the app's Machines onto it |
@@ -26,13 +27,18 @@ cloud: {
 },
 ```
 
-The Hetzner and `ssh` targets share one pipeline: a release tarball copied over SSH, systemd units
-per site, and the rpx gateway in front. They differ in whether a server is created for you.
+Server mode (the default) is one box on every provider. Hetzner, `ssh` and AWS share one pipeline:
+a release tarball per site, systemd units, the declared `managedServices`, and the rpx gateway in
+front. Hetzner and `ssh` hosts are reached over SSH; an EC2 instance is reached over SSM, so it needs
+an instance profile granting `AmazonSSMManagedInstanceCore`
+(`infrastructure.compute.server.iamInstanceProfile`). Only `mode: 'serverless'` on AWS builds a
+CloudFormation stack, and that path refuses a server-mode config.
 
-Preview any target before it changes anything:
+Preview any target before it changes anything. The plan names the pipeline and lists the sites and
+managed services it will deploy:
 
 ```bash
-buddy deploy --dry-run
+buddy deploy --plan   # same as --dry-run
 ```
 
 ## AWS (`provider: 'aws'`)
@@ -56,10 +62,17 @@ buddy cloud --diff
 buddy deploy
 ```
 
-Server mode uses EC2 and an Application Load Balancer. Serverless mode uses Lambda, API Gateway,
-CloudFront, and S3. Select the mode in `config/cloud.ts`.
+Server mode (the default) provisions one EC2 instance through the ts-cloud AWS driver and deploys
+the project's sites and managed services to it like a Hetzner box, over SSM instead of SSH: give the
+instance an SSM instance profile in `infrastructure.compute.server.iamInstanceProfile`.
+`cloud.attachTo` is not supported on AWS yet, and the mail tenant is reconciled only on a mail
+server named by `email.server.attachTo`, because its script carries mailbox passwords and SSM keeps
+every command it runs.
 
-CloudFormation deployments include IAM capabilities and roll back failed stack creation. Stacks
+Serverless mode uses Lambda, API Gateway, CloudFront, and S3 through a CloudFormation stack. Select
+the mode in `config/cloud.ts`.
+
+Serverless CloudFormation deployments include IAM capabilities and roll back failed stack creation. Stacks
 tags resources with the environment, project, and framework ownership metadata.
 
 For a site that has to stay up through an S3 or regional outage, give its website bucket a replica

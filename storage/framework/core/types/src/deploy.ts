@@ -19,6 +19,8 @@ export interface DeployOptions extends CliOptions {
   site?: string
   docker?: boolean
   dryRun?: boolean
+  /** `--plan`: the same preview as `--dry-run`, under the name the deploy docs use. */
+  plan?: boolean
   /** Ship and start the release without publishing DNS: a new server is brought up before a cutover. */
   holdDns?: boolean
   json?: boolean
@@ -53,6 +55,8 @@ export interface DeploymentPreview {
   }
   provider: string
   mode: string
+  /** Which pipeline the deploy takes: one box through a ts-cloud driver, a CloudFormation stack, or Fly Machines. */
+  pipeline: 'box' | 'cloudformation' | 'fly'
   environment: string
   region: string
   target: {
@@ -61,6 +65,8 @@ export interface DeploymentPreview {
     attachTo: string | null
   }
   sites: DeploymentPreviewSite[]
+  /** The `infrastructure.compute.managedServices` the box pipeline installs, by name. */
+  services: string[]
   operations: DeploymentPreviewOperation[]
   warnings: string[]
 }

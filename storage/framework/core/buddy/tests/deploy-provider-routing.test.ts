@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'bun:test'
 import { findCapability } from '@stacksjs/config'
 import { resolveProvider } from '../src/commands/deploy'
+import { resolveDeploymentMode, resolveDeployPipeline } from '../src/commands/deploy-box-pipeline'
 import { isSshPipelineProvider } from '../src/commands/deploy-ssh-target'
 
 /**
  * Which pipeline a deploy takes.
  *
- * `buddy deploy` has two of them and they share nothing: AWS builds a
- * CloudFormation stack, while Hetzner and a plain SSH host ship a tarball over
- * SSH. The fork is a single predicate, so the thing worth pinning is that it
- * keeps answering the same way for the providers that already existed. An
- * unrecognised provider must land on the AWS path rather than the SSH one,
- * because that is where it landed before there was a second SSH provider.
+ * `buddy deploy` has two of them and they share nothing: serverless AWS builds
+ * a CloudFormation stack, while server mode (Hetzner, a plain SSH host, or an
+ * EC2 instance) ships a tarball to one box through a ts-cloud driver. Within the
+ * box pipeline, Hetzner and ssh are reached over SSH and AWS over SSM. An
+ * unrecognised provider must land on the CloudFormation path rather than the
+ * box one, because that is where it landed before, and that path refuses it.
  */
 
 describe('resolveProvider', () => {
@@ -56,9 +57,17 @@ describe('the deploy fork', () => {
     expect(isSshPipelineProvider(resolveProvider({ cloud: { provider: 'ssh' } }))).toBe(true)
   })
 
-  it('leaves aws and anything unknown on the CloudFormation pipeline', () => {
+  it('does not reach aws or anything unknown over SSH', () => {
     expect(isSshPipelineProvider(resolveProvider({ cloud: { provider: 'aws' } }))).toBe(false)
     expect(isSshPipelineProvider(resolveProvider({ cloud: { provider: 'linode' } }))).toBe(false)
+  })
+
+  it('sends aws server mode to the box pipeline and serverless to CloudFormation', () => {
+    const route = (config: { cloud: { provider: string }, mode?: string }) => resolveDeployPipeline(resolveProvider(config), resolveDeploymentMode(config))
+    expect(route({ cloud: { provider: 'aws' }, mode: 'server' })).toBe('box')
+    expect(route({ cloud: { provider: 'aws' } })).toBe('box')
+    expect(route({ cloud: { provider: 'aws' }, mode: 'serverless' })).toBe('cloudformation')
+    expect(route({ cloud: { provider: 'linode' } })).toBe('cloudformation')
   })
 })
 

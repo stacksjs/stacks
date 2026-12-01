@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runAction } from '@stacksjs/actions/run-action'
 import { assertPublicationAllowed } from '@stacksjs/actions/publication-preflight'
 import { runBeforeDeployHook } from '@stacksjs/actions/deploy/hooks'
+import { cloudFormationDeployProblem } from '@stacksjs/actions/deploy/mode'
 import { italic, onUnknownSubcommand, outro, prompts } from "@stacksjs/cli"
 import { app, awaitConfig, config as stacksConfig, dns as dnsConfig, email as emailConfig, security as securityConfig } from '@stacksjs/config'
 import { resolvePrivateTenants } from '../cloud-tenants'
@@ -35,6 +36,8 @@ import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, derivePreviewConfig, previewDomain, previewPort, previewTarget } from './preview-deploy'
 import type { SshTarget } from './deploy-ssh-target'
 import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, remoteExecOptions, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget } from './deploy-ssh-target'
+import type { BoxRemote } from './deploy-box-pipeline'
+import { awsBoxDeployProblem, awsCredentialSource, awsSameBoxMailMessage, driverBoxRemote, resolveDeploymentMode, resolveDeployPipeline, sshBoxRemote, usesBoxPipeline } from './deploy-box-pipeline'
 
 // Use console.log for clean output without timestamps
 const log = {
@@ -808,6 +811,23 @@ export async function pollUntil(opts: {
 }
 
 /**
+ * The SSH channel for a Hetzner box or an ssh host, with the diagnosis that
+ * channel's failures need. `where` is a bare IP (Hetzner, root on port 22) or a
+ * full target.
+ */
+async function sshBoxRemoteFor(where: string | SshTarget): Promise<BoxRemote> {
+  const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
+  const { execFileSync } = await import('node:child_process')
+  const target = toSshTarget(where)
+  return sshBoxRemote(
+    target,
+    sshExecOrThrow,
+    async (args, input) => execFileSync('ssh', args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }),
+    ({ waitSecs, elapsedSecs, detail }) => sshUnreachableMessage({ ip: target.host, waitSecs, elapsedSecs, lastError: detail }),
+  )
+}
+
+/**
  * Wait until cloud-init finishes on the freshly provisioned host and the bun
  * runtime is on PATH. Cloud-init runs asynchronously after the server reports
  * "running", so deploying immediately would race the bun install and the
@@ -818,30 +838,26 @@ export async function pollUntil(opts: {
  *   TS_CLOUD_SSH_WAIT_SECS   (default 480 = 8m)  — SSH reachability
  *   TS_CLOUD_BOOT_WAIT_SECS  (default 720 = 12m) — cloud-init + bun on PATH
  */
-async function waitForRemoteReady(where: string | SshTarget): Promise<void> {
-  const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
-  const target = toSshTarget(where)
-  const ip = target.host
-
-  // Delegate the SSH exec to ts-cloud's helper. It disables host-key checking
-  // (StrictHostKeyChecking=no, UserKnownHostsFile=/dev/null), the same args the
-  // real deploy uses. That also covers the recycled-IP case: cloud providers
+async function waitForRemoteReady(remote: BoxRemote): Promise<void> {
+  // For SSH this is ts-cloud's `sshExecOrThrow`, which disables host-key
+  // checking (StrictHostKeyChecking=no, UserKnownHostsFile=/dev/null) like the
+  // real deploy does. That also covers the recycled-IP case: cloud providers
   // reuse an IP whose OLD host key still sits in ~/.ssh/known_hosts, and a
   // changed key would otherwise fail verification and wrongly report "SSH not
-  // reachable". ConnectTimeout=10 matches the previous inline check.
-  const run = (remote: string): Promise<string> =>
-    sshExecOrThrow(ip, remote, remoteExecOptions(target, 10))
+  // reachable". For an EC2 instance it is the driver's SSM channel.
+  const run = (command: string): Promise<string> => remote.run(command, 10)
+  const channel = remote.channel === 'ssh' ? 'SSH' : 'the remote command channel'
 
-  // 1) Wait for SSH to accept connections (server may still be booting).
+  // 1) Wait for the box to accept commands (it may still be booting).
   const sshWaitSecs = readWaitSecs('TS_CLOUD_SSH_WAIT_SECS', 8 * 60)
   await pollUntil({
-    label: 'Waiting for SSH to come up',
+    label: `Waiting for ${channel} to come up`,
     timeoutSecs: sshWaitSecs,
     check: () => run('true'),
     timeoutMessage: (elapsed, lastError) =>
-      sshUnreachableMessage({ ip, waitSecs: sshWaitSecs, elapsedSecs: elapsed, lastError }),
+      remote.unreachableMessage({ waitSecs: sshWaitSecs, elapsedSecs: elapsed, detail: pollFailureDetail(lastError) }),
   })
-  log.success('SSH is up')
+  log.success(remote.channel === 'ssh' ? 'SSH is up' : `Remote commands reach ${remote.where}`)
 
   // 2) Block on cloud-init when the host actually runs it, then confirm bun
   // landed on PATH. A host with no cloud-init has nothing to wait for, and
@@ -2157,10 +2173,12 @@ export function applyEnvironmentToSites(sites: Record<string, TsCloudSite | null
 }
 
 /**
- * Forge-style deploy to a Hetzner Cloud server via ts-cloud:
- *   1. provision (or reuse) the compute server + firewall + SSH key,
+ * Forge-style deploy to one box via ts-cloud (a Hetzner server, an EC2
+ * instance in server mode, or an ssh host):
+ *   1. provision (or reuse) the compute server + firewall,
  *   2. wait for cloud-init to finish installing bun,
- *   3. package each configured site and ship it over SSH as a systemd service.
+ *   3. package each configured site and ship it as a systemd service, over
+ *      SSH, or over SSM for an EC2 instance.
  *
  * The app is served directly on the server's public IP (no domain required).
  */
@@ -2209,6 +2227,22 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
 
     if (!resolved.identityFile)
       log.info(`Using ssh's own key selection for ${resolved.user}@${resolved.host} (agent or ~/.ssh/config).`)
+  }
+  else if (provider === 'aws') {
+    // Server mode on AWS is one EC2 instance driven like the Hetzner box, with
+    // the driver's SSM channel in place of SSH. Refuse what it cannot do before
+    // anything is created.
+    const problem = awsBoxDeployProblem(tsCloudConfig)
+    if (problem) {
+      log.error(problem)
+      process.exit(ExitCode.FatalError)
+    }
+
+    const source = awsCredentialSource(process.env, existsSync(join(homedir(), '.aws', 'credentials')))
+    if (source)
+      log.debug(`AWS credentials: ${source}`)
+    else
+      log.warn('No AWS credentials found in the environment, AWS_PROFILE or ~/.aws/credentials. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in your .env.production unless this runs on an instance with a role.')
   }
   else {
     const apiToken = resolveHetznerApiToken(tsCloudConfig)
@@ -2373,7 +2407,7 @@ export function reconcilePartialDeployManagementDashboards(
 
 async function reconcilePartialDeployManagementDashboardsWithLiveBox(
   tsCloudConfig: any,
-  where: string | SshTarget,
+  remote: BoxRemote,
 ): Promise<void> {
   const slug = String(tsCloudConfig.project?.slug || 'app').replace(/[^a-z0-9._-]+/gi, '-')
   const siteNames = Object.keys(tsCloudConfig.sites ?? {})
@@ -2400,13 +2434,7 @@ for (const entry of units) {
 console.log(JSON.stringify(ports))
 `.trim()
   const encoded = Buffer.from(probe).toString('base64')
-  const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
-  const target = toSshTarget(where)
-  const output = await sshExecOrThrow(
-    target.host,
-    `printf '%s' '${encoded}' | base64 -d | /usr/local/bin/bun run -`,
-    remoteExecOptions(target, 10),
-  )
+  const output = await remote.run(`printf '%s' '${encoded}' | base64 -d | /usr/local/bin/bun run -`, 10)
   const line = output.trim().split('\n').at(-1) || '{}'
   const livePorts = JSON.parse(line) as Record<string, number>
   const result = reconcilePartialDeployManagementDashboards(tsCloudConfig, livePorts)
@@ -2651,16 +2679,14 @@ let automatedRevisionCheck: DeploymentRevisionCheck | undefined
  * manual deploys. Reading the box failing stops the deploy: not knowing what
  * is live is not permission to roll it back.
  */
-async function assertNotBehindLiveBox(slug: string | undefined, where: string | SshTarget): Promise<void> {
+async function assertNotBehindLiveBox(slug: string | undefined, remote: BoxRemote): Promise<void> {
   if (!automatedRevisionCheck || automatedRevisionCheck.newer.length === 0)
     return
   if (!slug)
     throw new Error('Cannot tell which releases production serves without a project slug; production deployment stopped.')
-  const { sshExecOrThrow } = await import('@stacksjs/ts-cloud')
-  const target = toSshTarget(where)
   let output: string
   try {
-    output = await sshExecOrThrow(target.host, liveReleasesCommand(slug), remoteExecOptions(target, 15))
+    output = await remote.run(liveReleasesCommand(slug), 15)
   }
   catch {
     throw new Error('Cannot read the release production serves; production deployment stopped.')
@@ -2678,6 +2704,63 @@ async function assertNotBehindLiveBox(slug: string | undefined, where: string | 
     process.exit(0)
   }
   log.info(`Production serves ${live.join(', ') || 'no release yet'}; ${automatedRevisionCheck.revision.sha.slice(0, 7)} is newer, deploying it (${automatedRevisionCheck.newer.length} newer commit${automatedRevisionCheck.newer.length === 1 ? '' : 's'} still in CI).`)
+}
+
+/**
+ * Ship the packaged releases to the box through ts-cloud's per-site deploy.
+ *
+ * The same call for every box provider: the driver decides how a release
+ * reaches the box (scp for Hetzner and ssh, the staging bucket and SSM for an
+ * EC2 instance). What is shipped is the project's own site model, which is
+ * what the AWS server path used to skip in favour of a stub API
+ * (stacksjs/stacks#3579).
+ */
+export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
+  deployAllComputeSites: (options: any) => Promise<boolean>
+  driver: unknown
+  tsCloudConfig: Config
+  /** The environment-aware sites, with their resolved deploy env. */
+  sites: Record<string, any>
+  onlySite?: string
+  environment: 'production' | 'staging' | 'development'
+  sha: string
+  holdPublicTls: boolean
+  tarballs: ReadonlyMap<string, string>
+  logger: { info: (m: string) => void, warn: (m: string) => void, error: (m: string) => void, step: (m: string) => void, success: (m: string) => void }
+}): Promise<{ ok: boolean, deployConfig: Config, rpxConfig: Config }> {
+  const { tsCloudConfig, sites, onlySite, tarballs } = args
+  // For a single-site deploy, hand ts-cloud a config whose sites are narrowed to
+  // just that one so it ships only it (provisioning already reloaded rpx with the
+  // full route set, so nothing else is touched).
+  const deployConfig = onlySite
+    ? { ...tsCloudConfig, sites: { [onlySite]: sites[onlySite] } }
+    : { ...tsCloudConfig, sites }
+  const rpxConfig = { ...tsCloudConfig, sites }
+  const ok = await args.deployAllComputeSites({
+    config: deployConfig,
+    holdPublicTls: args.holdPublicTls,
+    // Full deploys let ts-cloud reconcile the one-dashboard-per-server
+    // invariant. A narrowed --site deployment must not add or remove dashboard
+    // state because it intentionally touches one application site only.
+    managementDashboard: !onlySite,
+    // The rpx gateway is ALWAYS regenerated from the full site model, never the
+    // narrowed single-site `deployConfig`, so a `--site` deploy can never drop the
+    // other sites' routes (the production-incident guard). Use the environment-
+    // aware full model so staging/dev route their `<prefix>.<domain>` hosts.
+    rpxConfig,
+    environment: args.environment,
+    driver: args.driver,
+    sha: args.sha,
+    runtime: tsCloudConfig.infrastructure?.compute?.runtime || 'bun',
+    tarballForSite: (siteName: string) => {
+      const path = tarballs.get(siteName)
+      if (!path)
+        throw new Error(`Missing tarball for site '${siteName}'`)
+      return path
+    },
+    logger: args.logger,
+  })
+  return { ok, deployConfig, rpxConfig }
 }
 
 async function runSshDeploy(args: {
@@ -2699,7 +2782,11 @@ async function runSshDeploy(args: {
    *  the full config so rpx keeps every existing route; only this site's files
    *  are rebuilt/shipped and only its domain gets a DNS record. */
   onlySite?: string
-  /** 'hetzner' (ts-cloud provisions the box) or 'ssh' (the host already exists). */
+  /**
+   * 'hetzner' or 'aws' (ts-cloud provisions the box) or 'ssh' (the host
+   * already exists). An AWS box is driven over the driver's SSM channel, the
+   * others over SSH.
+   */
   provider: string
   /** Where to connect for the ssh provider; absent for hetzner, which resolves an IP. */
   sshTarget?: SshTarget
@@ -2716,9 +2803,13 @@ async function runSshDeploy(args: {
    * so the default output was already the verbose output (stacksjs/stacks#853).
    * The facts are the same either way; the default just fits on one line.
    */
+  const awsRegion = tsCloudConfig.project?.region || process.env.AWS_REGION || 'us-east-1'
+  const awsInstanceType = tsCloudConfig.infrastructure?.compute?.server?.instanceType || tsCloudConfig.infrastructure?.compute?.size || 't3.small'
   const host = sshTarget
     ? `${sshTarget.user}@${sshTarget.host}${sshTarget.port === 22 ? '' : `:${sshTarget.port}`}`
-    : `${tsCloudConfig.hetzner?.location || process.env.HCLOUD_LOCATION || 'fsn1'} · ${tsCloudConfig.infrastructure?.compute?.size || 'small'}`
+    : provider === 'aws'
+      ? `${awsRegion} · ${awsInstanceType}`
+      : `${tsCloudConfig.hetzner?.location || process.env.HCLOUD_LOCATION || 'fsn1'} · ${tsCloudConfig.infrastructure?.compute?.size || 'small'}`
 
   console.log('')
   console.log(`🚀 Deploy → ${targetLabel}`)
@@ -2729,6 +2820,10 @@ async function runSshDeploy(args: {
     log.info(`Environment: ${environment}`)
     if (sshTarget) {
       log.info(`Host: ${host}`)
+    }
+    else if (provider === 'aws') {
+      log.info(`Region: ${awsRegion}`)
+      log.info(`Instance type: ${awsInstanceType}`)
     }
     else {
       log.info(`Location: ${tsCloudConfig.hetzner?.location || process.env.HCLOUD_LOCATION || 'fsn1'}`)
@@ -2783,6 +2878,8 @@ async function runSshDeploy(args: {
   // records alongside the A records so the sites are reachable on both stacks;
   // left undefined, it simply skips them.
   let ipv6: string | undefined
+  // The instance an AWS deploy drives over SSM. SSH providers address the box by IP.
+  let instanceId: string | undefined
   if (attachTo) {
     // Kept so the error below can name what actually went wrong. A persisted box
     // means no lookup ran at all, which is itself worth not misreporting.
@@ -2905,15 +3002,17 @@ async function runSshDeploy(args: {
     writeFileSync(join(stateDir, `${stackName}.json`), `${JSON.stringify(attachPin, null, 2)}\n`)
   }
   else {
-    log.info(provider === 'ssh' ? `Adopting ${sshTarget?.host ?? 'host'} (preflight, then bootstrap if needed)...` : 'Provisioning Hetzner compute infrastructure...')
+    const computeName = provider === 'aws' ? 'AWS EC2' : 'Hetzner'
+    log.info(provider === 'ssh' ? `Adopting ${sshTarget?.host ?? 'host'} (preflight, then bootstrap if needed)...` : `Provisioning ${computeName} compute infrastructure...`)
     // Provision with loopback-only site ports stripped so the firewall never
     // exposes them (#1950); the full config still drives deployAllComputeSites.
     const outputs = await driver.provisionComputeInfrastructure({ config: scrubLoopbackSitePortsForFirewall(tsCloudConfig), environment, holdPublicTls })
     ip = outputs.appPublicIp
     ipv6 = outputs.appPublicIpv6
-    log.success(provider === 'ssh' ? 'Host ready' : 'Hetzner compute infrastructure ready')
+    instanceId = outputs.appInstanceId
+    log.success(provider === 'ssh' ? 'Host ready' : `${computeName} compute infrastructure ready`)
     if (outputs.appInstanceId && provider !== 'ssh')
-      log.info(`Server ID: ${outputs.appInstanceId}`)
+      log.info(`${provider === 'aws' ? 'Instance' : 'Server'} ID: ${outputs.appInstanceId}`)
 
     // Pin the adopted host so a later --site or attach deploy resolves it
     // without repeating discovery or the bootstrap.
@@ -2944,11 +3043,24 @@ async function runSshDeploy(args: {
   if (ip)
     log.info(provider === 'ssh' ? `Host: ${ip}` : `Server IP: ${ip}`)
   if (!ip) {
-    log.error('The deploy target has no reachable address - cannot deploy over SSH.')
+    log.error(provider === 'aws'
+      ? 'The EC2 instance has no public address, so its domains cannot be pointed at it. Launch it into a subnet that assigns public IPs.'
+      : 'The deploy target has no reachable address - cannot deploy over SSH.')
+    process.exit(ExitCode.FatalError)
+  }
+  if (provider === 'aws' && !instanceId) {
+    log.error('The aws driver reported no instance id, so there is nothing to send remote commands to.')
     process.exit(ExitCode.FatalError)
   }
 
-  await waitForRemoteReady(sshTarget ? { ...sshTarget, host: ip } : ip)
+  // How every on-box command below travels: SSH for a Hetzner box or an ssh
+  // host, the driver's SSM channel for an EC2 instance (booted without a key
+  // pair, so SSH has nothing to authenticate with).
+  const remote = provider === 'aws'
+    ? driverBoxRemote(driver, { id: instanceId as string, publicIp: ip }, 'EC2 instance')
+    : await sshBoxRemoteFor(sshTarget ? { ...sshTarget, host: ip } : ip)
+
+  await waitForRemoteReady(remote)
 
   // A narrowed app deploy intentionally leaves the management dashboard unit
   // untouched. Resolve its REAL systemd port before regenerating rpx so a stale
@@ -2956,7 +3068,7 @@ async function runSshDeploy(args: {
   // deploy never started. If no dashboard service is active, omit its route
   // rather than publishing a guaranteed 502.
   if (onlySite && !attachTo)
-    await reconcilePartialDeployManagementDashboardsWithLiveBox(tsCloudConfig, sshTarget ? { ...sshTarget, host: ip } : ip)
+    await reconcilePartialDeployManagementDashboardsWithLiveBox(tsCloudConfig, remote)
 
   // Package each site as source-only: dependencies are NOT shipped. They are
   // installed on the server from the committed lockfile via the site's
@@ -3222,18 +3334,11 @@ async function runSshDeploy(args: {
   // repo/ref) and before shipping — so the deployment shows as `in_progress`
   // while the release is uploaded, then success/failure below.
   // Never backwards: a CI commit older than the live release stops here.
-  await assertNotBehindLiveBox(tsCloudConfig.project?.slug, sshTarget ? { ...sshTarget, host: ip } : ip)
+  await assertNotBehindLiveBox(tsCloudConfig.project?.slug, remote)
 
   const githubDeployments = await startGithubDeployments({ sites, onlySite, environment, shipsARelease })
 
   log.info(onlySite ? `Shipping site '${onlySite}' to the server...` : 'Shipping release to the server...')
-  // For a single-site deploy, hand ts-cloud a config whose sites are narrowed to
-  // just that one so it ships only it (provisioning already reloaded rpx with the
-  // full route set, so nothing else is touched).
-  const deployConfig = onlySite
-    ? { ...tsCloudConfig, sites: { [onlySite]: sitesWithResolvedEnv[onlySite] } }
-    : { ...tsCloudConfig, sites: sitesWithResolvedEnv }
-  const rpxConfig = { ...tsCloudConfig, sites: sitesWithResolvedEnv }
   const deployLogger = {
     info: (m: string) => log.info(m),
     warn: (m: string) => log.warn(m),
@@ -3241,28 +3346,16 @@ async function runSshDeploy(args: {
     step: (m: string) => log.info(m),
     success: (m: string) => log.success(m),
   }
-  const ok = await deployAllComputeSites({
-    config: deployConfig,
-    holdPublicTls,
-    // Full deploys let ts-cloud reconcile the one-dashboard-per-server
-    // invariant. A narrowed --site deployment must not add or remove dashboard
-    // state because it intentionally touches one application site only.
-    managementDashboard: !onlySite,
-    // The rpx gateway is ALWAYS regenerated from the full site model, never the
-    // narrowed single-site `deployConfig`, so a `--site` deploy can never drop the
-    // other sites' routes (the production-incident guard). Use the environment-
-    // aware full model so staging/dev route their `<prefix>.<domain>` hosts.
-    rpxConfig,
-    environment,
+  const { ok, deployConfig, rpxConfig } = await shipBoxRelease({
+    deployAllComputeSites,
     driver,
+    tsCloudConfig,
+    sites: sitesWithResolvedEnv,
+    onlySite,
+    environment,
     sha,
-    runtime: tsCloudConfig.infrastructure?.compute?.runtime || 'bun',
-    tarballForSite: (siteName: string) => {
-      const path = tarballs.get(siteName)
-      if (!path)
-        throw new Error(`Missing tarball for site '${siteName}'`)
-      return path
-    },
+    holdPublicTls,
+    tarballs,
     logger: deployLogger,
   })
   removeReleaseDir()
@@ -3328,16 +3421,8 @@ async function runSshDeploy(args: {
       // Keep this fallback for older providers on ordinary deployments.
       // The unit is idempotent and skips anything not expiring within 30
       // days, so re-running it costs one ACME no-op.
-      const { execFileSync } = await import('node:child_process')
       const slug = tsCloudConfig.project?.slug || 'app'
-      const target = sshTarget ? { ...sshTarget, host: ip } : hetznerTarget(ip)
-      const certSshArgs = sshCliArgs(target, { connectTimeoutSec: 20 })
-      const command = target.user === 'root' ? ['bash', '-s'] : ['sudo', '-n', 'bash', '-s']
-      const out = execFileSync('ssh', [...certSshArgs, ...command], {
-        input: rpxCertificateRenewalScript(slug),
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-      })
+      const out = await remote.runScript(rpxCertificateRenewalScript(slug), 20)
 
       for (const line of out.split('\n')) {
         if (/Certificate written|Skipping/.test(line))
@@ -3404,7 +3489,14 @@ async function runSshDeploy(args: {
   if (ok && dnsAllowed && hasExplicitEmailConfig() && stacksConfig.email?.server?.enabled !== false) {
     const mailOwner = mailServerOwnerFromConfig(stacksConfig.email)
     let mailIp: string | undefined = ip
-    if (mailOwner) {
+    if (!mailOwner && provider === 'aws') {
+      // The tenant reconcile carries mailbox passwords in its script. Over SSM
+      // that script is stored in the command history of the account, so it is
+      // only ever sent over SSH, to a mail server box.
+      mailIp = undefined
+      log.warn(`Mail: ${awsSameBoxMailMessage()}`)
+    }
+    else if (mailOwner) {
       const mailLookup = await resolveAttachTargetBox(mailOwner, environment, tsCloudConfig)
       if (mailLookup.box?.publicIp) {
         mailIp = mailLookup.box.publicIp
@@ -3420,7 +3512,7 @@ async function runSshDeploy(args: {
     const mailSlug = { projectSlug: tsCloudConfig.project?.slug }
     const mailRes = mailIp ? await provisionMailTenant(mailIp, log, mailSlug) : null
     if (mailOwner && mailIp && mailIp !== ip)
-      await cleanupDetachedMailHealth(ip, log)
+      await cleanupDetachedMailHealth(remote, log)
     // Publish the domain's mail DNS (MX/SPF/DKIM/DMARC) so the mailboxes can
     // actually send + receive. Best-effort, same as the tenant reconcile.
     if (mailRes) {
@@ -3700,9 +3792,7 @@ export function mailServerOwnerFromConfig(config: { server?: { attachTo?: unknow
   return typeof owner === 'string' && owner.trim() ? owner.trim() : undefined
 }
 
-async function cleanupDetachedMailHealth(ip: string, logger: typeof log): Promise<void> {
-  const { execFileSync } = await import('node:child_process')
-  const sshArgs = sshCliArgs(hetznerTarget(ip), { connectTimeoutSec: 20 })
+async function cleanupDetachedMailHealth(remote: BoxRemote, logger: typeof log): Promise<void> {
   const script = `set -e
 if systemctl list-unit-files --type=service --no-legend | awk '{print $1}' | grep -qx mail.service; then
   exit 0
@@ -3717,11 +3807,7 @@ systemctl daemon-reload
 systemctl reset-failed`
 
   try {
-    execFileSync('ssh', [...sshArgs, 'bash', '-s'], {
-      input: script,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+    await remote.runScript(script, 20)
     logger.success('Mail: removed the detached health timer from the application box')
   }
   catch (err) {
@@ -6179,10 +6265,11 @@ async function buildContainerImageWithPantry(args: {
   }
 }
 
-function deploymentDryRunRequested(options: DeployOptions): boolean {
+export function deploymentDryRunRequested(options: DeployOptions, argv: readonly string[] = process.argv): boolean {
   // Read the literal flag as well as the parsed option. CLI parser changes
   // must never turn a preview into a real deployment or send a webhook.
-  return process.argv.includes('--dry-run') || options.dryRun === true
+  // `--plan` is the same preview under the name the deploy docs use.
+  return argv.includes('--dry-run') || argv.includes('--plan') || options.dryRun === true || options.plan === true
 }
 
 export function deploy(buddy: CLI): void {
@@ -6245,9 +6332,9 @@ export function deploy(buddy: CLI): void {
           process.env.STACKS_DEPLOY_HOLD_DNS = '1'
         const tsCloudConfig = deploymentRetirements(await loadTsCloudConfig(deployEnvName) ?? {}, options.retireDomains)
         const provider = resolveProvider(tsCloudConfig)
-        validateDeploymentProviderInputs(provider, { envFile: selectedEnvFile, retireDomains: options.retireDomains })
+        validateDeploymentProviderInputs(provider, { envFile: selectedEnvFile, retireDomains: options.retireDomains, mode: resolveDeploymentMode(tsCloudConfig) })
         const holdDns = holdDnsFlag || dnsHeld()
-        const previewEmail = isSshPipelineProvider(provider) && !holdDns
+        const previewEmail = usesBoxPipeline(provider, resolveDeploymentMode(tsCloudConfig)) && !holdDns
           ? await loadDeploymentMailConfig(deployEnvName)
           : undefined
         const mailDomain = previewEmail?.server?.enabled === false ? undefined : deploymentMailDomain(previewEmail)
@@ -6329,7 +6416,7 @@ export function deploy(buddy: CLI): void {
       if (holdDnsFlag)
         process.env.STACKS_DEPLOY_HOLD_DNS = '1'
       const tsCloudConfig = deploymentRetirements(await loadTsCloudConfig(deployEnvName) ?? {}, options.retireDomains)
-      validateDeploymentProviderInputs(resolveProvider(tsCloudConfig), { envFile: selectedEnvFile, retireDomains: options.retireDomains })
+      validateDeploymentProviderInputs(resolveProvider(tsCloudConfig), { envFile: selectedEnvFile, retireDomains: options.retireDomains, mode: resolveDeploymentMode(tsCloudConfig) })
       const holdPublicTls = holdDnsFlag || dnsHeld()
       // Fly.io runs an image on Machines: no box, no SSH, no CloudFormation.
       if (tsCloudConfig && resolveProvider(tsCloudConfig) === 'fly') {
@@ -6338,11 +6425,23 @@ export function deploy(buddy: CLI): void {
           await reconcileConfigDns(applyEnvironmentToSites(tsCloudConfig.sites || {}, deployEnvName, tsCloudConfig), tsCloudConfig, log)
         return
       }
-      if (tsCloudConfig && isSshPipelineProvider(resolveProvider(tsCloudConfig))) {
+      // Server mode is one box on every provider: Hetzner, an ssh host, or an
+      // EC2 instance. Only serverless AWS continues to CloudFormation below.
+      const pipeline = resolveDeployPipeline(resolveProvider(tsCloudConfig), resolveDeploymentMode(tsCloudConfig))
+      if (pipeline === 'box') {
         if (!holdPublicTls)
           await loadDeploymentMailConfig(deployEnvName)
         await deployOverSsh(applyDeploymentDomainOverride(tsCloudConfig, options.domain), deployEnv, options, holdPublicTls, selectedEnvFile)
         return
+      }
+
+      // Belt and braces: whatever routed here, the CloudFormation path never
+      // deploys a server-mode project (it would provision an instance and ship
+      // none of the project to it).
+      const cloudFormationProblem = cloudFormationDeployProblem(resolveProvider(tsCloudConfig), resolveDeploymentMode(tsCloudConfig))
+      if (cloudFormationProblem) {
+        log.error(cloudFormationProblem)
+        process.exit(ExitCode.FatalError)
       }
 
       // Clear AWS_PROFILE to prevent credential conflicts when static credentials are provided
@@ -6435,6 +6534,7 @@ export function deploy(buddy: CLI): void {
     .option('--site <name>', 'Deploy only this one site to the existing server (multi-tenant surgical add)', { default: undefined })
     .option('--staging', descriptions.staging, { default: false })
     .option('--dry-run', 'Preview the deployment and change nothing', { default: false })
+    .option('--plan', 'List the sites, services and infrastructure the deployment would provision and ship, and change nothing', { default: false })
     .option('--hold-dns', 'Ship and start the release without publishing DNS, TLS, CDN or mail records (bring a new server up before a cutover)', { default: false })
     .option('--docker', 'Also build an OCI image with pantry (native, no Docker daemon) and push it to the pantry registry', { default: false })
     .option('-J, --json', 'Emit a machine-readable deployment preview', { default: false })

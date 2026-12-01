@@ -1,6 +1,7 @@
 import { configDnsDomains, desiredDnsRecords, dnsRecordSkipReason } from '@stacksjs/dns'
 import type { DnsConfig } from '@stacksjs/types'
 import type { TsCloudConfig } from './deploy'
+import { resolveDeploymentMode, resolveDeployPipeline } from './deploy-box-pipeline'
 import { dnsPublishingAllowed, isSshPipelineProvider, resolveSshTarget } from './deploy-ssh-target'
 import type {
   DeploymentPreview,
@@ -118,6 +119,20 @@ function previewSite(name: string, site: Record<string, unknown>, resolveSiteKin
   }
 }
 
+/**
+ * The managed services the config switches on, by name. `true` and a
+ * configuration object both count; an object with `enabled: false` does not.
+ */
+export function enabledManagedServices(config: DeploymentPreviewConfig): string[] {
+  const managed = (config.infrastructure?.compute as { managedServices?: unknown } | undefined)?.managedServices
+  if (!managed || typeof managed !== 'object')
+    return []
+  return Object.entries(managed as Record<string, unknown>)
+    .filter(([, value]) => value === true || (Boolean(value) && typeof value === 'object' && (value as { enabled?: unknown }).enabled !== false))
+    .map(([name]) => name)
+    .sort()
+}
+
 function operation(
   phase: DeploymentPreviewOperation['phase'],
   label: string,
@@ -143,7 +158,9 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
     .map(([name, site]) => previewSite(name, site, options.resolveSiteKind))
 
   const provider = config.cloud?.provider || options.fallbackProvider || 'aws'
-  const mode = config.mode || options.fallbackMode || 'server'
+  const mode = resolveDeploymentMode({ mode: config.mode || options.fallbackMode })
+  const pipeline = resolveDeployPipeline(provider, mode)
+  const services = pipeline === 'box' ? enabledManagedServices(config) : []
   const attachTo = config.cloud?.attachTo || null
   const projectName = config.project?.name || options.fallbackProjectName || 'Stacks application'
   const projectSlug = config.project?.slug || options.fallbackProjectSlug || 'app'
@@ -164,8 +181,8 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
   // check and a bootstrap, not a server that will come into existence.
   const sshTarget = provider === 'ssh' ? resolveSshTarget(config) : null
   const sshHost = sshTarget ? options.sshPublicIp ?? sshTarget.host : undefined
-  const sshDeploy = isSshPipelineProvider(provider)
-  const publicationHeld = options.holdDns && sshDeploy
+  const boxDeploy = pipeline === 'box'
+  const publicationHeld = options.holdDns && boxDeploy
   const publishesDns = dnsPublishingAllowed({
     provider,
     publicIp: sshHost,
@@ -182,6 +199,16 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
     operations.push(attachTo
       ? operation('infrastructure', 'Use attached server', `Resolve the existing '${attachTo}' server and verify that this project owns its gateway fragment and ports.`, siteNames)
       : operation('infrastructure', 'Reconcile compute infrastructure', `Create or reuse the ${config.infrastructure?.compute?.size || 'configured'} Hetzner server, firewall, SSH key, and managed services.`, siteNames))
+  }
+  else if (provider === 'aws' && boxDeploy) {
+    const compute = config.infrastructure?.compute as { size?: string, server?: { instanceType?: string } } | undefined
+    const instanceType = compute?.server?.instanceType || compute?.size || 'the configured'
+    operations.push(operation(
+      'infrastructure',
+      'Reconcile compute infrastructure',
+      `Create or reuse the ${instanceType} EC2 instance and its security group in ${region}${services.length ? `, with the managed services ${services.join(', ')}` : ''}. Commands reach it over SSM.`,
+      siteNames,
+    ))
   }
   else {
     operations.push(operation('infrastructure', 'Reconcile cloud infrastructure', `Generate and apply the ${provider} infrastructure for ${region}.`, siteNames))
@@ -249,7 +276,11 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
       operations.push(operation('dns', 'Add declared DNS records', records.map(record => `${record.type} ${record.name}`).join(', ')))
   }
 
-  if (options.mail && sshDeploy && publishesDns && !publicationHeld) {
+  // An EC2 box only reconciles mail on a mail server it attaches to: the
+  // tenant script carries passwords, and SSM would keep them (see
+  // awsSameBoxMailMessage).
+  const mailReconciled = isSshPipelineProvider(provider) || (boxDeploy && Boolean(options.mail?.attachTo))
+  if (options.mail && mailReconciled && publishesDns && !publicationHeld) {
     const { domain, attachTo: mailOwner } = options.mail
     const target = mailOwner ? `the attached '${mailOwner}' server` : 'the deployment server'
     operations.push(operation(
@@ -269,6 +300,7 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
     project: { name: projectName, slug: projectSlug },
     provider,
     mode,
+    pipeline,
     environment: options.environment,
     region,
     target: {
@@ -277,6 +309,7 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
       attachTo,
     },
     sites: selectedSites,
+    services,
     operations,
     warnings: [...(options.warnings || [])],
   }
@@ -292,12 +325,24 @@ export function formatDeploymentPreview(plan: DeploymentPreview): string {
     `Environment: ${plan.environment}`,
     `Provider: ${plan.provider}`,
     `Mode: ${plan.mode}`,
+    `Pipeline: ${plan.pipeline === 'box' ? 'box (ts-cloud driver)' : plan.pipeline}`,
     `Region: ${plan.region}`,
     `Target: ${plan.target.site || 'all configured sites'}`,
     '',
+    'Sites:',
+    ...(plan.sites.length
+      ? plan.sites.map(site => `- ${site.name} (${site.kind})${site.domains.length ? ` ${site.domains.join(', ')}` : ''}`)
+      : ['- none']),
+  ]
+
+  if (plan.pipeline === 'box')
+    lines.push('', 'Managed services:', ...(plan.services.length ? plan.services.map(name => `- ${name}`) : ['- none']))
+
+  lines.push(
+    '',
     'Planned operations:',
     ...plan.operations.map((item, index) => `${index + 1}. ${item.label}\n   ${item.detail}`),
-  ]
+  )
 
   if (plan.warnings.length > 0)
     lines.push('', 'Warnings:', ...plan.warnings.map(warning => `- ${warning}`))

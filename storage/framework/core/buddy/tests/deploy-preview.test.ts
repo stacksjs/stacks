@@ -389,3 +389,53 @@ it('previews the selected mail environment without sending a webhook', () => {
     rmSync(directory, { recursive: true, force: true })
   }
 }, 90_000)
+
+describe('the plan for an aws server-mode project', () => {
+  const awsConfig = {
+    project: { name: 'Maps', slug: 'maps', region: 'eu-central-1' },
+    cloud: { provider: 'aws' },
+    mode: 'server',
+    infrastructure: {
+      compute: {
+        server: { instanceType: 'm7g.xlarge' },
+        managedServices: { postgres: true, redis: { enabled: false }, typesense: { memory: '4g' } },
+      },
+    },
+    sites: {
+      main: { domain: 'maps.example', root: '.', start: 'bun serve.ts', port: 3000 },
+      docs: { domain: 'docs.maps.example', root: 'dist/docs', build: 'buddy build docs' },
+    },
+  }
+
+  it('lists the project\'s sites and managed services on the box pipeline', () => {
+    const plan = createDeploymentPreview({ config: awsConfig as never, environment: 'production', resolveSiteKind, applyEnvironmentToSites })
+
+    expect(plan.pipeline).toBe('box')
+    expect(plan.sites.map(site => site.name)).toEqual(['main', 'docs'])
+    expect(plan.services).toEqual(['postgres', 'typesense'])
+    const infrastructure = plan.operations.find(op => op.phase === 'infrastructure')
+    expect(infrastructure?.detail).toContain('m7g.xlarge EC2 instance')
+    expect(infrastructure?.detail).toContain('postgres, typesense')
+    expect(plan.operations.map(op => op.phase)).toContain('release')
+
+    const text = formatDeploymentPreview(plan)
+    expect(text).toContain('Pipeline: box (ts-cloud driver)')
+    expect(text).toContain('- main (server-app) maps.example')
+    expect(text).toContain('Managed services:\n- postgres\n- typesense')
+  })
+
+  it('only promises mail on an attached mail server, never on the instance', () => {
+    const own = createDeploymentPreview({ config: awsConfig as never, environment: 'production', mail: { domain: 'maps.example' }, resolveSiteKind, applyEnvironmentToSites })
+    expect(own.operations.some(op => op.phase === 'mail')).toBe(false)
+
+    const attached = createDeploymentPreview({ config: awsConfig as never, environment: 'production', mail: { domain: 'maps.example', attachTo: 'mailbox' }, resolveSiteKind, applyEnvironmentToSites })
+    expect(attached.operations.find(op => op.phase === 'mail')?.detail).toContain('\'mailbox\'')
+  })
+
+  it('shows serverless as the CloudFormation pipeline with no box services', () => {
+    const plan = createDeploymentPreview({ config: { ...awsConfig, mode: 'serverless' } as never, environment: 'production', resolveSiteKind, applyEnvironmentToSites })
+    expect(plan.pipeline).toBe('cloudformation')
+    expect(plan.services).toEqual([])
+    expect(formatDeploymentPreview(plan)).not.toContain('Managed services:')
+  })
+})
