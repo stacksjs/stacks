@@ -76,6 +76,9 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/insights', 'Actions/Dashboard/Infrastructure/InsightsAction'))
   guard(route.get('/source/actions', 'Actions/Dashboard/Actions/GetActions'))
   guard(route.get('/source/commands', 'Actions/Dashboard/Infrastructure/CommandIndexAction'))
+  // Runs a process: a signed-in user even locally (authenticatedGuard, not
+  // guard()), and the action refuses unless the dashboard runs locally.
+  authenticatedGuard(route.post('/source/commands/run', 'Actions/Dashboard/Infrastructure/CommandRunAction'))
   guard(route.get('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentIndexAction'))
   guard(route.put('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentUpdateAction'))
   guard(route.get('/mail-settings', 'Actions/Dashboard/Settings/MailSettingsGetAction'))
