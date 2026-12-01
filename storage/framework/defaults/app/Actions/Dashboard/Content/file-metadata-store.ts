@@ -418,7 +418,9 @@ export const databaseMetadataStore: StorageMetadataStore = {
 
     await db
       .insertInto('storage_item_tasks')
-      .values({ disk, path, kind: task.kind, ...values, created_at: sqlDateTime(), uuid: crypto.randomUUID() })
+      // Consumer apps may lag on regenerating `database/types.d.ts` after a new
+      // task kind is added to `StorageItemTask`; cast isolates the framework write.
+      .values({ disk, path, kind: task.kind, ...values, created_at: sqlDateTime(), uuid: crypto.randomUUID() } as never)
       .execute()
   },
 }

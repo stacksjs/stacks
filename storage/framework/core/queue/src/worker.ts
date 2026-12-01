@@ -239,13 +239,23 @@ function isNonRetryableError(e: unknown): boolean {
   if (!e || typeof e !== 'object') return false
   const status = (e as { status?: unknown; statusCode?: unknown }).status
     ?? (e as { statusCode?: unknown }).statusCode
-  if (typeof status === 'number' && status >= 400 && status < 500) return true
+  // 408 Request Timeout, 425 Too Early, and 429 Too Many Requests are transient
+  // and must retry with backoff rather than permanently failing on attempt 1.
+  if (typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 425 && status !== 429) return true
   // Heuristic: validation failures from @stacksjs/validation throw HttpError(422).
   // We catch it via the status check above; the name fallback covers cases
   // where the error was wrapped or rethrown without preserving the prototype.
   const name = (e as { name?: unknown }).name
   if (typeof name === 'string' && (name === 'ValidationError' || name === 'ModelNotFoundError')) return true
   return false
+}
+
+function readRetryAfterSec(e: unknown): number | undefined {
+  if (!e || typeof e !== 'object') return undefined
+  const record = e as { retryAfterSeconds?: unknown, retryAfter?: unknown }
+  const candidate = record.retryAfterSeconds ?? record.retryAfter
+  const parsed = typeof candidate === 'number' ? candidate : typeof candidate === 'string' ? Number(candidate) : Number.NaN
+  return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : undefined
 }
 
 /**
@@ -786,9 +796,14 @@ async function processJob(job: any): Promise<void> {
         const backoffIndex = Math.min(currentAttempts - 1, backoffDelays.length - 1)
         retryDelay = backoffDelays[backoffIndex]
       }
-      else if (typeof backoffDelays === 'number' && backoffDelays > 0) {
+      else if (typeof backoffDelays === 'number' && backoffDelays >= 0) {
         retryDelay = backoffDelays
       }
+
+      // Honor explicit provider rate-limit Retry-After guidance when present.
+      const retryAfterSec = readRetryAfterSec(jobError)
+      if (retryAfterSec !== undefined && retryAfterSec > retryDelay)
+        retryDelay = retryAfterSec
 
       // Clamp to a finite, non-negative delay. A bad backoff entry — a
       // non-numeric, NaN, or negative value in a user-supplied `backoff`
@@ -1130,7 +1145,17 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
       // them retryable just burns the retry budget and floods failed_jobs.
       if (isNonRetryableError(e)) {
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
-        return // resolve without throw → bun-queue treats job as completed-with-error
+        const errObj = e instanceof Error ? e : new Error(String(e))
+        await moveToFailedJobs(
+          { queue: queueName, payload: typeof bunJob.data === 'string' ? bunJob.data : JSON.stringify(bunJob.data ?? {}) },
+          errObj,
+          {
+            attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+            maxAttempts: Number(bunJob.opts?.attempts ?? 1),
+            durationMs: Date.now() - startTime,
+          },
+        ).catch(() => {})
+        return // resolve without throw → bun-queue skips remaining retries
       }
       throw e // Let bun-queue handle retries
     }

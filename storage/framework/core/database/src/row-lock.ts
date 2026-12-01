@@ -57,8 +57,8 @@ export async function lockRows(connection: Parameters<typeof lockRow>[0], table:
     unique.set(String(number), number)
   }
   const rows = new Map<string, Record<string, unknown> | undefined>()
-  for (const name of [...unique.keys()].sort()) {
-    rows.set(name, await lockRow(connection, table, { ...options.scope, [key]: unique.get(name)! }, { mode: options.mode }))
+  for (const [name, numericId] of [...unique.entries()].sort((a, b) => a[1] - b[1])) {
+    rows.set(name, await lockRow(connection, table, { ...options.scope, [key]: numericId }, { mode: options.mode }))
   }
   return rows
 }

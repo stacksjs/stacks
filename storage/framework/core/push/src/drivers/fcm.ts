@@ -306,14 +306,34 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
     // One default for both platforms. An unset priority was `high` on Android
     // and APNs priority 5, Apple's power-saving delivery, on iOS.
     const priority = message.priority ?? 'high'
+    const baseNotification = message.notification
+      ? {
+          title: message.notification.title,
+          body: message.notification.body,
+          ...(message.notification.image ? { image: message.notification.image } : {}),
+        }
+      : undefined
+    const parsedBadge = message.notification?.badge !== undefined
+      ? Number.parseInt(message.notification.badge, 10)
+      : Number.NaN
+    const androidNotification = message.notification
+      ? {
+          ...(message.notification.icon ? { icon: message.notification.icon } : {}),
+          ...(message.notification.sound ? { sound: message.notification.sound } : {}),
+          ...(message.notification.tag ? { tag: message.notification.tag } : {}),
+          ...(message.notification.clickAction ? { click_action: message.notification.clickAction } : {}),
+          ...(Number.isFinite(parsedBadge) && parsedBadge >= 0 ? { notification_count: parsedBadge } : {}),
+        }
+      : undefined
     const fcmMessage: any = {
       message: {
-        notification: message.notification,
+        ...(baseNotification ? { notification: baseNotification } : {}),
         data: fcmData(message.data),
         android: {
           priority,
           ttl: message.ttl ? `${message.ttl}s` : undefined,
           collapseKey: message.collapseKey,
+          ...(androidNotification && Object.keys(androidNotification).length > 0 ? { notification: androidNotification } : {}),
         },
         apns: {
           headers: {

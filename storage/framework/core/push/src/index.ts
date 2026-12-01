@@ -79,25 +79,25 @@ export async function send(
 
   if (driver === 'fcm') {
     const tokens = Array.isArray(to) ? to : [to]
-    if (tokens.length === 1) {
-      return fcm.send({
-        to: tokens[0],
-        notification: {
-          title: notification.title ?? '',
-          body: notification.body,
-        },
-        data: notification.data,
-        priority: notification.priority === 'default' ? 'normal' : notification.priority,
-      }, options.fcm)
-    }
-    const results = await fcm.sendMulticast(tokens, {
+    const fcmPayload = {
       notification: {
         title: notification.title ?? '',
         body: notification.body,
+        ...(notification.sound ? { sound: notification.sound } : {}),
+        ...(notification.badge !== undefined ? { badge: String(notification.badge) } : {}),
+        ...(notification.collapseId ? { tag: notification.collapseId } : {}),
       },
       data: notification.data,
       priority: notification.priority === 'default' ? 'normal' : notification.priority,
-    }, options.fcm)
+      ...(notification.collapseId ? { collapseKey: notification.collapseId } : {}),
+    }
+    if (tokens.length === 1) {
+      return fcm.send({
+        to: tokens[0],
+        ...fcmPayload,
+      }, options.fcm)
+    }
+    const results = await fcm.sendMulticast(tokens, fcmPayload, options.fcm)
     // One result per token, in order, as the APNs and Expo paths give them, so
     // a caller can tell a dead token (404 UNREGISTERED) from a transient failure.
     const success = results.every(r => r.success)

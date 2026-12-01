@@ -1560,7 +1560,7 @@ export interface FrameworkSchema {
     updated_at: string | null
     disk: string
     path: string
-    kind: "optimize" | "transcode" | "tag" | "preview"
+    kind: "scan" | "optimize" | "transcode" | "tag" | "preview"
     state: "queued" | "running" | "done" | "failed" | "skipped"
     attempts: number
     error: string
