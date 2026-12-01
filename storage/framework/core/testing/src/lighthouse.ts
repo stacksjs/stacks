@@ -46,6 +46,8 @@ export interface LighthouseOptions {
   device?: LighthouseDevice | 'both'
   minimum?: number
   timeoutMs?: number
+  /** Save Chrome traces and DevTools logs alongside the reports. These can include request details. */
+  saveAssets?: boolean
   /** Port of an isolated, already authenticated Chrome instance. */
   chromePort?: number
   onResult?: (result: LighthouseResult) => void | Promise<void>
@@ -200,6 +202,7 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
         const args = [...command, url, '--quiet',
           '--chrome-flags=--headless=new --no-sandbox --use-mock-keychain',
           `--only-categories=${lighthouseCategories.join(',')}`, '--output=json', '--output=html', `--output-path=${output}`,
+          ...(options.saveAssets ? ['--save-assets'] : []),
           ...(formFactor === 'desktop' ? ['--preset=desktop'] : []),
           ...(options.chromePort ? [`--port=${options.chromePort}`] : []),
         ]

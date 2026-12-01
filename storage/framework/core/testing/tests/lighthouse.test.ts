@@ -50,6 +50,7 @@ test('runs standard mobile and desktop profiles, retains failures and writes por
     expect(calls).toHaveLength(4)
     expect(calls[0]).not.toContain('--preset=desktop')
     expect(calls[1]).toContain('--preset=desktop')
+    expect(calls.every(args => !args.includes('--save-assets'))).toBe(true)
     expect(calls.every(args => args.includes('--only-categories=performance,accessibility,best-practices,seo'))).toBe(true)
     expect(results.map(result => result.passed)).toEqual([false, true, true, true])
     expect(new Set(results.map(result => result.json)).size).toBe(4)
@@ -58,6 +59,20 @@ test('runs standard mobile and desktop profiles, retains failures and writes por
     expect(summary.results).toHaveLength(4)
     expect(summary.minimum).toBe(100)
     expect(summary.status).toBe('complete')
+  }
+  finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('can retain raw Lighthouse assets alongside the scored reports', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'stacks-lighthouse-'))
+  try {
+    const results = await auditLighthouse({ urls: ['https://example.test'], outputDir: directory, minimum: 95, saveAssets: true }, async (args) => {
+      expect(args).toContain('--save-assets')
+      const output = args.find(arg => arg.startsWith('--output-path='))!.slice('--output-path='.length)
+      await writeFile(`${output}.report.json`, JSON.stringify({ categories: { ...categories, performance: { score: .92 } } }))
+      return { code: 0, stderr: '' }
+    })
+    expect(results.map(result => [result.device, result.passed])).toEqual([['mobile', false], ['desktop', false]])
   }
   finally { await rm(directory, { recursive: true, force: true }) }
 })
