@@ -12,6 +12,9 @@
 import type {
   CreateIndexOptions,
   SearchEngineDriver,
+  SearchEngineMultiSearchOptions,
+  SearchEngineMultiSearchQuery,
+  SearchEngineMultiSearchResponse,
   SearchEngineSearchParams,
   SearchEngineSearchResponse,
   SearchFilter,
@@ -158,11 +161,13 @@ async function request<T>(
   method: string,
   path: string,
   body?: any,
+  init: { signal?: AbortSignal } = {},
 ): Promise<T> {
   const response = await fetch(`${getBaseUrl()}${path}`, {
     method,
     headers: getHeaders(),
     body: body ? JSON.stringify(body) : undefined,
+    ...(init.signal ? { signal: init.signal } : {}),
   })
 
   if (!response.ok) {
@@ -222,12 +227,7 @@ export async function multiSearch(
   return request('POST', '/1/indexes/*/queries', {
     requests: queries.map(q => ({
       indexName: q.indexName,
-      params: new URLSearchParams({
-        query: q.params?.query || '',
-        page: String(q.params?.page || 0),
-        hitsPerPage: String(q.params?.hitsPerPage || 20),
-        ...(q.params?.filters && { filters: q.params.filters }),
-      }).toString(),
+      params: encodeParams({ query: '', page: 0, hitsPerPage: 20, ...q.params }),
     })),
   })
 }
@@ -774,7 +774,8 @@ function algoliaGeo(geo: ResolvedGeo): Record<string, unknown> {
   return options
 }
 
-async function driverSearch(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+/** A contract search as an Algolia query body. */
+function algoliaSearchRequest(params: SearchEngineSearchParams): { body: Record<string, unknown>, query: string, limit: number, offset: number, geo?: ResolvedGeo } {
   const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
 
   if (sortToList('algolia', sort).length > 0)
@@ -802,7 +803,10 @@ async function driverSearch(index: string, params: SearchEngineSearchParams = {}
   if (geo)
     Object.assign(body, algoliaGeo(geo))
 
-  const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
+  return { body, query, limit, offset, geo }
+}
+
+function toSearchResponse(result: AlgoliaSearchResponse, query: string, limit: number, offset: number, geo: ResolvedGeo | undefined): SearchEngineSearchResponse {
   const hits = (result.hits ?? []).map((hit) => {
     const distance = (hit as { _rankingInfo?: { geoDistance?: number } })._rankingInfo?.geoDistance
     return geo?.sort && typeof distance === 'number' ? { ...hit, _meta: { geoDistanceMeters: { [geo.field]: distance } } } : hit
@@ -817,6 +821,52 @@ async function driverSearch(index: string, params: SearchEngineSearchParams = {}
     estimatedTotalHits: result.nbHits ?? result.hits?.length ?? 0,
     ...(result.facets ? { facetDistribution: result.facets } : {}),
   } as SearchEngineSearchResponse
+}
+
+async function driverSearch(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+  const { body, query, limit, offset, geo } = algoliaSearchRequest(params)
+  const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
+  return toSearchResponse(result, query, limit, offset, geo)
+}
+
+/** Algolia's multi-query `params` string: scalars as text, the rest as JSON. */
+function encodeParams(body: Record<string, unknown>): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(body)) {
+    if (value === undefined) continue
+    params.set(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  return params.toString()
+}
+
+/**
+ * The contract's multi-search, through Algolia's multi-index `queries` endpoint.
+ *
+ * Algolia fails the whole request when one query is invalid, so a failure is
+ * reported on every entry (`capabilities.multiSearch.isolatedErrors` is
+ * false), and it has no merged ranking across indices, so `union` throws.
+ */
+async function driverMultiSearch(
+  searches: SearchEngineMultiSearchQuery[],
+  common: SearchEngineSearchParams = {},
+  options: SearchEngineMultiSearchOptions = {},
+): Promise<SearchEngineMultiSearchResponse> {
+  if (options.union)
+    unsupported('A merged (union) multi-search', 'Algolia ranks each index separately; merge the result lists yourself.')
+  if (!Array.isArray(searches) || searches.length === 0)
+    throw new TypeError('[search/algolia] multiSearch needs at least one search')
+
+  const built = searches.map(({ index, ...params }) => ({ index, ...algoliaSearchRequest({ ...common, ...params }) }))
+  try {
+    const { results } = await request<{ results: AlgoliaSearchResponse[] }>('POST', '/1/indexes/*/queries', {
+      requests: built.map(b => ({ indexName: b.index, params: encodeParams(b.body) })),
+    }, { signal: options.signal })
+    return { results: built.map((b, i) => ({ ...toSearchResponse(results[i]!, b.query, b.limit, b.offset, b.geo), index: b.index })) }
+  }
+  catch (error) {
+    if (!(error instanceof AlgoliaRequestError)) throw error
+    return { results: built.map(b => ({ index: b.index, error: { message: error.message, status: error.status } })) }
+  }
 }
 
 /* Settings: Meilisearch-shaped in, Algolia-shaped out, and back. */
@@ -1136,11 +1186,13 @@ async function resetSettings(index: string): Promise<EnqueuedTask> {
 
 const algoliaDriver: SearchEngineDriver = {
   capabilities: {
+    multiSearch: { union: false, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: true },
   },
   client: () => ({ request, configure }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { config = null },
   search: driverSearch,
+  multiSearch: driverMultiSearch,
 
   createIndex: driverCreateIndex,
   getIndex: driverGetIndex,

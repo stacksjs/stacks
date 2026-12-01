@@ -1,5 +1,5 @@
 import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, Settings, Synonyms, TypoTolerance } from 'meilisearch'
-import type { CreateIndexOptions, SearchEngineDriver, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
+import type { CreateIndexOptions, SearchEngineDriver, SearchEngineMultiSearchOptions, SearchEngineMultiSearchQuery, SearchEngineMultiSearchResponse, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
 import type { ResolvedGeo } from '../params'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
@@ -94,7 +94,8 @@ function meiliGeo(geo: ResolvedGeo): { filters: string[], sort?: string } {
   return { filters, sort }
 }
 
-async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+/** A contract search as Meilisearch's query text and search options. */
+function meiliSearchRequest(params: SearchEngineSearchParams): { query: string, options: SearchParams, geo?: ResolvedGeo } {
   const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
   const geoRules = geo ? meiliGeo(geo) : { filters: [] as string[] }
 
@@ -115,18 +116,71 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
       (options as Record<string, unknown>)[key] = params[key]
   }
 
-  const result = await client().index(index).search(query, options)
+  return { query, options, geo }
+}
+
+/**
+ * A distance sort makes Meilisearch report each hit's `_geoDistance`, in
+ * metres; it is surfaced where the other drivers put it.
+ */
+function withGeoDistance<R extends { hits: Array<Record<string, any>> }>(result: R, geo: ResolvedGeo | undefined): R {
   if (!geo?.sort)
     return result
-
-  // A distance sort makes Meilisearch report each hit's `_geoDistance`, in
-  // metres; it is surfaced where the other drivers put it.
   return {
     ...result,
     hits: result.hits.map((hit) => {
       const distance = (hit as { _geoDistance?: number })._geoDistance
       return typeof distance === 'number' ? { ...hit, _meta: { geoDistanceMeters: { [geo.field]: distance } } } : hit
     }),
+  }
+}
+
+async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+  const { query, options, geo } = meiliSearchRequest(params)
+  return withGeoDistance(await client().index(index).search(query, options), geo)
+}
+
+/**
+ * Several searches through Meilisearch's `/multi-search`, or one federated
+ * (merged) search with `union`.
+ *
+ * Meilisearch fails the whole request when any query is invalid, so a failure
+ * is reported on every entry rather than on the one query that caused it
+ * (`capabilities.multiSearch.isolatedErrors` is false).
+ */
+async function multiSearch(
+  searches: SearchEngineMultiSearchQuery[],
+  common: SearchEngineSearchParams = {},
+  options: SearchEngineMultiSearchOptions = {},
+): Promise<SearchEngineMultiSearchResponse> {
+  if (!Array.isArray(searches) || searches.length === 0)
+    throw new TypeError('[search/meilisearch] multiSearch needs at least one search')
+
+  const built = searches.map(({ index, ...params }) => ({ index, ...meiliSearchRequest({ ...common, ...params }) }))
+  const init = options.signal ? { signal: options.signal } : undefined
+
+  if (options.union) {
+    const { limit, offset } = resolveSearchParams(common, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+    // Federated queries may not page individually; the federation pages.
+    const queries = built.map((b) => {
+      const perQuery: SearchParams = { ...b.options }
+      delete perQuery.limit
+      delete perQuery.offset
+      return { indexUid: b.index, q: b.query, ...perQuery }
+    })
+    const merged = await client().multiSearch({ federation: { limit, offset }, queries }, init)
+    return { results: [], union: withGeoDistance(merged as SearchEngineSearchResponse, built.find(b => b.geo?.sort)?.geo) }
+  }
+
+  try {
+    const { results } = await client().multiSearch({ queries: built.map(b => ({ indexUid: b.index, q: b.query, ...b.options })) }, init)
+    return { results: built.map((b, i) => ({ ...withGeoDistance(results[i]! as SearchEngineSearchResponse, b.geo), index: b.index })) }
+  }
+  catch (error) {
+    if ((error as Error)?.name === 'AbortError') throw error
+    const status = (error as { response?: { status?: number } })?.response?.status
+    const message = (error as Error)?.message ?? String(error)
+    return { results: built.map(b => ({ index: b.index, error: { message, ...(status ? { status } : {}) } })) }
   }
 }
 
@@ -451,9 +505,11 @@ const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
   capabilities: {
+    multiSearch: { union: true, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: false },
   },
   search,
+  multiSearch,
 
   getIndex,
   createIndex,

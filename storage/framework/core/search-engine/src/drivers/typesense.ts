@@ -2,6 +2,9 @@ import type {
   CreateIndexOptions,
   SearchCollectionSchema,
   SearchEngineDriver,
+  SearchEngineMultiSearchOptions,
+  SearchEngineMultiSearchQuery,
+  SearchEngineMultiSearchResponse,
   SearchEngineSearchParams,
   SearchEngineSearchResponse,
   SearchFilter,
@@ -95,11 +98,12 @@ function isNotFound(error: unknown): boolean {
   return error instanceof TypesenseRequestError && error.status === 404
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, init: { signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(`${baseUrl()}${path}`, {
     method,
     headers: headers(),
     body: body == null ? undefined : JSON.stringify(body),
+    ...(init.signal ? { signal: init.signal } : {}),
   })
 
   if (!res.ok) {
@@ -672,6 +676,59 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
   return toSearchResponse(result, query, limit, offset)
 }
 
+/**
+ * Several searches in one `POST /multi_search`.
+ *
+ * The common parameters are merged into each search on this side (a search's
+ * own win), so every search goes through the same translation as `search()`:
+ * pass-through keys, geo, paging. Typesense answers each search separately, so
+ * one that fails - a missing collection, a bad `filter_by` - is reported in its
+ * own entry and the others keep their results. A server caps the number of
+ * searches per request (`limit_multi_searches`, 50 by default).
+ *
+ * With `union`, Typesense merges the hits into one ranked list; the union is
+ * paged by the common `limit` / `offset`, sent as top-level parameters.
+ */
+async function multiSearch(
+  searches: SearchEngineMultiSearchQuery[],
+  common: SearchEngineSearchParams = {},
+  options: SearchEngineMultiSearchOptions = {},
+): Promise<SearchEngineMultiSearchResponse> {
+  if (!Array.isArray(searches) || searches.length === 0)
+    throw new TypeError('[search/typesense] multiSearch needs at least one search')
+
+  const built = searches.map(({ index, ...params }, position) => {
+    if (typeof index !== 'string' || index === '')
+      throw new TypeError(`[search/typesense] multiSearch search #${position} needs an \`index\``)
+    return { index, ...buildSearchParameters(index, { ...common, ...params }) }
+  })
+
+  const body: Record<string, unknown> = { searches: built.map(b => ({ collection: b.index, ...b.parameters })) }
+  let path = '/multi_search'
+  if (options.union) {
+    body.union = true
+    const { limit, offset } = resolveSearchParams(common, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+    const paging: Record<string, string> = limit > 0 && offset % limit === 0
+      ? { per_page: String(limit), page: String(offset / limit + 1) }
+      : { offset: String(offset), limit: String(limit) }
+    path += `?${new URLSearchParams(paging)}`
+    const merged = await request<TypesenseSearchResult>('POST', path, body, { signal: options.signal })
+    return { results: [], union: toSearchResponse(merged, built[0]!.query, limit, offset) }
+  }
+
+  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, body, { signal: options.signal })
+  return {
+    results: built.map((search, i) => {
+      const result = results?.[i]
+      if (!result)
+        return { index: search.index, error: { message: 'Typesense returned no result for this search' } }
+      if (result.error)
+        return { index: search.index, error: { message: result.error, ...(result.code ? { status: result.code } : {}) } }
+      return { ...toSearchResponse(result, search.query, search.limit, search.offset), index: search.index }
+    }),
+  }
+}
+
 async function addDocument(indexName: string, params: Record<string, unknown>): Promise<EnqueuedTask> {
   const doc = normalizeDocument(params)
   await ensureCollection(indexName, [doc])
@@ -945,6 +1002,7 @@ async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
 const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
   capabilities: {
+    multiSearch: { union: true, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: true },
   },
   resetClient: () => {
@@ -954,6 +1012,7 @@ const typesense: SearchEngineDriver = {
     declaredReady.clear()
   },
   search,
+  multiSearch,
 
   getIndex,
   createIndex,

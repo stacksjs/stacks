@@ -137,6 +137,41 @@ Meilisearch reads coordinates from `_geo` and Algolia from `_geoloc`, whatever f
 Anything a driver cannot do throws `SearchFeatureUnsupportedError` (with `driver` and `feature`)
 instead of being ignored; `driver.capabilities` lists it up front.
 
+### Multi-search
+
+Several searches in one round trip. `common` parameters apply to each search; a search's own win.
+Results come back in request order, one entry per search:
+
+```ts
+const controller = new AbortController() // cancel when a newer keystroke supersedes this one
+
+const { results } = await search.multiSearch(
+  [
+    { index: 'places', q: 'alex', query_by: 'name' },
+    { index: 'streets', q: 'alex', query_by: 'name,alt_names', geo: { field: 'location', near } },
+  ],
+  { limit: 5, num_typos: 1 },
+  { signal: controller.signal },
+)
+
+for (const result of results) {
+  if (result.error) console.warn(result.index, result.error.message)
+  else console.log(result.index, result.hits)
+}
+
+// One list ranked across every search:
+const { union } = await search.multiSearch(searches, { limit: 10 }, { union: true })
+```
+
+| | transport | one failure isolated | `union` |
+|---|---|---|---|
+| Typesense | `POST /multi_search` (50 searches per request by default, `limit_multi_searches`) | yes | yes |
+| Meilisearch | `POST /multi-search`, federated for `union` | no: every entry carries the error | yes |
+| Algolia | multi-index `queries` | no: every entry carries the error | no |
+| OpenSearch | `_msearch` | yes | no |
+
+An aborted request rejects with the `AbortError` from `fetch`.
+
 ### Hit metadata
 
 Each hit is the stored document. What the engine reported about it is on `hit._meta`:

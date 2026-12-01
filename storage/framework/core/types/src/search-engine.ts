@@ -230,6 +230,12 @@ export interface SearchGeoParams {
  * feature reported `false` here throws `SearchFeatureUnsupportedError`.
  */
 export interface SearchEngineCapabilities {
+  multiSearch: {
+    /** Merge every search's hits into one ranked list (`options.union`). */
+    union: boolean
+    /** One failing search leaves the others' results intact. When false, a failure marks every result. */
+    isolatedErrors: boolean
+  }
   geo: {
     radius: boolean
     box: boolean
@@ -337,6 +343,32 @@ export type SearchEngineSearchResponse<T extends Record<string, any> = Record<st
   groups?: Array<SearchHitGroup<T>>
 }
 
+/** One search in a multi-search: an index plus the usual parameters. */
+export type SearchEngineMultiSearchQuery = SearchEngineSearchParams & { index: string }
+
+export interface SearchEngineMultiSearchOptions {
+  /**
+   * Merge every search's hits into one list ranked across all of them,
+   * returned as `union`. Per-search paging is then ignored: page with the
+   * common parameters' `limit` / `offset`.
+   */
+  union?: boolean
+  /** Cancels the request, e.g. when a newer keystroke supersedes it. */
+  signal?: AbortSignal
+}
+
+/** One search's result in a multi-search: its response, or the error it alone hit. */
+export type SearchEngineMultiSearchResult =
+  | (SearchEngineSearchResponse & { index: string, error?: undefined })
+  | { index: string, error: { message: string, status?: number }, hits?: undefined }
+
+export interface SearchEngineMultiSearchResponse {
+  /** One entry per search, in request order. Empty for a union. */
+  results: SearchEngineMultiSearchResult[]
+  /** The merged, ranked hits, when `options.union` was set. */
+  union?: SearchEngineSearchResponse
+}
+
 export interface SearchEngineDriver {
   client: () => Meilisearch
   resetClient?: () => void
@@ -344,6 +376,16 @@ export interface SearchEngineDriver {
   capabilities: SearchEngineCapabilities
 
   search: (index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse>
+  /**
+   * Several searches in one round trip. `common` parameters apply to every
+   * search; a search's own parameters win. Results come back in request
+   * order, and a failing search is reported in its own entry.
+   */
+  multiSearch: (
+    searches: SearchEngineMultiSearchQuery[],
+    common?: SearchEngineSearchParams,
+    options?: SearchEngineMultiSearchOptions,
+  ) => Promise<SearchEngineMultiSearchResponse>
 
   // Indexes
   createIndex: (name: string, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>

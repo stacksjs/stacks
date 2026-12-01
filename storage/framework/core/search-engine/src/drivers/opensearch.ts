@@ -1,4 +1,13 @@
-import type { SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
+import type {
+  SearchCollectionSchema,
+  SearchEngineDriver,
+  SearchEngineMultiSearchOptions,
+  SearchEngineMultiSearchQuery,
+  SearchEngineMultiSearchResponse,
+  SearchEngineSearchParams,
+  SearchEngineSearchResponse,
+  SearchFilter,
+} from '@stacksjs/types'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams } from '../params'
@@ -75,12 +84,14 @@ async function request<T>(
   path: string,
   body?: Record<string, unknown> | string,
   contentType?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   const { baseUrl } = configuration()
   const result = await fetch(`${baseUrl}${path}`, {
     method,
     headers: headers(contentType),
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   })
 
   if (!result.ok) {
@@ -191,7 +202,17 @@ function openSearchGeo(geo: ResolvedGeo): { filters: Record<string, unknown>[], 
   return { filters, sort }
 }
 
-async function search(index: string, params: SearchEngineSearchParams | string = {}): Promise<any> {
+interface OpenSearchRequestBody {
+  body: Record<string, unknown>
+  query: string
+  limit: number
+  offset: number
+  geo?: ResolvedGeo
+  geoSorted: boolean
+}
+
+/** A contract search as an OpenSearch `_search` body. */
+function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearchRequestBody {
   const { query: queryText, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
   const extra: SearchEngineSearchParams = typeof params === 'string' ? {} : params
   const geoRules = geo ? openSearchGeo(geo) : { filters: [] }
@@ -215,20 +236,31 @@ async function search(index: string, params: SearchEngineSearchParams | string =
     ? [...(callerSort === undefined ? [] : Array.isArray(callerSort) ? callerSort : [callerSort]), geoRules.sort]
     : callerSort
 
-  const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, {
-    query,
-    from: offset,
-    size: limit,
-    ...(sortRules ? { sort: sortRules } : {}),
-    ...(extra.attributesToRetrieve ? { _source: extra.attributesToRetrieve } : {}),
-  })
+  return {
+    body: {
+      query,
+      from: offset,
+      size: limit,
+      ...(sortRules ? { sort: sortRules } : {}),
+      ...(extra.attributesToRetrieve ? { _source: extra.attributesToRetrieve } : {}),
+    },
+    query: queryText,
+    limit,
+    offset,
+    geo,
+    geoSorted: Boolean(geoRules.sort),
+  }
+}
+
+function toSearchResponse(result: OpenSearchResponse, request: OpenSearchRequestBody): SearchEngineSearchResponse {
+  const { geo, geoSorted } = request
   const total = typeof result.hits?.total === 'number'
     ? result.hits.total
     : Number(result.hits?.total?.value || 0)
   const hits = (result.hits?.hits || []).map((hit) => {
     const doc: Record<string, unknown> = { id: hit._source?.id ?? hit._id, ...hit._source }
     // The distance sort is the last rule, so its value is the hit's last sort value.
-    const distance = geoRules.sort ? hit.sort?.at(-1) : undefined
+    const distance = geoSorted ? hit.sort?.at(-1) : undefined
     if (geo && typeof distance === 'number')
       doc._meta = { geoDistanceMeters: { [geo.field]: distance } }
     return doc
@@ -238,9 +270,52 @@ async function search(index: string, params: SearchEngineSearchParams | string =
     hits,
     estimatedTotalHits: total,
     processingTimeMs: Number(result.took || 0),
-    query: queryText,
-    limit,
-    offset,
+    query: request.query,
+    limit: request.limit,
+    offset: request.offset,
+  }
+}
+
+async function search(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse> {
+  const built = openSearchRequest(params)
+  const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, built.body)
+  return toSearchResponse(result, built)
+}
+
+/**
+ * Several searches through `_msearch`, one NDJSON header and body per search.
+ * OpenSearch answers each separately, so a failing search is reported in its
+ * own entry. There is no merged ranking across indices, so `union` throws.
+ */
+async function multiSearch(
+  searches: SearchEngineMultiSearchQuery[],
+  common: SearchEngineSearchParams = {},
+  options: SearchEngineMultiSearchOptions = {},
+): Promise<SearchEngineMultiSearchResponse> {
+  if (options.union)
+    unsupportedFeature('opensearch', 'A merged (union) multi-search', 'OpenSearch ranks each search separately; search one index pattern instead.')
+  if (!Array.isArray(searches) || searches.length === 0)
+    throw new TypeError('[search/opensearch] multiSearch needs at least one search')
+
+  const built = searches.map(({ index, ...params }) => ({ index, ...openSearchRequest({ ...common, ...params }) }))
+  const ndjson = `${built.map(b => `${JSON.stringify({ index: b.index })}\n${JSON.stringify(b.body)}`).join('\n')}\n`
+  const { responses } = await request<{ responses?: Array<OpenSearchResponse & { error?: { reason?: string, type?: string }, status?: number }> }>(
+    'POST',
+    '/_msearch',
+    ndjson,
+    'application/x-ndjson',
+    options.signal,
+  )
+
+  return {
+    results: built.map((b, i) => {
+      const response = responses?.[i]
+      if (!response || response.error) {
+        const message = response?.error?.reason ?? response?.error?.type ?? 'OpenSearch returned no response for this search'
+        return { index: b.index, error: { message, ...(response?.status ? { status: response.status } : {}) } }
+      }
+      return { ...toSearchResponse(response, b), index: b.index }
+    }),
   }
 }
 
@@ -494,10 +569,12 @@ async function resetSettings(index: string): Promise<any> {
 
 const opensearch: SearchEngineDriver = {
   capabilities: {
+    multiSearch: { union: false, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: false },
   },
   client: () => ({ request, configuration }) as unknown as ReturnType<SearchEngineDriver['client']>,
   search,
+  multiSearch,
   createIndex,
   getIndex,
   updateIndex,
