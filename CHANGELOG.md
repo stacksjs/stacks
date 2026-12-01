@@ -1,5 +1,25 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.756...v0.75.757)
+
+## ✨ Features
+
+- **database**: repair aware-column rows written before UTC sessions ([29bb266](https://github.com/stacksjs/stacks/commit/29bb266)) _(by glennmichael123)_
+
+## 🐛 Bug Fixes
+
+- **composables**: ref history snapshots copy reactive objects ([e168b42](https://github.com/stacksjs/stacks/commit/e168b42)) _(by glennmichael123)_
+- **composables**: useCloned copies reactive objects ([aed5ea2](https://github.com/stacksjs/stacks/commit/aed5ea2)) _(by glennmichael123)_
+- **deps**: ship one STX cohort at 0.2.983 ([60c7170](https://github.com/stacksjs/stacks/commit/60c7170)) _(by glennmichael123)_
+
+## ✅ Tests
+
+- **database**: the SQLite no-op check no longer asks Postgres of SQLite ([e2778fe](https://github.com/stacksjs/stacks/commit/e2778fe)) _(by glennmichael123)_ ([#2902](https://github.com/stacksjs/stacks/issues/2902))
+
+## Contributors
+
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.755...v0.75.756)
 
 ## ✨ Features

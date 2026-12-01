@@ -1,7 +1,7 @@
 {
   "name": "stacks-api",
   "type": "module",
-  "version": "0.75.756",
+  "version": "0.75.757",
   "scripts": {
     "build": "bun build.ts",
     "dev": "bun --hot run dev.ts",

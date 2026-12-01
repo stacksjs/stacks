@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/path",
   "type": "module",
-  "version": "0.75.756",
+  "version": "0.75.757",
   "description": "The Stacks path.",
   "author": "Chris Breuer",
   "contributors": [
