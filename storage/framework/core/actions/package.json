@@ -121,7 +121,7 @@
     "@stacksjs/whois": "workspace:*",
     "@ts-charts/plot": "0.2.9",
     "bun-plugin-stx": "^0.2.969",
-    "pickier": "^0.1.92"
+    "pickier": "^0.1.97"
   },
   "peerDependencies": {
     "craft-native": ">=0.0.505"

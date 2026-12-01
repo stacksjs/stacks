@@ -1,9 +1,10 @@
+import type { LintScanCoverage } from 'pickier'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { runFormat, runLint } from 'pickier'
+import { runFormat, runLintResult } from 'pickier'
 import { isIgnoredLocation, isLintableExtension, isLintablePath } from './files'
 
 // Code-style actions, exported as plain functions so commands (`buddy lint`)
@@ -126,13 +127,31 @@ function walkLintableFiles(cwd: string): string[] {
     .sort()
 }
 
+export interface LintProjectOptions {
+  cwd?: string
+  fix?: boolean
+  maxWarnings?: number
+  noIgnore?: boolean
+  paths?: readonly string[]
+}
+
+export interface LintProjectResult {
+  ok: boolean
+  coverage?: LintScanCoverage
+}
+
 /**
  * Lint (optionally auto-fix) the project's tracked source via pickier's SDK.
- * Returns `{ ok }` rather than exiting, so callers keep control of the process.
- * pickier auto-discovers its own config (pickier.config.ts, .config/pickier.ts,
- * …), so we don't pass one.
+ * Returns `{ ok, coverage }` rather than exiting, so callers keep control of
+ * the process. pickier auto-discovers its own config (pickier.config.ts,
+ * .config/pickier.ts, …), so we don't pass one.
+ *
+ * When the caller names explicit `paths`, uses pickier's structured
+ * `LintScanCoverage` (stacksjs/stacks#3292, pickier/pickier#1418) so excluded
+ * targets are reported honestly and zero-coverage explicit scopes fail closed
+ * instead of claiming `Linted`.
  */
-export async function lintProject(options: { cwd?: string, fix?: boolean, maxWarnings?: number, paths?: readonly string[] } = {}): Promise<{ ok: boolean }> {
+export async function lintProject(options: LintProjectOptions = {}): Promise<LintProjectResult> {
   const cwd = options.cwd ?? process.cwd()
   log.info(options.fix ? 'Ensuring Code Style...' : 'Checking Code Style...')
   const maxWarnings = options.maxWarnings ?? 9999
@@ -154,18 +173,40 @@ export async function lintProject(options: { cwd?: string, fix?: boolean, maxWar
     return { ok: true }
   }
 
-  // runLint prints its own scan summary and returns 0 on success. A generous
-  // max-warnings keeps warnings non-fatal unless the caller sets a stricter budget.
-  const code = await runLint(files, { maxWarnings, fix: options.fix })
-  const ok = code === 0
+  const targetFiles = files.map(file => resolve(cwd, file))
+  const result = await runLintResult(targetFiles, {
+    maxWarnings,
+    fix: options.fix,
+    ...(options.noIgnore ? { noIgnore: true } : {}),
+  })
+  const { coverage } = result
+  const explicitScope = Boolean(options.paths?.length)
+  const formatTarget = (absPath: string) => relative(cwd, absPath).split('\\').join('/') || absPath
+
+  if (explicitScope && coverage.scanned === 0) {
+    const excluded = coverage.ignoredExplicitTargets.length > 0
+      ? coverage.ignoredExplicitTargets.map(formatTarget)
+      : files
+    await log.error(
+      `No requested lint target was scanned (${excluded.join(', ')} excluded by ignore rules). Pass --no-ignore to lint ignored targets.`,
+    )
+    return { ok: false, coverage }
+  }
+
+  if (explicitScope && coverage.ignoredExplicitTargets.length > 0) {
+    const excluded = coverage.ignoredExplicitTargets.map(formatTarget)
+    log.warn(`Excluded explicit lint target(s): ${excluded.join(', ')} (pass --no-ignore to include them).`)
+  }
+
+  const ok = result.exitCode === 0
   if (ok)
     log.success('Linted')
 
-  return { ok }
+  return { ok, coverage }
 }
 
 /** Auto-fix the project's code style — `lintProject` with fixing enabled. */
-export function lintFix(options: { cwd?: string, maxWarnings?: number, paths?: readonly string[] } = {}): Promise<{ ok: boolean }> {
+export function lintFix(options: Omit<LintProjectOptions, 'fix'> = {}): Promise<LintProjectResult> {
   return lintProject({ ...options, fix: true })
 }
 
@@ -173,7 +214,7 @@ export function lintFix(options: { cwd?: string, maxWarnings?: number, paths?: r
  * Format the project via pickier's SDK. `write` applies changes; `check`
  * verifies formatting without writing (fails if anything is unformatted).
  */
-export async function formatProject(options: { cwd?: string, write?: boolean, check?: boolean, paths?: readonly string[] } = {}): Promise<{ ok: boolean }> {
+export async function formatProject(options: { cwd?: string, write?: boolean, check?: boolean, noIgnore?: boolean, paths?: readonly string[] } = {}): Promise<{ ok: boolean }> {
   const cwd = options.cwd ?? process.cwd()
   let files: string[]
   try {
@@ -186,6 +227,10 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
   if (!files.length)
     return { ok: true }
 
-  const code = await runFormat(files, { write: options.write, check: options.check })
+  const code = await runFormat(files.map(file => resolve(cwd, file)), {
+    write: options.write,
+    check: options.check,
+    ...(options.noIgnore ? { noIgnore: true } : {}),
+  })
   return { ok: code === 0 }
 }

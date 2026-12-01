@@ -14,7 +14,7 @@ import { ExitCode } from '@stacksjs/types'
 async function runStyleAction(
   entry: 'lintProject' | 'lintFix' | 'formatProject',
   label: string,
-  options?: { write?: boolean, check?: boolean, maxWarnings?: number, paths?: readonly string[] },
+  options?: { write?: boolean, check?: boolean, maxWarnings?: number, noIgnore?: boolean, paths?: readonly string[] },
 ): Promise<void> {
   const actions = await import('@stacksjs/actions')
   const { ok } = await actions[entry](options as never)
@@ -22,6 +22,10 @@ async function runStyleAction(
     await log.error(`${label} reported failure`)
     process.exit(ExitCode.FatalError)
   }
+}
+
+function wantsNoIgnore(options: Record<string, unknown>): boolean {
+  return options.noIgnore === true || options['no-ignore'] === true || options.ignore === false
 }
 
 /**
@@ -114,10 +118,11 @@ export function lint(buddy: CLI): void {
     .option('-f, --fix', descriptions.lintFix, { default: false })
     .option('--stx', descriptions.stx, { default: false })
     .option('--max-warnings <count>', 'Fail when warnings exceed this count')
+    .option('--no-ignore', 'Bypass default and configured ignore patterns (e.g. *.test.ts)')
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy lint')
     .example('buddy lint app/Jobs database/seeders')
-    .action(async (paths: string[] | undefined, options: LintOptions & { stx?: boolean }) => {
+    .action(async (paths: string[] | undefined, options: LintOptions & { stx?: boolean, noIgnore?: boolean, ignore?: boolean }) => {
       log.debug('Running `buddy lint` ...', options)
 
       const startTime = await intro('buddy lint')
@@ -133,7 +138,12 @@ export function lint(buddy: CLI): void {
       }
 
       const budget = options.maxWarnings ?? options['max-warnings']
-      await runStyleAction(options.fix ? 'lintFix' : 'lintProject', 'lint', { maxWarnings: budget === undefined ? undefined : Number(budget), paths })
+      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      await runStyleAction(options.fix ? 'lintFix' : 'lintProject', 'lint', {
+        maxWarnings: budget === undefined ? undefined : Number(budget),
+        ...(noIgnore ? { noIgnore: true } : {}),
+        paths,
+      })
 
       await outro(scopedOutro('Linted', paths), { startTime, useSeconds: true })
     })
@@ -141,17 +151,23 @@ export function lint(buddy: CLI): void {
   buddy
     .command('lint:fix [...paths]', descriptions.lintFix)
     .option('--max-warnings <count>', 'Fail when warnings exceed this count')
+    .option('--no-ignore', 'Bypass default and configured ignore patterns (e.g. *.test.ts)')
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy lint:fix')
     .example('buddy lint:fix app/Jobs/Foo.ts')
-    .action(async (paths: string[] | undefined, options: LintOptions) => {
+    .action(async (paths: string[] | undefined, options: LintOptions & { noIgnore?: boolean, ignore?: boolean }) => {
       log.debug('Running `buddy lint:fix` ...', options)
 
       const startTime = await intro('buddy lint:fix')
 
       log.info('Fixing lint errors...')
       const budget = options.maxWarnings ?? options['max-warnings']
-      await runStyleAction('lintFix', 'lint:fix', { maxWarnings: budget === undefined ? undefined : Number(budget), paths })
+      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      await runStyleAction('lintFix', 'lint:fix', {
+        maxWarnings: budget === undefined ? undefined : Number(budget),
+        ...(noIgnore ? { noIgnore: true } : {}),
+        paths,
+      })
 
       await outro(scopedOutro('Fixed lint errors', paths), { startTime, useSeconds: true })
     })
@@ -160,30 +176,42 @@ export function lint(buddy: CLI): void {
     .command('format [...paths]', descriptions.format)
     .option('-w, --write', 'Write changes to files', { default: false })
     .option('-c, --check', descriptions.formatCheck, { default: false })
+    .option('--no-ignore', 'Bypass default and configured ignore patterns')
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy format')
     .example('buddy format resources/components')
-    .action(async (paths: string[] | undefined, options: LintOptions & { write?: boolean, check?: boolean }) => {
+    .action(async (paths: string[] | undefined, options: LintOptions & { write?: boolean, check?: boolean, noIgnore?: boolean, ignore?: boolean }) => {
       log.debug('Running `buddy format` ...', options)
 
       const startTime = await intro('buddy format')
 
-      await runStyleAction('formatProject', 'format', options.check ? { check: true, paths } : { write: true, paths })
+      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      await runStyleAction('formatProject', 'format', {
+        ...(options.check ? { check: true } : { write: true }),
+        ...(noIgnore ? { noIgnore: true } : {}),
+        paths,
+      })
 
       await outro(scopedOutro('Formatted', paths), { startTime, useSeconds: true })
     })
 
   buddy
     .command('format:check [...paths]', descriptions.formatCheck)
+    .option('--no-ignore', 'Bypass default and configured ignore patterns')
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy format:check')
     .example('buddy format:check docs')
-    .action(async (paths: string[] | undefined, options: LintOptions) => {
+    .action(async (paths: string[] | undefined, options: LintOptions & { noIgnore?: boolean, ignore?: boolean }) => {
       log.debug('Running `buddy format:check` ...', options)
 
       const startTime = await intro('buddy format:check')
 
-      await runStyleAction('formatProject', 'format:check', { check: true, paths })
+      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      await runStyleAction('formatProject', 'format:check', {
+        check: true,
+        ...(noIgnore ? { noIgnore: true } : {}),
+        paths,
+      })
 
       await outro('Format check complete', { startTime, useSeconds: true })
     })

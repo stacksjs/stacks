@@ -2646,6 +2646,7 @@ Format your project codebase
 | --- | --- | --- | --- |
 | `-w`, `--write` | Write changes to files | boolean, optional | `false` |
 | `-c`, `--check` | Check formatting without making changes | boolean, optional | `false` |
+| `--no-ignore` | Bypass default and configured ignore patterns | boolean, optional, negated | `true` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -2666,6 +2667,7 @@ Check formatting without making changes
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--no-ignore` | Bypass default and configured ignore patterns | boolean, optional, negated | `true` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -3363,6 +3365,7 @@ Automagically lints your project codebase
 | `-f`, `--fix` | Automagically fixes all lint errors | boolean, optional | `false` |
 | `--stx` | Run the stx conformance checks instead of code style | boolean, optional | `false` |
 | `--max-warnings` | Fail when warnings exceed this count | value, required | - |
+| `--no-ignore` | Bypass default and configured ignore patterns (e.g. *.test.ts) | boolean, optional, negated | `true` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
@@ -3384,6 +3387,7 @@ Automagically fixes all lint errors
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--max-warnings` | Fail when warnings exceed this count | value, required | - |
+| `--no-ignore` | Bypass default and configured ignore patterns (e.g. *.test.ts) | boolean, optional, negated | `true` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 Examples:
