@@ -7,6 +7,24 @@ description: Create a Stacks application or adopt an existing native app.
 
 `buddy new my-app --minimal` creates a package-managed Stacks application.
 
+## Choosing the cloud provider
+
+`--provider` decides which deploy target the scaffolded `config/cloud.ts` is written for:
+
+```bash
+buddy new my-app --provider hetzner  # a Hetzner Cloud server (the default)
+buddy new my-app --provider aws      # one EC2 instance in server mode, deployed over SSM
+buddy new my-app --provider ssh      # a Linux host you already own
+```
+
+Without the flag an interactive shell asks; a non-interactive one (CI, scripts) gets `hetzner`,
+the same output as before the option existed. Every provider shares the project, environments and
+sites sections; they differ in where the box comes from. For `aws` the scaffold also replaces the
+SSH host notes in `.env.example` with the AWS credential keys, and the deploy workflow stops
+requiring `DEPLOY_SSH_KEY`, because the deploy reaches the instance over SSM with the keys from the
+encrypted `.env.production`. The AWS template depends on the ts-cloud AWS driver work in
+stacksjs/ts-cloud#250-#258; check its release notes before a production deploy.
+
 ## Offline native apps
 
 ```sh

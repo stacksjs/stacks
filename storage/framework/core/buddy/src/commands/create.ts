@@ -2,7 +2,7 @@ import type { CLI, CreateOptions } from '@stacksjs/types'
 import { chmodSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions'
-import { bold, cyan, dim, intro, log, onUnknownSubcommand, runCommand } from "@stacksjs/cli"
+import { bold, cyan, dim, intro, log, onUnknownSubcommand, prompts, runCommand } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
 import { isCompiledBinary, relative, resolve } from '@stacksjs/path'
 import { isFolder } from '@stacksjs/storage'
@@ -17,6 +17,8 @@ import { fetchPublishedVersions } from '../registry'
 import { ensureAuthRoutesEnv } from '../minimal-routes'
 import { scaffoldDesktopApp } from '../scaffold-desktop'
 import { commitScaffold } from '../scaffold-git'
+import type { ScaffoldProvider } from '../scaffold-cloud'
+import { applyScaffoldProvider, providerNextSteps, resolveScaffoldProvider, scaffoldProviderChoices, scaffoldProviders } from '../scaffold-cloud'
 import { bunExecutable, failureReason, installScaffoldDependencies } from '../scaffold-dependencies'
 
 interface NewOptions extends CreateOptions {
@@ -27,6 +29,7 @@ interface NewOptions extends CreateOptions {
   adopt?: boolean
   withCore?: boolean
   vendorDefaults?: boolean
+  provider?: string
 }
 
 export function create(buddy: CLI): void {
@@ -51,6 +54,7 @@ export function create(buddy: CLI): void {
     .option('--vendor-defaults', descriptions.vendorDefaults, { default: false })
     .option('--no-provision', 'Install JavaScript dependencies without provisioning system packages')
     .option('--ref <ref>', 'Scaffold from an explicit Stacks tag, branch or commit')
+    .option('--provider <provider>', `Cloud provider for the scaffolded config/cloud.ts: ${scaffoldProviders.join(', ')}. Asked interactively when omitted; hetzner in a non-interactive shell`)
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (name, options: NewOptions) => {
       log.debug('Running `buddy new <name>` ...', options)
@@ -78,6 +82,14 @@ export function create(buddy: CLI): void {
       }
 
       isFolderCheck(path)
+
+      // Asked before the download, so a mistyped --provider fails in a second
+      // rather than after the template and dependencies are in place.
+      const provider = await resolveScaffoldProvider(options.provider, {
+        interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY) && !process.env.CI,
+        prompt: () => prompts.select({ message: 'Which cloud provider will this app deploy to?', choices: scaffoldProviderChoices }),
+      })
+
       await onlineCheck()
 
       const result = await download(name, path, options)
@@ -96,6 +108,7 @@ export function create(buddy: CLI): void {
   applyAppVcsTemplate(path)
   applyAppConfigTemplate(path)
   applyAppEnv(path)
+  applyAppProvider(path, provider)
   applyAppPackage(path)
   applyAppRegistry(path)
   applyAppReadme(path)
@@ -164,6 +177,8 @@ export function create(buddy: CLI): void {
       log.info(bold('Welcome to the Stacks Framework! ⚛️'))
       log.info(`Get started: ${cyan(`cd ${name}`)} and then ${cyan('./buddy dev')}`)
       log.info(`Run ${cyan('./buddy doctor')} anytime to check your setup`)
+      for (const step of providerNextSteps(provider))
+        log.info(step)
       log.info('To learn more, visit https://stacksjs.com')
 
       await log.flush()
@@ -406,6 +421,24 @@ function applyAppConfigTemplate(path: string) {
   }
   catch (error) {
     log.warn(`Could not install the app config template: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Point the app at the cloud provider chosen with `--provider` (or the
+ * prompt): its config/cloud.ts, the deploy credentials `.env.example` names,
+ * and the secrets the deploy workflow requires. Hetzner, the default, changes
+ * nothing. Runs after the config, env and VCS templates, and before the
+ * framework tree (where the templates live) is removed.
+ */
+function applyAppProvider(path: string, provider: ScaffoldProvider) {
+  try {
+    const changed = applyScaffoldProvider(path, provider, appIdentity(path))
+    if (changed.length > 0)
+      log.success(`Configured for ${provider}: ${changed.join(', ')}`)
+  }
+  catch (error) {
+    log.warn(`Could not configure the app for ${provider}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 

@@ -17,7 +17,15 @@ step names.
 ```bash
 buddy new my-app            # dashboard, marketing, monitoring, queue, realtime on
 buddy new my-app --minimal  # none of them; add back with ./buddy <feature>:install
+buddy new my-app --provider aws  # config/cloud.ts for one EC2 instance (also: hetzner, ssh)
 ```
+
+`--provider` picks the deploy target `config/cloud.ts` is written for. Without
+it an interactive shell is asked, and a non-interactive one gets `hetzner`, as
+before. `aws` writes a server-mode config (instance type, SSM instance profile,
+disk), notes the AWS keys in `.env.example`, and drops the SSH key from the
+deploy workflow, since an EC2 box is reached over SSM. `buddy new` prints the
+provider's next steps at the end.
 
 `buddy new --help` lists the flags, and every one of them does something.
 `./buddy list` shows the `<feature>:install` commands. Commerce, cms and forms

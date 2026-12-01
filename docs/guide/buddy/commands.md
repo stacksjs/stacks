@@ -4514,6 +4514,7 @@ Create a new Stacks project
 | `--vendor-defaults` | Commit a copy of the framework defaults in `storage/framework/defaults` instead of linking it to node_modules/@stacksjs/defaults. Implied by --with-core. | boolean, optional | `false` |
 | `--no-provision` | Install JavaScript dependencies without provisioning system packages | boolean, optional, negated | `true` |
 | `--ref` | Scaffold from an explicit Stacks tag, branch or commit | value, required | - |
+| `--provider` | Cloud provider for the scaffolded config/cloud.ts: hetzner, aws, ssh. Asked interactively when omitted; hetzner in a non-interactive shell | value, required | - |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `outdated`
