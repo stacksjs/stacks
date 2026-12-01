@@ -488,6 +488,7 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
   // (stacksjs/stacks#2577), and the background work queued for it (#2578).
   ['StorageItem', [''], 'dashboard'],
   ['StorageItemTask', [''], 'dashboard'],
+  ['QuarantinedFile', [''], 'dashboard'],
 
   // Monitoring (Error model can be used standalone without the rest of dashboard)
   ['Error', [''], 'monitoring'],
@@ -687,6 +688,7 @@ export const PrintDevice = lazyModel<typeof import('../../../defaults/app/Models
 export const Product = lazyModel<typeof import('../../../defaults/app/Models/commerce/Product').default>('Product')
 export const ProductUnit = lazyModel<typeof import('../../../defaults/app/Models/commerce/ProductUnit').default>('ProductUnit')
 export const ProductVariant = lazyModel<typeof import('../../../defaults/app/Models/commerce/ProductVariant').default>('ProductVariant')
+export const QuarantinedFile = lazyModel<typeof import('../../../defaults/app/Models/QuarantinedFile').default>('QuarantinedFile')
 export const QueryLog = lazyModel<typeof import('../../../defaults/app/Models/QueryLog').default>('QueryLog')
 export const Receipt = lazyModel<typeof import('../../../defaults/app/Models/commerce/Receipt').default>('Receipt')
 export const Referral = lazyModel<typeof import('../../../defaults/app/Models/Referral').default>('Referral')
@@ -735,7 +737,7 @@ const _allExports: Record<string, any> = {
   MagicLinkToken, Menu, MenuItem, NotificationDelivery, Order, OrderIdempotency,
   OrderItem, Page, PageRevision, Payment, PaymentMethod, PaymentProduct,
   PaymentTransaction, PaymentWebhookEvent, Pledge, Post, PostPurchaseOffer, PostPurchaseOfferResponse, PrintDevice, Product, ProductUnit,
-  ProductVariant, QueryLog, Receipt, Release, Request, Review, ShippingMethod,
+  ProductVariant, QuarantinedFile, QueryLog, Receipt, Release, Request, Review, ShippingMethod,
   Redirect, SenderDomain, ShippingRate, ShippingZone, Site, SiteDomain,
   SmsOptOut, SocialAccount, SocialPost, Subscriber,
   SubscriberEmail,

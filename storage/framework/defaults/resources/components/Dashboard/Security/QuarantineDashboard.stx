@@ -1,3 +1,5 @@
+@import('../UI/Button', '../UI/Table')
+
 <script client>
 interface QuarantinedItem {
   id: string
@@ -15,6 +17,25 @@ interface QuarantinedItem {
   quarantinedAt: string
 }
 
+const VERDICT_CLASSES: Record<string, string> = {
+  infected: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+  suspicious: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  error: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
+}
+
+const COLUMNS = [
+  { key: 'displayName', label: 'File', subtitleKey: 'locationLabel', sortable: true },
+  { key: 'verdict', label: 'Verdict / Signature', type: 'badge' as const, subtitleKey: 'signatureLabel', badgeClasses: VERDICT_CLASSES, sortable: true },
+  { key: 'surfaceLabel', label: 'Surface', sortable: true },
+  { key: 'sizeLabel', label: 'Size', sortable: true },
+  { key: 'sha256Short', label: 'SHA-256', sortable: false },
+]
+
+const ROW_ACTIONS = [
+  { action: 'restore', label: 'Restore', icon: 'i-hugeicons-undo-02' },
+  { action: 'delete', label: 'Delete', icon: 'i-hugeicons-delete-02', class: 'text-red-500' },
+]
+
 const items = state<QuarantinedItem[]>([])
 const loading = state(true)
 const errorMessage = state('')
@@ -30,6 +51,16 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
+
+const tableRows = derived(() => items().map(item => ({
+  ...item,
+  displayName: item.originalName || item.originalPath || item.id,
+  locationLabel: `${item.originalDisk}:${item.originalPath || '-'}`,
+  signatureLabel: item.signature || '-',
+  surfaceLabel: item.surface || '-',
+  sizeLabel: formatBytes(item.size),
+  sha256Short: `${item.sha256.slice(0, 16)}...`,
+})))
 
 async function loadQuarantine(): Promise<void> {
   loading.set(true)
@@ -104,6 +135,13 @@ async function deleteItem(id: string): Promise<void> {
   }
 }
 
+function handleRowAction(payload: { action: string, row: QuarantinedItem }): void {
+  if (payload.action === 'restore')
+    void restoreItem(payload.row.id, false)
+  else if (payload.action === 'delete')
+    void deleteItem(payload.row.id)
+}
+
 onMount(() => {
   void loadQuarantine()
 })
@@ -174,45 +212,19 @@ onMount(() => {
     {{ noticeMessage() }}
   </div>
 
-  <div :if="!loading() && items().length === 0" class="rounded-xl border border-dashed border-black/10 px-6 py-12 text-center text-sm text-neutral-500 dark:border-white/10 dark:text-neutral-400">
-    No quarantined files match the current filter.
-  </div>
-
-  <div :if="items().length > 0" class="overflow-x-auto rounded-xl border border-black/10 dark:border-white/10">
-    <table class="w-full text-left text-sm">
-      <thead class="border-b border-black/10 bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-neutral-900/60 dark:text-neutral-400">
-        <tr>
-          <th class="px-4 py-2.5">File</th>
-          <th class="px-4 py-2.5">Verdict / Signature</th>
-          <th class="px-4 py-2.5">Surface</th>
-          <th class="px-4 py-2.5">Size</th>
-          <th class="px-4 py-2.5">SHA-256</th>
-          <th class="px-4 py-2.5 text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-black/5 dark:divide-white/5">
-        <tr :for="item in items()" class="bg-white dark:bg-neutral-950">
-          <td class="px-4 py-3">
-            <div class="font-medium text-neutral-900 dark:text-neutral-100">{{ item.originalName || item.originalPath || item.id }}</div>
-            <div class="text-xs text-neutral-500 dark:text-neutral-400">{{ item.originalDisk }}:{{ item.originalPath || '—' }}</div>
-          </td>
-          <td class="px-4 py-3">
-            <span class="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
-              {{ item.verdict }}
-            </span>
-            <div class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ item.signature || '—' }}</div>
-          </td>
-          <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ item.surface || '—' }}</td>
-          <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ formatBytes(item.size) }}</td>
-          <td class="px-4 py-3 font-mono text-xs text-neutral-500 dark:text-neutral-400">{{ item.sha256.slice(0, 16) }}…</td>
-          <td class="px-4 py-3 text-right">
-            <div class="inline-flex items-center gap-2">
-              <Button size="xs" variant="secondary" :disabled="busyId() === item.id" @click="restoreItem(item.id, false)">Restore</Button>
-              <Button size="xs" variant="danger" :disabled="busyId() === item.id" @click="deleteItem(item.id)">Delete</Button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <Table
+    :columns="COLUMNS"
+    :data="tableRows()"
+    :loading="loading()"
+    row-key="id"
+    :row-actions="ROW_ACTIONS"
+    action-label-key="displayName"
+    busy-key="id"
+    :busy-value="busyId()"
+    paginated
+    :page-size="25"
+    empty-title="No quarantined files"
+    empty-description="No quarantined files match the current filter."
+    @row-action="handleRowAction"
+  />
 </section>
