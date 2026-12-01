@@ -3665,6 +3665,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/dashboard/source/commands/run
+   */
+  postDashboardSourceCommandsRun(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/source/commands/run", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/stats
    */
   getDashboardStats(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
