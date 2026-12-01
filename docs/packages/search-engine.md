@@ -34,12 +34,24 @@ await search.addDocuments('products', [
 ### Environment Variables
 
 ```env
-# Search engine driver
+# Search engine driver: meilisearch (default), typesense, opensearch or algolia
 SEARCH_ENGINE_DRIVER=meilisearch
 
 # Meilisearch configuration
 MEILISEARCH_HOST=http://localhost:7700
 MEILISEARCH_KEY=your-master-key
+
+# Typesense configuration
+TYPESENSE_HOST=127.0.0.1
+TYPESENSE_PORT=8108
+TYPESENSE_PROTOCOL=http
+TYPESENSE_API_KEY=your-admin-key
+
+# OpenSearch configuration
+OPENSEARCH_HOST=localhost
+OPENSEARCH_PORT=9200
+OPENSEARCH_PROTOCOL=http
+OPENSEARCH_AUTH=user:password
 
 # Algolia configuration
 ALGOLIA_APP_ID=your-app-id
@@ -51,25 +63,30 @@ ALGOLIA_SEARCH_KEY=your-search-key
 
 ```typescript
 // config/search-engine.ts
-export default {
-  // Default driver
-  driver: 'meilisearch',
+import type { SearchEngineConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
-  // Meilisearch settings
+export default {
+  driver: env.SEARCH_ENGINE_DRIVER || 'meilisearch',
+
   meilisearch: {
-    host: 'http://localhost:7700',
-    apiKey: 'masterKey',
-    indexPrefix: 'myapp_'
+    host: env.MEILISEARCH_HOST || 'http://127.0.0.1:7700',
+    apiKey: env.MEILISEARCH_KEY || '',
   },
 
-  // Algolia settings
+  typesense: {
+    host: env.TYPESENSE_HOST || '127.0.0.1',
+    port: env.TYPESENSE_PORT || 8108,
+    protocol: env.TYPESENSE_PROTOCOL || 'http',
+    apiKey: env.TYPESENSE_API_KEY || '',
+  },
+
   algolia: {
-    appId: 'your-app-id',
-    apiKey: 'your-api-key',
-    searchKey: 'your-search-key',
-    indexPrefix: 'myapp_'
-  }
-}
+    appId: env.ALGOLIA_APP_ID || '',
+    apiKey: env.ALGOLIA_API_KEY || '',
+    searchOnlyApiKey: env.ALGOLIA_SEARCH_KEY || '',
+  },
+} satisfies SearchEngineConfig
 ```
 
 ## Meilisearch

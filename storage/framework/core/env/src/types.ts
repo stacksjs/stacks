@@ -16,7 +16,9 @@ export const envEnum: EnumObject = {
   // throw on the first `mail.send()`. Use `smtp` for any SMTP relay
   // (including Postmark over SMTP). See stacksjs/stacks#1871 M-7.
   MAIL_MAILER: ['smtp', 'mailgun', 'ses', 'log', 'sendgrid', 'mailtrap', 'capture'],
-  SEARCH_ENGINE_DRIVER: ['opensearch', 'meilisearch', 'algolia', 'typesense'],
+  SEARCH_ENGINE_DRIVER: ['meilisearch', 'algolia', 'typesense', 'opensearch'],
+  TYPESENSE_PROTOCOL: ['http', 'https'],
+  OPENSEARCH_PROTOCOL: ['http', 'https'],
   MALWARE_DRIVER: ['auto', 'guardian', 'clamd', 'eicar', 'none'],
   FRONTEND_APP_ENV: ['development', 'staging', 'production'],
 }
@@ -208,9 +210,20 @@ export interface FrameworkEnv {
   ZAVD_SOCKET: string | undefined
 
   // Search
-  SEARCH_ENGINE_DRIVER: string | undefined
+  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | undefined
   MEILISEARCH_HOST: string | undefined
   MEILISEARCH_KEY: string | undefined
+  TYPESENSE_HOST: string | undefined
+  TYPESENSE_PORT: number | undefined
+  TYPESENSE_PROTOCOL: 'http' | 'https' | undefined
+  TYPESENSE_API_KEY: string | undefined
+  OPENSEARCH_HOST: string | undefined
+  OPENSEARCH_PORT: number | undefined
+  OPENSEARCH_PROTOCOL: 'http' | 'https' | undefined
+  OPENSEARCH_AUTH: string | undefined
+  ALGOLIA_APP_ID: string | undefined
+  ALGOLIA_API_KEY: string | undefined
+  ALGOLIA_SEARCH_KEY: string | undefined
 
   // Stripe
   STRIPE_SECRET_KEY: string | undefined

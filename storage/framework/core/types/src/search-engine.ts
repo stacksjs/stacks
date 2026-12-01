@@ -35,9 +35,9 @@ export interface SearchEngineOptions {
   /**
    * **Search Engine Driver**
    *
-   * The search engine to utilize.
+   * The search engine to utilize. Set it with `SEARCH_ENGINE_DRIVER`.
    *
-   * @default string 'meilisearch'
+   * @default 'meilisearch'
    * @see https://stacksjs.com/docs/search-engine
    */
   driver: 'meilisearch' | 'algolia' | 'opensearch' | 'typesense'

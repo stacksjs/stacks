@@ -390,7 +390,7 @@ const envSchema = defineEnv({
   },
 
   SEARCH_ENGINE_DRIVER: {
-    validation: schema.enum(['meilisearch', 'algolia', 'typesense']),
+    validation: schema.enum(['meilisearch', 'algolia', 'typesense', 'opensearch']),
     default: 'meilisearch',
   },
 
@@ -517,6 +517,61 @@ const envSchema = defineEnv({
   },
 
   MEILISEARCH_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  TYPESENSE_HOST: {
+    validation: schema.string(),
+    default: '127.0.0.1',
+  },
+
+  TYPESENSE_PORT: {
+    validation: schema.number(),
+    default: 8108,
+  },
+
+  TYPESENSE_PROTOCOL: {
+    validation: schema.enum(['http', 'https']),
+    default: 'http',
+  },
+
+  TYPESENSE_API_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  OPENSEARCH_HOST: {
+    validation: schema.string(),
+    default: 'localhost',
+  },
+
+  OPENSEARCH_PORT: {
+    validation: schema.number(),
+    default: 9200,
+  },
+
+  OPENSEARCH_PROTOCOL: {
+    validation: schema.enum(['http', 'https']),
+    default: 'http',
+  },
+
+  OPENSEARCH_AUTH: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ALGOLIA_APP_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ALGOLIA_API_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ALGOLIA_SEARCH_KEY: {
     validation: schema.string(),
     default: '',
   },

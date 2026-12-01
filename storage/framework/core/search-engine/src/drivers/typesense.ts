@@ -7,7 +7,7 @@ import type {
   Settings,
   Synonyms,
 } from 'meilisearch'
-import { searchEngine } from '@stacksjs/config'
+import { app, searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 
@@ -20,14 +20,23 @@ type TypesenseConfig = {
 
 let _config: TypesenseConfig | null = null
 
+/**
+ * The connection, from `config.searchEngine.typesense`.
+ *
+ * The config is where `.env` arrives (`TYPESENSE_HOST`, `TYPESENSE_PORT`,
+ * `TYPESENSE_PROTOCOL`, `TYPESENSE_API_KEY`), typed and validated; the driver
+ * used to read `process.env` itself, so the typed config and the variables it
+ * declares could disagree about which server this talks to.
+ */
 function config(): TypesenseConfig {
   if (!_config) {
-    const host = searchEngine.typesense?.host || process.env.TYPESENSE_HOST || '127.0.0.1'
-    const port = searchEngine.typesense?.port || Number(process.env.TYPESENSE_PORT || 8108)
-    const protocol = searchEngine.typesense?.protocol || process.env.TYPESENSE_PROTOCOL || 'http'
-    const env = (process.env.APP_ENV || process.env.NODE_ENV || 'local').toLowerCase()
-    const isLocal = env === 'local' || env === 'development' || env === 'dev' || env === 'test'
-    const apiKey = searchEngine.typesense?.apiKey || process.env.TYPESENSE_API_KEY || (isLocal ? 'xyz' : '')
+    const options = searchEngine.typesense
+    const host = options?.host || '127.0.0.1'
+    const port = Number(options?.port || 8108)
+    const protocol = String(options?.protocol || 'http').replace(/:$/, '')
+    const environment = String(app.env || 'local').toLowerCase()
+    const isLocal = environment === 'local' || environment === 'development' || environment === 'dev' || environment === 'test'
+    const apiKey = options?.apiKey || (isLocal ? 'xyz' : '')
     if (!apiKey)
       throw new Error('[search/typesense] TYPESENSE_API_KEY is required outside local/development/test environments')
 

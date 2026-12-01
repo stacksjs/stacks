@@ -16,7 +16,7 @@ function importDriverModule(driver: string | undefined) {
  *
  * User `config/search-engine.ts` loads asynchronously via `overridesReady`.
  * Reading `searchEngine.driver` before that settles gives the framework default
- * (`opensearch`) and binds the empty stub driver forever, so the wait is real.
+ * (`meilisearch`) and binds the empty stub driver forever, so the wait is real.
  *
  * It used to be a top-level `await`, which cost two things. A top-level await in
  * a published entrypoint breaks a consumer's binary build, and it is a statement

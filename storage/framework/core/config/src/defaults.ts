@@ -732,8 +732,22 @@ export const defaults: StacksOptions = {
     ],
   },
 
+  // Meilisearch: like Typesense it runs on a single box (ts-cloud provisions
+  // either), where OpenSearch is a managed AWS service. The env enum, the
+  // `SearchEngineOptions.driver` doc comment and the app's
+  // config/search-engine.ts all name the same default; a test keeps them so.
   searchEngine: {
-    driver: 'opensearch',
+    driver: (plainEnv('SEARCH_ENGINE_DRIVER') || 'meilisearch') as StacksOptions['searchEngine']['driver'],
+    meilisearch: {
+      host: plainEnv('MEILISEARCH_HOST') || 'http://127.0.0.1:7700',
+      apiKey: plainEnv('MEILISEARCH_KEY') || '',
+    },
+    typesense: {
+      host: plainEnv('TYPESENSE_HOST') || '127.0.0.1',
+      port: Number(plainEnv('TYPESENSE_PORT') || 8108),
+      protocol: plainEnv('TYPESENSE_PROTOCOL') || 'http',
+      apiKey: plainEnv('TYPESENSE_API_KEY') || '',
+    },
   },
 
   security: {

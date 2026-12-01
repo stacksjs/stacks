@@ -104,13 +104,17 @@ buddy search-engine:settings --model Product  # settings for specific model
 ## config/search-engine.ts
 
 ```typescript
-{ driver: 'opensearch' }  // 'meilisearch' | 'algolia' | 'opensearch' | 'typesense'
+{ driver: env.SEARCH_ENGINE_DRIVER || 'meilisearch' }  // 'meilisearch' | 'algolia' | 'opensearch' | 'typesense'
 ```
 
-Environment variables: `MEILISEARCH_HOST`, `MEILISEARCH_KEY`, `SEARCH_ENGINE_DRIVER`
+Environment variables: `SEARCH_ENGINE_DRIVER`; `MEILISEARCH_HOST`, `MEILISEARCH_KEY`;
+`TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_PROTOCOL`, `TYPESENSE_API_KEY`;
+`OPENSEARCH_HOST`, `OPENSEARCH_PORT`, `OPENSEARCH_PROTOCOL`, `OPENSEARCH_AUTH`;
+`ALGOLIA_APP_ID`, `ALGOLIA_API_KEY`, `ALGOLIA_SEARCH_KEY`. Drivers read them through
+`config.searchEngine`, never `process.env`.
 
 ## Gotchas
-- Default driver is `opensearch` - configure in config or env
+- Default driver is `meilisearch` - set `SEARCH_ENGINE_DRIVER` to change it
 - A selected driver must implement the complete `SearchEngineDriver` surface; never satisfy the type with an empty cast
 - `useSearch` trait determines which model fields are indexed
 - `displayable` controls which fields appear in search results
