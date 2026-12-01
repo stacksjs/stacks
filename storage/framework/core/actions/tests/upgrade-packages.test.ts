@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, lockstepPackages, needsFrameworkInstall, pruneStaleWorkspaceRuntime, publishedRuntimePins, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
+import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, lockstepPackages, needsFrameworkInstall, pruneStaleWorkspaceRuntime, publishedRuntimePins, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
 
 const temporaryProjects: string[] = []
 
@@ -557,5 +557,110 @@ describe('one STX runtime after an upgrade', () => {
     for (const path of [hoisted, newer, nonWorkspace, pinned, linkedSource, link])
       expect(existsSync(path)).toBe(true)
     expect(pruneStaleWorkspaceRuntime(project, lock)).toEqual([])
+  })
+})
+
+describe('targeted runtime-only upgrades on the same stable framework (#3538)', () => {
+  function setupStableApp(version = '0.75.735'): string {
+    const project = mkdtempSync(join(tmpdir(), 'stacks-upgrade-3538-'))
+    temporaryProjects.push(project)
+    mkdirSync(join(project, 'node_modules/stacks'), { recursive: true })
+    writeFileSync(join(project, 'node_modules/stacks/package.json'), JSON.stringify({
+      name: 'stacks',
+      version,
+      dependencies: { '@stacksjs/actions': version },
+    }))
+    mkdirSync(join(project, 'node_modules/@stacksjs/actions'), { recursive: true })
+    writeFileSync(join(project, 'node_modules/@stacksjs/actions/package.json'), JSON.stringify({
+      name: '@stacksjs/actions',
+      version,
+    }))
+    writeFileSync(join(project, 'bun.lock'), JSON.stringify({
+      lockfileVersion: 1,
+      packages: { stacks: [`stacks@${version}`] },
+    }, null, 2))
+    return project
+  }
+
+  it('retains the targeted lock and uses bun install --frozen-lockfile instead of bun update stacks@<same>', () => {
+    const project = setupStableApp('0.75.735')
+    const pkg = {
+      dependencies: {
+        'stacks': '0.75.735',
+        '@stacksjs/stx': '0.2.983',
+        '@stacksjs/components': '0.2.983',
+      },
+      devDependencies: {
+        'bun-plugin-stx': '0.2.983',
+      },
+    }
+    const lockstep = new Set(['stacks', '@stacksjs/actions'])
+    const changes = [
+      { name: '@stacksjs/stx', from: '0.2.982', to: '0.2.983' },
+      { name: '@stacksjs/components', from: '0.2.982', to: '0.2.983' },
+      { name: 'bun-plugin-stx', from: '0.2.982', to: '0.2.983' },
+    ]
+    const plan = planPackageInstall(project, pkg, '0.75.735', changes, lockstep, {
+      '@stacksjs/stx': '0.2.983',
+      '@stacksjs/components': '0.2.983',
+      'bun-plugin-stx': '0.2.983',
+    })
+
+    expect(plan.frameworkNeedsUpdate).toBe(false)
+    expect(plan.lockfileCommands).toEqual([
+      'bun add --exact --lockfile-only @stacksjs/stx@0.2.983 @stacksjs/components@0.2.983',
+      'bun add --exact --lockfile-only --dev bun-plugin-stx@0.2.983',
+    ])
+    expect(plan.installCommand).toBe('bun install --frozen-lockfile')
+  })
+
+  it('updates only ranged runtime packages when stacks itself did not change', () => {
+    const project = setupStableApp('0.75.735')
+    const pkg = {
+      dependencies: {
+        'stacks': '^0.75.735',
+        '@stacksjs/stx': '^0.2.983',
+        '@stacksjs/components': '^0.2.983',
+      },
+    }
+    const lockstep = new Set(['stacks', '@stacksjs/actions'])
+    const changes = [
+      { name: '@stacksjs/stx', from: '^0.2.982', to: '^0.2.983' },
+      { name: '@stacksjs/components', from: '^0.2.982', to: '^0.2.983' },
+    ]
+    const plan = planPackageInstall(project, pkg, '0.75.735', changes, lockstep, {
+      '@stacksjs/stx': '0.2.983',
+      '@stacksjs/components': '0.2.983',
+    })
+
+    expect(plan.frameworkNeedsUpdate).toBe(false)
+    expect(plan.lockfileCommands).toEqual([])
+    expect(plan.installCommand).toBe('bun update @stacksjs/stx@0.2.983 @stacksjs/components@0.2.983')
+  })
+
+  it('still runs bun update stacks@<target> when the framework version itself advances or --force is set', () => {
+    const project = setupStableApp('0.75.735')
+    const pkg = {
+      dependencies: {
+        'stacks': '0.75.736',
+        '@stacksjs/stx': '0.2.983',
+      },
+    }
+    const lockstep = new Set(['stacks', '@stacksjs/actions'])
+    const plan = planPackageInstall(project, pkg, '0.75.736', [
+      { name: 'stacks', from: '0.75.735', to: '0.75.736' },
+      { name: '@stacksjs/stx', from: '0.2.982', to: '0.2.983' },
+    ], lockstep, { '@stacksjs/stx': '0.2.983' })
+
+    expect(plan.frameworkNeedsUpdate).toBe(true)
+    expect(plan.lockfileCommands).toEqual(['bun add --exact --lockfile-only @stacksjs/stx@0.2.983'])
+    expect(plan.installCommand).toBe('bun update stacks@0.75.736')
+
+    const forced = planPackageInstall(project, {
+      dependencies: { 'stacks': '0.75.735', '@stacksjs/stx': '0.2.983' },
+    }, '0.75.735', [{ name: '@stacksjs/stx', from: '0.2.982', to: '0.2.983' }], lockstep, { '@stacksjs/stx': '0.2.983' }, { force: true })
+
+    expect(forced.frameworkNeedsUpdate).toBe(true)
+    expect(forced.installCommand).toBe('bun update stacks@0.75.735 --force')
   })
 })

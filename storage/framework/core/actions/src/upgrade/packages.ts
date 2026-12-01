@@ -10,7 +10,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
 import { buddyOptionArgs, runCommand } from '@stacksjs/cli'
-import { installedDefaultsVersion } from '@stacksjs/path'
+import { DEFAULTS_SYNC_MARKER, installedDefaultsVersion } from '@stacksjs/path'
 import { runPostSyncAiRefresh, runPostSyncDatabaseTypesRefresh } from './framework-hooks'
 import {
   measureDefaultsDrift,
@@ -310,10 +310,13 @@ async function installOneRuntime(projectRoot: string): Promise<string[]> {
   const lock = Bun.JSONC.parse(readFileSync(lockPath, 'utf8')) as RuntimeLock
   const split = splitRuntimeFromLock(lock)
   if (split.length > 0) {
+    const originalLock = readFileSync(lockPath)
     writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`)
     const installed = await runCommand('bun install', { cwd: projectRoot })
-    if (installed.isErr)
+    if (installed.isErr) {
+      writeFileSync(lockPath, originalLock)
       throw new Error(`Re-resolving ${split.join(', ')} to one version failed: run \`bun install\` and re-run buddy upgrade.`)
+    }
   }
 
   // What a re-resolution cannot join is a dependency pinning a release the
@@ -560,6 +563,84 @@ export function lockfileOnlyAddCommands(pkg: PkgJson, names: Iterable<string>): 
   return commands
 }
 
+export interface PackageInstallPlan {
+  /** True when `stacks` or its lockstep cohort needs a full framework update. */
+  frameworkNeedsUpdate: boolean
+  /** Exact lockfile-only add commands run before the install step. */
+  lockfileCommands: string[]
+  /** Install command that materializes the updated packages. */
+  installCommand: string
+}
+
+/**
+ * Choose the narrowest install sequence for the manifest changes.
+ *
+ * When `stacks@target` and its lockstep `@stacksjs/*` cohort are already
+ * installed and locked at `target` and only non-lockstep direct runtime/Craft
+ * packages changed (e.g. an STX patch on the same stable framework release,
+ * stacksjs/stacks#3538), avoid running `bun update stacks@<target>`, which
+ * re-resolves the whole framework graph and can discard valid lock entries.
+ * Instead update only the targeted entries and materialize with
+ * `bun install --frozen-lockfile` (for exact pins) or targeted `bun update`
+ * (for ranged specs).
+ */
+export function planPackageInstall(
+  projectRoot: string,
+  pkg: PkgJson,
+  target: string,
+  changes: Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }>,
+  lockstep: Set<string>,
+  installedPins: Record<string, string>,
+  options: { force?: boolean, restarted?: boolean, manifestChangesCount?: number, projectManifestChangesCount?: number } = {},
+): PackageInstallPlan {
+  const frameworkCohortNeedsInstall = needsFrameworkInstall(projectRoot, target)
+  const frameworkNeedsUpdate = frameworkCohortNeedsInstall
+    || changes.some(change => lockstep.has(change.name) || Boolean(change.field))
+    || (options.manifestChangesCount ?? 0) > 0
+    || (options.projectManifestChangesCount ?? 0) > 0
+    || Boolean(options.force && !options.restarted)
+
+  const lockBefore = lockfileVersion(projectRoot)
+  if (frameworkNeedsUpdate) {
+    const lockfileCommands = lockBefore !== null
+      ? lockfileOnlyAddCommands(pkg, changes.filter(change => !change.field && !lockstep.has(change.name)).map(change => change.name))
+      : []
+    return {
+      frameworkNeedsUpdate: true,
+      lockfileCommands,
+      installCommand: frameworkPackageUpdateCommand(target, options.force),
+    }
+  }
+
+  const targetedNames = new Set<string>(
+    changes.filter(change => !change.field && !lockstep.has(change.name)).map(change => change.name),
+  )
+  for (const [name, version] of Object.entries(installedPins)) {
+    if (!targetedNames.has(name) && needsFrameworkInstall(projectRoot, target, { [name]: version }))
+      targetedNames.add(name)
+  }
+
+  if (targetedNames.size === 0)
+    return { frameworkNeedsUpdate: false, lockfileCommands: [], installCommand: '' }
+
+  if (lockBefore === null)
+    return { frameworkNeedsUpdate: false, lockfileCommands: [], installCommand: 'bun install' }
+
+  const lockfileCommands = lockfileOnlyAddCommands(pkg, targetedNames)
+  const declared = { ...pkg.devDependencies, ...pkg.dependencies }
+  const exactPattern = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/
+  const safeName = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/
+  const rangedSpecs = [...targetedNames]
+    .filter(name => safeName.test(name) && typeof declared[name] === 'string' && !exactPattern.test(declared[name]!))
+    .map(name => `${name}@${baseVersion(declared[name]!)}`)
+
+  return {
+    frameworkNeedsUpdate: false,
+    lockfileCommands,
+    installCommand: rangedSpecs.length > 0 ? `bun update ${rangedSpecs.join(' ')}` : 'bun install --frozen-lockfile',
+  }
+}
+
 /** Strip a range operator (`^`, `~`, `>=`, …) so a declared range compares to a bare version. */
 export function baseVersion(range: string): string {
   return range.replace(/^[\^~>=<\s]+/, '').trim()
@@ -784,11 +865,16 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   }
 
   // Bun's lockfile-only and install commands can fail after modifying the
-  // manifest and lockfiles. Keep a byte-for-byte recovery point for the
-  // dependency inputs until both commands have succeeded.
+  // manifest, lockfiles, or sync marker. Keep a byte-for-byte recovery point
+  // until dependency resolution and installation have succeeded.
   const originalInputs = options.noPostinstall ? [] : [
-    ...new Set([pkgPath, ...manifestChanges.map(change => join(projectRoot, change.file)),
-      join(projectRoot, 'bun.lock'), join(projectRoot, 'bun.lockb')]),
+    ...new Set([
+      pkgPath,
+      ...manifestChanges.map(change => join(projectRoot, change.file)),
+      join(projectRoot, 'bun.lock'),
+      join(projectRoot, 'bun.lockb'),
+      join(projectRoot, 'storage/framework/defaults', DEFAULTS_SYNC_MARKER),
+    ]),
   ].map(path => ({ path, contents: existsSync(path) ? readFileSync(path) : null }))
 
   function failInstall(message: string): never {
@@ -830,19 +916,27 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   const dependenciesNeedInstall = needsFrameworkInstall(projectRoot, target, installedPins)
 
   if (changes.length > 0 || manifestChanges.length > 0 || projectManifestChanges.length > 0 || dependenciesNeedInstall || (options.force && !options.restarted)) {
-    console.log('  Installing…\n')
-    const lockBefore = lockfileVersion(projectRoot)
-    if (lockBefore !== null) {
-      for (const command of lockfileOnlyAddCommands(pkg, changes.filter(change => !change.field && !lockstep.has(change.name)).map(change => change.name))) {
+    const installPlan = planPackageInstall(projectRoot, pkg, target, changes, lockstep, installedPins, {
+      force: options.force,
+      restarted: options.restarted,
+      manifestChangesCount: manifestChanges.length,
+      projectManifestChangesCount: projectManifestChanges.length,
+    })
+    if (installPlan.lockfileCommands.length > 0 || installPlan.installCommand) {
+      console.log('  Installing…\n')
+      const lockBefore = lockfileVersion(projectRoot)
+      for (const command of installPlan.lockfileCommands) {
         const added = await runCommand(command, { cwd: projectRoot })
         if (added.isErr) failInstall(`\`${command}\` failed.`)
       }
+      if (installPlan.installCommand) {
+        const result = await runCommand(installPlan.installCommand, { cwd: projectRoot })
+        if (result.isErr) failInstall('The install step failed.')
+      }
+      const lockAfter = lockfileVersion(projectRoot)
+      if (lockBefore !== null && lockAfter !== null && lockAfter !== lockBefore)
+        console.warn(`  bun.lock moved from lockfileVersion ${lockBefore} to ${lockAfter}. If CI or the server runs an older Bun, restore it (\`git checkout bun.lock\`) and re-resolve only the changed packages with \`bun add --exact --lockfile-only <package>@<version>\`.`)
     }
-    const result = await runCommand(frameworkPackageUpdateCommand(target, options.force), { cwd: projectRoot })
-    if (result.isErr) failInstall('The install step failed.')
-    const lockAfter = lockfileVersion(projectRoot)
-    if (lockBefore !== null && lockAfter !== null && lockAfter !== lockBefore)
-      console.warn(`  bun.lock moved from lockfileVersion ${lockBefore} to ${lockAfter}. If CI or the server runs an older Bun, restore it (\`git checkout bun.lock\`) and re-resolve only the changed packages with \`bun add --exact --lockfile-only <package>@<version>\`.`)
   }
 
   const installed = installedStacksVersion(projectRoot)
@@ -907,18 +1001,21 @@ catch (error) {
     }
   }
 
-  const defaultsPackageRoot = join(projectRoot, 'node_modules/@stacksjs/defaults')
-  const structureChanges = existsSync(join(defaultsPackageRoot, 'package.json'))
-    ? syncPackageProjectFiles(projectRoot, defaultsPackageRoot)
-    : []
-  const tsconfigChanges = [...migratePackageProjectTsconfig(projectRoot), ...migrateAppGatesUser(projectRoot), ...migrateBuddyBotConfig(projectRoot)]
-
+  // Verify and reconcile dependencies BEFORE syncing defaults or writing the
+  // defaults sync marker, so a failed dependency resolution never leaves a
+  // partially synced defaults tree or a modified sync marker behind (#3538).
   await refreshPantryWorkspaceMetadata(projectRoot, Boolean(options.changedBeforeRestart || changes.length || manifestChanges.length || projectManifestChanges.length))
   const rejoined = await installOneRuntime(projectRoot)
   if (rejoined.length > 0)
     console.log(`  One STX runtime: ${rejoined.join(', ')} had resolved to more than one version and now resolve to one.\n`)
   if (needsFrameworkInstall(projectRoot, target, installedPins))
     throw new Error(`The dependency refresh did not preserve stacks@${target} and its published cohort. Re-run buddy upgrade before committing the lockfiles.`)
+
+  const defaultsPackageRoot = join(projectRoot, 'node_modules/@stacksjs/defaults')
+  const structureChanges = existsSync(join(defaultsPackageRoot, 'package.json'))
+    ? syncPackageProjectFiles(projectRoot, defaultsPackageRoot)
+    : []
+  const tsconfigChanges = [...migratePackageProjectTsconfig(projectRoot), ...migrateAppGatesUser(projectRoot), ...migrateBuddyBotConfig(projectRoot)]
 
   const prunedRoutes = reportRouteActions(projectRoot, false)
 

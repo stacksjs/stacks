@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { DEFAULTS_SYNC_MARKER } from '@stacksjs/path'
 import { isDowngrade } from '../src/upgrade/packages'
 
 // stacksjs/stacks#3011: `buddy upgrade` pinned an app's STX 0.2.706 back to
@@ -177,6 +178,63 @@ describe('buddy upgrade and a release that declares older versions (#3011)', () 
       expect(existsSync(otherLock)).toBe(false)
     })
   }
+
+  it.skipIf(process.platform === 'win32')('retains targeted lock and skips same-version stacks update on STX-only upgrade, and restores manifest, lockfile, and sync marker on failure (#3538)', async () => {
+    const pkg = join(app, 'package.json')
+    const stxOnlyManifest = `${JSON.stringify({
+      name: 'app',
+      dependencies: { 'stacks': '0.75.318', '@stacksjs/stx': '0.2.680', '@stacksjs/components': '0.2.680' },
+    }, null, 2)}\n`
+    writeFileSync(pkg, stxOnlyManifest)
+    mkdirSync(join(app, 'node_modules/stacks'), { recursive: true })
+    writeFileSync(join(app, 'node_modules/stacks/package.json'), JSON.stringify({ name: 'stacks', version: '0.75.318' }))
+    const lock = join(app, 'bun.lock')
+    const originalLock = `${JSON.stringify({
+      lockfileVersion: 1,
+      packages: { stacks: ['stacks@0.75.318'] },
+    }, null, 2)}\n`
+    writeFileSync(lock, originalLock)
+    const syncMarker = join(app, 'storage/framework/defaults', DEFAULTS_SYNC_MARKER)
+    mkdirSync(join(syncMarker, '..'), { recursive: true })
+    const originalMarker = `${JSON.stringify({ version: '0.75.318', syncedAt: '2026-11-01T00:00:00.000Z' }, null, 2)}\n`
+    writeFileSync(syncMarker, originalMarker)
+
+    const logFile = join(app, 'bun-calls.log')
+    const bin = join(app, 'test-bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'bun'), [
+      '#!/bin/sh',
+      `printf "%s\\n" "$*" >> "${logFile}"`,
+      'if [ "$1" = "add" ]; then',
+      '  printf "{\\"lockfileVersion\\":1,\\"packages\\":{\\"stacks\\":[\\"stacks@0.75.318\\"],\\"@stacksjs/stx\\":[\\"@stacksjs/stx@0.2.691\\"]}}\\n" > bun.lock',
+      '  exit 0',
+      'fi',
+      'if [ "$1" = "install" ]; then',
+      '  printf "corrupted lock" > bun.lock',
+      `  printf "corrupted marker" > "${syncMarker}"`,
+      '  exit 1',
+      'fi',
+      'if [ "$1" = "update" ]; then',
+      '  echo "UNEXPECTED_SAME_VERSION_STACKS_UPDATE" >&2',
+      '  exit 99',
+      'fi',
+      'exec "$BUDDY_TEST_BUN" "$@"',
+      '',
+    ].join('\n'), { mode: 0o755 })
+
+    const { code, out } = await upgrade('--with-install')
+    expect(code).toBe(1)
+    expect(out).not.toContain('UNEXPECTED_SAME_VERSION_STACKS_UPDATE')
+    const calls = readFileSync(logFile, 'utf8').trim().split('\n').filter(line => !line.startsWith('info '))
+    expect(calls).toEqual([
+      'add --exact --lockfile-only @stacksjs/stx@0.2.691 @stacksjs/components@0.2.691',
+      'install --frozen-lockfile',
+    ])
+    // Failed install restores manifest, lockfile, and defaults sync marker byte-for-byte
+    expect(readFileSync(pkg, 'utf8')).toBe(stxOnlyManifest)
+    expect(readFileSync(lock, 'utf8')).toBe(originalLock)
+    expect(readFileSync(syncMarker, 'utf8')).toBe(originalMarker)
+  })
 
   it('raises Craft pins and their overrides to the floor the release declares', async () => {
     const app_ = { name: 'app', dependencies: { 'stacks': '0.75.318', 'craft-native': '0.0.435', '@craft-native/android': '0.0.435' }, devDependencies: { '@craft-native/ios': '^0.0.435' }, overrides: { 'craft-native': '0.0.435', '@craft-native/ios': '0.0.435' } }
