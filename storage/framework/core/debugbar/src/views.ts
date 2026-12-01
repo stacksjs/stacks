@@ -12,8 +12,12 @@ import { enterCollection } from './context'
 import { handleDebugbarRequest, isDebugbarPath } from './endpoints'
 import { isLocalRequest } from './guard'
 import { DEBUGBAR_ID_HEADER, injectDebugbarResponse, withRecordId } from './inject'
-import { captureSocketPeers, peerAwareServer } from './peer'
 import { beginCollection, bootDebugbar, debugbarToken, finishCollection, shouldCollect } from './runtime'
+
+interface PeerServer {
+  // eslint-disable-next-line pickier/no-unused-vars
+  requestIP?: (request: Request) => { address?: string } | null
+}
 
 
 export interface ViewsDebugbarOptions extends BootOptions {
@@ -47,10 +51,6 @@ export interface ViewsDebugbar {
 /**
  * The debugbar for a server that renders pages, or undefined when it is not
  * enabled in this process. A caller that gets undefined mounts nothing.
- *
- * Create it before the page server's module is imported (see peer.ts): on
- * an app with i18n the client's address cannot be told otherwise, and every
- * request under `/__debugbar/` is then refused.
  */
 export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDebugbar | undefined {
   const runtime = bootDebugbar('views', options)
@@ -67,24 +67,25 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
   // Start bundling now, so the first page already knows the script's version.
   void clientBundle().catch(() => {})
 
-  // stx hands its hooks a copy of the request on an app with i18n, and a
-  // server cannot name the peer of a copy. See peer.ts.
-  captureSocketPeers()
-
   // The server's own resolution first: it knows about a relay in front of
-  // it. When that has no answer, the socket peer. The Host and forwarding
-  // header checks in `isLocalRequest` apply whichever one answered, and no
-  // answer at all is refused.
+  // it. When that has no answer, the socket peer from `server.requestIP`
+  // (which bun-plugin-stx@0.2.983+ preserves across i18n Request rewriting).
+  // The Host and forwarding header checks in `isLocalRequest` apply whichever
+  // one answered, and no answer at all is refused.
   const peerOf = (request: Request, server: unknown): string | null => {
-    const aware = peerAwareServer(server)
     let resolved: string | null | undefined
     try {
-      resolved = options.clientAddress?.(request, aware)
+      resolved = options.clientAddress?.(request, server)
     }
     catch { /* fall through to the socket */ }
     if (resolved)
       return resolved
-    return aware.requestIP(request)?.address || null
+    try {
+      return (server as PeerServer | undefined)?.requestIP?.(request)?.address || null
+    }
+    catch {
+      return null
+    }
   }
 
   return {

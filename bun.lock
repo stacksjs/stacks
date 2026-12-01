@@ -5,14 +5,14 @@
     "": {
       "name": "stacks",
       "dependencies": {
-        "@stacksjs/stx": "0.2.969",
+        "@stacksjs/stx": "0.2.983",
         "stacks": "workspace:*",
       },
       "devDependencies": {
         "@actions/expressions": "0.3.61",
         "@stacksjs/components": "0.2.969",
         "better-dx": "^0.2.41",
-        "bun-plugin-stx": "0.2.969",
+        "bun-plugin-stx": "0.2.983",
       },
     },
     "storage/framework": {
@@ -176,7 +176,7 @@
         "@stacksjs/sites": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/tlsx": "^0.13.19",
         "@stacksjs/ts-cloud": "^0.16.158",
         "@stacksjs/ts-md": "^0.1.1",
@@ -185,7 +185,7 @@
         "@stacksjs/utils": "workspace:*",
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
-        "bun-plugin-stx": "^0.2.969",
+        "bun-plugin-stx": "^0.2.983",
         "pickier": "^0.1.97",
       },
       "devDependencies": {
@@ -330,7 +330,7 @@
         "@stacksjs/composables": "workspace:*",
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "bun-query-builder": "^0.6.5",
       },
       "devDependencies": {
@@ -349,7 +349,7 @@
       "name": "@stacksjs/browser-extension",
       "version": "0.75.755",
       "dependencies": {
-        "bun-plugin-stx": "^0.2.969",
+        "bun-plugin-stx": "^0.2.983",
         "ts-pantry": "^0.11.198",
       },
       "devDependencies": {
@@ -428,7 +428,7 @@
         "@stacksjs/socials": "0.75.755",
         "@stacksjs/storage": "0.75.755",
         "@stacksjs/strings": "0.75.755",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/testing": "0.75.755",
         "@stacksjs/tinker": "0.75.755",
         "@stacksjs/tlsx": "^0.13.19",
@@ -440,7 +440,7 @@
         "@stacksjs/validation": "0.75.755",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
-        "bun-plugin-stx": "^0.2.969",
+        "bun-plugin-stx": "^0.2.983",
         "ts-pantry": "^0.11.205",
       },
       "devDependencies": {
@@ -473,7 +473,7 @@
       "version": "0.75.755",
       "dependencies": {
         "@stacksjs/datetime": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
       },
       "devDependencies": {
         "@stacksjs/browser": "workspace:*",
@@ -559,7 +559,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/sites": "workspace:*",
         "@stacksjs/slug": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/validation": "workspace:*",
         "ts-medium-editor": "^0.2.0",
         "ts-slug": "^0.2.1",
@@ -607,7 +607,7 @@
       "version": "0.75.755",
       "dependencies": {
         "@stacksjs/datetime": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
       },
       "devDependencies": {
         "better-dx": "^0.2.41",
@@ -705,7 +705,7 @@
         "@stacksjs/mobile": "0.75.755",
         "@stacksjs/sanitizer": "^0.2.969",
         "@stacksjs/strings": "0.75.755",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/support": "workspace:*",
         "@xterm/addon-fit": "^0.11.0",
         "@xterm/xterm": "^6.0.0",
@@ -780,7 +780,7 @@
         "@stacksjs/config": "workspace:*",
         "@stacksjs/orm": "workspace:*",
         "@stacksjs/path": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/testing": "workspace:*",
         "@ts-videos/mp4": "^0.5.0",
         "craft-native": ">=0.0.499",
@@ -805,7 +805,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/ts-cloud": "^0.16.158",
         "@stacksjs/utils": "workspace:*",
       },
@@ -848,7 +848,7 @@
         "@bughq/sdk": "^0.3.0",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/path": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/types": "workspace:*",
         "ts-error-handling": "^0.1.4",
         "ts-syntax-highlighter": "^0.2.21",
@@ -965,7 +965,7 @@
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/ts-i18n": "^0.1.11",
       },
       "devDependencies": {
@@ -1376,7 +1376,7 @@
         "@stacksjs/payments": "workspace:*",
         "@stacksjs/router": "workspace:*",
         "@stacksjs/storage": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "bun-plugin-auto-imports": "^0.4.4",
       },
       "devDependencies": {
@@ -1567,7 +1567,7 @@
         "@stacksjs/clapp": "^0.2.17",
         "@stacksjs/events": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/stx": "^0.2.969",
+        "@stacksjs/stx": "^0.2.983",
         "@stacksjs/ts-validation": "^0.5.7",
         "bun-query-builder": "^0.6.5",
         "meilisearch": "^0.62.0",
@@ -1680,9 +1680,9 @@
     "@stacksjs/components": "0.2.969",
     "@stacksjs/desktop": "0.2.969",
     "@stacksjs/sanitizer": "0.2.969",
-    "@stacksjs/stx": "0.2.969",
+    "@stacksjs/stx": "0.2.983",
     "@stacksjs/ts-svg": "0.1.8",
-    "bun-plugin-stx": "0.2.969",
+    "bun-plugin-stx": "0.2.983",
     "ts-images": "0.2.35",
   },
   "packages": {
@@ -1938,7 +1938,7 @@
 
     "@stacksjs/strings": ["@stacksjs/strings@workspace:storage/framework/core/strings"],
 
-    "@stacksjs/stx": ["@stacksjs/stx@0.2.969", "", { "dependencies": { "@stacksjs/clapp": "^0.2.17", "@stacksjs/desktop": "0.2.969", "@stacksjs/sanitizer": "0.2.969", "@stacksjs/ts-css": "^0.3.29", "@stacksjs/ts-i18n": "^0.1.11", "acorn": "^8.16.0", "bunfig": "^0.15.21", "entities": "^6.0.1", "eslint-scope": "^9.1.2", "stx-router": "0.2.969", "ts-broadcasting": "^0.0.13", "ts-images": "^0.2.22", "ts-syntax-highlighter": "^0.2.1" }, "bin": { "stx": "./dist/cli.js" } }, "sha512-P0buvvnH5EBJYDUxSpnoS23TZPMPBKb2UR/RXueZ3XHCTPCOX7OXza89Zjs2c5gNGdBZ9IoaTaOKfPPGzihYkA=="],
+    "@stacksjs/stx": ["@stacksjs/stx@0.2.983", "", { "dependencies": { "@stacksjs/clapp": "^0.2.17", "@stacksjs/desktop": "0.2.983", "@stacksjs/sanitizer": "0.2.983", "@stacksjs/ts-css": "^0.3.29", "@stacksjs/ts-i18n": "^0.1.11", "acorn": "^8.16.0", "bunfig": "^0.15.21", "entities": "^6.0.1", "eslint-scope": "^9.1.2", "stx-router": "0.2.983", "ts-broadcasting": "^0.0.13", "ts-images": "^0.2.22", "ts-syntax-highlighter": "^0.2.1" }, "bin": { "stx": "./dist/cli.js" } }, "sha512-zwRj5umZXC2d2dvHTWYppolCR/VTcpKSuHU9G3ON/w3bQAgI5NwkQGgNrCbPuOFK/NYlQDeaAwSztYc2vmCIUg=="],
 
     "@stacksjs/support": ["@stacksjs/support@workspace:storage/framework/core/support"],
 
@@ -2098,7 +2098,7 @@
 
     "bun-plugin-auto-imports": ["bun-plugin-auto-imports@0.4.5", "", { "hasInstallScript": true }, "sha512-hUqx6V7tvbmLzTsc9q6/XTCL9HpHCTWdPLg1Rx6gCnrKhn8sBx7vKr7izi5e0xAWq4VerqrTIkXzU6mVCZDpFg=="],
 
-    "bun-plugin-stx": ["bun-plugin-stx@0.2.969", "", { "dependencies": { "@stacksjs/stx": "0.2.969", "stx-router": "0.2.969" }, "bin": { "serve": "./dist/serve.js", "stx-serve": "./dist/serve.js" } }, "sha512-7U9B5UxjUA6xC3uPJSpifDtBpaRINVo2Z0Qlq+KKQhoqLlzLcILXxiBeAmNpiSakxOCxb44a+7qZgHxJxzjnIQ=="],
+    "bun-plugin-stx": ["bun-plugin-stx@0.2.983", "", { "dependencies": { "@stacksjs/stx": "0.2.983", "stx-router": "0.2.983" }, "bin": { "serve": "./dist/serve.js", "stx-serve": "./dist/serve.js" } }, "sha512-qcCkiPHlnyJeUWabQ7Y13XaXO1dRn8ykgzEYkPpB7ccxhvygqtj5OUJnGUALiCpYgd0NvRzl5wt+4JVvj9sRrQ=="],
 
     "bun-query-builder": ["bun-query-builder@0.6.5", "", { "dependencies": { "@stacksjs/clapp": "^0.2.16", "@stacksjs/ts-faker": "^0.1.8", "@stacksjs/ts-validation": "^0.5.6", "bunfig": "^0.15.21", "dynamodb-tooling": "^0.3.6" }, "bin": { "qb": "./dist/bin/cli.js", "qbx": "./dist/bin/cli.js", "query-builder": "./dist/bin/cli.js" } }, "sha512-69jxdgD7HkICaOml/9rpc2hJP5ERQhGcq3175rph0L7ZgiZ1L1dthBrNRoEdM7guPEilIjiabaOy47Az/8QC5g=="],
 
@@ -2304,7 +2304,7 @@
 
     "stripe": ["stripe@23.0.0", "", { "peerDependencies": { "@types/node": ">=20" }, "optionalPeers": ["@types/node"] }, "sha512-MDE2A5ZVVluYURORaZEVghSmnLJc3w6aHAlZSxDQMsOjOb3V0O6ro/CiaeFlJS4N7uIVmsg98ocRsPmUK6YfyA=="],
 
-    "stx-router": ["stx-router@0.2.969", "", {}, "sha512-EFottBOpC7kITXeOfpkgkux0FwwzO63emzNQ/fnFvd3UTOoqaJkxcmEe2GUfezTA5ShCEi931GtwFkNIzMojNg=="],
+    "stx-router": ["stx-router@0.2.983", "", {}, "sha512-jc24RsctonLwYyqHFeKf86AKEebAXz9Aw1L8E27r4+CdUh7OAm0S6Buyz4yIr0QOPrNYdOX9jGaMAG+0LCFE9w=="],
 
     "toidentifier": ["toidentifier@1.0.1", "", {}, "sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA=="],
 

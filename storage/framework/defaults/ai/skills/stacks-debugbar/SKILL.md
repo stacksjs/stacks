@@ -124,12 +124,13 @@ only.
 ## Wiring a server by hand
 
 `createViewsDebugbar(options)` returns `{ onRequest, onResponse }` for a
-`bun-plugin-stx/serve` server, or undefined when disabled. Create it before
-stx is imported, call `onRequest` first and synchronously in the server's
-hook, and `onResponse` last. `installApiDebugbar(route)` registers the API
-middleware and returns false, registering nothing, when disabled.
+`bun-plugin-stx/serve` server, or undefined when disabled. Call `onRequest`
+first and synchronously in the server's hook, and `onResponse` last.
+`installApiDebugbar(route)` registers the API middleware and returns false,
+registering nothing, when disabled.
 
 Source: core/debugbar/src/{index,state,runtime,context,collectors,api,
-storage,endpoints,guard,inject,middleware,views,peer,redact,sql,frames}.ts,
+storage,endpoints,guard,inject,middleware,views,redact,sql,frames}.ts,
 collectors/ and client/. Retained evidence: the state, storage, redact, sql,
-inject, endpoints, collectors, views and peer test suites.
+inject, endpoints, collectors, models-and-tx-queries, views and serve-e2e test
+suites.

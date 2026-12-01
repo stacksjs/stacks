@@ -23,7 +23,6 @@ import { builtInCollectors } from './collectors/index'
 import { setViewsRoot } from './collectors/views'
 import { Collection, withoutCollection } from './context'
 import { setProjectRoot } from './frames'
-import { releaseSocketPeerCapture } from './peer'
 import { redactUrl } from './redact'
 import { isDebugbarEnabled, isExcludedPath, resolveDebugbarConfig } from './state'
 import { createStore, ensureStorageDirectory } from './storage'
@@ -117,7 +116,6 @@ export function shutdownDebugbar(): void {
   for (const remove of builtInRemovers.splice(0))
     remove()
   builtInNames.clear()
-  releaseSocketPeerCapture()
   runtime = undefined
   token = undefined
 }

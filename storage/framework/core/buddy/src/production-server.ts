@@ -216,7 +216,6 @@ export async function startProductionServer(options?: { port?: string | number, 
   // The request inspector, for `buddy serve` run on a development machine.
   // Undefined in production, where the package answers before it reads its
   // config, so nothing below mounts: no hook, no endpoint, no script tag.
-  // Created before stx is imported, as in the dev views server.
   let debugbar: import('@stacksjs/debugbar').ViewsDebugbar | undefined
   try {
     debugbar = (await import('@stacksjs/debugbar')).createViewsDebugbar({

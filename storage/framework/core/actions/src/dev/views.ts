@@ -78,8 +78,6 @@ async function startDefaultServer() {
 
   // The request inspector. Undefined, with nothing mounted and no hook
   // attached, unless the debugbar is enabled, which it never is in production.
-  // Created before stx is imported: it has to see the page server start to
-  // learn each request's socket peer (see peer.ts in @stacksjs/debugbar).
   const { createViewsDebugbar } = await import('@stacksjs/debugbar')
   const debugbar = createViewsDebugbar({
     clientAddress: (req, server) => viewClientAddress(req, (devRelayWorker?.wrap(server as never) ?? server) as Parameters<typeof viewClientAddress>[1]),
