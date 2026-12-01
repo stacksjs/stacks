@@ -1,5 +1,29 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.752...v0.75.753)
+
+## ✨ Features
+
+- **testing**: retain Lighthouse traces on request ([407216a](https://github.com/stacksjs/stacks/commit/407216a)) _(by Chris)_ ([#3535](https://github.com/stacksjs/stacks/issues/3535), [stacksjs/postline#257](https://github.com/stacksjs/postline/issues/257))
+- **debugbar**: support redirects, compressed HTML, and CSP script nonces ([062fb05](https://github.com/stacksjs/stacks/commit/062fb05)) _(by Chris Breuer)_ ([#3533](https://github.com/stacksjs/stacks/issues/3533), [#3520](https://github.com/stacksjs/stacks/issues/3520))
+
+## 🐛 Bug Fixes
+
+- **server**: let the production server return the debugbar's async response ([82105d6](https://github.com/stacksjs/stacks/commit/82105d6)) _(by Chris Breuer)_
+- **malware**: declare the quarantine id's unique index once ([f243580](https://github.com/stacksjs/stacks/commit/f243580)) _(by Chris Breuer)_
+- **malware,dashboard**: declare quarantine's lazy imports and hold its page to the dashboard rules ([a7c9ae5](https://github.com/stacksjs/stacks/commit/a7c9ae5)) _(by Chris Breuer)_
+- **buddy**: pass deployment --hold-dns to managed gateways and previews ([f2064e6](https://github.com/stacksjs/stacks/commit/f2064e6)) _(by Chris Breuer)_ ([#3414](https://github.com/stacksjs/stacks/issues/3414), [#3419](https://github.com/stacksjs/stacks/issues/3419))
+
+## 🔧 Chores
+
+- **docs**: refresh native skills catalog ([59ea5e8](https://github.com/stacksjs/stacks/commit/59ea5e8)) _(by Chris Breuer)_
+- **deps**: adopt better-dx@0.2.41 and @stacksjs/bun-router@0.1.25 ([a1b8792](https://github.com/stacksjs/stacks/commit/a1b8792)) _(by Chris Breuer)_ ([#3350](https://github.com/stacksjs/stacks/issues/3350), [#3357](https://github.com/stacksjs/stacks/issues/3357), [stacksjs/bun-router#909](https://github.com/stacksjs/bun-router/issues/909))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.751...v0.75.752)
 
 ## 🐛 Bug Fixes
