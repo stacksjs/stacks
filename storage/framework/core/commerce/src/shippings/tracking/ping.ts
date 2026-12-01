@@ -62,18 +62,100 @@ export interface CourierPingResult {
  */
 const MAX_TRUSTED_ACCURACY_METERS = 250
 
+const courierPingQueues = new Map<number, Promise<unknown>>()
+
+async function withCourierPingLock<T>(courierId: number, work: () => Promise<T>): Promise<T> {
+  const previous = courierPingQueues.get(courierId) ?? Promise.resolve()
+  const next = previous.then(work, work)
+  const settled = next.then(() => undefined, () => undefined)
+  courierPingQueues.set(courierId, settled)
+  try {
+    return await next
+  }
+  finally {
+    if (courierPingQueues.get(courierId) === settled)
+      courierPingQueues.delete(courierId)
+  }
+}
+
+function canonicalRecordedAt(recordedAt?: string): string {
+  const raw = recordedAt ?? new Date().toISOString()
+  const ms = Date.parse(raw)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : raw
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code) : ''
+  return code === '23505'
+    || code === 'ER_DUP_ENTRY'
+    || code === 'SQLITE_CONSTRAINT_UNIQUE'
+    || /unique constraint|duplicate key|duplicate entry/i.test(message)
+}
+
 export async function recordCourierPing(input: CourierPingInput): Promise<CourierPingResult> {
-  const recordedAt = input.recordedAt ?? new Date().toISOString()
+  return await withCourierPingLock(input.courierId, () => recordCourierPingSerialized(input))
+}
+
+async function recordCourierPingSerialized(input: CourierPingInput): Promise<CourierPingResult> {
+  const recordedAt = canonicalRecordedAt(input.recordedAt)
   const trusted = typeof input.accuracy !== 'number' || input.accuracy <= MAX_TRUSTED_ACCURACY_METERS
 
   const courier = await db
     .selectFrom('couriers')
     .where('id', '=', input.courierId)
-    .select(['id', 'latitude', 'longitude'])
-    .executeTakeFirst() as { id: number, latitude: number | null, longitude: number | null } | undefined
+    .select(['id', 'latitude', 'longitude', 'last_ping_at'])
+    .executeTakeFirst() as { id: number, latitude: number | null, longitude: number | null, last_ping_at: string | null } | undefined
 
   if (!courier)
     throw new Error(`Unknown courier: ${input.courierId}`)
+
+  const existingPing = await findPingByCourierAndTime(input.courierId, recordedAt)
+  if (existingPing) {
+    return {
+      pingId: existingPing.id,
+      routeId: existingPing.delivery_route_id,
+      stopId: null,
+      distanceToStopMeters: null,
+      etaSeconds: null,
+      crossedNearby: false,
+      crossedArrival: false,
+    }
+  }
+
+  const recordedMs = Date.parse(recordedAt)
+  const lastPingMs = courier.last_ping_at ? Date.parse(courier.last_ping_at) : Number.NaN
+  const predatesLatest = Number.isFinite(recordedMs) && Number.isFinite(lastPingMs) && recordedMs < lastPingMs
+
+  const route = await activeRouteForCourier(input.courierId)
+  const routeStartedMs = route?.started_at ? Date.parse(route.started_at) : Number.NaN
+  const routeActiveAtRecordedTime = route
+    && (!predatesLatest || !Number.isFinite(routeStartedMs) || !Number.isFinite(recordedMs) || routeStartedMs <= recordedMs)
+    ? route
+    : null
+
+  if (predatesLatest) {
+    const inserted = await insertPing({
+      courierId: input.courierId,
+      routeId: routeActiveAtRecordedTime?.id ?? null,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      heading: typeof input.heading === 'number' ? input.heading : null,
+      speed: input.speed ?? null,
+      accuracy: input.accuracy ?? null,
+      recordedAt,
+    })
+
+    return {
+      pingId: inserted.pingId,
+      routeId: inserted.routeId,
+      stopId: null,
+      distanceToStopMeters: null,
+      etaSeconds: null,
+      crossedNearby: false,
+      crossedArrival: false,
+    }
+  }
 
   // The device usually reports heading; when it does not, derive it from the
   // last fix so the map marker still points along the direction of travel.
@@ -86,7 +168,6 @@ export async function recordCourierPing(input: CourierPingInput): Promise<Courie
       ? bearingInDegrees(previous, input)
       : null
 
-  const route = await activeRouteForCourier(input.courierId)
   const stop = route ? await currentStopForRoute(route.id) : null
 
   let distanceToStopMeters: number | null = null
@@ -112,7 +193,7 @@ export async function recordCourierPing(input: CourierPingInput): Promise<Courie
       && stop.notified_nearby_at == null
   }
 
-  const pingId = await insertPing({
+  const inserted = await insertPing({
     courierId: input.courierId,
     routeId: route?.id ?? null,
     latitude: input.latitude,
@@ -122,6 +203,20 @@ export async function recordCourierPing(input: CourierPingInput): Promise<Courie
     accuracy: input.accuracy ?? null,
     recordedAt,
   })
+
+  if (inserted.deduplicated) {
+    return {
+      pingId: inserted.pingId,
+      routeId: inserted.routeId,
+      stopId: null,
+      distanceToStopMeters: null,
+      etaSeconds: null,
+      crossedNearby: false,
+      crossedArrival: false,
+    }
+  }
+
+  const pingId = inserted.pingId
 
   if (trusted) {
     await db
@@ -206,14 +301,28 @@ interface StopRow {
 }
 
 /** The route this courier is currently running, if any. */
-async function activeRouteForCourier(courierId: number): Promise<{ id: number } | null> {
+async function activeRouteForCourier(courierId: number): Promise<{ id: number, started_at: string | null } | null> {
   const row = await db
     .selectFrom('delivery_routes')
     .where('courier_id', '=', courierId)
     .where('status', '=', 'active')
-    .select(['id'])
+    .select(['id', 'started_at'])
     .orderBy('id', 'desc')
-    .executeTakeFirst() as { id: number } | undefined
+    .executeTakeFirst() as { id: number, started_at: string | null } | undefined
+
+  return row ?? null
+}
+
+async function findPingByCourierAndTime(
+  courierId: number,
+  recordedAt: string,
+): Promise<{ id: number, delivery_route_id: number | null } | null> {
+  const row = await db
+    .selectFrom('courier_pings')
+    .where('courier_id', '=', courierId)
+    .where('recorded_at', '=', recordedAt)
+    .select(['id', 'delivery_route_id'])
+    .executeTakeFirst() as { id: number, delivery_route_id: number | null } | undefined
 
   return row ?? null
 }
@@ -248,23 +357,33 @@ async function insertPing(values: {
   speed: number | null
   accuracy: number | null
   recordedAt: string
-}): Promise<number | null> {
+}): Promise<{ pingId: number | null, routeId: number | null, deduplicated: boolean }> {
   const uuid = randomUUIDv7()
 
-  await db
-    .insertInto('courier_pings')
-    .values({
-      uuid,
-      courier_id: values.courierId,
-      delivery_route_id: values.routeId,
-      latitude: values.latitude,
-      longitude: values.longitude,
-      heading: values.heading,
-      speed: values.speed ?? 0,
-      accuracy: values.accuracy,
-      recorded_at: values.recordedAt,
-    })
-    .executeTakeFirst()
+  try {
+    await db
+      .insertInto('courier_pings')
+      .values({
+        uuid,
+        courier_id: values.courierId,
+        delivery_route_id: values.routeId,
+        latitude: values.latitude,
+        longitude: values.longitude,
+        heading: values.heading,
+        speed: values.speed ?? 0,
+        accuracy: values.accuracy,
+        recorded_at: values.recordedAt,
+      })
+      .executeTakeFirst()
+  }
+  catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const existing = await findPingByCourierAndTime(values.courierId, values.recordedAt)
+      if (existing)
+        return { pingId: existing.id, routeId: existing.delivery_route_id, deduplicated: true }
+    }
+    throw error
+  }
 
   const row = await db
     .selectFrom('courier_pings')
@@ -272,5 +391,5 @@ async function insertPing(values: {
     .select(['id'])
     .executeTakeFirst() as { id: number } | undefined
 
-  return row?.id ?? null
+  return { pingId: row?.id ?? null, routeId: values.routeId, deduplicated: false }
 }

@@ -251,6 +251,9 @@ async function setOrderStatus(orderId: number, next: string): Promise<void> {
   if (!order)
     return
 
+  if (order.status === next)
+    return
+
   const events = await import('../../orders/events')
   const { canTransition, emitForStatus } = events
 

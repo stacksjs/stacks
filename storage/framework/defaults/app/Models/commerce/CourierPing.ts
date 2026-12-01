@@ -21,6 +21,10 @@ export default defineModel({
   primaryKey: 'id',
   autoIncrement: true,
 
+  indexes: [
+    { name: 'courier_pings_courier_recorded_at_unique', columns: ['courier_id', 'recorded_at'], unique: true },
+  ],
+
   traits: {
     gdpr: { subject: { via: 'Courier' }, erasure: 'delete', basis: 'contract', purpose: 'Courier location history' },
     useUuid: true,

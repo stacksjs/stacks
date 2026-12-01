@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from 'bun:test'
+import { beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { db } from '@stacksjs/database'
+import { events } from '@stacksjs/events'
+import { log } from '@stacksjs/logging'
 import { refreshDatabase } from './setup'
 import { ARRIVAL_RADIUS_METERS, NEARBY_RADIUS_METERS, recordCourierPing } from '../shippings/tracking/ping'
 import { assignStop, completeStop, failStop, startRoute, startStop } from '../shippings/tracking/stops'
@@ -132,12 +134,97 @@ describe('Courier tracking', () => {
       await startStop(Number(stop.id))
 
       const atDoor = northOf(ARRIVAL_RADIUS_METERS - 20)
-      const first = await recordCourierPing({ courierId, ...atDoor })
-      const second = await recordCourierPing({ courierId, ...atDoor })
+      const first = await recordCourierPing({ courierId, ...atDoor, recordedAt: '2026-11-28T10:00:00.000Z' })
+      const second = await recordCourierPing({ courierId, ...atDoor, recordedAt: '2026-11-28T10:00:05.000Z' })
 
       expect(first.crossedArrival).toBe(true)
       expect(second.crossedArrival).toBe(false)
       expect((await stopRow(Number(stop.id))).arrived_at).not.toBeNull()
+    })
+
+    it('preserves live position, ETA, and tracking events when backfilling an older fix (#3508)', async () => {
+      const courierId = await makeCourier()
+      const routeId = await makeRoute(courierId)
+      const orderId = await makeOrder()
+      const stop = await assignStop({ deliveryRouteId: routeId, orderId, address: '1 Test Street', ...DROPOFF })
+      await startRoute(routeId)
+      await startStop(Number(stop.id))
+
+      const livePos = northOf(1500)
+      const t2 = '2026-11-28T12:01:00.000Z'
+      const t1 = '2026-11-28T12:00:00.000Z'
+
+      // Ensure the active route started after T1 so backfill is not attached to a newer route
+      await db.updateTable('delivery_routes').set({ started_at: '2026-11-28T12:00:30.000Z' }).where('id', '=', routeId).execute()
+
+      const live = await recordCourierPing({ courierId, ...livePos, speed: 10, recordedAt: t2 })
+      expect(live.etaSeconds).not.toBeNull()
+
+      const stopAfterLive = await stopRow(Number(stop.id))
+      const emitted: string[] = []
+      const onNearby = () => { emitted.push('delivery:nearby') }
+      const onArrived = () => { emitted.push('delivery:arrived') }
+      events.on('delivery:nearby', onNearby)
+      events.on('delivery:arrived', onArrived)
+
+      try {
+        // Older fix at T1 happens to be right at the door — must NOT overwrite live state or fire proximity events
+        const backfillPos = northOf(ARRIVAL_RADIUS_METERS - 10)
+        const backfill = await recordCourierPing({ courierId, ...backfillPos, speed: 10, recordedAt: t1 })
+        const duplicate = await recordCourierPing({ courierId, ...backfillPos, speed: 10, recordedAt: '2026-11-28T12:00:00Z' })
+
+        expect(backfill.pingId).not.toBeNull()
+        expect(duplicate.pingId).toBe(backfill.pingId)
+        expect(backfill.routeId).toBeNull()
+        expect(backfill.etaSeconds).toBeNull()
+        expect(backfill.crossedNearby).toBe(false)
+        expect(backfill.crossedArrival).toBe(false)
+        expect(emitted).toEqual([])
+
+        const courier = await db.selectFrom('couriers').where('id', '=', courierId)
+          .select(['latitude', 'longitude', 'last_ping_at']).executeTakeFirst() as { latitude: number, longitude: number, last_ping_at: string }
+        expect(Number(courier.latitude)).toBeCloseTo(livePos.latitude, 4)
+        expect(Number(courier.longitude)).toBeCloseTo(livePos.longitude, 4)
+        expect(courier.last_ping_at).toBe(t2)
+
+        const stopAfterBackfill = await stopRow(Number(stop.id))
+        expect(stopAfterBackfill.eta_at).toBe(stopAfterLive.eta_at)
+        expect(stopAfterBackfill.notified_nearby_at).toBeNull()
+        expect(stopAfterBackfill.arrived_at).toBeNull()
+        expect(stopAfterBackfill.status).toBe('en_route')
+
+        const pings = await db.selectFrom('courier_pings').where('courier_id', '=', courierId).selectAll().execute()
+        expect(pings).toHaveLength(2)
+      }
+      finally {
+        events.off('delivery:nearby', onNearby)
+        events.off('delivery:arrived', onArrived)
+      }
+    })
+
+    it('deduplicates concurrent retries for the same courier and timestamp (#3508)', async () => {
+      const courierId = await makeCourier()
+      const t2 = '2026-11-28T14:01:00.000Z'
+      const t1 = '2026-11-28T14:00:00.000Z'
+
+      await recordCourierPing({ courierId, ...northOf(800), recordedAt: t2 })
+
+      const results = await Promise.all([
+        recordCourierPing({ courierId, ...northOf(1200), recordedAt: t1 }),
+        recordCourierPing({ courierId, ...northOf(1200), recordedAt: t1 }),
+        recordCourierPing({ courierId, ...northOf(1200), recordedAt: '2026-11-28T14:00:00Z' }),
+      ])
+
+      const ids = new Set(results.map(r => r.pingId))
+      expect(ids.size).toBe(1)
+      expect(results[0]!.pingId).not.toBeNull()
+
+      const pings = await db.selectFrom('courier_pings').where('courier_id', '=', courierId).selectAll().execute()
+      expect(pings).toHaveLength(2)
+
+      const courier = await db.selectFrom('couriers').where('id', '=', courierId)
+        .select(['last_ping_at']).executeTakeFirst() as { last_ping_at: string }
+      expect(courier.last_ping_at).toBe(t2)
     })
   })
 
@@ -223,6 +310,81 @@ describe('Courier tracking', () => {
       const stop = await assignStop({ deliveryRouteId: routeId, address: '1 Test Street', ...DROPOFF })
 
       expect((await stopRow(Number(stop.id))).type).toBe('dropoff')
+    })
+
+    it('starts a dropoff without warning when pickup already moved the order to OUT_FOR_DELIVERY (#3518)', async () => {
+      const courierId = await makeCourier()
+      const routeId = await makeRoute(courierId)
+      const orderId = await makeOrder('PROCESSING')
+      const pickup = await assignStop({
+        deliveryRouteId: routeId,
+        orderId,
+        address: 'The Restaurant',
+        type: 'pickup',
+        ...DROPOFF,
+      })
+      const dropoff = await assignStop({
+        deliveryRouteId: routeId,
+        orderId,
+        address: '1 Test Street',
+        type: 'dropoff',
+        ...DROPOFF,
+      })
+
+      const warnings: string[] = []
+      const warnSpy = spyOn(log, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+      const emitted: string[] = []
+      const onCompleted = () => { emitted.push('delivery:completed') }
+      const onStarted = () => { emitted.push('delivery:started') }
+      events.on('delivery:completed', onCompleted)
+      events.on('delivery:started', onStarted)
+
+      try {
+        await completeStop(Number(pickup.id))
+        expect(await orderStatus(orderId)).toBe('OUT_FOR_DELIVERY')
+
+        await startStop(Number(dropoff.id))
+        expect(await orderStatus(orderId)).toBe('OUT_FOR_DELIVERY')
+        expect(warnings.filter(w => w.includes('refused to move order'))).toEqual([])
+        expect(emitted).toEqual(['delivery:completed', 'delivery:started'])
+
+        await completeStop(Number(dropoff.id))
+        expect(await orderStatus(orderId)).toBe('DELIVERED')
+      }
+      finally {
+        warnSpy.mockRestore()
+        events.off('delivery:completed', onCompleted)
+        events.off('delivery:started', onStarted)
+      }
+    })
+
+    it('still warns on genuine illegal order status transitions (#3518)', async () => {
+      const courierId = await makeCourier()
+      const routeId = await makeRoute(courierId)
+      const orderId = await makeOrder('DELIVERED')
+      const dropoff = await assignStop({
+        deliveryRouteId: routeId,
+        orderId,
+        address: '1 Test Street',
+        type: 'dropoff',
+        ...DROPOFF,
+      })
+
+      const warnings: string[] = []
+      const warnSpy = spyOn(log, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+
+      try {
+        await startStop(Number(dropoff.id))
+        expect(await orderStatus(orderId)).toBe('DELIVERED')
+        expect(warnings.some(w => w.includes('refused to move order') && w.includes('DELIVERED') && w.includes('OUT_FOR_DELIVERY'))).toBe(true)
+      }
+      finally {
+        warnSpy.mockRestore()
+      }
     })
   })
 })
