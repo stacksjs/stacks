@@ -101,6 +101,7 @@ export type AIResponseFormat =
       type: 'json_schema'
       json_schema: {
         name: string
+        description?: string
         schema: Record<string, unknown>
         strict?: boolean
       }

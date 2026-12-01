@@ -24,7 +24,7 @@ async function runStyleAction(
   }
 }
 
-function wantsNoIgnore(options: Record<string, unknown>): boolean {
+function wantsNoIgnore(options: { noIgnore?: boolean, ignore?: boolean, 'no-ignore'?: boolean }): boolean {
   return options.noIgnore === true || options['no-ignore'] === true || options.ignore === false
 }
 
@@ -138,7 +138,7 @@ export function lint(buddy: CLI): void {
       }
 
       const budget = options.maxWarnings ?? options['max-warnings']
-      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      const noIgnore = wantsNoIgnore(options)
       await runStyleAction(options.fix ? 'lintFix' : 'lintProject', 'lint', {
         maxWarnings: budget === undefined ? undefined : Number(budget),
         ...(noIgnore ? { noIgnore: true } : {}),
@@ -162,7 +162,7 @@ export function lint(buddy: CLI): void {
 
       log.info('Fixing lint errors...')
       const budget = options.maxWarnings ?? options['max-warnings']
-      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      const noIgnore = wantsNoIgnore(options)
       await runStyleAction('lintFix', 'lint:fix', {
         maxWarnings: budget === undefined ? undefined : Number(budget),
         ...(noIgnore ? { noIgnore: true } : {}),
@@ -185,7 +185,7 @@ export function lint(buddy: CLI): void {
 
       const startTime = await intro('buddy format')
 
-      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      const noIgnore = wantsNoIgnore(options)
       await runStyleAction('formatProject', 'format', {
         ...(options.check ? { check: true } : { write: true }),
         ...(noIgnore ? { noIgnore: true } : {}),
@@ -206,7 +206,7 @@ export function lint(buddy: CLI): void {
 
       const startTime = await intro('buddy format:check')
 
-      const noIgnore = wantsNoIgnore(options as Record<string, unknown>)
+      const noIgnore = wantsNoIgnore(options)
       await runStyleAction('formatProject', 'format:check', {
         check: true,
         ...(noIgnore ? { noIgnore: true } : {}),
