@@ -119,6 +119,35 @@ describe('publishing a macos release', () => {
     expect(record.targets[0].downloads.map((item: { name: string, format: string }) => [item.name, item.format])).toEqual([['Library-1.4.0-arm64.dmg', 'dmg']])
   })
 
+  test('preserves the signed manifest for every target before the first upload', async () => {
+    const root = temporary()
+    const planned = (['arm64', 'x64'] as const).map((architecture) => {
+      const plan = macosReleasePlan({ output: root, appName: 'Library', version: '1.4.0', architecture })
+      mkdirSync(plan.staged, { recursive: true })
+      writeFileSync(plan.update, `update ${architecture}`)
+      writeFileSync(plan.dmg, `disk image ${architecture}`)
+      return { target: plan.target, directory: plan.staged, update: plan.update, downloads: [plan.dmg] }
+    })
+    const store = memoryStore()
+    let checked = false
+    const interrupted = { ...store, write: async () => {
+      for (const item of planned) {
+        const manifest = JSON.parse(readFileSync(join(item.directory, 'latest.json'), 'utf8'))
+        verifyUpdateManifestSignature(manifest, updates.publicKeys)
+        expect(manifest.sourceRevision).toBe('b'.repeat(40))
+      }
+      checked = true
+      throw new Error('Interrupted before upload')
+    } }
+    await expect(publishPlannedReleases({
+      store: interrupted, updates, channel: 'stable', prefix: 'desktop-updates', dryRun: false,
+      planned, appName: 'Library', version: '1.4.0', sourceRevision: 'b'.repeat(40),
+      privateKey: keys.privateKey, keyId: 'main', releaseDir: join(root, 'release'),
+    })).rejects.toThrow('Interrupted before upload')
+    expect(checked).toBe(true)
+    expect(store.files.size).toBe(0)
+  })
+
   test('the feed then serves it to an older app, and to no app that already runs it', async () => {
     const { store } = await release()
     const feed = await serveUpdateFeed({ store, platform: 'darwin', architecture: 'arm64', currentVersion: '1.3.0' })

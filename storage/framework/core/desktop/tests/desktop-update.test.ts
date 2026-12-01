@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { publishDesktopUpdate, serveUpdateFeed, updateArtifactKey, updateFeedUrl, updateManifestKey } from '../src/update-feed'
+import { prepareDesktopUpdateManifest, publishDesktopUpdate, publishPreparedDesktopUpdate, serveUpdateFeed, updateArtifactKey, updateFeedUrl, updateManifestKey } from '../src/update-feed'
 import {
   assertMacosBundleTrusted,
   assertWindowsInstallerTrusted,
@@ -146,6 +146,39 @@ describe('publishing and the feed', () => {
 
     const elsewhere = await publishDesktopUpdate({ store, artifact, version: '0.4.0', sourceRevision: revision, privateKey: keys.privateKey, platform: 'linux', architecture: 'x64', artifactBaseUrl: 'https://downloads.fettler.org/' })
     expect(elsewhere.url).toBe('https://downloads.fettler.org/desktop-updates/stable/linux-x64/0.4.0/Fettler-0.4.0.zip')
+  })
+
+  test('a rejected manifest leaves storage untouched', async () => {
+    const store = memoryStore()
+    const artifact = join(temporary(), 'Fettler.zip')
+    writeFileSync(artifact, 'the app')
+    await expect(publishDesktopUpdate({
+      store, artifact, version: '0.4.0', sourceRevision: 'unknown',
+      privateKey: keys.privateKey, platform: 'darwin', architecture: 'arm64',
+    })).rejects.toThrow('requires a full source revision')
+    expect(store.files.size).toBe(0)
+  })
+
+  test('publishes a preserved manifest only with its original bytes and destination', async () => {
+    const store = memoryStore()
+    const artifact = join(temporary(), 'Fettler.zip')
+    const destination = { store, artifact, platform: 'darwin', architecture: 'arm64' }
+    writeFileSync(artifact, 'first build')
+    const signed = await prepareDesktopUpdateManifest({
+      ...destination, version: '0.4.0', sourceRevision: revision, privateKey: keys.privateKey,
+    })
+    const checkpoint = JSON.stringify(signed, null, 2) + '\n'
+    const manifest = JSON.parse(checkpoint)
+    const publication = { ...destination, manifest, trustedKeys: { main: keys.publicKey } }
+    expect(store.files.size).toBe(0)
+    await expect(publishPreparedDesktopUpdate({ ...publication, channel: 'beta' })).rejects.toThrow('publication destination')
+    await expect(publishPreparedDesktopUpdate({ ...publication, manifest: { ...manifest, sourceRevision: 'b'.repeat(40) } })).rejects.toThrow()
+    writeFileSync(artifact, 'other build')
+    await expect(publishPreparedDesktopUpdate(publication)).rejects.toThrow('signed size and SHA-256')
+    expect(store.files.size).toBe(0)
+    writeFileSync(artifact, 'first build')
+    await expect(publishPreparedDesktopUpdate(publication)).resolves.toEqual(signed)
+    expect(await store.read(updateManifestKey(destination))).toBe(checkpoint)
   })
 
   test('the feed serves what was published, verbatim, and the app accepts it', async () => {

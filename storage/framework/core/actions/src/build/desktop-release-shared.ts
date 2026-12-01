@@ -1,5 +1,6 @@
 import type { DesktopUpdateManifest, ReleaseRecord, ReleaseRecordDownload, UpdateStore } from '@stacksjs/desktop-build'
 import type { DesktopTargetName, DesktopUpdatesConfig } from '@stacksjs/types'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
@@ -9,7 +10,8 @@ import {
   compareVersions,
   describeArtifact,
   mergeReleaseRecord,
-  publishDesktopUpdate,
+  prepareDesktopUpdateManifest,
+  publishPreparedDesktopUpdate,
   publishedArtifactUrl,
   releaseArtifactFormat,
   releaseRecordKey,
@@ -106,36 +108,43 @@ export interface PublishReleaseOptions extends ReleaseDestination {
  */
 export async function publishPlannedReleases(options: PublishReleaseOptions): Promise<Array<{ target: DesktopTargetName, manifest: DesktopUpdateManifest, downloads: ReleaseRecordDownload[] }>> {
   const { store, updates, channel, prefix, dryRun, version } = options
-  const published: Array<{ target: DesktopTargetName, manifest: DesktopUpdateManifest, downloads: ReleaseRecordDownload[] }> = []
+  const prepared = []
   for (const item of options.planned) {
     const { platform, architecture } = splitDesktopTarget(item.target)
     const location = { platform, architecture, channel, prefix }
-    // Uploaded before the manifest that announces the version. The installer the app updates from is one of them on
-    // Linux and Windows; the manifest's own publish uploads that one.
-    const others = new Map<string, ReleaseRecordDownload>()
-    for (const file of item.downloads) {
-      if (file === item.update) continue
-      const key = updateArtifactKey(location, version, basename(file))
-      await store.write(key, readFileSync(file))
-      const { sha256, size } = await describeArtifact(file)
-      const url = await publishedArtifactUrl({ store, artifactBaseUrl: updates.artifactBaseUrl, feedUrl: updates.feedUrl, ...location }, version, basename(file))
-      others.set(file, { name: basename(file), format: releaseArtifactFormat(file), url, sha256, bytes: size })
-    }
-    const manifest = await publishDesktopUpdate({
-      store,
+    const destination = { store, artifactBaseUrl: updates.artifactBaseUrl, feedUrl: updates.feedUrl, ...location }
+    const manifest = await prepareDesktopUpdateManifest({
+      ...destination,
       artifact: item.update,
       version,
       sourceRevision: options.sourceRevision,
       privateKey: options.privateKey,
       keyId: options.keyId,
       notes: options.notes,
-      artifactBaseUrl: updates.artifactBaseUrl,
-      feedUrl: updates.feedUrl,
-      ...location,
     })
-    // Kept beside the artifacts, so a dry run shows exactly what the feed would serve.
+    const others = new Map<string, ReleaseRecordDownload>()
+    for (const file of item.downloads) {
+      if (file === item.update) continue
+      const { sha256, size } = await describeArtifact(file)
+      const url = await publishedArtifactUrl(destination, version, basename(file))
+      others.set(file, { name: basename(file), format: releaseArtifactFormat(file), url, sha256, bytes: size })
+    }
     writeFileSync(join(item.directory, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
     const downloads = item.downloads.map(file => others.get(file) ?? { name: basename(file), format: releaseArtifactFormat(file), url: manifest.url, sha256: manifest.sha256, bytes: manifest.size })
+    prepared.push({ item, destination, manifest, others, downloads })
+  }
+
+  const published: Array<{ target: DesktopTargetName, manifest: DesktopUpdateManifest, downloads: ReleaseRecordDownload[] }> = []
+  for (const { item, destination, manifest, others, downloads } of prepared) {
+    // Upload installers before the manifest that announces the version.
+    for (const [file, expected] of others) {
+      const bytes = readFileSync(file)
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      if (bytes.length !== expected.bytes || sha256 !== expected.sha256)
+        throw new Error(`Release download changed after preparation: ${file}`)
+      await store.write(updateArtifactKey(destination, version, expected.name), bytes)
+    }
+    await publishPreparedDesktopUpdate({ ...destination, artifact: item.update, manifest, trustedKeys: updates.publicKeys })
     published.push({ target: item.target, manifest, downloads })
     await log.success(`${item.target}: ${dryRun ? 'would publish' : 'published'} ${basename(item.update)} (${manifest.size} bytes, sha256 ${manifest.sha256})`)
   }

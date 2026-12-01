@@ -1,11 +1,12 @@
 import type { UnsignedUpdateManifest } from './update-signing'
 import type { DesktopUpdateManifest } from './updater'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { describeArtifact, signUpdateManifest } from './update-signing'
-import { compareVersions, validateUpdateManifest } from './updater'
+import { describeArtifact, signUpdateManifest, updatePublicKey } from './update-signing'
+import { compareVersions, validateUpdateManifest, verifyUpdateManifestSignature } from './updater'
 
 /**
  * Where a release's artifacts and manifests live, and the feed an app reads
@@ -183,16 +184,10 @@ export async function publishedArtifactUrl(options: UpdateLocation & { store: Up
   return options.store.publicUrl(key)
 }
 
-/**
- * Publish one platform's update: the artifact first, then the signed manifest
- * that points at it. In that order, so the feed never names a file that is
- * not there yet.
- */
-export async function publishDesktopUpdate(options: PublishDesktopUpdateOptions): Promise<DesktopUpdateManifest> {
+/** Describe and sign one update without writing to the destination. */
+export async function prepareDesktopUpdateManifest(options: PublishDesktopUpdateOptions): Promise<DesktopUpdateManifest> {
   const { size, sha256 } = await describeArtifact(options.artifact)
-  const artifactKey = updateArtifactKey(options, options.version, basename(options.artifact))
   const url = await publishedArtifactUrl(options, options.version, basename(options.artifact))
-  await options.store.write(artifactKey, readFileSync(options.artifact))
   const unsigned: UnsignedUpdateManifest = {
     version: options.version,
     url,
@@ -204,9 +199,42 @@ export async function publishDesktopUpdate(options: PublishDesktopUpdateOptions)
     publishedAt: options.publishedAt ?? new Date().toISOString(),
     ...(options.notes ? { notes: options.notes } : {}),
   }
-  const manifest = signUpdateManifest(unsigned, options.privateKey, options.keyId)
-  await options.store.write(updateManifestKey(options), `${JSON.stringify(manifest, null, 2)}\n`)
+  return signUpdateManifest(unsigned, options.privateKey, options.keyId)
+}
+
+export interface PublishPreparedDesktopUpdateOptions extends UpdateLocation {
+  store: UpdateStore
+  artifact: string
+  manifest: DesktopUpdateManifest
+  trustedKeys: Record<string, string>
+  artifactBaseUrl?: string
+  feedUrl?: string
+}
+
+/** Verify staged bytes and their original signature before writing the artifact and then its manifest. */
+export async function publishPreparedDesktopUpdate(options: PublishPreparedDesktopUpdateOptions): Promise<DesktopUpdateManifest> {
+  const manifest = { ...validateUpdateManifest(options.manifest) }
+  verifyUpdateManifestSignature(manifest, options.trustedKeys)
+  const fileName = basename(options.artifact)
+  const artifactKey = updateArtifactKey(options, manifest.version, fileName)
+  const manifestKey = updateManifestKey(options)
+  const url = await publishedArtifactUrl(options, manifest.version, fileName)
+  if (manifest.platform !== options.platform || manifest.architecture !== options.architecture || manifest.url !== url)
+    throw new Error('The signed update does not match the publication destination.')
+  const artifact = readFileSync(options.artifact)
+  const sha256 = createHash('sha256').update(artifact).digest('hex')
+  if (artifact.length !== manifest.size || sha256 !== manifest.sha256.toLowerCase())
+    throw new Error('The update artifact does not match its signed size and SHA-256.')
+  await options.store.write(artifactKey, artifact)
+  await options.store.write(manifestKey, `${JSON.stringify(manifest, null, 2)}\n`)
   return manifest
+}
+
+/** Prepare and publish one update in a single call. */
+export async function publishDesktopUpdate(options: PublishDesktopUpdateOptions): Promise<DesktopUpdateManifest> {
+  const manifest = await prepareDesktopUpdateManifest(options)
+  const trustedKeys = { [manifest.signingKeyId]: updatePublicKey(options.privateKey) }
+  return publishPreparedDesktopUpdate({ ...options, manifest, trustedKeys })
 }
 
 const feedHeaders = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
