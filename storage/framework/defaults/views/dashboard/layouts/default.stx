@@ -869,22 +869,28 @@ onDestroy(() => {
     on every page and doubled each page's first render (stacksjs/stacks#3177). -->
 <MobileSidebar @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
   <template #actions>
-    @if(dashboardProject.enabled)
-      <nav aria-label="Workspace" class="ml-auto" data-dashboard-top-nav>
-        <DashboardGitHubIssuesLink />
-      </nav>
-    @endif
+    <div class="flex gap-1 items-center ml-auto">
+      @if(dashboardProject.enabled)
+        <nav aria-label="Workspace" data-dashboard-top-nav>
+          <DashboardGitHubIssuesLink />
+        </nav>
+      @endif
+      <DashboardColorModeSwitch />
+    </div>
   </template>
   <div data-dashboard-mobile-sidebar class="h-full"></div>
 </MobileSidebar>
 
 <main data-stx-content data-dashboard-content>
   <div data-stx-scroll="dashboard">
-    @if(dashboardProject.enabled)
-      <nav aria-label="Workspace" class="hidden lg:flex sticky top-0 z-10 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-nav>
-        <DashboardGitHubIssuesLink />
-      </nav>
-    @endif
+    <div class="hidden lg:flex sticky top-0 z-10 gap-1 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+      @if(dashboardProject.enabled)
+        <nav aria-label="Workspace" data-dashboard-top-nav>
+          <DashboardGitHubIssuesLink />
+        </nav>
+      @endif
+      <DashboardColorModeSwitch />
+    </div>
     @slot('content')
   </div>
 </main>

@@ -564,6 +564,13 @@ Persisted shell appearance is applied with STX's
 storage key and defaults aligned with `composables/useAppearance.ts`. Never
 replace it with raw `window`, `document`, or `localStorage` code in the layout.
 
+Color mode has two controls over one preference. Settings → Appearance offers
+Light, Dark and System. `Dashboard/DashboardColorModeSwitch.stx` sits in the
+desktop top bar and the phone header on every dashboard, project mode or not,
+and flips between light and dark in one press with `appearance.toggleColorMode()`.
+From System it goes to the opposite of what the device shows. Read what is on
+screen from `appearance.isDark()`, not from `colorMode()`, which can be `system`.
+
 Dashboard themes are selected in Settings → Appearance. The Original
 retains both existing sidebar styles. System Cleaner and imported version 1
 JSON themes apply validated light and dark palettes to the shared shell and

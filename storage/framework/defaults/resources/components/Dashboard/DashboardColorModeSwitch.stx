@@ -1,0 +1,25 @@
+<script client>
+/*
+ * One press between light and dark, on every page. It edits the preference
+ * Settings, Appearance edits, where System lives too, so the two agree.
+ *
+ * The icon follows the `dark` class the layout stamps on <html> before first
+ * paint, so it shows the right side before this script has run.
+ */
+import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+
+const appearance = useAppearance()
+</script>
+
+<button
+  type="button"
+  aria-label="Dark mode"
+  :aria-pressed="String(appearance.isDark())"
+  :title="appearance.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+  class="inline-flex items-center justify-center h-10 w-10 lg:h-8 lg:w-8 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md"
+  data-dashboard-color-mode-switch
+  @click="appearance.toggleColorMode()"
+>
+  <span aria-hidden="true" class="dark:hidden h-4 w-4 i-hugeicons-moon-02"></span>
+  <span aria-hidden="true" class="hidden dark:block h-4 w-4 i-hugeicons-sun-03"></span>
+</button>

@@ -119,6 +119,26 @@ export function isColorMode(value: unknown): value is ColorMode {
   return COLOR_MODE_OPTIONS.some(option => option.id === value)
 }
 
+/** Whether a mode shows the dashboard dark, given what the device prefers. */
+export function resolvesToDark(mode: ColorMode, systemDark: boolean): boolean {
+  return mode === 'system' ? systemDark : mode === 'dark'
+}
+
+/**
+ * Where the top bar's switch goes from `mode`: the opposite of what is on
+ * screen. From `system` it reads the device, so the first press always changes
+ * the page rather than choosing the side it already shows.
+ */
+export function oppositeColorMode(mode: ColorMode, systemDark: boolean): 'light' | 'dark' {
+  return resolvesToDark(mode, systemDark) ? 'light' : 'dark'
+}
+
+function systemPrefersDark(): boolean {
+  if (typeof window === 'undefined')
+    return false
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
+}
+
 /**
  * Coerce anything read back out of storage into a valid preference set.
  *
@@ -193,6 +213,9 @@ export const appearanceStore = defineStore('appearance', () => {
   const sidebarStyle = state(saved.sidebarStyle)
   const colorMode = state(saved.colorMode)
   const hiddenSections = state(saved.hiddenSections)
+  // What is on screen, for controls that show it: `system` resolved against
+  // the device. `apply()` keeps it current.
+  const isDark = state(resolvesToDark(saved.colorMode, systemPrefersDark()))
 
   function snapshot(): AppearancePreferences {
     return {
@@ -223,17 +246,15 @@ export const appearanceStore = defineStore('appearance', () => {
    * `system` defers to the OS query rather than picking a side.
    */
   function apply(): void {
+    const prefs = snapshot()
+    const dark = resolvesToDark(prefs.colorMode, systemPrefersDark())
+    isDark.set(dark)
     if (typeof document === 'undefined')
       return
     const root = document.documentElement
-    const prefs = snapshot()
 
     root.dataset.appearance = prefs.sidebarStyle
     root.dataset.colorMode = prefs.colorMode
-
-    const dark = prefs.colorMode === 'system'
-      ? window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
-      : prefs.colorMode === 'dark'
     root.classList.toggle('dark', dark)
 
     // Claims ownership of the appearance from the Sidebar component, which
@@ -264,6 +285,11 @@ export const appearanceStore = defineStore('appearance', () => {
     apply()
   }
 
+  /** Switch between light and dark: the top bar's one-press control. */
+  function toggleColorMode(): void {
+    setColorMode(oppositeColorMode(colorMode(), systemPrefersDark()))
+  }
+
   function toggleSection(id: string, visible: boolean): void {
     const next = hiddenSections().filter(entry => entry !== id)
     if (!visible)
@@ -288,9 +314,11 @@ export const appearanceStore = defineStore('appearance', () => {
     sidebarStyle,
     colorMode,
     hiddenSections,
+    isDark,
     isSectionHidden,
     setSidebarStyle,
     setColorMode,
+    toggleColorMode,
     toggleSection,
     reset,
     apply,
