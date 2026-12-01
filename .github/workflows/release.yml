@@ -109,7 +109,13 @@ jobs:
           set -uo pipefail
           # Poll rather than fail fast: a release ahead of us is expected, and
           # the right response is to wait our turn, not to drop this version.
-          for _ in $(seq 1 180); do
+          # Bound the wait by wall-clock elapsed time (50m) inside the 60m job
+          # timeout so API latency and runner overhead never trigger GitHub's
+          # hard cancellation before the fail-open warning runs (#3126).
+          max_wait_seconds=3000
+          poll_interval_seconds=20
+          deadline=$(( $(date +%s) + max_wait_seconds ))
+          while [ "$(date +%s)" -lt "$deadline" ]; do
             # Fail OPEN. Ordering is a nicety; publishing is the requirement.
             # If the API is rate-limited or the token is short a scope, shipping
             # unserialized is a small risk, whereas blocking here would recreate
@@ -129,13 +135,21 @@ jobs:
               echo "No earlier release in flight; proceeding."
               exit 0
             fi
-            echo "Waiting on ${older} earlier release run(s)..."
-            sleep 20
+            remaining=$(( deadline - $(date +%s) ))
+            if [ "$remaining" -le 0 ]; then
+              break
+            fi
+            sleep_for=$poll_interval_seconds
+            if [ "$remaining" -lt "$sleep_for" ]; then
+              sleep_for=$remaining
+            fi
+            echo "Waiting on ${older} earlier release run(s) (${remaining}s remaining in ordering budget)..."
+            sleep "$sleep_for"
           done
-          # An hour of waiting means something is stuck, not busy. Ship anyway
-          # and say so loudly: a warning on a release that went out beats a
-          # release that silently did not.
-          echo "::warning title=Release ordering::Still waiting after an hour; proceeding without waiting. Check for a wedged Releaser run."
+          # Fifty minutes of waiting means something is stuck, not busy. Ship
+          # anyway and say so loudly: a warning on a release that went out beats
+          # a release that silently did not.
+          echo "::warning title=Release ordering::Still waiting after 50 minutes; proceeding without waiting. Check for a wedged Releaser run."
           exit 0
 
   # Publication requires a completed successful Main CI run for this exact
