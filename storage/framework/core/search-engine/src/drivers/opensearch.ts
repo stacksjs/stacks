@@ -319,6 +319,8 @@ async function multiSearch(
   }
 }
 
+const noKeys = 'OpenSearch access is controlled by its security plugin (users, roles and document-level security), not per-index API keys.'
+
 const OPENSEARCH_TYPES: Record<string, string> = {
   string: 'text',
   int32: 'integer',
@@ -569,12 +571,18 @@ async function resetSettings(index: string): Promise<any> {
 
 const opensearch: SearchEngineDriver = {
   capabilities: {
+    keys: { manage: false, scoped: false },
     multiSearch: { union: false, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: false },
   },
   client: () => ({ request, configuration }) as unknown as ReturnType<SearchEngineDriver['client']>,
   search,
   multiSearch,
+
+  createSearchKey: async () => unsupportedFeature('opensearch', 'Search API keys', noKeys),
+  createScopedSearchKey: async () => unsupportedFeature('opensearch', 'Scoped search keys', noKeys),
+  listSearchKeys: async () => unsupportedFeature('opensearch', 'Search API keys', noKeys),
+  revokeSearchKey: async () => unsupportedFeature('opensearch', 'Search API keys', noKeys),
   createIndex,
   getIndex,
   updateIndex,

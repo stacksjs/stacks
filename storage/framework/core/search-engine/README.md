@@ -172,6 +172,40 @@ const { union } = await search.multiSearch(searches, { limit: 10 }, { union: tru
 
 An aborted request rejects with the `AbortError` from `fetch`.
 
+### Search keys
+
+Hand a browser or a tenant a key that can only search, instead of the admin key or a proxy:
+
+```ts
+// Once, server side: a search-only parent key on the engine. `value` is returned once; store it as a secret.
+const parent = await search.createSearchKey({ indexes: ['streets'], description: 'tenant search' })
+
+// Per tenant or per session: a scoped key derived from the parent, locally, with no request.
+const key = await search.createScopedSearchKey(parent.value, {
+  filter: { tenant_id: 42 },     // ANDed into every search; the holder cannot lift it
+  expiresAt: new Date(Date.now() + 3600_000),
+})
+
+// Or from a model:
+const tenantKey = await Street.scopedSearchKey({ tenantId: 42 }, { parentKey: parent.value })
+
+await search.listSearchKeys()      // ids, descriptions, prefixes; never the secrets
+await search.revokeSearchKey(parent.id)
+```
+
+How it holds up: the scoped key carries its restrictions signed with HMAC-SHA256 under the parent key,
+and the engine verifies the signature and enforces them on every request, so changing the embedded
+filter invalidates the key. A scoped key is never stored on the engine, so it cannot be revoked by
+itself: revoke the parent (which ends every key derived from it) or give it a short `expiresAt`. The
+parent must be search-only. Keys are returned to the caller and never logged.
+
+| | parent keys | scoped keys |
+|---|---|---|
+| Typesense | `/keys` | embedded `filter_by`, `expires_at`, `limit_multi_searches` |
+| Meilisearch | `/keys` | tenant tokens (JWT); pass `parentKeyId` (the parent's uid, `parent.id`) |
+| Algolia | `/1/keys` | secured API keys (`filters`, `validUntil`, `restrictIndices`) |
+| OpenSearch | unsupported (security plugin) | unsupported |
+
 ### Hit metadata
 
 Each hit is the stored document. What the engine reported about it is on `hit._meta`:

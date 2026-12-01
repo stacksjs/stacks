@@ -126,3 +126,20 @@ describe('Model.search().near()', () => {
     }])
   })
 })
+
+describe('Model.scopedSearchKey()', () => {
+  test('derives a key for the model\'s index with the scope as a snake_case filter', async () => {
+    const calls: unknown[] = []
+    const original = driver.createScopedSearchKey
+    driver.createScopedSearchKey = async (parent, options) => {
+      calls.push([parent, options])
+      return 'scoped'
+    }
+    restore.push(() => { driver.createScopedSearchKey = original })
+    const expiresAt = new Date('2030-01-01T00:00:00Z')
+
+    expect(await Street.scopedSearchKey({ tenantId: 42 }, { parentKey: 'parent', expiresAt })).toBe('scoped')
+    expect(calls).toEqual([['parent', { indexes: ['streets'], expiresAt, filter: { tenant_id: 42 } }]])
+    await expect(Street.scopedSearchKey({}, { parentKey: 'parent' })).rejects.toThrow(/fields to scope by/)
+  })
+})

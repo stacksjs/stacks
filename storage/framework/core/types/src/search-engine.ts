@@ -230,6 +230,12 @@ export interface SearchGeoParams {
  * feature reported `false` here throws `SearchFeatureUnsupportedError`.
  */
 export interface SearchEngineCapabilities {
+  keys: {
+    /** `createSearchKey`, `listSearchKeys`, `revokeSearchKey`. */
+    manage: boolean
+    /** `createScopedSearchKey`. */
+    scoped: boolean
+  }
   multiSearch: {
     /** Merge every search's hits into one ranked list (`options.union`). */
     union: boolean
@@ -369,6 +375,51 @@ export interface SearchEngineMultiSearchResponse {
   union?: SearchEngineSearchResponse
 }
 
+/** What `createSearchKey` mints: a search-only key on the engine. */
+export interface SearchKeyOptions {
+  /** The indexes the key may search. */
+  indexes: string[]
+  /** Engine action names. Defaults to search only (`documents:search`, `search`). */
+  actions?: string[]
+  description?: string
+  expiresAt?: Date
+}
+
+/** A key as the engine lists it. The secret itself is only ever returned by `createSearchKey`. */
+export interface SearchKeyInfo {
+  id: string
+  description?: string
+  actions: string[]
+  indexes: string[]
+  expiresAt?: Date
+  /** The first characters of the key, when the engine reports them, to tell keys apart. */
+  prefix?: string
+}
+
+/** A newly created key. `value` is the secret: shown once, never logged. */
+export interface SearchKey extends SearchKeyInfo {
+  value: string
+}
+
+/**
+ * Restrictions embedded in a scoped key derived from a search-only parent.
+ *
+ * The engine enforces them on every search made with the scoped key, and the
+ * holder cannot lift them. A scoped key is derived locally, so it cannot be
+ * revoked on its own: revoke the parent, or let `expiresAt` end it.
+ */
+export interface ScopedSearchKeyOptions {
+  /** Applied to every search, ANDed with the caller's own filter. An object is the portable form. */
+  filter?: SearchFilter
+  expiresAt?: Date
+  /** Typesense: the most searches one multi-search request may carry. */
+  limitMultiSearches?: number
+  /** Meilisearch: the indexes the token may search (default: all the parent can). */
+  indexes?: string[]
+  /** Meilisearch: the parent key's uid, which a tenant token names as its issuer. */
+  parentKeyId?: string
+}
+
 export interface SearchEngineDriver {
   client: () => Meilisearch
   resetClient?: () => void
@@ -386,6 +437,14 @@ export interface SearchEngineDriver {
     common?: SearchEngineSearchParams,
     options?: SearchEngineMultiSearchOptions,
   ) => Promise<SearchEngineMultiSearchResponse>
+
+  // Keys
+  /** Mint a search-only key restricted to some indexes. The returned `value` is the only copy. */
+  createSearchKey: (options: SearchKeyOptions) => Promise<SearchKey>
+  /** Derive a key from a search-only parent, with a filter and an expiry the holder cannot change. */
+  createScopedSearchKey: (parentKey: string, options?: ScopedSearchKeyOptions) => Promise<string>
+  listSearchKeys: () => Promise<SearchKeyInfo[]>
+  revokeSearchKey: (id: string) => Promise<void>
 
   // Indexes
   createIndex: (name: string, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>

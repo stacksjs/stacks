@@ -11,6 +11,10 @@
 
 import type {
   CreateIndexOptions,
+  ScopedSearchKeyOptions,
+  SearchKey,
+  SearchKeyInfo,
+  SearchKeyOptions,
   SearchEngineDriver,
   SearchEngineMultiSearchOptions,
   SearchEngineMultiSearchQuery,
@@ -33,6 +37,7 @@ import type {
   Synonyms,
   TypoTolerance,
 } from 'meilisearch'
+import { createHmac } from 'node:crypto'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
@@ -869,6 +874,85 @@ async function driverMultiSearch(
   }
 }
 
+/* Keys. In Algolia a key is its own id. */
+
+interface AlgoliaKey {
+  value?: string
+  acl?: string[]
+  indexes?: string[]
+  description?: string
+  validity?: number
+  createdAt?: number
+}
+
+function algoliaKeyInfo(key: AlgoliaKey, id: string): SearchKeyInfo {
+  const info: SearchKeyInfo = { id, actions: key.acl ?? [], indexes: key.indexes ?? [], prefix: id.slice(0, 4) }
+  if (key.description) info.description = key.description
+  if (key.validity && key.createdAt) info.expiresAt = new Date((key.createdAt + key.validity) * 1000)
+  return info
+}
+
+function validitySeconds(expiresAt: Date): number {
+  const seconds = Math.floor((expiresAt.getTime() - Date.now()) / 1000)
+  if (!Number.isFinite(seconds) || seconds < 1)
+    throw new TypeError('[search/algolia] `expiresAt` must be a Date in the future')
+  return seconds
+}
+
+async function driverCreateSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
+  if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
+    throw new TypeError('[search/algolia] createSearchKey needs the `indexes` the key may search')
+  const body: Record<string, unknown> = {
+    acl: options.actions ?? ['search'],
+    indexes: options.indexes,
+    description: options.description ?? 'Search-only key',
+  }
+  if (options.expiresAt) body.validity = validitySeconds(options.expiresAt)
+  const { key } = await request<{ key: string }>('POST', '/1/keys', body)
+  return {
+    id: key,
+    value: key,
+    actions: body.acl as string[],
+    indexes: options.indexes,
+    description: body.description as string,
+    prefix: key.slice(0, 4),
+    ...(options.expiresAt ? { expiresAt: options.expiresAt } : {}),
+  }
+}
+
+/**
+ * A secured API key: the restrictions as query parameters, signed with
+ * HMAC-SHA256 under the search-only parent, all base64-encoded. Algolia
+ * applies `filters` to every search and refuses the key after `validUntil`.
+ */
+export function deriveSecuredApiKey(parentKey: string, restrictions: Record<string, string>): string {
+  const query = new URLSearchParams(restrictions).toString()
+  const signature = createHmac('sha256', parentKey).update(query).digest('hex')
+  return Buffer.from(`${signature}${query}`).toString('base64')
+}
+
+async function driverCreateScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
+  if (typeof parentKey !== 'string' || parentKey === '')
+    throw new TypeError('[search/algolia] createScopedSearchKey needs the search-only parent key')
+  if (options.limitMultiSearches !== undefined)
+    unsupported('`limitMultiSearches` on a secured key', 'Algolia has no such restriction.')
+  const restrictions: Record<string, string> = {}
+  const filters = typeof options.filter === 'string' ? options.filter : toAlgoliaFilters(options.filter)
+  if (filters) restrictions.filters = filters
+  if (options.expiresAt) restrictions.validUntil = String(Math.floor(options.expiresAt.getTime() / 1000))
+  if (options.indexes?.length) restrictions.restrictIndices = options.indexes.join(',')
+  return deriveSecuredApiKey(parentKey, restrictions)
+}
+
+async function driverListSearchKeys(): Promise<SearchKeyInfo[]> {
+  const { keys } = await request<{ keys?: AlgoliaKey[] }>('GET', '/1/keys')
+  return (keys ?? []).map(key => algoliaKeyInfo(key, key.value ?? ''))
+}
+
+async function driverRevokeSearchKey(id: string): Promise<void> {
+  await request('DELETE', `/1/keys/${encodeURIComponent(id)}`)
+}
+
 /* Settings: Meilisearch-shaped in, Algolia-shaped out, and back. */
 
 /** `filterOnly(brand)`, `searchable(brand)`, `unordered(name)` -> the attribute name. */
@@ -1186,6 +1270,7 @@ async function resetSettings(index: string): Promise<EnqueuedTask> {
 
 const algoliaDriver: SearchEngineDriver = {
   capabilities: {
+    keys: { manage: true, scoped: true },
     multiSearch: { union: false, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: true },
   },
@@ -1193,6 +1278,11 @@ const algoliaDriver: SearchEngineDriver = {
   resetClient: () => { config = null },
   search: driverSearch,
   multiSearch: driverMultiSearch,
+
+  createSearchKey: driverCreateSearchKey,
+  createScopedSearchKey: driverCreateScopedSearchKey,
+  listSearchKeys: driverListSearchKeys,
+  revokeSearchKey: driverRevokeSearchKey,
 
   createIndex: driverCreateIndex,
   getIndex: driverGetIndex,

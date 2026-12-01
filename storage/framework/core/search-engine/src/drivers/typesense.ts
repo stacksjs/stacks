@@ -1,5 +1,9 @@
 import type {
   CreateIndexOptions,
+  ScopedSearchKeyOptions,
+  SearchKey,
+  SearchKeyInfo,
+  SearchKeyOptions,
   SearchCollectionSchema,
   SearchEngineDriver,
   SearchEngineMultiSearchOptions,
@@ -19,6 +23,7 @@ import type {
   Settings,
   Synonyms,
 } from 'meilisearch'
+import { createHmac } from 'node:crypto'
 import { app, searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { ResolvedGeo } from '../params'
@@ -729,6 +734,94 @@ async function multiSearch(
   }
 }
 
+interface TypesenseKey {
+  id: number | string
+  value?: string
+  value_prefix?: string
+  description?: string
+  actions?: string[]
+  collections?: string[]
+  expires_at?: number
+}
+
+/** Typesense's "never expires" sentinel (the year 2286). */
+const TYPESENSE_NO_EXPIRY = 64723363199
+
+function toKeyInfo(key: TypesenseKey): SearchKeyInfo {
+  const info: SearchKeyInfo = {
+    id: String(key.id),
+    actions: key.actions ?? [],
+    indexes: key.collections ?? [],
+  }
+  if (key.description) info.description = key.description
+  if (key.expires_at && key.expires_at < TYPESENSE_NO_EXPIRY) info.expiresAt = new Date(key.expires_at * 1000)
+  if (key.value_prefix) info.prefix = key.value_prefix
+  return info
+}
+
+function unixSeconds(name: string, date: Date): number {
+  const ms = date instanceof Date ? date.getTime() : Number.NaN
+  if (!Number.isFinite(ms))
+    throw new TypeError(`[search/typesense] \`${name}\` must be a valid Date`)
+  return Math.floor(ms / 1000)
+}
+
+/**
+ * A search-only key on the server (`POST /keys`). Typesense returns the
+ * secret once, in this response; it is handed back and never logged.
+ */
+async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
+  if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
+    throw new TypeError('[search/typesense] createSearchKey needs the `indexes` the key may search')
+  const body: Record<string, unknown> = {
+    description: options.description ?? 'Search-only key',
+    actions: options.actions ?? ['documents:search'],
+    collections: options.indexes,
+  }
+  if (options.expiresAt) body.expires_at = unixSeconds('expiresAt', options.expiresAt)
+  const key = await request<TypesenseKey>('POST', '/keys', body)
+  if (!key.value)
+    throw new TypesenseRequestError(500, 'POST', '/keys', 'the response carried no key value')
+  return { ...toKeyInfo(key), value: key.value }
+}
+
+/**
+ * A scoped key, derived locally from a search-only parent: the embedded
+ * parameters are signed with HMAC-SHA256 under the parent key, and the
+ * server re-checks the signature and applies them to every search. The
+ * holder cannot override the embedded `filter_by`, and the key stops working
+ * at `expires_at`. Revoking it means revoking the parent.
+ */
+export function deriveScopedKey(parentKey: string, embedded: Record<string, unknown>): string {
+  const params = JSON.stringify(embedded)
+  const digest = createHmac('sha256', parentKey).update(params).digest('base64')
+  return Buffer.from(`${digest}${parentKey.slice(0, 4)}${params}`).toString('base64')
+}
+
+async function createScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
+  if (typeof parentKey !== 'string' || parentKey.length < 4)
+    throw new TypeError('[search/typesense] createScopedSearchKey needs the search-only parent key')
+  const embedded: Record<string, unknown> = {}
+  const filterBy = convertToFilterBy(options.filter)
+  if (filterBy) embedded.filter_by = filterBy
+  if (options.expiresAt) embedded.expires_at = unixSeconds('expiresAt', options.expiresAt)
+  if (options.limitMultiSearches !== undefined) {
+    if (!Number.isInteger(options.limitMultiSearches) || options.limitMultiSearches < 1)
+      throw new TypeError('[search/typesense] `limitMultiSearches` must be a positive integer')
+    embedded.limit_multi_searches = options.limitMultiSearches
+  }
+  return deriveScopedKey(parentKey, embedded)
+}
+
+async function listSearchKeys(): Promise<SearchKeyInfo[]> {
+  const { keys } = await request<{ keys?: TypesenseKey[] }>('GET', '/keys')
+  return (keys ?? []).map(toKeyInfo)
+}
+
+async function revokeSearchKey(id: string): Promise<void> {
+  await request('DELETE', `/keys/${encodeURIComponent(String(id))}`)
+}
+
 async function addDocument(indexName: string, params: Record<string, unknown>): Promise<EnqueuedTask> {
   const doc = normalizeDocument(params)
   await ensureCollection(indexName, [doc])
@@ -1002,6 +1095,7 @@ async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
 const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
   capabilities: {
+    keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: true },
   },
@@ -1013,6 +1107,11 @@ const typesense: SearchEngineDriver = {
   },
   search,
   multiSearch,
+
+  createSearchKey,
+  createScopedSearchKey,
+  listSearchKeys,
+  revokeSearchKey,
 
   getIndex,
   createIndex,

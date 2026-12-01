@@ -1,7 +1,7 @@
 import { createModel, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
-import type { ApiMiddleware, DashboardModelOptions, GeoPoint, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
+import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { log } from '@stacksjs/logging/runtime'
 import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
@@ -1823,6 +1823,26 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           total += docs.length
         }
         return total
+      }
+    }
+
+    // Model.scopedSearchKey({ tenantId }, { parentKey }) — a key a browser or
+    // tenant can search this model's index with directly, carrying a filter
+    // it cannot lift. Attribute names map to the indexed (snake_case) fields,
+    // as the documents do. Derived from a search-only parent key, so it is
+    // revoked by revoking the parent or by its expiry.
+    if (typeof baseModel.scopedSearchKey !== 'function') {
+      baseModel.scopedSearchKey = async function (
+        scope: Record<string, unknown>,
+        options: Omit<ScopedSearchKeyOptions, 'filter'> & { parentKey: string },
+      ): Promise<string> {
+        if (!scope || typeof scope !== 'object' || Array.isArray(scope) || Object.keys(scope).length === 0)
+          throw new TypeError(`[ORM] ${definition.name}.scopedSearchKey needs the fields to scope by, e.g. { tenantId }`)
+        const { parentKey, ...rest } = options ?? ({} as typeof options)
+        const filter = Object.fromEntries(Object.entries(scope).map(([key, value]) => [snakeCase(key), value]))
+        const { searchEngineReady } = await import('@stacksjs/search-engine')
+        const engine = await searchEngineReady()
+        return await engine.createScopedSearchKey(parentKey, { indexes: [indexName], ...rest, filter })
       }
     }
 

@@ -1,5 +1,5 @@
 import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, Settings, Synonyms, TypoTolerance } from 'meilisearch'
-import type { CreateIndexOptions, SearchEngineDriver, SearchEngineMultiSearchOptions, SearchEngineMultiSearchQuery, SearchEngineMultiSearchResponse, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
+import type { CreateIndexOptions, ScopedSearchKeyOptions, SearchEngineDriver, SearchKey, SearchKeyInfo, SearchKeyOptions, SearchEngineMultiSearchOptions, SearchEngineMultiSearchQuery, SearchEngineMultiSearchResponse, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
 import type { ResolvedGeo } from '../params'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
@@ -182,6 +182,58 @@ async function multiSearch(
     const message = (error as Error)?.message ?? String(error)
     return { results: built.map(b => ({ index: b.index, error: { message, ...(status ? { status } : {}) } })) }
   }
+}
+
+function meiliKeyInfo(key: { uid: string, key?: string, description?: string | null, actions?: string[], indexes?: string[], expiresAt?: string | Date | null }): SearchKeyInfo {
+  const info: SearchKeyInfo = { id: key.uid, actions: key.actions ?? [], indexes: key.indexes ?? [] }
+  if (key.description) info.description = key.description
+  if (key.expiresAt) info.expiresAt = new Date(key.expiresAt)
+  if (key.key) info.prefix = key.key.slice(0, 8)
+  return info
+}
+
+/** A search-only API key (`POST /keys`). Its `id` is the key's uid, which a tenant token names. */
+async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
+  if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
+    throw new TypeError('[search/meilisearch] createSearchKey needs the `indexes` the key may search')
+  const key = await client().createKey({
+    description: options.description ?? 'Search-only key',
+    actions: (options.actions ?? ['search']) as never,
+    indexes: options.indexes,
+    expiresAt: options.expiresAt ?? null,
+  } as never)
+  return { ...meiliKeyInfo(key as never), value: (key as { key: string }).key }
+}
+
+/**
+ * A tenant token: a JWT signed with the search-only parent key, naming the
+ * parent's uid, whose search rules Meilisearch applies to every search.
+ */
+async function createScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
+  if (!options.parentKeyId)
+    throw new TypeError('[search/meilisearch] a tenant token names its parent key: pass `parentKeyId` (the uid `createSearchKey` returned as `id`)')
+  if (options.limitMultiSearches !== undefined)
+    unsupportedFeature('meilisearch', '`limitMultiSearches` on a tenant token', 'Meilisearch has no such restriction.')
+  const filter = convertToFilter(options.filter)
+  const rule = filter === undefined ? null : { filter }
+  const searchRules = Object.fromEntries((options.indexes?.length ? options.indexes : ['*']).map(index => [index, rule]))
+  const { generateTenantToken } = await import('meilisearch/token')
+  return await generateTenantToken({
+    apiKey: parentKey,
+    apiKeyUid: options.parentKeyId,
+    searchRules: searchRules as never,
+    ...(options.expiresAt ? { expiresAt: options.expiresAt } : {}),
+    force: true,
+  })
+}
+
+async function listSearchKeys(): Promise<SearchKeyInfo[]> {
+  const { results } = await client().getKeys({ limit: 1000 })
+  return results.map(key => meiliKeyInfo(key as never))
+}
+
+async function revokeSearchKey(id: string): Promise<void> {
+  await client().deleteKey(id)
 }
 
 async function addDocument(indexName: string, params: any): Promise<EnqueuedTask> {
@@ -505,11 +557,17 @@ const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
   capabilities: {
+    keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: false },
   },
   search,
   multiSearch,
+
+  createSearchKey,
+  createScopedSearchKey,
+  listSearchKeys,
+  revokeSearchKey,
 
   getIndex,
   createIndex,
