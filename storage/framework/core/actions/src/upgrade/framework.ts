@@ -75,6 +75,7 @@ if (!existsSync(p.projectPath('storage/framework/core'))) {
     dryRun: options.dryRun,
     noPostinstall: options.noPostinstall ?? options.postinstall === false,
     allowDowngrade: options.allowDowngrade,
+    from: options.from,
     restarted: alreadyRestarted,
     changedBeforeRestart: process.argv.includes('--__upgrade-changed'),
   })

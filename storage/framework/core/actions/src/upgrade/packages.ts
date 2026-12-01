@@ -22,6 +22,8 @@ import {
   syncPackageProjectFiles,
 } from './package-project'
 import { bunPackageMetadata, frameworkPackageMetadata } from './package-metadata'
+import type { LocalSource } from './local-source'
+import { applyLocalSourceUpgrade, previewLocalSourceUpgrade, previewRegistryReturn, readLocalSourceRecord, resolveLocalSource, returnToRegistryPackages } from './local-source'
 import { describeDanglingRouteActions, findDanglingRouteActions, pruneRetiredScaffoldRoutes } from './route-actions'
 
 export interface PackageUpgradeOptions {
@@ -44,6 +46,12 @@ export interface PackageUpgradeOptions {
    * upgrade's output looking for smaller numbers (stacksjs/stacks#3011).
    */
   allowDowngrade?: boolean
+  /**
+   * A Stacks checkout to build the framework packages from instead of the
+   * registry (stacksjs/stacks#3539). A later upgrade without it returns to the
+   * published packages.
+   */
+  from?: string
   /** Internal one-shot handoff, shared with the vendored upgrader's restart protocol. */
   restarted?: boolean
   /** The bootstrap installed or changed manifests before its one-shot handoff. */
@@ -739,6 +747,21 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
     process.exit(1)
   }
 
+  if (options.from)
+    return upgradeFromLocalSource(projectRoot, { ...options, from: options.from })
+  if (readLocalSourceRecord(projectRoot)) {
+    // A registry upgrade starts from the registry: put back what `--from` replaced.
+    if (options.dryRun)
+      return previewRegistryReturn(projectRoot)
+    try {
+      await returnToRegistryPackages(projectRoot)
+    }
+    catch (error) {
+      console.error(`\n✗ ${(error as Error).message}\n`)
+      process.exit(1)
+    }
+  }
+
   const raw = readFileSync(pkgPath, 'utf-8')
   const pkg = JSON.parse(raw) as PkgJson
   const current = pkg.dependencies?.stacks ?? pkg.devDependencies?.stacks
@@ -954,51 +977,8 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
     delete forwarded.changedBeforeRestart
     const changed = changes.length > 0 || manifestChanges.length > 0 || projectManifestChanges.length > 0 || dependenciesNeedInstall
     const args = [...buddyOptionArgs({ ...forwarded, version: target }), '--__restarted', ...(changed ? ['--__upgrade-changed'] : [])]
-    // Discovery belongs in the fresh process too: Bun can retain a host
-    // NODE_PATH resolution made before the target package was installed.
-    const entrypoint = `
-const { readFileSync, realpathSync } = await import('node:fs')
-const { dirname, isAbsolute, join, relative, sep } = await import('node:path')
-const target = ${JSON.stringify(target)}
-try {
-  const base = join(process.cwd(), 'node_modules/stacks')
-  const manifestPath = Bun.resolveSync('@stacksjs/actions/package.json', base)
-  const root = realpathSync(dirname(manifestPath))
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  if (manifest.name !== '@stacksjs/actions' || manifest.version !== target)
-    throw new Error('Requested stacks@' + target + ', but the installed @stacksjs/actions reports ' + String(manifest.version) + ' at ' + manifestPath + '.')
-  let entry
-  try { entry = realpathSync(Bun.resolveSync('@stacksjs/actions/upgrade/framework', base)) }
-  catch { throw new Error('The installed @stacksjs/actions@' + target + ' has no framework upgrade entry.') }
-  const path = relative(root, entry)
-  if (isAbsolute(path) || path.split(sep)[0] === '..')
-    throw new Error('The installed @stacksjs/actions@' + target + ' upgrade entry escapes its package.')
-  console.log('  Continuing with the installed upgrade actions at ' + target + '.\\n')
-  process.argv = [process.argv[0], entry, ...${JSON.stringify(args)}]
-  await import(entry)
-}
-catch (error) {
-  console.error('\\n✗ ' + (error instanceof Error ? error.message : String(error)) + ' The installed files are retained; target migrations were not completed.\\n')
-  process.exit(1)
-}
-`
-    try {
-      const child = Bun.spawn({
-        cmd: ['bun', '-e', entrypoint],
-        cwd: projectRoot,
-        stdin: 'inherit',
-        stdout: 'inherit',
-        stderr: 'inherit',
-      })
-      const code = await child.exited
-      if (code !== 0)
-        process.exit(code)
-      return
-    }
-    catch (error) {
-      console.error(`\n✗ ${error instanceof Error ? error.message : String(error)} The installed files are retained; target migrations were not completed.\n`)
-      process.exit(1)
-    }
+    await continueWithInstalledActions(projectRoot, target, args)
+    return
   }
 
   // Verify and reconcile dependencies BEFORE syncing defaults or writing the
@@ -1011,6 +991,69 @@ catch (error) {
   if (needsFrameworkInstall(projectRoot, target, installedPins))
     throw new Error(`The dependency refresh did not preserve stacks@${target} and its published cohort. Re-run buddy upgrade before committing the lockfiles.`)
 
+  const didChange = await syncInstalledProject(projectRoot, {
+    frameworkMoved: changes.length > 0 || dependenciesNeedInstall || Boolean(options.changedBeforeRestart),
+    manifestsChanged: manifestChanges.length > 0 || projectManifestChanges.length > 0,
+    force: options.force,
+  })
+
+  if (!didChange && !options.force)
+    console.log('\n✔ Already up to date - dependencies and managed project files match the target.\n')
+  else
+    console.log(`\n✔ Upgraded to stacks@${target}. Review the changelog: https://github.com/stacksjs/stacks/releases/tag/v${target}\n`)
+  return
+}
+
+/**
+ * `--from <checkout>` in a package-based app: install the checkout's own build
+ * of the framework packages, then let that build finish the project sync, as a
+ * registry upgrade lets the installed release (stacksjs/stacks#3539).
+ */
+async function upgradeFromLocalSource(projectRoot: string, options: PackageUpgradeOptions & { from: string }): Promise<void> {
+  if (options.restarted) {
+    const record = readLocalSourceRecord(projectRoot)
+    const installed = installedStacksVersion(projectRoot)
+    if (!record || installed !== record.version) {
+      console.error(`\n✗ The local Stacks source is not what is installed (stacks ${installed ?? 'missing'}). Run \`buddy upgrade --from ${options.from}\` again.\n`)
+      process.exit(1)
+    }
+    await syncInstalledProject(projectRoot, { frameworkMoved: true, manifestsChanged: Boolean(options.changedBeforeRestart), force: options.force })
+    console.log(`\n✔ Running stacks ${record.version} from ${record.checkout} at ${record.revision.slice(0, 12)}. \`buddy upgrade\` returns to the published packages.\n`)
+    return
+  }
+
+  let source: LocalSource
+  try {
+    source = resolveLocalSource(options.from, projectRoot)
+  }
+  catch (error) {
+    console.error(`\n✗ ${(error as Error).message}\n`)
+    process.exit(1)
+  }
+  if (options.dryRun)
+    return previewLocalSourceUpgrade(projectRoot, source)
+
+  console.log(`\n  Upgrading the Stacks framework from the local checkout ${source.checkout}`)
+  try {
+    await applyLocalSourceUpgrade(projectRoot, source)
+  }
+  catch (error) {
+    console.error(`\n✗ ${(error as Error).message}\n`)
+    process.exit(1)
+  }
+  if (options.noPostinstall) {
+    console.log('  --no-postinstall: the project files the installed defaults own were not synchronized.\n')
+    return
+  }
+  await continueWithInstalledActions(projectRoot, source.version, [...buddyOptionArgs({ from: source.checkout, force: options.force }), '--__restarted', '--__upgrade-changed'])
+}
+
+/**
+ * Once the framework packages are installed: sync the project files the
+ * installed defaults own, migrate configuration, regenerate the barrels and
+ * table types, and refresh the AI files. Returns whether anything changed.
+ */
+async function syncInstalledProject(projectRoot: string, state: { frameworkMoved: boolean, manifestsChanged: boolean, force?: boolean }): Promise<boolean> {
   const defaultsPackageRoot = join(projectRoot, 'node_modules/@stacksjs/defaults')
   const structureChanges = existsSync(join(defaultsPackageRoot, 'package.json'))
     ? syncPackageProjectFiles(projectRoot, defaultsPackageRoot)
@@ -1041,7 +1084,7 @@ catch (error) {
   // new framework version can change them without the app touching a model.
   // Rewritten whenever the framework moved, in a child process for the same
   // reason as the auto-imports: this one may still hold the pre-install ORM.
-  if (changes.length > 0 || dependenciesNeedInstall || structureChanges.length > 0 || options.force || options.changedBeforeRestart)
+  if (state.frameworkMoved || structureChanges.length > 0 || state.force)
     await regenerateDatabaseTypes(projectRoot)
 
   try {
@@ -1056,20 +1099,64 @@ catch (error) {
     process.exit(1)
   }
 
-  const didChange = changes.length > 0
-    || options.changedBeforeRestart
-    || manifestChanges.length > 0
-    || projectManifestChanges.length > 0
-    || dependenciesNeedInstall
+
+  return state.frameworkMoved
+    || state.manifestsChanged
     || structureChanges.length > 0
     || tsconfigChanges.length > 0
     || prunedRoutes > 0
+}
 
-  if (!didChange && !options.force)
-    console.log('\n✔ Already up to date - dependencies and managed project files match the target.\n')
-  else
-    console.log(`\n✔ Upgraded to stacks@${target}. Review the changelog: https://github.com/stacksjs/stacks/releases/tag/v${target}\n`)
-  return
+/**
+ * Hand the rest of the upgrade to the `@stacksjs/actions` that was just
+ * installed: it owns the target's scaffold migrations, not this process.
+ */
+async function continueWithInstalledActions(projectRoot: string, target: string, args: string[]): Promise<void> {
+  // Discovery belongs in the fresh process too: Bun can retain a host
+  // NODE_PATH resolution made before the target package was installed.
+  const entrypoint = `
+const { readFileSync, realpathSync } = await import('node:fs')
+const { dirname, isAbsolute, join, relative, sep } = await import('node:path')
+const target = ${JSON.stringify(target)}
+try {
+  const base = join(process.cwd(), 'node_modules/stacks')
+  const manifestPath = Bun.resolveSync('@stacksjs/actions/package.json', base)
+  const root = realpathSync(dirname(manifestPath))
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  if (manifest.name !== '@stacksjs/actions' || manifest.version !== target)
+    throw new Error('Requested stacks@' + target + ', but the installed @stacksjs/actions reports ' + String(manifest.version) + ' at ' + manifestPath + '.')
+  let entry
+  try { entry = realpathSync(Bun.resolveSync('@stacksjs/actions/upgrade/framework', base)) }
+  catch { throw new Error('The installed @stacksjs/actions@' + target + ' has no framework upgrade entry.') }
+  const path = relative(root, entry)
+  if (isAbsolute(path) || path.split(sep)[0] === '..')
+    throw new Error('The installed @stacksjs/actions@' + target + ' upgrade entry escapes its package.')
+  console.log('  Continuing with the installed upgrade actions at ' + target + '.\\n')
+  process.argv = [process.argv[0], entry, ...${JSON.stringify(args)}]
+  await import(entry)
+}
+catch (error) {
+  console.error('\\n✗ ' + (error instanceof Error ? error.message : String(error)) + ' The installed files are retained; target migrations were not completed.\\n')
+  process.exit(1)
+}
+`
+  try {
+    const child = Bun.spawn({
+      cmd: ['bun', '-e', entrypoint],
+      cwd: projectRoot,
+      stdin: 'inherit',
+      stdout: 'inherit',
+      stderr: 'inherit',
+    })
+    const code = await child.exited
+    if (code !== 0)
+      process.exit(code)
+    return
+  }
+  catch (error) {
+    console.error(`\n✗ ${error instanceof Error ? error.message : String(error)} The installed files are retained; target migrations were not completed.\n`)
+    process.exit(1)
+  }
 }
 
 /**
