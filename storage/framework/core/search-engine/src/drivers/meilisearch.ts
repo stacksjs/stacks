@@ -1,11 +1,12 @@
 import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, Settings, Synonyms, TypoTolerance } from 'meilisearch'
-import type { CreateIndexOptions, ScopedSearchKeyOptions, SearchEngineDriver, SearchKey, SearchKeyInfo, SearchKeyOptions, SearchEngineMultiSearchOptions, SearchEngineMultiSearchQuery, SearchEngineMultiSearchResponse, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
+import type { CreateIndexOptions, ScopedSearchKeyOptions, SearchEngineDriver, SearchEngineHealth, SearchEngineMetrics, SearchKey, SearchKeyInfo, SearchKeyOptions, SearchEngineMultiSearchOptions, SearchEngineMultiSearchQuery, SearchEngineMultiSearchResponse, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
 import type { ResolvedGeo } from '../params'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 import { settingsFromSchema, validateSearchSchema } from '../schema'
 import { unsupportedFeature } from '../errors'
+import { guardedHealth } from '../health'
 
 // `meilisearch` is an opt-in dependency: it is only installed when the
 // `meilisearch` search driver is selected in `config/search-engine.ts`.
@@ -181,6 +182,27 @@ async function multiSearch(
     const status = (error as { response?: { status?: number } })?.response?.status
     const message = (error as Error)?.message ?? String(error)
     return { results: built.map(b => ({ index: b.index, error: { message, ...(status ? { status } : {}) } })) }
+  }
+}
+
+/** `GET /health`: `{ status: 'available' }` when Meilisearch can serve. */
+async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngineHealth> {
+  // The client's health() takes no abort signal; the guard still stops waiting at the timeout.
+  return guardedHealth(options.timeoutMs, async () => {
+    const result = await client().health()
+    return result.status === 'available' ? { ok: true } : { ok: false, detail: `status ${String(result.status)}` }
+  })
+}
+
+/** Disk and document counts from `GET /stats`. Meilisearch reports no memory figure. */
+async function metrics(): Promise<SearchEngineMetrics> {
+  const stats = await client().getStats()
+  const indexes = Object.entries(stats.indexes ?? {}).map(([name, index]) => ({ name, documents: Number(index.numberOfDocuments ?? 0) }))
+  return {
+    diskBytes: stats.databaseSize,
+    documents: indexes.reduce((sum, index) => sum + index.documents, 0),
+    indexes,
+    raw: stats,
   }
 }
 
@@ -563,6 +585,9 @@ const meilisearch: SearchEngineDriver = {
   },
   search,
   multiSearch,
+
+  health,
+  metrics,
 
   createSearchKey,
   createScopedSearchKey,

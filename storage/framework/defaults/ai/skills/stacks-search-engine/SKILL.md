@@ -91,6 +91,7 @@ buddy search-engine:update --flush            # flush before re-indexing
 buddy search-engine:update --settings         # update search settings only
 buddy search-engine:settings                  # list current settings
 buddy search-engine:settings --model Product  # settings for specific model
+buddy search:status                           # health, memory, documents per index; non-zero when unhealthy
 ```
 
 ## Driver Comparison

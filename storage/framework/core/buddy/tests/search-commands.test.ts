@@ -30,3 +30,27 @@ for (const command of ['search-engine:update', 'search-engine:settings']) {
     expect(missing.output).toContain('requires a value')
   }, 45000)
 }
+
+function status(healthy: boolean, ...args: string[]) {
+  const result = Bun.spawnSync([process.execPath, join(import.meta.dir, 'fixtures/search-status.ts'), 'search:status', ...args], {
+    cwd: join(import.meta.dir, '../../../../..'),
+    env: { ...process.env, APP_ENV: 'test', NODE_ENV: 'test', FAKE_SEARCH_HEALTHY: healthy ? '1' : '0' },
+    stdout: 'pipe', stderr: 'pipe', timeout: 20000,
+  })
+  return { code: result.exitCode, stdout: result.stdout.toString(), output: result.stdout.toString() + result.stderr.toString() }
+}
+
+test('search:status prints health, memory and documents per index, and exits 0 when healthy', () => {
+  const result = status(true)
+  expect(result.code, result.output).toBe(0)
+  expect(result.stdout).toContain('Health   ok')
+  expect(result.stdout).toContain('Memory   3.0 MiB')
+  expect(result.stdout).toMatch(/streets\s+12/)
+}, 25000)
+
+test('search:status exits non-zero and says why when the engine is not ready', () => {
+  const result = status(false)
+  expect(result.code).not.toBe(0)
+  expect(result.stdout).toContain('UNHEALTHY (HTTP 503 (still loading or not ready))')
+  expect(result.stdout).not.toContain('Memory')
+}, 25000)

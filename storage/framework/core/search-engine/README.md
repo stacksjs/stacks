@@ -288,6 +288,27 @@ index mappings. What an engine cannot express is logged at debug level.
 Rows are indexed on create, update and delete. `buddy search-engine:update` rebuilds every searchable
 model's index.
 
+## Health and metrics
+
+```ts
+await search.health()            // { ok: true } or { ok: false, detail: 'HTTP 503 (still loading or not ready)' }
+await search.health({ timeoutMs: 500 })
+await search.metrics()           // { memoryBytes, diskBytes, documents, indexes: [{ name, documents }], raw }
+```
+
+`health()` never throws and never waits past its timeout (2 s by default). A Typesense node still loading
+its index from disk reports `ok: false` until it can serve. `metrics()` reports Typesense's resident
+memory and disk (`/metrics.json`), Meilisearch's database size (`/stats`), OpenSearch's heap and store
+size (`_cluster/stats`), and document counts everywhere; `raw` keeps the engine's own responses.
+
+For an application health check, `searchEngineHealthProbe(() => searchEngineReady())` returns the
+`{ name, run }` probe `runHealthProbes` takes.
+
+```bash
+buddy search:status          # health, memory, disk and documents per index; exits 1 when unhealthy
+buddy search:status --json
+```
+
 ## Testing
 
 ```bash

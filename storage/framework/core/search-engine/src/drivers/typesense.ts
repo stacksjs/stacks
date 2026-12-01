@@ -6,6 +6,8 @@ import type {
   SearchKeyOptions,
   SearchCollectionSchema,
   SearchEngineDriver,
+  SearchEngineHealth,
+  SearchEngineMetrics,
   SearchEngineMultiSearchOptions,
   SearchEngineMultiSearchQuery,
   SearchEngineMultiSearchResponse,
@@ -29,6 +31,7 @@ import { log } from '@stacksjs/logging'
 import type { ResolvedGeo } from '../params'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 import { unsupportedFeature } from '../errors'
+import { guardedHealth, toNumber } from '../health'
 import { validateSearchSchema } from '../schema'
 
 type TypesenseConfig = {
@@ -734,6 +737,42 @@ async function multiSearch(
   }
 }
 
+/**
+ * `GET /health`. A node still loading its index from disk answers 503 with
+ * `{"ok": false}`, and one out of memory or disk adds `resource_error`; both
+ * are `ok: false` here, as are a refused connection and a timeout.
+ */
+async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngineHealth> {
+  return guardedHealth(options.timeoutMs, async (signal) => {
+    const res = await fetch(`${baseUrl()}/health`, { headers: headers(), signal })
+    const body = await res.json().catch(() => ({})) as { ok?: boolean, resource_error?: string }
+    if (res.ok && body.ok === true)
+      return { ok: true }
+    const detail = body.resource_error ?? (res.ok ? 'not ready' : `HTTP ${res.status}${res.status === 503 ? ' (still loading or not ready)' : ''}`)
+    return { ok: false, detail }
+  })
+}
+
+/**
+ * Memory and disk from `/metrics.json` (strings there, numbers here), request
+ * stats from `/stats.json`, document counts from `/collections`.
+ */
+async function metrics(): Promise<SearchEngineMetrics> {
+  const [systemMetrics, stats, collections] = await Promise.all([
+    request<Record<string, unknown>>('GET', '/metrics.json'),
+    request<Record<string, unknown>>('GET', '/stats.json').catch(() => undefined),
+    request<Array<{ name: string, num_documents?: number }>>('GET', '/collections'),
+  ])
+  const indexes = (collections ?? []).map(c => ({ name: c.name, documents: Number(c.num_documents ?? 0) }))
+  return {
+    memoryBytes: toNumber(systemMetrics.typesense_memory_resident_bytes),
+    diskBytes: toNumber(systemMetrics.system_disk_used_bytes),
+    documents: indexes.reduce((sum, index) => sum + index.documents, 0),
+    indexes,
+    raw: { metrics: systemMetrics, stats, collections },
+  }
+}
+
 interface TypesenseKey {
   id: number | string
   value?: string
@@ -1107,6 +1146,9 @@ const typesense: SearchEngineDriver = {
   },
   search,
   multiSearch,
+
+  health,
+  metrics,
 
   createSearchKey,
   createScopedSearchKey,

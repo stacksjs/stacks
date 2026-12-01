@@ -143,4 +143,21 @@ export function search(buddy: CLI): void {
       })
       process.exit(ExitCode.Success)
     })
+
+  // Health, memory and documents per index for the configured engine. Exits
+  // non-zero when the engine is not ready, so a deploy script can wait on it.
+  buddy
+    .command('search:status', 'Show the search engine\'s health, memory and documents per index')
+    .option('--json', 'Print the status as JSON', { default: false })
+    .action(async (options: { json?: boolean }) => {
+      const { config } = await import('@stacksjs/config')
+      const { formatSearchEngineStatus, readSearchEngineStatus, searchEngineReady } = await import('@stacksjs/search-engine')
+      const driver = await searchEngineReady()
+      const status = await readSearchEngineStatus(String(config.searchEngine?.driver ?? 'meilisearch'), driver)
+      if (options.json)
+        console.log(JSON.stringify({ ...status, metrics: status.metrics ? { ...status.metrics, raw: undefined } : undefined }, null, 2))
+      else
+        console.log(formatSearchEngineStatus(status))
+      process.exit(status.health.ok ? ExitCode.Success : ExitCode.FatalError)
+    })
 }

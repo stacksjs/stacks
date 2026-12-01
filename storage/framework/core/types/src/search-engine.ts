@@ -420,6 +420,27 @@ export interface ScopedSearchKeyOptions {
   parentKeyId?: string
 }
 
+/** Whether the engine can serve searches right now. */
+export interface SearchEngineHealth {
+  ok: boolean
+  /** Why not, or what the engine said: a status, a resource error, a timeout. */
+  detail?: string
+}
+
+/** Resource use as the engine reports it. Fields the engine does not report are absent. */
+export interface SearchEngineMetrics {
+  /** Resident memory of the engine process (Typesense) or its heap (OpenSearch), in bytes. */
+  memoryBytes?: number
+  /** Disk used by the engine's data, in bytes. */
+  diskBytes?: number
+  /** Documents across every index. */
+  documents?: number
+  /** Documents per index. */
+  indexes?: Array<{ name: string, documents: number }>
+  /** The engine's own responses, for anything not mapped here. */
+  raw: unknown
+}
+
 export interface SearchEngineDriver {
   client: () => Meilisearch
   resetClient?: () => void
@@ -437,6 +458,15 @@ export interface SearchEngineDriver {
     common?: SearchEngineSearchParams,
     options?: SearchEngineMultiSearchOptions,
   ) => Promise<SearchEngineMultiSearchResponse>
+
+  // Operations
+  /**
+   * Whether the engine is ready to serve. Never throws and never waits past
+   * `timeoutMs` (default 2000): a failure is `{ ok: false, detail }`.
+   */
+  health: (options?: { timeoutMs?: number }) => Promise<SearchEngineHealth>
+  /** Memory, disk and document counts, as far as the engine reports them. */
+  metrics: () => Promise<SearchEngineMetrics>
 
   // Keys
   /** Mint a search-only key restricted to some indexes. The returned `value` is the only copy. */

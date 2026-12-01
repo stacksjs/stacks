@@ -16,6 +16,8 @@ import type {
   SearchKeyInfo,
   SearchKeyOptions,
   SearchEngineDriver,
+  SearchEngineHealth,
+  SearchEngineMetrics,
   SearchEngineMultiSearchOptions,
   SearchEngineMultiSearchQuery,
   SearchEngineMultiSearchResponse,
@@ -42,6 +44,7 @@ import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 import { unsupportedFeature } from '../errors'
+import { guardedHealth } from '../health'
 
 export interface AlgoliaConfig {
   appId: string
@@ -874,6 +877,26 @@ async function driverMultiSearch(
   }
 }
 
+/* Operations. Algolia is hosted: it reports no memory or disk. */
+
+/** A cheap authenticated call (one page of the index list): it answers when the app and key work. */
+async function driverHealth(options: { timeoutMs?: number } = {}): Promise<SearchEngineHealth> {
+  return guardedHealth(options.timeoutMs, async (signal) => {
+    await request('GET', '/1/indexes?page=0&hitsPerPage=1', undefined, { signal })
+    return { ok: true }
+  })
+}
+
+async function driverMetrics(): Promise<SearchEngineMetrics> {
+  const result = await request<{ items?: Array<{ name: string, entries?: number, dataSize?: number }> }>('GET', '/1/indexes')
+  const indexes = (result.items ?? []).map(item => ({ name: item.name, documents: Number(item.entries ?? 0) }))
+  return {
+    documents: indexes.reduce((sum, index) => sum + index.documents, 0),
+    indexes,
+    raw: result,
+  }
+}
+
 /* Keys. In Algolia a key is its own id. */
 
 interface AlgoliaKey {
@@ -1278,6 +1301,9 @@ const algoliaDriver: SearchEngineDriver = {
   resetClient: () => { config = null },
   search: driverSearch,
   multiSearch: driverMultiSearch,
+
+  health: driverHealth,
+  metrics: driverMetrics,
 
   createSearchKey: driverCreateSearchKey,
   createScopedSearchKey: driverCreateScopedSearchKey,

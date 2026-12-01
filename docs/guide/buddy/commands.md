@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **422 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **423 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -65,7 +65,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `route` | 1 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
-| `search` | 2 |
+| `search` | 3 |
 | `search-engine` | 2 |
 | `security` | 2 |
 | `seed` | 2 |
@@ -2822,7 +2822,7 @@ Automagically build any of your libraries/packages for production use. Select an
 | `-d`, `--custom-data` | Generate VS Code custom data (custom-elements.json) for IDEs | boolean, optional | - |
 | `-i`, `--ide-helpers` | Generate IDE helpers | boolean, optional | - |
 | `-c`, `--component-meta` | Generate component meta information | boolean, optional | - |
-| `-r`, `--pantry` | Generate the pantry configuration file | boolean, optional | - |
+| `-r`, `--pantry` | Regenerate deps.yaml from config/deps.ts (then run `pantry install`) | boolean, optional | - |
 | `-o`, `--openapi` | Generate the OpenAPI specification | boolean, optional | - |
 | `--images` | Generate every image declared in config/images.ts | boolean, optional | - |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
@@ -5301,6 +5301,8 @@ Build, sign and notarize the desktop app (web view, or AppKit `macos`), and publ
 | `--notes` | Release notes, shown by the app before it updates | value, required | - |
 | `--skip-build` | Release what was already built: `buddy build:desktop` targets (including `--import`ed ones), or the Developer ID AppKit app of an earlier run | boolean, optional | `false` |
 | `--package-only` | AppKit app: stop at the Developer ID app and a signed DMG, and record them in .pantry/native/artifact.json. Nothing is notarized or published: the build step of Pantry's native app pipeline | boolean, optional | `false` |
+| `--prepare-only` | Sign and notarize the release, then stage the files and signed release index without uploading | boolean, optional | `false` |
+| `--publish-prepared` | Publish the verified files retained from --prepare-only without building or notarizing again | boolean, optional | `false` |
 | `--dry-run` | Do everything except notarize and upload; write the signed manifests locally | boolean, optional | `false` |
 | `--allow-dirty` | Release from a working tree with uncommitted changes | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
@@ -5700,6 +5702,19 @@ Re-index a model (Scout-style alias for search-engine:update)
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `search:status`
+
+Show the search engine's health, memory and documents per index
+
+- Usage: `$ buddy search:status`
+- Namespace: `search`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Print the status as JSON | boolean, optional | `false` |
 
 ### `security:audit`
 

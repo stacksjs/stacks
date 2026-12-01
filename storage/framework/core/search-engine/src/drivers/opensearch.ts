@@ -1,6 +1,8 @@
 import type {
   SearchCollectionSchema,
   SearchEngineDriver,
+  SearchEngineHealth,
+  SearchEngineMetrics,
   SearchEngineMultiSearchOptions,
   SearchEngineMultiSearchQuery,
   SearchEngineMultiSearchResponse,
@@ -13,6 +15,7 @@ import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams } from '../params'
 import { validateSearchSchema } from '../schema'
 import { unsupportedFeature } from '../errors'
+import { guardedHealth, toNumber } from '../health'
 import type { ResolvedGeo } from '../params'
 
 interface OpenSearchMeta {
@@ -319,6 +322,31 @@ async function multiSearch(
   }
 }
 
+/** `GET /_cluster/health`: green or yellow can serve searches, red cannot. */
+async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngineHealth> {
+  return guardedHealth(options.timeoutMs, async (signal) => {
+    const result = await request<{ status?: string }>('GET', '/_cluster/health', undefined, undefined, signal)
+    return result.status === 'green' || result.status === 'yellow'
+      ? { ok: true, detail: `cluster ${result.status}` }
+      : { ok: false, detail: `cluster ${result.status ?? 'unknown'}` }
+  })
+}
+
+/** Heap, store size and document counts from `_cluster/stats` and `_cat/indices`. */
+async function metrics(): Promise<SearchEngineMetrics> {
+  const [stats, indices] = await Promise.all([
+    request<Record<string, any>>('GET', '/_cluster/stats'),
+    request<Array<{ 'index': string, 'docs.count'?: string }>>('GET', '/_cat/indices?format=json&h=index,docs.count').catch(() => []),
+  ])
+  return {
+    memoryBytes: toNumber(stats.nodes?.jvm?.mem?.heap_used_in_bytes),
+    diskBytes: toNumber(stats.indices?.store?.size_in_bytes),
+    documents: toNumber(stats.indices?.docs?.count),
+    indexes: indices.filter(i => !i.index.startsWith('.')).map(i => ({ name: i.index, documents: toNumber(i['docs.count']) ?? 0 })),
+    raw: { stats, indices },
+  }
+}
+
 const noKeys = 'OpenSearch access is controlled by its security plugin (users, roles and document-level security), not per-index API keys.'
 
 const OPENSEARCH_TYPES: Record<string, string> = {
@@ -578,6 +606,9 @@ const opensearch: SearchEngineDriver = {
   client: () => ({ request, configuration }) as unknown as ReturnType<SearchEngineDriver['client']>,
   search,
   multiSearch,
+
+  health,
+  metrics,
 
   createSearchKey: async () => unsupportedFeature('opensearch', 'Search API keys', noKeys),
   createScopedSearchKey: async () => unsupportedFeature('opensearch', 'Scoped search keys', noKeys),
