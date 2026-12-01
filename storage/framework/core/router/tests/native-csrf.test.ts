@@ -171,4 +171,53 @@ describe('CSRF Secure cookie flag behind TLS-terminating gateway (#3527)', () =>
         process.env.FRONTEND_APP_URL = prevFrontendUrl
     }
   })
+
+  test('router HTTP JSON response seeds Secure CSRF cookie when Host matches configured HTTPS APP_URL (#3527)', async () => {
+    const prevAppUrl = process.env.APP_URL
+    const prevFrontendUrl = process.env.FRONTEND_APP_URL
+    const router = createStacksRouter({ csrf: { enabled: true } } as any)
+    router.get('/gateway-json', () => ({ ok: true }))
+    const server = await router.serve({ hostname: '127.0.0.1', port: 0 })
+
+    try {
+      process.env.APP_URL = 'https://store.example.com'
+      delete process.env.FRONTEND_APP_URL
+
+      const behindGateway = await fetch(`${server.url}gateway-json`, {
+        headers: { host: 'store.example.com' },
+      })
+      expect(behindGateway.status).toBe(200)
+      const gatewayCookie = behindGateway.headers.get('set-cookie') ?? ''
+      expect(gatewayCookie).toContain('X-CSRF-Token=')
+      expect(gatewayCookie).toContain('SameSite=Lax')
+      expect(gatewayCookie).toContain('; Secure')
+
+      const localDev = await fetch(`${server.url}gateway-json`, {
+        headers: { host: 'localhost:3000' },
+      })
+      expect(localDev.status).toBe(200)
+      const localCookie = localDev.headers.get('set-cookie') ?? ''
+      expect(localCookie).toContain('X-CSRF-Token=')
+      expect(localCookie).not.toContain('; Secure')
+
+      const spoofed = await fetch(`${server.url}gateway-json`, {
+        headers: { host: 'evil.example.net', 'x-forwarded-proto': 'https' },
+      })
+      expect(spoofed.status).toBe(200)
+      const spoofedCookie = spoofed.headers.get('set-cookie') ?? ''
+      expect(spoofedCookie).toContain('X-CSRF-Token=')
+      expect(spoofedCookie).not.toContain('; Secure')
+    }
+    finally {
+      await server.stop(true)
+      if (prevAppUrl === undefined)
+        delete process.env.APP_URL
+      else
+        process.env.APP_URL = prevAppUrl
+      if (prevFrontendUrl === undefined)
+        delete process.env.FRONTEND_APP_URL
+      else
+        process.env.FRONTEND_APP_URL = prevFrontendUrl
+    }
+  })
 })

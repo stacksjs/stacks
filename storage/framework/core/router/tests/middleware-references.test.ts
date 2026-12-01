@@ -263,4 +263,17 @@ describe('the alias map merges over the framework defaults', () => {
     expect(typeof handlers.auth?.handle).toBe('function')
     expect(handlers.EnvNotProduction).toBeDefined()
   })
+
+  test('cold-cache loadMiddlewareHandlers deduplicates alias and class imports cleanly (#3485)', async () => {
+    clearMiddlewareCache()
+    const aliases = await middlewareAliases()
+    const handlers = await loadMiddlewareHandlers()
+
+    for (const [alias, className] of Object.entries(aliases)) {
+      if (handlers[alias] && handlers[className])
+        expect(handlers[alias]).toBe(handlers[className])
+    }
+    expect(handlers.auth).toBe(handlers.Auth)
+    expect(handlers.csrf).toBe(handlers.Csrf)
+  })
 })
