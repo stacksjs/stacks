@@ -40,8 +40,10 @@ describe('the SearchEngineDriver contract', () => {
 
   for (const [name, driver] of Object.entries({ meilisearch, typesense, opensearch, algolia })) {
     test(`${name} implements every member`, () => {
-      const missing = members.filter(member => typeof (driver as unknown as Record<string, unknown>)[member] !== 'function')
+      // `capabilities` is the one member that is data, not a method.
+      const missing = members.filter(member => member !== 'capabilities' && typeof (driver as unknown as Record<string, unknown>)[member] !== 'function')
       expect(missing).toEqual([])
+      expect(typeof driver.capabilities?.geo).toBe('object')
     })
   }
 

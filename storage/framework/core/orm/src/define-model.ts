@@ -1,7 +1,7 @@
 import { createModel, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
-import type { ApiMiddleware, DashboardModelOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchOptions } from '@stacksjs/types'
+import type { ApiMiddleware, DashboardModelOptions, GeoPoint, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { log } from '@stacksjs/logging/runtime'
 import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
@@ -2065,6 +2065,7 @@ function createSearchQueryBuilder(
   raw: () => Promise<unknown>
   with: (params: SearchEngineSearchParams) => ReturnType<typeof createSearchQueryBuilder>
   where: (filter: SearchFilter) => ReturnType<typeof createSearchQueryBuilder>
+  near: (field: string, point: GeoPoint, options?: Omit<SearchGeoParams, 'field' | 'near'>) => ReturnType<typeof createSearchQueryBuilder>
 } {
   // `query_by` from the model's `searchable` unless the caller named their own.
   // Explicit params win: a caller narrowing the search to one field is making a
@@ -2091,6 +2092,15 @@ function createSearchQueryBuilder(
      */
     where(filter: SearchFilter) {
       params = { ...params, filter }
+      return builder
+    },
+    /**
+     * Only hits near a point, nearest first: `.near('location', { lat, lng },
+     * { radiusKm: 5 })`. The field must be declared as a geopoint in the
+     * model's `useSearch.schema`. Combines with `.where()` and a `sort`.
+     */
+    near(field: string, point: GeoPoint, options: Omit<SearchGeoParams, 'field' | 'near'> = {}) {
+      params = { ...params, geo: { ...options, field, near: point } }
       return builder
     },
     /** Execute and return the hit array. */

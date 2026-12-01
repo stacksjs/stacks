@@ -13,8 +13,10 @@ import type {
   CreateIndexOptions,
   SearchEngineDriver,
   SearchEngineSearchParams,
+  SearchEngineSearchResponse,
   SearchFilter,
 } from '@stacksjs/types'
+import type { ResolvedGeo } from '../params'
 import type {
   Dictionary,
   DocumentOptions,
@@ -24,7 +26,6 @@ import type {
   IndexesResults,
   IndexOptions,
   PaginationSettings,
-  SearchResponse,
   Settings,
   Synonyms,
   TypoTolerance,
@@ -32,6 +33,7 @@ import type {
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { unsupportedFeature } from '../errors'
 
 export interface AlgoliaConfig {
   appId: string
@@ -660,7 +662,7 @@ export const algolia = {
  */
 
 function unsupported(feature: string, hint: string): never {
-  throw new Error(`[search/algolia] ${feature} is not supported by Algolia. ${hint}`)
+  return unsupportedFeature('algolia', feature, hint)
 }
 
 function toTask(indexUid: string, type: string, task?: Partial<AlgoliaTask>): EnqueuedTask {
@@ -744,8 +746,36 @@ const SEARCH_PASSTHROUGH = ['facets', 'attributesToRetrieve', 'attributesToHighl
  * other drivers take `limit` / `offset` or a 1-based `page`. A page-aligned
  * offset becomes Algolia's page, anything else its `offset` / `length` pair.
  */
-async function driverSearch(index: string, params: SearchEngineSearchParams = {}): Promise<SearchResponse<Record<string, any>>> {
-  const { query, limit, offset, filter, sort } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+/**
+ * The geo parameters as Algolia's geo search options.
+ *
+ * Algolia reads coordinates from `_geoloc`, whatever field is named, ranks by
+ * distance through its `geo` ranking criterion (nearest first, never
+ * farthest), and searches either around a point or inside a box, not both.
+ */
+function algoliaGeo(geo: ResolvedGeo): Record<string, unknown> {
+  if (geo.sort === 'desc')
+    unsupported('A farthest-first distance sort', 'Algolia only ranks nearest first.')
+  if (geo.box && geo.radiusKm)
+    unsupported('A radius and a bounding box in one search', 'Algolia searches around a point or inside a box; use one.')
+  const options: Record<string, unknown> = {}
+  if (geo.box) {
+    const [south, west, north, east] = geo.box
+    options.insideBoundingBox = [[north, east, south, west]]
+  }
+  else if (geo.near) {
+    options.aroundLatLng = `${geo.near.lat}, ${geo.near.lng}`
+    options.aroundRadius = geo.radiusKm ? Math.round(geo.radiusKm * 1000) : 'all'
+  }
+  if (geo.precisionKm)
+    options.aroundPrecision = Math.round(geo.precisionKm * 1000)
+  if (geo.sort)
+    options.getRankingInfo = true
+  return options
+}
+
+async function driverSearch(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+  const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
 
   if (sortToList('algolia', sort).length > 0)
     unsupported('Sorting at query time', 'Algolia sorts through replica indices: create a replica ranked by the attribute (e.g. `products_price_asc`) and search that index instead.')
@@ -769,17 +799,24 @@ async function driverSearch(index: string, params: SearchEngineSearchParams = {}
       body[key] = params[key]
   }
 
+  if (geo)
+    Object.assign(body, algoliaGeo(geo))
+
   const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
+  const hits = (result.hits ?? []).map((hit) => {
+    const distance = (hit as { _rankingInfo?: { geoDistance?: number } })._rankingInfo?.geoDistance
+    return geo?.sort && typeof distance === 'number' ? { ...hit, _meta: { geoDistanceMeters: { [geo.field]: distance } } } : hit
+  })
 
   return {
-    hits: result.hits ?? [],
+    hits,
     query: result.query ?? query,
     processingTimeMs: result.processingTimeMS ?? 0,
     limit,
     offset,
     estimatedTotalHits: result.nbHits ?? result.hits?.length ?? 0,
     ...(result.facets ? { facetDistribution: result.facets } : {}),
-  } as SearchResponse<Record<string, any>>
+  } as SearchEngineSearchResponse
 }
 
 /* Settings: Meilisearch-shaped in, Algolia-shaped out, and back. */
@@ -1098,6 +1135,9 @@ async function resetSettings(index: string): Promise<EnqueuedTask> {
 }
 
 const algoliaDriver: SearchEngineDriver = {
+  capabilities: {
+    geo: { radius: true, box: true, sort: true, precision: true },
+  },
   client: () => ({ request, configure }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { config = null },
   search: driverSearch,

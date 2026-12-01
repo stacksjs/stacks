@@ -99,6 +99,44 @@ await search.search('streets', {
 A Typesense search whose query string would pass 4,000 characters (a long `filter_by`) is sent as a
 POST to `/multi_search` instead of a GET.
 
+### Geo search
+
+`geo` narrows by and orders by distance, on a field declared as a `geopoint` in the schema (see below):
+
+```ts
+await search.search('streets', {
+  q: 'haupt',
+  query_by: 'name',
+  filter: { city: 'Berlin' },
+  sort_by: '_text_match(buckets: 10):desc', // relevance bucket first, distance within it
+  geo: {
+    field: 'location',
+    near: { lat: 52.52, lng: 13.405 },
+    radiusKm: 5,             // only within 5 km
+    // box: [south, west, north, east],
+    sort: 'asc',             // the default when `near` is given; false to filter only
+    precisionKm: 1,          // distances within the same 1 km bucket tie
+  },
+})
+
+// On a model:
+await Street.search('haupt').near('location', { lat: 52.52, lng: 13.405 }, { radiusKm: 5 }).get()
+```
+
+The geo filter is ANDed with the caller's filter, and the distance sort goes after the caller's sort
+rules. The distance in metres is on `hit._meta.geoDistanceMeters`.
+
+| | radius | box | sort | `precisionKm` |
+|---|---|---|---|---|
+| Typesense | yes | yes | asc / desc | yes |
+| Meilisearch | yes | yes | asc / desc | no |
+| Algolia | yes | yes (not with a radius) | asc only | yes (`aroundPrecision`) |
+| OpenSearch | yes | yes | asc / desc | no |
+
+Meilisearch reads coordinates from `_geo` and Algolia from `_geoloc`, whatever field is named.
+Anything a driver cannot do throws `SearchFeatureUnsupportedError` (with `driver` and `feature`)
+instead of being ignored; `driver.capabilities` lists it up front.
+
 ### Hit metadata
 
 Each hit is the stored document. What the engine reported about it is on `hit._meta`:

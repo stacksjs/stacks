@@ -193,6 +193,52 @@ export type SearchFilter = string | Array<string | string[]> | Record<string, un
  */
 export type SearchSort = string | string[] | Record<string, string>
 
+/** A point on the globe, in degrees. */
+export interface GeoPoint {
+  lat: number
+  lng: number
+}
+
+/**
+ * A portable geo search: within a radius or a bounding box, nearest first.
+ *
+ * Combines with the text query, the caller's `filter` (both must hold) and the
+ * caller's `sort` (the distance order comes after the caller's own rules, so
+ * `sort: '_text_match(buckets: 10):desc'` ranks by relevance bucket first and
+ * distance within a bucket).
+ */
+export interface SearchGeoParams {
+  /** The geopoint field. Meilisearch always reads `_geo`, whatever is named here. */
+  field: string
+  /** The point to measure from. Needed for `radiusKm` and for sorting. */
+  near?: GeoPoint
+  /** Only documents within this many kilometres of `near`. */
+  radiusKm?: number
+  /** Only documents inside `[south, west, north, east]` (min lat, min lng, max lat, max lng). */
+  box?: [number, number, number, number]
+  /**
+   * Order by distance from `near`. Defaults to `'asc'` (nearest first) when
+   * `near` is given; `false` filters by radius without ordering by distance.
+   */
+  sort?: 'asc' | 'desc' | false
+  /** Treat distances within the same `precisionKm` bucket as equal, so a later sort rule breaks the tie. */
+  precisionKm?: number
+}
+
+/**
+ * What a driver can do beyond the core contract. A member called for a
+ * feature reported `false` here throws `SearchFeatureUnsupportedError`.
+ */
+export interface SearchEngineCapabilities {
+  geo: {
+    radius: boolean
+    box: boolean
+    sort: boolean
+    /** Distance buckets (`precisionKm`). */
+    precision: boolean
+  }
+}
+
 /**
  * The parameters every driver's `search()` reads.
  *
@@ -225,6 +271,12 @@ export interface SearchEngineSearchParams {
   perPage?: number
   filter?: SearchFilter
   sort?: SearchSort
+  /**
+   * Narrow by and order by distance from a point, on a field declared as a
+   * geopoint. Portable: every driver with geo search translates it, and one
+   * without throws `SearchFeatureUnsupportedError` rather than ignoring it.
+   */
+  geo?: SearchGeoParams
   /** Typesense: the fields to search (required by Typesense). */
   query_by?: string | string[]
   /** Alias of `query_by`. */
@@ -288,6 +340,8 @@ export type SearchEngineSearchResponse<T extends Record<string, any> = Record<st
 export interface SearchEngineDriver {
   client: () => Meilisearch
   resetClient?: () => void
+  /** The optional features this driver implements; the rest throw `SearchFeatureUnsupportedError`. */
+  capabilities: SearchEngineCapabilities
 
   search: (index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse>
 

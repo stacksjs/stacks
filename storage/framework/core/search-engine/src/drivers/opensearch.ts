@@ -3,6 +3,8 @@ import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams } from '../params'
 import { validateSearchSchema } from '../schema'
+import { unsupportedFeature } from '../errors'
+import type { ResolvedGeo } from '../params'
 
 interface OpenSearchMeta {
   filterableAttributes?: string[]
@@ -21,6 +23,7 @@ interface OpenSearchMeta {
 interface OpenSearchHit {
   _id: string
   _source?: Record<string, unknown>
+  sort?: unknown[]
 }
 
 interface OpenSearchResponse {
@@ -167,10 +170,32 @@ function filterClauses(filter: SearchFilter | undefined): Record<string, unknown
   return clauses
 }
 
+/**
+ * The geo parameters as OpenSearch `geo_distance` / `geo_bounding_box`
+ * filters and a `_geo_distance` sort (in metres). OpenSearch has no distance
+ * buckets, so `precisionKm` is refused.
+ */
+function openSearchGeo(geo: ResolvedGeo): { filters: Record<string, unknown>[], sort?: Record<string, unknown> } {
+  if (geo.precisionKm)
+    unsupportedFeature('opensearch', 'A distance sort with `precisionKm` buckets', 'OpenSearch orders by exact distance; drop `precisionKm`.')
+  const filters: Record<string, unknown>[] = []
+  if (geo.near && geo.radiusKm)
+    filters.push({ geo_distance: { distance: `${geo.radiusKm}km`, [geo.field]: { lat: geo.near.lat, lon: geo.near.lng } } })
+  if (geo.box) {
+    const [south, west, north, east] = geo.box
+    filters.push({ geo_bounding_box: { [geo.field]: { top_left: { lat: north, lon: west }, bottom_right: { lat: south, lon: east } } } })
+  }
+  const sort = geo.sort && geo.near
+    ? { _geo_distance: { [geo.field]: { lat: geo.near.lat, lon: geo.near.lng }, order: geo.sort, unit: 'm' } }
+    : undefined
+  return { filters, sort }
+}
+
 async function search(index: string, params: SearchEngineSearchParams | string = {}): Promise<any> {
-  const { query: queryText, limit, offset, filter, sort } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+  const { query: queryText, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
   const extra: SearchEngineSearchParams = typeof params === 'string' ? {} : params
-  const filters = filterClauses(filter)
+  const geoRules = geo ? openSearchGeo(geo) : { filters: [] }
+  const filters = [...filterClauses(filter), ...geoRules.filters]
   const textQuery = queryText
     ? { multi_match: { query: queryText, fields: extra.attributesToSearchOn || ['*'] } }
     : { match_all: {} }
@@ -178,29 +203,36 @@ async function search(index: string, params: SearchEngineSearchParams | string =
     ? { bool: { must: [textQuery], filter: filters } }
     : textQuery
 
+  const callerSort = sort
+    ? (isObjectFilter(sort)
+        ? Object.entries(sort).map(([field, dir]) => {
+            assertSafeField('opensearch', field)
+            return { [field]: { order: String(dir).toLowerCase() === 'desc' ? 'desc' : 'asc' } }
+          })
+        : sort)
+    : undefined
+  const sortRules = geoRules.sort
+    ? [...(callerSort === undefined ? [] : Array.isArray(callerSort) ? callerSort : [callerSort]), geoRules.sort]
+    : callerSort
+
   const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, {
     query,
     from: offset,
     size: limit,
-    ...(sort
-      ? {
-          sort: isObjectFilter(sort)
-            ? Object.entries(sort).map(([field, dir]) => {
-                assertSafeField('opensearch', field)
-                return { [field]: { order: String(dir).toLowerCase() === 'desc' ? 'desc' : 'asc' } }
-              })
-            : sort,
-        }
-      : {}),
+    ...(sortRules ? { sort: sortRules } : {}),
     ...(extra.attributesToRetrieve ? { _source: extra.attributesToRetrieve } : {}),
   })
   const total = typeof result.hits?.total === 'number'
     ? result.hits.total
     : Number(result.hits?.total?.value || 0)
-  const hits = (result.hits?.hits || []).map(hit => ({
-    id: hit._source?.id ?? hit._id,
-    ...hit._source,
-  }))
+  const hits = (result.hits?.hits || []).map((hit) => {
+    const doc: Record<string, unknown> = { id: hit._source?.id ?? hit._id, ...hit._source }
+    // The distance sort is the last rule, so its value is the hit's last sort value.
+    const distance = geoRules.sort ? hit.sort?.at(-1) : undefined
+    if (geo && typeof distance === 'number')
+      doc._meta = { geoDistanceMeters: { [geo.field]: distance } }
+    return doc
+  })
 
   return {
     hits,
@@ -461,6 +493,9 @@ async function resetSettings(index: string): Promise<any> {
 }
 
 const opensearch: SearchEngineDriver = {
+  capabilities: {
+    geo: { radius: true, box: true, sort: true, precision: false },
+  },
   client: () => ({ request, configuration }) as unknown as ReturnType<SearchEngineDriver['client']>,
   search,
   createIndex,

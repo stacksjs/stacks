@@ -1,9 +1,11 @@
-import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, SearchResponse, Settings, Synonyms, TypoTolerance } from 'meilisearch'
-import type { CreateIndexOptions, SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
+import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, Settings, Synonyms, TypoTolerance } from 'meilisearch'
+import type { CreateIndexOptions, SearchEngineDriver, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter } from '@stacksjs/types'
+import type { ResolvedGeo } from '../params'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
 import { settingsFromSchema, validateSearchSchema } from '../schema'
+import { unsupportedFeature } from '../errors'
 
 // `meilisearch` is an opt-in dependency: it is only installed when the
 // `meilisearch` search driver is selected in `config/search-engine.ts`.
@@ -71,14 +73,40 @@ const PASSTHROUGH_SEARCH_OPTIONS = [
   'showRankingScore',
 ] as const
 
-async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchResponse<Record<string, any>>> {
-  const { query, limit, offset, filter, sort } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+/**
+ * The geo parameters as Meilisearch filter and sort rules.
+ *
+ * Meilisearch keeps a document's coordinates in `_geo`, whatever field the
+ * caller named, and has no distance buckets, so `precisionKm` is refused
+ * rather than quietly ordering by exact distance.
+ */
+function meiliGeo(geo: ResolvedGeo): { filters: string[], sort?: string } {
+  if (geo.precisionKm)
+    unsupportedFeature('meilisearch', 'A distance sort with `precisionKm` buckets', 'Meilisearch orders by exact distance; drop `precisionKm`.')
+  const filters: string[] = []
+  if (geo.near && geo.radiusKm)
+    filters.push(`_geoRadius(${geo.near.lat}, ${geo.near.lng}, ${Math.round(geo.radiusKm * 1000)})`)
+  if (geo.box) {
+    const [south, west, north, east] = geo.box
+    filters.push(`_geoBoundingBox([${north}, ${east}], [${south}, ${west}])`)
+  }
+  const sort = geo.sort && geo.near ? `_geoPoint(${geo.near.lat}, ${geo.near.lng}):${geo.sort}` : undefined
+  return { filters, sort }
+}
+
+async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+  const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+  const geoRules = geo ? meiliGeo(geo) : { filters: [] as string[] }
 
   const options: SearchParams = { limit, offset }
   const meiliFilter = convertToFilter(filter)
-  if (meiliFilter !== undefined)
+  if (geoRules.filters.length > 0)
+    options.filter = [...(meiliFilter === undefined ? [] : Array.isArray(meiliFilter) ? meiliFilter : [meiliFilter]), ...geoRules.filters]
+  else if (meiliFilter !== undefined)
     options.filter = meiliFilter
   const sortRules = sortToList('meilisearch', sort)
+  if (geoRules.sort)
+    sortRules.push(geoRules.sort)
   if (sortRules.length > 0)
     options.sort = sortRules
 
@@ -87,7 +115,19 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
       (options as Record<string, unknown>)[key] = params[key]
   }
 
-  return await client().index(index).search(query, options)
+  const result = await client().index(index).search(query, options)
+  if (!geo?.sort)
+    return result
+
+  // A distance sort makes Meilisearch report each hit's `_geoDistance`, in
+  // metres; it is surfaced where the other drivers put it.
+  return {
+    ...result,
+    hits: result.hits.map((hit) => {
+      const distance = (hit as { _geoDistance?: number })._geoDistance
+      return typeof distance === 'number' ? { ...hit, _meta: { geoDistanceMeters: { [geo.field]: distance } } } : hit
+    }),
+  }
 }
 
 async function addDocument(indexName: string, params: any): Promise<EnqueuedTask> {
@@ -410,6 +450,9 @@ function convertToFilter(filter: SearchFilter | undefined): string | Array<strin
 const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
+  capabilities: {
+    geo: { radius: true, box: true, sort: true, precision: false },
+  },
   search,
 
   getIndex,

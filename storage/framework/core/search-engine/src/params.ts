@@ -1,4 +1,4 @@
-import type { SearchEngineSearchParams, SearchFilter, SearchSort } from '@stacksjs/types'
+import type { GeoPoint, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchSort } from '@stacksjs/types'
 
 /**
  * The search parameters every driver reads, resolved once.
@@ -17,6 +17,18 @@ export interface ResolvedSearchParams {
   offset: number
   filter?: SearchFilter
   sort?: SearchSort
+  geo?: ResolvedGeo
+}
+
+/** `SearchGeoParams`, checked, with the sort default applied. */
+export interface ResolvedGeo {
+  field: string
+  near?: GeoPoint
+  radiusKm?: number
+  box?: [number, number, number, number]
+  /** Absent when results are not ordered by distance. */
+  sort?: 'asc' | 'desc'
+  precisionKm?: number
 }
 
 export const DEFAULT_SEARCH_LIMIT = 20
@@ -51,7 +63,79 @@ export function resolveSearchParams(
     offset = (page - 1) * limit
   }
 
-  return { query, limit, offset, filter: p.filter, sort: p.sort }
+  const geo = p.geo == null ? undefined : resolveGeo(p.geo)
+
+  return { query, limit, offset, filter: p.filter, sort: p.sort, ...(geo ? { geo } : {}) }
+}
+
+function finite(name: string, value: unknown, min: number, max: number): number {
+  const n = typeof value === 'number' ? value : Number.NaN
+  if (!Number.isFinite(n) || n < min || n > max)
+    throw new TypeError(`[search] \`geo.${name}\` must be a number from ${min} to ${max}, got ${JSON.stringify(value)}`)
+  return n
+}
+
+function positive(name: string, value: unknown): number {
+  const n = typeof value === 'number' ? value : Number.NaN
+  if (!Number.isFinite(n) || n <= 0)
+    throw new TypeError(`[search] \`geo.${name}\` must be a positive number of kilometres, got ${JSON.stringify(value)}`)
+  return n
+}
+
+/**
+ * The geo parameters, refused when they cannot mean anything: an unsafe field
+ * name, coordinates off the globe, a radius or a sort with no point to measure
+ * from, a box whose south edge is north of its north edge.
+ */
+export function resolveGeo(geo: SearchGeoParams): ResolvedGeo {
+  if (typeof geo !== 'object' || geo === null)
+    throw new TypeError(`[search] \`geo\` must be an object, got ${JSON.stringify(geo)}`)
+  if (typeof geo.field !== 'string')
+    throw new TypeError('[search] `geo.field` names the geopoint field to search')
+  assertSafeField('search', geo.field)
+
+  const resolved: ResolvedGeo = { field: geo.field }
+  if (geo.near != null) {
+    resolved.near = {
+      lat: finite('near.lat', geo.near.lat, -90, 90),
+      lng: finite('near.lng', geo.near.lng, -180, 180),
+    }
+  }
+  if (geo.radiusKm != null) {
+    if (!resolved.near)
+      throw new TypeError('[search] `geo.radiusKm` needs `geo.near`, the point to measure the radius from')
+    resolved.radiusKm = positive('radiusKm', geo.radiusKm)
+  }
+  if (geo.box != null) {
+    if (!Array.isArray(geo.box) || geo.box.length !== 4)
+      throw new TypeError('[search] `geo.box` is [south, west, north, east]')
+    const [south, west, north, east] = geo.box
+    const box: [number, number, number, number] = [
+      finite('box[0] (south)', south, -90, 90),
+      finite('box[1] (west)', west, -180, 180),
+      finite('box[2] (north)', north, -90, 90),
+      finite('box[3] (east)', east, -180, 180),
+    ]
+    if (box[0] > box[2])
+      throw new TypeError('[search] `geo.box` south edge is north of its north edge; the box is [south, west, north, east]')
+    resolved.box = box
+  }
+  if (geo.sort !== undefined && geo.sort !== false && geo.sort !== 'asc' && geo.sort !== 'desc')
+    throw new TypeError(`[search] \`geo.sort\` is 'asc', 'desc' or false, got ${JSON.stringify(geo.sort)}`)
+  const sort = geo.sort === false ? undefined : (geo.sort ?? (resolved.near ? 'asc' : undefined))
+  if (sort) {
+    if (!resolved.near)
+      throw new TypeError('[search] sorting by distance needs `geo.near`, the point to measure from')
+    resolved.sort = sort
+  }
+  if (geo.precisionKm != null) {
+    if (!resolved.sort)
+      throw new TypeError('[search] `geo.precisionKm` buckets the distance sort, so it needs one')
+    resolved.precisionKm = positive('precisionKm', geo.precisionKm)
+  }
+  if (!resolved.radiusKm && !resolved.box && !resolved.sort)
+    throw new TypeError('[search] `geo` needs `radiusKm`, `box` or a distance sort to do anything')
+  return resolved
 }
 
 /** An object filter: `{ field: value }`, as opposed to engine syntax. */

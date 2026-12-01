@@ -102,3 +102,27 @@ describe('a declared useSearch schema', () => {
     expect(attempts).toBe(0)
   })
 })
+
+describe('Model.search().near()', () => {
+  test('sends a geo search on the named field, combined with the filter and the model\'s query_by', async () => {
+    const seen: unknown[] = []
+    const original = driver.search
+    driver.search = async (_index, params) => {
+      seen.push(params)
+      return { hits: [], query: '', processingTimeMs: 0, limit: 20, offset: 0, estimatedTotalHits: 0 }
+    }
+    restore.push(() => { driver.search = original })
+
+    await Street.search('haupt')
+      .where({ city: 'Berlin' })
+      .near('location', { lat: 52.52, lng: 13.405 }, { radiusKm: 5, precisionKm: 1 })
+      .get()
+
+    expect(seen).toEqual([{
+      q: 'haupt',
+      query_by: 'name',
+      filter: { city: 'Berlin' },
+      geo: { field: 'location', near: { lat: 52.52, lng: 13.405 }, radiusKm: 5, precisionKm: 1 },
+    }])
+  })
+})

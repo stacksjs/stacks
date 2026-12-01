@@ -18,7 +18,9 @@ import type {
 } from 'meilisearch'
 import { app, searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
+import type { ResolvedGeo } from '../params'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { unsupportedFeature } from '../errors'
 import { validateSearchSchema } from '../schema'
 
 type TypesenseConfig = {
@@ -465,7 +467,27 @@ const PORTABLE_KEYS: ReadonlySet<string> = new Set([
   'queryBy',
   'filter_by',
   'sort_by',
+  'geo',
 ])
+
+/** The geo filter clauses: a radius around `near`, and a box as a four-corner polygon. */
+function typesenseGeoFilter(geo: ResolvedGeo): string | undefined {
+  const clauses: string[] = []
+  if (geo.near && geo.radiusKm)
+    clauses.push(`${geo.field}:(${geo.near.lat}, ${geo.near.lng}, ${geo.radiusKm} km)`)
+  if (geo.box) {
+    const [south, west, north, east] = geo.box
+    clauses.push(`${geo.field}:(${north}, ${west}, ${north}, ${east}, ${south}, ${east}, ${south}, ${west})`)
+  }
+  return clauses.length ? clauses.join(' && ') : undefined
+}
+
+/** The distance sort rule, with the precision bucket when one is asked for. */
+function typesenseGeoSort(geo: ResolvedGeo): string | undefined {
+  if (!geo.sort || !geo.near) return undefined
+  const precision = geo.precisionKm ? `, precision: ${geo.precisionKm}km` : ''
+  return `${geo.field}(${geo.near.lat}, ${geo.near.lng}${precision}):${geo.sort}`
+}
 
 /** A pass-through value as Typesense reads it: lists comma-separated, the rest as text. */
 function passThroughValue(key: string, value: unknown): string {
@@ -485,9 +507,17 @@ function passThroughValue(key: string, value: unknown): string {
  * unlisted keys reach the engine.
  */
 function buildSearchParameters(index: string, params: SearchEngineSearchParams, options: { requireQueryBy?: boolean } = {}): { parameters: Record<string, string>, query: string, limit: number, offset: number } {
-  const { query, limit, offset, filter, sort } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
-  const filterBy = (params.filter_by as string | undefined) || convertToFilterBy(filter)
-  const sortBy = (params.sort_by as string | undefined) || sortToList('typesense', sort).join(',')
+  const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
+  const callerFilter = (params.filter_by as string | undefined) || convertToFilterBy(filter)
+  const geoFilter = geo ? typesenseGeoFilter(geo) : undefined
+  // Both must hold. The caller's clause is parenthesised so an `||` in it
+  // cannot swallow the geo clause.
+  const filterBy = callerFilter && geoFilter ? `(${callerFilter}) && ${geoFilter}` : (callerFilter || geoFilter)
+  // The distance order follows the caller's own rules, so a
+  // `_text_match(buckets: N)` rule ranks first and distance breaks ties.
+  const sortBy = [(params.sort_by as string | undefined) || sortToList('typesense', sort).join(','), geo ? typesenseGeoSort(geo) : undefined]
+    .filter(Boolean)
+    .join(',')
 
   /*
    * No `id` fallback. Typesense refuses `id` as a query field outright, so
@@ -855,7 +885,7 @@ async function getSettings(index: string): Promise<Settings> {
  * an empty object, as if the index had no such setting.
  */
 function unsupported(feature: string, hint: string): never {
-  throw new Error(`[search/typesense] ${feature} is not supported by Typesense. ${hint}`)
+  return unsupportedFeature('typesense', feature, hint)
 }
 
 const perQuery = 'Typesense takes it per search request, not as an index setting.'
@@ -914,6 +944,9 @@ async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
 
 const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
+  capabilities: {
+    geo: { radius: true, box: true, sort: true, precision: true },
+  },
   resetClient: () => {
     _config = null
     indexSettings.clear()
