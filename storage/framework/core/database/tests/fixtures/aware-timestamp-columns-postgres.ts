@@ -2,9 +2,10 @@
  * An aware timestamp column on a framework table: found, reported, and only
  * converted when asked (stacksjs/stacks#2902).
  *
- * Runs against a scratch database whose TimeZone the caller pinned away from
- * UTC, so the shift the framework's naive literal suffers in an aware column
- * is deterministic rather than dependent on the server's default.
+ * Runs against a scratch database whose own TimeZone the caller pinned away
+ * from UTC. Every connection asks for UTC when it opens, so the framework's
+ * zone-less literal lands as the instant it means even in an aware column.
+ * Before that, it was read in the database's zone and stored 8 hours early.
  *
  * Prints `aware timestamp columns OK` on success.
  */
@@ -41,7 +42,7 @@ assert.equal(await columnType(), 'timestamp without time zone')
 assert.deepEqual(await findAwareTimestampColumns(), [])
 
 const zone = (await db.unsafe(`SELECT current_setting('TimeZone') AS tz`).execute() as Array<{ tz: string }>)[0]!.tz
-assert.notEqual(zone, 'UTC', 'the caller pins a non-UTC zone so the shift is deterministic')
+assert.equal(zone, 'UTC', 'the connection asks for UTC over the database default the caller pinned')
 
 // The violation an older corpus or a hand-written migration leaves behind.
 await db.unsafe(`ALTER TABLE oauth_access_tokens ALTER COLUMN expires_at TYPE timestamptz`).execute()
@@ -59,8 +60,7 @@ const storedInstant = async (): Promise<Date> => {
   return rows[0]!.expires_at
 }
 
-const shifted = await storedInstant()
-assert.notEqual(shifted.getTime(), intended.getTime(), 'an aware column shifts the naive literal by the session offset')
+assert.equal((await storedInstant()).getTime(), intended.getTime(), 'an aware column stores the naive literal as the instant it means')
 
 // Default: reported, never altered.
 delete process.env[AWARE_TIMESTAMP_CONVERSION_ENV]
@@ -73,7 +73,7 @@ process.env[AWARE_TIMESTAMP_CONVERSION_ENV] = '1'
 const converted = await ensureUtcDatetimeColumns()
 assert.deepEqual(converted, { success: true, converted: 1 })
 assert.equal(await columnType(), 'timestamp without time zone')
-assert.equal((await storedInstant()).getTime(), intended.getTime(), 'the cast reads back through the session zone, undoing the write')
+assert.equal((await storedInstant()).getTime(), intended.getTime(), 'the conversion keeps the instant')
 
 // Idempotent: nothing left to find or convert.
 assert.deepEqual(await findAwareTimestampColumns(), [])

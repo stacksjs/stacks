@@ -19,13 +19,15 @@
  * This is the ALTER that repairs them. Same shape as `ensureUuidColumns`:
  * idempotent, driver-gated, and safe to run on every `buddy migrate`.
  *
- * Postgres has the same failure in mirror image. Its naive type is
+ * Postgres had the same failure in mirror image. Its naive type is
  * `timestamp without time zone`, which the table creators declare, and a
- * column that is `timestamp with time zone` instead shifts every value the
- * framework writes into it by the session timezone's offset - because the
+ * column that is `timestamp with time zone` instead shifted every value the
+ * framework wrote into it by the session timezone's offset - because the
  * framework writes a naive literal and Postgres interprets one written into an
- * aware column in that zone (stacksjs/stacks#2902). Those columns are reported
- * rather than altered by default; see `ensureNaiveTimestampColumns` below.
+ * aware column in that zone (stacksjs/stacks#2902). Every Postgres connection
+ * now opens in UTC, so new values land correctly in either type. Such columns
+ * are still reported, and converted when asked, because they are not the type
+ * the framework declares; see `ensureNaiveTimestampColumns` below.
  *
  * ## Why the conversion preserves the intended value
  *
@@ -39,8 +41,10 @@
  * other and cannot be recovered by any conversion.
  *
  * Pinning the session timezone instead would have been the other way to fix
- * this, but it is not reachable: Bun's `SQL` is a connection pool that
- * exposes no connection-string parameter, option, or connect hook for it, so
+ * this, but it is not reachable on MySQL: Bun's `SQL` is a connection pool
+ * that exposes no connection-string parameter, option, or connect hook for it
+ * there (its `connection` startup parameters are Postgres only, which is how
+ * Postgres connections are pinned to UTC), so
  * a `SET time_zone` applies to one pooled connection and every other
  * connection keeps the server default (measured: 7 of 8 connections missed
  * it).
@@ -188,13 +192,13 @@ export interface AwareTimestampColumn {
  *
  * The framework writes a naive literal (`sqlDateTime()`, no offset) and
  * Postgres interprets one written into an aware column in the SESSION
- * timezone, so on any server whose zone is not UTC the stored instant is
- * shifted by that offset. Measured: with the session zone at `Asia/Manila`,
- * `2026-10-14T12:00:00.000` into `timestamptz` reads back as
- * `2026-10-14T04:00:00.000Z`, and that is enough to make token issuance fail
- * with `Failed to persist the requested access token`, because the
- * read-back check compares the stored expiry against the instant it asked for
- * and the two genuinely differ (stacksjs/stacks#2902).
+ * timezone. While sessions took the server's zone, the stored instant was
+ * shifted by that offset on any server not in UTC. Measured: with the session
+ * zone at `Asia/Manila`, `2026-10-14T12:00:00.000` into `timestamptz` read back
+ * as `2026-10-14T04:00:00.000Z`, which made token issuance fail with
+ * `Failed to persist the requested access token` (stacksjs/stacks#2902).
+ * Sessions now open in UTC, so that no longer happens to new values, but
+ * values written before it on such a server are still shifted.
  *
  * The table creators declare `timestamp without time zone`, so a database the
  * framework built has none of these. One appears from a hand-written
@@ -223,12 +227,12 @@ export async function findAwareTimestampColumns(): Promise<AwareTimestampColumn[
 /**
  * The `ALTER` that makes one aware column naive.
  *
- * The cast reads the stored instant through the session timezone, which is the
- * same interpretation applied when the naive literal was written, so what
- * lands in the naive column is the literal the application originally wrote.
- * Rows written under a *different* session zone - a server that moved, or a
- * DST boundary - were already inconsistent with each other and no conversion
- * recovers them. Exactly the reasoning the MySQL pass above rests on.
+ * The cast reads the stored instant through the session timezone, UTC, which
+ * is the same interpretation applied when the naive literal was written, so
+ * what lands in the naive column is the literal the application wrote. Rows
+ * written while sessions took a different zone - before connections opened in
+ * UTC on a server that was not, a server that moved, or a DST boundary - are
+ * shifted by that zone's offset, and this conversion keeps them as they are.
  *
  * Identifiers come from `information_schema` and are re-validated here before
  * being spliced into DDL, which cannot take a placeholder.
@@ -251,15 +255,16 @@ export function formatAwareTimestampWarning(columns: readonly AwareTimestampColu
   const sample = columns.slice(0, 5).map(column => `  ${column.table}.${column.column}`)
 
   return [
-    `[datetime-columns] ${columns.length} framework column(s) are \`timestamp with time zone\`, which this framework does not write correctly:`,
+    `[datetime-columns] ${columns.length} framework column(s) are \`timestamp with time zone\`, where the framework declares \`timestamp\` (without time zone):`,
     ...sample,
     columns.length > sample.length ? `  ... and ${columns.length - sample.length} more` : '',
     '',
-    'The framework writes a naive UTC literal, and Postgres reads one written into an aware column in the session',
-    'timezone, so every timestamp in these columns is shifted by that offset. A read-back check comparing a stored',
-    'expiry against the instant it asked for then fails, which surfaces as a 500 about persistence (#2902).',
+    'The framework writes timestamps without a zone, meaning UTC, and Postgres reads one written into one of these',
+    'columns in the session timezone. Sessions now open in UTC, so new values are stored correctly. Values written',
+    'by earlier versions on a server whose zone was not UTC were read in that zone and are off by its offset (#2902);',
+    'converting keeps them as they are.',
     '',
-    `Convert them in place, preserving what the application wrote: re-run with ${AWARE_TIMESTAMP_CONVERSION_ENV}=1, or`,
+    `Convert them to the declared type: re-run with ${AWARE_TIMESTAMP_CONVERSION_ENV}=1, or`,
     'by hand:',
     ...columns.slice(0, 5).map(column => `  ${convertToNaiveSql(column)};`),
   ].filter(line => line !== '').join('\n')

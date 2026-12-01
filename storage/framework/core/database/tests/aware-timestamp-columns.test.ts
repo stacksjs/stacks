@@ -9,15 +9,15 @@ import { SQL } from 'bun'
  * (stacksjs/stacks#2902).
  *
  * The framework writes a naive UTC literal and Postgres interprets one written
- * into an aware column in the session timezone, so every value in such a
- * column is shifted by that offset. That is enough to fail token issuance with
- * `Failed to persist the requested access token`, because the read-back check
- * compares the stored expiry against the instant it asked for.
+ * into an aware column in the session timezone. While the session took the
+ * server's zone, every value in such a column was shifted by its offset, which
+ * was enough to fail token issuance with `Failed to persist the requested
+ * access token`. Every connection now opens in UTC, and the fixture checks
+ * that it does even on a database whose own default is not UTC.
  *
  * The scratch database's TimeZone is pinned away from UTC here rather than in
  * the fixture: `ALTER DATABASE` reaches every new connection, while a `SET`
- * would reach one connection of a pool (the same reason `datetime-columns.ts`
- * does not pin MySQL's session zone).
+ * would reach one connection of a pool.
  *
  * Needs STACKS_TEST_POSTGRES_URL pointing at a local server whose user may
  * create databases. A uniquely named scratch database is created and dropped.

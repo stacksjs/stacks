@@ -10,6 +10,20 @@ for (const dialect of ['sqlite', 'postgres'] as const) {
   }, 30000)
 }
 
+test.skipIf(!disposablePostgresUrl())('postgres row leases read heartbeats as UTC on a database whose zone is not', async () => {
+  await withDisposableDatabase('postgres', async (database) => {
+    const server = new URL(disposablePostgresUrl()!)
+    const admin = new SQL({ url: server.href, database: decodeURIComponent(server.pathname.slice(1)) || undefined })
+    try {
+      await admin.unsafe(`ALTER DATABASE "${database.name}" SET TimeZone TO 'Asia/Manila'`)
+    }
+    finally {
+      await admin.close()
+    }
+    assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/row-lease-zone.ts`, { env: { ...database.env, APP_ENV: 'test' }, envFile: false, preload: [] }), 'zoned row leases OK')
+  })
+}, 30000)
+
 test.skipIf(!disposablePostgresUrl())('postgres row leases admit one simultaneous first claimant at default and serializable isolation', async () => {
   await withDisposableDatabase('postgres', async database => {
     assertIsolatedOk(await runIsolated(`${import.meta.dir}/fixtures/row-lease-contention.ts`, {
