@@ -29,9 +29,12 @@ export function craftRuntimeAsset(target: DesktopTargetName): string | null {
   return names[target] ?? null
 }
 
-/** The runtime's file name inside that archive. */
-export function craftRuntimeBinaryName(target: DesktopTargetName): string {
-  return target.startsWith('win32-') ? 'craft.exe' : 'craft'
+type CraftRuntimeProfile = 'full' | 'webview'
+
+/** The runtime profile's file name inside the archive. */
+export function craftRuntimeBinaryName(target: DesktopTargetName, profile: CraftRuntimeProfile = 'full'): string {
+  const name = profile === 'webview' ? 'craft-webview' : 'craft'
+  return target.startsWith('win32-') ? `${name}.exe` : name
 }
 
 /** Files a Windows app needs beside the runtime, when they sit beside it: Craft ships `WebView2Loader.dll` in its archive. */
@@ -77,6 +80,8 @@ export interface FetchCraftRuntimeOptions {
   target: DesktopTargetName
   /** The Craft version to fetch (`0.0.499`): the one the installed `craft-native` is. */
   version: string
+  /** Which executable to use from the verified archive. Defaults to full Craft. */
+  profile?: CraftRuntimeProfile
   /** Where this target's runtime is kept: `storage/framework/desktop/runtimes/<target>`. */
   directory: string
   fetcher?: (url: string) => Promise<Response>
@@ -124,7 +129,8 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
   const asset = craftRuntimeAsset(target)
   if (!asset) throw new Error(`Craft publishes no runtime for ${target}. Build one there and name it in desktop.webview.runtime['${target}'].`)
 
-  const binary = join(directory, craftRuntimeBinaryName(target))
+  const binaryName = craftRuntimeBinaryName(target, options.profile)
+  const binary = join(directory, binaryName)
   const stamp = join(directory, '.craft-version')
   if (existsSync(binary) && existsSync(stamp) && readFileSync(stamp, 'utf8').split(' ')[0] === tag)
     return { binary, version, fetched: false }
@@ -164,8 +170,8 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
     writeFileSync(archive, bytes)
     ;(options.unpack ?? unpackArchive)(archive, staging)
     rmSync(archive, { force: true })
-    if (!existsSync(join(staging, craftRuntimeBinaryName(target))))
-      throw new Error(`${asset} from Craft ${tag} has no ${craftRuntimeBinaryName(target)} inside (it has: ${readdirSync(staging).join(', ') || 'nothing'}).`)
+    if (!existsSync(join(staging, binaryName)))
+      throw new Error(`${asset} from Craft ${tag} has no ${binaryName} inside (it has: ${readdirSync(staging).join(', ') || 'nothing'}).`)
     writeFileSync(join(staging, '.craft-version'), `${tag} ${sha256}`)
     rmSync(directory, { recursive: true, force: true })
     mkdirSync(dirname(directory), { recursive: true })

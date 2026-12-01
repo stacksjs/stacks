@@ -19,21 +19,22 @@ afterEach(() => {
 })
 
 /** A Craft release as GitHub serves it: a manifest and the archives it describes. The "archive" is unpacked by the test's own unpacker. */
-function release(tag: string, files: Record<string, string>, overrides: { sha256?: string, size?: number, manifestTag?: string } = {}) {
+function release(tag: string, files: Record<string, string>, overrides: { sha256?: string, size?: number, manifestTag?: string, asset?: string } = {}) {
   const archive = new TextEncoder().encode(JSON.stringify(files))
   const asked: string[] = []
+  const asset = overrides.asset ?? 'craft-windows-x64.zip'
   const manifest = {
     schemaVersion: 1,
     repository: 'craft-native/craft',
     tag: overrides.manifestTag ?? tag,
-    assets: [{ name: 'craft-windows-x64.zip', size: overrides.size ?? archive.byteLength, sha256: overrides.sha256 ?? createHash('sha256').update(archive).digest('hex') }],
+    assets: [{ name: asset, size: overrides.size ?? archive.byteLength, sha256: overrides.sha256 ?? createHash('sha256').update(archive).digest('hex') }],
   }
   return {
     asked,
     fetcher: async (url: string): Promise<Response> => {
       asked.push(url)
       if (url === `https://github.com/craft-native/craft/releases/download/${tag}/release-manifest.json`) return new Response(JSON.stringify(manifest))
-      if (url === `https://github.com/craft-native/craft/releases/download/${tag}/craft-windows-x64.zip`) return new Response(archive)
+      if (url === `https://github.com/craft-native/craft/releases/download/${tag}/${asset}`) return new Response(archive)
       return new Response('missing', { status: 404 })
     },
     unpack: (file: string, directory: string): void => {
@@ -61,6 +62,30 @@ describe('a Craft runtime for another platform', () => {
     expect((await fetchCraftRuntime({ target: 'win32-x64', version: '0.0.500', directory, fetcher: newer.fetcher, unpack: newer.unpack })).fetched).toBe(true)
     expect(readFileSync(first.binary, 'utf8')).toBe('MZ newer')
     expect(existsSync(join(directory, 'WebView2Loader.dll'))).toBe(false)
+  })
+
+  test('selects the dedicated webview and keeps the default full executable available', async () => {
+    const directory = join(temporary(), 'darwin-arm64')
+    const craft = release('v0.0.556', { craft: 'full runtime', 'craft-webview': 'dedicated runtime' }, { asset: 'craft-darwin-arm64.zip' })
+    const options = { target: 'darwin-arm64' as const, version: '0.0.556', directory, fetcher: craft.fetcher, unpack: craft.unpack }
+    const webview = await fetchCraftRuntime({ ...options, profile: 'webview' })
+    expect(webview).toEqual({ binary: join(directory, 'craft-webview'), version: '0.0.556', fetched: true })
+    expect(readFileSync(webview.binary, 'utf8')).toBe('dedicated runtime')
+
+    const offline = async () => { throw new Error('offline') }
+    const full = await fetchCraftRuntime({ ...options, fetcher: offline })
+    expect(full).toEqual({ binary: join(directory, 'craft'), version: '0.0.556', fetched: false })
+    expect(readFileSync(full.binary, 'utf8')).toBe('full runtime')
+    expect((await fetchCraftRuntime({ ...options, profile: 'webview', fetcher: offline })).fetched).toBe(false)
+  })
+
+  test('a request for the webview fails if the archive contains only full Craft', async () => {
+    const craft = release('v0.0.556', { craft: 'full runtime' }, { asset: 'craft-darwin-arm64.zip' })
+    const directory = join(temporary(), 'darwin-arm64')
+    const options = { target: 'darwin-arm64' as const, version: '0.0.556', directory, fetcher: craft.fetcher, unpack: craft.unpack }
+    const full = await fetchCraftRuntime(options)
+    await expect(fetchCraftRuntime({ ...options, profile: 'webview' })).rejects.toThrow('has no craft-webview inside')
+    expect(readFileSync(full.binary, 'utf8')).toBe('full runtime')
   })
 
   test('is never unpacked when it is not the file the release describes, and the kept copy survives', async () => {
