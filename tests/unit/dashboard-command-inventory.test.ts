@@ -10,6 +10,11 @@ const commandAction = readFileSync(
   resolve('storage/framework/defaults/app/Actions/Dashboard/Infrastructure/CommandIndexAction.ts'),
   'utf8',
 )
+// The inventory both the list and the Run endpoint read, so they agree on what exists.
+const commandInventory = readFileSync(
+  resolve('storage/framework/defaults/app/Actions/Dashboard/Infrastructure/command-run.ts'),
+  'utf8',
+)
 const actionAction = readFileSync(
   resolve('storage/framework/defaults/app/Actions/Dashboard/Source/source-inventory.ts'),
   'utf8',
@@ -31,7 +36,9 @@ describe('dashboard command inventory', () => {
    * a default the loader falls back to.
    */
   test('reads the directory the CLI loads commands from', () => {
-    expect(commandAction).toContain("join(projectRoot, 'app/Commands')")
+    expect(commandAction).toContain('commandInventory(process.cwd())')
+    expect(commandInventory).toContain("join(projectRoot, 'app/Commands')")
+    expect(commandInventory).not.toContain('frameworkDefaultsRoot')
     expect(commandAction).not.toContain('frameworkDefaultsRoot')
     expect(actionAction).toContain('frameworkDefaultsRoot')
   })
