@@ -9,6 +9,9 @@ set -eu
 
 ASSUME_YES=0
 PROJECT_NAME=""
+# This standalone pre-Bun entry uses the same exact acquisition pin as the
+# framework installer and CI. Buddy checks SDK ranges once Bun is available.
+PANTRY_VERSION="${PANTRY_VERSION:-0.11.205}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -33,63 +36,132 @@ while [ "$#" -gt 0 ]; do
 done
 
 TEMP_DIR=""
+ACTIVE_PID=""
 cleanup() {
+  if [ -n "$ACTIVE_PID" ]; then
+    kill -KILL "$ACTIVE_PID" 2>/dev/null || true
+    wait "$ACTIVE_PID" 2>/dev/null || true
+    ACTIVE_PID=""
+  fi
   if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
     rm -rf "$TEMP_DIR"
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Keep the current transport/extractor owned until it has settled, including
+# when the shell is interrupted while waiting for it.
+run_owned() {
+  "$@" &
+  ACTIVE_PID=$!
+  if wait "$ACTIVE_PID"; then
+    status=0
+  else
+    status=$?
+  fi
+  ACTIVE_PID=""
+  return "$status"
+}
+
+has_tty() {
+  ( : < /dev/tty ) 2>/dev/null
+}
 
 confirm_install() {
   if [ "$ASSUME_YES" -eq 1 ]; then
     return 0
   fi
 
-  if [ ! -r /dev/tty ]; then
+  if ! has_tty; then
     echo "Pantry is required to provision Bun and the local toolchain."
     echo "Run again with --yes to approve its installation."
     return 1
   fi
 
   printf "Pantry will install Bun and the local development toolchain. Continue? [Y/n] " > /dev/tty
-  IFS= read -r answer < /dev/tty || answer=""
+  if ! IFS= read -r answer < /dev/tty; then
+    echo "Installation cancelled. Run again with --yes to approve installation."
+    return 1
+  fi
   case "$answer" in
     ""|y|Y|yes|YES|Yes) return 0 ;;
     *) echo "Installation cancelled."; return 1 ;;
   esac
 }
 
-# --- Pantry installer (inlined so it works via curl-pipe-bash before clone) ---
+# Inlined because stdin-pipe entry runs before Bun or a framework checkout.
 ensure_pantry() {
   if command -v pantry >/dev/null 2>&1; then
+    verify_pantry pantry
     return
   fi
 
   confirm_install || exit 1
 
-  OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-  ARCH=$(uname -m)
-  case "$ARCH" in
-    x86_64|amd64) ARCH="x64" ;;
-    arm64|aarch64) ARCH="arm64" ;;
+  pantry_os=$(uname -s)
+  pantry_arch=$(uname -m)
+  case "$pantry_os" in
+    Darwin) pantry_os="darwin" ;;
+    Linux) pantry_os="linux" ;;
+    *) printf 'Unsupported Pantry bootstrap OS: %s\n' "$pantry_os" >&2; exit 1 ;;
+  esac
+  case "$pantry_arch" in
+    x86_64|amd64) pantry_arch="x64" ;;
+    arm64|aarch64) pantry_arch="arm64" ;;
+    *) printf 'Unsupported Pantry bootstrap architecture: %s\n' "$pantry_arch" >&2; exit 1 ;;
   esac
 
   INSTALL_DIR="${HOME}/.local/bin"
+  if [ -e "${INSTALL_DIR}/pantry" ] || [ -L "${INSTALL_DIR}/pantry" ]; then
+    printf 'Pantry already exists at %s/pantry but is not selected on PATH. Put the required version first on PATH and retry; it has not been replaced.\n' "$INSTALL_DIR" >&2
+    exit 1
+  fi
   mkdir -p "$INSTALL_DIR"
 
-  ZIP="pantry-${OS}-${ARCH}.zip"
-  URL="https://github.com/home-lang/pantry/releases/latest/download/${ZIP}"
+  ZIP="pantry-${pantry_os}-${pantry_arch}.zip"
+  URL="https://github.com/pantry-pm/pantry/releases/download/v${PANTRY_VERSION}/${ZIP}"
 
   echo "Downloading Pantry from ${URL}..."
-  TEMP_DIR=$(mktemp -d)
-  curl -fsSL -o "${TEMP_DIR}/${ZIP}" "$URL"
-  unzip -oq "${TEMP_DIR}/${ZIP}" -d "$INSTALL_DIR"
-  chmod +x "${INSTALL_DIR}/pantry"
+  TEMP_DIR=$(mktemp -d "${INSTALL_DIR}/.stacks-pantry.XXXXXX")
+  run_owned curl -fsSL -o "${TEMP_DIR}/${ZIP}" "$URL"
+  run_owned unzip -oq "${TEMP_DIR}/${ZIP}" pantry -d "$TEMP_DIR"
+  chmod +x "${TEMP_DIR}/pantry"
+  verify_pantry "${TEMP_DIR}/pantry"
+  # Stage on the destination filesystem. A failed download, extraction or
+  # identity check never publishes an unverified executable into the user bin.
+  if [ -e "${INSTALL_DIR}/pantry" ] || [ -L "${INSTALL_DIR}/pantry" ]; then
+    printf 'Pantry appeared at the installation destination; it has not been replaced. Retry with that command selected on PATH.\n' >&2
+    exit 1
+  fi
+  # The existing parent directory fixes the destination basename to pantry.
+  # An exclusive hard link refuses any racing file, directory or symlink.
+  if ! run_owned ln "${TEMP_DIR}/pantry" "${INSTALL_DIR}/"; then
+    printf 'Could not publish Pantry without replacing an existing entry. No existing entry was replaced.\n' >&2
+    exit 1
+  fi
   rm -rf "$TEMP_DIR"
   TEMP_DIR=""
 
   export PATH="${INSTALL_DIR}:${PATH}"
+  verify_pantry pantry
   echo "Pantry installed to ${INSTALL_DIR}/pantry"
+}
+
+verify_pantry() {
+  if ! actual=$("$1" --version 2>&1); then
+    printf 'Could not run %s --version. Pantry %s is required. Install it and put it first on PATH, then retry.\n' "$1" "$PANTRY_VERSION" >&2
+    return 1
+  fi
+  case "$actual" in
+    "pantry $PANTRY_VERSION"|"pantry $PANTRY_VERSION "*) return 0 ;;
+    *)
+      printf 'Pantry %s is required, but %s --version returned: %s\nInstall the required version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "$1" "$actual" >&2
+      return 1
+      ;;
+  esac
 }
 
 is_stacks_app() {
@@ -127,7 +199,7 @@ if [ ! -d "storage/framework/core" ] && ! is_stacks_app; then
   if [ -z "$PROJECT_NAME" ]; then
     PROJECT_NAME="${STACKS_PROJECT:-stacks}"
 
-    if [ -r /dev/tty ]; then
+    if has_tty; then
       printf "Project directory [%s]: " "$PROJECT_NAME" > /dev/tty
       IFS= read -r requested_name < /dev/tty || requested_name=""
       if [ -n "$requested_name" ]; then
@@ -141,10 +213,18 @@ if [ ! -d "storage/framework/core" ] && ! is_stacks_app; then
     exit 1
   fi
 
+  ensure_pantry
+
   RELEASE_TAG="${STACKS_VERSION:-}"
   if [ -z "$RELEASE_TAG" ]; then
-    RELEASE_URL=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/stacksjs/stacks/releases/latest")
+    # Keep redirected output out of command substitution so ACTIVE_PID stays
+    # owned by this shell and interruption still cleans its transport.
+    TEMP_DIR=$(mktemp -d)
+    run_owned curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/stacksjs/stacks/releases/latest" > "${TEMP_DIR}/release-url"
+    RELEASE_URL=$(cat "${TEMP_DIR}/release-url")
     RELEASE_TAG=${RELEASE_URL##*/}
+    rm -rf "$TEMP_DIR"
+    TEMP_DIR=""
   fi
 
   case "$RELEASE_TAG" in
@@ -154,8 +234,8 @@ if [ ! -d "storage/framework/core" ] && ! is_stacks_app; then
 
   echo "Downloading Stacks ${RELEASE_TAG}..."
   TEMP_DIR=$(mktemp -d)
-  curl -fsSL -o "${TEMP_DIR}/stacks.zip" "https://github.com/stacksjs/stacks/archive/refs/tags/${RELEASE_TAG}.zip"
-  unzip -q "${TEMP_DIR}/stacks.zip" -d "$TEMP_DIR"
+  run_owned curl -fsSL -o "${TEMP_DIR}/stacks.zip" "https://github.com/stacksjs/stacks/archive/refs/tags/${RELEASE_TAG}.zip"
+  run_owned unzip -q "${TEMP_DIR}/stacks.zip" -d "$TEMP_DIR"
   ARCHIVE_DIR="${TEMP_DIR}/stacks-${RELEASE_TAG#v}"
 
   if [ ! -d "$ARCHIVE_DIR" ]; then
@@ -167,6 +247,8 @@ if [ ! -d "storage/framework/core" ] && ! is_stacks_app; then
   rm -rf "$TEMP_DIR"
   TEMP_DIR=""
   cd "$PROJECT_NAME"
+else
+  ensure_pantry
 fi
 
 # Detect if we're in a Stacks project
@@ -177,7 +259,6 @@ fi
 
 PROJECT_ROOT=$(pwd)
 
-ensure_pantry
 ensure_buddy_available
 
 echo "Bootstrapping Stacks project..."

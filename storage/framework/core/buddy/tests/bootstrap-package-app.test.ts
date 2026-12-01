@@ -30,6 +30,10 @@ it.skipIf(process.platform === 'win32')('installs the locked CLI before running 
     writeFileSync(join(root, 'bun.lock'), '{}')
     writeFileSync(join(root, 'bin/pantry'), `#!/bin/sh
 set -eu
+if [ "$*" = "--version" ]; then
+  printf 'pantry 9.8.7 (fixture)\n'
+  exit 0
+fi
 test "$*" = "install --ignore-scripts"
 printf '%s\n' "+ pantry" >> "$BOOTSTRAP_TRACE"
 mkdir -p pantry/.bin
@@ -49,7 +53,7 @@ test -f node_modules/@stacksjs/buddy/dist/cli.js
 test "$*" = "setup --skip-aws"
 printf '%s\n' "+ setup" >> "$BOOTSTRAP_TRACE"
 `, { mode: 0o755 })
-    const env = { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`, BOOTSTRAP_TRACE: trace }
+    const env = { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`, BOOTSTRAP_TRACE: trace, PANTRY_VERSION: '9.8.7' }
     const run = async () => {
       const child = Bun.spawn(['sh', file], { cwd: root, env, stdout: 'pipe', stderr: 'pipe' })
       const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
