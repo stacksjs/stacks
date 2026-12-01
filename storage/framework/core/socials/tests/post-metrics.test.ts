@@ -115,6 +115,19 @@ describe('Mastodon', () => {
     ])
   })
 
+  it('keeps reported zeroes and leaves omitted or invalid counts absent', async () => {
+    mockFetch(() => [
+      { id: '101', favourites_count: 0, replies_count: null, quotes_count: -1 },
+      { id: '102', reblogs_count: 2, replies_count: 1.5, quotes_count: 0 },
+      { id: '103' },
+    ])
+    expect(await new MastodonPublishingDriver().metrics(identity, ['101', '102', '103'])).toEqual([
+      { uri: '101', likes: 0 },
+      { uri: '102', reposts: 2, quotes: 0 },
+      { uri: '103' },
+    ])
+  })
+
   it('asks one status at a time on an instance older than 4.3, skipping one that is gone', async () => {
     const sent = mockFetch((url) => {
       if (url.includes('?id[]=')) return new Response('{"error":"Record not found"}', { status: 404 })

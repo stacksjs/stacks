@@ -490,13 +490,14 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     return statuses.flatMap((status) => {
       const uri = asked.get(String(status.id))
       if (uri === undefined) return []
-      return [{
-        uri,
-        likes: status.favourites_count ?? 0,
-        reposts: status.reblogs_count ?? 0,
-        replies: status.replies_count ?? 0,
-        ...(typeof status.quotes_count === 'number' ? { quotes: status.quotes_count } : {}),
-      }]
+      const fields = {
+        likes: status.favourites_count,
+        reposts: status.reblogs_count,
+        replies: status.replies_count,
+        quotes: status.quotes_count,
+      }
+      const reported = Object.entries(fields).filter(([, count]) => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
+      return [{ uri, ...Object.fromEntries(reported) }]
     })
   }
 
