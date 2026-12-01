@@ -393,15 +393,25 @@ describe.if(Boolean(SSHD))('a terminal session over real SSH', () => {
     const { join } = await import('node:path')
     const { userInfo } = await import('node:os')
     const dir = mkdtempSync(join(tmpdir(), 'stacks-sshd-'))
-    for (const name of ['host_key', 'client_key'])
-      Bun.spawnSync(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(dir, name)])
+    for (const name of ['host_key', 'client_key']) {
+      const keygen = Bun.spawnSync(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(dir, name)], {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      if (keygen.exitCode !== 0) {
+        const stderr = keygen.stderr.toString().trim().slice(0, 500)
+        rmSync(dir, { force: true, recursive: true })
+        throw new Error(`ssh-keygen failed for ${name} (exit ${keygen.exitCode}): ${stderr}`)
+      }
+    }
     writeFileSync(join(dir, 'authorized_keys'), readFileSync(join(dir, 'client_key.pub')), { mode: 0o600 })
     // A port the OS says is free, rather than a random one: sshd exits when its
     // port is taken, and a random pick in a busy CI job sometimes is. Retried
     // if sshd exits anyway, and a daemon that never listens fails here with its
-    // own log, not later as a misleading "Connection refused".
+    // own log, exit status, and probe diagnostics (stacksjs/stacks#3291).
     let port = 0
     let daemon: ReturnType<typeof Bun.spawn> | undefined
+    const attemptDiagnostics: string[] = []
     for (let attempt = 0; attempt < 3 && !daemon; attempt++) {
       const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
       port = probe.port
@@ -421,21 +431,38 @@ describe.if(Boolean(SSHD))('a terminal session over real SSH', () => {
         // some report 0 for `exit 7`, which would make the exit status untestable.
         'ForceCommand /bin/sh -i',
       ].join('\n'))
-      const started = Bun.spawn([SSHD!, '-D', '-f', join(dir, 'sshd_config'), '-E', join(dir, 'sshd.log')])
+      const started = Bun.spawn([SSHD!, '-D', '-f', join(dir, 'sshd_config'), '-E', join(dir, 'sshd.log')], {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      let lastProbeExit: number | null = null
+      let lastProbeStderr = ''
+      let probes = 0
       for (let i = 0; i < 50 && started.exitCode === null; i++) {
-        if (Bun.spawnSync(['nc', '-z', '127.0.0.1', String(port)]).exitCode === 0) {
+        probes = i + 1
+        const nc = Bun.spawnSync(['nc', '-z', '127.0.0.1', String(port)], { stdout: 'pipe', stderr: 'pipe' })
+        lastProbeExit = nc.exitCode
+        lastProbeStderr = nc.stderr.toString().trim().slice(0, 200)
+        if (nc.exitCode === 0) {
           daemon = started
           break
         }
         await Bun.sleep(100)
       }
-      if (!daemon)
+      if (!daemon) {
+        const earlyExit = started.exitCode
         started.kill()
+        await Promise.race([started.exited, Bun.sleep(1000)])
+        const childStderr = await new Response(started.stderr).text().catch(() => '')
+        attemptDiagnostics.push(
+          `attempt=${attempt + 1} port=${port} probes=${probes} earlyExit=${earlyExit ?? 'none'} finalExit=${started.exitCode ?? 'running'} lastProbeExit=${lastProbeExit ?? 'none'} probeErr=${JSON.stringify(lastProbeStderr)} stderr=${JSON.stringify(childStderr.trim().slice(0, 300))}`,
+        )
+      }
     }
     if (!daemon) {
-      const log = existsSync(join(dir, 'sshd.log')) ? readFileSync(join(dir, 'sshd.log'), 'utf8') : 'no sshd log'
+      const log = existsSync(join(dir, 'sshd.log')) ? readFileSync(join(dir, 'sshd.log'), 'utf8').slice(0, 2000) : 'no sshd log'
       rmSync(dir, { force: true, recursive: true })
-      throw new Error(`the test sshd never listened on 127.0.0.1:${port}: ${log}`)
+      throw new Error(`the test sshd never listened on 127.0.0.1:${port}: ${attemptDiagnostics.join('; ')} | sshd.log: ${log}`)
     }
     const running = daemon
     const hostKey = readFileSync(join(dir, 'host_key.pub'), 'utf8').split(' ').slice(0, 2).join(' ')
@@ -450,8 +477,9 @@ describe.if(Boolean(SSHD))('a terminal session over real SSH', () => {
     }
     return {
       host,
-      stop: () => {
+      stop: async () => {
         running.kill()
+        await Promise.race([running.exited, Bun.sleep(2000)])
         rmSync(dir, { force: true, recursive: true })
       },
     }
@@ -502,7 +530,7 @@ describe.if(Boolean(SSHD))('a terminal session over real SSH', () => {
     }
     finally {
       await manager.closeAll()
-      sshd.stop()
+      await sshd.stop()
     }
   }, 30_000)
 
@@ -525,7 +553,7 @@ describe.if(Boolean(SSHD))('a terminal session over real SSH', () => {
     }
     finally {
       await manager.closeAll()
-      sshd.stop()
+      await sshd.stop()
       rmSync(forgedPath, { force: true })
       rmSync(`${forgedPath}.pub`, { force: true })
     }
