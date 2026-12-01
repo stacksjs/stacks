@@ -1,7 +1,7 @@
 import { createModel, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
-import type { ApiMiddleware, DashboardModelOptions, SearchEngineSearchParams, SearchFilter, SearchOptions } from '@stacksjs/types'
+import type { ApiMiddleware, DashboardModelOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { log } from '@stacksjs/logging/runtime'
 import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
@@ -1786,6 +1786,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         const { useSearchEngine } = await import('@stacksjs/search-engine')
         const engine = useSearchEngine()
+        await ensureSearchIndex(engine, indexName, searchConfig)
         let total = 0
 
         // Fall back only when chunking is unavailable. An indexing or query
@@ -3441,6 +3442,14 @@ interface SearchableTraitConfig {
   /** Fields a result set may be narrowed by. */
   filterable?: readonly string[]
   /**
+   * The index's schema, declared: field types (`geopoint` included), which
+   * fields are facets, which are stored but not indexed, and collection
+   * options such as token separators. The index is created from it before the
+   * first write instead of being inferred from the documents, and a filterable
+   * field is a facet only if declared one here.
+   */
+  schema?: SearchCollectionSchema
+  /**
    * Projection function — what gets indexed. Lets you index a
    * curated subset of fields (or denormalize relations) instead of
    * the declared fields. Falls back to the model's `toSearchableObject()`
@@ -3564,15 +3573,15 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
     if (config.queueable) {
       try {
         const { Jobs } = await import('@stacksjs/queue')
-        await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'upsert', doc })
+        await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'upsert', doc, ...(config.schema ? { schema: config.schema } : {}) })
       }
       catch (err) {
         log.warn(`[orm/search] queue dispatch failed for ${definition.name}; falling back to inline: ${(err as Error).message}`)
-        await indexInline(indexName, doc, definition.name)
+        await indexInline(indexName, doc, definition.name, config)
       }
       return
     }
-    await indexInline(indexName, doc, definition.name)
+    await indexInline(indexName, doc, definition.name, config)
   }
 
   const removeDocument = async (model: any) => {
@@ -3626,10 +3635,45 @@ function warnSearchFailure(key: string, message: string): void {
     log.warn(`[orm/search] ${key} is still failing; further identical warnings suppressed for this process.`)
 }
 
-async function indexInline(indexName: string, doc: Record<string, unknown>, modelName: string): Promise<void> {
+/**
+ * Indexes whose declared schema has been handed to the engine in this
+ * process, so each write does not ask again. A failed attempt is forgotten
+ * and retried by the next write.
+ */
+const declaredSearchIndexes = new Map<string, Promise<void>>()
+
+/**
+ * Create a model's index from its declared `schema` before anything is
+ * written to it. Without this the first write creates the index from the
+ * document, inferring every type, and a declared `geopoint` never exists.
+ */
+export async function ensureSearchIndex(
+  engine: Pick<SearchEngineDriver, 'createIndex'>,
+  indexName: string,
+  config: Pick<SearchableTraitConfig, 'schema'>,
+): Promise<void> {
+  const schema = config.schema
+  if (!schema) return
+  let pending = declaredSearchIndexes.get(indexName)
+  if (!pending) {
+    pending = Promise.resolve(engine.createIndex(indexName, { schema })).then(() => undefined)
+    declaredSearchIndexes.set(indexName, pending)
+    pending.catch(() => declaredSearchIndexes.delete(indexName))
+  }
+  await pending
+}
+
+/** Forget which declared indexes were created, e.g. after the driver was reset. */
+export function resetDeclaredSearchIndexes(): void {
+  declaredSearchIndexes.clear()
+}
+
+async function indexInline(indexName: string, doc: Record<string, unknown>, modelName: string, config?: SearchableTraitConfig): Promise<void> {
   try {
     const { useSearchEngine } = await import('@stacksjs/search-engine')
-    await useSearchEngine().addDocument(indexName, doc)
+    const engine = useSearchEngine()
+    if (config) await ensureSearchIndex(engine, indexName, config)
+    await engine.addDocument(indexName, doc)
   }
   catch (err) {
     warnSearchFailure(`index:${modelName}`, `Failed to index ${modelName}: ${(err as Error).message}`)

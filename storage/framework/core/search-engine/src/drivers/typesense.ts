@@ -1,5 +1,6 @@
 import type {
   CreateIndexOptions,
+  SearchCollectionSchema,
   SearchEngineDriver,
   SearchEngineSearchParams,
   SearchEngineSearchResponse,
@@ -18,6 +19,7 @@ import type {
 import { app, searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { validateSearchSchema } from '../schema'
 
 type TypesenseConfig = {
   host: string
@@ -317,6 +319,61 @@ function schemaPatch(existing: TypesenseField[], sample: Record<string, unknown>
 }
 
 /**
+ * Schemas declared through `createIndex({ schema })`, by collection.
+ *
+ * Only what this process was told, so a collection's own schema stays the
+ * truth about what it holds: the collection is still read back before it is
+ * created, and it is never patched. What this records is that the fields
+ * were declared, so the inference and the automatic PATCH below must keep
+ * their hands off them.
+ */
+const declaredSchemas = new Map<string, SearchCollectionSchema>()
+
+/**
+ * Declared collections this process has seen exist, so a write does not
+ * re-read the collection first. A write that finds it gone after all (dropped
+ * out of band) clears the entry and recreates it from the schema, once.
+ */
+const declaredReady = new Set<string>()
+
+async function ensureDeclaredCollection(indexName: string, schema: SearchCollectionSchema): Promise<void> {
+  if (declaredReady.has(indexName)) return
+  if (!await fetchCollection(indexName))
+    await request('POST', '/collections', collectionFromSchema(indexName, schema))
+  declaredReady.add(indexName)
+}
+
+/** Run a write; if a declared collection turns out to be missing, recreate it and run it again. */
+async function writeToCollection<T>(indexName: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write()
+  }
+  catch (error) {
+    const schema = declaredSchemas.get(indexName)
+    if (!schema || !isNotFound(error)) throw error
+    declaredReady.delete(indexName)
+    await ensureDeclaredCollection(indexName, schema)
+    return await write()
+  }
+}
+
+/** The Typesense collection a declared schema describes, field options verbatim. */
+export function collectionFromSchema(name: string, schema: SearchCollectionSchema): Record<string, unknown> {
+  const fields = schema.fields.map((field) => {
+    const out: Record<string, unknown> = { name: field.name, type: field.type }
+    for (const key of ['facet', 'index', 'sort', 'optional', 'infix', 'locale', 'store'] as const) {
+      if (field[key] !== undefined) out[key] = field[key]
+    }
+    return out
+  })
+  const collection: Record<string, unknown> = { name, fields }
+  if (schema.defaultSortingField) collection.default_sorting_field = schema.defaultSortingField
+  if (schema.tokenSeparators?.length) collection.token_separators = schema.tokenSeparators
+  if (schema.symbolsToIndex?.length) collection.symbols_to_index = schema.symbolsToIndex
+  return collection
+}
+
+/**
  * Make sure the collection exists and its schema matches what is declared.
  *
  * With no document there is nothing to type the fields from, so a missing
@@ -325,6 +382,12 @@ function schemaPatch(existing: TypesenseField[], sample: Record<string, unknown>
  */
 async function ensureCollection(indexName: string, docs?: Record<string, unknown>[], settings?: Settings): Promise<void> {
   const effective = rememberSettings(indexName, settings)
+  const declared = declaredSchemas.get(indexName)
+  if (declared) {
+    await ensureDeclaredCollection(indexName, declared)
+    return
+  }
+
   const sample = mergeSample(docs ?? [])
   const existing = await fetchCollection(indexName)
 
@@ -582,7 +645,7 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
 async function addDocument(indexName: string, params: Record<string, unknown>): Promise<EnqueuedTask> {
   const doc = normalizeDocument(params)
   await ensureCollection(indexName, [doc])
-  await request('POST', `${collectionPath(indexName)}/documents?action=upsert`, doc)
+  await writeToCollection(indexName, () => request('POST', `${collectionPath(indexName)}/documents?action=upsert`, doc))
   return fakeTask(indexName)
 }
 
@@ -697,6 +760,7 @@ async function deleteIndex(indexName: string): Promise<EnqueuedTask> {
     log.debug(`[search/typesense] deleteIndex ${indexName}: already absent`)
   }
   indexSettings.delete(indexName)
+  declaredReady.delete(indexName)
   return fakeTask(indexName)
 }
 
@@ -712,6 +776,23 @@ async function deleteIndex(indexName: string): Promise<EnqueuedTask> {
  * "Could not find a field named `name` in the schema".
  */
 async function createIndex(name: string, options?: CreateIndexOptions): Promise<EnqueuedTask> {
+  /*
+   * A declared schema is the collection, verbatim: no type is inferred, no
+   * field becomes a facet because it is filterable, and later writes never
+   * PATCH it. An existing collection is left exactly as it is; changing a
+   * declared schema means building a new collection (search:reindex --swap).
+   */
+  if (options?.schema) {
+    if (declaredSchemas.get(name) !== options.schema) {
+      validateSearchSchema(name, options.schema)
+      declaredSchemas.set(name, options.schema)
+      declaredReady.delete(name)
+    }
+    rememberSettings(name, options.settings)
+    await ensureDeclaredCollection(name, options.schema)
+    return fakeTask(name)
+  }
+
   const sample = options?.sampleDocument
   await ensureCollection(name, sample ? [normalizeDocument(sample)] : undefined, options?.settings)
   return fakeTask(name)
@@ -836,6 +917,8 @@ const typesense: SearchEngineDriver = {
   resetClient: () => {
     _config = null
     indexSettings.clear()
+    declaredSchemas.clear()
+    declaredReady.clear()
   },
   search,
 

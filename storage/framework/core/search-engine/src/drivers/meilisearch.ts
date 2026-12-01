@@ -1,7 +1,9 @@
 import type { Dictionary, DocumentOptions, EnqueuedTask, Faceting, Index, IndexesResults, IndexOptions, Meilisearch, PaginationSettings, SearchParams, SearchResponse, Settings, Synonyms, TypoTolerance } from 'meilisearch'
-import type { SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
+import type { CreateIndexOptions, SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
 import { searchEngine } from '@stacksjs/config'
+import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { settingsFromSchema, validateSearchSchema } from '../schema'
 
 // `meilisearch` is an opt-in dependency: it is only installed when the
 // `meilisearch` search driver is selected in `config/search-engine.ts`.
@@ -123,8 +125,39 @@ async function getIndex(name: string): Promise<Index<Record<string, any>>> {
   return await client().getIndex(name)
 }
 
-async function createIndex(name: string, options?: IndexOptions): Promise<EnqueuedTask> {
-  return await client().createIndex(name, options)
+/**
+ * Create the index, then apply what the options declare.
+ *
+ * Meilisearch is schemaless, so a declared schema becomes settings: indexed
+ * text fields are searchable, facets filterable, `sort` fields sortable, and a
+ * geopoint field maps to `_geo` (which is where Meilisearch reads a document's
+ * coordinates from). Token separators and indexed symbols map to
+ * `separatorTokens` / `nonSeparatorTokens`. Anything with no equivalent is
+ * named in a debug line rather than silently dropped.
+ */
+async function createIndex(name: string, options?: CreateIndexOptions): Promise<EnqueuedTask> {
+  const { settings, schema } = options ?? {}
+  const indexOptions: IndexOptions = options?.primaryKey !== undefined ? { primaryKey: options.primaryKey } : {}
+  const task = await client().createIndex(name, indexOptions)
+
+  let declared: Settings = {}
+  if (schema) {
+    validateSearchSchema(name, schema)
+    const mapped = settingsFromSchema(schema, '_geo')
+    declared = mapped.settings
+    if (schema.tokenSeparators?.length) declared.separatorTokens = schema.tokenSeparators
+    if (schema.symbolsToIndex?.length) declared.nonSeparatorTokens = schema.symbolsToIndex
+    if (schema.fields.some(field => field.type.startsWith('geopoint')))
+      log.debug(`[search/meilisearch] ${name}: geopoint fields map to \`_geo\`; documents must carry their coordinates as _geo: { lat, lng }`)
+    if (mapped.ignored.length > 0)
+      log.debug(`[search/meilisearch] ${name}: no Meilisearch equivalent for ${mapped.ignored.join(', ')}; ignored`)
+  }
+
+  const merged: Settings = { ...declared, ...settings }
+  if (Object.keys(merged).length > 0)
+    await client().index(name).updateSettings(merged)
+
+  return task
 }
 
 async function updateIndex(indexName: string, params: IndexOptions): Promise<EnqueuedTask> {

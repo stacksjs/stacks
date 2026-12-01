@@ -1,3 +1,4 @@
+import type { SearchCollectionSchema } from '@stacksjs/types'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { useSearchEngine } from '@stacksjs/search-engine'
@@ -13,7 +14,9 @@ import { useSearchEngine } from '@stacksjs/search-engine'
  * Meilisearch failures don't block the user write.
  *
  * Payload shape (dispatched by `define-model.ts:buildSearchHooks`):
- *   - `{ op: 'upsert', index, doc }` — create or update a document
+ *   - `{ op: 'upsert', index, doc, schema? }` — create or update a document;
+ *     a model that declares its index `schema` sends it, so the index is
+ *     created from it rather than inferred from this document
  *   - `{ op: 'delete', index, id }`  — remove a document by id
  *
  * Failures throw so the queue counts them as failed attempts and
@@ -25,6 +28,7 @@ interface SyncSearchIndexPayload {
   op: 'upsert' | 'delete'
   doc?: Record<string, unknown>
   id?: number
+  schema?: SearchCollectionSchema
 }
 
 export default new Job({
@@ -45,6 +49,8 @@ export default new Job({
       if (!payload.doc) {
         throw new Error('[SyncSearchIndex] upsert requires payload.doc')
       }
+      if (payload.schema)
+        await engine.createIndex(payload.index, { schema: payload.schema })
       await engine.addDocument(payload.index, payload.doc)
       log.debug(`[SyncSearchIndex] upserted into ${payload.index}`)
       return { ok: true, op: 'upsert', index: payload.index }

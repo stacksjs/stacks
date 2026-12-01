@@ -9,7 +9,7 @@ import { searchIndexName, settingsFromSearchTrait } from './trait-settings'
 export async function importModelDocuments(modelOption?: string): Promise<Result<string, string>> {
   try {
     const models = await selectedSearchModels(modelOption)
-    const { addDocument, updateSettings } = useSearchEngine()
+    const { addDocument, createIndex, updateSettings } = useSearchEngine()
 
     for (const { file: model, model: modelInstance } of models) {
       const searchable = modelInstance.traits?.useSearch
@@ -21,6 +21,11 @@ export async function importModelDocuments(modelOption?: string): Promise<Result
 
       if (searchable && (typeof searchable === 'boolean' || typeof searchable === 'object')) {
         if (typeof searchable === 'object') {
+          // A declared schema creates the index first, so the settings below
+          // cannot reshape it (on Typesense they would turn every filterable
+          // field into a facet).
+          if (searchable.schema)
+            await createIndex(tableName, { schema: searchable.schema, settings: settingsFromSearchTrait(searchable) })
           await updateSettings(tableName, settingsFromSearchTrait(searchable))
         }
 

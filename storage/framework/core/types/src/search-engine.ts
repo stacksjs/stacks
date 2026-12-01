@@ -102,6 +102,72 @@ export interface CreateIndexOptions extends IndexOptions {
   settings?: Settings
   /** A representative document, used to infer each field's type. */
   sampleDocument?: Record<string, unknown>
+  /**
+   * The collection's fields and options, declared rather than inferred.
+   *
+   * When given, a schema-ful engine creates the collection from it verbatim and
+   * never infers or patches its fields; `settings` and `sampleDocument` no
+   * longer shape it. Schemaless engines map the parts they have an equivalent
+   * for. See {@link SearchCollectionSchema}.
+   */
+  schema?: SearchCollectionSchema
+}
+
+/** The field types a declared search schema may use (Typesense's names). */
+export type SearchFieldType =
+  | 'string'
+  | 'string[]'
+  | 'int32'
+  | 'int32[]'
+  | 'int64'
+  | 'int64[]'
+  | 'float'
+  | 'float[]'
+  | 'bool'
+  | 'bool[]'
+  | 'geopoint'
+  | 'geopoint[]'
+  | 'object'
+  | 'object[]'
+  | 'string*'
+  | 'auto'
+
+/** One field of a declared search schema. */
+export interface SearchSchemaField {
+  name: string
+  type: SearchFieldType
+  /** Count values for faceting. Off unless declared: a filterable field is not a facet. */
+  facet?: boolean
+  /** `false` stores the field for display without indexing it (no memory for its index). */
+  index?: boolean
+  /** Allow sorting by the field. */
+  sort?: boolean
+  /** The field may be missing from a document. */
+  optional?: boolean
+  /** Infix (substring) search on the field. */
+  infix?: boolean
+  /** Tokenizer locale, e.g. `de` or `ja`. */
+  locale?: string
+  /** `false` indexes the field without storing it on disk. */
+  store?: boolean
+}
+
+/**
+ * A search collection declared up front.
+ *
+ * Inferring a schema from a sample document cannot produce a `geopoint` (a
+ * `[lat, lng]` pair reads as `float[]`), made every filterable field a facet,
+ * and had nowhere to say a display-only field should not be indexed. Declare
+ * the schema when any of that matters.
+ */
+export interface SearchCollectionSchema {
+  fields: SearchSchemaField[]
+  /** A numeric, non-optional field ordering hits when relevance ties. */
+  defaultSortingField?: string
+  /** Characters that split tokens, beyond whitespace. */
+  tokenSeparators?: string[]
+  /** Symbols indexed as part of tokens rather than dropped. */
+  symbolsToIndex?: string[]
 }
 
 /**
@@ -405,6 +471,11 @@ export interface SearchOptions {
    * database wants: denormalising a relation per row is a query per row, and a
    * rebuild of ten thousand rows becomes twenty thousand round trips.
    */
+  /**
+   * The index's schema, declared. The search engine creates the index from it
+   * instead of inferring field types from the first documents written.
+   */
+  schema?: SearchCollectionSchema
   shape?: (model: any) => Record<string, unknown> | null | undefined | Promise<Record<string, unknown> | null | undefined>
   shapeMany?: (models: any[]) => Record<string, unknown>[] | Promise<Record<string, unknown>[]>
 }

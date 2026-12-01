@@ -9,7 +9,7 @@ import { searchIndexName, settingsFromSearchTrait } from './trait-settings'
 export async function updateIndexSettings(modelOption?: string): Promise<Result<string, string>> {
   try {
     const models = await selectedSearchModels(modelOption)
-    const { updateSettings } = useSearchEngine()
+    const { createIndex, updateSettings } = useSearchEngine()
 
     for (const { file: model, model: modelInstance } of models) {
       const searchable = modelInstance.traits?.useSearch
@@ -18,7 +18,11 @@ export async function updateIndexSettings(modelOption?: string): Promise<Result<
 
       if (searchable && typeof searchable === 'object') {
         // Displayed attributes are left to the import, as they always were here.
-        await updateSettings(tableName, settingsFromSearchTrait(searchable, { displayed: false }))
+        const settings = settingsFromSearchTrait(searchable, { displayed: false })
+        // A declared schema is created first and is never reshaped by settings.
+        if (searchable.schema)
+          await createIndex(tableName, { schema: searchable.schema, settings })
+        await updateSettings(tableName, settings)
       }
     }
 

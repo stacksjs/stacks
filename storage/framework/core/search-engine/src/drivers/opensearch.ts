@@ -1,6 +1,8 @@
-import type { SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
+import type { SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
 import { searchEngine } from '@stacksjs/config'
+import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams } from '../params'
+import { validateSearchSchema } from '../schema'
 
 interface OpenSearchMeta {
   filterableAttributes?: string[]
@@ -210,8 +212,71 @@ async function search(index: string, params: SearchEngineSearchParams | string =
   }
 }
 
+const OPENSEARCH_TYPES: Record<string, string> = {
+  string: 'text',
+  int32: 'integer',
+  int64: 'long',
+  float: 'double',
+  bool: 'boolean',
+  geopoint: 'geo_point',
+  object: 'object',
+}
+
+/**
+ * A declared schema as OpenSearch mappings.
+ *
+ * Arrays are the element type (OpenSearch has no array type). A text field
+ * that is a facet or sortable gets a `keyword` sub-field, which is what
+ * aggregations and sorting read. `index: false` maps to `index: false`
+ * (`enabled: false` on an object). Wildcard and `auto` fields are left to
+ * dynamic mapping; tokenizer options have no direct equivalent here and are
+ * reported at debug level.
+ */
+export function mappingsFromSchema(index: string, schema: SearchCollectionSchema): Record<string, unknown> {
+  const properties: Record<string, Record<string, unknown>> = {}
+  const ignored: string[] = []
+
+  for (const field of schema.fields) {
+    const base = field.type.replace(/\[\]$/, '')
+    const type = OPENSEARCH_TYPES[base]
+    if (!type) {
+      ignored.push(`${field.name} (${field.type})`)
+      continue
+    }
+    const property: Record<string, unknown> = { type }
+    if (type === 'text' && (field.facet || field.sort))
+      property.fields = { keyword: { type: 'keyword', ignore_above: 256 } }
+    if (field.index === false) {
+      if (type === 'object') property.enabled = false
+      else property.index = false
+    }
+    properties[field.name] = property
+    if (field.infix || field.locale) ignored.push(`${field.name}.${field.infix ? 'infix' : 'locale'}`)
+  }
+  if (schema.tokenSeparators?.length) ignored.push('tokenSeparators')
+  if (schema.symbolsToIndex?.length) ignored.push('symbolsToIndex')
+  if (schema.defaultSortingField) ignored.push('defaultSortingField')
+  if (ignored.length > 0)
+    log.debug(`[search/opensearch] ${index}: no OpenSearch mapping for ${ignored.join(', ')}; ignored`)
+
+  return { properties }
+}
+
+/**
+ * Create the index. The options are the OpenSearch create-index body, as
+ * before; a declared `schema` is translated into its `mappings`.
+ */
 async function createIndex(index: string, options: any = {}): Promise<any> {
-  await request('PUT', indexPath(index), options)
+  const { schema, ...body } = options ?? {}
+  if (schema) {
+    validateSearchSchema(index, schema)
+    const mapped = mappingsFromSchema(index, schema) as { properties: Record<string, unknown> }
+    body.mappings = {
+      ...body.mappings,
+      properties: { ...mapped.properties, ...body.mappings?.properties },
+    }
+  }
+  await request('PUT', indexPath(index), body)
   return task(index, 'indexCreation')
 }
 

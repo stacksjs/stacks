@@ -143,6 +143,41 @@ const page = await Product.search('widget')
 
 The model's `searchable` list is sent as `query_by` unless you pass your own.
 
+### Declaring the index schema
+
+Without a schema, Typesense and OpenSearch infer field types from the first documents written: a
+`[lat, lng]` pair becomes `float[]` (never a geopoint), every `filterable` field becomes a facet, and
+there is no way to keep a display-only field out of the index. Declare the schema when any of that
+matters:
+
+```ts
+useSearch: {
+  searchable: ['name', 'city'],
+  displayable: ['label'],
+  schema: {
+    fields: [
+      { name: 'name', type: 'string' },
+      { name: 'city', type: 'string' },
+      { name: 'location', type: 'geopoint' },
+      { name: 'label', type: 'string', index: false, optional: true }, // stored, not indexed
+      { name: 'kind', type: 'string', facet: true },                  // facets only when declared
+      { name: 'rank', type: 'int32' },
+    ],
+    defaultSortingField: 'rank',
+    tokenSeparators: ['-', '/'],
+    symbolsToIndex: ['&'],
+  },
+}
+```
+
+The same shape goes to `createIndex(name, { schema })`. Typesense creates the collection from it
+verbatim and never infers or patches its fields afterwards; an existing collection is left as it is
+(build a new one to change it). An invalid schema (unknown type, duplicate field, a default sorting
+field that is not numeric or is optional) is refused before anything is sent, with the field named.
+Meilisearch maps it to settings (indexed text is searchable, facets filterable, `sort` fields sortable,
+a geopoint becomes `_geo`, separators become `separatorTokens` / `nonSeparatorTokens`); OpenSearch to
+index mappings. What an engine cannot express is logged at debug level.
+
 Rows are indexed on create, update and delete. `buddy search-engine:update` rebuilds every searchable
 model's index.
 
