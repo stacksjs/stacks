@@ -254,3 +254,22 @@ describe('the app template speaks for the app, not for Stacks', () => {
     expect(existsSync(join(APP_VCS, 'FUNDING.yml'))).toBe(false)
   })
 })
+
+// The template replaces `.github/` wholesale, so an app only has issue forms if
+// the template ships them. They are copied into every app, so they must not
+// point at the framework's own community links or code of conduct.
+describe('issue forms ship with the app', () => {
+  const forms = join(APP_VCS, 'ISSUE_TEMPLATE')
+
+  test('bug and feature forms are present and labelled', () => {
+    const bug = readFileSync(join(forms, 'bug_report.yml'), 'utf8')
+    const feature = readFileSync(join(forms, 'feature_request.yml'), 'utf8')
+    expect(Bun.YAML.parse(bug)).toMatchObject({ labels: ['pending triage'] })
+    expect(Bun.YAML.parse(feature)).toMatchObject({ labels: ['enhancement'] })
+  })
+
+  test('they name no framework-owned community links', () => {
+    const offenders = filesUnder(forms).filter(file => /stacksjs|discord\.gg/i.test(readFileSync(file, 'utf8')))
+    expect(offenders).toEqual([])
+  })
+})

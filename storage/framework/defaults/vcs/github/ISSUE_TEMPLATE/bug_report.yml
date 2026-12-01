@@ -1,0 +1,34 @@
+name: Bug report
+description: Something does not work as it should
+labels: [pending triage]
+body:
+  - type: textarea
+    id: bug-description
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps, or a link to a minimal reproduction, that shows the problem.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, operating system, app version or commit, and anything else that may matter.
+      render: Shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the open and closed issues and this has not been reported.
+          required: true
