@@ -1,5 +1,6 @@
 import type { Ref } from '@stacksjs/stx'
 import { computed, ref } from '@stacksjs/stx'
+import { cloneSnapshot } from './_shared'
 
 export interface UseManualRefHistoryRecord<T> {
   snapshot: T
@@ -24,10 +25,7 @@ export interface UseManualRefHistoryReturn<T> {
 
 function cloneValue<T>(val: T, shouldClone: boolean): T {
   if (!shouldClone) return val
-  if (typeof structuredClone === 'function') {
-    return structuredClone(val)
-  }
-  return JSON.parse(JSON.stringify(val)) as T
+  return cloneSnapshot(val)
 }
 
 /**
