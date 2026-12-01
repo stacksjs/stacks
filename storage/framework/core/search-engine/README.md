@@ -78,6 +78,45 @@ const results = await search.search('products', {
 results.hits // the documents
 ```
 
+### Search parameters
+
+`q` (or `query`), `limit` / `offset` (or `perPage` / `page`), `filter` and `sort` mean the same thing on
+every driver. Any other key is the engine's own parameter and is sent to it unchanged; arrays become
+comma-separated lists:
+
+```ts
+await search.search('streets', {
+  q: 'haupt',
+  query_by: ['name', 'alt_names'],
+  query_by_weights: [3, 1],
+  prefix: [true, false],
+  num_typos: 1,
+  drop_tokens_threshold: 0,
+  facet_by: 'city',
+})
+```
+
+A Typesense search whose query string would pass 4,000 characters (a long `filter_by`) is sent as a
+POST to `/multi_search` instead of a GET.
+
+### Hit metadata
+
+Each hit is the stored document. What the engine reported about it is on `hit._meta`:
+
+```ts
+const { hits, facetCounts, groups } = await search.search('streets', { q: 'haupt', query_by: 'name' })
+
+hits[0]._meta?.textMatch          // Typesense text_match score
+hits[0]._meta?.textMatchInfo      // its breakdown (best_field_score, tokens_matched, ...)
+hits[0]._meta?.geoDistanceMeters  // { location: 120 } when sorted by a geo field
+hits[0]._meta?.highlights         // highlighted snippets
+hits[0]._meta?.raw                // the engine's whole per-hit envelope, minus the document
+facetCounts                       // [{ field, counts: [{ value, count }], stats }] with facet_by
+groups                            // [{ groupKey, found, hits }] with group_by
+```
+
+Drivers whose engine has no equivalent leave these undefined.
+
 `useSearchEngine()` is usable straight away: its methods wait for the app's config and the selected
 driver. Call `await searchEngineReady()` first if you need the synchronous `client()`.
 

@@ -1,9 +1,17 @@
-import type { CreateIndexOptions, SearchEngineDriver, SearchEngineSearchParams, SearchFilter } from '@stacksjs/types'
+import type {
+  CreateIndexOptions,
+  SearchEngineDriver,
+  SearchEngineSearchParams,
+  SearchEngineSearchResponse,
+  SearchFilter,
+  SearchHit,
+  SearchHitGroup,
+  SearchHitMeta,
+} from '@stacksjs/types'
 import type {
   EnqueuedTask,
   Index,
   IndexesResults,
-  SearchResponse,
   Settings,
   Synonyms,
 } from 'meilisearch'
@@ -375,7 +383,45 @@ function queryByFrom(params: SearchEngineSearchParams): string | undefined {
   return (Array.isArray(raw) ? raw.join(',') : String(raw)) || undefined
 }
 
-async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchResponse<Record<string, any>>> {
+/**
+ * The contract's own keys, resolved by `resolveSearchParams` and translated
+ * below. Everything else a caller passes is a Typesense parameter and goes to
+ * Typesense as written.
+ */
+const PORTABLE_KEYS: ReadonlySet<string> = new Set([
+  'q',
+  'query',
+  'limit',
+  'offset',
+  'page',
+  'perPage',
+  'per_page',
+  'filter',
+  'sort',
+  'query_by',
+  'queryBy',
+  'filter_by',
+  'sort_by',
+])
+
+/** A pass-through value as Typesense reads it: lists comma-separated, the rest as text. */
+function passThroughValue(key: string, value: unknown): string {
+  if (Array.isArray(value))
+    return value.map(v => passThroughValue(key, v)).join(',')
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint')
+    return String(value)
+  throw new TypeError(`[search/typesense] search parameter \`${key}\` must be a string, number, boolean or a list of them, got ${JSON.stringify(value)}`)
+}
+
+/**
+ * The Typesense search parameters for a contract search, as strings.
+ *
+ * Only `q`, `query_by`, paging, `filter_by` and `sort_by` used to be sent, so
+ * every other key - `prefix`, `num_typos`, `query_by_weights`, `group_by`,
+ * `facet_by` - was dropped without a word, though the params type promised
+ * unlisted keys reach the engine.
+ */
+function buildSearchParameters(index: string, params: SearchEngineSearchParams, options: { requireQueryBy?: boolean } = {}): { parameters: Record<string, string>, query: string, limit: number, offset: number } {
   const { query, limit, offset, filter, sort } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
   const filterBy = (params.filter_by as string | undefined) || convertToFilterBy(filter)
   const sortBy = (params.sort_by as string | undefined) || sortToList('typesense', sort).join(',')
@@ -389,7 +435,7 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
    */
   const queryBy = queryByFrom(params)
 
-  if (!queryBy) {
+  if (!queryBy && options.requireQueryBy !== false) {
     throw new Error(
       `[search/typesense] search on "${index}" needs fields to search by. `
       + 'Pass `query_by`, or declare `searchable` on the model\'s `useSearch` trait so it can be supplied for you.',
@@ -399,7 +445,8 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
   // An empty query matches everything, which Typesense spells `*`.
   const q = query === '' ? '*' : query
 
-  const searchParams = new URLSearchParams({ q, query_by: queryBy })
+  const parameters: Record<string, string> = { q }
+  if (queryBy) parameters.query_by = queryBy
 
   /*
    * `page` / `per_page` when the offset falls on a page boundary - which is
@@ -409,33 +456,127 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
    * 3)` returned the first twenty hits.
    */
   if (limit > 0 && offset % limit === 0) {
-    searchParams.set('per_page', String(limit))
-    searchParams.set('page', String(offset / limit + 1))
+    parameters.per_page = String(limit)
+    parameters.page = String(offset / limit + 1)
   }
   else {
-    searchParams.set('offset', String(offset))
-    searchParams.set('limit', String(limit))
+    parameters.offset = String(offset)
+    parameters.limit = String(limit)
   }
 
-  if (filterBy) searchParams.set('filter_by', filterBy)
-  if (sortBy) searchParams.set('sort_by', sortBy)
+  if (filterBy) parameters.filter_by = filterBy
+  if (sortBy) parameters.sort_by = sortBy
 
-  const result = await request<{
-    found: number
-    hits: Array<{ document: Record<string, unknown> }>
-    search_time_ms: number
-  }>('GET', `${collectionPath(index)}/documents/search?${searchParams}`)
+  for (const [key, value] of Object.entries(params)) {
+    if (PORTABLE_KEYS.has(key) || value === undefined || value === null)
+      continue
+    parameters[key] = passThroughValue(key, value)
+  }
 
-  const hits = (result.hits ?? []).map(h => h.document)
+  return { parameters, query: q, limit, offset }
+}
 
-  return {
+interface TypesenseHit {
+  document: Record<string, unknown>
+  text_match?: number
+  text_match_info?: Record<string, unknown>
+  geo_distance_meters?: Record<string, number>
+  highlight?: unknown
+  highlights?: unknown
+  [key: string]: unknown
+}
+
+interface TypesenseSearchResult {
+  found?: number
+  out_of?: number
+  page?: number
+  search_time_ms?: number
+  hits?: TypesenseHit[]
+  grouped_hits?: Array<{ group_key: unknown[], found?: number, hits: TypesenseHit[] }>
+  facet_counts?: Array<{ field_name: string, counts?: Array<{ value: string, count: number, highlighted?: string }>, stats?: Record<string, number> }>
+  error?: string
+  code?: number
+}
+
+/**
+ * A hit: the document, with what Typesense said about it under `_meta`.
+ *
+ * Hits used to be reduced to `hit.document`, so the text-match score, the
+ * distance from a geo sort and the highlights never reached the caller.
+ */
+function toHit(hit: TypesenseHit): SearchHit {
+  const { document, text_match, text_match_info, geo_distance_meters, highlight, highlights, ...rest } = hit
+  const meta: SearchHitMeta = {}
+  if (text_match !== undefined) meta.textMatch = Number(text_match)
+  if (text_match_info !== undefined) meta.textMatchInfo = text_match_info
+  if (geo_distance_meters !== undefined) meta.geoDistanceMeters = geo_distance_meters
+  const highlightData = highlights ?? highlight
+  if (highlightData !== undefined) meta.highlights = highlightData
+  const raw: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries({ text_match, text_match_info, geo_distance_meters, highlight, highlights, ...rest })) {
+    if (value !== undefined) raw[key] = value
+  }
+  if (Object.keys(raw).length === 0)
+    return { ...document }
+  meta.raw = raw
+  return { ...document, _meta: meta }
+}
+
+/** A Typesense search result in the contract's response shape. */
+function toSearchResponse(result: TypesenseSearchResult, query: string, limit: number, offset: number): SearchEngineSearchResponse {
+  const groups: SearchHitGroup[] | undefined = result.grouped_hits?.map(group => ({
+    groupKey: group.group_key,
+    found: group.found,
+    hits: (group.hits ?? []).map(toHit),
+  }))
+  const hits = groups ? groups.flatMap(group => group.hits) : (result.hits ?? []).map(toHit)
+
+  const response: SearchEngineSearchResponse = {
     hits,
-    query: q,
+    query,
     processingTimeMs: result.search_time_ms ?? 0,
     limit,
     offset,
     estimatedTotalHits: result.found ?? hits.length,
-  } as SearchResponse<Record<string, any>>
+  }
+  if (result.facet_counts) {
+    response.facetCounts = result.facet_counts.map(facet => ({
+      field: facet.field_name,
+      counts: facet.counts ?? [],
+      ...(facet.stats && Object.keys(facet.stats).length > 0 ? { stats: facet.stats } : {}),
+    }))
+  }
+  if (groups) response.groups = groups
+  return response
+}
+
+/**
+ * Past this, a search goes in a POST body rather than a query string.
+ *
+ * A single search is GET-only in Typesense, and a long `filter_by` (thousands
+ * of ids, a polygon) overruns what proxies and the server accept in a URL.
+ * Typesense's own advice is to send such a search through `/multi_search`,
+ * which takes the same parameters in a JSON body.
+ */
+export const TYPESENSE_MAX_QUERY_STRING = 4000
+
+async function search(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse> {
+  const { parameters, query, limit, offset } = buildSearchParameters(index, params)
+  const queryString = new URLSearchParams(parameters).toString()
+
+  if (queryString.length <= TYPESENSE_MAX_QUERY_STRING) {
+    const result = await request<TypesenseSearchResult>('GET', `${collectionPath(index)}/documents/search?${queryString}`)
+    return toSearchResponse(result, query, limit, offset)
+  }
+
+  const path = '/multi_search'
+  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, { searches: [{ collection: index, ...parameters }] })
+  const result = results?.[0]
+  if (!result)
+    throw new TypesenseRequestError(500, 'POST', path, 'no result for the search')
+  if (result.error)
+    throw new TypesenseRequestError(result.code ?? 400, 'POST', path, result.error)
+  return toSearchResponse(result, query, limit, offset)
 }
 
 async function addDocument(indexName: string, params: Record<string, unknown>): Promise<EnqueuedTask> {

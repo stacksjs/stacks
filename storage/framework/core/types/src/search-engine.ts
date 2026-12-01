@@ -137,8 +137,12 @@ export type SearchSort = string | string[] | Record<string, string>
  * names all of them honour.
  *
  * Paging is `limit` + `offset`, or `perPage` + `page` (1-based). When both are
- * given, `limit` / `offset` win. Unlisted keys are driver-specific extras
- * (Typesense's `query_by`, Meilisearch's `attributesToRetrieve`, ...).
+ * given, `limit` / `offset` win.
+ *
+ * Unlisted keys are driver-specific extras, handed to the engine unchanged:
+ * Typesense's `prefix`, `num_typos`, `query_by_weights`, `group_by`,
+ * `facet_by`, ...; Meilisearch's `attributesToRetrieve`, ... An array value is
+ * sent as a comma-separated list, as Typesense expects.
  */
 export interface SearchEngineSearchParams {
   /** The search text. An empty or missing query matches everything. */
@@ -162,11 +166,64 @@ export interface SearchEngineSearchParams {
   [key: string]: unknown
 }
 
+/**
+ * What the engine said about one hit, besides the document itself.
+ *
+ * Read from `hit._meta`. A driver whose engine has no equivalent for a field
+ * leaves it undefined; `raw` is the engine's own per-hit envelope minus the
+ * document, for anything not mapped here.
+ */
+export interface SearchHitMeta {
+  /** The engine's text-match score (Typesense `text_match`). Higher is better. */
+  textMatch?: number
+  /** The breakdown behind `textMatch` (Typesense `text_match_info`). */
+  textMatchInfo?: Record<string, unknown>
+  /** Distance in metres from each geo-sorted point, keyed by field (Typesense `geo_distance_meters`). */
+  geoDistanceMeters?: Record<string, number>
+  /** Highlighted snippets, in the engine's own shape. */
+  highlights?: unknown
+  /** The engine's per-hit envelope without the document. */
+  raw?: Record<string, unknown>
+}
+
+/** A hit: the stored document, plus `_meta` when the engine reported ranking data. */
+export type SearchHit<T extends Record<string, any> = Record<string, any>> = T & { _meta?: SearchHitMeta }
+
+/** One faceted field's value counts. */
+export interface SearchFacetCount {
+  field: string
+  counts: Array<{ value: string, count: number, highlighted?: string }>
+  /** Numeric stats (min, max, avg, sum), when the engine computes them. */
+  stats?: Record<string, number>
+}
+
+/** A group of hits sharing the values of the `group_by` fields. */
+export interface SearchHitGroup<T extends Record<string, any> = Record<string, any>> {
+  groupKey: unknown[]
+  found?: number
+  hits: Array<SearchHit<T>>
+}
+
+/**
+ * What every driver's `search()` resolves to.
+ *
+ * The Meilisearch response shape every caller already reads (`hits`,
+ * `estimatedTotalHits`, `limit`, `offset`, ...), with hit metadata on each
+ * hit and the facet counts and groups an engine may add. Hits are still the
+ * documents themselves, so code that reads them as plain documents is
+ * unaffected.
+ */
+export type SearchEngineSearchResponse<T extends Record<string, any> = Record<string, any>> = Omit<SearchResponse<T>, 'hits'> & {
+  hits: Array<SearchHit<T>>
+  facetCounts?: SearchFacetCount[]
+  groups?: Array<SearchHitGroup<T>>
+}
+
 export interface SearchEngineDriver {
   client: () => Meilisearch
   resetClient?: () => void
 
-  search: (index: string, params?: SearchEngineSearchParams) => Promise<SearchResponse<Record<string, any>>>
+  search: (index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse>
 
   // Indexes
   createIndex: (name: string, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>
