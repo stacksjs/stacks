@@ -249,6 +249,21 @@ describe('useCloned edge cases', () => {
     expect(source.value.nested.a).toBe(1)
   })
 
+  // stx's `ref` makes an object reactive, as Vue 3 does (stx 0.2.983), and a
+  // proxy is never structured-cloneable: copying `ref.value` threw
+  // DataCloneError for every object ref in an app. Dates must survive the
+  // copy, which a JSON round trip would not give.
+  it('copies a reactive object with nested objects and Dates', () => {
+    const source = ref({ when: new Date(0), nested: { a: 1 }, list: [{ b: 2 }] })
+    const { cloned } = useCloned(source)
+    expect(cloned.value.when).toBeInstanceOf(Date)
+    expect(cloned.value.when.getTime()).toBe(0)
+    cloned.value.nested.a = 999
+    cloned.value.list[0].b = 999
+    expect(source.value.nested.a).toBe(1)
+    expect(source.value.list[0].b).toBe(2)
+  })
+
   it('should handle null source', () => {
     const source = ref(null)
     const { cloned } = useCloned(source)
