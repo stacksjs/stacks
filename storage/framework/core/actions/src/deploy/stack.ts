@@ -29,35 +29,6 @@ async function getProjectConfig(): Promise<{ name: string, region: string }> {
 }
 
 /**
- * Map provider-agnostic instance size to AWS instance type
- */
-function mapSizeToAwsInstanceType(size: string): string {
-  const sizeMap: Record<string, string> = {
-    nano: 't3.nano',
-    micro: 't3.micro',
-    small: 't3.small',
-    medium: 't3.medium',
-    large: 't3.large',
-    xlarge: 't3.xlarge',
-    '2xlarge': 't3.2xlarge',
-  }
-  // If it's a known size, map it; otherwise assume it's already an AWS instance type
-  return sizeMap[size] || size
-}
-
-/**
- * Map provider-agnostic disk type to AWS EBS volume type
- */
-function mapDiskTypeToAwsVolumeType(diskType: string): string {
-  const typeMap: Record<string, string> = {
-    standard: 'gp2',
-    ssd: 'gp3',
-    premium: 'io2',
-  }
-  return typeMap[diskType] || diskType
-}
-
-/**
  * Get AWS account ID for the current credentials
  */
 async function getAwsAccountId(region: string): Promise<string> {
