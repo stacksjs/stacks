@@ -288,6 +288,33 @@ index mappings. What an engine cannot express is logged at debug level.
 Rows are indexed on create, update and delete. `buddy search-engine:update` rebuilds every searchable
 model's index.
 
+## Zero-downtime reindexing
+
+```bash
+buddy search:reindex Street --swap                    # build streets_<timestamp>, verify, point the alias at it
+buddy search:reindex Street --swap --keep-previous    # keep the old collection for rollback
+buddy search:alias                                    # list aliases
+buddy search:alias streets streets_20261130T...       # point the alias back (rollback)
+```
+
+`--swap` creates a new versioned collection from the model's declared schema, imports every row into
+it, checks the engine's document count against what was imported, and only then points the alias
+(the model's index name) at it. Searches go through the alias, so they see the old collection, whole,
+until the instant they see the new one, whole. If the import or the count check fails, the alias is
+left alone and the new collection dropped. The previous collection is dropped after the switch unless
+`--keep-previous` is given.
+
+- Both collections exist during the build: the engine needs memory for two copies of the index.
+- The first `--swap` of an index that is still a plain collection needs `--replace-collection`, which
+  drops it and creates the alias in its place (searches fail for that moment); later swaps are atomic.
+- Rows written while the build runs go to the live collection through the alias. A row changed after
+  the build has read it reaches the new collection on its next save, or on the next reindex.
+- Aliases: Typesense and OpenSearch. Meilisearch (`swapIndexes`) and Algolia (`moveIndex`) have no
+  aliases, so their alias calls and `--swap` throw `SearchFeatureUnsupportedError`.
+
+The driver calls are `upsertAlias(alias, index)`, `getAlias(alias)`, `listAliases()` and
+`deleteAlias(alias)`; `swapReindex(driver, { alias, schema, importInto })` is the flow itself.
+
 ## Health and metrics
 
 ```ts

@@ -4,6 +4,7 @@ import type {
   SearchKey,
   SearchKeyInfo,
   SearchKeyOptions,
+  SearchAlias,
   SearchCollectionSchema,
   SearchEngineDriver,
   SearchEngineHealth,
@@ -773,6 +774,51 @@ async function metrics(): Promise<SearchEngineMetrics> {
   }
 }
 
+/*
+ * Aliases. Typesense resolves an alias wherever a collection name is accepted
+ * - searches, document writes, imports - so a model whose index name is an
+ * alias reads and writes the collection behind it, and repointing the alias
+ * is an atomic switch to another collection.
+ */
+
+function aliasPath(alias: string): string {
+  return `/aliases/${encodeURIComponent(alias)}`
+}
+
+async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
+  if (!alias || !index)
+    throw new TypeError('[search/typesense] upsertAlias needs an alias and the collection it points at')
+  if (alias === index)
+    throw new TypeError(`[search/typesense] alias "${alias}" cannot point at a collection of the same name`)
+  const result = await request<{ name: string, collection_name: string }>('PUT', aliasPath(alias), { collection_name: index })
+  return { alias: result.name ?? alias, index: result.collection_name ?? index }
+}
+
+async function getAlias(alias: string): Promise<SearchAlias | null> {
+  try {
+    const result = await request<{ name: string, collection_name: string }>('GET', aliasPath(alias))
+    return { alias: result.name, index: result.collection_name }
+  }
+  catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}
+
+async function listAliases(): Promise<SearchAlias[]> {
+  const { aliases } = await request<{ aliases?: Array<{ name: string, collection_name: string }> }>('GET', '/aliases')
+  return (aliases ?? []).map(a => ({ alias: a.name, index: a.collection_name }))
+}
+
+async function deleteAlias(alias: string): Promise<void> {
+  try {
+    await request('DELETE', aliasPath(alias))
+  }
+  catch (error) {
+    if (!isNotFound(error)) throw error
+  }
+}
+
 interface TypesenseKey {
   id: number | string
   value?: string
@@ -1134,6 +1180,7 @@ async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
 const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
   capabilities: {
+    aliases: true,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: true },
@@ -1149,6 +1196,11 @@ const typesense: SearchEngineDriver = {
 
   health,
   metrics,
+
+  upsertAlias,
+  getAlias,
+  listAliases,
+  deleteAlias,
 
   createSearchKey,
   createScopedSearchKey,

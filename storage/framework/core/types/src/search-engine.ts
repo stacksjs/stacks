@@ -230,6 +230,8 @@ export interface SearchGeoParams {
  * feature reported `false` here throws `SearchFeatureUnsupportedError`.
  */
 export interface SearchEngineCapabilities {
+  /** `upsertAlias`, `getAlias`, `listAliases`, `deleteAlias`, and so `search:reindex --swap`. */
+  aliases: boolean
   keys: {
     /** `createSearchKey`, `listSearchKeys`, `revokeSearchKey`. */
     manage: boolean
@@ -420,6 +422,12 @@ export interface ScopedSearchKeyOptions {
   parentKeyId?: string
 }
 
+/** A name that searches and writes resolve to another index, so the index behind it can be swapped atomically. */
+export interface SearchAlias {
+  alias: string
+  index: string
+}
+
 /** Whether the engine can serve searches right now. */
 export interface SearchEngineHealth {
   ok: boolean
@@ -467,6 +475,15 @@ export interface SearchEngineDriver {
   health: (options?: { timeoutMs?: number }) => Promise<SearchEngineHealth>
   /** Memory, disk and document counts, as far as the engine reports them. */
   metrics: () => Promise<SearchEngineMetrics>
+
+  // Aliases
+  /** Point `alias` at `index`, creating it or atomically repointing it. */
+  upsertAlias: (alias: string, index: string) => Promise<SearchAlias>
+  /** The index an alias points at, or `null` when there is no such alias. */
+  getAlias: (alias: string) => Promise<SearchAlias | null>
+  listAliases: () => Promise<SearchAlias[]>
+  /** Remove the alias; the index behind it is untouched. A missing alias is not an error. */
+  deleteAlias: (alias: string) => Promise<void>
 
   // Keys
   /** Mint a search-only key restricted to some indexes. The returned `value` is the only copy. */

@@ -1,4 +1,5 @@
 import type {
+  SearchAlias,
   SearchCollectionSchema,
   SearchEngineDriver,
   SearchEngineHealth,
@@ -347,6 +348,50 @@ async function metrics(): Promise<SearchEngineMetrics> {
   }
 }
 
+/*
+ * Aliases: OpenSearch's own. Repointing is one `_aliases` request removing the
+ * alias from every index and adding it to the new one, which OpenSearch
+ * applies atomically.
+ */
+async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
+  if (!alias || !index)
+    throw new TypeError('[search/opensearch] upsertAlias needs an alias and the index it points at')
+  const current = await getAlias(alias)
+  await request('POST', '/_aliases', {
+    actions: [
+      ...(current ? [{ remove: { index: current.index, alias } }] : []),
+      { add: { index, alias } },
+    ],
+  })
+  return { alias, index }
+}
+
+async function getAlias(alias: string): Promise<SearchAlias | null> {
+  try {
+    const result = await request<Record<string, unknown>>('GET', `/_alias/${encodeURIComponent(alias)}`)
+    const index = Object.keys(result)[0]
+    return index ? { alias, index } : null
+  }
+  catch (error) {
+    if (error instanceof OpenSearchRequestError && error.status === 404) return null
+    throw error
+  }
+}
+
+async function listAliases(): Promise<SearchAlias[]> {
+  const rows = await request<Array<{ alias: string, index: string }>>('GET', '/_cat/aliases?format=json&h=alias,index')
+  return rows.filter(row => !row.alias.startsWith('.')).map(row => ({ alias: row.alias, index: row.index }))
+}
+
+async function deleteAlias(alias: string): Promise<void> {
+  try {
+    await request('DELETE', `/_all/_alias/${encodeURIComponent(alias)}`)
+  }
+  catch (error) {
+    if (!(error instanceof OpenSearchRequestError && error.status === 404)) throw error
+  }
+}
+
 const noKeys = 'OpenSearch access is controlled by its security plugin (users, roles and document-level security), not per-index API keys.'
 
 const OPENSEARCH_TYPES: Record<string, string> = {
@@ -599,6 +644,7 @@ async function resetSettings(index: string): Promise<any> {
 
 const opensearch: SearchEngineDriver = {
   capabilities: {
+    aliases: true,
     keys: { manage: false, scoped: false },
     multiSearch: { union: false, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: false },
@@ -609,6 +655,11 @@ const opensearch: SearchEngineDriver = {
 
   health,
   metrics,
+
+  upsertAlias,
+  getAlias,
+  listAliases,
+  deleteAlias,
 
   createSearchKey: async () => unsupportedFeature('opensearch', 'Search API keys', noKeys),
   createScopedSearchKey: async () => unsupportedFeature('opensearch', 'Scoped search keys', noKeys),

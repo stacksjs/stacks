@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **423 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **424 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -65,7 +65,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `route` | 1 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
-| `search` | 3 |
+| `search` | 4 |
 | `search-engine` | 2 |
 | `security` | 2 |
 | `seed` | 2 |
@@ -5675,6 +5675,19 @@ Indexes database data to search engine
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 
+### `search:alias`
+
+List search aliases, show one, or point one at an index (rollback)
+
+- Usage: `$ buddy search:alias [alias] [index]`
+- Namespace: `search`
+- Aliases: none
+- Arguments: `[alias]`, `[index]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--delete` | Delete the alias (the index behind it is kept) | boolean, optional | `false` |
+
 ### `search:flush`
 
 Delete all documents from a model index (Scout-style alias)
@@ -5701,6 +5714,9 @@ Re-index a model (Scout-style alias for search-engine:update)
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--swap` | Build a new versioned index, verify it, then point the alias at it (zero downtime) | boolean, optional | `false` |
+| `--keep-previous` | With --swap: keep the previous index for rollback with search:alias | boolean, optional | `false` |
+| `--replace-collection` | With --swap: replace an index that is not yet an alias (brief gap while it is replaced) | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `search:status`

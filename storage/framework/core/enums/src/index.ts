@@ -206,6 +206,8 @@ export enum Action {
   SearchEngineFlush = 'search/flush',
   /** [`search/settings-list`](../../actions/src/search/settings-list.ts) */
   SearchEngineListSettings = 'search/settings-list',
+  /** [`search/reindex-swap`](../../actions/src/search/reindex-swap.ts) */
+  SearchEngineReindexSwap = 'search/reindex-swap',
   /** [`search/settings`](../../actions/src/search/settings.ts) */
   SearchEnginePushSettings = 'search/settings',
   /** [`schedule/run`](../../actions/src/schedule/run.ts) */

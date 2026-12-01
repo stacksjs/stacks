@@ -1291,8 +1291,11 @@ async function resetSettings(index: string): Promise<EnqueuedTask> {
   })
 }
 
+const noAliases = 'Algolia has no aliases: build a temporary index and `moveIndex` it over the live one, which is atomic.'
+
 const algoliaDriver: SearchEngineDriver = {
   capabilities: {
+    aliases: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: false, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: true },
@@ -1304,6 +1307,11 @@ const algoliaDriver: SearchEngineDriver = {
 
   health: driverHealth,
   metrics: driverMetrics,
+
+  upsertAlias: async () => unsupported('Index aliases', noAliases),
+  getAlias: async () => unsupported('Index aliases', noAliases),
+  listAliases: async () => unsupported('Index aliases', noAliases),
+  deleteAlias: async () => unsupported('Index aliases', noAliases),
 
   createSearchKey: driverCreateSearchKey,
   createScopedSearchKey: driverCreateScopedSearchKey,

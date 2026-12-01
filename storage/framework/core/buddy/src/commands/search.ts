@@ -99,12 +99,19 @@ export function search(buddy: CLI): void {
   buddy
     .command('search:reindex [model]', 'Re-index a model (Scout-style alias for search-engine:update)')
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--swap', 'Build a new versioned index, verify it, then point the alias at it (zero downtime)', { default: false })
+    .option('--keep-previous', 'With --swap: keep the previous index for rollback with search:alias', { default: false })
+    .option('--replace-collection', 'With --swap: replace an index that is not yet an alias (brief gap while it is replaced)', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (model: string | undefined, options: SearchCommandOptions) => {
+    .action(async (model: string | undefined, options: SearchCommandOptions & { swap?: boolean, keepPrevious?: boolean, replaceCollection?: boolean }) => {
       const opts = { ...options, model: model ?? '' }
       log.debug('Running `search:reindex` ...', opts)
-      const perf = await intro(`search:reindex${model ? ` ${model}` : ''}`)
-      const result = await runAction(Action.SearchEngineImport, opts)
+      if (!options.swap && (options.keepPrevious || options.replaceCollection)) {
+        log.error('--keep-previous and --replace-collection only apply with --swap')
+        process.exit(ExitCode.InvalidArgument)
+      }
+      const perf = await intro(`search:reindex${model ? ` ${model}` : ''}${options.swap ? ' --swap' : ''}`)
+      const result = await runAction(options.swap ? Action.SearchEngineReindexSwap : Action.SearchEngineImport, opts)
       if (resultFailed(result)) {
         await outro(
           'While running the search:reindex command, there was an issue',
@@ -141,6 +148,27 @@ export function search(buddy: CLI): void {
         startTime: perf,
         useSeconds: true,
       })
+      process.exit(ExitCode.Success)
+    })
+
+  // Aliases, for inspecting a --swap and rolling one back: list them all,
+  // show one, point one at another index, or delete one.
+  buddy
+    .command('search:alias [alias] [index]', 'List search aliases, show one, or point one at an index (rollback)')
+    .option('--delete', 'Delete the alias (the index behind it is kept)', { default: false })
+    .action(async (alias: string | undefined, index: string | undefined, options: { delete?: boolean }) => {
+      const { manageSearchAlias } = await import('@stacksjs/search-engine')
+      const result = await manageSearchAlias(alias, index, { delete: options.delete })
+      if (result.isErr) {
+        log.error(result.error)
+        process.exit(ExitCode.FatalError)
+      }
+      if (options.delete)
+        console.log(`Deleted alias "${alias}"`)
+      else if (result.value.length === 0)
+        console.log('No aliases')
+      else
+        for (const entry of result.value) console.log(`${entry.alias} -> ${entry.index}`)
       process.exit(ExitCode.Success)
     })
 

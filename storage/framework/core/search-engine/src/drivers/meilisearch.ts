@@ -575,10 +575,13 @@ function convertToFilter(filter: SearchFilter | undefined): string | Array<strin
   return clauses.length > 0 ? clauses : undefined
 }
 
+const noAliases = 'Meilisearch has no aliases: build a new index and swap it in with `swapIndexes` (POST /swap-indexes).'
+
 const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
   capabilities: {
+    aliases: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: false },
@@ -588,6 +591,11 @@ const meilisearch: SearchEngineDriver = {
 
   health,
   metrics,
+
+  upsertAlias: async () => unsupportedFeature('meilisearch', 'Index aliases', noAliases),
+  getAlias: async () => unsupportedFeature('meilisearch', 'Index aliases', noAliases),
+  listAliases: async () => unsupportedFeature('meilisearch', 'Index aliases', noAliases),
+  deleteAlias: async () => unsupportedFeature('meilisearch', 'Index aliases', noAliases),
 
   createSearchKey,
   createScopedSearchKey,

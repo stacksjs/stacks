@@ -54,3 +54,18 @@ test('search:status exits non-zero and says why when the engine is not ready', (
   expect(result.stdout).toContain('UNHEALTHY (HTTP 503 (still loading or not ready))')
   expect(result.stdout).not.toContain('Memory')
 }, 25000)
+
+test('search:reindex --swap dispatches the build-then-swap action with its flags', () => {
+  const result = run('search:reindex', 'Street', '--swap', '--keep-previous')
+  expect(result.code, result.output).toBe(0)
+  expect(result.call?.action).toBe('search/reindex-swap')
+  expect(result.call?.options).toMatchObject({ model: 'Street', swap: true, keepPrevious: true })
+}, 25000)
+
+test('search:reindex without --swap keeps the in-place import, and refuses swap-only flags', () => {
+  const plain = run('search:reindex', 'Street')
+  expect(plain.call?.action).toBe('search/import')
+  const misused = run('search:reindex', 'Street', '--keep-previous')
+  expect(misused.code).not.toBe(0)
+  expect(misused.call).toBeUndefined()
+}, 45000)

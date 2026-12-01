@@ -1780,13 +1780,17 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     // models that don't expose chunking. Returns the total count
     // indexed.
     if (typeof baseModel.makeAllSearchable !== 'function') {
-      baseModel.makeAllSearchable = async function (chunkSize: number = 500): Promise<number> {
+      baseModel.makeAllSearchable = async function (chunkSize: number = 500, options: { index?: string } = {}): Promise<number> {
+        // `index` writes somewhere other than the model's own index - the
+        // versioned collection a `search:reindex --swap` builds before the
+        // alias is pointed at it.
+        const target = options.index ?? indexName
         if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
           throw new RangeError('[ORM] Search indexing chunk size must be a positive integer')
 
         const { useSearchEngine } = await import('@stacksjs/search-engine')
         const engine = useSearchEngine()
-        await ensureSearchIndex(engine, indexName, searchConfig)
+        await ensureSearchIndex(engine, target, searchConfig)
         let total = 0
 
         // Fall back only when chunking is unavailable. An indexing or query
@@ -1805,7 +1809,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
             if (typeof q.orderBy === 'function') q = q.orderBy(pk, 'asc')
             await q.chunk!(chunkSize, async (rows: any[]) => {
               const docs = await projectDocumentsFromTrait(rows, searchConfig)
-              if (docs.length > 0) await engine.addDocuments(indexName, docs)
+              if (docs.length > 0) await engine.addDocuments(target, docs)
               total += docs.length
             })
             return total
@@ -1819,7 +1823,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         const rows = (await all.call(baseModel)) || []
         for (let offset = 0; offset < rows.length; offset += chunkSize) {
           const docs = await projectDocumentsFromTrait(rows.slice(offset, offset + chunkSize), searchConfig)
-          if (docs.length > 0) await engine.addDocuments(indexName, docs)
+          if (docs.length > 0) await engine.addDocuments(target, docs)
           total += docs.length
         }
         return total
@@ -2870,7 +2874,7 @@ import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, i
 export type ModelSearchStatics<TDef> = TDef extends { traits: { useSearch: infer TSearch } }
   ? TSearch extends false | undefined ? {} : {
     search: (query: string, params?: SearchEngineSearchParams) => ReturnType<typeof createSearchQueryBuilder>
-    makeAllSearchable: (chunkSize?: number) => Promise<number>
+    makeAllSearchable: (chunkSize?: number, options?: { index?: string }) => Promise<number>
     removeAllFromSearch: () => Promise<void>
   }
   : {}

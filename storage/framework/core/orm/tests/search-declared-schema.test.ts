@@ -143,3 +143,18 @@ describe('Model.scopedSearchKey()', () => {
     await expect(Street.scopedSearchKey({}, { parentKey: 'parent' })).rejects.toThrow(/fields to scope by/)
   })
 })
+
+describe('makeAllSearchable({ index })', () => {
+  test('writes into another index, created from the schema first (the --swap build)', async () => {
+    const calls = record()
+    const originalQuery = Street.query
+    Street.query = () => ({
+      chunk: async () => { throw new Error('unordered pages') },
+      orderBy: () => ({ chunk: async (_size: number, callback: (rows: any[]) => Promise<void>) => callback([{ id: 1, name: 'Main St' }]) }),
+    })
+    restore.push(() => { Street.query = originalQuery })
+
+    expect(await Street.makeAllSearchable(10, { index: 'streets_v2' })).toBe(1)
+    expect(calls).toEqual(['createIndex streets_v2 declared', 'addDocuments streets_v2 1'])
+  })
+})
