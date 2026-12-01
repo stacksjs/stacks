@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import process from 'node:process'
 import {
   applyBunPinChanges,
   parseExactBunVersion,
   planBunPinChanges,
   resolveDependencyUpgradePlan,
+  resolveLatestStableBunVersion,
+  verifyBunLockfile,
 } from '../src/upgrade/bun-pins'
 
 describe('upgrade:bun and upgrade:dependencies edge cases', () => {
@@ -89,5 +92,102 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
       installer: 'pantry',
       command: ['pantry', 'update'],
     })
+  })
+
+  test('resolveLatestStableBunVersion parses authenticated release metadata and rejects prereleases (#3517)', async () => {
+    let seenAuth = ''
+    const stable = await resolveLatestStableBunVersion({
+      token: 'test-token-3517',
+      fetchImpl: (async (_url, init) => {
+        const headers = init?.headers as Record<string, string>
+        seenAuth = headers.Authorization ?? ''
+        return new Response(JSON.stringify({ tag_name: 'bun-v1.4.5', prerelease: false, draft: false }), { status: 200 })
+      }) as typeof fetch,
+    })
+    expect(stable).toBe('1.4.5')
+    expect(seenAuth).toBe('Bearer test-token-3517')
+
+    await expect(resolveLatestStableBunVersion({
+      fetchImpl: (async () => new Response(JSON.stringify({ tag_name: 'bun-v1.5.0-canary.1', prerelease: true }), { status: 200 })) as typeof fetch,
+    })).rejects.toThrow(/draft or prerelease/)
+
+    await expect(resolveLatestStableBunVersion({
+      fetchImpl: (async () => new Response('rate limited', { status: 403 })) as typeof fetch,
+    })).rejects.toThrow(/HTTP 403/)
+  })
+
+  test('verifyBunLockfile skips cleanly without bun.lock and exercises bun install --frozen-lockfile --dry-run when present (#3517)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-bun-lock-'))
+    expect(verifyBunLockfile(dir).checked).toBe(false)
+
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'lock-fixture', private: true }), 'utf-8')
+    writeFileSync(join(dir, 'bun.lock'), '{\n  "lockfileVersion": 1,\n  "workspaces": { "": { "name": "lock-fixture" } },\n  "packages": {}\n}\n', 'utf-8')
+
+    const okStub = join(dir, 'bun-ok.sh')
+    writeFileSync(okStub, '#!/bin/sh\necho "args:$*"\nexit 0\n', 'utf-8')
+    chmodSync(okStub, 0o755)
+    const okRes = verifyBunLockfile(dir, okStub)
+    expect(okRes.checked).toBe(true)
+    expect(okRes.ok).toBe(true)
+
+    const failStub = join(dir, 'bun-fail.sh')
+    writeFileSync(failStub, '#!/bin/sh\necho "lockfile out of sync" >&2\nexit 1\n', 'utf-8')
+    chmodSync(failStub, 0o755)
+    const failRes = verifyBunLockfile(dir, failStub)
+    expect(failRes.checked).toBe(true)
+    expect(failRes.ok).toBe(false)
+    expect(failRes.reason).toContain('lockfile out of sync')
+  })
+
+  test('upgrade/bun and upgrade/dependencies CLI entrypoints execute dry-run, apply pins, and propagate failures (#3517, #3280, #3279)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'stacks-upgrade-cli-'))
+    mkdirSync(join(dir, 'cloud'), { recursive: true })
+    writeFileSync(join(dir, '.bun-version'), '1.4.4\n', 'utf-8')
+    writeFileSync(join(dir, 'cloud/Dockerfile'), 'ARG BUN_VERSION=1.4.4\n', 'utf-8')
+    writeFileSync(join(dir, 'unrelated.txt'), 'untouched\n', 'utf-8')
+
+    const bunAction = new URL('../src/upgrade/bun.ts', import.meta.url).pathname
+    const depsAction = new URL('../src/upgrade/dependencies.ts', import.meta.url).pathname
+
+    // Dry-run does not modify files
+    const dryRun = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', bunAction, '--cwd', dir, '--version', '1.4.5', '--dry-run'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(dryRun.exitCode).toBe(0)
+    expect(dryRun.stdout.toString()).toContain('.bun-version: 1.4.4 -> 1.4.5')
+    expect(dryRun.stdout.toString()).toContain('cloud/Dockerfile: 1.4.4 -> 1.4.5')
+    expect(readFileSync(join(dir, '.bun-version'), 'utf-8')).toBe('1.4.4\n')
+
+    // Live apply updates pins cleanly
+    const liveRun = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', bunAction, '--cwd', dir, '--version', '1.4.5'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(liveRun.exitCode).toBe(0)
+    expect(readFileSync(join(dir, '.bun-version'), 'utf-8')).toBe('1.4.5\n')
+    expect(readFileSync(join(dir, 'cloud/Dockerfile'), 'utf-8')).toBe('ARG BUN_VERSION=1.4.5\n')
+    expect(readFileSync(join(dir, 'unrelated.txt'), 'utf-8')).toBe('untouched\n')
+
+    // Dependencies dry-run reports exact plan
+    const depsDry = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', depsAction, '--cwd', dir, '--dry-run'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(depsDry.exitCode).toBe(0)
+    expect(depsDry.stdout.toString()).toContain('bun update')
+
+    // Dependencies live run propagates non-zero installer failures instead of reporting success
+    const stubBin = join(dir, 'stub-bin')
+    mkdirSync(stubBin, { recursive: true })
+    const failingBun = join(stubBin, 'bun')
+    writeFileSync(failingBun, '#!/bin/sh\nexit 17\n', 'utf-8')
+    chmodSync(failingBun, 0o755)
+    const depsFail = Bun.spawnSync([process.execPath, '--no-env-file', '--config=/dev/null', depsAction, '--cwd', dir], {
+      env: { ...process.env, PATH: `${stubBin}:${process.env.PATH ?? ''}` },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(depsFail.exitCode).not.toBe(0)
   })
 })

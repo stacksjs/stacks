@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 
 export type BunPinKind = 'bun-version' | 'package-json-engine' | 'dockerfile-arg'
 
@@ -18,7 +19,23 @@ export interface DependencyUpgradePlan {
   readonly reason: string
 }
 
+export interface ResolveBunReleaseOptions {
+  readonly endpoint?: string
+  readonly token?: string
+  readonly fetchImpl?: typeof fetch
+  readonly timeoutMs?: number
+}
+
+export interface LockfileVerificationResult {
+  readonly checked: boolean
+  readonly ok: boolean
+  readonly reason: string
+  readonly exitCode: number
+}
+
 const STRICT_SEMVER_RE = /^v?(\d+\.\d+\.\d+)$/
+const BUN_TAG_RE = /^bun-v(\d+\.\d+\.\d+)$/
+const DEFAULT_BUN_RELEASE_ENDPOINT = 'https://api.github.com/repos/oven-sh/bun/releases/latest'
 
 /**
  * Parse and validate an exact numeric Bun version (`1.4.5` or `v1.4.5`),
@@ -29,6 +46,79 @@ export function parseExactBunVersion(raw: string | undefined): string | null {
     return null
   const match = STRICT_SEMVER_RE.exec(raw.trim())
   return match?.[1] ?? null
+}
+
+/**
+ * Resolve the latest stable Bun version from official GitHub release metadata.
+ * Sends an authenticated Bearer header when GITHUB_TOKEN/GH_TOKEN (or an
+ * explicit token) is available and rejects drafts, prereleases, or unexpected
+ * tag formats.
+ */
+export async function resolveLatestStableBunVersion(
+  options: ResolveBunReleaseOptions = {},
+): Promise<string> {
+  const endpoint = options.endpoint ?? DEFAULT_BUN_RELEASE_ENDPOINT
+  const fetchImpl = options.fetchImpl ?? fetch
+  const token = options.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN
+  const headers: Record<string, string> = {
+    'Accept': 'application/vnd.github+json',
+    'User-Agent': 'stacks-buddy-upgrade',
+  }
+  if (token)
+    headers.Authorization = `Bearer ${token}`
+
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000)
+  try {
+    const response = await fetchImpl(endpoint, { headers, signal: controller.signal })
+    if (!response.ok)
+      throw new Error(`Failed to fetch Bun release metadata (HTTP ${response.status})`)
+
+    const data = await response.json() as { tag_name?: unknown, prerelease?: unknown, draft?: unknown }
+    if (data.draft === true || data.prerelease === true)
+      throw new Error('Latest Bun release metadata points to a draft or prerelease')
+
+    const tag = typeof data.tag_name === 'string' ? data.tag_name.trim() : ''
+    const bunTagMatch = BUN_TAG_RE.exec(tag)
+    const exact = parseExactBunVersion(bunTagMatch?.[1] ?? tag)
+    if (!exact)
+      throw new Error(`Unexpected Bun release tag "${tag}"`)
+    return exact
+  }
+  finally {
+    clearTimeout(timeout)
+  }
+}
+
+/**
+ * Verify that an application's `bun.lock` stays consistent and installable
+ * after updating Bun runtime pins. Skips cleanly when no `bun.lock` exists.
+ */
+export function verifyBunLockfile(
+  projectRoot: string,
+  bunExecutable = 'bun',
+): LockfileVerificationResult {
+  if (!existsSync(join(projectRoot, 'bun.lock'))) {
+    return {
+      checked: false,
+      ok: true,
+      reason: 'No bun.lock present in project root',
+      exitCode: 0,
+    }
+  }
+
+  const proc = Bun.spawnSync([bunExecutable, 'install', '--frozen-lockfile', '--dry-run'], {
+    cwd: projectRoot,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const output = `${proc.stdout.toString()}${proc.stderr.toString()}`.trim()
+  return {
+    checked: true,
+    ok: proc.exitCode === 0,
+    reason: proc.exitCode === 0 ? 'bun.lock verified with --frozen-lockfile --dry-run' : (output || `bun install exited ${proc.exitCode}`),
+    exitCode: proc.exitCode ?? 1,
+  }
 }
 
 /**

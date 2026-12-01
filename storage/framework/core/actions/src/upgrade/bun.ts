@@ -2,7 +2,13 @@ import process from 'node:process'
 import { parseOptions, print } from '@stacksjs/cli'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
-import { applyBunPinChanges, parseExactBunVersion, planBunPinChanges } from './bun-pins'
+import {
+  applyBunPinChanges,
+  parseExactBunVersion,
+  planBunPinChanges,
+  resolveLatestStableBunVersion,
+  verifyBunLockfile,
+} from './bun-pins'
 
 interface BunUpgradeCliOptions {
   readonly dryRun?: boolean
@@ -12,12 +18,26 @@ interface BunUpgradeCliOptions {
 
 const options = parseOptions() as BunUpgradeCliOptions
 const root = options.cwd ? String(options.cwd) : projectPath()
-const requested = options.version ? String(options.version) : Bun.version
-const targetVersion = parseExactBunVersion(requested)
 
-if (!targetVersion) {
-  console.error(`Invalid Bun version "${requested}". Pass an exact semver such as --version 1.4.5.`)
-  process.exit(ExitCode.InvalidArgument)
+let targetVersion: string | null = null
+if (options.version) {
+  targetVersion = parseExactBunVersion(String(options.version))
+  if (!targetVersion) {
+    console.error(`Invalid Bun version "${options.version}". Pass an exact semver such as --version 1.4.5.`)
+    process.exit(ExitCode.InvalidArgument)
+  }
+}
+else {
+  try {
+    targetVersion = await resolveLatestStableBunVersion()
+  }
+  catch {
+    targetVersion = parseExactBunVersion(Bun.version)
+  }
+  if (!targetVersion) {
+    console.error('Could not resolve a stable Bun version. Pass --version <semver> explicitly.')
+    process.exit(ExitCode.FatalError)
+  }
 }
 
 if (options.dryRun) {
@@ -38,6 +58,15 @@ if (applied.length > 0) {
   print(`Updated ${applied.length} Bun pin(s) to ${targetVersion}:`)
   for (const change of applied)
     print(`  ${change.file}: ${change.from} -> ${change.to}`)
+
+  const verification = verifyBunLockfile(root)
+  if (verification.checked) {
+    if (!verification.ok) {
+      console.error(`Lockfile verification failed after updating Bun pins: ${verification.reason}`)
+      process.exit(ExitCode.FatalError)
+    }
+    print(`Verified lockfile: ${verification.reason}`)
+  }
   process.exit(ExitCode.Success)
 }
 
