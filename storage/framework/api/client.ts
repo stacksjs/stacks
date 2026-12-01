@@ -3595,6 +3595,27 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/security/quarantine
+   */
+  getDashboardSecurityQuarantine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/security/quarantine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/security/quarantine/{id}
+   */
+  deleteDashboardSecurityQuarantineId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/security/quarantine/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/security/quarantine/{id}/restore
+   */
+  postDashboardSecurityQuarantineIdRestore(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/security/quarantine/{id}/restore", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/serverless
    */
   getDashboardServerless(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

@@ -13971,6 +13971,99 @@
         }
       }
     },
+    "/api/dashboard/security/quarantine": {
+      "get": {
+        "summary": "/api/dashboard/security/quarantine",
+        "operationId": "get__api_dashboard_security_quarantine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        }
+      }
+    },
+    "/api/dashboard/security/quarantine/{id}": {
+      "delete": {
+        "summary": "/api/dashboard/security/quarantine/{id}",
+        "operationId": "delete__api_dashboard_security_quarantine__id_",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        }
+      }
+    },
+    "/api/dashboard/security/quarantine/{id}/restore": {
+      "post": {
+        "summary": "/api/dashboard/security/quarantine/{id}/restore",
+        "operationId": "post__api_dashboard_security_quarantine__id__restore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        }
+      }
+    },
     "/api/dashboard/serverless": {
       "get": {
         "summary": "/api/dashboard/serverless",
