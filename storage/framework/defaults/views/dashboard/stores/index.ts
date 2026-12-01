@@ -73,12 +73,24 @@ export const dashboardStore = defineStore('dashboard', () => {
 })
 
 /**
+ * One component of the application health report (`HealthAction`): the probe
+ * result as measured, with no invented latency or uptime.
+ */
+interface SystemHealthRow {
+  name: string
+  status: 'healthy' | 'failing'
+  required: boolean
+  latencyMs: number
+  message?: 'timeout' | 'failed'
+}
+
+/**
  * Stats Store — dashboard overview data.
  * Loaded server-side, refreshable from client.
  */
 export const statsStore = defineStore('stats', () => {
   const stats = state<Array<{ title: string, value: string, trend: number, trendLabel: string, icon: string }>>([])
-  const systemHealth = state<Array<{ name: string, status: string, latency: string, uptime: string }>>([])
+  const systemHealth = state<SystemHealthRow[]>([])
   const recentActivity = state<Array<{ type: string, title: string, time: string, status: string }>>([])
   const isLoading = state(false)
   const lastFetched = state<string | null>(null)
@@ -92,7 +104,7 @@ export const statsStore = defineStore('stats', () => {
     try {
       const data = await dashboardApi<{
         stats?: Array<{ title: string, value: string, trend: number, trendLabel: string, icon: string }>
-        systemHealth?: Array<{ name: string, status: string, latency: string, uptime: string }>
+        systemHealth?: SystemHealthRow[]
         recentActivity?: Array<{ type: string, title: string, time: string, status: string }>
       }>('/api/dashboard/stats')
       if (data.stats) stats.set(data.stats)

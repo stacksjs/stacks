@@ -149,8 +149,8 @@ export type { PathParamRejection, SanitizePathParamOptions } from './path-saniti
 
 // Shared dependency probes used by the public load-balancer endpoint and
 // authenticated operational dashboards.
-export { checkApplicationHealth, runHealthProbes } from './health'
-export type { ApplicationHealthCheck, ApplicationHealthResult, HealthProbe, HealthProbeOptions } from './health'
+export { cacheHealthComponent, checkApplicationComponents, checkApplicationHealth, configuredHealthComponents, databaseHealthComponent, healthReport, healthReportStatusCode, queueHealthComponent, runHealthProbes } from './health'
+export type { ApplicationHealthCheck, ApplicationHealthReport, ApplicationHealthResult, HealthComponent, HealthComponentReport, HealthProbe, HealthProbeOptions } from './health'
 
 // Export the streaming-response helper for SSE / NDJSON / chunked
 // binary returns (stacksjs/stacks#1870 R-4). Actions can return

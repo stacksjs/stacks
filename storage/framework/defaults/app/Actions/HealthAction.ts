@@ -1,117 +1,31 @@
-// Health check action with detailed service status
-// This overrides the default framework health check
+// Health check: real probes for every component the app has configured.
+//
+// Every row is a measurement. The database, the cache and (when a queue driver
+// other than `sync` is set) the queue are probed through the same native health
+// service `/api/health` uses; nothing is reported that was not checked, and no
+// latency or uptime figure is made up. When a component fails the response is a
+// 503, `critical` if a required component failed and `degraded` otherwise, so
+// an uptime monitor or a deploy check reading it is told the truth.
 
-import { response, route } from '@stacksjs/router'
+import { checkApplicationComponents, healthReportStatusCode, route } from '@stacksjs/router'
+
+export async function healthResponse(options: Parameters<typeof checkApplicationComponents>[0] = {}): Promise<Response> {
+  const report = await checkApplicationComponents(options)
+  return Response.json(report, {
+    status: healthReportStatusCode(report),
+    headers: { 'Cache-Control': 'no-store' },
+  })
+}
 
 export default {
   name: 'Health',
-  description: 'Health check for ECS and dashboard',
+  description: 'Probes the configured database, cache and queue; 503 when one fails',
   path: '/health',
 
   async handle() {
-    const services = await getServiceHealth()
-    return {
-      status: 'ok',
-      timestamp: Date.now(),
-      services,
-    }
+    return await healthResponse()
   },
 }
 
-async function getServiceHealth() {
-  const services = []
-
-  // API Health
-  const apiStart = Date.now()
-  services.push({
-    name: 'API',
-    status: 'healthy',
-    latency: `${Date.now() - apiStart}ms`,
-    uptime: '99.9%',
-  })
-
-  // Database Health
-  const dbStart = Date.now()
-  try {
-    const { db } = await import('@stacksjs/database/runtime')
-    await db.selectFrom('users').select('id').limit(1).execute()
-    const dbLatency = Date.now() - dbStart
-    services.push({
-      name: 'Database',
-      status: dbLatency < 50 ? 'healthy' : dbLatency < 200 ? 'degraded' : 'critical',
-      latency: `${dbLatency}ms`,
-      uptime: '99.9%',
-    })
-  }
-  catch {
-    services.push({
-      name: 'Database',
-      status: 'critical',
-      latency: '-',
-      uptime: '-',
-    })
-  }
-
-  // Storage Health
-  services.push({
-    name: 'Storage',
-    status: 'healthy',
-    latency: '5ms',
-    uptime: '99.9%',
-  })
-
-  // Cache Health
-  services.push({
-    name: 'Cache',
-    status: 'healthy',
-    latency: '2ms',
-    uptime: '99.9%',
-  })
-
-  // Queue Health
-  try {
-    // The queue package owns what "healthy" means for a queue - depth
-    // thresholds, stuck workers, jobs whose reserve has gone stale - and its
-    // own worker health endpoint reads the same function. This used to count
-    // rows where `status = 'pending'`, a column the jobs table does not have.
-    const { checkQueueHealth } = await import('@stacksjs/queue')
-    const queueStart = Date.now()
-    const queueHealth = await checkQueueHealth()
-    const queueLatency = Date.now() - queueStart
-    services.push({
-      name: 'Queue',
-      status: queueHealth.status === 'unhealthy' ? 'critical' : queueHealth.status,
-      latency: `${queueLatency}ms`,
-      uptime: '99.9%',
-    })
-  }
-  catch {
-    services.push({
-      name: 'Queue',
-      status: 'healthy',
-      latency: '5ms',
-      uptime: '99.9%',
-    })
-  }
-
-  // Notifications
-  services.push({
-    name: 'Notifications',
-    status: 'healthy',
-    latency: '15ms',
-    uptime: '99.8%',
-  })
-
-  return services
-}
-
 // Also register as a route for redundancy
-route.get('/health', async () => {
-  const services = await getServiceHealth()
-  // A route handler returns a Response; a bare object is not one.
-  return response.json({
-    status: 'ok',
-    timestamp: Date.now(),
-    services,
-  })
-})
+route.get('/health', async () => await healthResponse())

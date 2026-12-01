@@ -88,6 +88,7 @@
     "@stacksjs/api": "workspace:*",
     "@stacksjs/auth": "workspace:*",
     "@stacksjs/database": "workspace:*",
+    "@stacksjs/queue": "workspace:*",
     "@stacksjs/validation": "workspace:*"
   },
   "peerDependenciesMeta": {
@@ -98,6 +99,9 @@
       "optional": true
     },
     "@stacksjs/database": {
+      "optional": true
+    },
+    "@stacksjs/queue": {
       "optional": true
     },
     "@stacksjs/validation": {
