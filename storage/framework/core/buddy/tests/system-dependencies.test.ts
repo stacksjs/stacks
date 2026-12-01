@@ -95,6 +95,10 @@ describe('the pantry bootstrap', () => {
     const installer = readFileSync(resolve(root, 'storage/framework/scripts/pantry-install'), 'utf8')
     const pinned = installer.match(/PANTRY_VERSION:-([0-9.]+)/)?.[1]
     expect(pinned).toBeDefined()
+    const bootstrap = readFileSync(resolve(root, 'bootstrap'), 'utf8')
+    expect(bootstrap.match(/PANTRY_VERSION:-([0-9.]+)/)?.[1]).toBe(pinned)
+    const launcher = readFileSync(resolve(root, 'buddy'), 'utf8')
+    expect(launcher.match(/PANTRY_VERSION:-([0-9.]+)/)?.[1]).toBe(pinned)
 
     const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
     const ciVersions = [...new Set([...ci.matchAll(/^\s+version: '([0-9.]+)'/gm)].map(match => match[1]))]
