@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.753...v0.75.754)
+
+## 🐛 Bug Fixes
+
+- **types,buddy**: move BuddyBotConfig to @stacksjs/types, await debugbar hook, and pin OS bins in launcher fixtures ([41cd52e](https://github.com/stacksjs/stacks/commit/41cd52e)) _(by Chris Breuer)_
+- **lint**: report excluded explicit targets and wire --no-ignore ([f18b718](https://github.com/stacksjs/stacks/commit/f18b718)) _(by Chris Breuer)_ ([#3292](https://github.com/stacksjs/stacks/issues/3292), [#3291](https://github.com/stacksjs/stacks/issues/3291), [pickier/pickier#1418](https://github.com/pickier/pickier/issues/1418))
+
+## 🔧 Chores
+
+- **docs**: refresh native skills catalog ([361a1b6](https://github.com/stacksjs/stacks/commit/361a1b6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.752...v0.75.753)
 
 ## ✨ Features
