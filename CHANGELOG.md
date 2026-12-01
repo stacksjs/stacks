@@ -1,5 +1,40 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.750...v0.75.751)
+
+## ✨ Features
+
+- **database**: align safe missing SQLite model columns ([0c77df8](https://github.com/stacksjs/stacks/commit/0c77df8)) _(by Chris Breuer)_ ([#3141](https://github.com/stacksjs/stacks/issues/3141))
+- **mobile**: support verified workspace selection on iOS ([68d1989](https://github.com/stacksjs/stacks/commit/68d1989)) _(by Chris Breuer)_ ([#3499](https://github.com/stacksjs/stacks/issues/3499))
+- **malware,dashboard**: add QuarantinedFile model, private quarantine disk, restore/delete/prune lifecycle, and dashboard page ([69ba695](https://github.com/stacksjs/stacks/commit/69ba695)) _(by Chris Breuer)_ ([#3330](https://github.com/stacksjs/stacks/issues/3330), [#3339](https://github.com/stacksjs/stacks/issues/3339))
+
+## 🐛 Bug Fixes
+
+- **release**: bound ordering waits inside the actual job deadline ([44c66f7](https://github.com/stacksjs/stacks/commit/44c66f7)) _(by Chris Breuer)_ ([#3126](https://github.com/stacksjs/stacks/issues/3126))
+- **cli**: settle process trees before returning timeout errors ([ee857ee](https://github.com/stacksjs/stacks/commit/ee857ee)) _(by Chris Breuer)_ ([#3207](https://github.com/stacksjs/stacks/issues/3207))
+- **actions**: normalize relative cwd once at runAction boundary ([c7f1c61](https://github.com/stacksjs/stacks/commit/c7f1c61)) _(by Chris Breuer)_ ([#3290](https://github.com/stacksjs/stacks/issues/3290), [#3279](https://github.com/stacksjs/stacks/issues/3279))
+
+## ⚡ Performance Improvements
+
+- **database,query-builder**: enable SQLite WAL performance pragmas and forward sqlite.pragmas ([5368d26](https://github.com/stacksjs/stacks/commit/5368d26)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **stx**: distinguish render-local cookies from server requestContext ([711c3ba](https://github.com/stacksjs/stacks/commit/711c3ba)) _(by Chris Breuer)_ ([#3208](https://github.com/stacksjs/stacks/issues/3208))
+
+## ✅ Tests
+
+- **remote**: fail closed with diagnostics when sshd setup fails ([63673d8](https://github.com/stacksjs/stacks/commit/63673d8)) _(by Chris Breuer)_ ([#3291](https://github.com/stacksjs/stacks/issues/3291))
+
+## 🔧 Chores
+
+- **docs**: refresh db types, agent counts, and API artifacts for QuarantinedFile model ([2d80e34](https://github.com/stacksjs/stacks/commit/2d80e34)) _(by Chris Breuer)_
+- **database**: refresh committed model snapshot and migrations for quarantined_files and courier_pings index ([6439a1a](https://github.com/stacksjs/stacks/commit/6439a1a)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.749...v0.75.750)
 
 ## ✨ Features
