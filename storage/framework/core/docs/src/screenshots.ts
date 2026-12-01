@@ -477,7 +477,7 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     for (const result of report.results) {
       gallery.push(`## ${escape(result.title)} (${result.profile}, ${result.viewport.name})`, '', escape(result.description), '', ...(result.reason ? [escape(result.reason), ''] : []), result.status === 'captured' ? `![${escape(result.title)}](${result.file})` : `**${result.status}:** ${escape(result.error ?? 'No image')}`, '')
     }
-    await Bun.write(join(output, 'gallery.md'), `${gallery.join('\n')}\n`)
+    await Bun.write(join(output, 'gallery.md'), `${gallery.join('\n').trimEnd()}\n`)
     if (publishing) throw publishing
     return report
   }
