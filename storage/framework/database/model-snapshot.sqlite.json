@@ -15106,13 +15106,6 @@
         ],
         "indexes": [
           {
-            "name": "quarantined_files_quarantine_id_unique",
-            "columns": [
-              "quarantine_id"
-            ],
-            "type": "unique"
-          },
-          {
             "name": "quarantined_files_sha256_index",
             "columns": [
               "sha256"

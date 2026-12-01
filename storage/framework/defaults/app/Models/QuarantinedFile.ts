@@ -15,8 +15,10 @@ export default defineModel({
   primaryKey: 'id',
   autoIncrement: true,
 
+  // quarantine_id is unique through its attribute below, which names the index
+  // quarantined_files_quarantine_id_unique. Declaring it here as well made the
+  // plan create that index twice, which MySQL refuses.
   indexes: [
-    { name: 'quarantined_files_quarantine_id_unique', columns: ['quarantine_id'], unique: true },
     { name: 'quarantined_files_sha256_index', columns: ['sha256'] },
     { name: 'quarantined_files_surface_status_index', columns: ['surface', 'status'] },
     { name: 'quarantined_files_quarantined_at_index', columns: ['quarantined_at'] },

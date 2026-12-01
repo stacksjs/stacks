@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS "quarantined_files" (
   "updated_at" TEXT,
   "uuid" TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "quarantined_files_quarantine_id_unique" ON "quarantined_files" ("quarantine_id");
 CREATE INDEX IF NOT EXISTS "quarantined_files_sha256_index" ON "quarantined_files" ("sha256");
 CREATE INDEX IF NOT EXISTS "quarantined_files_surface_status_index" ON "quarantined_files" ("surface", "status");
 CREATE INDEX IF NOT EXISTS "quarantined_files_quarantined_at_index" ON "quarantined_files" ("quarantined_at");
