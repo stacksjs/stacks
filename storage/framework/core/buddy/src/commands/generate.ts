@@ -7,7 +7,6 @@ import {
   generateIdeHelpers,
   generateLibEntries,
   generateOpenApiSpec,
-  generatePantryConfig,
   generateProjectImages,
   generateTypes,
   generateVsCodeCustomData,
@@ -19,6 +18,7 @@ import { confirmOrNull, intro, log, onUnknownSubcommand, outro } from "@stacksjs
 import { frameworkPath, projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { reportFailure, resultFailed } from '../result'
+import { optimizePantryDeps } from './setup'
 
 /**
  * Generate types, then refresh the database schema augmentation.
@@ -62,7 +62,7 @@ export function generate(buddy: CLI): void {
     ideHelpers: 'Generate IDE helpers',
     componentMeta: 'Generate component meta information',
     coreSymlink: 'Generate symlink of the core framework to the project root',
-    pantry: 'Generate the pantry configuration file',
+    pantry: 'Regenerate deps.yaml from config/deps.ts (then run `pantry install`)',
     openApi: 'Generate the OpenAPI specification',
     images: 'Generate every image declared in config/images.ts',
     og: 'Generate the social cards used by link previews',
@@ -110,6 +110,12 @@ export function generate(buddy: CLI): void {
       //   // creates an object out of array and sets answers to true
       //   options = (answers as Array<any>).reduce((a: any, v: any) => ({ ...a, [v]: true }), {})
       // }
+
+      // `--pantry` is not one of the artifact generators `startGenerationProcess`
+      // dispatches; without this it fell through to "generate everything" and
+      // deps.yaml was never written.
+      if (options.pantry)
+        process.exit(await regeneratePantryDeps())
 
       await startGenerationProcess(options)
 
@@ -282,7 +288,7 @@ export function generate(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:pantry-config` ...', options)
-      await generatePantryConfig()
+      process.exit(await regeneratePantryDeps())
     })
 
   buddy
@@ -458,3 +464,18 @@ export function generate(buddy: CLI): void {
 // function hasNoOptions(options: GeneratorOptions) {
 //   return !options.types && !options.entries && !options.webTypes && !options.customData && !options.ideHelpers && !options.componentMeta
 // }
+
+/**
+ * deps.yaml is what `pantry install` reads, generated from config/deps.ts plus
+ * environment sniffing (the database driver). `buddy setup` regenerates it as
+ * one step of many; this lets a config/deps.ts change be applied on its own.
+ * It used to call a stub that logged success and wrote nothing.
+ */
+async function regeneratePantryDeps(): Promise<number> {
+  if (await optimizePantryDeps(projectPath())) {
+    log.info('Run `pantry install` to install the updated dependencies.')
+    return ExitCode.Success
+  }
+  log.error('No config/deps.ts found, so there is nothing to generate deps.yaml from.')
+  return ExitCode.FatalError
+}

@@ -410,7 +410,7 @@ buddy generate -w/--web-types      # web-types.json for IDEs
 buddy generate -c/--custom-data    # VS Code custom data
 buddy generate -i/--ide-helpers    # IDE helpers
 buddy generate -c/--component-meta # component meta information
-buddy generate -p/--pantry         # pantry config
+buddy generate -r/--pantry         # regenerate deps.yaml from config/deps.ts
 buddy generate -o/--openapi        # OpenAPI specification
 buddy generate --core-symlink      # core framework symlink
 
@@ -420,7 +420,7 @@ buddy generate:web-types           # web-types.json
 buddy generate:vscode-custom-data  # VS Code custom data
 buddy generate:ide-helpers         # IDE helpers
 buddy generate:component-meta      # component meta
-buddy generate:pantry-config       # pantry config
+buddy generate:pantry-config       # regenerate deps.yaml from config/deps.ts
 buddy generate:openapi-spec        # OpenAPI spec (alias: generate:openapi)
 buddy generate:migrations          # migration diffs from models (stub)
 buddy generate:core-symlink        # core symlink for core developers

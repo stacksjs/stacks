@@ -3000,7 +3000,7 @@ Generate the OpenAPI specification
 
 ### `generate:pantry-config`
 
-Generate the pantry configuration file
+Regenerate deps.yaml from config/deps.ts (then run `pantry install`)
 
 - Usage: `$ buddy generate:pantry-config`
 - Namespace: `generate`

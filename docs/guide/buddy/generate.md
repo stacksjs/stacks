@@ -94,7 +94,7 @@ buddy generate:component-meta
 
 ### Pantry Config
 
-Generate pantry configuration file:
+Regenerate `deps.yaml` (what `pantry install` reads) from `config/deps.ts` without running the whole of `buddy setup`:
 
 ```bash
 buddy generate:pantry-config

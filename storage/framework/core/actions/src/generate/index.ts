@@ -473,12 +473,6 @@ export async function watchTypes(options?: GeneratorOptions, signal?: AbortSigna
   })
 }
 
-export function generatePantryConfig(): void {
-  // write the yaml string to a file in your project root
-  // files.put(projectPath('./pantry.yaml'), yamlStr)
-  log.success('Successfully generated `./pantry.yaml` based on your config')
-}
-
 export async function generateSeeder(): Promise<void> {
   // await seed()
 }
