@@ -59,6 +59,27 @@ test('stx navigation conformance honors both full-page navigation attributes', a
     .toEqual(['resources/views/home.stx:4  <a href="/plans">Plans</a>'])
 })
 
+test('stx style conformance allows CSS source files and reports inline blocks', async () => {
+  write('resources/views/workspace.css', '.workspace { display: grid; }')
+  write('resources/views/home.stx', [
+    '<style src="./workspace.css"></style>',
+    '<style',
+    '  data-stx-public-style src="./workspace.css">',
+    '</style>',
+    '<style>.inline { color: red; }</style>',
+    '<style src="./workspace.css">.inline { color: red; }</style>',
+    '<style src="https://example.test/theme.css"></style>',
+    '<script server>const example = "<style>"</script>',
+  ].join('\n'))
+
+  const report = await runStxLint({ root: repo })
+  expect(report.results.find(result => result.id === 'style-block')?.detail).toEqual([
+    'resources/views/home.stx:5  <style>',
+    'resources/views/home.stx:6  <style src="./workspace.css">',
+    'resources/views/home.stx:7  <style src="https://example.test/theme.css">',
+  ])
+})
+
 describe('selectLintableFiles', () => {
   test('a named directory selects only what is inside it', () => {
     expect(selectLintableFiles(repo, ['app/Jobs'])).toEqual([

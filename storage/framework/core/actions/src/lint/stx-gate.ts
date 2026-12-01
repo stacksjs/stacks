@@ -18,7 +18,7 @@
  */
 
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import process from 'node:process'
 import { Glob } from 'bun'
 
@@ -166,7 +166,10 @@ interface SourceScan {
   balance: string[]
   commentLandmine: string[]
   doctype: string[]
+  styleBlocks: string[]
 }
+
+const STYLE_TAGS = new Set(['style'])
 
 /**
  * One pass over every template, for the checks that need the body parsed rather
@@ -175,13 +178,15 @@ interface SourceScan {
  */
 async function scanSources(files: string[], root: string, config: StxLintConfig): Promise<SourceScan> {
   const { lintStxStrict } = await import('@stacksjs/stx')
+  const { tagAttributes } = await import('@stacksjs/stx/document-tags')
+  const { scanHtmlTags } = await import('@stacksjs/stx/html-masking')
   const { PROHIBITED_DOM_PATTERNS } = await import('@stacksjs/stx/script-validation')
   const { scanScriptTags } = await import('@stacksjs/stx/signal-processing')
 
   // The installed stx types leave the element type unresolved; the shape is
   // stable and asserted once here rather than widened at every use.
   const domPatterns = PROHIBITED_DOM_PATTERNS as ReadonlyArray<{ pattern: RegExp, message: string, suggestion: string }>
-  const scan: SourceScan = { domGuard: [], strictLint: [], balance: [], commentLandmine: [], doctype: [] }
+  const scan: SourceScan = { domGuard: [], strictLint: [], balance: [], commentLandmine: [], doctype: [], styleBlocks: [] }
 
   for (const f of files) {
     let src = ''
@@ -190,6 +195,18 @@ async function scanSources(files: string[], root: string, config: StxLintConfig)
 
     for (const d of lintStxStrict(src, { filePath: f, rules: config.staleRules }) ?? [])
       scan.strictLint.push(`${f}:${d.line}:${d.column}  ${d.ruleId}  ${d.message}`)
+
+    const styles = scanHtmlTags(src, STYLE_TAGS)
+    for (const [index, style] of styles.entries()) {
+      if (style.closing) continue
+      const close = styles[index + 1]
+      const source = tagAttributes(style.attributes).src
+      if (source && /^\.\.?\//.test(source) && extname(source) === '.css'
+        && close?.closing && !src.slice(style.end, close.start).trim()) continue
+      const line = src.slice(0, style.start).split('\n').length
+      const opening = src.slice(style.start, style.end).split('\n')[0]!.trimEnd()
+      scan.styleBlocks.push(`${f}:${line}  ${opening.slice(0, 90)}`)
+    }
 
     for (const s of scanScriptTags(src, { skipAttrs: /\bserver\b|\bsrc\s*=/ })) {
       for (const { pattern, message, suggestion } of domPatterns) {
@@ -270,7 +287,7 @@ export async function runStxLint(options: { root?: string, config?: StxLintConfi
       why: 'pinning root/pagesDir changes topology resolution, so it is a deliberate move',
       detail: () => configErrors,
     },
-    { id: 'style-block', label: 'no <style> block in a .stx file (rule 11.1)', detail: () => grepLines(/<style/, stxAll, root) },
+    { id: 'style-block', label: 'no inline <style> block in a .stx file (rule 11.1)', detail: () => scan.styleBlocks },
     { id: 'doctype-no-nolayout', label: 'no <!DOCTYPE> outside the exempt list (rule 2.2)', detail: () => scan.doctype },
     { id: 'script-tag-balance', label: 'no "</script" inside a script body', detail: () => scan.balance },
     { id: 'comment-landmine', label: 'no html/DOCTYPE/script token inside an HTML comment', detail: () => scan.commentLandmine },
