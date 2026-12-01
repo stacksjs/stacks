@@ -1,5 +1,43 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.755...v0.75.756)
+
+## ✨ Features
+
+- **dashboard**: switch light and dark from the top bar ([93157e4](https://github.com/stacksjs/stacks/commit/93157e4)) _(by glennmichael123)_
+- **dashboard**: the Commands page runs a command and shows its output ([1fffe96](https://github.com/stacksjs/stacks/commit/1fffe96)) _(by glennmichael123)_
+- **dashboard**: POST /source/commands/run runs a listed command locally ([4ac2d7e](https://github.com/stacksjs/stacks/commit/4ac2d7e)) _(by glennmichael123)_ ([#960](https://github.com/stacksjs/stacks/issues/960))
+- **dashboard**: run an app command without a shell, bounded in time and output ([0ffe442](https://github.com/stacksjs/stacks/commit/0ffe442)) _(by glennmichael123)_
+- **upgrade**: --from installs a local Stacks checkout in package-based apps ([b23cce4](https://github.com/stacksjs/stacks/commit/b23cce4)) _(by glennmichael123)_ ([stacksjs/stacks#3539](https://github.com/stacksjs/stacks/issues/3539))
+
+## 🐛 Bug Fixes
+
+- **database**: read replica connections open in UTC too ([cc522b8](https://github.com/stacksjs/stacks/commit/cc522b8)) _(by glennmichael123)_
+- **database**: leases and aware columns on a Postgres zone other than UTC ([c2ae2f0](https://github.com/stacksjs/stacks/commit/c2ae2f0)) _(by glennmichael123)_
+- **database**: open every Postgres connection in UTC ([97fe663](https://github.com/stacksjs/stacks/commit/97fe663)) _(by glennmichael123)_
+- **config**: a new app starts with no stack extensions ([0512322](https://github.com/stacksjs/stacks/commit/0512322)) _(by glennmichael123)_ ([stacksjs/stacks#3381](https://github.com/stacksjs/stacks/issues/3381))
+- **upgrade**: retain targeted lock on same-version STX updates and preserve sync marker on failure ([98959bb](https://github.com/stacksjs/stacks/commit/98959bb)) _(by Chris Breuer)_ ([#3538](https://github.com/stacksjs/stacks/issues/3538))
+- **socials**: preserve partial Mastodon engagement counts ([0a85d6c](https://github.com/stacksjs/stacks/commit/0a85d6c)) _(by Chris)_ ([#3537](https://github.com/stacksjs/stacks/issues/3537))
+
+## 📝 Documentation
+
+- **api**: add POST /api/dashboard/source/commands/run to the generated API ([9b31f7d](https://github.com/stacksjs/stacks/commit/9b31f7d)) _(by glennmichael123)_
+- **ai**: count the dashboard's new run dialog, color switch and run action ([ff66c48](https://github.com/stacksjs/stacks/commit/ff66c48)) _(by glennmichael123)_
+- **upgrade**: a package-managed app can run a local Stacks checkout ([a92f4dd](https://github.com/stacksjs/stacks/commit/a92f4dd)) _(by glennmichael123)_ ([stacksjs/stacks#3539](https://github.com/stacksjs/stacks/issues/3539))
+
+## 🔧 Chores
+
+- **deps**: adopt @stacksjs/ts-md@^0.1.5, @stacksjs/gitit@^0.2.9, and ts-images@0.2.36 ([35df6b0](https://github.com/stacksjs/stacks/commit/35df6b0)) _(by Chris Breuer)_ ([#3383](https://github.com/stacksjs/stacks/issues/3383))
+- **deps**: adopt better-dx@^0.2.42 ([ea796be](https://github.com/stacksjs/stacks/commit/ea796be)) _(by Chris Breuer)_ ([#3292](https://github.com/stacksjs/stacks/issues/3292), [#3383](https://github.com/stacksjs/stacks/issues/3383))
+- **deps**: adopt releases without git-hooks postinstall scripts ([36fba72](https://github.com/stacksjs/stacks/commit/36fba72)) _(by Chris Breuer)_ ([#3383](https://github.com/stacksjs/stacks/issues/3383))
+- **stx**: adopt @stacksjs/stx@0.2.983, retire debugbar peer.ts, add e2e tests ([9c59b0b](https://github.com/stacksjs/stacks/commit/9c59b0b)) _(by Chris Breuer)_ ([#3525](https://github.com/stacksjs/stacks/issues/3525), [#3503](https://github.com/stacksjs/stacks/issues/3503), [#3534](https://github.com/stacksjs/stacks/issues/3534), [#3520](https://github.com/stacksjs/stacks/issues/3520), [stacksjs/stx#2298](https://github.com/stacksjs/stx/issues/2298), [stacksjs/stx#2263](https://github.com/stacksjs/stx/issues/2263))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.754...v0.75.755)
 
 ## ✨ Features
