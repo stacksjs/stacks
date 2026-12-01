@@ -639,8 +639,10 @@ export async function startProductionServer(options?: { port?: string | number, 
         // token has to ride the HTML that carries the form.
         onResponse: async (req: Request, response: Response) => {
           // Every exit below goes through this, so the bar records the
-          // headers the browser receives. A no-op without a debugbar.
-          const inspect = (finished: Response | undefined): Response | undefined =>
+          // headers the browser receives. A no-op without a debugbar. The bar
+          // answers with a promise when it has to decompress a body to inject
+          // itself; each exit returns this from an async function, which waits.
+          const inspect = (finished: Response | undefined): Response | Promise<Response> | undefined =>
             debugbar?.onResponse(req, finished ?? response) ?? finished
           const method = req.method.toUpperCase()
           const safeMethod = method === 'GET' || method === 'HEAD'
