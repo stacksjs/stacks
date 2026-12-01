@@ -7,11 +7,12 @@ import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { parse } from '@babel/parser'
-import { isExportAllDeclaration, isExportNamedDeclaration, isIdentifier, isImportDeclaration, isImportExpression, isMemberExpression, isMetaProperty, isNewExpression, isStringLiteral, traverseFast } from '@babel/types'
+import { isExportAllDeclaration, isExportNamedDeclaration, isExportSpecifier, isIdentifier, isImportDeclaration, isImportExpression, isImportSpecifier, isMemberExpression, isMetaProperty, isNewExpression, isStringLiteral, traverseFast } from '@babel/types'
 import { log } from '@stacksjs/cli'
 import { userConfigFileNames } from '@stacksjs/config/sources'
 import { AGENT_MANIFEST, agentHostArguments, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
+import { blankScriptDirectives, extractScriptBlocks, substituteInterpolationsInPlace } from '@stacksjs/stx/stx-virtual-ts'
 import { craftBuilderVersion } from './craft-entry'
 
 /**
@@ -313,11 +314,21 @@ const CLIENT_SCRIPT_SRC = /\bsrc\s*=\s*["'](\/assets\/[\w./-]+\.(?:ts|tsx|mts))[
 const CLIENT_SCRIPT_URL = /^\/assets\/[\w./-]+\.(?:ts|tsx|mts)$/
 const CLIENT_SCRIPT_EXTERNALS = ['/assets/*.ts', '/assets/*.tsx', '/assets/*.mts']
 
-function clientAssetReferences(code: string): Set<string> {
+function clientAssetReferences(code: string, filename: string, typescript = false): Set<string> {
   const paths = new Set<string>()
-  const program = parse(code, { sourceType: 'module', createImportExpressions: true }).program
+  const program = parse(code, {
+    sourceFilename: filename,
+    sourceType: 'module',
+    createImportExpressions: true,
+    plugins: typescript ? ['typescript'] : [],
+    allowReturnOutsideFunction: typescript,
+  }).program
   traverseFast(program, (node) => {
     if (isImportExpression(node) || isImportDeclaration(node) || isExportNamedDeclaration(node) || isExportAllDeclaration(node)) {
+      if ('importKind' in node && node.importKind === 'type') return
+      if ('exportKind' in node && node.exportKind === 'type') return
+      if (isImportDeclaration(node) && node.specifiers.length && node.specifiers.every(specifier => isImportSpecifier(specifier) && specifier.importKind === 'type')) return
+      if (isExportNamedDeclaration(node) && node.specifiers.length && node.specifiers.every(specifier => isExportSpecifier(specifier) && specifier.exportKind === 'type')) return
       if (isStringLiteral(node.source) && CLIENT_SCRIPT_URL.test(node.source.value)) paths.add(node.source.value)
     }
     else if (isNewExpression(node) && isIdentifier(node.callee, { name: 'URL' })) {
@@ -338,7 +349,8 @@ function clientAssetReferences(code: string): Set<string> {
  *
  * The dev server transpiles a `.ts` asset as it serves it; a built app has no
  * such server. Every `.stx` under `resources/` is read for those `src`
- * attributes. Each entry is bundled with its local imports. Literal browser
+ * attributes and browser asset URLs in its inline client scripts. Each entry
+ * is bundled with its local imports. Literal browser
  * module URLs remain separate and are collected from the emitted JavaScript,
  * including references in bundled dependencies. A missing script fails the build.
  */
@@ -347,8 +359,14 @@ export async function appClientScripts(root: string, outDir: string): Promise<Re
   const resources = join(root, 'resources')
   if (existsSync(resources)) {
     for (const file of new Bun.Glob('**/*.stx').scanSync({ cwd: resources, absolute: true })) {
-      for (const match of readFileSync(file, 'utf8').matchAll(CLIENT_SCRIPT_SRC))
+      const source = readFileSync(file, 'utf8')
+      for (const match of source.matchAll(CLIENT_SCRIPT_SRC))
         referenced.add(match[1]!)
+      for (const block of extractScriptBlocks(source)) {
+        if (block.kind === 'server' || !block.code.includes('/assets/')) continue
+        const code = substituteInterpolationsInPlace(blankScriptDirectives(block.code))
+        for (const asset of clientAssetReferences(code, file, true)) referenced.add(asset)
+      }
     }
   }
 
@@ -366,7 +384,7 @@ export async function appClientScripts(root: string, outDir: string): Promise<Re
     if (!built.success || built.outputs.length !== 1)
       throw new Error(`Could not bundle resources${url} for the browser:\n${built.logs.map(entry => String(entry)).join('\n')}`)
     const code = await built.outputs[0]!.text()
-    for (const asset of clientAssetReferences(code)) pending.add(asset)
+    for (const asset of clientAssetReferences(code, source)) pending.add(asset)
 
     const target = join(outDir, `${url}.js`)
     mkdirSync(dirname(target), { recursive: true })

@@ -299,6 +299,47 @@ describe('appClientScripts', () => {
     }
   })
 
+  test('discovers optional asset imports inside client scripts owned by a view', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-view-client-scripts-'))
+    try {
+      const put = (path: string, contents: string) => {
+        const file = join(root, 'resources', path)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, contents)
+      }
+      put('views/editor.stx', `
+        <script server>
+          const initial = 'title'
+          const load = () => import('/assets/scripts/server-only.ts')
+        </script>
+        <script client>
+          import type { Format } from '/assets/scripts/types-only.ts'
+          import { type Options } from '/assets/scripts/named-type-import.ts'
+          export { type Word } from '/assets/scripts/named-type-export.ts'
+          const title: string = {{ initial }}
+          const editor = new URL('/assets/scripts/editor.ts', import.meta.url)
+          const launch = () => import(editor.href)
+          const preview = () => import('/assets/scripts/preview.ts')
+        </script>
+        <script type="application/json">{"path":"/assets/scripts/data-only.ts"}</script>
+        <script>
+          const share = () => import('/assets/scripts/share.ts')
+        </script>
+      `)
+      for (const name of ['editor', 'preview', 'share'])
+        put(`assets/scripts/${name}.ts`, `export const value: string = '${name}'`)
+
+      const scripts = await appClientScripts(root, join(root, 'out'))
+      expect(Object.keys(scripts).sort()).toEqual([
+        '/assets/scripts/editor.ts', '/assets/scripts/preview.ts', '/assets/scripts/share.ts',
+      ])
+      expect(readFileSync(scripts['/assets/scripts/editor.ts']!, 'utf8')).not.toContain(': string')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('fails the build when a page names a script that is not there', async () => {
     const root = mkdtempSync(join(tmpdir(), 'stacks-client-scripts-'))
     try {
