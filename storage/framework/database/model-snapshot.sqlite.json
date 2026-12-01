@@ -12990,6 +12990,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "courier_pings_courier_recorded_at_unique",
+            "columns": [
+              "courier_id",
+              "recorded_at"
+            ],
+            "type": "unique"
           }
         ]
       },
@@ -14915,10 +14923,236 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "quarantined_files",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "quarantine_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 128
+          },
+          {
+            "name": "original_disk",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "original_path",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "original_name",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "quarantine_disk",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "quarantine",
+            "maxLength": 64
+          },
+          {
+            "name": "storage_key",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 512
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "sha256",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "signature",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "verdict",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "driver",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "surface",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "uploader",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "status",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "quarantined",
+            "maxLength": 32
+          },
+          {
+            "name": "quarantined_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "restored_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "uuid",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "quarantined_files_quarantine_id_unique",
+            "columns": [
+              "quarantine_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "quarantined_files_sha256_index",
+            "columns": [
+              "sha256"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "quarantined_files_surface_status_index",
+            "columns": [
+              "surface",
+              "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "quarantined_files_quarantined_at_index",
+            "columns": [
+              "quarantined_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "quarantined_files_quarantine_id_unique",
+            "columns": [
+              "quarantine_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "quarantined_files_uuid_unique",
+            "columns": [
+              "uuid"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "014e2774cd30f282e4925ab38ec74f60fda893e53b63dc8061b8ff5a55b7e144",
+  "hash": "6d36661a9c76e63b5beab5bf2b07387649cfa902865133a81a51f1d5a7152251",
   "dialect": "sqlite",
-  "updatedAt": "2026-11-29T16:01:30.766Z"
+  "updatedAt": "2026-12-01T01:08:03.907Z"
 }
