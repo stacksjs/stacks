@@ -33,7 +33,7 @@
   "dependencies": {
     "@stacksjs/ts-svg": "0.1.8",
     "@stacksjs/types": "workspace:*",
-    "ts-images": "0.2.35"
+    "ts-images": "0.2.36"
   },
   "devDependencies": {
     "better-dx": "^0.2.42"

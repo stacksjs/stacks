@@ -128,7 +128,7 @@
     "@stacksjs/features": "0.75.755",
     "@stacksjs/git": "0.75.755",
     "@stacksjs/github": "0.75.755",
-    "@stacksjs/gitit": "^0.2.5",
+    "@stacksjs/gitit": "^0.2.9",
     "@stacksjs/health": "0.75.755",
     "@stacksjs/hq": "0.75.755",
     "@stacksjs/httx": "^0.1.10",
