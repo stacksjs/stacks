@@ -2,7 +2,7 @@
 import type { CLI } from '@stacksjs/cli'
 import { writeSync } from 'node:fs'
 import process from 'node:process'
-import { registerGlobalOptions } from './global-options'
+import { commandOwnsShortQuiet, normalizeShortOptionEquals, registerGlobalOptions } from './global-options'
 import { isSdkOnlySupportInstall, shouldSkipAppKeyCheck } from './project-setup'
 import { resultFailed } from './result'
 import { versionLine } from './version-info'
@@ -111,8 +111,10 @@ async function runCli(): Promise<void> {
    * An explicit `LOG_LEVEL` still wins. Someone who set it meant it, and a flag
    * quietly overriding it would be the same class of surprise in reverse.
    */
+  const ownsShortQuiet = commandOwnsShortQuiet(requestedCommand)
+
   if (!process.env.LOG_LEVEL) {
-    if (args.includes('--quiet') || args.includes('-q'))
+    if (args.includes('--quiet') || (!ownsShortQuiet && args.includes('-q')))
       process.env.LOG_LEVEL = 'warn'
     else if (args.includes('--verbose') || args.includes('-v'))
       process.env.LOG_LEVEL = 'debug'
@@ -147,6 +149,7 @@ async function runCli(): Promise<void> {
     // space-separated target value.
     registerGlobalOptions(buddy, {
       version: requestedCommand !== 'upgrade' && requestedCommand !== 'update',
+      quietShort: !ownsShortQuiet,
     })
 
     // Enable theme support
@@ -282,7 +285,10 @@ async function runCli(): Promise<void> {
    */
   async function parseOrExit(buddy: CLI): Promise<void> {
     try {
-      await buddy.parse()
+      const parseArgv = ownsShortQuiet
+        ? normalizeShortOptionEquals(process.argv, ['q'])
+        : process.argv
+      await buddy.parse(parseArgv)
     }
     catch (error: any) {
       const isUsageError = error?.name === 'ClappError' || error?.isUsageError === true

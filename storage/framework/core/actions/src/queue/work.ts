@@ -4,7 +4,18 @@ import { log } from '@stacksjs/logging'
 import { startProcessor, stopProcessor } from '@stacksjs/queue'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 
-// Prevent unhandled rejections from crashing the worker
+let options: Record<string, string>
+try {
+  options = queueActionOptions()
+}
+catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  process.stderr.write(`${message}\n`)
+  await log.error(message)
+  process.exit(1)
+}
+
+// Prevent unhandled rejections from crashing the worker once started
 process.on('unhandledRejection', (reason) => {
   log.error(`Unhandled Rejection in queue worker: ${reason}`)
 })
@@ -49,8 +60,6 @@ async function gracefulShutdown(signal: NodeJS.Signals): Promise<void> {
 }
 process.on('SIGTERM', () => { void gracefulShutdown('SIGTERM') })
 process.on('SIGINT', () => { void gracefulShutdown('SIGINT') })
-
-const options = queueActionOptions()
 
 const queue = options.queue
 const concurrency = Number(options.concurrency) || 1
