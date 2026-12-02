@@ -698,7 +698,14 @@ function keepWrapped<R>(result: R, raw: object, wrapped: object): R {
  */
 function prepareInstanceWrite(target: WrappedModelInstance): void {
   const def = target._definition
-  if (!def || typeof target.getChanges !== 'function') return
+  if (!def) return
+  // A row about to be inserted (`make(data).save()`, `forceCreate`) gets the
+  // declared defaults it leaves out, as `Model.create` does.
+  if (target._exists === false && target._attributes && typeof target._attributes === 'object') {
+    const missing = missingDeclaredDefaults(def, target._attributes)
+    if (missing) Object.assign(target._attributes, missing)
+  }
+  if (typeof target.getChanges !== 'function') return
   const changes = target.getChanges()
   if (!changes || Object.keys(changes).length === 0) return
   if (!validationIsSuppressed() && hasWriteValidators(def)) {
@@ -1401,6 +1408,58 @@ function applyDefinedSetters(
     }
     return out
 })
+}
+
+/**
+ * The declared attribute `default`s a new row's attributes leave out, keyed by
+ * column, or `null` when there are none.
+ *
+ * The migration writes each declared default as the column's `DEFAULT`, so a
+ * create that left the attribute out stored it, but handed back only what the
+ * caller sent: `IndexBuild.create({ release })` came back without the `status`
+ * its row had (stacksjs/stacks#3584). Filling them in before the INSERT makes
+ * the returned instance the stored row, and puts them in front of the
+ * `creating` listeners and hooks as well.
+ *
+ * An attribute counts as given when the data holds it under either its
+ * declared name or its column, with any value but `undefined`: `null` is a
+ * value and is kept. The defaults are added after the mass-assignment check
+ * and the `set:` hooks, since they are the model's own values rather than the
+ * caller's, and stored as declared, as the column's `DEFAULT` would store them.
+ */
+function missingDeclaredDefaults(
+  definition: { attributes?: unknown } | undefined,
+  data: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const attributes = definition?.attributes as Record<string, { default?: unknown } | undefined> | undefined
+  if (!attributes || typeof attributes !== 'object') return null
+  let missing: Record<string, unknown> | null = null
+  for (const [key, attribute] of Object.entries(attributes)) {
+    if (!attribute || typeof attribute !== 'object' || !Object.hasOwn(attribute, 'default') || attribute.default === undefined) continue
+    const column = toColumnName(key)
+    if (data[key] !== undefined || data[column] !== undefined) continue
+    missing ??= {}
+    missing[column] = attribute.default
+  }
+  return missing
+}
+
+/** `data` with the declared defaults it leaves out (see {@link missingDeclaredDefaults}). */
+function withDeclaredDefaults(
+  definition: { attributes?: unknown } | undefined,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data
+  const missing = missingDeclaredDefaults(definition, data)
+  if (!missing) return data
+  const out: Record<string, unknown> = {}
+  // A key that is only `undefined` gives way to its default, under whichever
+  // name it was sent, so the INSERT does not see the column twice.
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined && Object.hasOwn(missing, toColumnName(key))) continue
+    out[key] = value
+  }
+  return Object.assign(out, missing)
 }
 
 /**
@@ -2438,7 +2497,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
       return settle(function* () {
         applyMassAssignmentRules(definition, data)
         const finalData = (yield* wait(applyDefinedSetters(definition, data)))
-        return (yield* wait((origCreate as Function).call(self, finalData, ...rest)))
+        return (yield* wait((origCreate as Function).call(self, withDeclaredDefaults(definition, finalData), ...rest)))
       })
     }
   }
@@ -2454,7 +2513,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
         const finalItems: Record<string, unknown>[] = []
         for (const data of items) {
           applyMassAssignmentRules(definition, data)
-          finalItems.push((yield* wait(applyDefinedSetters(definition, data))))
+          finalItems.push(withDeclaredDefaults(definition, (yield* wait(applyDefinedSetters(definition, data)))))
         }
         return (yield* wait((origCreateMany as Function).call(self, finalItems, ...rest)))
       })
