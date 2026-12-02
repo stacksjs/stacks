@@ -91,7 +91,9 @@ returns `socialHandoffCodeRedirect(code, { redirectTo?, allowedHosts? })`, a
 no-store 302 to `redirectTo#stx_handoff=<code>` plus the binding cookie.
 Browser `useAuth().completeSocialLogin()` strips the fragment and POSTs the code
 to `POST /auth/handoff`, which redeems it once (60 seconds, this browser only)
-and answers with the token pack and auth cookie. Native apps bind with
+and answers with the token pack and auth cookie. An account with 2FA on gets
+the `/login` challenge instead (`{ requires_two_factor, challenge_token }`),
+finished with `verifyTwoFactorLogin()`. Native apps bind with
 `{ challenge }` and redeem with `{ code, verifier }`.
 
 socialHandoffRedirect(pack, ...) still emits the older fragment carrying the

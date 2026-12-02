@@ -794,6 +794,12 @@ The `social` route bundle mounts three routes when a provider is configured in
 `useAuth().completeSocialLogin()` on the landing page does the last step. No
 bearer or refresh token ever appears in a URL.
 
+An account with 2FA on gets no session from the handoff. `/auth/handoff`
+answers the same `{ requires_two_factor, challenge_token }` that `/login`
+does, `completeSocialLogin()` resolves it, and the session begins when
+`verifyTwoFactorLogin(challenge_token, code)` accepts the user's code. A linked
+provider is never a way around the second factor (stacksjs/stacks#3596).
+
 `resolveSocialSignIn()` decides which local user an identity is. It links to an
 existing account by email only when the provider verified the address and the
 local account verified it too; otherwise it throws `SocialSignInRefusedError`
@@ -909,5 +915,7 @@ On the client, finish the handoff instead of writing storage keys by hand:
 
 ```ts
 const { completeSocialLogin } = useAuth()
-await completeSocialLogin()
+const result = await completeSocialLogin()
+// A 2FA account resolves the challenge: ask for the code, then
+// verifyTwoFactorLogin(result.challenge_token, code).
 ```

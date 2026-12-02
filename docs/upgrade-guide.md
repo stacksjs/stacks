@@ -472,6 +472,44 @@ should handle `'unverified-local-email'`.
 Custom stores: `createUser` receives `emailVerified`; stamp
 `email_verified_at` from it if your store writes users itself.
 
+## Social sign-in asks for the second factor (#3596)
+
+### What changed
+
+`POST /auth/handoff` (`SessionHandoffAction`) used to start a session for
+whoever the handoff named. A user who had turned on 2FA could therefore sign
+in through a linked provider without their code. For such an account the
+handoff now answers the challenge `/login` returns, and the session begins at
+`POST /verify-two-factor-login`, as it does for password and magic-link
+sign-in:
+
+```json
+{ "requires_two_factor": true, "challenge_token": "..." }
+```
+
+`useAuth().completeSocialLogin()` resolves that challenge instead of `null`,
+and stores nothing until `verifyTwoFactorLogin(challenge_token, code)`
+accepts a code. Its return type is now
+`UserData | TwoFactorLoginChallenge | null`.
+
+### Who is affected
+
+Apps that offer social sign-in and 2FA. A landing page that only checks
+`if (user)` now sees a truthy challenge for a 2FA account and must ask for
+the code first:
+
+```ts
+const { completeSocialLogin, verifyTwoFactorLogin } = useAuth()
+const result = await completeSocialLogin()
+if (result && 'requires_two_factor' in result) {
+  // show the code prompt, then:
+  await verifyTwoFactorLogin(result.challenge_token, code)
+}
+```
+
+Native apps that redeem a handoff with a verifier get the same challenge and
+finish it the same way.
+
 ## One credential sweep for password changes, and `revokeOtherTokens` fails closed
 
 ### What changed

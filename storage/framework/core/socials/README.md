@@ -82,8 +82,12 @@ request is authenticated by the Auth middleware with nothing further to do.
 On the page you land on, hydrate the client session:
 
 ```ts
-const { completeSocialLogin } = useAuth()
-const user = await completeSocialLogin()
+const { completeSocialLogin, verifyTwoFactorLogin } = useAuth()
+const result = await completeSocialLogin()
+if (result && 'requires_two_factor' in result) {
+  // The account has 2FA on: no session yet. Ask for the code, then
+  await verifyTwoFactorLogin(result.challenge_token, code)
+}
 ```
 
 Do NOT write `token` / `refresh_token` / `user` into `localStorage` yourself.
@@ -165,8 +169,9 @@ On the landing page:
 ```ts
 const { completeSocialLogin } = useAuth()
 
-// Safe on every load: resolves null when there was no handoff to apply.
-const user = await completeSocialLogin()
+// Safe on every load: resolves null when there was no handoff to apply,
+// and the 2FA challenge (not a session) for an account with 2FA on.
+const result = await completeSocialLogin()
 ```
 
 That writes through the same storage refs an ordinary `login()` uses, so the
