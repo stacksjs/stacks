@@ -328,7 +328,10 @@ onDestroy(() => {
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
           <template :if="loading()">
-            <tr><td colspan="6" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">Loading content</td></tr>
+            <tr class="sr-only"><td colspan="6" role="status">Loading content</td></tr>
+            <tr :for="row in [0, 1, 2, 3, 4]" aria-hidden="true" data-dashboard-skeleton>
+              <td :for="cell in [0, 1, 2, 3, 4, 5]" class="px-4 py-3.5"><span data-dashboard-bone class="h-3.5" :style="'width: ' + (40 + ((row + cell) % 4) * 12) + '%'"></span></td>
+            </tr>
           </template>
           <template :else-if="overview().topPosts.length === 0">
             <tr><td colspan="6" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No posts in this period.</td></tr>
