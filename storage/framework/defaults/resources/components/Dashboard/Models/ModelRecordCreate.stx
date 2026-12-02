@@ -9,15 +9,12 @@
 import { useNavigation } from '@stacksjs/defaults/views/dashboard/composables/useNavigation'
 import type { ModelCreateForm, ModelFormValues } from '../../../../functions/dashboard-model-record'
 import { createModelRecord, fetchModelCreateForm, modelNameFromSlug, modelFormPayload, modelFormPrefill, modelFormValues, modelRecordBackHref, modelRecordHref, modelRecordListLabel, userInviteHref } from '../../../../functions/dashboard-model-record'
-import { dashboardLoaderTimer } from '../../../../functions/dashboard-loading'
 import { pushToast } from '../../../../functions/toasts'
 
 const navigation = useNavigation()
 const form = state<ModelCreateForm | null>(null)
 const values = state<ModelFormValues>({})
 const loading = state(true)
-// Set once the request has taken long enough to say so (dashboard-loading.ts).
-const slow = state(false)
 const loadError = state('')
 const creating = state(false)
 const createError = state('')
@@ -49,7 +46,6 @@ function setValue(change: { name: string, value: string | boolean }): void {
 async function loadForm(): Promise<void> {
   loading.set(true)
   loadError.set('')
-  const settle = dashboardLoaderTimer(slow)
   try {
     const loaded = await fetchModelCreateForm(slug())
     form.set(loaded)
@@ -61,7 +57,6 @@ async function loadForm(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'This form could not be loaded.')
   }
   finally {
-    settle()
     loading.set(false)
   }
 }
@@ -107,7 +102,7 @@ onMount(() => {
     <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">Create {{ modelName() }}</h1>
   </header>
 
-  <QuietLoader :if="loading()" :slow="slow()" label="Loading form" />
+  <SkeletonForm :if="loading()" label="Loading form" />
 
   <div :if="!loading() && loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
     <span>{{ loadError() }}</span>
