@@ -101,6 +101,18 @@ example, the app created it before the exclusion), the route registers as usual.
 Publish the model (`buddy publish model <Name>`) to serve the route from the
 app's own schema.
 
+One route gets its tables from migrate instead: the newsletter signup. An app that
+serves `POST /api/email/subscribe` on its own `subscribers` and
+`subscriber_emails` tables also needs `email_lists` and
+`email_list_subscribers`, since signups join a list. Whenever the first two
+exist and the other two do not, `buddy migrate` creates them
+(`migrateNewsletterTables`, #3543). In the run that creates
+`email_list_subscribers`, every existing subscriber joins the default list as
+they stand, and an address unsubscribed or bounced under any spelling stays
+that way. On PostgreSQL it also converts integer `is_public` / `double_opt_in`
+columns to boolean. A backfill that fails takes the new table back out and
+fails the migrate, so the deploy stops and the next migrate retries it.
+
 The generator diffs the resolved registry against the committed dialect snapshot.
 An application does not need an `app/Models/` directory for fallback framework
 model migrations to be discovered. Inspect the resolved scope with verbose output

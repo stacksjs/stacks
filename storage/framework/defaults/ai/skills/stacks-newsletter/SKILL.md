@@ -78,7 +78,10 @@ at once and promotes a pending membership. The auto-created default list is
 single opt-in unless `config/email.ts` sets `newsletter: { doubleOptIn: true }`
 (read when the first signup creates the list). `email_lists` and
 `email_list_subscribers` are not gated by the marketing feature, because the
-signup needs them in every app. A default list created by an older release has
+signup needs them in every app. An app without the framework models gets
+them from `buddy migrate` once it has `subscribers` and `subscriber_emails`,
+and the subscribers it already had join the default list in their current
+state (#3543). A default list created by an older release has
 `double_opt_in` on; set it off if you do not want confirmation there. The
 confirm and unsubscribe routes stay reachable in maintenance and coming-soon
 mode, like the signup.
