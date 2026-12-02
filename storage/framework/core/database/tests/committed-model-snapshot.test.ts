@@ -27,7 +27,11 @@ import { pendingMigrationOperations } from '../src/migrations'
 
 describe('committed model snapshot', () => {
   it('has nothing pending against the models', async () => {
-    const operations = await pendingMigrationOperations({ fromDb: false, applyRenames: true })
+    // The committed snapshot is SQLite's, so ask about that one by name. Left
+    // to the configured driver, a checkout whose .env says postgres compared
+    // the models with its own uncommitted Postgres snapshot instead, and this
+    // failed on local state no commit could fix.
+    const operations = await pendingMigrationOperations({ dialect: 'sqlite', fromDb: false, applyRenames: true })
 
     expect(operations.map(op => `${op.kind} ${op.table}`)).toEqual([])
   }, 60_000)

@@ -3,6 +3,7 @@ import { runIsolated } from '@stacksjs/testing'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { alignmentOpenOptions } from '../src/sqlite-schema-align'
 
 // The exported alignment API and actual Buddy command must inspect a real SQLite
 // file. This catches public dialect admission and preservation, not SQL mocks.
@@ -27,4 +28,41 @@ for (const mode of ['api', 'cli', 'apply', 'cli-apply', 'migrate', 'provider-pos
     }
     finally { await rm(root, { recursive: true, force: true }) }
   }, 15_000)
+}
+
+/**
+ * The way alignment opens the file, on the oldest Bun Stacks supports.
+ *
+ * `{ readonly: false, create: false }` names neither mode, and Bun before
+ * 1.4.4 refuses it, so `migrate:align --apply` failed on every SQLite database
+ * there. CI runs 1.4.4, which accepts it, so the suite above cannot see this;
+ * the open is tried under `bun x bun@<version>` instead, as the backup's
+ * oldest-Bun test does. The suite itself does not load on 1.3.0.
+ */
+for (const version of ['1.3.0', Bun.version]) {
+  test.skipIf(process.platform === 'win32')(`SQLite alignment opens the database it is asked to on Bun ${version}`, async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'stacks-sqlite-align-open-')))
+    try {
+      const probe = join(root, 'probe.ts')
+      await writeFile(probe, `import { Database } from 'bun:sqlite'
+const [file, apply, plan] = process.argv.slice(2)
+new Database(file).close()
+const writer = new Database(file, JSON.parse(apply))
+writer.run('CREATE TABLE written (id INTEGER)')
+writer.close()
+const reader = new Database(file, JSON.parse(plan))
+let refused = false
+try { reader.run('CREATE TABLE refused (id INTEGER)') }
+catch { refused = true }
+reader.close()
+console.log(JSON.stringify({ wrote: true, refused }))
+`)
+      const runtime = version === Bun.version ? [process.execPath] : [process.execPath, 'x', `bun@${version}`]
+      const child = Bun.spawnSync([...runtime, probe, join(root, 'app.sqlite'), JSON.stringify(alignmentOpenOptions(true)), JSON.stringify(alignmentOpenOptions(false))], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
+      expect(child.exitCode, child.stderr.toString()).toBe(0)
+      // Applying writes; planning cannot.
+      expect(JSON.parse(child.stdout.toString().trim().split('\n').at(-1)!)).toEqual({ wrote: true, refused: true })
+    }
+    finally { await rm(root, { recursive: true, force: true }) }
+  }, 120_000)
 }

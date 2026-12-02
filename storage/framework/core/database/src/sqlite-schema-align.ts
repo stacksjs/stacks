@@ -167,6 +167,20 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
 }
 
 /** Plan/apply only lossless missing columns on an existing local SQLite file. */
+/**
+ * How alignment opens the database: read-only for a plan, read-write to apply,
+ * and never creating a file that is not there.
+ *
+ * Read-write is said out loud. `{ readonly: false, create: false }` names
+ * neither mode, and Bun before 1.4.4 refuses it with "flags must include
+ * SQLITE_OPEN_READONLY or SQLITE_OPEN_READWRITE", so `migrate:align --apply`
+ * failed on every SQLite database on 1.3.0 - 1.4.3, Bun versions Stacks
+ * supports.
+ */
+export function alignmentOpenOptions(apply: boolean): { readonly: boolean, readwrite: boolean, create: false } {
+  return { readonly: !apply, readwrite: apply, create: false }
+}
+
 export async function alignSqliteSchema(options: { apply?: boolean, only?: readonly AlignAction['kind'][], run?: unknown } = {}): Promise<AlignResult> {
   if (options.run !== undefined) throw new Error('SQLite alignment cannot use a SQL runner without ownership of one transaction connection.')
   const { ensureDatabaseConfigLoaded, resolvedDatabaseConfig } = await import('./utils')
@@ -185,7 +199,7 @@ export async function alignSqliteSchema(options: { apply?: boolean, only?: reado
   const desired = new SqliteDatabase(':memory:')
   let target: SqliteDatabase | undefined
   try {
-    const connected = new SqliteDatabase(file, { readonly: !options.apply, create: false })
+    const connected = new SqliteDatabase(file, alignmentOpenOptions(options.apply === true))
     target = connected
     for (const statement of generated.value.statements) desired.exec(statement)
     // This handle is owned, not the application or a pooled connection. Leave
