@@ -449,7 +449,12 @@ Shell script for running the Docker container locally or against remote storage 
 
 ## CLI Commands
 - `buddy dev` or `bun run dev` -- start development server (uses `storage/framework/server/src/index.ts` with hot reload)
-- `buddy serve` or `bun run serve` -- start production server
+- `buddy serve` or `bun run serve` -- start production server. The public
+  port opens at once (a taken port fails before the app starts), behind a
+  relay (`core/cli/src/serve-relay.ts`) that keeps it across worker restarts.
+  A request that arrives before the first worker is ready waits for it rather
+  than being reset, so "the port is open" and "a request is answered" agree for
+  a health check or load balancer (stacksjs/stacks#3542)
 - `buddy build:server` -- run the Docker build pipeline (`storage/framework/server/build.ts`)
 - `buddy down` -- put app in maintenance mode
 - `buddy up` -- bring app out of maintenance mode

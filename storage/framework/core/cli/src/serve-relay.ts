@@ -5,11 +5,19 @@ import { createConnection, createServer } from 'node:net'
 export function createServeRelay(host: string, port: number, onActivity?: () => void) {
   let current: ReturnType<typeof createTarget> | undefined
   let sequence = 0
+  // The port opens before the first worker can answer, so a port that is
+  // already taken fails at once. A connection that arrives in between waits
+  // here, paused, until a worker is promoted. Destroying it reset a request
+  // that would have been answered a moment later (stacksjs/stacks#3542).
+  const waiting = new Set<Socket>()
   const server = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (client) => {
-    if (current)
+    if (current) {
       current.connect(client, ++sequence)
-    else
-      client.destroy()
+      return
+    }
+    waiting.add(client)
+    const forget = () => waiting.delete(client)
+    client.once('close', forget).once('error', forget)
   })
   const listening = new Promise<number>((resolve, reject) => {
     server.once('error', reject)
@@ -97,9 +105,19 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
   return {
     listening,
     createTarget,
-    promote(target: ReturnType<typeof createTarget>) { current = target },
+    promote(target: ReturnType<typeof createTarget>) {
+      current = target
+      for (const client of waiting) {
+        waiting.delete(client)
+        if (!client.destroyed)
+          target.connect(client, ++sequence)
+      }
+    },
     stop() {
       current = undefined
+      for (const client of waiting)
+        client.destroy()
+      waiting.clear()
       server.close()
     },
   }
