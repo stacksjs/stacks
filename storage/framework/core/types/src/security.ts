@@ -159,6 +159,31 @@ export interface SecurityOptions {
   /** Security defaults for the routes a model's `useApi` trait generates. */
   api: ApiSecurityOptions
 
+  /**
+   * Named rate limiters, used as `.middleware('throttle:<name>')`
+   * (stacksjs/stacks#3556). `key` decides whose budget a request spends
+   * (default: the API key, then the user, then the address); `limit` decides
+   * its size and may be async, to read the caller's plan. A resolved limit is
+   * cached per key for `cacheSeconds` (60). Limits are shared between
+   * processes only when the cache driver is Redis.
+   *
+   * @example
+   * ```ts
+   * rateLimiters: {
+   *   api: {
+   *     key: request => `team:${request._apiKeyOwner?.id ?? 'anonymous'}`,
+   *     limit: async request => ({ max: await planLimit(request), per: 'minute' }),
+   *   },
+   * }
+   * ```
+   */
+  rateLimiters?: Record<string, {
+    key?: (request: any) => string | Promise<string>
+    limit: { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }
+      | ((request: any) => { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number } | Promise<{ max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }>)
+    cacheSeconds?: number
+  }>
+
   rateLimit: RateLimitSecurityOptions
 
   /**

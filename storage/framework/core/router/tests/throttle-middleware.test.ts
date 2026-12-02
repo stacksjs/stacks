@@ -113,3 +113,76 @@ test('an anonymous client cannot reset its budget by writing X-Forwarded-For', a
     await server.stop(true)
   }
 })
+
+/*
+ * stacksjs/stacks#3556: API keys spend their own budgets, and a named limiter
+ * (`throttle:<name>` from `config.security.rateLimiters`) resolves its key and
+ * its limit per request.
+ */
+test('two API keys behind one address are limited independently', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  // Stands in for the api middleware, which stamps `_apiKey`.
+  router.use(new Middleware({
+    name: 'test-api-key',
+    priority: 1,
+    handle(request) {
+      const id = request.headers.get('x-test-key')
+      if (id)
+        request._apiKey = { id: Number(id), ownerType: 'Team', ownerId: '1', name: 'k', kind: 'secret', scopes: [] }
+    },
+  }))
+  router.get('/keyed-throttle', () => ({ ok: true })).middleware('throttle:1,75')
+  const server = await router.serve({ port: 0, hostname: '127.0.0.1' })
+  try {
+    const url = `http://127.0.0.1:${server.port}/keyed-throttle`
+    const as = (key: number) => fetch(url, { headers: { 'x-test-key': String(key) } })
+    expect((await as(1)).status).toBe(200)
+    expect((await as(1)).status).toBe(429)
+    expect((await as(2)).status).toBe(200)
+  }
+  finally {
+    await server.stop(true)
+  }
+})
+
+test('a named limiter gives each plan its own limit, and emits the standard headers', async () => {
+  const { config } = await import('@stacksjs/config')
+  const { clearThrottleLimitCache } = await import('../../../defaults/app/Middleware/Throttle')
+  const security = config.security as Record<string, unknown>
+  const before = security.rateLimiters
+  const plans: Record<string, number> = { free: 1, pro: 3 }
+  security.rateLimiters = {
+    plans: {
+      key: (request: any) => `plan-test:${request.headers.get('x-test-key')}`,
+      limit: async (request: any) => ({ max: plans[request.headers.get('x-test-plan')] ?? 1, per: 'hour' }),
+    },
+  }
+  clearThrottleLimitCache()
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  router.get('/plan-throttle', () => ({ ok: true })).middleware('throttle:plans')
+  const server = await router.serve({ port: 0, hostname: '127.0.0.1' })
+  try {
+    const url = `http://127.0.0.1:${server.port}/plan-throttle`
+    const as = (key: string, plan: string) => fetch(url, { headers: { 'x-test-key': key, 'x-test-plan': plan } })
+
+    const first = await as('a', 'free')
+    expect(first.status).toBe(200)
+    expect(first.headers.get('ratelimit-limit')).toBe('1')
+    expect(first.headers.get('ratelimit-remaining')).toBe('0')
+    expect(Number(first.headers.get('ratelimit-reset'))).toBeGreaterThan(0)
+    const denied = await as('a', 'free')
+    expect(denied.status).toBe(429)
+    expect(Number(denied.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(denied.headers.get('ratelimit-remaining')).toBe('0')
+
+    // The same route, a key on the bigger plan: three requests, no code change.
+    for (let i = 0; i < 3; i++)
+      expect((await as('b', 'pro')).status).toBe(200)
+    expect((await as('b', 'pro')).status).toBe(429)
+  }
+  finally {
+    await server.stop(true)
+    security.rateLimiters = before
+    clearThrottleLimitCache()
+  }
+})

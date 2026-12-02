@@ -1,4 +1,5 @@
 import type { EnhancedRequest } from '@stacksjs/router'
+import { config } from '@stacksjs/config'
 import { clientAddress, createRateLimitMiddleware, Middleware, parseThrottleString, scaledLimit } from '@stacksjs/router'
 
 // Cache for rate limiters to avoid creating new instances for each request
@@ -24,10 +25,97 @@ const RATE_LIMIT_HEADERS = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-Rat
  * `X-Forwarded-For` no longer buys a fresh budget.
  */
 function throttleKey(request: EnhancedRequest): string {
+  // A named limiter's own key resolver, when it ran (see `resolveNamed`).
+  const resolved = (request as unknown as Record<symbol, unknown>)[RESOLVED_KEY]
+  if (typeof resolved === 'string')
+    return resolved
+  // An API key spends its own budget, so two keys behind one address are
+  // limited independently (stacksjs/stacks#3556). The api middleware stamps it.
+  const keyId = request._apiKey?.id
+  if (keyId !== undefined && keyId !== null)
+    return `key:${keyId}`
   const id = request._authenticatedUser?.id
   if ((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id !== ''))
     return `user:${id}`
   return `ip:${clientAddress(request) ?? 'unknown'}`
+}
+
+const RESOLVED_KEY = Symbol.for('stacks.throttle.resolvedKey')
+
+/** A limit as a named limiter answers it. `per` is a unit or a number of seconds. */
+export interface ThrottleLimit {
+  max: number
+  per: 'second' | 'minute' | 'hour' | 'day' | number
+}
+
+/**
+ * A named limiter from `config.security.rateLimiters`, referenced as
+ * `throttle:<name>`. `key` decides whose budget a request spends (default: the
+ * API key, then the user, then the address); `limit` decides how big it is,
+ * and may be async to read the caller's plan. A limit is cached per key for
+ * `cacheSeconds` (60).
+ */
+export interface NamedRateLimiter {
+  key?: (request: EnhancedRequest) => string | Promise<string>
+  limit: ThrottleLimit | ((request: EnhancedRequest) => ThrottleLimit | Promise<ThrottleLimit>)
+  cacheSeconds?: number
+}
+
+const UNIT_SECONDS = { second: 1, minute: 60, hour: 3600, day: 86400 } as const
+
+function windowMs(per: ThrottleLimit['per']): number {
+  const seconds = typeof per === 'number' ? per : UNIT_SECONDS[per]
+  if (!Number.isFinite(seconds) || seconds <= 0)
+    throw new Error(`[Throttle] A limit's window must be a unit or a positive number of seconds, got ${String(per)}`)
+  return seconds * 1000
+}
+
+function namedLimiters(): Record<string, NamedRateLimiter> {
+  return ((config.security as { rateLimiters?: Record<string, NamedRateLimiter> } | undefined)?.rateLimiters) ?? {}
+}
+
+const limitCache = new Map<string, { limit: ThrottleLimit, until: number }>()
+
+/** Forget cached named-limiter limits (tests, or after a plan change). */
+export function clearThrottleLimitCache(): void {
+  limitCache.clear()
+}
+
+/** The key and limit a named limiter gives this request, the limit cached per key. */
+async function resolveNamed(name: string, limiter: NamedRateLimiter, request: EnhancedRequest): Promise<{ key: string, limit: ThrottleLimit }> {
+  const key = limiter.key ? await limiter.key(request) : throttleKey(request)
+  if (typeof limiter.limit !== 'function')
+    return { key, limit: limiter.limit }
+  const cacheKey = `${name}\0${key}`
+  const cached = limitCache.get(cacheKey)
+  if (cached && cached.until > Date.now())
+    return { key, limit: cached.limit }
+  const limit = await limiter.limit(request)
+  limitCache.set(cacheKey, { limit, until: Date.now() + (limiter.cacheSeconds ?? 60) * 1000 })
+  if (limitCache.size > 10_000)
+    limitCache.delete(limitCache.keys().next().value!)
+  return { key, limit }
+}
+
+/**
+ * The IETF `RateLimit-*` headers (draft-ietf-httpapi-ratelimit-headers) from
+ * the limiter's `X-RateLimit-*` ones: the same numbers, with the reset as
+ * seconds from now rather than a timestamp.
+ */
+function standardHeaders(headers: Headers): Record<string, string> {
+  const out: Record<string, string> = {}
+  const limit = headers.get('X-RateLimit-Limit')
+  const remaining = headers.get('X-RateLimit-Remaining')
+  const reset = Number(headers.get('X-RateLimit-Reset'))
+  if (limit !== null)
+    out['RateLimit-Limit'] = limit
+  if (remaining !== null)
+    out['RateLimit-Remaining'] = remaining
+  if (Number.isFinite(reset) && reset > 0) {
+    const resetSeconds = reset > 1e12 ? reset / 1000 : reset
+    out['RateLimit-Reset'] = String(Math.max(0, Math.ceil(resetSeconds - Date.now() / 1000)))
+  }
+  return out
 }
 
 /**
@@ -37,6 +125,7 @@ function throttleKey(request: EnhancedRequest): string {
  * anonymous requests (see `throttleKey`). Uses Laravel-style throttle patterns.
  *
  * Usage:
+ *   .middleware('throttle:api')      // a named limiter from config.security.rateLimiters
  *   .middleware('throttle:60,1')     // 60 requests per 1 minute
  *   .middleware('throttle:100,5')    // 100 requests per 5 minutes
  *   .middleware('throttle:1000,1h')  // 1000 requests per hour
@@ -72,8 +161,23 @@ export default new Middleware({
     // Get throttle params from middleware params (e.g., '60,1' from 'throttle:60,1')
     const params = request._middlewareParams?.throttle || '60,1'
 
+    // `throttle:<name>`: a named limiter, whose key and limit are resolved per
+    // request. One limiter instance per resolved limit, so a key on a bigger
+    // plan gets a bigger budget without any code change.
+    const named = /^[a-z_][\w-]*$/i.test(params) ? namedLimiters()[params] : undefined
+    let cacheName = params
+    if (named) {
+      const { key, limit } = await resolveNamed(params, named, request)
+      ;(request as unknown as Record<symbol, unknown>)[RESOLVED_KEY] = `${params}:${key}`
+      const max = scaledLimit(Math.floor(limit.max))
+      const window = windowMs(limit.per)
+      cacheName = `${params}:${max}:${window}`
+      if (!limiterCache.has(cacheName))
+        limiterCache.set(cacheName, createRateLimitMiddleware({ maxAttempts: max, windowMs: window, keyGenerator: throttleKey }, `throttle:${cacheName}`))
+    }
+
     // Get or create rate limiter for this pattern
-    let limiter = limiterCache.get(params)
+    let limiter = limiterCache.get(cacheName)
     if (!limiter) {
       try {
         const config = parseThrottleString(params as Parameters<typeof parseThrottleString>[0])
@@ -112,6 +216,7 @@ export default new Middleware({
           'X-RateLimit-Remaining': result.headers.get('X-RateLimit-Remaining') || '0',
           'X-RateLimit-Reset': result.headers.get('X-RateLimit-Reset') || '',
           'Retry-After': retryAfter,
+          ...standardHeaders(result.headers),
           // CORS headers (if any) are applied by the router's post-response
           // CORS wrapper using the configured policy — hardcoding
           // `Access-Control-Allow-Origin: *` here leaked the rate-limit
@@ -129,6 +234,7 @@ export default new Middleware({
         if (value !== null)
           headers[name] = value
       }
+      Object.assign(headers, standardHeaders(result.headers))
       request._responseHeaders = headers
     }
   },

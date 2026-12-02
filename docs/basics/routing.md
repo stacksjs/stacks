@@ -175,6 +175,29 @@ export default {
 
 For more details, see the [Middleware documentation](/basics/middleware).
 
+## Rate Limits
+
+`throttle:60,1` allows 60 requests a minute. A request spends the budget of its API key (when the `api` middleware verified one), else its signed-in user, else its client address, so callers sharing an address do not exhaust each other.
+
+For limits that depend on the caller, name a limiter in `config/security.ts` and reference it as `throttle:<name>`:
+
+```ts
+rateLimiters: {
+  api: {
+    // Whose budget: here the team that owns the key.
+    key: request => `team:${request._apiKeyOwner?.id ?? 'anonymous'}`,
+    // How big: may be async, e.g. read from the team's plan. Cached per key for `cacheSeconds` (60).
+    limit: async request => ({ max: await requestsPerMinuteFor(request), per: 'minute' }),
+  },
+},
+```
+
+```ts
+route.group({ prefix: '/v1', middleware: ['api', 'throttle:api'] }, () => { /* ... */ })
+```
+
+Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (and the `X-RateLimit-*` forms); a `429` adds `Retry-After`. Limits are kept in Redis when `config/cache.ts` uses Redis and in process memory otherwise, so a deployment with more than one process needs Redis for the limits to be shared.
+
 ## CDN Caching
 
 Declare how a CDN and browsers may keep a route's responses with `.cache()`:
