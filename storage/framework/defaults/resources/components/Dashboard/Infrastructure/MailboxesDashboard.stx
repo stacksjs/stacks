@@ -234,10 +234,7 @@ onMount(() => {
       <div class="sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search mailboxes" ariaLabel="Search mailboxes" /></div>
     </div>
 
-    <div :if="loading()" class="flex items-center justify-center mt-4 py-16 text-neutral-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-      Loading mailbox configuration...
-    </div>
+    <div :if="loading()" class="mt-4"><SkeletonCards label="Loading mailboxes" :count="6" :columns="3" :lines="2" :mark="true" /></div>
 
     <EmptyState :if="!loading() && !loadError() && filteredMailboxes().length === 0" icon="i-hugeicons-mail-01" :title="mailboxes().length ? 'No matching mailboxes' : 'No mailboxes configured'" :description="mailboxes().length ? 'Adjust the mailbox search.' : 'Add mailbox names to config/email.ts, then refresh this page.'" />
 

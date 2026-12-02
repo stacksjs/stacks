@@ -298,10 +298,7 @@ onMount(() => {
       <div class="sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search inventory" ariaLabel="Search server inventory" /></div>
     </div>
 
-    <div :if="loading()" class="flex items-center justify-center mt-4 py-16 text-neutral-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-      Loading server state...
-    </div>
+    <div :if="loading()" class="mt-4"><SkeletonList label="Loading servers" :rows="4" /></div>
 
     <EmptyState :if="!loading() && !loadError() && !hasResults()" icon="i-hugeicons-server-stack-01" :title="search() ? 'No matching servers' : 'No compute configured'" description="Add infrastructure.compute to config/cloud.ts, then refresh this page." />
 
