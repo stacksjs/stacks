@@ -133,9 +133,7 @@ onMount(() => {
     </div>
 
     <div class="overflow-y-auto flex-1 p-5">
-      <div :if="isLoading()" class="flex items-center justify-center h-full text-gray-500 text-sm dark:text-neutral-400">
-        Loading Buddy
-      </div>
+      <div :if="isLoading()"><SkeletonList label="Loading Buddy" :rows="3" mark="avatar" :framed="false" /></div>
 
       <div :if="!isLoading() && messages().length === 0" class="flex flex-col items-center justify-center h-full text-center">
         <div class="flex items-center justify-center h-11 w-11 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg i-hugeicons-ai-chat-02"></div>

@@ -88,7 +88,12 @@ onMount(() => {
     </div>
 
     <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
-      <p :show="isLoading()" class="text-center text-neutral-500 text-sm dark:text-neutral-400">Loading invitation...</p>
+      <div :show="isLoading()" role="status" data-dashboard-skeleton class="flex flex-col gap-3">
+        <span class="sr-only">Loading invitation</span>
+        <span aria-hidden="true" data-dashboard-bone class="h-4 w-1/2"></span>
+        <span aria-hidden="true" data-dashboard-bone class="h-3 w-3/4"></span>
+        <span aria-hidden="true" data-dashboard-bone class="mt-3 h-10 w-full" style="border-radius: 8px"></span>
+      </div>
 
       <div :show="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
         <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>

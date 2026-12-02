@@ -94,7 +94,7 @@ onMount(() => {
     {{ loadError() }}
   </div>
 
-  <div :if="isLoading()" class="text-gray-500 text-sm dark:text-neutral-400">Loading hosts</div>
+  <div :if="isLoading()"><SkeletonList label="Loading hosts" :rows="3" /></div>
 
   <EmptyState
     :if="!isLoading() && authenticationRequired()"
