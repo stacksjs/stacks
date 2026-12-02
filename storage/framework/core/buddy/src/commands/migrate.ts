@@ -1938,7 +1938,8 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
     .option('--requeue-reverted', 'With --reconcile, un-record the migrations of a table that is missing so the next migrate rebuilds it', { default: false })
     .option('--json', 'Emit the audit as JSON', { default: false })
     .option('--strict', 'Also fail when a migration was written by hand rather than generated from the models', { default: false })
-    .action(async (options: { reconcile?: boolean, includePartial?: boolean, requeueReverted?: boolean, json?: boolean, strict?: boolean }) => {
+    .option('--require-applied', 'Also fail when the next migrate would run anything, or the database cannot be audited: the check for a deploy, after migrate', { default: false })
+    .action(async (options: { reconcile?: boolean, includePartial?: boolean, requeueReverted?: boolean, json?: boolean, strict?: boolean, requireApplied?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy migrate:status')
 
       const { auditMigrationLedger, handWrittenMigrations, reconcileMigrationLedger } = await import('@stacksjs/database')
@@ -1946,15 +1947,24 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       const handWritten = (await handWrittenMigrations()).files
       const strict = strictMode(options)
       const handWrittenFails = strict && handWritten.length > 0
+      // Pending is not drift: on a developer machine it means "migrate next".
+      // Right after a deploy's migrate it is the failure, and so is a database
+      // this cannot audit at all, which proves nothing either way (#3594).
+      const requireApplied = options.requireApplied === true
+      const notApplied = requireApplied && (audit.behind || !audit.supported)
 
       if (options.json) {
         // eslint-disable-next-line no-console
         console.log(JSON.stringify({ ...audit, handWritten }, (_k, v) => (v instanceof Set ? [...v] : v), 2))
-        process.exit(audit.drift || handWrittenFails ? ExitCode.FatalError : ExitCode.Success)
+        process.exit(audit.drift || handWrittenFails || notApplied ? ExitCode.FatalError : ExitCode.Success)
       }
 
       if (!audit.supported) {
         log.info(`Dialect "${audit.dialect}" is not audited. Nothing to compare.`)
+        if (notApplied) {
+          await outro('--require-applied: this database cannot be audited, so nothing proves its migrations ran.', { startTime: perf!, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
         await outro('Skipped.', { startTime: perf!, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1982,7 +1992,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       if (counts.applied > 0)
         report.push(`  ${counts.applied} applied - recorded, and present in the schema.`, '')
       if (counts.unverifiable > 0)
-        report.push(`  ${counts.unverifiable} unverifiable - data migrations with no schema trace to check.`, '')
+        report.push(`  ${counts.unverifiable} unverifiable - not recorded, and data migrations leave no schema trace to check. The next \`buddy migrate\` runs them.`, '')
       if (audit.gated.length > 0)
         report.push(`  ${audit.gated.length} skipped - owned by a disabled feature, so \`buddy migrate\` does not run them until it is enabled.`, '')
 
@@ -2013,6 +2023,14 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         )
       }
 
+      // History, not drift: migrations renamed or regenerated long ago. No
+      // file of this corpus is what they record, so nothing re-runs because of
+      // them, and no reconcile could clear them (stacksjs/stacks#3594).
+      if (audit.history.length > 0) {
+        section(`${audit.history.length} ledger row(s) for migrations no longer on disk - history, not drift:`, audit.history)
+        report.push('  Each is kept so its migration never runs twice if the file comes back.', '')
+      }
+
       // History, not drift: the files are still there, in the corpus this
       // database ran before it had one of its own (stacksjs/stacks#3163).
       if (audit.foreign.length > 0) {
@@ -2034,6 +2052,11 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       if (!audit.drift) {
         if (handWrittenFails) {
           await outro('--strict: hand-written migrations (see above).', { startTime: perf!, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
+        if (notApplied) {
+          const waiting = entries.filter(entry => !entry.recorded).length
+          await outro(`--require-applied: ${waiting} migration(s) not applied (see above). Run \`buddy migrate\`.`, { startTime: perf!, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
         }
         await outro('Ledger matches the corpus and the schema.', { startTime: perf!, useSeconds: true })
@@ -2082,6 +2105,16 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         log.info('A recorded migration with no file is not repaired automatically: removing the row would let it run again.')
         log.info('  Restore the file if it went missing by accident - a bad merge, a partial checkout.')
         log.info('  Delete the row by hand if the migration is genuinely retired: DELETE FROM migrations WHERE migration = \'<file>\'.')
+      }
+
+      // A gate asked whether the database is current, so it is asked again of
+      // the repaired ledger rather than answered "Reconciled.".
+      if (requireApplied) {
+        const after = await auditMigrationLedger()
+        if (after.behind || after.drift) {
+          await outro('--require-applied: still not current after reconciling (see above).', { startTime: perf!, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
       }
 
       await outro('Reconciled.', { startTime: perf!, useSeconds: true })

@@ -127,6 +127,21 @@ export interface MigrationLedgerAudit {
    * name to this corpus's file would record a migration that never ran here.
    */
   foreign: LedgerForeignRow[]
+  /**
+   * Rows for migrations that are gone and stand for no file of this corpus:
+   * no file carries the row's logical name (`remapPlan.dropped`), or every
+   * file that does is already recorded under its own name (an `ambiguous` row
+   * with nothing left to be the record of). Renamed or regenerated long ago.
+   *
+   * History, like {@link foreign}: reported, never drift, and not in
+   * {@link orphans}. No reconcile clears them - removing one would let its
+   * migration run again if the file ever came back - and nothing in this
+   * corpus re-runs because of them, so counting them as drift left long-lived
+   * databases failing `migrate:status` forever (stacksjs/stacks#3594). An
+   * ambiguous row that some unrecorded file could be the record of is still
+   * an orphan, and still drift.
+   */
+  history: string[]
   /** Files the runner skips because their feature is disabled; not classified. */
   gated: string[]
   counts: Record<MigrationStatus, number>
@@ -138,6 +153,17 @@ export interface MigrationLedgerAudit {
    * recomputing one from a slightly different file list.
    */
   remapPlan: LedgerRemapPlan
+  /**
+   * True when the next `buddy migrate` would run something: a file of this
+   * corpus is not in the ledger, whatever the schema says about it (pending,
+   * stranded, partial, or a data migration with no schema trace).
+   *
+   * Not drift. On a developer machine it only means "migrate next". Right
+   * after a deploy's `migrate`, it is the failure to catch: a migrate can
+   * exit 0 without applying a file (#3594), and `--require-applied` fails on
+   * it. Files of a disabled feature do not count, since they will not run.
+   */
+  behind: boolean
   /** True when anything needs attention. */
   drift: boolean
 }
@@ -933,7 +959,7 @@ export async function auditMigrationLedger(options: {
 
   const emptyPlan: LedgerRemapPlan = { remap: [], ambiguous: [], dropped: [], superseded: [] }
   if (dialect === 'other') {
-    return { supported: false, dialect, dir, entries: [], orphans: [], foreign: [], gated: [], counts, recordedCount: 0, remapPlan: emptyPlan, drift: false }
+    return { supported: false, dialect, dir, entries: [], orphans: [], foreign: [], history: [], gated: [], counts, recordedCount: 0, remapPlan: emptyPlan, behind: false, drift: false }
   }
 
   const run = options.run ?? await defaultRunner()
@@ -1040,13 +1066,39 @@ export async function auditMigrationLedger(options: {
   const own = ledger.filter(row => !foreignSet.has(row))
   const remapPlan = planLedgerRemap(own, readable)
   const renamedTo = new Map(remapPlan.remap.map(r => [r.from, r.to]))
+  const history = historyRows(remapPlan, readable, new Set(own))
+  const historySet = new Set(history)
   const orphans: LedgerOrphan[] = own
-    .filter(row => !readableSet.has(row))
+    .filter(row => !readableSet.has(row) && !historySet.has(row))
     .map(row => ({ migration: row, renamedTo: renamedTo.get(row) }))
 
+  const behind = entries.some(entry => !entry.recorded)
   const drift = counts.stranded > 0 || counts.partial > 0 || counts.reverted > 0 || orphans.length > 0
 
-  return { supported: true, dialect, dir, entries, orphans, foreign, gated, counts, recordedCount: ledger.length, remapPlan, drift }
+  return { supported: true, dialect, dir, entries, orphans, foreign, history, gated, counts, recordedCount: ledger.length, remapPlan, behind, drift }
+}
+
+/**
+ * The orphan rows that are history rather than drift (see
+ * {@link MigrationLedgerAudit.history}).
+ *
+ * A dropped row has no file of its name to stand for. An ambiguous row is
+ * history only when every file sharing its logical name is recorded under its
+ * own: then none of them can be what the row records, and none will run. When
+ * one is unrecorded, the row may be that file's record under an older number,
+ * and the next migrate would run it again, so it stays drift.
+ */
+export function historyRows(plan: LedgerRemapPlan, corpus: string[], ledger: Set<string>): string[] {
+  const byLogical = new Map<string, string[]>()
+  for (const file of corpus) {
+    const key = logicalName(file)
+    byLogical.set(key, [...(byLogical.get(key) ?? []), file])
+  }
+  const settled = (row: string): boolean => {
+    const files = byLogical.get(logicalName(row)) ?? []
+    return files.length > 0 && files.every(file => ledger.has(file))
+  }
+  return [...plan.dropped, ...plan.ambiguous.filter(settled)].sort()
 }
 
 /**
