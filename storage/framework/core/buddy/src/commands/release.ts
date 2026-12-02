@@ -774,6 +774,47 @@ export function release(buddy: CLI): void {
     })
 
   buddy
+    .command('release:bootstrap-npm', 'Create framework packages npm has never seen and trust the release workflow to publish them')
+    .option('--package <names>', 'Comma-separated package names to bootstrap; existing ones are only trusted (default: every public framework package missing from npm)')
+    .option('--repository <owner/name>', 'GitHub repository whose workflow publishes (default: the origin remote)')
+    .option('--workflow <file>', 'Publishing workflow file under .github/workflows', { default: 'release.yml' })
+    .option('--dry-run', 'List what would be created without signing in or publishing', { default: false })
+    .action(async (options: { package?: string, repository?: string, workflow: string, dryRun?: boolean }) => {
+      const startTime = await intro('buddy release:bootstrap-npm')
+      try {
+        const { bootstrapNpmPackages, checkRegistryPresence, frameworkPackages, githubRepositoryFromRemote } = await import('@stacksjs/actions/release-registry-presence')
+        const all = frameworkPackages(process.cwd())
+        const requested = options.package?.split(',').map(name => name.trim()).filter(Boolean)
+        const unknownNames = requested?.filter(name => !all.some(pkg => pkg.name === name)) ?? []
+        if (unknownNames.length) throw new Error(`Not a public framework package: ${unknownNames.join(', ')}`)
+        // Named packages that already exist only get the trust step; with no
+        // names, every package npm has never seen is created and trusted.
+        const candidates = requested ? all.filter(pkg => requested.includes(pkg.name)) : all
+        const presence = await checkRegistryPresence(candidates)
+        if (presence.unknown.length) throw new Error(`Could not reach npm for: ${presence.unknown.map(pkg => pkg.name).join(', ')}`)
+        const missing = new Set(presence.missing.map(pkg => pkg.name))
+        const packages = requested
+          ? candidates.map(pkg => ({ ...pkg, exists: !missing.has(pkg.name) }))
+          : presence.missing
+        if (!packages.length) {
+          await outro('Every public framework package already exists on npm.', { startTime, useSeconds: true })
+          return
+        }
+        const repository = options.repository ?? githubRepositoryFromRemote(git('remote', 'get-url', 'origin'))
+        if (!repository) throw new Error('Could not read a GitHub repository from the origin remote; pass --repository owner/name')
+        const steps = await bootstrapNpmPackages({ packages, repository, workflow: options.workflow, dryRun: options.dryRun })
+        for (const step of steps) log.info(`${options.dryRun ? 'Would run' : 'Ran'}: ${step.command.join(' ')}${step.action === 'publish-placeholder' ? ` (${step.package})` : ''}`)
+        await outro(options.dryRun
+          ? `Dry run complete. ${packages.length} package(s) would be set up.`
+          : `${packages.map(pkg => pkg.name).join(', ')} ${packages.length === 1 ? 'exists' : 'exist'} on npm and ${packages.length === 1 ? 'trusts' : 'trust'} ${repository}/${options.workflow}. Release again, or rerun the failed publish job.`, { startTime, useSeconds: true })
+      }
+      catch (error) {
+        await log.error('Failed to bootstrap npm packages', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
     .command('release:verify <plan>', 'Verify exact source gates, published archives and installed consumer checks')
     .option('--output <path>', 'Save the successful verification receipt as JSON')
     .action(async (planPath: string, options: { output?: string }) => {

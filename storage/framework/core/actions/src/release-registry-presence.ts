@@ -1,5 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import process from 'node:process'
 
 /**
  * The Releaser publishes with npm trusted publishing (GitHub OIDC). npm lets a
@@ -12,7 +15,7 @@ import { join } from 'node:path'
  * Checking before the tag turns that into a refusal with the one-time step an
  * owner has to take, instead of a half-published release.
  */
-export interface RegistryPackage { name: string, dir: string }
+export interface RegistryPackage { name: string, dir: string, /** Already on npm: only the trust step is needed. */ exists?: boolean }
 
 export type RegistryLookup = (name: string) => Promise<'present' | 'missing' | 'unknown'>
 
@@ -57,24 +60,92 @@ export async function checkRegistryPresence(packages: RegistryPackage[], lookup:
   }
 }
 
-/** The refusal an owner sees, with the steps that unblock the release. */
-export function formatMissingPackages(missing: RegistryPackage[], repository = 'stacksjs/stacks', workflow = 'release.yml'): string {
+/** The refusal an owner sees, with the command that unblocks the release. */
+export function formatMissingPackages(missing: RegistryPackage[]): string {
   const names = missing.map(pkg => `  - ${pkg.name} (${pkg.dir})`).join('\n')
-  const steps = missing.map(pkg => [
-    `  # ${pkg.name}`,
-    `  d=$(mktemp -d) && cd "$d"`,
-    `  echo '{"name":"${pkg.name}","version":"0.0.0-bootstrap.0","license":"MIT"}' > package.json`,
-    `  npm publish --access public --tag bootstrap`,
-    `  npm trust github ${pkg.name} --file ${workflow} --repository ${repository} --allow-publish --yes`,
-  ].join('\n')).join('\n')
   return [
     `Release refused: ${missing.length === 1 ? 'this package does' : 'these packages do'} not exist on npm yet:`,
     names,
     '',
     'npm trusted publishing can publish new versions but cannot create a package, so the',
-    'Releaser would fail partway through publishing. Signed in to npm (`npm login`), reserve',
-    'each name once and trust the Releaser, then release again:',
+    'Releaser would fail partway through publishing. Reserve the names and trust the',
+    'Releaser once (npm signs you in through the browser), then release again:',
     '',
-    steps,
+    '  buddy release:bootstrap-npm',
   ].join('\n')
+}
+
+/** Runs a command with the terminal attached, so npm's browser sign-in reaches the owner. */
+export type CommandRunner = (command: string, args: string[], options: { cwd: string }) => number
+
+const interactive: CommandRunner = (command, args, options) =>
+  spawnSync(command, args, { cwd: options.cwd, stdio: 'inherit' }).status ?? 1
+
+export interface BootstrapOptions {
+  packages: RegistryPackage[]
+  /** GitHub `owner/name` whose workflow publishes the packages. */
+  repository: string
+  /** The publishing workflow's file name under .github/workflows. */
+  workflow: string
+  dryRun?: boolean
+  run?: CommandRunner
+  /** Whether npm already has a session; asked with `npm whoami` by default. */
+  signedIn?: () => boolean
+}
+
+export interface BootstrapStep { package: string, action: 'publish-placeholder' | 'trust', command: string[] }
+
+/** The placeholder that reserves a name until the Releaser publishes the real package. */
+export function placeholderManifest(pkg: RegistryPackage, repository: string): Record<string, unknown> {
+  return {
+    name: pkg.name,
+    version: '0.0.0-bootstrap.0',
+    description: 'Placeholder that reserves the name. Real releases are published by the release workflow.',
+    license: 'MIT',
+    repository: { type: 'git', url: `git+https://github.com/${repository}.git`, directory: pkg.dir },
+  }
+}
+
+export function bootstrapSteps(options: Pick<BootstrapOptions, 'packages' | 'repository' | 'workflow'>): BootstrapStep[] {
+  return options.packages.flatMap(pkg => [
+    ...(pkg.exists ? [] : [{ package: pkg.name, action: 'publish-placeholder' as const, command: ['npm', 'publish', '--access', 'public', '--tag', 'bootstrap', '--auth-type=web'] }]),
+    { package: pkg.name, action: 'trust' as const, command: ['npm', 'trust', 'github', pkg.name, '--file', options.workflow, '--repository', options.repository, '--allow-publish', '--yes'] },
+  ])
+}
+
+/**
+ * Create each package on npm with a placeholder version under the `bootstrap`
+ * dist-tag, then make the release workflow its trusted publisher. npm handles
+ * sign-in and every two-factor approval itself in the owner's browser; nothing
+ * here sees a password, code or token.
+ */
+export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<BootstrapStep[]> {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(options.repository)) throw new Error(`Expected a GitHub owner/name, got "${options.repository}"`)
+  if (!/^[\w.-]+\.ya?ml$/.test(options.workflow)) throw new Error(`Expected a workflow file name like release.yml, got "${options.workflow}"`)
+  const steps = bootstrapSteps(options)
+  if (options.dryRun || !steps.length) return steps
+  const run = options.run ?? interactive
+  const signedIn = options.signedIn ?? (() => spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status === 0)
+  if (!signedIn() && run('npm', ['login', '--auth-type=web'], { cwd: process.cwd() }) !== 0)
+    throw new Error('npm sign-in did not complete')
+  for (const pkg of options.packages) {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-bootstrap-'))
+    try {
+      writeFileSync(join(dir, 'package.json'), `${JSON.stringify(placeholderManifest(pkg, options.repository), null, 2)}\n`)
+      writeFileSync(join(dir, 'README.md'), `Reserved for ${options.repository}. Real releases are published by its release workflow.\n`)
+      for (const step of steps.filter(step => step.package === pkg.name)) {
+        if (run(step.command[0]!, step.command.slice(1), { cwd: dir }) !== 0)
+          throw new Error(`${step.command.join(' ')} failed for ${pkg.name}`)
+      }
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  return steps
+}
+
+/** `owner/name` of a GitHub remote URL (https or ssh), or undefined. */
+export function githubRepositoryFromRemote(url: string): string | undefined {
+  return url.trim().match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1]
 }

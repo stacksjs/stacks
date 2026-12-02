@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checkRegistryPresence, formatMissingPackages, frameworkPackages } from '../src/release-registry-presence'
+import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote } from '../src/release-registry-presence'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -40,10 +40,56 @@ test('a package npm has never seen blocks the release, an unreachable registry d
   expect(result.unknown.map(pkg => pkg.name)).toEqual(['@stacksjs/cache'])
 })
 
-test('the refusal names the package and the one-time steps that unblock it', () => {
+test('the refusal names the package and the command that unblocks it', () => {
   const message = formatMissingPackages([{ name: '@stacksjs/maps', dir: 'storage/framework/core/maps' }])
   expect(message).toContain('this package does not exist on npm yet')
   expect(message).toContain('@stacksjs/maps (storage/framework/core/maps)')
-  expect(message).toContain('npm publish --access public --tag bootstrap')
-  expect(message).toContain('npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes')
+  expect(message).toContain('buddy release:bootstrap-npm')
+})
+
+const maps = { name: '@stacksjs/maps', dir: 'storage/framework/core/maps' }
+
+test('bootstrap signs in when needed, publishes a placeholder from its own directory and trusts the workflow', async () => {
+  const calls: { command: string, args: string[], manifest?: Record<string, unknown> }[] = []
+  await bootstrapNpmPackages({
+    packages: [maps],
+    repository: 'stacksjs/stacks',
+    workflow: 'release.yml',
+    signedIn: () => false,
+    run: (command, args, { cwd }) => {
+      const manifest = args[0] === 'publish' ? JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) : undefined
+      calls.push({ command, args, manifest })
+      return 0
+    },
+  })
+  expect(calls.map(call => [call.command, ...call.args].join(' '))).toEqual([
+    'npm login --auth-type=web',
+    'npm publish --access public --tag bootstrap --auth-type=web',
+    'npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes',
+  ])
+  expect(calls[1]!.manifest).toMatchObject({ name: '@stacksjs/maps', version: '0.0.0-bootstrap.0', repository: { directory: 'storage/framework/core/maps' } })
+})
+
+test('a dry run touches nothing, and a failed step stops before trusting', async () => {
+  let ran = 0
+  const steps = await bootstrapNpmPackages({ packages: [maps], repository: 'stacksjs/stacks', workflow: 'release.yml', dryRun: true, run: () => ++ran })
+  expect(ran).toBe(0)
+  expect(steps.map(step => step.action)).toEqual(['publish-placeholder', 'trust'])
+  const seen: string[] = []
+  await expect(bootstrapNpmPackages({ packages: [maps], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, run: (_command, args) => { seen.push(args[0]!); return args[0] === 'publish' ? 1 : 0 } }))
+    .rejects.toThrow('failed for @stacksjs/maps')
+  expect(seen).toEqual(['publish'])
+  await expect(bootstrapNpmPackages({ packages: [maps], repository: 'not a repo', workflow: 'release.yml', dryRun: true })).rejects.toThrow('owner/name')
+})
+
+test('a package already on npm is only trusted, never republished', async () => {
+  const commands: string[] = []
+  await bootstrapNpmPackages({ packages: [{ ...maps, exists: true }], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 } })
+  expect(commands).toEqual(['npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes'])
+})
+
+test('the repository comes from an https or ssh GitHub remote', () => {
+  expect(githubRepositoryFromRemote('https://github.com/stacksjs/stacks.git')).toBe('stacksjs/stacks')
+  expect(githubRepositoryFromRemote('git@github.com:stacksjs/stacks.git\n')).toBe('stacksjs/stacks')
+  expect(githubRepositoryFromRemote('https://gitlab.com/a/b.git')).toBeUndefined()
 })

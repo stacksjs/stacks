@@ -210,3 +210,22 @@ version range; plan consumer ranges accordingly.
 - [Changelog](/guide/buddy/changelog)
 - [Build](/guide/buddy/build)
 - [Upgrade](/guide/buddy/upgrade)
+
+## New packages on npm
+
+The Releaser publishes with npm trusted publishing, which can publish new
+versions of a package but cannot create one. `buddy release` therefore refuses
+to tag while any public framework package is missing from npm, and names it.
+Set the package up once:
+
+```bash
+buddy release:bootstrap-npm            # every public package npm has never seen
+buddy release:bootstrap-npm --dry-run  # list what it would do
+buddy release:bootstrap-npm --package @stacksjs/orm  # only (re)trust an existing package
+```
+
+It signs you in through npm's browser flow if needed, publishes a
+`0.0.0-bootstrap.0` placeholder under the `bootstrap` dist-tag, and makes
+`release.yml` in the origin repository the package's trusted publisher. npm asks
+for its own two-factor approval in the browser. Then release again, or rerun the
+failed publish job: packages already on npm are skipped.
