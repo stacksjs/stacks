@@ -526,7 +526,9 @@ Keep an API client's ordinary JSON token/refresh response unchanged instead.
 
 Configure `auth.session.lifetime` in milliseconds (default 24 hours), independently
 of `auth.tokenExpiry`. For example, a database browser session lasting 30 days does not
-extend a one-hour API bearer. The auth migrator creates `auth_browser_sessions`; apply the normal
+extend a one-hour API bearer. The lifetime applies to every database-backed
+session, the browser-session exchange and `sessionLogin` alike, through
+`databaseSessionLifetimeMs()`; a value under one second throws (stacksjs/stacks#3597). The auth migrator creates `auth_browser_sessions`; apply the normal
 `buddy migrate --auth` path before adopting this transport, not local table DDL.
 
 The HttpOnly, SameSite cookie is `session_id`; Secure follows the canonical app

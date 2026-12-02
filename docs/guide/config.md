@@ -316,8 +316,9 @@ export default defineAuth({
   },
 
   session: {
-    lifetime: 120,
-    expireOnClose: false,
+    // Database-backed browser sessions, in milliseconds (default 24 hours).
+    // It applies to every path that starts one, and must be at least 1000.
+    lifetime: 2 * 60 * 60 * 1000,
   },
 })
 ```
