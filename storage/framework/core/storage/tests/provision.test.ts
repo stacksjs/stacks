@@ -1,5 +1,11 @@
-import { describe, expect, it, mock } from 'bun:test'
+import { afterAll, describe, expect, it, mock } from 'bun:test'
 import { ensureBucket } from '../src/provision'
+
+// `mock.module` is process-wide and bun runs a directory in one process, so the
+// real module goes back afterwards. Left stubbed, a later file such as
+// s3-roundtrip.test.ts found no `S3Client` in @stacksjs/ts-cloud.
+const realTsCloud = { ...await import('@stacksjs/ts-cloud') }
+afterAll(() => mock.module('@stacksjs/ts-cloud', () => realTsCloud))
 
 /**
  * `ensureBucket` talks to a provider, so these stub `@stacksjs/ts-cloud` and
