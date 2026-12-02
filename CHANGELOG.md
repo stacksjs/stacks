@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.759...v0.75.760)
+
+## 🐛 Bug Fixes
+
+- **composables**: unwrap reactive snapshots without importing stx's toRaw ([3ee8bd7](https://github.com/stacksjs/stacks/commit/3ee8bd7)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **orm**: expect lockRows' numeric lock order for numeric aliases ([f45e7c0](https://github.com/stacksjs/stacks/commit/f45e7c0)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.758...v0.75.759)
 
 ## 🐛 Bug Fixes

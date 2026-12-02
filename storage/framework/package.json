@@ -1,7 +1,7 @@
 {
   "name": "stacks-framework",
   "type": "module",
-  "version": "0.75.759",
+  "version": "0.75.760",
   "private": true,
   "description": "The Stacks framework.",
   "author": "Chris Breuer",
