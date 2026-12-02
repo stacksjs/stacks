@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.762...v0.75.763)
+
+## ✨ Features
+
+- **release**: add buddy release:bootstrap-npm ([d87d510](https://github.com/stacksjs/stacks/commit/d87d510)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **pantry**: strip activated env bins in daemon, support build revisions in iOS toolchain, and align Pantry pins to v0.11.231 ([106264a](https://github.com/stacksjs/stacks/commit/106264a)) _(by Chris Breuer)_
+- **bootstrap**: accept a newer Pantry in the pinned series on PATH ([a5729d8](https://github.com/stacksjs/stacks/commit/a5729d8)) _(by Chris Breuer)_
+- **env**: read an app's schema.number() variables as numbers ([cd13bac](https://github.com/stacksjs/stacks/commit/cd13bac)) _(by Chris Breuer)_
+- **release**: use PATH Pantry when PANTRY_BIN no longer exists ([de67a0c](https://github.com/stacksjs/stacks/commit/de67a0c)) _(by Chris Breuer)_
+- **release**: refuse a release whose packages npm has never seen ([f37c5fd](https://github.com/stacksjs/stacks/commit/f37c5fd)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- regenerate the Buddy command reference and native catalog ([fb0cabb](https://github.com/stacksjs/stacks/commit/fb0cabb)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.761...v0.75.762)
 
 ## 🐛 Bug Fixes
