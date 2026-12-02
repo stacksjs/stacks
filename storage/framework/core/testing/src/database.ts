@@ -1,4 +1,5 @@
 import { afterEach, beforeEach } from 'bun:test'
+import { Database as SqliteDatabase } from 'bun:sqlite'
 import { config } from '@stacksjs/config'
 import {
   copyModelFiles,
@@ -338,10 +339,122 @@ export async function truncateSqliteFast(): Promise<void> {
     return
   }
 
-  // Fast path — restore from snapshot. Copy is single-syscall on every
-  // supported OS, so the cost is dominated by the disk size of the empty
-  // schema (single-digit ms in practice).
-  fs.copyFileSync(snapPath, sqlitePath)
+  // Fast path — restore from the snapshot through SQLite itself.
+  await restoreSqliteSnapshot(snapPath)
+}
+
+interface SqliteObject {
+  name: string
+  type: string
+}
+
+interface SqliteSchemaRow {
+  type: string
+  name: string
+  sql: string | null
+}
+
+function quoteSqliteIdentifier(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`
+}
+
+/** Run one statement; `execute()` answers in place on SQLite and with a promise elsewhere. */
+async function sqliteRun(statement: string): Promise<void> {
+  await db.unsafe(statement).execute()
+}
+
+async function sqliteRows<T>(statement: string): Promise<T[]> {
+  const result = await db.unsafe(statement).execute() as unknown
+  return (Array.isArray(result) ? result : ((result as { rows?: T[] } | undefined)?.rows ?? [])) as T[]
+}
+
+/**
+ * Make the live SQLite database identical to `snapshotPath`, on the open
+ * connection (stacksjs/stacks#3587).
+ *
+ * The fast path used to `copyFileSync` the snapshot over the live file. Every
+ * connection already open on it - the `db` facade's, the model executor's,
+ * an app's own - still held the old file: on macOS the copy gives the path a
+ * new vnode and the next statement failed with `SQLITE_IOERR_VNODE` ("disk
+ * I/O error"), and the old `-wal`/`-shm` sidecars were left describing a file
+ * that no longer existed. Two test files that each called `refreshDatabase()`
+ * failed together and passed alone.
+ *
+ * Restoring through SQLite keeps the file, so every open handle stays valid
+ * and the WAL stays consistent: the snapshot is attached, the live schema is
+ * dropped, and the snapshot's tables, rows, indexes, views and triggers are
+ * recreated in one transaction. Prepared statements on other handles are
+ * re-prepared by SQLite when they see the schema change.
+ */
+export async function restoreSqliteSnapshot(snapshotPath: string): Promise<void> {
+  // A snapshot copied from a WAL-mode database is itself in WAL mode, and
+  // attaching it would give it `-wal`/`-shm` sidecars of its own. It is only
+  // ever read, so a rollback journal is right for it.
+  const snapshotFile = new SqliteDatabase(snapshotPath)
+  try {
+    snapshotFile.run('PRAGMA journal_mode = DELETE')
+  }
+  finally {
+    snapshotFile.close()
+  }
+  // Nothing else opens the snapshot, and a rollback-journal database has no
+  // use for the sidecars Bun's SQLite can leave behind on close.
+  for (const sidecar of ['-wal', '-shm'])
+    fs.rmSync(`${snapshotPath}${sidecar}`, { force: true })
+
+  const [foreignKeys] = await sqliteRows<{ foreign_keys: number }>('PRAGMA foreign_keys')
+  // Not changeable inside a transaction, and the rows are copied table by
+  // table, so a child can land before its parent.
+  await sqliteRun('PRAGMA foreign_keys = OFF')
+  await sqliteRun(`ATTACH DATABASE '${snapshotPath.replaceAll('\'', '\'\'')}' AS stacks_snapshot`)
+  try {
+    // Shadow tables belong to their virtual table: dropping or creating the
+    // virtual table drops or creates them.
+    const live = (await sqliteRows<SqliteObject>('PRAGMA main.table_list'))
+      .filter(object => !object.name.startsWith('sqlite_') && object.type !== 'shadow')
+    const snapshot = (await sqliteRows<SqliteObject>('PRAGMA stacks_snapshot.table_list'))
+      .filter(object => !object.name.startsWith('sqlite_') && object.type !== 'shadow')
+    const schema = await sqliteRows<SqliteSchemaRow>(
+      'SELECT type, name, sql FROM stacks_snapshot.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE \'sqlite_%\' ORDER BY rowid',
+    )
+    const hasSequence = (await sqliteRows<{ name: string }>(
+      'SELECT name FROM stacks_snapshot.sqlite_master WHERE name = \'sqlite_sequence\'',
+    )).length > 0
+
+    await sqliteRun('BEGIN IMMEDIATE')
+    try {
+      for (const object of live.filter(o => o.type === 'view'))
+        await sqliteRun(`DROP VIEW IF EXISTS main.${quoteSqliteIdentifier(object.name)}`)
+      for (const object of live.filter(o => o.type !== 'view'))
+        await sqliteRun(`DROP TABLE IF EXISTS main.${quoteSqliteIdentifier(object.name)}`)
+
+      const tables = new Set(snapshot.filter(o => o.type === 'table' || o.type === 'virtual').map(o => o.name))
+      for (const row of schema.filter(r => r.type === 'table' && tables.has(r.name)))
+        await sqliteRun(row.sql!)
+      for (const name of tables) {
+        const table = quoteSqliteIdentifier(name)
+        await sqliteRun(`INSERT INTO main.${table} SELECT * FROM stacks_snapshot.${table}`)
+      }
+      if (hasSequence) {
+        await sqliteRun('DELETE FROM main.sqlite_sequence')
+        await sqliteRun('INSERT INTO main.sqlite_sequence SELECT * FROM stacks_snapshot.sqlite_sequence')
+      }
+      for (const type of ['index', 'view', 'trigger']) {
+        for (const row of schema.filter(r => r.type === type))
+          await sqliteRun(row.sql!)
+      }
+      await sqliteRun('COMMIT')
+    }
+    catch (error) {
+      await sqliteRun('ROLLBACK').catch(() => {})
+      throw error
+    }
+  }
+  finally {
+    await sqliteRun('DETACH DATABASE stacks_snapshot').catch(() => {})
+    if (foreignKeys?.foreign_keys)
+      await sqliteRun('PRAGMA foreign_keys = ON')
+  }
 }
 
 /**
@@ -394,11 +507,11 @@ export function useTransactionalTests(): {
       // already inside a transaction (some drivers wrap CLI commands
       // in implicit transactions on connect).
       const savepoint = `stacks_test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`
-      await db.unsafe(`SAVEPOINT ${savepoint}`).execute()
+      await sqliteRun(`SAVEPOINT ${savepoint}`)
       active = {
         rollback: async () => {
-          await db.unsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`).execute()
-          await db.unsafe(`RELEASE SAVEPOINT ${savepoint}`).execute()
+          await sqliteRun(`ROLLBACK TO SAVEPOINT ${savepoint}`)
+          await sqliteRun(`RELEASE SAVEPOINT ${savepoint}`)
         },
       }
     },
