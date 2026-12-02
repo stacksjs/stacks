@@ -338,6 +338,8 @@ export type GeneratorOption =
   | 'coreSymlink'
   | 'openApiSpec'
   | 'pantryConfig'
+  /** `buddy generate --pantry` (-r): regenerate deps.yaml. */
+  | 'pantry'
   | 'openapi'
   | 'modelFiles'
   | 'images'
