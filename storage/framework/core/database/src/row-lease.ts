@@ -41,7 +41,7 @@ export async function claimRowLease(table: string, scope: Record<string, string 
     return count === 1
   }, readCommittedTransactionOptions())
   if (!claimed) return null
-  const owned = () => scoped(db.selectFrom(table).select(columns.token)).where(columns.token, '=', token)
+  const owned = () => scoped(db.primary.selectFrom(table).select(columns.token)).where(columns.token, '=', token)
   return {
     token,
     async assertOwned() {

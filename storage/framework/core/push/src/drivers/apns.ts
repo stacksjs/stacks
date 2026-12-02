@@ -193,18 +193,35 @@ async function deliver(tokens: string[], payload: string, headers: Record<string
   const session = http2.connect(credentials.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com')
   session.on('error', () => {})
   const sendOne = (deviceToken: string) => new Promise<Delivery>((resolve) => {
-    const stream = session.request({ ':method': 'POST', ':path': `/3/device/${deviceToken}`, authorization: `bearer ${token}`, 'content-type': 'application/json', ...headers })
+    let settled = false
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    const finish = (delivery: Delivery) => {
+      if (settled)
+        return
+      settled = true
+      if (deadline)
+        clearTimeout(deadline)
+      resolve(delivery)
+    }
+    let stream: http2.ClientHttp2Stream
+    try {
+      stream = session.request({ ':method': 'POST', ':path': `/3/device/${deviceToken}`, authorization: `bearer ${token}`, 'content-type': 'application/json', ...headers })
+    }
+    catch {
+      finish({ success: false, status: 0, reason: 'TransportError' })
+      return
+    }
     let status = 0, body = '', messageId: string | undefined
     stream.setEncoding('utf8')
-    const deadline = setTimeout(() => { stream.close(constants.NGHTTP2_CANCEL); resolve({ success: false, status: 0, reason: 'Timeout' }) }, 15000)
-    stream.on('close', () => { clearTimeout(deadline); resolve({ success: false, status, reason: 'TransportClosed' }) })
+    deadline = setTimeout(() => { stream.close(constants.NGHTTP2_CANCEL); finish({ success: false, status: 0, reason: 'Timeout' }) }, 15000)
+    stream.on('close', () => finish({ success: false, status, reason: 'TransportClosed' }))
     stream.on('response', headers => { status = Number(headers[':status']); messageId = String(headers['apns-id'] ?? '') || undefined })
     stream.on('data', chunk => { body += chunk })
-    stream.on('error', () => resolve({ success: false, status, reason: 'TransportError' }))
+    stream.on('error', () => finish({ success: false, status, reason: 'TransportError' }))
     stream.on('end', () => {
       let reason: string | undefined
       try { reason = JSON.parse(body).reason } catch { /* successful responses have no body */ }
-      resolve({ success: status === 200, status, reason, messageId })
+      finish({ success: status === 200, status, reason, messageId })
     })
     stream.end(payload)
   })

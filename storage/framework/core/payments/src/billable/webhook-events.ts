@@ -103,7 +103,7 @@ export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PR
   return {
     async has(eventId) {
       try {
-        const row = await db
+        const row = await db.primary
           .selectFrom('payment_webhook_events')
           .where('provider', '=', provider)
           .where('event_id', '=', eventId)

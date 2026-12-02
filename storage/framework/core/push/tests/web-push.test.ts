@@ -296,6 +296,10 @@ describe('sending', () => {
     for (const endpoint of [
       'http://169.254.169.254/latest/meta-data/',
       'https://169.254.169.254/latest/meta-data/',
+      'https://[::ffff:a9fe:a9fe]/latest/meta-data/',
+      'https://[0:0:0:0:0:0:0:1]/push',
+      'https://[64:ff9b::169.254.169.254]/push',
+      'https://[2002:a9fe:a9fe::]/push',
       'http://127.0.0.1:8080/push',
       'https://localhost/push',
       'http://push.example.net/push',

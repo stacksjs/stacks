@@ -151,6 +151,10 @@ export class SqliteCacheStore extends EventEmitter {
   }
 
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    if (value === undefined) {
+      this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key = ?`).run(this.k(key))
+      return true
+    }
     this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`)
       .run(this.k(key), JSON.stringify(value), this.expiryFor(ttl))
     return true
@@ -158,9 +162,15 @@ export class SqliteCacheStore extends EventEmitter {
 
   async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     this.db.transaction(() => {
-      for (const entry of entries)
-        this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`)
-          .run(this.k(entry.key), JSON.stringify(entry.value), this.expiryFor(entry.ttl))
+      for (const entry of entries) {
+        if (entry.value === undefined) {
+          this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key = ?`).run(this.k(entry.key))
+        }
+        else {
+          this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`)
+            .run(this.k(entry.key), JSON.stringify(entry.value), this.expiryFor(entry.ttl))
+        }
+      }
     })()
     return true
   }
@@ -171,7 +181,8 @@ export class SqliteCacheStore extends EventEmitter {
     if (existing !== undefined)
       return existing
     const computed = await fn()
-    await this.set(key, computed, ttl)
+    if (computed !== undefined)
+      await this.set(key, computed, ttl)
     return computed
   }
 

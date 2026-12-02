@@ -57,7 +57,8 @@
   },
   "dependencies": {
     "@stacksjs/cli": "workspace:*",
-    "@stacksjs/config": "workspace:*"
+    "@stacksjs/config": "workspace:*",
+    "@stacksjs/security": "workspace:*"
   },
   "devDependencies": {
     "@stacksjs/error-handling": "workspace:*",

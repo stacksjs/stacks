@@ -433,9 +433,8 @@ export function createRedisDispatcher<T = any>(
   queueName: string,
   config: RedisConnectionConfig,
 ): (data: T, options?: QueueOption) => Promise<BunJob<T>> {
-  const queue = new RedisQueue<T>(queueName, config)
-
   return async (data: T, options?: QueueOption) => {
+    const queue = sharedRedisQueue<T>(options?.queue || queueName, config)
     return queue.add(data, options)
   }
 }
@@ -445,23 +444,22 @@ export function createRedisDispatcher<T = any>(
  */
 export class RedisJob<T = any> implements Dispatchable {
   protected options: QueueOption = {}
-  private queue: RedisQueue<T>
 
   constructor(
-    queueName: string,
-    config: RedisConnectionConfig,
+    private queueName: string,
+    private config: RedisConnectionConfig,
     protected data: T,
-  ) {
-    this.queue = new RedisQueue<T>(queueName, config)
-  }
+  ) {}
 
   async dispatch(): Promise<void> {
-    await this.queue.add(this.data, this.options)
+    const queue = sharedRedisQueue<T>(this.options.queue || this.queueName, this.config)
+    await queue.add(this.data, this.options)
   }
 
   async dispatchNow(): Promise<void> {
     // For immediate execution, add with immediate flag — worker processes it
-    await this.queue.add(this.data, { ...this.options, immediate: true })
+    const queue = sharedRedisQueue<T>(this.options.queue || this.queueName, this.config)
+    await queue.add(this.data, { ...this.options, immediate: true })
   }
 
   delay(seconds: number): this {

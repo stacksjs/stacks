@@ -30,8 +30,11 @@ function hasJobsMigrationBeenCreated(): boolean {
 }
 
 async function jobBatchesTableExists(): Promise<boolean> {
-  const sqlitePath = getDatabasePath()
-  if (existsSync(sqlitePath)) {
+  const driver = resolvedDatabaseDriver()
+  if (driver === 'sqlite') {
+    const sqlitePath = getDatabasePath()
+    if (!existsSync(sqlitePath))
+      return false
     try {
       const sqlite = new Database(sqlitePath)
       const result = sqlite.query(`SELECT name FROM sqlite_master WHERE type='table' AND name='job_batches'`).get()
@@ -39,23 +42,18 @@ async function jobBatchesTableExists(): Promise<boolean> {
       return result !== null
     }
     catch {
-      // Fall through
-    }
-  }
-
-  const driver = resolvedDatabaseDriver()
-  if (driver !== 'sqlite') {
-    try {
-      const { db } = await import('../utils')
-      await db.selectFrom('job_batches').select('id').limit(1).execute()
-      return true
-    }
-    catch {
       return false
     }
   }
 
-  return false
+  try {
+    const { db } = await import('../utils')
+    await db.selectFrom('job_batches').select('id').limit(1).execute()
+    return true
+  }
+  catch {
+    return false
+  }
 }
 
 function getDatabasePath(): string {
@@ -67,9 +65,10 @@ function getDatabasePath(): string {
 async function jobsTableExists(): Promise<boolean> {
   const driver = resolvedDatabaseDriver()
 
-  // Always check SQLite if the database file exists (common dev setup)
-  const sqlitePath = getDatabasePath()
-  if (existsSync(sqlitePath)) {
+  if (driver === 'sqlite') {
+    const sqlitePath = getDatabasePath()
+    if (!existsSync(sqlitePath))
+      return false
     try {
       const sqlite = new Database(sqlitePath)
       const result = sqlite.query(`SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'`).get()
@@ -77,23 +76,18 @@ async function jobsTableExists(): Promise<boolean> {
       return result !== null
     }
     catch {
-      // Fall through to other drivers
-    }
-  }
-
-  // If not using SQLite or SQLite check failed, try the configured driver
-  if (driver !== 'sqlite') {
-    try {
-      const { db } = await import('../utils')
-      await db.selectFrom('jobs').select('id').limit(1).execute()
-      return true
-    }
-    catch {
       return false
     }
   }
 
-  return false
+  try {
+    const { db } = await import('../utils')
+    await db.selectFrom('jobs').select('id').limit(1).execute()
+    return true
+  }
+  catch {
+    return false
+  }
 }
 
 async function ensureQueueSupportTables(driver: string): Promise<void> {
@@ -558,9 +552,9 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
       if (!tablesExist) {
         console.log('  Running migration...')
 
-        // Check if SQLite database file exists - use SQLite directly
+        // Check if SQLite driver is active - use SQLite directly
         const sqlitePath = getDatabasePath()
-        if (driver === 'sqlite' || existsSync(sqlitePath)) {
+        if (driver === 'sqlite') {
           const sqlite = new Database(sqlitePath)
 
           sqlite.run(`CREATE TABLE IF NOT EXISTS jobs (
@@ -661,7 +655,7 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
         console.log('  Creating job_batches table...')
 
         const sqlitePath = getDatabasePath()
-        if (driver === 'sqlite' || existsSync(sqlitePath)) {
+        if (driver === 'sqlite') {
           const sqlite = new Database(sqlitePath)
 
           sqlite.run(`CREATE TABLE IF NOT EXISTS job_batches (
@@ -674,7 +668,10 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
             options TEXT,
             cancelled_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            finished_at DATETIME
+            finished_at DATETIME,
+            then_handler TEXT,
+            catch_handler TEXT,
+            finally_handler TEXT
           )`)
 
           sqlite.close()
@@ -691,7 +688,10 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
             options LONGTEXT,
             cancelled_at TIMESTAMP NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            finished_at TIMESTAMP NULL
+            finished_at TIMESTAMP NULL,
+            then_handler LONGTEXT,
+            catch_handler LONGTEXT,
+            finally_handler LONGTEXT
           )`).execute()
         }
         else if (driver === 'postgres') {
@@ -706,7 +706,10 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
             options TEXT,
             cancelled_at TIMESTAMP,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            finished_at TIMESTAMP
+            finished_at TIMESTAMP,
+            then_handler TEXT,
+            catch_handler TEXT,
+            finally_handler TEXT
           )`).execute()
         }
 
