@@ -3116,6 +3116,7 @@ Examples:
 buddy hq:connect
 buddy hq:connect loghq
 buddy hq:connect bughq loghq --no-open
+buddy hq:connect mapshq
 ```
 
 ### `hq:status`

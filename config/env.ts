@@ -157,6 +157,26 @@ const envSchema = defineEnv({
     default: '',
   },
 
+  MAPSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  MAPSHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  MAPSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  MAPSHQ_PROJECT_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
   REPORTSHQ_URL: {
     validation: schema.string(),
     default: '',

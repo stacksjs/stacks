@@ -129,6 +129,7 @@ function connectCommand(supportOnly = false) {
       'buddy hq:connect',
       'buddy hq:connect loghq',
       'buddy hq:connect bughq loghq --no-open',
+      'buddy hq:connect mapshq',
     ],
     handle: async (options, ...args) => {
       // clapp hands a variadic argument over as one array.

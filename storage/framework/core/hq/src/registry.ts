@@ -99,6 +99,14 @@ export const HQ_SERVICE_REGISTRY = {
     env: { license: 'REPORTSHQ_LICENSE' },
     capabilities: ['license'],
   },
+  mapshq: {
+    // Geocoding, address typeahead, routing and tiles (stacksjs/stacks#3562).
+    label: 'MapsHQ',
+    defaultUrl: 'https://mapshq.org',
+    urlEnv: 'MAPSHQ_URL',
+    env: { key: 'MAPSHQ_KEY', readKey: 'MAPSHQ_READ_KEY', project: 'MAPSHQ_PROJECT_ID' },
+    capabilities: ['ingest', 'read', 'usage'],
+  },
 } as const satisfies Record<string, HqServiceDefinition>
 
 /** The HQ services an application can connect to. */

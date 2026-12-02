@@ -115,6 +115,17 @@ describe('buddy hq:connect', () => {
     expectNoKeyPrinted(h.output(), bughq, loghq)
   })
 
+  it('connects MapsHQ and writes its keys and project (stacksjs/stacks#3562)', async () => {
+    const maps = createFakeHqService({ service: 'mapshq', approveOnPoll: 1 })
+    const h = harness([maps])
+    const result = await runHqConnect(['mapshq'], configFor(maps), OPTIONS, h.deps)
+    const grant = maps.grants()[0]!
+    expect(result.ok).toBe(true)
+    expect(h.env).toEqual({ MAPSHQ_KEY: grant.ingestKey, MAPSHQ_READ_KEY: grant.readKey, MAPSHQ_PROJECT_ID: grant.project.id })
+    expect(h.output()).toContain('MapsHQ')
+    expectNoKeyPrinted(h.output(), maps)
+  })
+
   it('connects HQ.support with server-only keys and no synthetic support traffic', async () => {
     const support = createFakeHqService({ service: 'supporthq', approveOnPoll: 1 })
     const h = harness([support])
@@ -304,7 +315,7 @@ describe('buddy hq:connect', () => {
   it('names the services it knows when asked for one it does not', () => {
     expect(resolveHqServices([])).toEqual({ services: ['bughq', 'loghq'] })
     expect(resolveHqServices(['LogHQ', 'loghq'])).toEqual({ services: ['loghq'] })
-    expect(resolveHqServices(['sentry'])).toEqual({ error: 'Unknown service: sentry. Choose from bughq, loghq, analyticshq, statushq, supporthq, commshq, reportshq.' })
+    expect(resolveHqServices(['sentry'])).toEqual({ error: 'Unknown service: sentry. Choose from bughq, loghq, analyticshq, statushq, supporthq, commshq, reportshq, mapshq.' })
   })
 
   describe('writing .env', () => {
@@ -375,6 +386,15 @@ describe('buddy hq:status', () => {
     expect(h.output()).toContain(`BugHQ errors is at 80% of its allowance. Upgrade: ${bughq.origin}/pricing`)
     expect(h.output()).not.toContain(`${loghq.origin}/pricing`)
     expectNoKeyPrinted(h.output(), bughq, loghq)
+  })
+
+  it('lists MapsHQ with its meters', async () => {
+    const maps = createFakeHqService({ service: 'mapshq', meters: [{ meter: 'geocodes', used: 900, limit: 1000 }] })
+    const h = harness([maps])
+    const rows = await runHqStatus({ mapshq: connected(maps) }, h.deps)
+    expect(rows).toEqual([{ service: 'mapshq', meter: 'geocodes', used: 900, limit: 1000, period: expect.stringMatching(/^\d{4}-\d{2}$/), state: 'warn', upgradeUrl: `${maps.origin}/pricing` }])
+    expect(h.output()).toMatch(/MapsHQ\s+geocodes\s+900\s+1,000/)
+    expectNoKeyPrinted(h.output(), maps)
   })
 
   it('shows an unlimited meter and stays quiet about upgrading just under 80 percent', async () => {

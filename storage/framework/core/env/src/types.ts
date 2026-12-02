@@ -78,6 +78,11 @@ export interface FrameworkEnv {
   SUPPORTHQ_PROJECT_ID: string | undefined
   SUPPORTHQ_ENABLED: boolean | undefined
   SUPPORTHQ_MESSENGER: boolean | undefined
+  // MapsHQ, written by `buddy hq:connect mapshq` (stacksjs/stacks#3562).
+  MAPSHQ_URL: string | undefined
+  MAPSHQ_KEY: string | undefined
+  MAPSHQ_READ_KEY: string | undefined
+  MAPSHQ_PROJECT_ID: string | undefined
   // App
   APP_NAME: string | undefined
   // Must match `envEnum.APP_ENV` above, which is what the runtime validates

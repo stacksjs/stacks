@@ -4,7 +4,7 @@ What every Stacks HQ service does the same way: counting usage against a plan
 allowance, the connect and usage endpoints, and the typed readers an app uses to
 call a service.
 
-The services stay separate. BugHQ, LogHQ, AnalyticsHQ, StatusHQ, CommsHQ and HQ.support each
+The services stay separate. BugHQ, LogHQ, AnalyticsHQ, StatusHQ, CommsHQ, HQ.support and MapsHQ each
 keep their own accounts, keys, plans and billing; there is no central account
 and no shared login. This package shares code, never identity.
 
@@ -17,6 +17,16 @@ in, so the same code runs in a service, in a test and in an app.
 | `@stacksjs/hq/service` | a service mounting the connect and usage endpoints |
 | `@stacksjs/hq/client` | an app reading a service with its read key |
 | `@stacksjs/hq/testing` | the contract suite and an in-memory service |
+| `@stacksjs/hq/registry` | the one list of services: names, labels, URLs and env keys |
+
+## Adding a service
+
+Every list of services derives from `HQ_SERVICE_REGISTRY` in
+`src/registry.ts`: the `HqServiceName` type, `buddy hq:connect`'s descriptors
+and env keys, the `config/services.ts` defaults and the dashboard labels. A new
+service is one entry there, plus its `.env` lines in `config/env.ts` and
+`.env.example` and its entry in the app's `config/services.ts`.
+`tests/registry-drift.test.ts` fails when anything else lists services by hand.
 
 ## Meter
 
@@ -213,6 +223,14 @@ The implemented project readers accept the read key as a bearer token and
 answer `404` (not `401`) for a key that does not open the project, which the
 client reports as `reason: 'http'` with `status: 404`.
 
+
+### MapsHQ
+
+Geocoding, address typeahead, routing and tiles. Connect with
+`buddy hq:connect mapshq`. It writes `MAPSHQ_KEY`, `MAPSHQ_READ_KEY` and
+`MAPSHQ_PROJECT_ID` to `.env`, and `config/services.ts` reads `MAPSHQ_URL`
+(default `https://mapshq.org`) beside them. `buddy hq:status` and
+`getUsage('mapshq')` read its meters with the read key.
 
 ### HQ.support
 

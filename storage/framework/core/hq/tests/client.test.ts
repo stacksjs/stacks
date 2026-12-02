@@ -19,6 +19,25 @@ function respond(body: unknown, status = 200) {
 }
 
 describe('getUsage', () => {
+  test('reads MapsHQ usage in the documented shape (stacksjs/stacks#3562)', async () => {
+    const adapter = createMemoryHqAdapter({ service: 'mapshq', meters: [{ meter: 'geocodes', used: 120, limit: 1000 }, { meter: 'tiles', used: 5, limit: null }] })
+    const service = createHqService(adapter)
+    const { code } = await (await service.startConnect(new Request('http://x/api/cli/connect', { method: 'POST' }))).json() as { code: string }
+    await service.approveConnect(code, { id: 'u' }, await confirmationCode(code))
+    const grant = await (await service.pollConnect(new Request(`http://x/api/cli/connect/${code}`))).json() as { readKey: string }
+    const client = createHqClient({
+      services: { mapshq: { url: 'https://mapshq.test', readKey: grant.readKey } },
+      fetch: async (url, init) => (await service.handle(new Request(url, init)))!,
+    })
+    expect(await client.getUsage('mapshq')).toMatchObject({
+      ok: true,
+      data: [
+        { meter: 'geocodes', used: 120, limit: 1000, state: 'ok' },
+        { meter: 'tiles', used: 5, limit: null },
+      ],
+    })
+  })
+
   test('reads a real service end to end with its read key', async () => {
     const adapter = createMemoryHqAdapter({ service: 'bughq', meters: [{ meter: 'errors', used: 450, limit: 500 }] })
     const service = createHqService(adapter)
