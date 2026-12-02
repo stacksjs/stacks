@@ -259,10 +259,7 @@ onMount(() => {
       </Button>
     </div>
 
-    <div :if="loading()" class="flex items-center justify-center py-16 text-neutral-500 text-sm dark:text-neutral-400">
-      <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-      Loading access tokens...
-    </div>
+    <div :if="loading()"><SkeletonTable label="Loading access tokens" :framed="false" :rows="4" :columns="4" /></div>
 
     <EmptyState
       :if="!loading() && authenticationRequired()"

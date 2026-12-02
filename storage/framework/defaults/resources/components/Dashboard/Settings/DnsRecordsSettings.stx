@@ -131,7 +131,7 @@ onMount(loadRecords)
     </Button>
   </div>
 
-  <p :if="loading()" class="dashboard-config-intro" role="status">Loading DNS records…</p>
+  <div :if="loading()"><SkeletonTable label="Loading DNS records" :rows="5" :columns="4" /></div>
   <div :if="error()" class="flex flex-wrap gap-2 items-center" role="alert">
     <p class="text-red-700 text-sm dark:text-red-400" :text="error()"></p>
     <Button variant="secondary" size="sm" @click="loadRecords">Retry</Button>

@@ -69,9 +69,12 @@ function save(): void {
   </div>
 
   <div class="flex flex-col gap-2 px-5 py-4">
-    <div :if="loading()" class="flex gap-2 items-center py-6 text-sm text-zinc-500">
-      <span class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
-      Loading assignments...
+    <div :if="loading()" role="status" data-dashboard-skeleton class="flex flex-col">
+      <span class="sr-only">Loading assignments</span>
+      <div :for="row in [0, 1, 2, 3, 4]" aria-hidden="true" class="flex gap-2 items-center px-2 py-1.5">
+        <span data-dashboard-bone class="flex-none h-4 w-4"></span>
+        <span data-dashboard-bone class="h-3.5" :style="'width: ' + (36 + (row % 3) * 16) + '%'"></span>
+      </div>
     </div>
     <div :if="!loading() && options().length === 0" class="text-sm text-zinc-500">{{ emptyMessage() }}</div>
     <div :if="!loading()" class="contents">

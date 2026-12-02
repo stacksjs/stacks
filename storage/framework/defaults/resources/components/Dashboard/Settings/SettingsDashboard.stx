@@ -152,7 +152,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     </SettingsGroup>
   </div>
 
-  <p :if="loading()" class="dashboard-config-intro" role="status">Loading configuration…</p>
+  <div :if="loading()"><SkeletonDetail label="Loading configuration" :fields="6" :columns="1" /></div>
   <div :if="error()" class="text-red-700 text-sm dark:text-red-400" role="alert">
     <p :text="error()"></p>
     <Button :if="!current() && !loading()" variant="secondary" size="sm" @click="selected() ? openFile(selected(), true) : loadSection()">Retry</Button>

@@ -352,9 +352,7 @@
     </div>
 
     <!-- Loading state -->
-    <div :if="loading" class="px-5 py-8 text-center bg-white dark:bg-neutral-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
-      <p class="text-sm text-zinc-500">Loading…</p>
-    </div>
+    <div :if="loading"><SkeletonTable label="Loading permissions" :rows="6" :columns="3" /></div>
 
     <div :if="!loading">
       {{-- `UI/Tabs` rather than four buttons: it carries the `role="tab"` /
