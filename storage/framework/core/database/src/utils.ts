@@ -27,6 +27,7 @@ import { isLibsqlDriver, isMysqlWire, isVitessSharded, normalizeDatabaseDriver, 
 import { relativeMigrationDirectory, resolveMigrationDirectory, snapshotDirForQueryBuilder } from './migration-path'
 import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote, replicaConnectionKey, replicaSqlOptions, resolveReplicaConnection, runInDatabaseRoutingContext, selectReplica, shouldRouteToReplica, withDatabaseRoutingContext, withTransactionContext } from './replicas'
 import { aggregateFunctions } from './types'
+import { closeNamedConnections, namedConnection, setNamedConnectionSource } from './named-connections'
 
 interface DbConnectionConfig {
   database?: string
@@ -87,6 +88,13 @@ const envDbConfig = (): DbConfig => ({
 })
 
 let dbConfig: DbConfig = envDbConfig()
+
+// Named connections (`db.connection('addresses')`) read the same resolved
+// config, so a connection declared in `config/database.ts` is found here.
+setNamedConnectionSource({
+  connections: () => dbConfig.connections as unknown as Record<string, unknown>,
+  dialect: () => queryBuilderDialect,
+})
 
 // Test-only config mutex (stacksjs/stacks#1862 follow-up) ------------------
 //
@@ -1065,7 +1073,10 @@ export function closeDatabaseConnection(): Promise<void> {
 
   const closing = (async () => {
     try {
-      await closeDatabaseConnectionsAndPending(connections, _retiredConnectionClosures)
+      await Promise.all([
+        closeDatabaseConnectionsAndPending(connections, _retiredConnectionClosures),
+        closeNamedConnections(),
+      ])
     }
     finally {
       // The builders above own the same primary SQL pool cached by upstream.
@@ -1760,9 +1771,14 @@ interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
    * taking load off the primary. Falls back to the primary when no
    * replicas are declared or inside a transaction.
    */
-  read: Omit<Db, 'read' | 'primary'>
+  read: Omit<Db, 'read' | 'primary' | 'connection'>
   /** Strongly consistent reads, still bound to the active transaction. */
-  primary: Omit<Db, 'read' | 'primary'>
+  primary: Omit<Db, 'read' | 'primary' | 'connection'>
+  /**
+   * The query builder bound to a named connection from `config/database.ts`,
+   * e.g. a read-only SQLite data file. See `./named-connections`.
+   */
+  connection: (name: string) => RawQueryBuilder
 }
 
 const SIMPLE_SQLITE_TABLE = /^[A-Z_][A-Z0-9_]*$/i
@@ -2903,6 +2919,7 @@ function forwardDatabaseMethod(prop: string | symbol, resolveInstance: () => Raw
  */
 export const db: Db = Object.create(dbFallback) as Db
 Object.defineProperties(db, {
+  connection: { value: namedConnection },
   deleteFrom: { value: deleteFromDatabase },
   fn: { value: aggregateFunctions },
   insertInto: { value: insertIntoDatabase },
@@ -2935,7 +2952,7 @@ const readDbFallback = new Proxy({} as Db, {
   },
 })
 
-export const readDb: Omit<Db, 'read' | 'primary'> = Object.create(readDbFallback) as Omit<Db, 'read' | 'primary'>
+export const readDb: Omit<Db, 'read' | 'primary' | 'connection'> = Object.create(readDbFallback) as Omit<Db, 'read' | 'primary' | 'connection'>
 Object.defineProperties(readDb, {
   fn: { value: aggregateFunctions },
   select: { value: selectExplicitReadDatabase },
@@ -2950,7 +2967,7 @@ Object.defineProperties(readDb, {
 // primary state even when the application opts into automatic replica reads.
 // Resolve lazily through getDb so an active transaction remains authoritative;
 // forwardDatabaseMethod also guards retained methods after that scope ends.
-const primaryDb = new Proxy({} as Omit<Db, 'read' | 'primary'>, {
+const primaryDb = new Proxy({} as Omit<Db, 'read' | 'primary' | 'connection'>, {
   get(_target, prop) {
     const instance = getDb()
     const value = Reflect.get(instance, prop)

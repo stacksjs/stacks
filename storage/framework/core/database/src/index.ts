@@ -68,6 +68,7 @@ export type {
 export type { FrameworkSchema } from './framework-schema'
 export * from './utils'
 export * from './row-lock'
+export * from './named-connections'
 
 
 // Types (compatibility layer for Kysely types)

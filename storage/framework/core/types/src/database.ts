@@ -117,13 +117,61 @@ export interface DatabaseBackupOptions {
   timeout?: number
 }
 
+/**
+ * A named connection in `config/database.ts`: a database beside the default
+ * one, such as a read-only SQLite data file.
+ *
+ * ```ts
+ * addresses: {
+ *   driver: 'sqlite',
+ *   database: 'storage/data/addresses.sqlite',
+ *   readonly: true,
+ *   pragmas: { mmap_size: 268_435_456 },
+ * } satisfies NamedDatabaseConnectionOptions,
+ * ```
+ */
+export interface NamedDatabaseConnectionOptions {
+  driver: 'sqlite' | 'postgres' | 'mysql'
+  /** SQLite: the file path. Postgres/MySQL: the database name. */
+  database?: string
+  /** Alias for `database`, for SQLite data files. */
+  path?: string
+  /** Postgres/MySQL: a full connection URL. */
+  url?: string
+  host?: string
+  port?: number
+  username?: string
+  password?: string
+  /** Refuse every write; SQLite files are also opened read-only. */
+  readonly?: boolean
+  /** SQLite: open with `immutable=1`. Implies `readonly`. */
+  immutable?: boolean
+  /** SQLite: PRAGMAs applied to every handle, e.g. `{ mmap_size: 268435456 }`. */
+  pragmas?: Record<string, string | number | boolean>
+}
+
+/**
+ * Named connections sit beside the driver-keyed ones. Typed loosely because a
+ * TypeScript index signature would otherwise constrain the built-in keys too;
+ * `satisfies NamedDatabaseConnectionOptions` types one, and the framework
+ * validates each at runtime.
+ */
+export interface NamedDatabaseConnections {
+  [name: string]: unknown
+}
+
 export interface DatabaseOptions {
   /** `turso` (alias `libsql`) is SQLite over the network: the `sqlite` dialect with a libSQL connection. */
   default: SupportedDialect | 'turso' | 'libsql'
   logging?: boolean
   /** Where dumps go so they outlive the instance. Unset means local-only. */
   backups?: DatabaseBackupOptions
-  connections: {
+  /**
+   * The driver-keyed connections, plus any named connections: another key
+   * whose value names a `driver` (see {@link NamedDatabaseConnectionOptions}),
+   * queried through `db.connection(name)` and never migrated or seeded.
+   */
+  connections: NamedDatabaseConnections & {
     mysql?: NetworkedConnectionOptions & {
       url?: string
       host?: string

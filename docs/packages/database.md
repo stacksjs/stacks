@@ -158,6 +158,62 @@ const db = new Database({
 })
 ```
 
+## Named Connections
+
+Besides the default connection, `config/database.ts` can declare named connections: any key of `connections` other than the built-in driver names whose value has a `driver`. A typical use is a large read-only SQLite data file shipped next to the app's own database.
+
+```ts
+import type { NamedDatabaseConnectionOptions } from '@stacksjs/types'
+
+connections: {
+  sqlite: { database: 'database/stacks.sqlite' },
+
+  addresses: {
+    driver: 'sqlite',
+    database: 'storage/data/addresses.sqlite',
+    readonly: true,                     // opened read-only, writes refused
+    immutable: false,                   // true: SQLite skips locking (file must never change)
+    pragmas: { mmap_size: 268_435_456 },
+  } satisfies NamedDatabaseConnectionOptions,
+}
+```
+
+Query it through `db.connection(name)`:
+
+```ts
+import { db, openConnection, reopenConnection } from '@stacksjs/database'
+
+await openConnection('addresses') // optional: fail at boot if the file is missing
+
+const street = await db.connection('addresses')
+  .selectFrom('streets')
+  .where('id', '=', 7)
+  .first()
+```
+
+- **Read-only.** `readonly: true` (or `immutable: true`) opens the file read-only with `query_only` on, and every write entry point (`insertInto`, `updateTable`, `deleteFrom`, ...) or raw statement that is not a read throws `ReadOnlyConnectionError` before it reaches SQLite.
+- **Never migrated.** Migrations, seeders and `buddy migrate:fresh` only address the default connection; named connections are left alone.
+- **Swapping the file.** `await reopenConnection('addresses', { database: 'storage/data/addresses-2024-07.sqlite' })` opens and checks the new file, routes every later query to it, and closes the old handle only after the queries already running on it settle, so no query fails across a data release.
+- **Same dialect.** A named connection currently has to speak the default connection's SQL dialect, since one query builder renders for both.
+- **Standalone handles.** `createSqliteDatabase(path, { readonly: true, pragmas })` gives the same guarded handle without registering a name, and leaves the default connection untouched.
+
+### Synchronous reads under load
+
+`bun:sqlite` is synchronous, so a cold read of a multi-gigabyte file on the main thread stalls every in-flight request. For hot lookups, hold the file in a small pool of Bun workers instead and open it there with `openSqliteFile`, which applies the same `readonly`, `immutable` and `pragmas` options:
+
+```ts
+// app/Search/address-store.worker.ts
+import config from '~/config/database'
+import { openSqliteFile } from '@stacksjs/database'
+
+const store = openSqliteFile(config.connections.addresses as never)
+const byStreet = store.query('SELECT entries FROM streets WHERE id = ?')
+
+self.onmessage = ({ data }) => postMessage(data.ids.map((id: number) => byStreet.get(id)))
+```
+
+Batch a request's lookups into one message per worker, and on a data release open the new file in each worker before closing the old one.
+
 ## Query Builder
 
 ### Select Queries

@@ -11,6 +11,8 @@ import { qbSnapshotDir, resetDatabaseConnection } from './utils'
 import type { QueryBuilderConfig, StacksDialect } from '@stacksjs/query-builder'
 import { createQueryBuilder, setConfig } from '@stacksjs/query-builder'
 import { env as stacksEnv } from '@stacksjs/env'
+import type { PragmaValue, StandaloneConnection } from './named-connections'
+import { createConnection } from './named-connections'
 
 export interface DatabaseConnectionConfig {
   /** Database name or file path (for SQLite) */
@@ -29,6 +31,23 @@ export interface DatabaseConnectionConfig {
   authToken?: string
   /** Whether a Vitess keyspace is split across shards. */
   sharded?: boolean
+  /**
+   * SQLite: open the file read-only. Every write is refused with a
+   * `ReadOnlyConnectionError` before it reaches the file.
+   */
+  readonly?: boolean
+  /** SQLite: open with `immutable=1` (no locking; nothing may write the file). Implies `readonly`. */
+  immutable?: boolean
+  /** SQLite: PRAGMAs applied when the file is opened, e.g. `{ mmap_size: 268435456 }`. */
+  pragmas?: Record<string, PragmaValue>
+}
+
+/**
+ * A SQLite connection with its own options gets its own handle, rather than
+ * reconfiguring the process-wide connection the `db` facade uses.
+ */
+function wantsOwnHandle(driver: StacksDialect, connection: DatabaseConnectionConfig): boolean {
+  return driver === 'sqlite' && Boolean(connection.readonly || connection.immutable || connection.pragmas)
 }
 
 export interface DatabaseOptions {
@@ -85,6 +104,7 @@ export class Database {
   private _queryBuilder: ReturnType<typeof createQueryBuilder> | null = null
   private _options: DatabaseOptions
   private _initialized = false
+  private _ownConnection: StandaloneConnection | null = null
 
   constructor(options: DatabaseOptions) {
     this._options = {
@@ -141,6 +161,14 @@ export class Database {
    */
   initialize(): void {
     if (this._initialized) return
+
+    if (wantsOwnHandle(this._options.driver, this._options.connection)) {
+      const { database, readonly, immutable, pragmas } = this._options.connection
+      this._ownConnection = createConnection(database, { driver: 'sqlite', database, readonly, immutable, pragmas })
+      this._queryBuilder = this._ownConnection.builder
+      this._initialized = true
+      return
+    }
 
     // Configure bun-query-builder
     setConfig({
@@ -202,6 +230,15 @@ export class Database {
    * (stacksjs/stacks#1862 L-36).
    */
   async close(): Promise<void> {
+    if (this._ownConnection) {
+      // Its own handle: closing it leaves the process-wide connection alone.
+      const own = this._ownConnection
+      this._ownConnection = null
+      this._queryBuilder = null
+      this._initialized = false
+      await own.close()
+      return
+    }
     if (this._queryBuilder && typeof (this._queryBuilder as { close?: () => Promise<void> | void }).close === 'function') {
       await (this._queryBuilder as { close: () => Promise<void> | void }).close()
     }
@@ -398,13 +435,25 @@ export function createDatabase(options: DatabaseOptions): Database {
 }
 
 /**
- * Create a SQLite database connection
+ * Create a SQLite database connection.
+ *
+ * With `readonly`, `immutable` or `pragmas` the file gets its own handle,
+ * leaving the process-wide connection untouched:
+ *
+ * ```ts
+ * const addresses = createSqliteDatabase('storage/data/addresses.sqlite', { readonly: true, pragmas: { mmap_size: 268435456 } })
+ * await addresses.query.selectFrom('streets').where('id', '=', 7).first()
+ * ```
  */
-export function createSqliteDatabase(database: string, options?: Partial<Omit<DatabaseOptions, 'driver' | 'connection'>>): Database {
+export function createSqliteDatabase(
+  database: string,
+  options?: Partial<Omit<DatabaseOptions, 'driver' | 'connection'>> & Pick<DatabaseConnectionConfig, 'readonly' | 'immutable' | 'pragmas'>,
+): Database {
+  const { readonly, immutable, pragmas, ...rest } = options ?? {}
   return new Database({
     driver: 'sqlite',
-    connection: { database },
-    ...options,
+    connection: { database, readonly, immutable, pragmas },
+    ...rest,
   })
 }
 

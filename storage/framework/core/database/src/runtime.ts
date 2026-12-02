@@ -14,6 +14,7 @@ export * from './transaction-context'
 export * from './types'
 export * from './utils'
 export * from './row-lock'
+export * from './named-connections'
 
 export * from './row-lease'
 export { readCommittedTransactionOptions, sqliteWriteOptions } from './transaction-options'
