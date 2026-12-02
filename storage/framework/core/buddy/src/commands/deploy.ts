@@ -4476,8 +4476,13 @@ if [ -n "$DOMAIN" ] && [ -f "$ENVF" ]; then
   gsel=$(grep -E '^DKIM_SELECTOR=' "$ENVF" | head -1 | cut -d= -f2- || true)
   PERDOMAIN_KEY="$DKIMDIR/$DOMAIN.private"
   PRIMARY=0
+  # Domains compare without regard to case, lowercased with tr rather than
+  # bash 4's case expansion so the block runs under any bash (macOS has 3.2).
+  lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+  gdom_lc=$(lc "$gdom")
+  domain_lc=$(lc "$DOMAIN")
 
-  if [ -n "$gdom" ] && [ "\${gdom,,}" = "\${DOMAIN,,}" ]; then
+  if [ -n "$gdom" ] && [ "$gdom_lc" = "$domain_lc" ]; then
     PRIMARY=1
     if [ -z "$gsel" ] || [ -z "$gkey" ] || [ ! -f "$gkey" ]; then
       echo 'Mail: the configured primary DKIM key or selector is unavailable.' >&2
@@ -4512,8 +4517,9 @@ if [ -n "$DOMAIN" ] && [ -f "$ENVF" ]; then
   for entry in $ex; do
     [ -z "$entry" ] && continue
     registered="\${entry%%:*}"
-    if [ -n "$gdom" ] && [ "\${registered,,}" = "\${gdom,,}" ]; then continue; fi
-    if [ "\${registered,,}" = "\${DOMAIN,,}" ]; then
+    registered_lc=$(lc "$registered")
+    if [ -n "$gdom" ] && [ "$registered_lc" = "$gdom_lc" ]; then continue; fi
+    if [ "$registered_lc" = "$domain_lc" ]; then
       if [ "$PLACED" = 0 ]; then
         NEWEX="\${NEWEX:+$NEWEX,}$ENTRY"
         PLACED=1

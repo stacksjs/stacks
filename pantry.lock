@@ -83,6 +83,7 @@
         "@stacksjs/lint": "0.75.760",
         "@stacksjs/logging": "0.75.760",
         "@stacksjs/malware": "0.75.760",
+        "@stacksjs/maps": "0.75.760",
         "@stacksjs/mobile": "0.75.760",
         "@stacksjs/newsletter": "0.75.760",
         "@stacksjs/notifications": "0.75.760",
@@ -581,6 +582,7 @@
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/events": "workspace:*",
         "@stacksjs/logging": "workspace:*",
+        "@stacksjs/maps": "workspace:*",
         "@stacksjs/orm": "workspace:*",
         "@stacksjs/payments": "workspace:*",
         "@stacksjs/realtime": "workspace:*",
@@ -610,6 +612,7 @@
       "dependencies": {
         "@stacksjs/events": "workspace:*",
         "@stacksjs/features": "workspace:*",
+        "@stacksjs/hq": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/tunnel": "workspace:*",
         "ts-pantry": "^0.11.198"
@@ -1013,6 +1016,17 @@
       },
       "optionalPeers": ["@stacksjs/database", "@stacksjs/storage"]
     },
+    "storage/framework/core/maps": {
+      "name": "@stacksjs/maps",
+      "version": "0.75.760",
+      "dependencies": {
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/types": "workspace:*"
+      },
+      "devDependencies": {
+        "better-dx": "^0.2.42"
+      }
+    },
     "storage/framework/core/mobile": {
       "name": "@stacksjs/mobile",
       "version": "0.75.760",
@@ -1067,7 +1081,9 @@
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/email": "workspace:*",
         "@stacksjs/push": "workspace:*",
+        "@stacksjs/queue": "workspace:*",
         "@stacksjs/realtime": "workspace:*",
+        "@stacksjs/security": "workspace:*",
         "@stacksjs/sms": "workspace:*"
       },
       "devDependencies": {
@@ -1164,7 +1180,8 @@
       "version": "0.75.760",
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
-        "@stacksjs/config": "workspace:*"
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/security": "workspace:*"
       },
       "devDependencies": {
         "@stacksjs/error-handling": "workspace:*",
@@ -1530,6 +1547,7 @@
         "@stacksjs/bunpress": "^0.2.36",
         "@stacksjs/clapp": "^0.2.17",
         "@stacksjs/events": "workspace:*",
+        "@stacksjs/hq": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.983",
         "@stacksjs/ts-validation": "^0.5.7",
