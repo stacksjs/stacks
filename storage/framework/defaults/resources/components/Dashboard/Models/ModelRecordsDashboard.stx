@@ -812,10 +812,9 @@ onDestroy(() => {
     </p>
   </div>
 
-  <!-- Before the first answer: one quiet card where the table will be. No
-      column is known yet, so no table is drawn, and it says it is loading
-      only if that takes long enough to notice. -->
-  <QuietLoader :if="!loaded()" :slow="slow()" :label="loadingLabel()" />
+  <!-- Before the first answer: the shape of the table, in its frame. No
+      column is known yet, so it draws bars and no header, count or footer. -->
+  <SkeletonTable :if="!loaded()" :label="loadingLabel()" />
 
   <div :if="loaded() && !error() && migrated() && rows().length > 0" class="overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
     <div class="overflow-x-auto">

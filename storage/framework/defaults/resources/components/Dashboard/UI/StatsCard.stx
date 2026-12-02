@@ -52,7 +52,10 @@ const trendClass = derived(() => trendClasses[trendDirection()])
 
     <div class="mt-2 min-w-0">
       <div class="flex flex-wrap gap-x-2 gap-y-1 items-baseline min-w-0">
-        <div :if="liveLoading()" class="h-7 w-20 bg-black/5 dark:bg-white/10 rounded-md animate-pulse"></div>
+        <div :if="liveLoading()" role="status" data-dashboard-skeleton>
+          <span class="sr-only">Loading</span>
+          <span aria-hidden="true" data-dashboard-bone class="h-7 w-20"></span>
+        </div>
         <div :else class="flex flex-wrap gap-x-2 gap-y-1 items-baseline min-w-0">
           <p data-dashboard-ink class="font-semibold tabular-nums leading-tight text-[22px] text-neutral-900 tracking-tight dark:text-white truncate">
             @if($slots.value)

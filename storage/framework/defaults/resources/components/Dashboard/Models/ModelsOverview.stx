@@ -1,7 +1,7 @@
 @import('../UI/Button', '../UI/Card', '../UI/EmptyState', '../UI/Select')
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
-import { dashboardLoaderTimer, dashboardReloadingClass } from '../../../../functions/dashboard-loading'
+import { dashboardReloadingClass } from '../../../../functions/dashboard-loading'
 
 interface ModelRow {
   name: string
@@ -47,8 +47,6 @@ const loading = state(true)
 // failed) nothing is known about it: the cards say "-" and not 0, and no
 // count of matching models is given.
 const known = state(false)
-// Set once a request has taken long enough to say so (dashboard-loading.ts).
-const slow = state(false)
 const loadError = state('')
 const search = state('')
 const selectedCategory = state('all')
@@ -94,7 +92,6 @@ const groupsClass = derived(() => dashboardReloadingClass(loading(), 'p-5 space-
 async function loadModels(): Promise<void> {
   loading.set(true)
   loadError.set('')
-  const settle = dashboardLoaderTimer(slow)
   try {
     const response = await dashboardApi<ModelsResponse>('/api/dashboard/models')
     totalModels.set(response.totalModels || 0)
@@ -116,7 +113,6 @@ async function loadModels(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'Models could not be loaded.')
   }
   finally {
-    settle()
     loading.set(false)
   }
 }
@@ -139,13 +135,13 @@ onMount(() => {
   </header>
 
   <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-    <StatsCard title="Total Models" icon="i-hugeicons-database" iconBg="primary">
+    <StatsCard title="Total Models" icon="i-hugeicons-database" iconBg="primary" :loading="loading() && !known()">
       <template #value>{{ registryCount(totalModels()) }}</template>
     </StatsCard>
-    <StatsCard title="Total Records" icon="i-hugeicons-table-rows-split" iconBg="success">
+    <StatsCard title="Total Records" icon="i-hugeicons-table-rows-split" iconBg="success" :loading="loading() && !known()">
       <template #value>{{ registryCount(totalRecords()) }}</template>
     </StatsCard>
-    <StatsCard title="App Overrides" icon="i-hugeicons-folder-02" iconBg="info">
+    <StatsCard title="App Overrides" icon="i-hugeicons-folder-02" iconBg="info" :loading="loading() && !known()">
       <template #value>{{ registryCount(userlandCount()) }}</template>
     </StatsCard>
   </div>
@@ -177,7 +173,9 @@ onMount(() => {
       </div>
     </div>
 
-    <QuietLoader :if="loading() && !known()" :slow="slow()" label="Loading models" :framed="false" />
+    <div :if="loading() && !known()" class="p-5">
+      <SkeletonCards label="Loading models" :count="6" :columns="3" :lines="1" :mark="true" />
+    </div>
 
     <div :if="known() && visibleModelCount() === 0">
       <EmptyState

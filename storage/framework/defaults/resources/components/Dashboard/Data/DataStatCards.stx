@@ -53,6 +53,9 @@ const statModel = useReactiveProp('model', '')
 // Null until the numbers have come. A card says nothing until then: a 0 is a
 // count, and "no users" is not what is known while the page is still asking.
 const statNumbers = state<DataStats | null>(null)
+// Until the first answer (or refusal) each card draws a bar where its number
+// will be. After a refusal it reads "-".
+const statsAsking = state(true)
 const statCards = derived(() => STAT_CARDS[statModel()]?.cards ?? [])
 /** Each model's cards fill their row: three in a four-column grid left a hole. */
 const statGrid = derived(() => statCards().length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')
@@ -75,6 +78,9 @@ async function loadStatNumbers(): Promise<void> {
   catch {
     // The list below says what is wrong when the model cannot be read; the
     // numbers stay as they were.
+  }
+  finally {
+    statsAsking.set(false)
   }
 }
 
@@ -105,6 +111,6 @@ onDestroy(() => {
 
 <div :if="statCards().length > 0" class="grid gap-4" :class="statGrid()" data-page-stats>
   <div :for="card in statCards()" class="contents">
-    <StatsCard :title="card.title" :value="statValue(card.key)" :icon="card.icon" :iconBg="card.tone" />
+    <StatsCard :title="card.title" :value="statValue(card.key)" :icon="card.icon" :iconBg="card.tone" :loading="statsAsking() && !statNumbers()" />
   </div>
 </div>

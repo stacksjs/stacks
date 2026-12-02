@@ -111,20 +111,22 @@ describe('while a page is being asked for', () => {
   const script = list.slice(0, list.indexOf('</script>'))
   const template = list.slice(list.indexOf('</script>'))
   const hosted = read(`${components}/Data/DataModelRecords.stx`)
-  const loader = read(`${components}/UI/QuietLoader.stx`)
   const pages = ['ModelRecordsDashboard', 'ModelRecordDetail', 'ModelRecordEdit', 'ModelRecordCreate', 'ModelsOverview']
 
-  it('there is no skeleton on any of the model pages', () => {
-    // The list's placeholder rows were a lone bar each under "Actions", over a
-    // footer that said "No records"; the overview's were six grey blocks.
+  it('each model page draws the shape of what it waits for, and no placeholder of its own', () => {
+    // The list's old placeholder rows were a lone bar each under "Actions", over
+    // a footer that said "No records"; the overview's were six grey blocks. A
+    // page's skeleton is one of the shared ones, which draw no words
+    // (tests/unit/dashboard-skeletons.test.ts).
     for (const page of [...pages, 'ModelRelatedPanels'])
-      expect(read(`${models}/${page}.stx`)).not.toMatch(/animate-pulse|skeleton/i)
+      expect(read(`${models}/${page}.stx`)).not.toContain('animate-pulse')
+    for (const page of pages)
+      expect(read(`${models}/${page}.stx`)).toMatch(/<Skeleton(Table|Detail|Form|Cards) /)
     expect(hosted).not.toContain('animate-pulse')
     expect(hosted).not.toContain(':loading=')
-    expect(loader).not.toContain('animate-pulse')
   })
 
-  it('a page says it is loading only when that takes long enough to notice', async () => {
+  it('the list says it is loading in words only when that takes long enough to notice', async () => {
     expect(DASHBOARD_LOADER_DELAY).toBe(250)
     const said: boolean[] = []
     const slow = { set: (value: boolean) => { said.push(value) } }
@@ -141,29 +143,28 @@ describe('while a page is being asked for', () => {
     expect(said).toEqual([true])
     long()
     expect(said).toEqual([true, false])
+    // Its reload mark next to the count, ended whether answered or refused.
+    expect(script).toContain('const settle = dashboardLoaderTimer(slow)')
+    expect(script).not.toContain('setTimeout(')
+    expect(template).toContain('<span :if="slow()" role="status" aria-label="Loading"')
   })
 
-  it('every one of them waits through the one timer, and ends the wait whether it is answered or refused', () => {
-    for (const page of pages) {
+  it('the other model pages keep no timer of their own: their skeleton waits by itself', () => {
+    for (const page of pages.filter(name => name !== 'ModelRecordsDashboard')) {
       const source = read(`${models}/${page}.stx`)
-      expect(source).toContain('const slow = state(false)')
-      expect(source).toContain('const settle = dashboardLoaderTimer(slow)')
-      expect(source).toMatch(/finally \{\n {4}settle\(\)\n {4}loading\.set\(false\)/)
-      // Never its own timer, and never an unconditional spinner.
+      expect(source).not.toContain('const slow = state(false)')
+      expect(source).not.toContain('dashboardLoaderTimer')
       expect(source).not.toContain('setTimeout(')
-      expect(source.slice(source.indexOf('</script>'))).toContain(':slow="slow()"')
+      expect(source).toMatch(/finally \{\n {4}loading\.set\(false\)/)
     }
   })
 
-  it('before a first answer it is one quiet panel, which says nothing until it is slow', () => {
-    expect(loader).toContain('<div role="status" aria-live="polite" data-quiet-loader :class="panelClass()">')
-    expect(loader).toContain('<p :if="slow()"')
-    expect(loader).toContain('<span :text="label()"></span>')
-    expect(template).toContain('<QuietLoader :if="!loaded()" :slow="slow()" :label="loadingLabel()" />')
-    expect(read(`${models}/ModelRecordDetail.stx`)).toContain('<QuietLoader :if="loading() && !record()" :slow="slow()" label="Loading record" />')
-    expect(read(`${models}/ModelRecordEdit.stx`)).toContain('<QuietLoader :if="loading()" :slow="slow()" label="Loading record" />')
-    expect(read(`${models}/ModelRecordCreate.stx`)).toContain('<QuietLoader :if="loading()" :slow="slow()" label="Loading form" />')
-    expect(read(`${models}/ModelsOverview.stx`)).toContain('<QuietLoader :if="loading() && !known()" :slow="slow()" label="Loading models" :framed="false" />')
+  it('before a first answer each page draws the matching shape', () => {
+    expect(template).toContain('<SkeletonTable :if="!loaded()" :label="loadingLabel()" />')
+    expect(read(`${models}/ModelRecordDetail.stx`)).toContain('<SkeletonDetail :if="loading() && !record()" label="Loading record" />')
+    expect(read(`${models}/ModelRecordEdit.stx`)).toContain('<SkeletonForm :if="loading()" label="Loading record" />')
+    expect(read(`${models}/ModelRecordCreate.stx`)).toContain('<SkeletonForm :if="loading()" label="Loading form" />')
+    expect(read(`${models}/ModelsOverview.stx`)).toContain('<SkeletonCards label="Loading models" :count="6" :columns="3" :lines="1" :mark="true" />')
   })
 
   it('the list draws no table, footer, count or empty state before its first answer', () => {
