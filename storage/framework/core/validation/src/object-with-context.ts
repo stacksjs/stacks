@@ -18,7 +18,7 @@
  * running any validator again.
  */
 
-import type { RequiredMarker, ValidationResult, Validator } from '@stacksjs/ts-validation'
+import type { RequiredMarker, ValidationResult, ValidationRule, Validator } from '@stacksjs/ts-validation'
 import { rememberValidatedValue } from './validated-value'
 import { validationFailure, validateRule } from './messages'
 import { applyConditionals, withConditionals } from './conditional'
@@ -70,6 +70,19 @@ export interface ObjectWithContextValidator<TShape extends ValidatorShape> exten
   isPartOfShape: boolean
   /** Replace or extend the shape after construction. */
   shape: <TNextShape extends ValidatorShape>(shape: TNextShape) => ObjectWithContextValidator<TNextShape>
+  /**
+   * Refuse keys the shape does not declare: each one fails validation under
+   * its own name. `strict(false)` turns it back off.
+   */
+  strict: (strict?: boolean) => this
+  /** A rule over the whole object, run once every field is valid. */
+  custom: (validationFn: (value: InferObjectShape<TShape>) => boolean, message: string) => this
+  /** Add a rule over the whole object (what `custom()` builds on). */
+  addRule: (rule: ValidationRule<InferObjectShape<TShape>>) => this
+  /** The name a whole-object rule's failure is reported under. */
+  setFieldName: (name: string) => this
+  /** Report errors as a field map, as a validator nested in a shape does. */
+  setIsPartOfShape: (isPartOfShape: boolean) => this
 }
 
 /**
@@ -90,7 +103,12 @@ export interface ObjectWithContextValidator<TShape extends ValidatorShape> exten
 export function objectWithContext<const TShape extends ValidatorShape = Record<string, never>>(
   initialShape?: TShape,
 ): ObjectWithContextValidator<TShape> & ConditionalAPI<ObjectWithContextValidator<TShape>> {
-  type ObjectState = ObjectWithContextValidator<TShape> & { schema: ValidatorShape }
+  type ObjectState = ObjectWithContextValidator<TShape> & {
+    schema: ValidatorShape
+    strictMode: boolean
+    rules: ValidationRule<InferObjectShape<TShape>>[]
+    fieldName?: string
+  }
   const validator: ObjectState = {
     name: 'object',
     // `isRequired` and `schema` live on the instance, as ts-validation's own
@@ -101,7 +119,13 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
     // input.
     isRequired: true,
     schema: initialShape ?? {},
-    getRules: () => [],
+    // Like `schema`, on the instance and replaced rather than mutated, so a
+    // `.when()` copy cannot change the original's.
+    strictMode: false,
+    rules: [],
+    getRules() {
+      return this.rules
+    },
     test(value: InferObjectShape<TShape>) {
       return this.validate(value).valid
     },
@@ -118,6 +142,30 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
 
     getShape() {
       return this.schema as TShape
+    },
+
+    strict(strict = true) {
+      this.strictMode = strict
+      return this
+    },
+
+    addRule(rule) {
+      this.rules = [...this.rules, rule]
+      return this
+    },
+
+    custom(validationFn, message) {
+      return this.addRule({ name: 'custom', test: validationFn, message })
+    },
+
+    setFieldName(name: string) {
+      this.fieldName = name
+      return this
+    },
+
+    setIsPartOfShape(isPartOfShape: boolean) {
+      this.isPartOfShape = isPartOfShape
+      return this
     },
 
     required() {
@@ -187,7 +235,27 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
         }
       }
 
+      // `strict()`: a key the shape does not declare is refused by name, rather
+      // than dropped from the validated value in silence.
+      if (this.strictMode) {
+        for (const key of Object.keys(parent)) {
+          if (Object.hasOwn(this.schema, key)) continue
+          hasErrors = true
+          errors[key] = [validationFailure(`${key} is not an allowed field`, 'strict')]
+        }
+      }
+
       if (hasErrors) return { valid: false, errors }
+
+      // Whole-object rules, once every field has passed on its own.
+      for (const rule of this.rules) {
+        if (rule.test(parent as InferObjectShape<TShape>)) continue
+        const at = this.fieldName ?? 'object'
+        errors[at] = [...(errors[at] ?? []), validationFailure(rule.message, rule.name)]
+        hasErrors = true
+      }
+      if (hasErrors) return { valid: false, errors }
+
       const projected = Object.fromEntries(cleaned)
       rememberValidatedValue(this, parent, projected)
       return { valid: true, errors: {}, value: projected } as ValidationResult
