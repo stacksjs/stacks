@@ -116,19 +116,23 @@ onMount(() => {
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded jobs</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.totalJobs || 0) }}</p>
+      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.totalJobs || 0) }}</p>
+      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Active jobs</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.activeJobs || 0) }}</p>
+      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.activeJobs || 0) }}</p>
+      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Failed jobs</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.failedJobs || 0) }}</p>
+      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.failedJobs || 0) }}</p>
+      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Average processing</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ processingTime(stats()?.averageProcessingTimeMs || 0) }}</p>
+      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ processingTime(stats()?.averageProcessingTimeMs || 0) }}</p>
+      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
     </div>
   </section>
 

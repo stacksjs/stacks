@@ -110,10 +110,7 @@ onMount(() => {
     </Button>
   </header>
 
-  <div :if="isLoading()" class="flex items-center justify-center py-20 text-neutral-500 text-sm dark:text-neutral-400">
-    <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-    Loading job
-  </div>
+  <div :if="isLoading()"><SkeletonDetail label="Loading job" :sections="2" /></div>
 
   <div :if="!isLoading() && loadError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
     {{ loadError() }}

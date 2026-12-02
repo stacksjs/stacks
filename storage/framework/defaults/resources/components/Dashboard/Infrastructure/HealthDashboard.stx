@@ -191,10 +191,7 @@ onMount(() => {
       <h2 class="font-semibold text-neutral-900 dark:text-white">Dependency probes</h2>
       <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Each probe has a 1.5 second deadline and reports its measured latency.</p>
     </div>
-    <div :if="loading() && checks().length === 0" class="grid gap-4 grid-cols-1 lg:grid-cols-2">
-      <div class="h-48 bg-neutral-100 dark:bg-neutral-800 rounded-xl animate-pulse"></div>
-      <div class="h-48 bg-neutral-100 dark:bg-neutral-800 rounded-xl animate-pulse"></div>
-    </div>
+    <div :if="loading() && checks().length === 0"><SkeletonCards label="Loading health checks" :count="2" :columns="2" :lines="3" height="min-h-48" /></div>
     <div :else class="grid gap-4 grid-cols-1 lg:grid-cols-2">
       <HealthCheckCard :for="check in checks()" :name="check.name" :ok="check.ok" :milliseconds="check.ms" :message="check.message" />
     </div>
