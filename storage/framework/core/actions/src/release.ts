@@ -10,6 +10,7 @@ import { assertPublicationAllowed } from './publication-preflight'
 import { runActions } from './helpers/utils'
 import { resolvePantryToolchain } from './pantry-toolchain'
 import { assertReleaseAvailable, releasePushTarget } from './release-push-target'
+import { checkRegistryPresence, formatMissingPackages, frameworkPackages } from './release-registry-presence'
 import { chooseReleaseVersion, resolveReleaseVersion } from './release-version'
 import { BYPASS_ENV, formatPreflightFailure, runPinnedChecks } from './release-preflight'
 
@@ -92,6 +93,19 @@ else if (preflight.failures.length > 0) {
   // release stopped was dropped on the way out. `bun run release:patch` printed
   // nothing at all and exited 1 — a blocked release that looked like a broken one.
   await log.exit(formatPreflightFailure(preflight.failures), 1)
+}
+
+// A framework package npm has never seen cannot be published by the
+// Releaser's trusted publisher, so the tag would publish only the layers before
+// it. Refuse here, with the one-time owner step, instead.
+if (frameworkRelease) {
+  const presence = await checkRegistryPresence(frameworkPackages(projectPath()))
+  if (presence.unknown.length)
+    log.warn(`Could not confirm on npm: ${presence.unknown.map(pkg => pkg.name).join(', ')}`)
+  if (presence.missing.length) {
+    await log.flush()
+    await log.exit(formatMissingPackages(presence.missing), 1)
+  }
 }
 
 // The Pantry that regenerates pantry.lock must be the one the workspace
