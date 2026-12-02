@@ -71,7 +71,9 @@
     "@stacksjs/datetime": "workspace:*",
     "@stacksjs/email": "workspace:*",
     "@stacksjs/push": "workspace:*",
+    "@stacksjs/queue": "workspace:*",
     "@stacksjs/realtime": "workspace:*",
+    "@stacksjs/security": "workspace:*",
     "@stacksjs/sms": "workspace:*"
   },
   "devDependencies": {

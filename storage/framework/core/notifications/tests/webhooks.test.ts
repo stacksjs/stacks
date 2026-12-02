@@ -1,0 +1,202 @@
+/**
+ * stacksjs/stacks#3573: outbound customer webhooks. Two loopback receivers
+ * stand in for customers (loopback is allowed for this test only, through
+ * `outbound.allowPrivate`); the SSRF test runs with the production defaults.
+ */
+
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { InvalidWebhookSignature, verifySignedWebhook } from '@stacksjs/security'
+import {
+  configureWebhooks,
+  createWebhookEndpoint,
+  deliverWebhook,
+  dispatchWebhook,
+  memoryWebhookStore,
+  pruneWebhookDeliveries,
+  redeliverWebhook,
+  resetWebhooks,
+  rotateWebhookSecret,
+  sendTestWebhook,
+  webhookDeliveries,
+} from '../src/webhooks'
+
+interface Received { path: string, body: string, headers: Headers }
+const received: Received[] = []
+let failing = new Set<string>()
+
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(req) {
+    const path = new URL(req.url).pathname
+    received.push({ path, body: await req.text(), headers: req.headers })
+    if (path === '/redirect')
+      return new Response(null, { status: 302, headers: { location: 'https://example.com/' } })
+    return failing.has(path) ? new Response('down for maintenance', { status: 503 }) : new Response('ok')
+  },
+})
+afterAll(() => {
+  server.stop(true)
+  resetWebhooks()
+})
+
+const base = `http://127.0.0.1:${server.port}`
+const team = { type: 'team', id: 7 }
+let clock = 1_800_000_000_000
+const queued: Array<{ id: string, delay: number }> = []
+
+beforeEach(() => {
+  received.length = 0
+  queued.length = 0
+  failing = new Set()
+  clock = 1_800_000_000_000
+  configureWebhooks({
+    store: memoryWebhookStore(),
+    enqueue: async (id, delay) => { queued.push({ id, delay }) },
+    outbound: { allowPrivate: true, allowHttp: true },
+    maxAttempts: 4,
+    disableAfterFailures: 3,
+    now: () => clock,
+  })
+})
+
+/** Run every queued attempt, as the worker would. */
+async function drain(): Promise<void> {
+  while (queued.length > 0)
+    await deliverWebhook(queued.shift()!.id)
+}
+
+describe('fan-out', () => {
+  test('one event, two subscribed endpoints: two signed deliveries', async () => {
+    const a = await createWebhookEndpoint(team, { url: `${base}/a`, events: ['batch.completed'] })
+    const b = await createWebhookEndpoint(team, { url: `${base}/b`, events: ['*'] })
+    await createWebhookEndpoint(team, { url: `${base}/c`, events: ['usage.threshold'] })
+    await createWebhookEndpoint({ type: 'team', id: 8 }, { url: `${base}/d`, events: ['*'] })
+
+    const deliveries = await dispatchWebhook(team, 'batch.completed', { batchId: 42 }, { idempotencyKey: 'batch:42' })
+    expect(deliveries).toHaveLength(2)
+    await drain()
+
+    expect(received.map(r => r.path).sort()).toEqual(['/a', '/b'])
+    for (const request of received) {
+      const secret = request.path === '/a' ? a.secret : b.secret
+      expect(verifySignedWebhook(secret, request.headers.get('x-signature')!, request.body)).toBe(true)
+      expect(JSON.parse(request.body)).toMatchObject({ type: 'batch.completed', data: { batchId: 42 } })
+      expect(request.headers.get('x-webhook-id')).toBe(deliveries[0]!.messageId)
+    }
+    // A tampered body fails verification.
+    expect(() => verifySignedWebhook(a.secret, received[0]!.headers.get('x-signature')!, received[0]!.body.replace('42', '43'))).toThrow(InvalidWebhookSignature)
+
+    // The same idempotency key fans out once.
+    expect(await dispatchWebhook(team, 'batch.completed', { batchId: 42 }, { idempotencyKey: 'batch:42' })).toEqual([])
+  })
+})
+
+describe('retries and disabling', () => {
+  test('a failing endpoint is retried with backoff, every attempt logged, then given up on', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/flaky`, events: ['*'] })
+    failing.add('/flaky')
+    configureWebhooks({ disableAfterFailures: 100 })
+
+    await dispatchWebhook(team, 'batch.completed', { n: 1 })
+    const delays: number[] = []
+    while (queued.length > 0) {
+      const next = queued.shift()!
+      delays.push(next.delay)
+      await deliverWebhook(next.id)
+    }
+    expect(delays).toEqual([0, 30, 120, 480])
+    const log = await webhookDeliveries(endpoint.id)
+    expect(log.map(d => [d.attempt, d.status, d.statusCode])).toEqual([[4, 'failed', 503], [3, 'failed', 503], [2, 'failed', 503], [1, 'failed', 503]])
+    expect(log[0]!.responseExcerpt).toBe('down for maintenance')
+
+    // It recovers: the next event succeeds and the failure count resets.
+    failing.clear()
+    clock += 60_000
+    await dispatchWebhook(team, 'batch.completed', { n: 2 })
+    await drain()
+    expect((await webhookDeliveries(endpoint.id, 1))[0]!.status).toBe('succeeded')
+  })
+
+  test('an endpoint failing again and again is switched off', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/dead`, events: ['*'] })
+    failing.add('/dead')
+    await dispatchWebhook(team, 'batch.completed', {})
+    await drain()
+    const log = await webhookDeliveries(endpoint.id)
+    expect(log).toHaveLength(3)
+    expect(await dispatchWebhook(team, 'batch.completed', {})).toEqual([])
+    await expect(sendTestWebhook(endpoint.id)).rejects.toThrow('disabled')
+  })
+})
+
+describe('secrets, tests and redelivery', () => {
+  test('during a rotation both secrets verify; after the overlap only the new one', async () => {
+    const { endpoint, secret: oldSecret } = await createWebhookEndpoint(team, { url: `${base}/r`, events: ['*'] })
+    const { secret: newSecret } = await rotateWebhookSecret(endpoint.id, { overlapSeconds: 3600 })
+
+    await sendTestWebhook(endpoint.id)
+    await drain()
+    const during = received.at(-1)!
+    expect(verifySignedWebhook(oldSecret, during.headers.get('x-signature')!, during.body)).toBe(true)
+    expect(verifySignedWebhook(newSecret, during.headers.get('x-signature')!, during.body)).toBe(true)
+
+    clock += 3601_000
+    await sendTestWebhook(endpoint.id)
+    await drain()
+    const after = received.at(-1)!
+    expect(verifySignedWebhook(newSecret, after.headers.get('x-signature')!, after.body, { toleranceSeconds: 1e9 })).toBe(true)
+    expect(() => verifySignedWebhook(oldSecret, after.headers.get('x-signature')!, after.body, { toleranceSeconds: 1e9 })).toThrow(InvalidWebhookSignature)
+    expect(JSON.parse(after.body).type).toBe('webhook.test')
+  })
+
+  test('a redelivery sends the same body under the same message id', async () => {
+    await createWebhookEndpoint(team, { url: `${base}/again`, events: ['*'] })
+    const [first] = await dispatchWebhook(team, 'batch.completed', { n: 1 })
+    await drain()
+    await redeliverWebhook(first!.id)
+    await drain()
+    expect(received).toHaveLength(2)
+    expect(received[1]!.body).toBe(received[0]!.body)
+    expect(received[1]!.headers.get('x-webhook-id')).toBe(received[0]!.headers.get('x-webhook-id'))
+  })
+
+  test('finished attempts are pruned after the retention window', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/old`, events: ['*'] })
+    await dispatchWebhook(team, 'batch.completed', {})
+    await drain()
+    clock += 31 * 86_400_000
+    expect(await pruneWebhookDeliveries(30)).toBe(1)
+    expect(await webhookDeliveries(endpoint.id)).toEqual([])
+  })
+})
+
+describe('SSRF', () => {
+  test('private and loopback addresses are refused, at registration and at delivery', async () => {
+    configureWebhooks({ outbound: {} })
+    await expect(createWebhookEndpoint(team, { url: 'https://127.0.0.1/hook', events: ['*'] })).rejects.toThrow()
+    await expect(createWebhookEndpoint(team, { url: 'https://10.0.0.5/hook', events: ['*'] })).rejects.toThrow()
+    await expect(createWebhookEndpoint(team, { url: 'http://example.com/hook', events: ['*'] })).rejects.toThrow()
+
+    // Registered while allowed, refused once the guard is back on.
+    configureWebhooks({ outbound: { allowPrivate: true, allowHttp: true } })
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/internal`, events: ['*'] })
+    // http stays allowed (the receiver is plain http), so the address is what is refused.
+    configureWebhooks({ outbound: { allowHttp: true } })
+    await dispatchWebhook(team, 'batch.completed', {})
+    await deliverWebhook(queued.shift()!.id)
+    expect(received).toEqual([])
+    const first = (await webhookDeliveries(endpoint.id)).find(d => d.attempt === 1)!
+    expect(first.status).toBe('failed')
+    expect(first.responseExcerpt).toMatch(/private|loopback|not allowed|refus/i)
+  })
+
+  test('redirects are not followed', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/redirect`, events: ['*'] })
+    await dispatchWebhook(team, 'batch.completed', {})
+    await deliverWebhook(queued.shift()!.id)
+    const attempt = (await webhookDeliveries(endpoint.id)).find(d => d.attempt === 1)
+    expect(attempt!.status).toBe('failed')
+    expect(attempt!.responseExcerpt).toContain('redirect')
+  })
+})

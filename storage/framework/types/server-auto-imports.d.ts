@@ -171,6 +171,7 @@ declare global {
   const FormSubmission: typeof import('../defaults/app/Models/Forms/FormSubmission')['default']
   const Websocket: typeof import('../defaults/app/Models/realtime/Websocket')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
+  const DeliverWebhookJob: typeof import('../defaults/app/Jobs/DeliverWebhookJob')['default']
   const ExampleJob: typeof import('../defaults/app/Jobs/ExampleJob')['default']
   const ExampleTwoJob: typeof import('../defaults/app/Jobs/ExampleTwoJob')['default']
   const GenerateStoragePreviewJob: typeof import('../defaults/app/Jobs/GenerateStoragePreviewJob')['default']

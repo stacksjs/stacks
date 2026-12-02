@@ -1,0 +1,603 @@
+/**
+ * Outbound customer webhooks (stacksjs/stacks#3573): endpoints an owner
+ * registers, events fanned out to them through the queue, signed deliveries
+ * retried with backoff, every attempt logged, and endpoints that keep failing
+ * switched off.
+ *
+ * ```ts
+ * import { createWebhookEndpoint, dispatchWebhook } from '@stacksjs/notifications/webhooks'
+ *
+ * const { endpoint, secret } = await createWebhookEndpoint({ type: 'team', id: team.id }, {
+ *   url: 'https://example.com/hooks/stacks',
+ *   events: ['batch.completed', 'usage.threshold'],
+ * })
+ * // Show `secret` to the customer once.
+ *
+ * await dispatchWebhook({ type: 'team', id: team.id }, 'batch.completed', { batchId: 42 }, { idempotencyKey: `batch:42` })
+ * ```
+ *
+ * Signing is `signWebhook` from `@stacksjs/security` (the `t=...,v1=...`
+ * scheme over `${t}.${body}`), and receivers verify with
+ * `verifySignedWebhook(secret, request.headers.get('x-signature'), rawBody)`.
+ * Requests go through `fetchPublicUrl`, so private, loopback and link-local
+ * addresses are refused at registration and at every delivery, and redirects
+ * are not followed.
+ */
+
+import { createHash, randomUUID } from 'node:crypto'
+import { assertPublicOutboundUrl, decrypt, encrypt, fetchPublicUrl, generateWebhookSecret, signWebhook } from '@stacksjs/security'
+import type { OutboundUrlOptions } from '@stacksjs/security'
+
+/** Who an endpoint belongs to: a team, a user, an account. */
+export interface WebhookOwner {
+  type: string
+  id: string | number
+}
+
+export type WebhookEndpointStatus = 'active' | 'disabled'
+
+export interface WebhookEndpoint {
+  id: string
+  ownerType: string
+  ownerId: string
+  url: string
+  /** Event names the endpoint receives; `*` receives every event. */
+  events: string[]
+  /** The signing secret. Stored encrypted by the database store. */
+  secret: string
+  /** The secret being rotated out, still signed with until `previousSecretExpiresAt`. */
+  previousSecret: string | null
+  previousSecretExpiresAt: number | null
+  status: WebhookEndpointStatus
+  /** Failed attempts in a row; reset by a success. */
+  failureCount: number
+  disabledAt: number | null
+  disabledReason: string | null
+  createdAt: number
+}
+
+export type WebhookDeliveryStatus = 'pending' | 'succeeded' | 'failed'
+
+/** One attempt to deliver one event to one endpoint. */
+export interface WebhookDelivery {
+  id: string
+  endpointId: string
+  event: string
+  /** The same for every attempt and endpoint of one dispatch: the receiver's dedupe key (`X-Webhook-Id`). */
+  messageId: string
+  /** The exact JSON body that is signed and sent. */
+  payload: string
+  /** SHA-256 of the body. */
+  payloadHash: string
+  attempt: number
+  status: WebhookDeliveryStatus
+  statusCode: number | null
+  durationMs: number | null
+  /** The first bytes of the receiver's answer, or the error. */
+  responseExcerpt: string | null
+  /** When this attempt is due (unix ms). */
+  scheduledAt: number
+  completedAt: number | null
+  createdAt: number
+}
+
+/* -------------------------------------------------------------------------- */
+/* Storage                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface WebhookStore {
+  insertEndpoint: (endpoint: WebhookEndpoint) => Promise<void>
+  getEndpoint: (id: string) => Promise<WebhookEndpoint | null>
+  updateEndpoint: (id: string, patch: Partial<WebhookEndpoint>) => Promise<void>
+  /** The owner's endpoints, active or not. */
+  endpointsOf: (owner: WebhookOwner) => Promise<WebhookEndpoint[]>
+  insertDelivery: (delivery: WebhookDelivery) => Promise<void>
+  getDelivery: (id: string) => Promise<WebhookDelivery | null>
+  updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
+  /** An endpoint's attempts, newest first. */
+  deliveriesOf: (endpointId: string, limit?: number) => Promise<WebhookDelivery[]>
+  /** Whether a dispatch with this message id was already fanned out. */
+  hasMessage: (messageId: string) => Promise<boolean>
+  /** Delete attempts finished before `before` (unix ms); answers how many. */
+  pruneDeliveries: (before: number) => Promise<number>
+}
+
+/** A store in memory, for tests. */
+export function memoryWebhookStore(): WebhookStore {
+  const endpoints = new Map<string, WebhookEndpoint>()
+  const deliveries = new Map<string, WebhookDelivery>()
+  return {
+    async insertEndpoint(endpoint) { endpoints.set(endpoint.id, { ...endpoint }) },
+    async getEndpoint(id) { const found = endpoints.get(id); return found ? { ...found } : null },
+    async updateEndpoint(id, patch) { const found = endpoints.get(id); if (found) endpoints.set(id, { ...found, ...patch }) },
+    async endpointsOf(owner) { return [...endpoints.values()].filter(e => e.ownerType === owner.type && e.ownerId === String(owner.id)).map(e => ({ ...e })) },
+    async insertDelivery(delivery) { deliveries.set(delivery.id, { ...delivery }) },
+    async getDelivery(id) { const found = deliveries.get(id); return found ? { ...found } : null },
+    async updateDelivery(id, patch) { const found = deliveries.get(id); if (found) deliveries.set(id, { ...found, ...patch }) },
+    async deliveriesOf(endpointId, limit = 100) { return [...deliveries.values()].filter(d => d.endpointId === endpointId).sort((a, b) => b.createdAt - a.createdAt || b.attempt - a.attempt).slice(0, limit).map(d => ({ ...d })) },
+    async hasMessage(messageId) { return [...deliveries.values()].some(d => d.messageId === messageId) },
+    async pruneDeliveries(before) {
+      let removed = 0
+      for (const [id, delivery] of deliveries) {
+        if (delivery.completedAt !== null && delivery.completedAt < before) {
+          deliveries.delete(id)
+          removed++
+        }
+      }
+      return removed
+    },
+  }
+}
+
+const ENDPOINTS = 'webhook_endpoints'
+const DELIVERIES = 'webhook_deliveries'
+
+const endpointColumns: Record<keyof WebhookEndpoint, string> = {
+  id: 'id',
+  ownerType: 'owner_type',
+  ownerId: 'owner_id',
+  url: 'url',
+  events: 'events',
+  secret: 'secret',
+  previousSecret: 'previous_secret',
+  previousSecretExpiresAt: 'previous_secret_expires_at',
+  status: 'status',
+  failureCount: 'failure_count',
+  disabledAt: 'disabled_at',
+  disabledReason: 'disabled_reason',
+  createdAt: 'created_at',
+}
+
+const deliveryColumns: Record<keyof WebhookDelivery, string> = {
+  id: 'id',
+  endpointId: 'endpoint_id',
+  event: 'event',
+  messageId: 'message_id',
+  payload: 'payload',
+  payloadHash: 'payload_hash',
+  attempt: 'attempt',
+  status: 'status',
+  statusCode: 'status_code',
+  durationMs: 'duration_ms',
+  responseExcerpt: 'response_excerpt',
+  scheduledAt: 'scheduled_at',
+  completedAt: 'completed_at',
+  createdAt: 'created_at',
+}
+
+const num = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value))
+
+/**
+ * A store in the app's database: `webhook_endpoints` and `webhook_deliveries`,
+ * created on first use. Secrets are encrypted with the app key.
+ */
+export function databaseWebhookStore(): WebhookStore {
+  let ready: Promise<any> | undefined
+  const database = (): Promise<any> => ready ??= (async () => {
+    const { db } = await import('@stacksjs/database/runtime')
+    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${ENDPOINTS} (id VARCHAR(36) PRIMARY KEY, owner_type VARCHAR(64) NOT NULL, owner_id VARCHAR(64) NOT NULL, url TEXT NOT NULL, events TEXT NOT NULL, secret TEXT NOT NULL, previous_secret TEXT, previous_secret_expires_at BIGINT, status VARCHAR(16) NOT NULL, failure_count INTEGER NOT NULL, disabled_at BIGINT, disabled_reason TEXT, created_at BIGINT NOT NULL)`).execute()
+    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_endpoints_owner ON ${ENDPOINTS} (owner_type, owner_id)`).execute()
+    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${DELIVERIES} (id VARCHAR(36) PRIMARY KEY, endpoint_id VARCHAR(36) NOT NULL, event VARCHAR(128) NOT NULL, message_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, payload_hash VARCHAR(64) NOT NULL, attempt INTEGER NOT NULL, status VARCHAR(16) NOT NULL, status_code INTEGER, duration_ms INTEGER, response_excerpt TEXT, scheduled_at BIGINT NOT NULL, completed_at BIGINT, created_at BIGINT NOT NULL)`).execute()
+    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint ON ${DELIVERIES} (endpoint_id, created_at)`).execute()
+    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_deliveries_message ON ${DELIVERIES} (message_id)`).execute()
+    return db
+  })().catch((error) => {
+    ready = undefined
+    throw error
+  })
+
+  const toEndpointRow = async (patch: Partial<WebhookEndpoint>): Promise<Record<string, unknown>> => {
+    const row: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(patch) as Array<[keyof WebhookEndpoint, unknown]>) {
+      if (key === 'events')
+        row[endpointColumns[key]] = JSON.stringify(value)
+      else if ((key === 'secret' || key === 'previousSecret') && typeof value === 'string')
+        row[endpointColumns[key]] = await encrypt(value)
+      else
+        row[endpointColumns[key]] = value
+    }
+    return row
+  }
+  const fromEndpointRow = async (row: Record<string, any>): Promise<WebhookEndpoint> => ({
+    id: row.id,
+    ownerType: row.owner_type,
+    ownerId: String(row.owner_id),
+    url: row.url,
+    events: JSON.parse(row.events),
+    secret: await decrypt(row.secret),
+    previousSecret: row.previous_secret ? await decrypt(row.previous_secret) : null,
+    previousSecretExpiresAt: num(row.previous_secret_expires_at),
+    status: row.status,
+    failureCount: Number(row.failure_count),
+    disabledAt: num(row.disabled_at),
+    disabledReason: row.disabled_reason ?? null,
+    createdAt: Number(row.created_at),
+  })
+  const toDeliveryRow = (patch: Partial<WebhookDelivery>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(patch).map(([key, value]) => [deliveryColumns[key as keyof WebhookDelivery], value]))
+  const fromDeliveryRow = (row: Record<string, any>): WebhookDelivery => ({
+    id: row.id,
+    endpointId: row.endpoint_id,
+    event: row.event,
+    messageId: row.message_id,
+    payload: row.payload,
+    payloadHash: row.payload_hash,
+    attempt: Number(row.attempt),
+    status: row.status,
+    statusCode: num(row.status_code),
+    durationMs: num(row.duration_ms),
+    responseExcerpt: row.response_excerpt ?? null,
+    scheduledAt: Number(row.scheduled_at),
+    completedAt: num(row.completed_at),
+    createdAt: Number(row.created_at),
+  })
+
+  return {
+    async insertEndpoint(endpoint) {
+      await (await database()).insertInto(ENDPOINTS).values(await toEndpointRow(endpoint)).execute()
+    },
+    async getEndpoint(id) {
+      const row = await (await database()).selectFrom(ENDPOINTS).where('id', '=', id).selectAll().executeTakeFirst()
+      return row ? await fromEndpointRow(row) : null
+    },
+    async updateEndpoint(id, patch) {
+      await (await database()).updateTable(ENDPOINTS).set(await toEndpointRow(patch)).where('id', '=', id).execute()
+    },
+    async endpointsOf(owner) {
+      const rows = await (await database()).selectFrom(ENDPOINTS).where('owner_type', '=', owner.type).where('owner_id', '=', String(owner.id)).selectAll().execute()
+      return await Promise.all((rows as Array<Record<string, any>>).map(fromEndpointRow))
+    },
+    async insertDelivery(delivery) {
+      await (await database()).insertInto(DELIVERIES).values(toDeliveryRow(delivery)).execute()
+    },
+    async getDelivery(id) {
+      const row = await (await database()).selectFrom(DELIVERIES).where('id', '=', id).selectAll().executeTakeFirst()
+      return row ? fromDeliveryRow(row) : null
+    },
+    async updateDelivery(id, patch) {
+      await (await database()).updateTable(DELIVERIES).set(toDeliveryRow(patch)).where('id', '=', id).execute()
+    },
+    async deliveriesOf(endpointId, limit = 100) {
+      const rows = await (await database()).selectFrom(DELIVERIES).where('endpoint_id', '=', endpointId).selectAll().orderBy('created_at', 'desc').orderBy('attempt', 'desc').limit(limit).execute()
+      return (rows as Array<Record<string, any>>).map(fromDeliveryRow)
+    },
+    async hasMessage(messageId) {
+      return Boolean(await (await database()).selectFrom(DELIVERIES).where('message_id', '=', messageId).select(['id']).executeTakeFirst())
+    },
+    async pruneDeliveries(before) {
+      const result = await (await database()).deleteFrom(DELIVERIES).where('completed_at', '<', before).executeTakeFirst()
+      return Number((result as { numDeletedRows?: unknown } | undefined)?.numDeletedRows ?? 0)
+    },
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Settings                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface WebhookSettings {
+  store: WebhookStore
+  /** Queue one attempt. Defaults to the `DeliverWebhookJob` job, delayed. */
+  enqueue: (deliveryId: string, delaySeconds: number) => Promise<void>
+  /** Attempts per event before it is given up on. @default 8 */
+  maxAttempts: number
+  /** Seconds before retry `n` (1-based): the default is 30s × 4ⁿ⁻¹, capped at 12h. */
+  backoff: (retry: number) => number
+  /** Failed attempts in a row after which an endpoint is switched off. @default 30 */
+  disableAfterFailures: number
+  /** Give up on a receiver after this long. @default 10_000 */
+  timeoutMs: number
+  /** Bytes of the receiver's answer read and kept. @default 2048 */
+  responseExcerptBytes: number
+  /** Refused larger: the event body. @default 256 KiB */
+  maxPayloadBytes: number
+  /** Passed to the URL checks; `allowPrivate`/`allowHttp` are for local development only. */
+  outbound: OutboundUrlOptions
+  now: () => number
+}
+
+export const defaultWebhookBackoff = (retry: number): number => Math.min(30 * 4 ** (retry - 1), 12 * 60 * 60)
+
+let settings: WebhookSettings | undefined
+
+function defaults(): WebhookSettings {
+  return {
+    store: databaseWebhookStore(),
+    async enqueue(deliveryId, delaySeconds) {
+      const { job } = await import('@stacksjs/queue')
+      const builder = job('DeliverWebhookJob', { deliveryId })
+      await (delaySeconds > 0 ? builder.delay(delaySeconds) : builder).dispatch()
+    },
+    maxAttempts: 8,
+    backoff: defaultWebhookBackoff,
+    disableAfterFailures: 30,
+    timeoutMs: 10_000,
+    responseExcerptBytes: 2048,
+    maxPayloadBytes: 256 * 1024,
+    outbound: {},
+    now: () => Date.now(),
+  }
+}
+
+/** Change how webhooks are stored, queued, retried and sent. Unset keys keep their defaults. */
+export function configureWebhooks(overrides: Partial<WebhookSettings>): void {
+  settings = { ...(settings ?? defaults()), ...overrides }
+}
+
+/** Back to the defaults. For tests. */
+export function resetWebhooks(): void {
+  settings = undefined
+}
+
+function current(): WebhookSettings {
+  return settings ??= defaults()
+}
+
+/* -------------------------------------------------------------------------- */
+/* Endpoints                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export class WebhookError extends Error {
+  constructor(message: string, public readonly code: 'not-found' | 'invalid' | 'too-large') {
+    super(message)
+    this.name = 'WebhookError'
+  }
+}
+
+function validateEvents(events: readonly string[]): string[] {
+  const list = [...new Set(events)]
+  if (list.length === 0 || list.some(event => typeof event !== 'string' || !/^(?:\*|[\w.-]{1,128})$/.test(event)))
+    throw new WebhookError('An endpoint subscribes to one or more event names (letters, digits, `.`, `_`, `-`), or `*`.', 'invalid')
+  return list
+}
+
+/**
+ * Register an endpoint for an owner. The URL must be public HTTPS (checked
+ * now and again at every delivery). Answers the endpoint and its secret: show
+ * the secret to the owner once.
+ */
+export async function createWebhookEndpoint(owner: WebhookOwner, input: { url: string, events: readonly string[] }): Promise<{ endpoint: WebhookEndpoint, secret: string }> {
+  const { store, outbound, now } = current()
+  const url = (await assertPublicOutboundUrl(input.url, outbound)).href
+  const secret = generateWebhookSecret()
+  const endpoint: WebhookEndpoint = {
+    id: randomUUID(),
+    ownerType: owner.type,
+    ownerId: String(owner.id),
+    url,
+    events: validateEvents(input.events),
+    secret,
+    previousSecret: null,
+    previousSecretExpiresAt: null,
+    status: 'active',
+    failureCount: 0,
+    disabledAt: null,
+    disabledReason: null,
+    createdAt: now(),
+  }
+  await store.insertEndpoint(endpoint)
+  return { endpoint, secret }
+}
+
+async function endpointOrThrow(id: string): Promise<WebhookEndpoint> {
+  const endpoint = await current().store.getEndpoint(id)
+  if (!endpoint)
+    throw new WebhookError(`No webhook endpoint "${id}".`, 'not-found')
+  return endpoint
+}
+
+/**
+ * A new secret for an endpoint. Until `overlapSeconds` pass (default a day),
+ * deliveries carry a signature from both secrets, so a receiver can switch
+ * over at its own pace.
+ */
+export async function rotateWebhookSecret(endpointId: string, options: { overlapSeconds?: number } = {}): Promise<{ secret: string, previousSecretExpiresAt: number }> {
+  const { store, now } = current()
+  const endpoint = await endpointOrThrow(endpointId)
+  const secret = generateWebhookSecret()
+  const previousSecretExpiresAt = now() + Math.max(0, options.overlapSeconds ?? 86_400) * 1000
+  await store.updateEndpoint(endpointId, { secret, previousSecret: endpoint.secret, previousSecretExpiresAt })
+  return { secret, previousSecretExpiresAt }
+}
+
+/** Switch an endpoint back on after it was disabled, with its failure count cleared. */
+export async function enableWebhookEndpoint(endpointId: string): Promise<void> {
+  await endpointOrThrow(endpointId)
+  await current().store.updateEndpoint(endpointId, { status: 'active', failureCount: 0, disabledAt: null, disabledReason: null })
+}
+
+/** Switch an endpoint off by hand. */
+export async function disableWebhookEndpoint(endpointId: string, reason = 'Disabled by its owner.'): Promise<void> {
+  await endpointOrThrow(endpointId)
+  await current().store.updateEndpoint(endpointId, { status: 'disabled', disabledAt: current().now(), disabledReason: reason })
+}
+
+/** The secrets a delivery is signed with now: the current one, and the previous one inside its overlap. */
+export function signingSecrets(endpoint: WebhookEndpoint, at: number = current().now()): string[] {
+  return endpoint.previousSecret && endpoint.previousSecretExpiresAt !== null && endpoint.previousSecretExpiresAt > at
+    ? [endpoint.secret, endpoint.previousSecret]
+    : [endpoint.secret]
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dispatch and delivery                                                       */
+/* -------------------------------------------------------------------------- */
+
+function subscribed(endpoint: WebhookEndpoint, event: string): boolean {
+  return endpoint.status === 'active' && (endpoint.events.includes('*') || endpoint.events.includes(event))
+}
+
+async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number): Promise<WebhookDelivery> {
+  const { store, enqueue, now } = current()
+  const at = now()
+  const delivery: WebhookDelivery = {
+    id: randomUUID(),
+    endpointId: endpoint.id,
+    event: base.event,
+    messageId: base.messageId,
+    payload: base.payload,
+    payloadHash: base.payloadHash,
+    attempt,
+    status: 'pending',
+    statusCode: null,
+    durationMs: null,
+    responseExcerpt: null,
+    scheduledAt: at + delaySeconds * 1000,
+    completedAt: null,
+    createdAt: at,
+  }
+  await store.insertDelivery(delivery)
+  await enqueue(delivery.id, delaySeconds)
+  return delivery
+}
+
+function envelope(event: string, messageId: string, payload: unknown, at: number): string {
+  return JSON.stringify({ id: messageId, type: event, created: Math.floor(at / 1000), data: payload ?? null })
+}
+
+export interface DispatchWebhookOptions {
+  /**
+   * Makes a repeated dispatch a no-op: the same key for the same owner and
+   * event fans out once. It is also the message id receivers dedupe on.
+   */
+  idempotencyKey?: string
+  /** Only this endpoint (a test event, say), whatever it subscribes to. */
+  endpointId?: string
+}
+
+/**
+ * Send `event` with `payload` to every active endpoint of `owner` that
+ * subscribes to it: one queued delivery each. Answers the first attempts, or
+ * none when nothing subscribes or the idempotency key was seen.
+ */
+export async function dispatchWebhook(owner: WebhookOwner, event: string, payload: unknown, options: DispatchWebhookOptions = {}): Promise<WebhookDelivery[]> {
+  const { store, now, maxPayloadBytes } = current()
+  validateEvents([event])
+  const messageId = options.idempotencyKey
+    ? `msg_${createHash('sha256').update(`${owner.type}:${owner.id}:${event}:${options.idempotencyKey}`).digest('hex').slice(0, 32)}`
+    : `msg_${randomUUID().replace(/-/g, '')}`
+  if (options.idempotencyKey && await store.hasMessage(messageId))
+    return []
+
+  const endpoints = (await store.endpointsOf(owner)).filter(endpoint => options.endpointId ? endpoint.id === options.endpointId && endpoint.status === 'active' : subscribed(endpoint, event))
+  if (endpoints.length === 0)
+    return []
+
+  const body = envelope(event, messageId, payload, now())
+  if (Buffer.byteLength(body) > maxPayloadBytes)
+    throw new WebhookError(`The ${event} payload is ${Buffer.byteLength(body)} bytes, over the ${maxPayloadBytes} byte limit. Send a reference the receiver can fetch instead.`, 'too-large')
+  const base = { event, messageId, payload: body, payloadHash: createHash('sha256').update(body).digest('hex') }
+  return await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0)))
+}
+
+/** Send a `webhook.test` event to one endpoint, whatever it subscribes to. */
+export async function sendTestWebhook(endpointId: string): Promise<WebhookDelivery> {
+  const endpoint = await endpointOrThrow(endpointId)
+  const [delivery] = await dispatchWebhook({ type: endpoint.ownerType, id: endpoint.ownerId }, 'webhook.test', { message: 'This is a test event.' }, { endpointId })
+  if (!delivery)
+    throw new WebhookError(`Webhook endpoint "${endpointId}" is disabled; enable it before sending a test event.`, 'invalid')
+  return delivery
+}
+
+/** Send a past delivery's exact body again, as a new first attempt with the same message id. */
+export async function redeliverWebhook(deliveryId: string): Promise<WebhookDelivery> {
+  const past = await current().store.getDelivery(deliveryId)
+  if (!past)
+    throw new WebhookError(`No webhook delivery "${deliveryId}".`, 'not-found')
+  const endpoint = await endpointOrThrow(past.endpointId)
+  return await queueAttempt(endpoint, past, 1, 0)
+}
+
+export type WebhookAttemptOutcome =
+  | { outcome: 'succeeded', statusCode: number }
+  | { outcome: 'retrying', statusCode: number | null, retryInSeconds: number, nextDeliveryId: string }
+  | { outcome: 'failed', statusCode: number | null, endpointDisabled: boolean }
+  | { outcome: 'skipped', reason: string }
+
+async function excerpt(response: Response, bytes: number): Promise<string> {
+  try {
+    const text = await response.text()
+    return text.length > bytes ? `${text.slice(0, bytes)}…` : text
+  }
+  catch {
+    return ''
+  }
+}
+
+/**
+ * Make one attempt: what `DeliverWebhookJob` runs. Records the outcome on the
+ * attempt, queues the next attempt with backoff when there are attempts left,
+ * and switches the endpoint off once it has failed `disableAfterFailures`
+ * times in a row.
+ */
+export async function deliverWebhook(deliveryId: string): Promise<WebhookAttemptOutcome> {
+  const { store, now, timeoutMs, responseExcerptBytes, outbound, maxAttempts, backoff, disableAfterFailures } = current()
+  const delivery = await store.getDelivery(deliveryId)
+  if (!delivery)
+    return { outcome: 'skipped', reason: 'The delivery no longer exists.' }
+  if (delivery.status !== 'pending')
+    return { outcome: 'skipped', reason: `The attempt already ${delivery.status}.` }
+  const endpoint = await store.getEndpoint(delivery.endpointId)
+  if (!endpoint || endpoint.status !== 'active') {
+    await store.updateDelivery(delivery.id, { status: 'failed', responseExcerpt: endpoint ? 'Endpoint disabled.' : 'Endpoint deleted.', completedAt: now() })
+    return { outcome: 'skipped', reason: endpoint ? 'The endpoint is disabled.' : 'The endpoint no longer exists.' }
+  }
+
+  const started = now()
+  const signed = signWebhook(signingSecrets(endpoint, started), delivery.payload)
+  let statusCode: number | null = null
+  let responseExcerpt: string
+  let ok = false
+  try {
+    const response = await fetchPublicUrl(endpoint.url, {
+      method: 'POST',
+      body: delivery.payload,
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Stacks-Webhooks/1',
+        'X-Signature': signed.header,
+        'X-Webhook-Id': delivery.messageId,
+        'X-Webhook-Event': delivery.event,
+        'X-Webhook-Attempt': String(delivery.attempt),
+      },
+    }, { ...outbound, maxRedirects: 0, timeoutMs, maxBytes: Math.max(responseExcerptBytes * 4, 64 * 1024) })
+    statusCode = response.status
+    ok = response.status >= 200 && response.status < 300
+    responseExcerpt = await excerpt(response, responseExcerptBytes)
+  }
+  catch (error) {
+    responseExcerpt = error instanceof Error ? error.message : String(error)
+  }
+  const finished = now()
+  await store.updateDelivery(delivery.id, { status: ok ? 'succeeded' : 'failed', statusCode, durationMs: finished - started, responseExcerpt, completedAt: finished })
+
+  if (ok) {
+    if (endpoint.failureCount !== 0)
+      await store.updateEndpoint(endpoint.id, { failureCount: 0 })
+    return { outcome: 'succeeded', statusCode: statusCode! }
+  }
+
+  const failureCount = endpoint.failureCount + 1
+  if (failureCount >= disableAfterFailures) {
+    await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason: `Disabled after ${failureCount} failed deliveries in a row.` })
+    return { outcome: 'failed', statusCode, endpointDisabled: true }
+  }
+  await store.updateEndpoint(endpoint.id, { failureCount })
+  if (delivery.attempt >= maxAttempts)
+    return { outcome: 'failed', statusCode, endpointDisabled: false }
+
+  const retryInSeconds = Math.max(0, Math.round(backoff(delivery.attempt)))
+  const next = await queueAttempt(endpoint, delivery, delivery.attempt + 1, retryInSeconds)
+  return { outcome: 'retrying', statusCode, retryInSeconds, nextDeliveryId: next.id }
+}
+
+/** An endpoint's attempts, newest first: the delivery log. */
+export async function webhookDeliveries(endpointId: string, limit = 100): Promise<WebhookDelivery[]> {
+  return await current().store.deliveriesOf(endpointId, limit)
+}
+
+/** Delete finished attempts older than `days` (default 30). Answers how many went. */
+export async function pruneWebhookDeliveries(days = 30): Promise<number> {
+  const { store, now } = current()
+  return await store.pruneDeliveries(now() - days * 86_400_000)
+}

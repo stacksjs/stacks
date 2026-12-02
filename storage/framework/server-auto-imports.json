@@ -30,6 +30,7 @@
     "Courier": true,
     "CourierPing": true,
     "Customer": true,
+    "DeliverWebhookJob": true,
     "DeliveryRoute": true,
     "DeliveryStop": true,
     "Deployment": true,

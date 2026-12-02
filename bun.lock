@@ -1086,7 +1086,9 @@
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/email": "workspace:*",
         "@stacksjs/push": "workspace:*",
+        "@stacksjs/queue": "workspace:*",
         "@stacksjs/realtime": "workspace:*",
+        "@stacksjs/security": "workspace:*",
         "@stacksjs/sms": "workspace:*",
       },
       "devDependencies": {
@@ -1190,6 +1192,7 @@
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/security": "workspace:*",
       },
       "devDependencies": {
         "@stacksjs/error-handling": "workspace:*",

@@ -8,8 +8,9 @@ const { startTime } = await intro({
 const result = await Bun.build({
   // `templates` is pure and browser-safe, so it ships as its own entry too:
   // `@stacksjs/notifications/templates` loads no database, config or mail.
-  // `sequences` (the timing engine) is pure too.
-  entrypoints: ['./src/index.ts', './src/templates.ts', './src/sequences.ts'],
+  // `sequences` (the timing engine) is pure too. `webhooks` is its own entry
+  // so a job that delivers one loads no mail or chat drivers.
+  entrypoints: ['./src/index.ts', './src/templates.ts', './src/sequences.ts', './src/webhooks.ts'],
   outdir: './dist',
   format: 'esm',
   target: 'bun',

@@ -1,0 +1,83 @@
+/**
+ * stacksjs/stacks#3573: the database webhook store, against a real SQLite
+ * file. Its tables are created on first use, and secrets are encrypted at
+ * rest (the sender needs the plaintext to sign, so they cannot be hashed).
+ */
+
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+
+const DB_PATH = join(tmpdir(), `stacks-3573-webhooks-${process.pid}.sqlite`)
+process.env.DB_CONNECTION = 'sqlite'
+process.env.DB_DATABASE_PATH = DB_PATH
+
+const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
+const { databaseWebhookStore } = await import('../src/webhooks')
+
+let release: () => void
+beforeAll(async () => {
+  release = await acquireDbConfigLock()
+  await ensureDatabaseConfigLoaded()
+  initializeDbConfig({ app: { env: 'testing' }, database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } } })
+})
+afterAll(() => {
+  release?.()
+  for (const file of [DB_PATH, `${DB_PATH}-wal`, `${DB_PATH}-shm`]) {
+    if (existsSync(file))
+      unlinkSync(file)
+  }
+})
+
+test('endpoints and attempts round-trip, with the secret encrypted at rest', async () => {
+  const store = databaseWebhookStore()
+  const endpoint = {
+    id: crypto.randomUUID(),
+    ownerType: 'team',
+    ownerId: '7',
+    url: 'https://example.com/hook',
+    events: ['batch.completed', '*'],
+    secret: 'whsec_plaintext-secret',
+    previousSecret: null,
+    previousSecretExpiresAt: null,
+    status: 'active' as const,
+    failureCount: 0,
+    disabledAt: null,
+    disabledReason: null,
+    createdAt: 1_800_000_000_000,
+  }
+  await store.insertEndpoint(endpoint)
+  expect(await store.getEndpoint(endpoint.id)).toEqual(endpoint)
+  expect(await store.endpointsOf({ type: 'team', id: 7 })).toEqual([endpoint])
+
+  const [raw] = await db.unsafe('SELECT secret FROM webhook_endpoints WHERE id = ?', [endpoint.id]) as Array<{ secret: string }>
+  expect(raw!.secret).not.toContain('plaintext-secret')
+
+  await store.updateEndpoint(endpoint.id, { previousSecret: 'whsec_old', previousSecretExpiresAt: 1_800_000_100_000, failureCount: 2 })
+  expect(await store.getEndpoint(endpoint.id)).toMatchObject({ previousSecret: 'whsec_old', previousSecretExpiresAt: 1_800_000_100_000, failureCount: 2 })
+
+  const delivery = {
+    id: crypto.randomUUID(),
+    endpointId: endpoint.id,
+    event: 'batch.completed',
+    messageId: 'msg_1',
+    payload: '{"id":"msg_1"}',
+    payloadHash: 'abc',
+    attempt: 1,
+    status: 'pending' as const,
+    statusCode: null,
+    durationMs: null,
+    responseExcerpt: null,
+    scheduledAt: 1_800_000_000_000,
+    completedAt: null,
+    createdAt: 1_800_000_000_000,
+  }
+  await store.insertDelivery(delivery)
+  expect(await store.hasMessage('msg_1')).toBe(true)
+  await store.updateDelivery(delivery.id, { status: 'succeeded', statusCode: 200, durationMs: 12, completedAt: 1_800_000_000_012 })
+  expect(await store.deliveriesOf(endpoint.id)).toEqual([{ ...delivery, status: 'succeeded', statusCode: 200, durationMs: 12, completedAt: 1_800_000_000_012 }])
+  expect(await store.pruneDeliveries(1_800_000_000_013)).toBe(1)
+  expect(await store.deliveriesOf(endpoint.id)).toEqual([])
+})
