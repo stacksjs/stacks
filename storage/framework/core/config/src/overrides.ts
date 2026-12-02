@@ -253,7 +253,13 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       // (stacksjs/stacks#3582). A name that cannot be a key, or that is a
       // framework key, is reported and never loaded: it must not shadow the
       // framework section.
-      const { names, issues: namespaceIssues } = appConfigNamespaces(bundled ? Object.keys(bundled).map(name => `${name}.ts`) : listConfigDirectory(root!))
+      const { names, issues: namespaceIssues, skipped } = appConfigNamespaces(bundled ? Object.keys(bundled).map(name => `${name}.ts`) : listConfigDirectory(root!))
+      // A file whose name cannot be a key is left alone, as before namespaces
+      // existed; say why it is not config.<name>.
+      for (const skip of skipped) {
+        // eslint-disable-next-line no-console
+        console.warn(`[config] ${skip.path}: ${skip.message}`)
+      }
       await Promise.all(names.map(name => loadConfigFile(name, name)))
       const app = names.filter(name => source.loaded.includes(name))
       if (app.length) source.app = app
@@ -331,7 +337,7 @@ function isReservedKey(name: string): boolean {
  * into the ones that can load and the issues that stop the rest
  * (stacksjs/stacks#3582). Exported for tests.
  */
-export function appConfigNamespaces(entries: readonly string[]): { names: string[], issues: ConfigValidationIssue[] } {
+export function appConfigNamespaces(entries: readonly string[]): { names: string[], issues: ConfigValidationIssue[], skipped: ConfigValidationIssue[] } {
   const frameworkKeys = new Set<string>([
     ...USER_CONFIG_FILES.map(([key]) => key),
     ...Object.keys(defaultsForOverrides()),
@@ -339,14 +345,18 @@ export function appConfigNamespaces(entries: readonly string[]): { names: string
   ])
   const names: string[] = []
   const issues: ConfigValidationIssue[] = []
+  // Files that cannot be a key are left alone, as every non-framework file in
+  // config/ was before namespaces existed: refusing to boot over one broke apps
+  // that keep a helper or fixture there under a hyphenated name.
+  const skipped: ConfigValidationIssue[] = []
 
   for (const name of appConfigFileNames(entries)) {
     const file = `config/${name}.ts`
     if (!/^[A-Z_$][\w$]*$/i.test(name)) {
       const suggestion = name.replace(/[^\w$]+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '').replace(/^\d+/, '')
-      issues.push({
+      skipped.push({
         path: file,
-        message: `"${name}" is not a valid identifier, so it cannot be a config key.${suggestion ? ` Rename it to config/${suggestion}.ts to read it as config.${suggestion}.` : ''}`,
+        message: `"${name}" is not a valid identifier, so it is not loaded as a config namespace.${suggestion ? ` Rename it to config/${suggestion}.ts to read it as config.${suggestion}.` : ''}`,
       })
       continue
     }
@@ -367,7 +377,7 @@ export function appConfigNamespaces(entries: readonly string[]): { names: string
     names.push(name)
   }
 
-  return { names, issues }
+  return { names, issues, skipped }
 }
 
 /**

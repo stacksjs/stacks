@@ -55,8 +55,8 @@ export const validate: ConfigValidator<MapsConfig> = maps => maps.engine ? undef
 export default { engine: 'typesense' } satisfies MapsConfig
 ~~~
 
-The name must be an identifier (`my-maps.ts` is refused, suggesting
-`myMaps.ts`); a framework key (`featureFlags.ts`) or `then` / an
+The name must be an identifier (`my-maps.ts` is skipped with a warning
+suggesting `myMaps.ts`, and is not loaded); a framework key (`featureFlags.ts`) or `then` / an
 `Object.prototype` name is refused and never shadows anything. Refusals and a
 config file's optional `validate(section)` export (any loaded file, framework
 ones included) join the boot validation issues; `SKIP_CONFIG_VALIDATION=true`

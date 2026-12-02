@@ -76,7 +76,7 @@ describe('which config/ files are app namespaces', () => {
   })
 
   test('a valid, unclaimed name loads', () => {
-    expect(appConfigNamespaces(['maps.ts', 'app2.ts'])).toEqual({ names: ['app2', 'maps'], issues: [] })
+    expect(appConfigNamespaces(['maps.ts', 'app2.ts'])).toEqual({ names: ['app2', 'maps'], issues: [], skipped: [] })
   })
 
   test('a name that is a framework key is refused, naming both files', () => {
@@ -88,10 +88,17 @@ describe('which config/ files are app namespaces', () => {
     expect(issues[1]!.message).toContain('config/search-engine.ts')
   })
 
-  test('a name that is not an identifier is refused, with the name that would work', () => {
-    const { names, issues } = appConfigNamespaces(['my-maps.ts'])
+  test('a name that is not an identifier is skipped, not fatal, with the name that would work', () => {
+    // Before namespaces every non-framework file in config/ was ignored; a
+    // hyphenated helper or fixture there must not stop the app booting.
+    const { names, issues, skipped } = appConfigNamespaces(['my-maps.ts', 'editor-sibling.ts'])
     expect(names).toEqual([])
-    expect(issues).toEqual([{ path: 'config/my-maps.ts', message: expect.stringContaining('config/myMaps.ts') }])
+    expect(issues).toEqual([])
+    expect(skipped).toHaveLength(2)
+    expect(skipped).toEqual(expect.arrayContaining([
+      { path: 'config/editor-sibling.ts', message: expect.stringContaining('config/editorSibling.ts') },
+      { path: 'config/my-maps.ts', message: expect.stringContaining('config/myMaps.ts') },
+    ]))
   })
 
   test('names that would break the config object are refused', () => {

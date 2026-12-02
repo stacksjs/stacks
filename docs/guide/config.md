@@ -562,7 +562,7 @@ config.maps.engine // 'typesense' | 'meilisearch', in actions, commands and test
 The rules:
 
 - **The name is the file's basename** and must be a valid identifier:
-  `config/maps.ts` is `config.maps`, `config/my-maps.ts` is a boot error that
+  `config/maps.ts` is `config.maps`, `config/my-maps.ts` is skipped with a warning that
   suggests `config/myMaps.ts`.
 - **Framework keys are taken.** A file that would define a framework section
   (`config/featureFlags.ts`, whose section the framework reads from
