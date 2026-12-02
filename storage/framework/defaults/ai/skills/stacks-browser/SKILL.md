@@ -67,7 +67,10 @@ completeSocialLogin applies the native handoff through the same storage refs and
 strips its URL fragment. The default callback sends a one-use stx_handoff code.
 Called with no argument, completeSocialLogin redeems it with a credentialed POST
 to /auth/handoff (AUTH_HANDOFF_PATH); a refused or unreachable redemption
-resolves null and leaves the existing session alone. A stx_auth pack from a
+resolves null and leaves the existing session alone. An account with 2FA on
+resolves `{ requires_two_factor, challenge_token }` instead, with nothing
+stored: finish it with verifyTwoFactorLogin(challenge_token, code), as after
+login() (stacksjs/stacks#3596). A stx_auth pack from a
 custom callback still works. Use socialHandoffRedirect on the server; a
 hand-built inline script writing token/user keys duplicates the
 encoding/security contract.

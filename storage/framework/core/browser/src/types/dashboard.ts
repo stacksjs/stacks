@@ -130,8 +130,12 @@ export interface AuthComposable {
    * pack when a cookie is not available. Either way the storage encoding stays
    * inside the framework instead of being re-derived by an inline script
    * (stacksjs/stacks#2236).
+   *
+   * An account with 2FA on resolves the challenge `login()` returns, and
+   * nothing is stored until `verifyTwoFactorLogin()` accepts a code
+   * (stacksjs/stacks#3596).
    */
-  completeSocialLogin: (pack?: SessionHandoffPack | null) => Promise<UserData | null>
+  completeSocialLogin: (pack?: SessionHandoffPack | null) => Promise<UserData | TwoFactorLoginChallenge | null>
   checkAuthentication: () => Promise<boolean>
   logout: () => Promise<void>
   getToken: () => string | null

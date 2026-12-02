@@ -157,8 +157,11 @@ function stripHandoffFragment(): void {
  * cookie set by the same callback binds the code to this browser, so the
  * request carries credentials. Resolves null on any refusal, malformed answer
  * or network failure; the caller then leaves the existing session alone.
+ *
+ * An account with 2FA on gets LoginAction's challenge instead of a session
+ * (stacksjs/stacks#3596), which is handed back as it is.
  */
-async function redeemHandoffCode(code: string): Promise<SessionHandoffPack | null> {
+async function redeemHandoffCode(code: string): Promise<SessionHandoffPack | TwoFactorLoginChallenge | null> {
   try {
     const response = await fetch(`${baseUrl}${HANDOFF_PATH}`, {
       method: 'POST',
@@ -175,6 +178,12 @@ async function redeemHandoffCode(code: string): Promise<SessionHandoffPack | nul
     const data = await response.json() as Record<string, unknown> | null
     if (!data || typeof data !== 'object')
       return null
+
+    if (data.requires_two_factor === true) {
+      return typeof data.challenge_token === 'string' && data.challenge_token.length > 0
+        ? { requires_two_factor: true, challenge_token: data.challenge_token }
+        : null
+    }
 
     const accessToken = data.access_token ?? data.token
     const refresh = data.refresh_token
@@ -768,16 +777,22 @@ export function useAuth(): AuthComposable {
    *     and it is stored through the same path `login()` uses. A `stx_auth`
    *     pack in the fragment, from a custom callback, still works too.
    *
-   * Returns the signed-in user, or `null` when the session did not take.
+   * Returns the signed-in user, or `null` when the session did not take. An
+   * account with 2FA on gets `{ requires_two_factor: true, challenge_token }`
+   * instead, the same answer `login()` gives: nothing is stored until the page
+   * passes that token and the user's code to `verifyTwoFactorLogin()`.
    *
    * @example
    * ```ts
    * // after redirecting back from /auth/github/callback
-   * const user = await completeSocialLogin()
-   * if (user) location.replace('/account')
+   * const result = await completeSocialLogin()
+   * if (result && 'requires_two_factor' in result)
+   *   showCodePrompt(result.challenge_token) // then verifyTwoFactorLogin(token, code)
+   * else if (result)
+   *   location.replace('/account')
    * ```
    */
-  async function completeSocialLogin(pack?: SessionHandoffPack | null): Promise<UserData | null> {
+  async function completeSocialLogin(pack?: SessionHandoffPack | null): Promise<UserData | TwoFactorLoginChallenge | null> {
     // A one-use code from the default callback. Strip it from history before
     // anything else, then redeem it; a refused or unreachable redemption
     // leaves whatever session the page already had untouched.
@@ -788,6 +803,8 @@ export function useAuth(): AuthComposable {
       const redeemed = await redeemHandoffCode(code)
       if (!redeemed)
         return null
+      if (isTwoFactorChallenge(redeemed))
+        return redeemed
       applied = applySessionHandoff(redeemed)
     }
 

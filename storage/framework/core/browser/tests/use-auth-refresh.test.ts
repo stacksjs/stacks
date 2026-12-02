@@ -808,6 +808,43 @@ describe('completeSocialLogin with a one-use code', () => {
     expect(persisted('refresh_token')).toBe('existing-refresh')
   })
 
+  test('an account with 2FA on gets the challenge back, and nothing is stored until a code is verified', async () => {
+    seed('token', 'existing-access')
+    seed('refresh_token', 'existing-refresh')
+    const { useAuth } = await load()
+    responders = [
+      () => json({ requires_two_factor: true, challenge_token: 'challenge-3596' }),
+      (call) => {
+        expect(call.url).toBe('https://api.test/verify-two-factor-login')
+        expect(JSON.parse(String(call.init.body))).toEqual({ challenge_token: 'challenge-3596', code: '123456' })
+        return json({
+          access_token: 'social-access',
+          refresh_token: 'social-refresh',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          token: 'social-access',
+          user: { id: 7, email: 'gh@b.co', name: 'GH' },
+        })
+      },
+      () => json({ id: 7, email: 'gh@b.co', name: 'GH' }),
+    ]
+
+    const auth = useAuth()
+    const result = await auth.completeSocialLogin()
+
+    // The page asks for the code; no session was stored and none was confirmed.
+    expect(result).toEqual({ requires_two_factor: true, challenge_token: 'challenge-3596' })
+    expect(calls).toHaveLength(1)
+    expect(replacedUrls).toEqual(['/welcome?from=github#tab=profile'])
+    expect(persisted('token')).toBe('existing-access')
+    expect(persisted('refresh_token')).toBe('existing-refresh')
+
+    const verified = await auth.verifyTwoFactorLogin('challenge-3596', '123456')
+    expect(verified).toMatchObject({ access_token: 'social-access' })
+    expect(persisted('token')).toBe('social-access')
+    expect(persisted('refresh_token')).toBe('social-refresh')
+  })
+
   test('a stx_auth pack from a custom callback still works', async () => {
     const { encodeSessionHandoff } = await import('@stacksjs/composables')
     ;(globalThis as any).location.hash = `#stx_auth=${encodeSessionHandoff({ token: 'pack-access', user: { id: 3 } })}`
