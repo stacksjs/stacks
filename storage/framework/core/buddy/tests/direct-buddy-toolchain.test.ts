@@ -4,6 +4,14 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, wri
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+// The tests here spawn the real launcher, which forks shells, watchdogs and
+// timers, under a 10 s spawn timeout (see start()). bun's 5 s default would
+// fail a slow runner before the launcher's own deadline could.
+const LAUNCHER_TIMEOUT_MS = 20_000
+function launcherTest(name: string, fn: () => Promise<void> | void): void {
+  test(name, fn, LAUNCHER_TIMEOUT_MS)
+}
+
 const launcher = resolve(import.meta.dir, '../../../../../buddy')
 const fixtureVersion = '9.8.7'
 type Shape = 'source' | 'node_modules' | 'pantry'
@@ -116,7 +124,7 @@ async function expectTimersReaped(env: Record<string, string>) {
 // Framing-only controls. These sample values are never signalled or used as
 // evidence that an actual process has terminated.
 for (const [label, contents] of [['partial', '123\n'], ['unterminated', '123\n456'], ['zero', '123\n0\n'], ['negative', '123\n-2\n'], ['junk', '123\nnot-a-pid\n'], ['unsafe', '123\n9007199254740992\n'], ['extra', '123\n456\n789\n']] as const) {
-  test(`the ${label} two-process readiness ACK cannot authorize a cleanup claim`, async () => {
+  launcherTest(`the ${label} two-process readiness ACK cannot authorize a cleanup claim`, async () => {
     await fixture(async (root) => {
       const file = join(root, 'ack')
       await writeFile(file, contents)
@@ -125,7 +133,7 @@ for (const [label, contents] of [['partial', '123\n'], ['unterminated', '123\n45
   })
 }
 
-test('a complete two-process readiness ACK preserves both PID fields', async () => {
+launcherTest('a complete two-process readiness ACK preserves both PID fields', async () => {
   await fixture(async (root) => {
     const file = join(root, 'ack')
     await writeFile(file, '123\n456\n')
@@ -134,13 +142,13 @@ test('a complete two-process readiness ACK preserves both PID fields', async () 
 })
 
 for (const pid of [Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
-  test(`invalid PID ${pid} is rejected instead of being called a terminated process`, () => {
+  launcherTest(`invalid PID ${pid} is rejected instead of being called a terminated process`, () => {
     expect(() => alive(pid)).toThrow('PID')
   })
 }
 
 for (const shape of ['source', 'node_modules', 'pantry'] as const) {
-  test(`the whole ${shape} launcher refuses old bare Pantry before provisioning`, async () => {
+  launcherTest(`the whole ${shape} launcher refuses old bare Pantry before provisioning`, async () => {
     await fixture(async (root, project, env) => {
       await pantry(join(root, 'bin/pantry'), '0.0.1')
       await pantry(join(root, 'unrelated'), fixtureVersion)
@@ -157,7 +165,7 @@ for (const shape of ['source', 'node_modules', 'pantry'] as const) {
 }
 
 for (const state of ['broken', 'malformed', 'prefix', 'interpreter'] as const) {
-  test(`a ${state} existing Pantry refuses before dependency install or acquisition`, async () => {
+  launcherTest(`a ${state} existing Pantry refuses before dependency install or acquisition`, async () => {
     await fixture(async (root, project, env) => {
       await pantry(join(root, 'bin/pantry'), state === 'malformed' ? 'unknown' : state === 'prefix' ? `${fixtureVersion}1` : fixtureVersion, state === 'broken' ? 42 : 0)
       if (state === 'interpreter') await writeFile(join(root, 'bin/pantry'), '#!/no-such-pantry-interpreter\n')
@@ -173,7 +181,7 @@ for (const state of ['broken', 'malformed', 'prefix', 'interpreter'] as const) {
   })
 }
 
-test('a matching bare CLI reaches the guarded installer and reaps its finished watchdogs', async () => {
+launcherTest('a matching bare CLI reaches the guarded installer and reaps its finished watchdogs', async () => {
   await fixture(async (root, project, env) => {
     await pantry(join(root, 'bin/pantry'))
     const result = await shell(project, env)
@@ -186,7 +194,7 @@ test('a matching bare CLI reaches the guarded installer and reaps its finished w
 })
 
 for (const interpreter of ['/bin/sh', ...(existsSync('/bin/dash') ? ['/bin/dash'] : [])]) {
-  test(`an immediate ${interpreter} bad-interpreter exit settles even when the owned startup timer ignores TERM`, async () => {
+  launcherTest(`an immediate ${interpreter} bad-interpreter exit settles even when the owned startup timer ignores TERM`, async () => {
     await fixture(async (root, project, env) => {
       const release = join(root, 'release')
       const broken = join(root, 'missing-interpreter')
@@ -239,7 +247,7 @@ for (const interpreter of ['/bin/sh', ...(existsSync('/bin/dash') ? ['/bin/dash'
   })
 }
 
-test('the default cohort comes from the existing installer pin rather than the host CLI', async () => {
+launcherTest('the default cohort comes from the existing installer pin rather than the host CLI', async () => {
   await fixture(async (root, project, env) => {
     const installer = await readFile(resolve(launcher, '../storage/framework/scripts/pantry-install'), 'utf8')
     const pinned = installer.match(/PANTRY_VERSION:-([0-9.]+)/)?.[1]
@@ -253,7 +261,7 @@ test('the default cohort comes from the existing installer pin rather than the h
   })
 })
 
-test('relative PATH selection and version checks preserve the original invocation cwd', async () => {
+launcherTest('relative PATH selection and version checks preserve the original invocation cwd', async () => {
   await fixture(async (root, project, env) => {
     const cwd = join(project, 'nested')
     await pantry(join(cwd, 'bin/pantry'))
@@ -266,7 +274,7 @@ test('relative PATH selection and version checks preserve the original invocatio
 })
 
 for (const state of ['failure', 'created-failure', 'absent', 'wrong', 'good'] as const) {
-  test(`missing Pantry acquisition ${state} requires installer status and fresh actual identity`, async () => {
+  launcherTest(`missing Pantry acquisition ${state} requires installer status and fresh actual identity`, async () => {
     await fixture(async (root, project, env) => {
       const payload = join(root, 'payload')
       await pantry(payload, state === 'wrong' ? '0.0.1' : fixtureVersion)
@@ -291,7 +299,7 @@ exit ${state === 'failure' || state === 'created-failure' ? 42 : 0}`)
   })
 }
 
-test('a package app with no Pantry or local installer refuses without adding an acquisition fallback', async () => {
+launcherTest('a package app with no Pantry or local installer refuses without adding an acquisition fallback', async () => {
   await fixture(async (root, project, env) => {
     await executable(join(root, 'bin/curl'), 'printf "unexpected download\\n" >> "$CALLS"; exit 97')
     const result = await shell(project, env)
@@ -308,7 +316,7 @@ async function bun(file: string) {
 
 for (const location of ['local', 'PATH'] as const) {
   for (const shape of ['source', 'node_modules', 'pantry'] as const) {
-    test(`${shape} CLI with ${location} Bun skips Pantry and preserves literal argument boundaries`, async () => {
+    launcherTest(`${shape} CLI with ${location} Bun skips Pantry and preserves literal argument boundaries`, async () => {
       await fixture(async (root, project, env) => {
         await bun(location === 'local' ? join(project, 'pantry/.bin/bun') : join(root, 'bin/bun'))
         await pantry(join(root, 'bin/pantry'), '0.0.1')
@@ -326,7 +334,7 @@ for (const location of ['local', 'PATH'] as const) {
   }
 }
 
-test('forced provisioning can fall back to existing Bun after refusing a mismatched Pantry', async () => {
+launcherTest('forced provisioning can fall back to existing Bun after refusing a mismatched Pantry', async () => {
   await fixture(async (root, project, env) => {
     await bun(join(root, 'bin/bun'))
     await pantry(join(root, 'bin/pantry'), '0.0.1')
@@ -348,7 +356,7 @@ async function held(root: string, project: string, phase: Phase, ignoreTerm = fa
 
 for (const phase of ['probe', 'acquisition', 'dependencies'] as const) {
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    test(`${signal} during ${phase} reaps the actual command and watchdog before launcher exit`, async () => {
+    launcherTest(`${signal} during ${phase} reaps the actual command and watchdog before launcher exit`, async () => {
       await fixture(async (root, project, env) => {
         const pid = join(root, 'owned-pid')
         await held(root, project, phase)
@@ -369,7 +377,7 @@ for (const phase of ['probe', 'acquisition', 'dependencies'] as const) {
 }
 
 for (const phase of ['probe', 'acquisition', 'dependencies'] as const) {
-  test(`a bounded ${phase} timeout reaps its TERM-ignoring owned command`, async () => {
+  launcherTest(`a bounded ${phase} timeout reaps its TERM-ignoring owned command`, async () => {
     await fixture(async (root, project, env) => {
       const pid = join(root, 'owned-pid')
       await held(root, project, phase, true)

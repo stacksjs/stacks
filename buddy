@@ -71,13 +71,30 @@ kill_descendants() {
 ACTIVE_COMMAND_PID=""
 ACTIVE_WATCHDOG_PID=""
 TIMEOUT_FLAG=""
+WATCHDOG_READY=""
 VERSION_OUTPUT=""
+
+# Stop the active watchdog and wait for it.
+#
+# The TERM waits for the watchdog to acknowledge that its own TERM trap is in
+# place. A TERM that lands earlier can arrive while the forked subshell still
+# runs this shell's handler and is about to reset its traps: dash records the
+# signal, then drops it with the parent's trap, and the watchdog sleeps out
+# its whole timer (600 s by default) while this shell waits on it. That is
+# rare, needs the watched command to finish before the subshell is scheduled,
+# and hung a launcher test on a loaded CI runner.
+stop_watchdog() {
+  if [ -n "$WATCHDOG_READY" ]; then
+    while [ ! -s "$WATCHDOG_READY" ] && kill -0 "$ACTIVE_WATCHDOG_PID" 2>/dev/null; do :; done
+  fi
+  kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
+  wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
+  ACTIVE_WATCHDOG_PID=""
+}
 
 cleanup_command() {
   if [ -n "$ACTIVE_WATCHDOG_PID" ]; then
-    kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-    wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-    ACTIVE_WATCHDOG_PID=""
+    stop_watchdog
   fi
   if [ -n "$ACTIVE_COMMAND_PID" ]; then
     kill_descendants "$ACTIVE_COMMAND_PID" KILL
@@ -88,6 +105,10 @@ cleanup_command() {
   if [ -n "$TIMEOUT_FLAG" ]; then
     rm -f "$TIMEOUT_FLAG"
     TIMEOUT_FLAG=""
+  fi
+  if [ -n "$WATCHDOG_READY" ]; then
+    rm -f "$WATCHDOG_READY"
+    WATCHDOG_READY=""
   fi
   if [ -n "$VERSION_OUTPUT" ]; then
     rm -f "$VERSION_OUTPUT"
@@ -103,6 +124,7 @@ run_with_timeout() {
   timeout_seconds="$1"
   shift
   TIMEOUT_FLAG=$(mktemp "${TMPDIR:-/tmp}/buddy-timeout.XXXXXX") || return 1
+  WATCHDOG_READY=$(mktemp "${TMPDIR:-/tmp}/buddy-watchdog.XXXXXX") || return 1
 
   "$@" &
   ACTIVE_COMMAND_PID=$!
@@ -120,6 +142,8 @@ run_with_timeout() {
     }
     trap stop_timer 0
     trap 'exit 0' HUP INT TERM
+    # From here a TERM is handled by this subshell's own trap; see stop_watchdog.
+    printf 'ready\n' > "$WATCHDOG_READY"
     wait_timer() {
       # A stop between fork and $! publication must not exit with an
       # unowned timer. Defer it until this shell knows which child to reap.
@@ -160,16 +184,15 @@ run_with_timeout() {
   finished_pid="$ACTIVE_COMMAND_PID"
   ACTIVE_COMMAND_PID=""
 
-  kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-  wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-  ACTIVE_WATCHDOG_PID=""
+  stop_watchdog
 
   if [ -s "$TIMEOUT_FLAG" ]; then
     kill_descendants "$finished_pid" KILL
     command_status=124
   fi
-  rm -f "$TIMEOUT_FLAG"
+  rm -f "$TIMEOUT_FLAG" "$WATCHDOG_READY"
   TIMEOUT_FLAG=""
+  WATCHDOG_READY=""
 
   return "$command_status"
 }
