@@ -73,7 +73,7 @@ test('the actual root entry rejects an older existing Pantry before Buddy in fra
 })
 
 test('known broken, malformed and prefix-colliding commands refuse without acquisition or replacement', async () => {
-  for (const [version, status] of [['unknown', 0], [fixtureVersion, 42], [`${fixtureVersion}1`, 0], ['9.8.8', 0]] as const) {
+  for (const [version, status] of [['unknown', 0], [fixtureVersion, 42], ['9.8.6', 0], ['9.9.0', 0], ['10.8.7', 0], ['9.8', 0], ['9.8.7.1', 0]] as const) {
     await fixture(async (root, project, env) => {
       await pantry(root, version, status)
       const before = await readFile(join(root, 'bin/pantry'))
@@ -83,6 +83,17 @@ test('known broken, malformed and prefix-colliding commands refuse without acqui
       expect(result.stderr).toContain(fixtureVersion)
       expect(await readFile(join(root, 'bin/pantry'))).toEqual(before)
       expect(await readdir(join(root, 'home'))).toEqual([])
+    })
+  }
+})
+
+test('a newer release in the pinned series on PATH is accepted, as Buddy\'s declared range accepts it', async () => {
+  for (const version of ['9.8.8', '9.8.71']) {
+    await fixture(async (root, project, env) => {
+      await pantry(root, version)
+      const result = await shell(project, env)
+      expect(result.code).toBe(91)
+      expect(await calls(root)).toBe('pantry|--version\nbuddy|setup --skip-aws\n')
     })
   }
 })

@@ -95,7 +95,7 @@ confirm_install() {
 # Inlined because stdin-pipe entry runs before Bun or a framework checkout.
 ensure_pantry() {
   if command -v pantry >/dev/null 2>&1; then
-    verify_pantry pantry
+    verify_pantry pantry compatible
     return
   fi
 
@@ -150,18 +150,32 @@ ensure_pantry() {
   echo "Pantry installed to ${INSTALL_DIR}/pantry"
 }
 
+# An existing Pantry on PATH may be any release in the pinned series at or
+# above the pin (`^X.Y.Z` within the same minor), which is what Buddy's declared
+# ts-pantry range accepts. A binary this script downloads must be the exact pin.
+pantry_version_matches() {
+  case "$1" in "pantry $PANTRY_VERSION"|"pantry $PANTRY_VERSION "*) return 0 ;; esac
+  [ "${2:-exact}" = compatible ] || return 1
+  have=${1#pantry }
+  [ "$have" != "$1" ] || return 1
+  have=${have%% *}
+  case "$have" in *[!0-9.]*|*.*.*.*|.*|*.|*..*) return 1 ;; *.*.*) ;; *) return 1 ;; esac
+  [ "${have%.*}" = "${PANTRY_VERSION%.*}" ] || return 1
+  [ "${have##*.}" -ge "${PANTRY_VERSION##*.}" ] 2>/dev/null
+}
+
 verify_pantry() {
   if ! actual=$("$1" --version 2>&1); then
     printf 'Could not run %s --version. Pantry %s is required. Install it and put it first on PATH, then retry.\n' "$1" "$PANTRY_VERSION" >&2
     return 1
   fi
-  case "$actual" in
-    "pantry $PANTRY_VERSION"|"pantry $PANTRY_VERSION "*) return 0 ;;
-    *)
-      printf 'Pantry %s is required, but %s --version returned: %s\nInstall the required version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "$1" "$actual" >&2
-      return 1
-      ;;
-  esac
+  pantry_version_matches "$actual" "${2:-exact}" && return 0
+  if [ "${2:-exact}" = compatible ]; then
+    printf 'Pantry %s or a newer %s.x is required, but %s --version returned: %s\nInstall a compatible version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "${PANTRY_VERSION%.*}" "$1" "$actual" >&2
+  else
+    printf 'Pantry %s is required, but %s --version returned: %s\nInstall the required version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "$1" "$actual" >&2
+  fi
+  return 1
 }
 
 is_stacks_app() {

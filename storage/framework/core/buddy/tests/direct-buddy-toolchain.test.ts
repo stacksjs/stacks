@@ -164,10 +164,10 @@ for (const shape of ['source', 'node_modules', 'pantry'] as const) {
   })
 }
 
-for (const state of ['broken', 'malformed', 'prefix', 'interpreter'] as const) {
+for (const state of ['broken', 'malformed', 'older', 'next-minor', 'interpreter'] as const) {
   launcherTest(`a ${state} existing Pantry refuses before dependency install or acquisition`, async () => {
     await fixture(async (root, project, env) => {
-      await pantry(join(root, 'bin/pantry'), state === 'malformed' ? 'unknown' : state === 'prefix' ? `${fixtureVersion}1` : fixtureVersion, state === 'broken' ? 42 : 0)
+      await pantry(join(root, 'bin/pantry'), state === 'malformed' ? 'unknown' : state === 'older' ? '9.8.6' : state === 'next-minor' ? '9.9.0' : fixtureVersion, state === 'broken' ? 42 : 0)
       if (state === 'interpreter') await writeFile(join(root, 'bin/pantry'), '#!/no-such-pantry-interpreter\n')
       await executable(join(project, 'storage/framework/scripts/pantry-install'), 'printf "unexpected acquisition\\n" >> "$CALLS"; exit 94')
       const result = await shell(project, env)
