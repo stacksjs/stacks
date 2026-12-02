@@ -9,9 +9,11 @@
 export const routeNames = {
   'contact.send': '/api/contact',
   'email.confirm': '/api/email/confirm',
+  'email.resend': '/email/verification-notification',
   'email.subscribe': '/api/email/subscribe',
   'email.unsubscribe': '/api/email/unsubscribe',
   'email.unsubscribe.oneclick': '/api/email/unsubscribe',
+  'email.verify': '/verify-email/{id}/{token}',
   'feedback.store': '/api/feedback/{token}',
 } as const
 

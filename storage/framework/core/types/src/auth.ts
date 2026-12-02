@@ -404,6 +404,20 @@ export interface AuthOptions {
      * @default '/verify-email/{id}/{token}'
      */
     url?: string
+
+    /**
+     * Where a browser lands after following a verification link, with
+     * `?verified=1` or `?verified=0&reason=...` appended.
+     * @default '/'
+     */
+    redirectTo?: string
+
+    /**
+     * Send the verification email when someone registers, after the
+     * registration commits (stacksjs/stacks#3577).
+     * @default false
+     */
+    sendOnRegister?: boolean
   }
 
   /**

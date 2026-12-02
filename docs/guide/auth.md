@@ -293,6 +293,33 @@ route.get('/account', 'Actions/AccountAction').middleware('auth')
 
 The available aliases include `auth`, `guest`, `abilities`, `role`, `permission`, `verified`, and `throttle`.
 
+## Verify email addresses
+
+The framework mounts the verification routes in `routes/auth.ts`:
+
+- `GET /verify-email/{id}/{token}` is the link the verification email carries.
+  A browser is redirected (303) to `auth.emailVerification.redirectTo`
+  (default `/`) with `?verified=1`, or `?verified=0&reason=invalid`; an API
+  caller asking for JSON gets a JSON answer.
+- `POST /email/verification-notification` sends a fresh link to the signed-in
+  user. It needs `auth` and is rate limited.
+
+Send the link at sign-up with `sendOnRegister`, and gate routes on a verified
+address with the `verified` middleware:
+
+```ts
+// config/auth.ts
+export default {
+  emailVerification: {
+    sendOnRegister: true,
+    redirectTo: '/welcome',
+  },
+}
+```
+
+A failed send is logged and does not fail the registration; the user can ask
+for another link.
+
 ## Authorize an action
 
 Define application abilities in `app/Gates.ts`:

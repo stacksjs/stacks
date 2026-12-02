@@ -43,6 +43,7 @@ const realDatabase = { ...await import('@stacksjs/database') }
 const realSecurity = { ...await import('@stacksjs/security') }
 const realOrm = { ...await import('@stacksjs/orm') }
 const realAuthentication = { ...await import('../src/authentication') }
+const realEmailVerification = { ...await import('../src/email-verification') }
 // Read at module scope (top-level await is fine here, inside a `describe` it is
 // not). #2281's cases toggle `auth.registration` on the live config object,
 // which `duplicateEmailError` reads per call.
@@ -53,6 +54,7 @@ afterAll(() => {
   mock.module('@stacksjs/security', () => realSecurity)
   mock.module('@stacksjs/orm', () => realOrm)
   mock.module('../src/authentication', () => realAuthentication)
+  mock.module('../src/email-verification', () => realEmailVerification)
 })
 
 // ─── Shared recording state ─────────────────────────────────────────
@@ -182,6 +184,17 @@ mock.module('../src/authentication', () => ({
       refreshToken: 'refresh_test',
       expiresIn: 3600,
     }),
+  },
+}))
+
+const verificationSends: Array<{ id: number, email: string }> = []
+let failVerificationSend = false
+mock.module('../src/email-verification', () => ({
+  ...realEmailVerification,
+  sendVerificationEmail: async (user: { id: number, email: string }) => {
+    if (failVerificationSend)
+      throw new Error('mailer down')
+    verificationSends.push({ id: user.id, email: user.email })
   },
 }))
 
@@ -368,5 +381,37 @@ describe('register() personal teams', () => {
     await expect(register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)).rejects.toThrow('team_members')
     // No session is issued for a user whose transaction failed.
     expect(ops).not.toContain('find')
+  })
+})
+
+describe('register() sends the verification link when asked (#3577)', () => {
+  const verification = () => {
+    const auth = ((realConfig.config as any).auth ??= {})
+    return (auth.emailVerification ??= {}) as { sendOnRegister?: boolean }
+  }
+  beforeEach(() => {
+    verificationSends.length = 0
+    failVerificationSend = false
+  })
+  afterAll(() => { delete verification().sendOnRegister })
+
+  test('sends nothing unless asked to', async () => {
+    delete verification().sendOnRegister
+    await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
+    expect(verificationSends).toEqual([])
+  })
+
+  test('mails the new user their link after the account is created', async () => {
+    verification().sendOnRegister = true
+    const result = await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
+    expect(verificationSends).toEqual([{ id: CREATED_ROW.id, email: 'fresh@example.com' }])
+    expect(result.token).toBe('tok_test')
+  })
+
+  test('a mail failure does not fail a registration that already committed', async () => {
+    verification().sendOnRegister = true
+    failVerificationSend = true
+    const result = await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
+    expect(result.token).toBe('tok_test')
   })
 })

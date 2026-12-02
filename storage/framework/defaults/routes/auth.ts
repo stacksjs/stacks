@@ -50,6 +50,13 @@ route.post('/login', 'Actions/Auth/LoginAction').rateLimit(5, 'minute')
 // inside the action, hourly limits per address and per email on top of this
 // burst limit.
 route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').rateLimit(3, 'minute')
+// Email verification (stacksjs/stacks#3577). The link `sendVerificationEmail()`
+// mails is `config.auth.emailVerification.url`, `/verify-email/{id}/{token}`
+// by default, and nothing served it: every verification link was a 404. The
+// token in the path is the credential, single-use and expiring. Resending
+// needs the signed-in user and is limited, since each one sends a mail.
+route.get('/verify-email/{id}/{token}', 'Actions/Auth/VerifyEmailAction').name('email.verify').rateLimit(10, 'minute')
+route.post('/email/verification-notification', 'Actions/Auth/ResendVerificationAction').name('email.resend').middleware('auth').rateLimit(3, 'minute')
 // OAuth authorization-server token exchange. The action remains a 404 unless
 // config.auth.oauthProvider.enabled is explicitly true. PKCE or HTTP Basic is
 // the endpoint's credential boundary, so the action opts out of browser CSRF.

@@ -5,6 +5,7 @@ import { config } from '@stacksjs/config'
 import { randomUUID } from 'node:crypto'
 import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
+import { log } from '@stacksjs/logging'
 import { User } from '@stacksjs/orm'
 import { makeHash } from '@stacksjs/security'
 import { Auth } from './authentication'
@@ -197,6 +198,20 @@ export async function register(credentials: NewUser & { referralCode?: string },
 
   if (!user)
     throw new Error('Failed to retrieve created user')
+
+  // The verification link, when the app asks for it at sign-up
+  // (stacksjs/stacks#3577). Sent after the registration committed; a mail
+  // failure is logged, not a failed registration: the account exists, and
+  // the user can ask for another link (POST /email/verification-notification).
+  if (config.auth?.emailVerification?.sendOnRegister === true) {
+    const { sendVerificationEmail } = await import('./email-verification')
+    try {
+      await sendVerificationEmail({ id: userId, email, name: typeof name === 'string' ? name : undefined })
+    }
+    catch (error) {
+      log.error(`[auth] The verification email for user ${userId} could not be sent: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   // `createTokenForUser`, not `createToken` — the latter drops the refresh
   // token and expiry on the floor. Same token name as before.

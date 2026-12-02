@@ -4722,6 +4722,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * email.resend
+   */
+  emailResend(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/email/verification-notification", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /enable-two-factor
    */
   postEnableTwoFactor(input: { body: { "code": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -5272,6 +5279,13 @@ export function createClient(config: ClientConfig) {
    */
   postVerifyAuthentication(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "POST", "/verify-authentication", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * email.verify
+   */
+  emailVerify(input: { "id": string; "token": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/verify-email/{id}/{token}", input ?? {}, [{"name":"id","in":"path","required":true},{"name":"token","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
