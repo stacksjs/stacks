@@ -554,6 +554,28 @@ const visibility = await s3.getVisibility('public/image.jpg')
 await s3.setVisibility('file.txt', 'public')
 ```
 
+### Large objects
+
+The S3 disk moves files larger than memory at flat memory use:
+
+```ts
+const s3 = Storage.disk('s3')
+
+// Upload, computing the SHA-256 on the way and checking every part against
+// the MD5 the store answers as its ETag. With `expectedChecksum` a mismatch
+// aborts the upload and leaves no object; the digest is recorded on the object.
+const { checksum } = await s3.putStream('artifacts/index.bin', Bun.file('index.bin').stream(), { expectedChecksum: buildDigest })
+
+// Download to disk, resuming a partial `.part` file and verifying the digest:
+// a mismatch removes the partial file and throws ChecksumMismatchError.
+await s3.downloadTo!('artifacts/index.bin', '/srv/data/index.bin', { resume: true, expectedChecksum: buildDigest })
+
+await s3.getRange!('artifacts/index.bin', 0, 1023)          // the first KiB, as a stream
+await s3.checksum('artifacts/index.bin', { fromMetadata: true }) // the recorded digest, without downloading
+```
+
+`getStream` returns the response body with back-pressure rather than buffering it. Ranged reads go through a short-lived presigned URL, which AWS S3, Cloudflare R2 and Hetzner Object Storage all honour. Part checks rely on a part's ETag being its MD5, true of AWS (without SSE-KMS) and Hetzner; where a store answers some other ETag (R2's multipart parts, KMS-encrypted objects) the part check is skipped and the whole-object digest still applies.
+
 ## Storage Adapters
 
 ### Using Adapters Directly

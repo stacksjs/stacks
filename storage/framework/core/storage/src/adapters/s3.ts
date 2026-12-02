@@ -1,5 +1,5 @@
 import { directoryPageSize } from '../directory-page'
-import type { DirectoryPage, DirectoryPageOptions } from '../types'
+import type { DirectoryPage, DirectoryPageOptions, DownloadResult, DownloadToOptions } from '../types'
 import { Buffer } from 'node:buffer'
 import type { S3Client } from '@stacksjs/ts-cloud'
 import type {
@@ -332,17 +332,97 @@ export class S3StorageAdapter implements StorageAdapter {
    * implementation swaps to true chunked streaming without
    * changing the caller signature.
    */
-  async getStream(path: string, _options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+  async getStream(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    // The response body itself, with back-pressure: the object is never held
+    // in memory whole, so a file larger than the heap streams at flat memory
+    // (stacksjs/stacks#3565). It used to go through `getObjectBuffer`.
     const key = this.prefixPath(path)
-    const buf = await (await this.getClient()).getObjectBuffer(this.bucket, key)
-    if (!buf) throw new Error(`Failed to read file: ${path}`)
-    const bytes = new Uint8Array(buf)
-    return new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(bytes)
-        controller.close()
-      },
-    })
+    const response = await (await this.getClient()).getObjectStream(this.bucket, key)
+    if (!response?.body) throw new Error(`Failed to read file: ${path}`)
+    return withAbort(response.body, options?.signal)
+  }
+
+  /**
+   * Bytes `start` to `end` (inclusive; omit `end` for the rest) of an object,
+   * as a stream: a ranged GET through a short-lived presigned URL, which every
+   * S3-compatible store (AWS, R2, Hetzner) honours (stacksjs/stacks#3565).
+   */
+  async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    if (!Number.isInteger(start) || start < 0 || (end !== undefined && (!Number.isInteger(end) || end < start)))
+      throw new RangeError(`Invalid byte range ${start}-${end ?? ''} for ${path}`)
+    const url = (await this.getClient()).generatePresignedGetUrl(this.bucket, this.prefixPath(path), 300)
+    const response = await fetch(url, { headers: { range: `bytes=${start}-${end ?? ''}` }, signal: options?.signal })
+    if (response.status === 416)
+      return new ReadableStream<Uint8Array>({ start: controller => controller.close() })
+    if (!response.ok || !response.body)
+      throw new Error(`Failed to read ${path} (bytes ${start}-${end ?? ''}): HTTP ${response.status}`)
+    // A store that ignores Range answers 200 with the whole object.
+    if (response.status === 200 && start > 0)
+      throw new Error(`The storage provider ignored the byte range for ${path}.`)
+    return response.body
+  }
+
+  /**
+   * Download an object to a local file at flat memory, optionally resuming a
+   * previous partial download and verifying a digest (stacksjs/stacks#3565).
+   *
+   * Bytes land in `<localFile>.part` and the file is renamed into place only
+   * once complete and verified. With `resume`, an existing `.part` is
+   * continued from its length with a ranged request. With `expectedChecksum`,
+   * a mismatch removes the partial file and throws a `ChecksumMismatchError`.
+   */
+  async downloadTo(path: string, localFile: string, options: DownloadToOptions = {}): Promise<DownloadResult> {
+    const { createReadStream, createWriteStream } = await import('node:fs')
+    const { rename, rm, stat } = await import('node:fs/promises')
+    const algorithm = options.algorithm ?? 'sha256'
+    const partFile = `${localFile}.part`
+    const hasher = new Bun.CryptoHasher(algorithm)
+
+    let offset = 0
+    if (options.resume) {
+      const existing = await stat(partFile).catch(() => null)
+      if (existing?.isFile() && existing.size > 0) {
+        offset = existing.size
+        // The digest covers the whole file, so the part already on disk is
+        // read back through the hasher first.
+        for await (const chunk of createReadStream(partFile))
+          hasher.update(chunk as Uint8Array)
+      }
+    }
+    if (offset === 0)
+      await rm(partFile, { force: true })
+
+    const body = offset > 0 ? await this.getRange(path, offset, undefined, options) : await this.getStream(path, options)
+    const out = createWriteStream(partFile, { flags: offset > 0 ? 'a' : 'w' })
+    let bytes = offset
+    try {
+      const reader = body.getReader()
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done)
+          break
+        hasher.update(value)
+        bytes += value.byteLength
+        if (!out.write(value))
+          await new Promise<void>(resolve => out.once('drain', () => resolve()))
+      }
+      await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())))
+    }
+    catch (error) {
+      out.destroy()
+      // A resumable download keeps what it has; anything else starts over.
+      if (!options.resume)
+        await rm(partFile, { force: true })
+      throw error
+    }
+
+    const checksum = hasher.digest('hex')
+    if (options.expectedChecksum && checksum !== options.expectedChecksum.toLowerCase()) {
+      await rm(partFile, { force: true })
+      throw new ChecksumMismatchError(path, options.expectedChecksum, checksum)
+    }
+    await rename(partFile, localFile)
+    return { path: localFile, bytes, checksum, resumedFrom: offset }
   }
 
   /**
@@ -365,6 +445,12 @@ export class S3StorageAdapter implements StorageAdapter {
     const concurrency = Math.max(1, Math.min(options?.concurrency ?? 4, 100))
     const maxRetries = Math.max(0, options?.maxRetries ?? 3)
     const signal = options?.signal
+    // The whole object's digest, computed as the bytes go by
+    // (stacksjs/stacks#3565). Each part is also checked against the MD5 the
+    // store answers as its ETag, where it answers one.
+    const wantDigest = Boolean(options?.checksum || options?.expectedChecksum)
+    const hasher = wantDigest ? new Bun.CryptoHasher('sha256') : null
+    const expected = options?.expectedChecksum?.toLowerCase()
 
     // Read enough to decide: small body (single PUT) or large (multipart).
     // We buffer up to one part's worth before committing — if the stream
@@ -381,7 +467,10 @@ export class S3StorageAdapter implements StorageAdapter {
         }
         const { value, done } = await reader.read()
         if (done) { firstDone = true; break }
-        if (value) buf.push(value)
+        if (value) {
+          hasher?.update(value)
+          buf.push(value)
+        }
       }
       firstChunk = buf.flush()
     }
@@ -389,20 +478,28 @@ export class S3StorageAdapter implements StorageAdapter {
     // Single-PUT path: stream fit inside one part.
     if (firstDone) {
       try { reader.releaseLock() } catch { /* ignore */ }
+      const digest = hasher?.digest('hex')
+      if (expected && digest !== expected)
+        throw new ChecksumMismatchError(path, expected, digest!)
       await (await this.getClient()).putObject({
         bucket: this.bucket,
         key,
         body: Buffer.from(firstChunk!),
         contentType,
+        ...(digest ? { metadata: { sha256: digest } } : {}),
       })
-      return { path, size: firstChunk!.length, contentType, lastModified: Date.now() }
+      if (wantDigest)
+        await this.verifyStoredMd5(path, key, firstChunk!)
+      return { path, size: firstChunk!.length, contentType, lastModified: Date.now(), ...(digest ? { checksum: digest } : {}) }
     }
 
     // Multipart path. Initiate, upload-with-bounded-concurrency,
     // complete. On any failure (including abort) we MUST issue
     // AbortMultipartUpload so the partial parts don't accrue
     // storage charges.
-    const { UploadId: uploadId } = await (await this.getClient()).createMultipartUpload(this.bucket, key, { contentType })
+    // A digest known in advance is recorded on the object at initiation, so
+    // `checksum(path, { fromMetadata: true })` can read it back.
+    const { UploadId: uploadId } = await (await this.getClient()).createMultipartUpload(this.bucket, key, { contentType, ...(expected ? { metadata: { sha256: expected } } : {}) })
     const completedParts: Array<{ PartNumber: number, ETag: string }> = []
     let totalBytes = 0
     let partNumber = 1
@@ -414,6 +511,10 @@ export class S3StorageAdapter implements StorageAdapter {
         if (signal?.aborted) throw new Error('aborted')
         try {
           const { ETag } = await (await this.getClient()).uploadPart(this.bucket, key, uploadId, n, Buffer.from(body))
+          // An ETag that is a plain MD5 must be this part's: anything else is
+          // a part damaged on the way, sent again.
+          if (wantDigest && !etagMatchesMd5(ETag, body))
+            throw new Error(`Part ${n} of ${path} arrived damaged: its ETag does not match the bytes sent.`)
           completedParts.push({ PartNumber: n, ETag })
           totalBytes += body.length
           return
@@ -437,7 +538,10 @@ export class S3StorageAdapter implements StorageAdapter {
         if (signal?.aborted) throw new Error('aborted')
         const { value, done } = await reader.read()
         if (done) break
-        if (value) buf.push(value)
+        if (value) {
+          hasher?.update(value)
+          buf.push(value)
+        }
         while (buf.length >= partSize) {
           const part = buf.take(partSize)
           // Bound concurrency: wait for the oldest in-flight task
@@ -458,9 +562,13 @@ export class S3StorageAdapter implements StorageAdapter {
       if (tail.length > 0) inflight.push(uploadOne(tail, partNumber++))
 
       await Promise.all(inflight)
+      const digest = hasher?.digest('hex')
+      // Checked before completing, so a mismatch aborts and leaves no object.
+      if (expected && digest !== expected)
+        throw new ChecksumMismatchError(path, expected, digest!)
       completedParts.sort((a, b) => a.PartNumber - b.PartNumber)
       await (await this.getClient()).completeMultipartUpload(this.bucket, key, uploadId, completedParts)
-      return { path, size: totalBytes, contentType, lastModified: Date.now() }
+      return { path, size: totalBytes, contentType, lastModified: Date.now(), ...(digest ? { checksum: digest } : {}) }
     }
     catch (err) {
       // Best-effort abort. The error from abortMultipartUpload is
@@ -469,6 +577,18 @@ export class S3StorageAdapter implements StorageAdapter {
       try { await (await this.getClient()).abortMultipartUpload(this.bucket, key, uploadId) }
       catch { /* best-effort */ }
       throw err
+    }
+  }
+
+  /**
+   * After a single PUT: the stored object's ETag must be the MD5 of what was
+   * sent, where the store answers a plain MD5. A mismatch deletes the object.
+   */
+  private async verifyStoredMd5(path: string, key: string, body: Uint8Array): Promise<void> {
+    const head = await (await this.getClient()).headObject(this.bucket, key)
+    if (head && !etagMatchesMd5(head.ETag, body)) {
+      await (await this.getClient()).deleteObject(this.bucket, key).catch(() => {})
+      throw new Error(`${path} arrived damaged: the stored object's ETag does not match the bytes sent.`)
     }
   }
 
@@ -926,10 +1046,22 @@ export class S3StorageAdapter implements StorageAdapter {
 
   async checksum(path: string, options: ChecksumOptions = {}): Promise<string> {
     const algorithm = options.algorithm || 'sha256'
-    const content = await this.readToUint8Array(path)
-
+    // The digest `putStream` recorded at upload, without downloading anything.
+    if (options.fromMetadata) {
+      const head = await (await this.getClient()).headObject(this.bucket, this.prefixPath(path))
+      const stored = head?.Metadata?.[algorithm] ?? head?.Metadata?.[`x-amz-meta-${algorithm}`]
+      if (stored)
+        return stored
+    }
+    // Streamed, so an object larger than memory can be hashed (stacksjs/stacks#3565).
     const hasher = new Bun.CryptoHasher(algorithm)
-    hasher.update(content)
+    const reader = (await this.getStream(path)).getReader()
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done)
+        break
+      hasher.update(value)
+    }
     return hasher.digest('hex')
   }
 
@@ -959,4 +1091,42 @@ export class S3StorageAdapter implements StorageAdapter {
  */
 export function createS3Storage(client: S3Client | null, config: StorageAdapterConfig): S3StorageAdapter {
   return new S3StorageAdapter(client, config)
+}
+
+/** A download or upload whose bytes do not hash to the digest it was promised. */
+export class ChecksumMismatchError extends Error {
+  override readonly name = 'ChecksumMismatchError'
+  constructor(readonly path: string, readonly expected: string, readonly actual: string) {
+    super(`${path} failed verification: expected ${expected}, got ${actual}.`)
+  }
+}
+
+/** Whether an ETag is the MD5 of `body`, or is not a plain MD5 at all (KMS, multipart-style) and so cannot say. */
+function etagMatchesMd5(etag: string | undefined, body: Uint8Array): boolean {
+  const plain = (etag ?? '').replace(/"/g, '').toLowerCase()
+  if (!/^[0-9a-f]{32}$/.test(plain))
+    return true
+  return new Bun.CryptoHasher('md5').update(body).digest('hex') === plain
+}
+
+/** A stream that errors when `signal` aborts, cancelling the source. */
+function withAbort(body: ReadableStream<Uint8Array>, signal?: AbortSignal): ReadableStream<Uint8Array> {
+  if (!signal)
+    return body
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (signal.aborted) {
+        await reader.cancel(signal.reason).catch(() => {})
+        controller.error(new Error('aborted'))
+        return
+      }
+      const { value, done } = await reader.read()
+      if (done)
+        controller.close()
+      else
+        controller.enqueue(value)
+    },
+    cancel: reason => reader.cancel(reason),
+  })
 }

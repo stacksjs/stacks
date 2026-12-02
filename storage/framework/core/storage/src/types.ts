@@ -56,6 +56,17 @@ export interface PutStreamOptions {
    */
   contentType?: string
   /**
+   * S3: compute the object's SHA-256 while uploading (returned as
+   * `checksum`, and recorded on single-PUT objects), and check every part
+   * against the MD5 the store answers as its ETag (stacksjs/stacks#3565).
+   */
+  checksum?: 'sha256'
+  /**
+   * S3: the SHA-256 the upload must have. A mismatch aborts the upload, so no
+   * object is left behind; a match is recorded on the object.
+   */
+  expectedChecksum?: string
+  /**
    * Abort the upload mid-flight. On S3 this triggers
    * AbortMultipartUpload so partial uploads don't accrue storage
    * charges.
@@ -114,6 +125,8 @@ export interface PutResult {
    * Omitted by drivers that don't compute one.
    */
   etag?: string
+  /** SHA-256 of the bytes written, when the write was asked to compute one (`checksum: 'sha256'`). */
+  checksum?: string
 }
 
 /**
@@ -321,6 +334,32 @@ export interface PresignedUploadUrl {
 export interface ChecksumOptions {
   /** Algorithm to use: 'md5', 'sha1', 'sha256' */
   algorithm?: 'md5' | 'sha1' | 'sha256'
+  /**
+   * S3: answer the digest recorded on the object at upload (`putStream` with
+   * `checksum` or `expectedChecksum`) without downloading it, when there is one.
+   */
+  fromMetadata?: boolean
+}
+
+/** Options for an S3 `downloadTo(path, localFile, options)` (stacksjs/stacks#3565). */
+export interface DownloadToOptions {
+  /** Continue a previous partial download (`<localFile>.part`) with a ranged request. */
+  resume?: boolean
+  /** The digest the file must have; a mismatch removes the partial file and throws. */
+  expectedChecksum?: string
+  /** @default 'sha256' */
+  algorithm?: 'md5' | 'sha1' | 'sha256'
+  signal?: AbortSignal
+}
+
+/** What `downloadTo` wrote. */
+export interface DownloadResult {
+  path: string
+  bytes: number
+  /** The file's digest, in `algorithm`. */
+  checksum: string
+  /** Where a resumed download continued from; 0 for a fresh one. */
+  resumedFrom: number
 }
 
 /**
@@ -505,6 +544,10 @@ export interface StorageAdapter {
    * partial-read behavior from those drivers.
    */
   getStream?(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>>
+  /** S3: bytes `start` to `end` (inclusive) as a stream, via a ranged GET (stacksjs/stacks#3565). */
+  getRange?(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>>
+  /** S3: download to a local file at flat memory, resumable and verified (stacksjs/stacks#3565). */
+  downloadTo?(path: string, localFile: string, options?: DownloadToOptions): Promise<DownloadResult>
 
   /**
    * Write a web-standard `ReadableStream<Uint8Array>` to the
