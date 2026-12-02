@@ -52,9 +52,15 @@ onMount(() => { void loadBilling() })
     </SettingsGroup>
   </div>
 
-  <section :if="loading()" aria-live="polite" class="flex items-center justify-center py-20 text-gray-500 text-sm dark:text-neutral-400" data-settings-panel>
-    <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-    Loading billing details
+  <section :if="loading()" role="status" data-dashboard-skeleton class="flex flex-col gap-5 p-6" data-settings-panel>
+    <span class="sr-only">Loading billing details</span>
+    <div :for="row in [0, 1, 2, 3]" aria-hidden="true" class="flex gap-4 items-center justify-between">
+      <div class="flex-1 min-w-0">
+        <span data-dashboard-bone class="h-3.5" :style="'width: ' + (30 + (row % 3) * 12) + '%'"></span>
+        <span data-dashboard-bone class="mt-2 h-3 w-1/2"></span>
+      </div>
+      <span data-dashboard-bone class="flex-none h-8 w-24" style="border-radius: 8px"></span>
+    </div>
   </section>
 
   <section :else-if="!authenticated()" class="p-8 text-center" data-settings-panel>

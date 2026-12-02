@@ -184,10 +184,7 @@ onMount(() => {
       <div class="w-full sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search activity log" ariaLabel="Search activity log" /></div>
     </div>
 
-    <div :if="loading()" class="flex items-center justify-center py-16 text-neutral-500 text-sm dark:text-neutral-400">
-      <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-      Loading activity log...
-    </div>
+    <div :if="loading()"><SkeletonTable label="Loading activity log" :framed="false" :rows="6" :columns="5" /></div>
 
     <EmptyState :if="!loading() && !loadError() && filteredRecords().length === 0" icon="i-hugeicons-activity-03" :title="search() ? 'No matching records' : 'No activity has been recorded.'" :description="search() ? 'Try a different search term.' : 'New records will appear here automatically.'" />
 

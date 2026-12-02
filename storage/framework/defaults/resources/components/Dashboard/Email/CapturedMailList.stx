@@ -39,10 +39,7 @@ function rowClass(id: string): string {
   </div>
 
   <div class="overflow-y-auto flex-1">
-    <div :if="loading()" aria-live="polite" class="flex gap-2 items-center justify-center p-8 text-gray-500 text-sm dark:text-neutral-400">
-      <span class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
-      Loading captured mail
-    </div>
+    <div :if="loading()"><SkeletonList label="Loading captured mail" :rows="6" mark="none" :framed="false" /></div>
     <div :if="error() && !loading()" role="alert" class="p-8 text-center text-red-600 text-sm dark:text-red-300">{{ error() }}</div>
     <div :if="!loading() && !error() && rows().length === 0" aria-live="polite" class="p-8 text-center">
       <span class="block mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-mail-send-02"></span>
