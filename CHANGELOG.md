@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.758...v0.75.759)
+
+## 🐛 Bug Fixes
+
+- **config**: skip config files that cannot be a namespace instead of refusing to boot ([45be8ad](https://github.com/stacksjs/stacks/commit/45be8ad)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.757...v0.75.758)
 
 ## ✨ Features
