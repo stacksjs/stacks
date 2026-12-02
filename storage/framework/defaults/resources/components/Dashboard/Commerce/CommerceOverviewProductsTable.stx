@@ -10,10 +10,7 @@ const loading = useReactiveProp('loading', false)
     <h2 class="font-semibold text-base text-gray-900 dark:text-white">Top selling products</h2>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Ranked by non-cancelled units sold.</p>
   </div>
-  <div :if="loading() && products().length === 0" class="flex items-center justify-center p-10 text-gray-500 text-sm dark:text-neutral-400">
-    <span class="mr-2 h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
-    Loading product sales
-  </div>
+  <div :if="loading() && products().length === 0"><SkeletonTable label="Loading product sales" :framed="false" :rows="5" :columns="3" /></div>
   <div :else-if="products().length === 0" class="p-10 text-center">
     <p class="font-medium text-gray-900 text-sm dark:text-white">No product sales recorded</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Order items in this range will appear here.</p>
