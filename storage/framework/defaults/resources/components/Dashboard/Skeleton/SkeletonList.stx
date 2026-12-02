@@ -1,0 +1,33 @@
+<script client>
+// The shape of a list that is still being asked for: rows of a mark and two
+// lines, in the frame the list will have, so nothing moves when it comes.
+// When it is seen: functions/dashboard-loading.ts.
+import { skeletonRange, skeletonSize } from '@stacksjs/defaults/functions/dashboard-loading'
+
+const label = useReactiveProp('label', 'Loading')
+const rows = useReactiveProp('rows', 5)
+// What leads each row: 'icon' (a rounded square), 'avatar' (a circle) or 'none'.
+const mark = useReactiveProp('mark', 'icon')
+// Off inside something that already has an edge, such as a card or a drawer.
+const framed = useReactiveProp('framed', true)
+
+const rowList = derived(() => skeletonRange(rows()))
+const markStyle = derived(() => mark() === 'avatar' ? 'border-radius: 9999px' : 'border-radius: 8px')
+const frameClass = derived(() => framed()
+  ? 'overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10'
+  : 'overflow-hidden')
+</script>
+
+<div role="status" data-dashboard-skeleton :class="frameClass()">
+  <span class="sr-only" :text="label()"></span>
+  <div aria-hidden="true" class="divide-black/5 divide-y dark:divide-white/5">
+    <div :for="row in rowList()" class="flex gap-3 items-center px-4 py-3.5">
+      <span :if="mark() !== 'none'" data-dashboard-bone class="flex-none h-8 w-8" :style="markStyle()"></span>
+      <div class="flex-1 min-w-0">
+        <span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(row, 0)"></span>
+        <span data-dashboard-bone class="mt-2 h-3" :style="'max-width: 60%; width: ' + skeletonSize(row, 2)"></span>
+      </div>
+      <span data-dashboard-bone class="flex-none h-3 w-12"></span>
+    </div>
+  </div>
+</div>

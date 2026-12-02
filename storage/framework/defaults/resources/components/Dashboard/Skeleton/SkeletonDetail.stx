@@ -1,0 +1,37 @@
+<script client>
+// The shape of a record that is still being asked for: a card for each
+// section, each a heading and pairs of a label and its value, laid out as the
+// record will be. No label or value is known yet, so none is written. When it
+// is seen: functions/dashboard-loading.ts.
+import { skeletonRange, skeletonSize } from '@stacksjs/defaults/functions/dashboard-loading'
+
+const label = useReactiveProp('label', 'Loading')
+const sections = useReactiveProp('sections', 1)
+const fields = useReactiveProp('fields', 6)
+// 2 lays the pairs out side by side from a small screen up, as a record's
+// sections are; 1 stacks them.
+const columns = useReactiveProp('columns', 2)
+
+const sectionList = derived(() => skeletonRange(sections()))
+const fieldList = derived(() => skeletonRange(fields()))
+const pairsClass = derived(() => Number(columns()) === 2
+  ? 'grid gap-x-8 gap-y-6 grid-cols-1 sm:grid-cols-2 p-6'
+  : 'flex flex-col gap-6 p-6')
+</script>
+
+<div role="status" data-dashboard-skeleton class="flex flex-col gap-6">
+  <span class="sr-only" :text="label()"></span>
+  <div :for="section in sectionList()" aria-hidden="true" class="min-w-0">
+    <Card padding="none">
+      <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
+        <span data-dashboard-bone class="h-4 w-32"></span>
+      </div>
+      <div :class="pairsClass()">
+        <div :for="field in fieldList()" class="min-w-0">
+          <span data-dashboard-bone class="h-3 w-24"></span>
+          <span data-dashboard-bone class="mt-2.5 h-3.5" :style="'width: ' + skeletonSize(field + section, 1)"></span>
+        </div>
+      </div>
+    </Card>
+  </div>
+</div>

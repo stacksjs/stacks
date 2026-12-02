@@ -1,0 +1,32 @@
+<script client>
+// The shape of a table that is still being asked for: a header and rows of
+// bars, in the frame the table will have, so nothing moves when it comes. No
+// column name, count or footer, since none is known yet. When it is seen:
+// functions/dashboard-loading.ts.
+import { skeletonRange, skeletonSize } from '@stacksjs/defaults/functions/dashboard-loading'
+
+const label = useReactiveProp('label', 'Loading')
+const rows = useReactiveProp('rows', 6)
+const columns = useReactiveProp('columns', 4)
+// Off inside something that already has an edge, such as a card.
+const framed = useReactiveProp('framed', true)
+
+const rowList = derived(() => skeletonRange(rows()))
+const columnList = derived(() => skeletonRange(columns()))
+const gridStyle = derived(() => `grid-template-columns: repeat(${Math.max(columnList().length, 1)}, minmax(0, 1fr))`)
+const frameClass = derived(() => framed()
+  ? 'overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10'
+  : 'overflow-hidden')
+</script>
+
+<div role="status" data-dashboard-skeleton :class="frameClass()">
+  <span class="sr-only" :text="label()"></span>
+  <div aria-hidden="true">
+    <div class="grid gap-6 px-4 py-3 bg-neutral-50 dark:bg-white/5" :style="gridStyle()">
+      <span :for="column in columnList()" data-dashboard-bone class="h-3" :style="'max-width: 7rem; width: ' + skeletonSize(column, 3)"></span>
+    </div>
+    <div :for="row in rowList()" class="grid gap-6 items-center px-4 py-4 border-black/5 border-t dark:border-white/5" :style="gridStyle()">
+      <span :for="column in columnList()" data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(row, column)"></span>
+    </div>
+  </div>
+</div>
