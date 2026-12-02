@@ -407,6 +407,14 @@ async function startDefaultServer() {
         }
       }
 
+      // The analytics tag in each page's head, when config/analytics.ts asks
+      // for it (`injectHead`). Before the headers below, so they see the
+      // body the browser gets. Mirrors `buddy serve`.
+      if ((config as { analytics?: { injectHead?: boolean } }).analytics?.injectHead) {
+        const { injectAnalyticsHead } = await import('@stacksjs/analytics')
+        current = await injectAnalyticsHead(req, current, (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics, { onWarning: message => log.warn(message) }) ?? current
+      }
+
       // Apply headers to the response the browser will actually receive.
       const securityResponse = applyViewSecurityHeaders(req, current, embeddableRules)
       const secured = applyResponseHeaders(req, securityResponse ?? current, config.server?.headers)

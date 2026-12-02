@@ -661,6 +661,14 @@ export async function startProductionServer(options?: { port?: string | number, 
             }
           }
 
+          // The analytics tag in each page's head, when config/analytics.ts asks
+          // for it (`injectHead`). Before the headers below, so they see the
+          // body the browser gets. Mirrors `buddy dev`.
+          if ((config as { analytics?: { injectHead?: boolean } }).analytics?.injectHead) {
+            const { injectAnalyticsHead } = await import('@stacksjs/analytics')
+            current = await injectAnalyticsHead(req, current, (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics, { onWarning: message => log.warn(message) }) ?? current
+          }
+
           // Stamp the selected response, including CMS replacements and errors.
           const securityResponse = applyViewSecurityHeaders(req, current, embeddableRules)
           const secured = applyResponseHeaders(req, securityResponse ?? current, config.server?.headers)

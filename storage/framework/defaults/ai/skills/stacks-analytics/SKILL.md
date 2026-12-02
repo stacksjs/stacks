@@ -38,9 +38,13 @@ and so does a selected third-party driver missing its config (the message names
 the exact key to set). An app with no `driver` defaults to AnalyticsHQ. It emits
 nothing until `drivers.analyticshq.siteId` is set.
 
-Nothing injects the script for you - a framework that silently posted pageviews
-to a third party would be the wrong default. Render it yourself in the layout
-that should carry it.
+By default nothing injects the script - a framework that silently posted
+pageviews to a third party would be the wrong default. Render it yourself in the
+layout that should carry it, or opt in with `injectHead: true` in
+`config/analytics.ts`: `buddy dev` and `buddy serve` then put the tag before
+`</head>` on every full HTML page. `enabled` and `environments` still apply,
+paths in `injectHeadExcept` (default `['/dashboard/**']`) get none, and a page
+that already loads the script keeps its one tag and logs a warning.
 
 ## Drivers
 
@@ -168,7 +172,7 @@ Analytics dashboard at `/dashboard/analytics` displays:
 - Engagement metrics
 
 ## Gotchas
-- Selecting a driver does not inject anything - call `generateAnalyticsScript()` in your layout
+- Selecting a driver does not inject anything - call `generateAnalyticsScript()` in your layout, or set `injectHead: true`
 - A misconfigured third-party driver throws rather than emitting nothing; the message names the config key
 - AnalyticsHQ is the first-party default and emits nothing until its site id is set
 - `honorDnt: true` respects browser Do Not Track settings

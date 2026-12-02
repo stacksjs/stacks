@@ -397,8 +397,9 @@ const { content } = await createAIClient(config.ai).generate([{ role: 'user', co
 - **Sites:** `@stacksjs/sites` provides `siteResolver`, `currentSite()` and
   `forSite(query, column, siteId)`. Queries are not scoped to a site automatically.
 - **Newsletter:** `newsletter.subscribe(email, { list })` from `@stacksjs/newsletter`.
-- **Analytics:** render `getAnalyticsHead(analytics)` in your layout. Nothing
-  is injected for you.
+- **Analytics:** render `getAnalyticsHead(analytics)` in your layout, or set
+  `injectHead: true` in `config/analytics.ts` and the stx servers add the tag
+  to every page's head (not the dashboard, and not twice).
 - **Images:** `image(src).widths([320, 640]).formats(['avif', 'webp']).generate()`.
 - **Charts:** `new Chart(canvas, { type, data })` from `@stacksjs/charts`.
 - **Gotcha:** the default `User` is not `billable`. Publish it and enable the

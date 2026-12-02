@@ -11,6 +11,12 @@ export default {
   driver: 'analyticshq',
   environments: ['production', 'staging'],
 
+  // Put the driver's tag in every page's <head> for you, rather than rendering
+  // `getAnalyticsHead(analytics)` in a layout. Paths in `injectHeadExcept`
+  // (default: the dashboard) get none, and a page that already loads the
+  // script is left alone with a warning.
+  injectHead: false,
+
   drivers: {
     analyticshq: {
       siteId: 'd61994a9bf380d24c81029c3',

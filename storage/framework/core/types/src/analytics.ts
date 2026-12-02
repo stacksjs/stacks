@@ -19,6 +19,22 @@ export interface AnalyticsOptions {
   capturePageviews?: boolean
 
   /**
+   * Put the driver's tag in the `<head>` of every page `buddy dev` and
+   * `buddy serve` render, so a layout does not have to (stacksjs/stacks#3578).
+   * `enabled` and `environments` still decide whether there is a tag. A page
+   * that already loads the script is left alone, with a warning. Off by
+   * default.
+   */
+  injectHead?: boolean
+
+  /**
+   * Paths that get no injected tag: `*` matches within a segment, `**` across
+   * segments, and `/admin/**` also matches `/admin`.
+   * @default ['/dashboard/**']
+   */
+  injectHeadExcept?: readonly string[]
+
+  /**
    * A master switch. `false` renders no analytics at all; `true` does not
    * bypass {@link AnalyticsOptions.environments}, so it cannot be used to turn
    * production reporting on from a laptop by accident (stacksjs/stacks#2792).
