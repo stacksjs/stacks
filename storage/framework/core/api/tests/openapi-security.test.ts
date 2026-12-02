@@ -82,3 +82,12 @@ describe('the committed document', () => {
     expect(missing).toEqual([])
   })
 })
+
+describe('API keys (stacksjs/stacks#3555)', () => {
+  test('the api middleware documents the key header, and its scopes', () => {
+    const security = operationSecurity(['api:geocode.read'])
+    expect(security.security).toEqual([{ apiKeyAuth: [] }])
+    expect(security.scopes).toEqual(['geocode.read'])
+    expect(defaultSecuritySchemes('auth-token', 'X-Maps-Key').apiKeyAuth).toMatchObject({ type: 'apiKey', in: 'header', name: 'X-Maps-Key' })
+  })
+})

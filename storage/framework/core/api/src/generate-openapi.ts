@@ -460,13 +460,15 @@ export async function generateOpenApi(options: {
   // The login cookie's name, for the cookie scheme. From committed config, so
   // it is the same on every machine.
   let cookieName = 'auth-token'
+  let apiKeyHeader = 'X-Api-Key'
   try {
     const { config } = await import('@stacksjs/config')
-    const configured = (config.auth as { cookie?: { name?: unknown } } | undefined)?.cookie?.name
-    if (typeof configured === 'string' && configured.length > 0) cookieName = configured
+    const authConfig = config.auth as { cookie?: { name?: unknown }, apiKeys?: { header?: unknown } } | undefined
+    if (typeof authConfig?.cookie?.name === 'string' && authConfig.cookie.name.length > 0) cookieName = authConfig.cookie.name
+    if (typeof authConfig?.apiKeys?.header === 'string' && authConfig.apiKeys.header.length > 0) apiKeyHeader = authConfig.apiKeys.header
   }
-  catch { /* the default name */ }
-  const availableSchemes: Record<string, SecuritySchemeObject> = { ...defaultSecuritySchemes(cookieName), ...openapiSecurity.securitySchemes }
+  catch { /* the default names */ }
+  const availableSchemes: Record<string, SecuritySchemeObject> = { ...defaultSecuritySchemes(cookieName, apiKeyHeader), ...openapiSecurity.securitySchemes }
   const usedSchemes = new Set<string>()
 
   const spec: OpenApiSpec = {

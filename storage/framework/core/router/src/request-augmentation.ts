@@ -130,6 +130,20 @@ export interface StacksRequestMarkers {
   _authenticatedUser?: AuthenticatedUser
 
   /**
+   * The API key the `api` middleware verified (an `@stacksjs/auth`
+   * `ApiKeyRecord`), and what it belongs to (stacksjs/stacks#3555).
+   */
+  _apiKey?: {
+    id: number
+    ownerType: string
+    ownerId: string
+    name: string
+    kind: 'publishable' | 'secret'
+    scopes: string[]
+  }
+  _apiKeyOwner?: { type: string, id: string }
+
+  /**
    * The access token row matched against the bearer token by the
    * Auth middleware. Used by `request.userToken()` / `tokenCan()`.
    *

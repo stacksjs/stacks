@@ -85,6 +85,7 @@ export function frameworkDatetimeTables(): string[] {
     'two_factor_pending_secrets',
     'webauthn_challenges',
     'oauth_flows',
+    'api_keys',
     // rbac-tables.ts
     'roles',
     'permissions',

@@ -476,6 +476,22 @@ export interface AuthOptions {
   }
 
   /**
+   * First-party API keys and the `api` middleware (stacksjs/stacks#3555).
+   */
+  apiKeys?: {
+    /** The header a key is read from, besides `Authorization: Bearer`. @default 'X-Api-Key' */
+    header?: string
+    /** The prefix each kind of key starts with. @default { publishable: 'pk_', secret: 'sk_' } */
+    prefixes?: { publishable?: string, secret?: string }
+    /** How long a verified key is trusted without asking the database again, in seconds. @default 30 */
+    cacheTtlSeconds?: number
+    /** How long an unknown key is remembered as unknown, in seconds. @default 5 */
+    negativeCacheTtlSeconds?: number
+    /** How long `last_used_at` updates are gathered before they are written, in seconds. @default 60 */
+    usageFlushSeconds?: number
+  }
+
+  /**
    * Team roles and seats (stacksjs/stacks#3590).
    */
   teams?: {

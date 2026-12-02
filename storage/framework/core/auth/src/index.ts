@@ -95,6 +95,7 @@ export * from './two-factor-recovery-codes'
 export * from './team'
 export * from './team-roles'
 export * from './team-seats'
+export * from './api-keys'
 
 // Referral codes, signup attribution, and server-verified conversions.
 export * from './referrals'

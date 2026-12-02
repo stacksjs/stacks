@@ -307,6 +307,47 @@ const expiredCount = await Auth.pruneExpiredTokens()
 const revokedCount = await Auth.pruneRevokedTokens()
 ```
 
+## API Keys
+
+For a public API, issue API keys rather than personal access tokens. A key belongs to anything (a team, a project, a user), never expires unless told to, needs no refresh token, and is checked with one indexed lookup that is then cached in process. Only its SHA-256 digest is stored; the plaintext is returned once.
+
+```ts
+import { createApiKey, revokeApiKey, rotateApiKey } from '@stacksjs/auth'
+
+// A server key, limited to scopes and an address range.
+const { plaintext, key } = await createApiKey({
+  owner: { type: 'Team', id: team.id },
+  name: 'Production server',
+  scopes: ['geocode.read', 'tiles.read'],
+  allowedIps: ['203.0.113.0/24'],
+})
+
+// A browser key: publishable, and only from the listed origins.
+await createApiKey({
+  owner: { type: 'Team', id: team.id },
+  name: 'Website',
+  kind: 'publishable',
+  allowedOrigins: ['https://example.com', 'https://*.example.com'],
+})
+
+await rotateApiKey(key.id) // a replacement with the same settings; the old key is revoked
+await revokeApiKey(key.id)
+```
+
+Protect routes with the `api` middleware, naming the scopes a route needs after the colon:
+
+```ts
+route.group({ prefix: '/v1', middleware: 'api' }, () => {
+  route.get('/geocode', 'Actions/GeocodeAction').middleware('api:geocode.read')
+})
+```
+
+The key is read from the `X-Api-Key` header (`config.auth.apiKeys.header`) or `Authorization: Bearer <key>` when the bearer starts with a key prefix (`pk_` / `sk_` by default, `config.auth.apiKeys.prefixes`). A missing, unknown, revoked or expired key is a `401`; a key outside its IP allowlist, a publishable key from an origin it does not list, or a key without the route's scopes is a `403`. The verified key is on `request._apiKey` and its owner on `request._apiKeyOwner`.
+
+Verified keys are cached for `cacheTtlSeconds` (30) and unknown ones for `negativeCacheTtlSeconds` (5), so a revocation reaches other processes within that time. `last_used_at` is gathered and written every `usageFlushSeconds` (60), one update per key, not per request.
+
+The `api_keys` table is created by `buddy migrate` with the other auth tables. Apps that used personal access tokens as API keys can issue a key per integration with `createApiKey()` and keep accepting the old tokens on the old routes until clients have moved.
+
 ## Middleware
 
 ### Auth Middleware

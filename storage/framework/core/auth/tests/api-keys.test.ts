@@ -1,0 +1,173 @@
+/**
+ * stacksjs/stacks#3555: first-party API keys and an `api` middleware that
+ * enforces them. Against a real SQLite database with the auth tables migrated.
+ */
+
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+
+const DB_PATH = join(tmpdir(), `stacks-api-keys-${process.pid}.sqlite`)
+process.env.DB_CONNECTION = 'sqlite'
+process.env.DB_DATABASE_PATH = DB_PATH
+process.env.APP_ENV = 'test'
+
+const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, migrateAuthTables } = await import('@stacksjs/database')
+const { config } = await import('@stacksjs/config')
+const keys = await import('../src/api-keys')
+const { default: ApiMiddleware } = await import('../../../defaults/app/Middleware/Api')
+
+const auth = config.auth as Record<string, any>
+const apiKeysBefore = auth.apiKeys
+const TEAM = { type: 'Team', id: 7 }
+
+function request(headers: Record<string, string> = {}, params?: string): any {
+  const req = new Request('http://localhost/v1/geocode', { headers }) as any
+  req._middlewareParams = params ? { api: params } : undefined
+  return req
+}
+
+beforeAll(async () => {
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(`${DB_PATH}${suffix}`))
+      unlinkSync(`${DB_PATH}${suffix}`)
+  }
+  const release = await acquireDbConfigLock()
+  try {
+    await ensureDatabaseConfigLoaded()
+    initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } } })
+  }
+  finally {
+    release()
+  }
+  auth.apiKeys = { cacheTtlSeconds: 30, negativeCacheTtlSeconds: 30, usageFlushSeconds: 3600 }
+  expect(await migrateAuthTables()).toMatchObject({ success: true })
+})
+
+beforeEach(async () => {
+  keys.clearApiKeyCache()
+  await keys.flushApiKeyUsage()
+  await db.unsafe('DELETE FROM api_keys').execute()
+})
+
+afterAll(() => {
+  auth.apiKeys = apiKeysBefore
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      if (existsSync(`${DB_PATH}${suffix}`))
+        unlinkSync(`${DB_PATH}${suffix}`)
+    }
+    catch {
+      // best effort
+    }
+  }
+})
+
+describe('createApiKey()', () => {
+  test('returns the plaintext once and stores only its digest', async () => {
+    const { plaintext, key } = await keys.createApiKey({ owner: TEAM, name: 'Server', scopes: ['geocode.read'] })
+    expect(plaintext.startsWith('sk_')).toBe(true)
+    expect(key.hint.startsWith('sk_')).toBe(true)
+    const [row] = await db.unsafe('SELECT * FROM api_keys').execute() as unknown as Array<Record<string, unknown>>
+    expect(Object.values(row!)).not.toContain(plaintext)
+    expect(row!.key_hash).toHaveLength(64)
+  })
+
+  test('refuses a publishable key without origins, and a malformed IP rule', async () => {
+    await expect(keys.createApiKey({ owner: TEAM, name: 'Browser', kind: 'publishable' })).rejects.toThrow('origins')
+    await expect(keys.createApiKey({ owner: TEAM, name: 'Bad', allowedIps: ['10.0.0.0/99'] })).rejects.toThrow('CIDR')
+  })
+})
+
+describe('the api middleware', () => {
+  test('accepts a valid key from the header or as a bearer, and attaches it', async () => {
+    const { plaintext, key } = await keys.createApiKey({ owner: TEAM, name: 'Server', scopes: ['geocode.read'] })
+    const viaHeader = request({ 'x-api-key': plaintext }, 'geocode.read')
+    await ApiMiddleware.handle(viaHeader)
+    expect(viaHeader._apiKey.id).toBe(key.id)
+    expect(viaHeader._apiKeyOwner).toEqual({ type: 'Team', id: '7' })
+
+    await expect(ApiMiddleware.handle(request({ authorization: `Bearer ${plaintext}` }))).resolves.toBeUndefined()
+  })
+
+  test('refuses a request without a key (401), and an unknown one (401)', async () => {
+    await expect(ApiMiddleware.handle(request())).rejects.toMatchObject({ status: 401 })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': 'sk_nope' }))).rejects.toMatchObject({ status: 401 })
+    // A bearer that is not shaped like a key is left to other middleware.
+    expect(keys.apiKeyFromRequest(request({ authorization: 'Bearer 12|personal-token' }))).toBeNull()
+  })
+
+  test('refuses a revoked key and an expired key (401)', async () => {
+    const revoked = await keys.createApiKey({ owner: TEAM, name: 'Old' })
+    await keys.revokeApiKey(revoked.key.id)
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': revoked.plaintext }))).rejects.toMatchObject({ status: 401 })
+
+    const expired = await keys.createApiKey({ owner: TEAM, name: 'Expired', expiresAt: new Date(Date.now() - 1000) })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': expired.plaintext }))).rejects.toMatchObject({ status: 401 })
+  })
+
+  test('refuses a key lacking the route\'s scope (403); * covers anything', async () => {
+    const narrow = await keys.createApiKey({ owner: TEAM, name: 'Narrow', scopes: ['tiles.read'] })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': narrow.plaintext }, 'geocode.read'))).rejects.toMatchObject({ status: 403 })
+    const wide = await keys.createApiKey({ owner: TEAM, name: 'Wide', scopes: ['*'] })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': wide.plaintext }, 'geocode.read,tiles.read'))).resolves.toBeUndefined()
+  })
+
+  test('refuses a publishable key from a disallowed origin (403)', async () => {
+    const browser = await keys.createApiKey({ owner: TEAM, name: 'Browser', kind: 'publishable', allowedOrigins: ['https://maps.example.com', 'https://*.example.org'] })
+    expect(browser.plaintext.startsWith('pk_')).toBe(true)
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': browser.plaintext, 'origin': 'https://maps.example.com' }))).resolves.toBeUndefined()
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': browser.plaintext, 'origin': 'https://app.example.org' }))).resolves.toBeUndefined()
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': browser.plaintext, 'origin': 'https://evil.test' }))).rejects.toMatchObject({ status: 403 })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': browser.plaintext }))).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('the hot path', () => {
+  test('a repeated key is not looked up in the database every time, nor is a repeated unknown one', async () => {
+    const { plaintext } = await keys.createApiKey({ owner: TEAM, name: 'Server' })
+    expect((await keys.verifyApiKey(request({ 'x-api-key': plaintext }))).ok).toBe(true)
+    // Gone from the table: a verification that asked the database would now fail.
+    await db.unsafe('DELETE FROM api_keys').execute()
+    expect((await keys.verifyApiKey(request({ 'x-api-key': plaintext }))).ok).toBe(true)
+
+    expect((await keys.verifyApiKey(request({ 'x-api-key': 'sk_unknown' }))).ok).toBe(false)
+    const late = await keys.createApiKey({ owner: TEAM, name: 'Late' })
+    expect((await keys.verifyApiKey(request({ 'x-api-key': late.plaintext }))).ok).toBe(true)
+  })
+
+  test('last_used_at is written once per flush, however many requests a key served', async () => {
+    const { plaintext, key } = await keys.createApiKey({ owner: TEAM, name: 'Server' })
+    for (let i = 0; i < 25; i++)
+      await keys.verifyApiKey(request({ 'x-api-key': plaintext }))
+    const [before] = await db.unsafe(`SELECT last_used_at FROM api_keys WHERE id = ${key.id}`).execute() as unknown as Array<{ last_used_at: string | null }>
+    expect(before?.last_used_at).toBeNull()
+    expect(await keys.flushApiKeyUsage()).toBe(1)
+    const [after] = await db.unsafe(`SELECT last_used_at FROM api_keys WHERE id = ${key.id}`).execute() as unknown as Array<{ last_used_at: string | null }>
+    expect(after?.last_used_at).toBeTruthy()
+  })
+})
+
+describe('rotateApiKey()', () => {
+  test('issues a replacement with the same settings and revokes the old key', async () => {
+    const old = await keys.createApiKey({ owner: TEAM, name: 'Server', scopes: ['geocode.read'], allowedIps: ['10.0.0.0/8'] })
+    const fresh = await keys.rotateApiKey(old.key.id)
+    expect(fresh.plaintext).not.toBe(old.plaintext)
+    expect(fresh.key).toMatchObject({ name: 'Server', scopes: ['geocode.read'], allowedIps: ['10.0.0.0/8'] })
+    const listed = await keys.listApiKeys(TEAM)
+    expect(listed.find(k => k.id === old.key.id)?.revokedAt).toBeTruthy()
+  })
+})
+
+describe('IP rules', () => {
+  test('match addresses and CIDR ranges, v4 and v6', () => {
+    expect(keys.ipAllowed('10.1.2.3', ['10.0.0.0/8'])).toBe(true)
+    expect(keys.ipAllowed('::ffff:10.1.2.3', ['10.0.0.0/8'])).toBe(true)
+    expect(keys.ipAllowed('11.0.0.1', ['10.0.0.0/8', '192.168.1.5'])).toBe(false)
+    expect(keys.ipAllowed('2001:db8::7', ['2001:db8::/32'])).toBe(true)
+    expect(keys.ipAllowed(null, ['10.0.0.0/8'])).toBe(false)
+    expect(keys.ipAllowed(null, [])).toBe(true)
+  })
+})

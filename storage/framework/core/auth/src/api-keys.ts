@@ -1,0 +1,422 @@
+import { BlockList, isIP } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { config } from '@stacksjs/config'
+import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { clientAddress } from '@stacksjs/router'
+import { generateApiKey, hashApiKey } from '@stacksjs/security'
+
+/**
+ * First-party API keys (stacksjs/stacks#3555).
+ *
+ * A key is `prefix + 32 random bytes`, shown to its owner once and stored only
+ * as a SHA-256 digest in `api_keys` (created by `migrateAuthTables`). Unlike a
+ * personal access token it belongs to anything (a team, a project, a user),
+ * never expires unless told to, needs no refresh token, and is checked with
+ * one indexed lookup that is then cached in process.
+ *
+ * - `publishable` keys are meant for browsers and only work from the origins
+ *   they list.
+ * - `secret` keys are for servers.
+ * - Either may be limited to IP addresses or CIDR ranges, to scopes, and to an
+ *   expiry.
+ */
+
+export type ApiKeyKind = 'publishable' | 'secret'
+
+/** An `api_keys` row, decoded. */
+export interface ApiKeyRecord {
+  id: number
+  uuid: string | null
+  ownerType: string
+  ownerId: string
+  name: string
+  kind: ApiKeyKind
+  prefix: string
+  hint: string
+  scopes: string[]
+  allowedOrigins: string[]
+  allowedIps: string[]
+  expiresAt: Date | null
+  lastUsedAt: Date | null
+  revokedAt: Date | null
+  createdAt: Date | null
+}
+
+/** `config.auth.apiKeys`. */
+export interface ApiKeysConfig {
+  /** The header a key is read from, besides `Authorization: Bearer`. @default 'X-Api-Key' */
+  header?: string
+  /** The prefix each kind of key starts with. @default { publishable: 'pk_', secret: 'sk_' } */
+  prefixes?: Partial<Record<ApiKeyKind, string>>
+  /** How long a verified key is trusted without asking the database again. @default 30 */
+  cacheTtlSeconds?: number
+  /** How long an unknown key is remembered as unknown. @default 5 */
+  negativeCacheTtlSeconds?: number
+  /** How long `last_used_at` updates are gathered before they are written. @default 60 */
+  usageFlushSeconds?: number
+}
+
+function settings(): Required<Omit<ApiKeysConfig, 'prefixes'>> & { prefixes: Record<ApiKeyKind, string> } {
+  const configured = ((config.auth as { apiKeys?: ApiKeysConfig } | undefined)?.apiKeys) ?? {}
+  return {
+    header: configured.header ?? 'X-Api-Key',
+    prefixes: { publishable: configured.prefixes?.publishable ?? 'pk_', secret: configured.prefixes?.secret ?? 'sk_' },
+    cacheTtlSeconds: configured.cacheTtlSeconds ?? 30,
+    negativeCacheTtlSeconds: configured.negativeCacheTtlSeconds ?? 5,
+    usageFlushSeconds: configured.usageFlushSeconds ?? 60,
+  }
+}
+
+const TABLE = 'api_keys'
+
+function parseList(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.map(String)
+  if (typeof value !== 'string' || value === '')
+    return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.map(String) : []
+  }
+  catch {
+    return []
+  }
+}
+
+function parseDate(value: unknown): Date | null {
+  if (value === null || value === undefined || value === '')
+    return null
+  if (value instanceof Date)
+    return value
+  const text = String(value)
+  // `YYYY-MM-DD HH:MM:SS`, as sqlDateTime() writes it, is UTC.
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function decode(row: Record<string, unknown>): ApiKeyRecord {
+  return {
+    id: Number(row.id),
+    uuid: row.uuid == null ? null : String(row.uuid),
+    ownerType: String(row.owner_type),
+    ownerId: String(row.owner_id),
+    name: String(row.name),
+    kind: row.kind === 'publishable' ? 'publishable' : 'secret',
+    prefix: String(row.prefix ?? ''),
+    hint: String(row.hint ?? ''),
+    scopes: parseList(row.scopes),
+    allowedOrigins: parseList(row.allowed_origins),
+    allowedIps: parseList(row.allowed_ips),
+    expiresAt: parseDate(row.expires_at),
+    lastUsedAt: parseDate(row.last_used_at),
+    revokedAt: parseDate(row.revoked_at),
+    createdAt: parseDate(row.created_at),
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lifecycle                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export interface CreateApiKeyOptions {
+  /** What the key belongs to: `{ type: 'Team', id: 7 }`. */
+  owner: { type: string, id: number | string }
+  name: string
+  /** @default 'secret' */
+  kind?: ApiKeyKind
+  /** What the key may do; `['*']` for everything. Empty means no scoped route accepts it. */
+  scopes?: string[]
+  /** Origins a publishable key works from: `https://example.com`, `https://*.example.com`. */
+  allowedOrigins?: string[]
+  /** IP addresses or CIDR ranges the key works from. Empty allows any. */
+  allowedIps?: string[]
+  expiresAt?: Date | null
+}
+
+/** A created key: the plaintext, shown once, and the stored record. */
+export interface CreatedApiKey {
+  plaintext: string
+  key: ApiKeyRecord
+}
+
+function validateIps(ips: readonly string[]): void {
+  for (const entry of ips) {
+    const [address, bits] = entry.split('/')
+    const family = isIP(address ?? '')
+    const width = family === 4 ? 32 : 128
+    if (!family || (bits !== undefined && (!/^\d+$/.test(bits) || Number(bits) > width)))
+      throw new Error(`[api-keys] "${entry}" is not an IP address or CIDR range.`)
+  }
+}
+
+/** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
+export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
+  const kind = options.kind ?? 'secret'
+  if (!options.name?.trim())
+    throw new Error('[api-keys] A key needs a name.')
+  if (kind === 'publishable' && !(options.allowedOrigins?.length))
+    throw new Error('[api-keys] A publishable key needs the origins it may be used from (allowedOrigins).')
+  validateIps(options.allowedIps ?? [])
+
+  const prefix = settings().prefixes[kind]
+  const generated = generateApiKey(prefix)
+  const uuid = randomUUID()
+  const now = sqlDateTime()
+  await (db as any).insertInto(TABLE).values({
+    uuid,
+    owner_type: options.owner.type,
+    owner_id: String(options.owner.id),
+    name: options.name.trim(),
+    kind,
+    prefix,
+    key_hash: generated.hash,
+    hint: generated.hint,
+    scopes: JSON.stringify(options.scopes ?? []),
+    allowed_origins: JSON.stringify(options.allowedOrigins ?? []),
+    allowed_ips: JSON.stringify(options.allowedIps ?? []),
+    expires_at: options.expiresAt ? sqlDateTime(options.expiresAt) : null,
+    created_at: now,
+    updated_at: now,
+  }).execute()
+  const row = await (db as any).selectFrom(TABLE).where('uuid', '=', uuid).selectAll().executeTakeFirst()
+  if (!row)
+    throw new Error('[api-keys] The created key could not be read back.')
+  return { plaintext: generated.key, key: decode(row) }
+}
+
+/** Keys an owner holds, newest first. Revoked keys included; their `revokedAt` says so. */
+export async function listApiKeys(owner: { type: string, id: number | string }): Promise<ApiKeyRecord[]> {
+  const rows = await (db as any).selectFrom(TABLE)
+    .where('owner_type', '=', owner.type)
+    .where('owner_id', '=', String(owner.id))
+    .orderBy('id', 'desc')
+    .selectAll()
+    .execute() as Array<Record<string, unknown>>
+  return rows.map(decode)
+}
+
+/** Revoke a key. Other processes stop accepting it within `cacheTtlSeconds`. */
+export async function revokeApiKey(id: number): Promise<boolean> {
+  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at']).executeTakeFirst()
+  if (!row)
+    return false
+  forgetCached(String(row.key_hash))
+  if (row.revoked_at)
+    return true
+  const now = sqlDateTime()
+  await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
+  return true
+}
+
+/**
+ * Replace a key with a new one holding the same name, owner, kind, scopes and
+ * restrictions, and revoke the old one. Returns the new plaintext, once.
+ */
+export async function rotateApiKey(id: number): Promise<CreatedApiKey> {
+  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+  if (!row)
+    throw new Error(`[api-keys] No API key ${id}.`)
+  const old = decode(row)
+  if (old.revokedAt)
+    throw new Error(`[api-keys] API key ${id} is revoked; create a new one instead.`)
+  const created = await createApiKey({
+    owner: { type: old.ownerType, id: old.ownerId },
+    name: old.name,
+    kind: old.kind,
+    scopes: old.scopes,
+    allowedOrigins: old.allowedOrigins,
+    allowedIps: old.allowedIps,
+    expiresAt: old.expiresAt,
+  })
+  await revokeApiKey(id)
+  return created
+}
+
+/* -------------------------------------------------------------------------- */
+/* Verification                                                                */
+/* -------------------------------------------------------------------------- */
+
+interface CachedLookup {
+  key: ApiKeyRecord | null
+  until: number
+}
+
+const cache = new Map<string, CachedLookup>()
+const MAX_CACHED = 10_000
+
+function forgetCached(hash: string): void {
+  cache.delete(hash)
+}
+
+/** Forget every cached lookup (tests, or after changing keys out of band). */
+export function clearApiKeyCache(): void {
+  cache.clear()
+}
+
+async function lookup(hash: string): Promise<ApiKeyRecord | null> {
+  const now = Date.now()
+  const cached = cache.get(hash)
+  if (cached && cached.until > now)
+    return cached.key
+
+  const row = await (db as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
+  const key = row ? decode(row) : null
+  const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
+  if (cache.size >= MAX_CACHED)
+    cache.delete(cache.keys().next().value!)
+  cache.set(hash, { key, until: now + (key ? cacheTtlSeconds : negativeCacheTtlSeconds) * 1000 })
+  return key
+}
+
+/** The key a request carries: the configured header, or a bearer token with a key prefix. */
+export function apiKeyFromRequest(request: Request): string | null {
+  const { header, prefixes } = settings()
+  const fromHeader = request.headers.get(header)?.trim()
+  if (fromHeader)
+    return fromHeader
+  const authorization = request.headers.get('authorization') ?? ''
+  const match = /^Bearer\s+(\S+)$/i.exec(authorization)
+  // Only a bearer that looks like a key: a personal access token is not one.
+  if (match?.[1] && Object.values(prefixes).some(prefix => prefix && match[1]!.startsWith(prefix)))
+    return match[1]
+  return null
+}
+
+/** Why a key was refused, and the status to answer with. */
+export type ApiKeyFailure =
+  | { ok: false, status: 401, reason: 'missing' | 'unknown' | 'revoked' | 'expired', message: string }
+  | { ok: false, status: 403, reason: 'ip' | 'origin' | 'scope', message: string }
+
+export type ApiKeyVerification = { ok: true, key: ApiKeyRecord } | ApiKeyFailure
+
+function originOf(request: Request): string | null {
+  const origin = request.headers.get('origin')
+  if (origin && origin !== 'null')
+    return origin.toLowerCase()
+  const referer = request.headers.get('referer')
+  if (!referer)
+    return null
+  try {
+    return new URL(referer).origin.toLowerCase()
+  }
+  catch {
+    return null
+  }
+}
+
+/** Whether `origin` is allowed by an entry such as `https://example.com` or `https://*.example.com`. */
+export function originAllowed(origin: string, allowed: readonly string[]): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(origin)
+  }
+  catch {
+    return false
+  }
+  return allowed.some((entry) => {
+    const rule = entry.trim().toLowerCase().replace(/\/+$/, '')
+    if (rule === '*')
+      return true
+    const wildcard = /^(https?):\/\/\*\.(.+)$/.exec(rule)
+    if (wildcard)
+      return parsed.protocol === `${wildcard[1]}:` && parsed.host.endsWith(`.${wildcard[2]}`)
+    return parsed.origin === rule
+  })
+}
+
+/** Whether `address` is in one of `allowed` (addresses or CIDR ranges). */
+export function ipAllowed(address: string | null, allowed: readonly string[]): boolean {
+  if (allowed.length === 0)
+    return true
+  if (!address)
+    return false
+  const plain = address.startsWith('::ffff:') && isIP(address.slice(7)) === 4 ? address.slice(7) : address
+  const family = isIP(plain)
+  if (!family)
+    return false
+  const list = new BlockList()
+  for (const entry of allowed) {
+    const [range, bits] = entry.split('/')
+    const entryFamily = isIP(range ?? '')
+    if (!entryFamily)
+      continue
+    const type = entryFamily === 4 ? 'ipv4' : 'ipv6'
+    if (bits === undefined)
+      list.addAddress(range!, type)
+    else
+      list.addSubnet(range!, Number(bits), type)
+  }
+  return list.check(plain, family === 4 ? 'ipv4' : 'ipv6')
+}
+
+/** Whether a key's scopes cover `required` (every one). `*` covers anything. */
+export function apiKeyHasScopes(key: Pick<ApiKeyRecord, 'scopes'>, required: readonly string[]): boolean {
+  return required.every(scope => key.scopes.includes('*') || key.scopes.includes(scope))
+}
+
+/**
+ * Verify the key a request carries: present, known, not revoked or expired,
+ * from an allowed IP, from an allowed origin when it is publishable, and
+ * holding every scope in `scopes`. A verified key's use is recorded for the
+ * next `last_used_at` flush.
+ */
+export async function verifyApiKey(request: Request, options: { scopes?: readonly string[] } = {}): Promise<ApiKeyVerification> {
+  const plaintext = apiKeyFromRequest(request)
+  if (!plaintext)
+    return { ok: false, status: 401, reason: 'missing', message: `An API key is required: send it in the ${settings().header} header.` }
+
+  const key = await lookup(hashApiKey(plaintext))
+  if (!key)
+    return { ok: false, status: 401, reason: 'unknown', message: 'The API key is not valid.' }
+  if (key.revokedAt)
+    return { ok: false, status: 401, reason: 'revoked', message: 'The API key has been revoked.' }
+  if (key.expiresAt && key.expiresAt.getTime() <= Date.now())
+    return { ok: false, status: 401, reason: 'expired', message: 'The API key has expired.' }
+  if (!ipAllowed(clientAddress(request), key.allowedIps))
+    return { ok: false, status: 403, reason: 'ip', message: 'The API key may not be used from this address.' }
+  if (key.kind === 'publishable') {
+    const origin = originOf(request)
+    if (!origin || !originAllowed(origin, key.allowedOrigins))
+      return { ok: false, status: 403, reason: 'origin', message: 'The API key may not be used from this origin.' }
+  }
+  if (options.scopes?.length && !apiKeyHasScopes(key, options.scopes))
+    return { ok: false, status: 403, reason: 'scope', message: `The API key lacks the scope this needs: ${options.scopes.join(', ')}.` }
+
+  noteApiKeyUse(key.id)
+  return { ok: true, key }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Usage                                                                       */
+/* -------------------------------------------------------------------------- */
+
+const pendingUse = new Map<number, string>()
+let flushTimer: ReturnType<typeof setTimeout> | undefined
+
+function noteApiKeyUse(id: number): void {
+  pendingUse.set(id, sqlDateTime())
+  if (!flushTimer) {
+    flushTimer = setTimeout(() => {
+      flushTimer = undefined
+      void flushApiKeyUsage().catch(error => console.error(`[api-keys] Could not record key usage: ${(error as Error).message}`))
+    }, settings().usageFlushSeconds * 1000)
+    flushTimer.unref?.()
+  }
+}
+
+/**
+ * Write the gathered `last_used_at` values: one update per key used since the
+ * last flush, however many requests it served. Runs on a timer; call it at
+ * shutdown, or in a test, to write now.
+ */
+export async function flushApiKeyUsage(): Promise<number> {
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = undefined
+  }
+  const batch = [...pendingUse]
+  pendingUse.clear()
+  for (const [id, usedAt] of batch)
+    await (db as any).updateTable(TABLE).set({ last_used_at: usedAt }).where('id', '=', id).execute()
+  return batch.length
+}

@@ -62,6 +62,7 @@ export const AUTH_TABLES: readonly string[] = [
   'two_factor_pending_secrets',
   'two_factor_recovery_codes',
   'oauth_flows',
+  'api_keys',
 ]
 
 /**
@@ -832,6 +833,41 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
       await db.unsafe(indexSqlForDialect('CREATE INDEX IF NOT EXISTS idx_oauth_flows_expires_at ON oauth_flows(expires_at)', dbDriver)).execute()
     }
     catch (error) { if (!isDuplicateIndexError(error)) throw error }
+
+    // `api_keys` — first-party API keys (@stacksjs/auth api-keys.ts,
+    // stacksjs/stacks#3555). Only the SHA-256 digest of a key is stored; the
+    // plaintext is shown once at creation. The owner is polymorphic (a team,
+    // a project, a user). Lists are JSON arrays.
+    if (options.verbose) log.info('Creating api_keys table...')
+    await db.unsafe(`
+      CREATE TABLE IF NOT EXISTS api_keys (
+        ${pkColumn},
+        uuid VARCHAR(36),
+        owner_type VARCHAR(255) NOT NULL,
+        owner_id VARCHAR(255) NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        kind VARCHAR(16) NOT NULL DEFAULT 'secret',
+        prefix VARCHAR(64) NOT NULL,
+        key_hash VARCHAR(64) NOT NULL,
+        hint VARCHAR(80),
+        scopes TEXT,
+        allowed_origins TEXT,
+        allowed_ips TEXT,
+        expires_at ${nullableTimestamp},
+        last_used_at ${nullableTimestamp},
+        revoked_at ${nullableTimestamp},
+        created_at ${datetime} DEFAULT ${utcNow},
+        updated_at ${nullableTimestamp}
+      )
+    `).execute()
+    for (const statement of [
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',
+      'CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_type, owner_id)',
+    ]) {
+      try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
+      catch (error) { if (!isDuplicateIndexError(error)) throw error }
+    }
 
     // users.email_verified_at / password_changed_at / two_factor_* — see
     // {@link ensureUsersAuthColumns}. This first attempt runs before

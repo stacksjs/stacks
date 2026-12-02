@@ -7,7 +7,8 @@
  *
  * - `auth` documents the bearer token, with the login cookie as the
  *   alternative a browser uses.
- * - `abilities:<a>,<b>` adds the token abilities as `x-required-scopes` (an
+ * - `api` documents the API key header (`config.auth.apiKeys.header`).
+ * - `abilities:<a>,<b>` and `api:<a>,<b>` add the abilities or key scopes as `x-required-scopes` (an
  *   http bearer scheme carries no scopes in OpenAPI 3.0).
  * - A route with no authenticating middleware is marked `security: []`.
  * - Protected operations gain the 401 / 403 / 429 answers they can give,
@@ -61,9 +62,15 @@ export interface OperationSecurity {
   throttled: boolean
 }
 
-/** The framework's schemes; `cookieName` is the login cookie. */
-export function defaultSecuritySchemes(cookieName = 'auth-token'): Record<string, SecuritySchemeObject> {
+/** The framework's schemes; `cookieName` is the login cookie, `apiKeyHeader` the `api` middleware's header. */
+export function defaultSecuritySchemes(cookieName = 'auth-token', apiKeyHeader = 'X-Api-Key'): Record<string, SecuritySchemeObject> {
   return {
+    apiKeyAuth: {
+      type: 'apiKey',
+      in: 'header',
+      name: apiKeyHeader,
+      description: 'An API key (`config.auth.apiKeys`). Also accepted as `Authorization: Bearer <key>`.',
+    },
     bearerAuth: {
       type: 'http',
       scheme: 'bearer',
@@ -80,6 +87,7 @@ export function defaultSecuritySchemes(cookieName = 'auth-token'): Record<string
 
 const DEFAULT_MIDDLEWARE_SCHEMES: Record<string, string[] | null> = {
   auth: ['bearerAuth', 'cookieAuth'],
+  api: ['apiKeyAuth'],
 }
 
 /** Middleware that decides what an authenticated caller may do. */
@@ -123,8 +131,12 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
       requirements.push(schemes)
     if (AUTHORIZING.has(parsed.name))
       authorized = true
-    if (parsed.name === 'abilities' || parsed.name === 'ability')
+    // `abilities:a,b` (token abilities) and `api:a,b` (API key scopes).
+    if (parsed.name === 'abilities' || parsed.name === 'ability' || parsed.name === 'api') {
       scopes.push(...parsed.params)
+      if (parsed.name === 'api' && parsed.params.length > 0)
+        authorized = true
+    }
     if (THROTTLING.has(parsed.name))
       throttled = true
   }
