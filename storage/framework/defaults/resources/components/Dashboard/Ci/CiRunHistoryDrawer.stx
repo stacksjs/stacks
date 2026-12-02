@@ -74,10 +74,7 @@ function failedJobs(runId: number) {
     <p class="text-red-700 text-xs dark:text-red-300" :text="error()"></p>
   </div>
 
-  <div :if="loading() && runs().length === 0" class="px-5 py-12 text-center">
-    <span aria-hidden="true" class="mx-auto h-6 w-6 text-violet-500 animate-spin i-hugeicons-loading-03"></span>
-    <p class="mt-2 text-xs text-zinc-500">Fetching recent runs...</p>
-  </div>
+  <div :if="loading() && runs().length === 0" class="py-1"><SkeletonList label="Loading recent runs" :rows="6" mark="avatar" :framed="false" /></div>
 
   <ul :if="runs().length > 0" class="px-5 py-3">
     <li :for="run in runs" class="border-b border-zinc-100 dark:border-zinc-900 last:border-0">
@@ -105,7 +102,11 @@ function failedJobs(runId: number) {
       </div>
 
       <div :if="expandedRunId() === run.id" class="px-3 py-2 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-900">
-        <div :if="loadingJobsRunId() === run.id" class="py-2 text-xs text-zinc-500">Loading jobs...</div>
+        <div :if="loadingJobsRunId() === run.id" role="status" data-dashboard-skeleton class="flex flex-col gap-2 py-2">
+          <span class="sr-only">Loading jobs</span>
+          <span aria-hidden="true" data-dashboard-bone class="h-3 w-1/2"></span>
+          <span aria-hidden="true" data-dashboard-bone class="h-3 w-1/3"></span>
+        </div>
         <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length === 0" class="py-1 italic text-xs text-zinc-500 dark:text-zinc-400">No job detail.</div>
         <div :if="loadingJobsRunId() !== run.id && failedJobs(run.id).length > 0" class="space-y-1.5">
           <p class="text-[10px] text-zinc-500 tracking-wide uppercase">Failed jobs</p>

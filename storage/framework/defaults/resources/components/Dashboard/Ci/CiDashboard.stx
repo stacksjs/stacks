@@ -166,10 +166,14 @@
   </div>
 
   <!-- Loading state -->
-  <div :if="loading && !disabled" class="flex items-center justify-center" style="min-height: 50vh">
-    <div class="flex flex-col gap-4 items-center">
-      <span aria-hidden="true" class="h-7 w-7 text-violet-500 animate-spin i-hugeicons-loading-03"></span>
-      <span class="text-sm text-zinc-500 dark:text-zinc-400">Fetching CI status…</span>
+  <div :if="loading && !disabled" role="status" class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(340px, 1fr))">
+    <span class="sr-only">Loading CI status</span>
+    <div :for="repo in [0, 1, 2, 3, 4, 5]" aria-hidden="true" data-dashboard-skeleton class="flex gap-3 items-start px-4 py-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
+      <span data-dashboard-bone class="mt-0.5 h-4 w-4" style="border-radius: 9999px"></span>
+      <div class="flex-1 min-w-0">
+        <span data-dashboard-bone class="h-3.5" :style="'width: ' + (48 + (repo % 3) * 14) + '%'"></span>
+        <span data-dashboard-bone class="mt-2 h-3" :style="'width: ' + (30 + (repo % 4) * 10) + '%'"></span>
+      </div>
     </div>
   </div>
 
@@ -221,9 +225,10 @@
         <path :d="sparklinePath()" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
       </svg>
     </div>
-    <div :if="loadingHistory() && !hasHistory()" role="status" class="flex gap-2 items-center mb-5 text-xs text-zinc-500 dark:text-zinc-400">
-      <span aria-hidden="true" class="h-3.5 w-3.5 animate-spin i-hugeicons-loading-03"></span>
-      <span>Loading runner history</span>
+    <div :if="loadingHistory() && !hasHistory()" role="status" data-dashboard-skeleton class="mb-5">
+      <span class="sr-only">Loading runner history</span>
+      <span aria-hidden="true" data-dashboard-bone class="h-3 w-40"></span>
+      <span aria-hidden="true" data-dashboard-bone class="mt-2 h-6" style="width: 200px"></span>
     </div>
     <div :if="runnerHistoryError()" role="alert" class="flex flex-wrap gap-3 items-center justify-between mb-5 px-3 py-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900/50">
       <div>
