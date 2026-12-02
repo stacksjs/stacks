@@ -38,7 +38,7 @@ onMount(() => { void refresh() })
   <PageHeader title="Search Engine" description="Configured search service and model indexing conventions.">
     <Button variant="secondary" :loading="loading" @click="refresh">Refresh</Button>
   </PageHeader>
-  <p :if="loading" role="status" class="text-gray-500 text-sm">Loading search inventory...</p>
+  <div :if="loading"><SkeletonDetail label="Loading search inventory" :fields="4" /></div>
   <p :if="error" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 rounded-lg">{{ error }}</p>
   <section :if="inventory" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <p class="font-semibold text-gray-900 dark:text-white">{{ inventory()?.driver }}: {{ inventory()?.connected ? 'Connected' : 'Unavailable' }}</p>

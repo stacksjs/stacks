@@ -41,7 +41,7 @@ function statusVariant(state: OperatorOperation['state']): 'default' | 'primary'
 </script>
 
 <Card title="Operator history" :subtitle="subtitle()" padding="none">
-  <div :if="loading()" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">Loading operation history</div>
+  <div :if="loading()"><SkeletonList label="Loading operation history" :rows="4" :framed="false" /></div>
   <div :if="!loading() && rows().length === 0" class="px-5 py-10 text-center">
     <p class="font-medium text-gray-900 text-sm dark:text-white">{{ emptyTitle() }}</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ emptyDescription() }}</p>

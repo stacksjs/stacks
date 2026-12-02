@@ -129,7 +129,7 @@ onMount(() => { void load() })
       <Select v-model:value="status" @change="resetPage" ariaLabel="Filter by status" placeholder="" :options="statusOptions" />
     </div>
 
-    <p :if="loading() && !filtered().length" role="status" class="px-4 py-14 text-center text-gray-500 text-sm dark:text-neutral-400">Loading GitHub issues…</p>
+    <div :if="loading() && !filtered().length"><SkeletonList label="Loading GitHub issues" :rows="6" mark="avatar" :framed="false" /></div>
     <p :else-if="snapshot() && !filtered().length" role="status" class="px-4 py-14 text-center text-gray-500 text-sm dark:text-neutral-400" :text="emptyMessage()"></p>
     <ul :else-if="snapshot()" class="divide-gray-200 divide-y dark:divide-neutral-800">
       <li :for="issue in visible()" :key="issue.url">

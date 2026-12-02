@@ -74,7 +74,7 @@ onMount(() => {
     </div>
   </header>
 
-  <div :if="loading()" class="p-10 text-center text-neutral-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700">Loading query details</div>
+  <div :if="loading()"><SkeletonDetail label="Loading query details" /></div>
   <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
   <div :if="!loading() && !loadError() && !record()" class="p-10 text-center bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700">
     <p class="font-medium text-neutral-900 dark:text-white">Query not found</p>
