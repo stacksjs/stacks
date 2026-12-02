@@ -62,6 +62,12 @@ export interface StacksRequestMarkers {
   _forceJson?: boolean
 
   /**
+   * The enclosing `route.group({ validationResponse })` renderer, stamped by
+   * the route's middleware handler. An action's own renderer wins over it.
+   */
+  _validationResponse?: (errors: Record<string, string[]>, request: Request) => Response
+
+  /**
    * Set when the action exported `skipCsrf: true` / `csrf: false`,
    * the route called `.skipCsrf()`, or the route's bearer-token
    * bypass applied. Read by the CSRF middleware to short-circuit

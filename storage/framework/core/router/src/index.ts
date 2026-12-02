@@ -96,6 +96,8 @@ export type { UrlParams } from './stacks-router'
 // file path to import.
 export { isRouterAction, provideActions, provideMiddleware, resolveActionHandler, resolveActionValidations, wrapAction } from './stacks-router'
 export { withRouteAdmission } from './stacks-router'
+export { setValidationResponse } from './stacks-router'
+export type { ValidationResponder } from './stacks-router'
 export type { RouteAdmission, WithheldRoute } from './stacks-router'
 export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, StacksHandler, StacksRouterInstance } from './stacks-router'
 

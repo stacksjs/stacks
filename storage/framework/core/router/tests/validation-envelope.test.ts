@@ -63,9 +63,11 @@ describe('the automatic 422 emitted for an Action `validations:` block', () => {
     // Through `validationRefusal`, which answers a caller that asked for data
     // with exactly that body, and sends a browser's form back to its page
     // (stacksjs/stacks#3309, form-validation-refusal.test.ts).
-    expect(text).toContain('return validationRefusal(req, validationResult.errors)')
-    // Which callers those are is `isPageFormPost` (stacksjs/stacks#3312).
-    expect(text).toMatch(/if \(!isPageFormPost\(req\)\)\n {4}return validationFailureResponse\(errors\)/)
+    expect(text).toContain('return validationRefusal(req, validationResult.errors, action.validationResponse)')
+    // Which callers those are is `isPageFormPost` (stacksjs/stacks#3312). An
+    // action, group or app renderer replaces the envelope only when one is
+    // set (stacksjs/stacks#3588, validation-response.test.ts).
+    expect(text).toContain('return render ? render(errors, req as unknown as Request) : validationFailureResponse(errors)')
   })
 
   it('no longer emits the `error`-keyed shape', async () => {

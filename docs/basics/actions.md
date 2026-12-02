@@ -216,16 +216,34 @@ export default new Action({
 When validation fails, the action returns a 422 response:
 
 ```json
-
 {
-  "error": "Validation failed",
+  "success": false,
+  "message": "Validation failed",
   "errors": {
     "email": ["Invalid email address"],
     "password": ["Password must be at least 8 characters"]
   }
 }
-
 ```
+
+An API with its own error contract can render the failure itself, status included, and keep `validations:` (and with it precognition and the generated OpenAPI parameters):
+
+```ts
+export default new Action({
+  name: 'Suggest',
+  validations: { q: { rule: schema.string().min(2).required() } },
+  validationResponse: (errors) => {
+    const [param, [detail] = []] = Object.entries(errors)[0] ?? []
+    return new Response(
+      JSON.stringify({ type: 'about:blank', title: 'Invalid parameter', status: 400, code: 'invalid_parameter', param, detail }),
+      { status: 400, headers: { 'content-type': 'application/problem+json' } },
+    )
+  },
+  handle: request => search(request.get('q')),
+})
+```
+
+The same renderer can be set for a whole route group with `route.group({ prefix: '/v1', validationResponse }, ...)`, or for the app with `setValidationResponse()` from `@stacksjs/router`. The action's own wins over the group's, and the group's over the app's. A browser form post is still sent back to its page with the messages, and a precognition probe still answers 422.
 
 ## Response Helpers
 

@@ -256,6 +256,30 @@ interface ActionOptions<
     request: InferRequest<TModel, TValidations, TPath>,
   ) => string | null | undefined)
   /**
+   * How to answer a request whose `validations` failed, for an API with its
+   * own error contract.
+   *
+   * By default a failed `validations` block answers with the framework's 422
+   * envelope. Return any `Response` instead, status included:
+   *
+   * ```ts
+   * validationResponse: errors => {
+   *   const [param, [detail] = []] = Object.entries(errors)[0] ?? []
+   *   return new Response(
+   *     JSON.stringify({ type: 'about:blank', title: 'Invalid parameter', status: 400, code: 'invalid_parameter', param, detail }),
+   *     { status: 400, headers: { 'content-type': 'application/problem+json' } },
+   *   )
+   * },
+   * ```
+   *
+   * It applies to the callers that get data: a browser form post is still
+   * sent back to its page with the messages. Precognition probes keep the
+   * 422 their client expects. A `route.group({ validationResponse })` sets it
+   * for every route in the group, and `setValidationResponse()` from
+   * `@stacksjs/router` for the whole app; the action's own wins over both.
+   */
+  validationResponse?: (errors: Record<string, string[]>, request: Request) => Response
+  /**
    * Opt this action out of the global CSRF gate.
    *
    * The router reads `action.skipCsrf === true || action.csrf === false`
@@ -435,6 +459,8 @@ export class Action<
   notice?: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>['notice']
   /** @see {@link ActionOptions.next} */
   next?: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>['next']
+  /** @see {@link ActionOptions.validationResponse} */
+  validationResponse?: ActionOptions['validationResponse']
   handle: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>['handle']
   model?: string
   /**
@@ -485,6 +511,7 @@ export class Action<
     before,
     notice,
     next,
+    validationResponse,
     dependencies,
   }: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>) {
     this.name = name
@@ -509,6 +536,7 @@ export class Action<
     this.before = before
     this.notice = notice
     this.next = next
+    this.validationResponse = validationResponse
     this._dependenciesFactory = dependencies
     this.modelDefinition = model
 

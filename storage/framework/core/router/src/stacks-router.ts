@@ -500,6 +500,31 @@ interface GroupOptions {
    * mistake. Action-level `apiResponse` still wins if set.
    */
   apiResponse?: boolean
+  /**
+   * How every route in the group answers a failed `validations` block, for
+   * an API with its own error contract (a problem+json 400, say). An inner
+   * group's renderer replaces an outer one; an action's own
+   * `validationResponse` wins over both. See {@link ValidationResponder}.
+   */
+  validationResponse?: ValidationResponder
+}
+
+/**
+ * Renders a failed `validations` block: the field errors in, the response out,
+ * status included. Applies to callers that get data; a browser form post is
+ * still sent back to its page, and a precognition probe keeps its 422.
+ */
+export type ValidationResponder = (errors: Record<string, string[]>, request: Request) => Response
+
+let appValidationResponder: ValidationResponder | undefined
+
+/**
+ * The app-wide renderer for failed `validations` blocks; `undefined` puts the
+ * framework's 422 envelope back. A route group's or an action's own
+ * `validationResponse` wins over it.
+ */
+export function setValidationResponse(responder: ValidationResponder | undefined): void {
+  appValidationResponder = responder
 }
 
 type ResourceAction = 'index' | 'store' | 'show' | 'update' | 'destroy'
@@ -1998,6 +2023,9 @@ export function clearRouteMiddlewareRegistry(): void {
  */
 let routeApiResponseRegistry: Set<string> | undefined
 
+/** Route keys whose `route.group({ validationResponse })` renders their validation failures. */
+let routeValidationResponseRegistry: Map<string, ValidationResponder> | undefined
+
 /** One middleware reference, taken apart. */
 interface ParsedMiddleware {
   /** The alias or class name to load, with any leading `!` removed. */
@@ -2268,6 +2296,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
    * `.rateLimit()`) are retained as route-owned state so updates stay live.
    */
   const routeFlags = routeCapabilityFlags(routeKey, handler, csrfEnabled)
+  const groupValidationResponse = routeValidationResponseRegistry?.get(routeKey)
   const handlerKey = typeof handler === 'string' ? handler : undefined
   const synchronousInlineHandler = typeof handler === 'function'
     && handler.constructor.name !== 'AsyncFunction'
@@ -2360,6 +2389,8 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     if ((routeFlags & ROUTE_FORCES_JSON) !== 0) {
       ;req._forceJson = true
     }
+    if (groupValidationResponse)
+      req._validationResponse = groupValidationResponse
 
     if (
       !hasPreparedBaseResult
@@ -3322,9 +3353,11 @@ function refusedFormDocument(errors: Record<string, string[]>, status = 422): Re
  * Which caller this is follows what it asked for (`isApiRequest`), never the
  * endpoint: the same action answers a `fetch()` and a form.
  */
-function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>): Response {
-  if (!isPageFormPost(req))
-    return validationFailureResponse(errors)
+function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>, responder?: ValidationResponder): Response {
+  if (!isPageFormPost(req)) {
+    const render = responder ?? req._validationResponse ?? appValidationResponder
+    return render ? render(errors, req as unknown as Request) : validationFailureResponse(errors)
+  }
 
   const page = formPage(req as unknown as Request)
   if (!page)
@@ -3742,6 +3775,8 @@ export interface RouterAction {
   skipCsrf?: boolean
   csrf?: boolean
   apiResponse?: boolean
+  /** How this action answers a failed `validations` block (stacksjs/stacks#3588). */
+  validationResponse?: ValidationResponder
   /** What to tell a person whose browser form this action carried out (stacksjs/stacks#3312). */
   notice?: string | ((result: any, req: any) => string | null | undefined)
   /** Where a browser form this action carried out goes next (stacksjs/stacks#3312). */
@@ -3855,7 +3890,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     if (action.validations) {
       const validationResult = validateActionInputSync(req, action.validations, actionValidationEntries, actionMayHaveRouteParams, true, requestHasQuery)
       if (!validationResult.valid)
-        return validationRefusal(req, validationResult.errors)
+        return validationRefusal(req, validationResult.errors, action.validationResponse)
     }
   }
 
@@ -5620,6 +5655,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
   let currentPrefix = ''
   let currentGroupMiddleware: string[] = []
   let currentGroupApiResponse = false
+  let currentGroupValidationResponse: ValidationResponder | undefined
 
   /** Mutable policy and duplicate detection for this router's routes. */
   const routeStates = new Map<string, RouteRuntimeState>()
@@ -5678,6 +5714,10 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     if (!shadowed && currentGroupApiResponse) {
       const registry = routeApiResponseRegistry ??= new Set()
       registry.add(routeKey)
+    }
+    if (!shadowed && currentGroupValidationResponse) {
+      const registry = routeValidationResponseRegistry ??= new Map()
+      registry.set(routeKey, currentGroupValidationResponse)
     }
 
     // Track string handlers so the CSRF gate can look up action-level
@@ -5809,10 +5849,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const previousPrefix = currentPrefix
       const previousMiddleware = [...currentGroupMiddleware]
       const previousApiResponse = currentGroupApiResponse
+      const previousValidationResponse = currentGroupValidationResponse
       const restoreGroupState = () => {
         currentPrefix = previousPrefix
         currentGroupMiddleware = previousMiddleware
         currentGroupApiResponse = previousApiResponse
+        currentGroupValidationResponse = previousValidationResponse
       }
 
       // Apply prefix
@@ -5834,6 +5876,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       if (options.apiResponse === true) {
         currentGroupApiResponse = true
       }
+      if (options.validationResponse)
+        currentGroupValidationResponse = options.validationResponse
 
       log.debug(`[router] Entering group: prefix=${options.prefix || '/'} middleware=[${middlewareList?.join(', ') || ''}]${currentGroupApiResponse ? ' apiResponse=true' : ''}`)
 
