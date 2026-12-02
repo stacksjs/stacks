@@ -32,10 +32,11 @@ function statusClass(status: string): string {
     <Badge :if="!loading() && services().length > 0 && !allHealthy()" variant="warning" size="xs" dot>Attention required</Badge>
   </header>
 
-  <div :if="loading()" class="divide-neutral-100 divide-y dark:divide-white/5">
-    <div :for="item in [1, 2, 3]" class="flex items-center justify-between px-5 py-4">
-      <div class="h-4 w-28 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse"></div>
-      <div class="h-5 w-20 bg-neutral-100 dark:bg-neutral-700 rounded-full animate-pulse"></div>
+  <div :if="loading()" role="status" data-dashboard-skeleton class="divide-neutral-100 divide-y dark:divide-white/5">
+    <span class="sr-only">Loading services</span>
+    <div :for="item in [1, 2, 3]" aria-hidden="true" class="flex items-center justify-between px-5 py-4">
+      <span data-dashboard-bone class="h-4 w-28"></span>
+      <span data-dashboard-bone class="h-5 w-20" style="border-radius: 9999px"></span>
     </div>
   </div>
 

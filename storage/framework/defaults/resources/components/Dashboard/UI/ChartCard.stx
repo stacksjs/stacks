@@ -24,8 +24,8 @@ const { title = '', subtitle = '', height = '300px', loading = false } = defineP
   @endif
   <div class="relative p-5" style="height: {{ height }}">
     @if(loading)
-      <div class="flex absolute inset-0 z-10 items-center justify-center bg-white/80 dark:bg-neutral-800/80 rounded-b-xl">
-        <span aria-hidden="true" class="h-6 w-6 text-blue-500 animate-spin i-hugeicons-loading-03"></span>
+      <div class="absolute inset-0 z-10 p-5 bg-white dark:bg-neutral-800 rounded-b-xl">
+        <SkeletonChart label="Loading chart" height="h-full" />
       </div>
     @endif
     <slot />

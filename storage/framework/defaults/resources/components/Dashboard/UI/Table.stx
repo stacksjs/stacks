@@ -2,6 +2,7 @@
 <script client>
 import { formatCurrency } from '@stacksjs/commerce/money'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'
+import { dashboardReloadingClass, skeletonRange, skeletonSize } from '../../../../functions/dashboard-loading'
 /**
  * The data table.
  *
@@ -214,6 +215,10 @@ const filterable = useReactiveProp('filterable', false)
 const paginated = useReactiveProp('paginated', false)
 const pageSize = useReactiveProp('pageSize', 25)
 const pageSizeOptions = useReactiveProp<number[]>('pageSizeOptions', [10, 25, 50, 100])
+// Rows of bars under the header before the first answer: as many as a page
+// shows, up to six, so the table does not grow when the rows come.
+const skeletonRows = derived(() => skeletonRange(Math.min(Number(pageSize()) || 6, 6)))
+const bodyClass = derived(() => dashboardReloadingClass(loading(), 'divide-stone-100 divide-y dark:divide-neutral-700'))
 const manualSort = useReactiveProp('manualSort', false)
 /**
  * Server-side paging, for a list too large to send whole.
@@ -774,10 +779,10 @@ function cellClass(column: DashboardTableColumn, index: number): string {
 </script>
 
 <div data-dashboard-table :data-dashboard-framed="String(framed())" class="overflow-hidden relative bg-white dark:bg-neutral-900" :class="framed() ? 'border border-stone-200/80 rounded-xl dark:border-neutral-700 shadow-sm' : ''">
-  <div :if="loading()" class="flex absolute inset-0 z-30 items-center justify-center bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm" role="status">
-    <span aria-hidden="true" class="mr-2 h-5 w-5 text-blue-500 animate-spin i-hugeicons-loading-03"></span>
-    <span class="text-neutral-500 text-sm dark:text-neutral-400">Loading</span>
-  </div>
+  {{-- Loading. Before the first rows the body is the shape of rows under
+       the real header; asked again, the rows already here stay, dimmed. See
+       functions/dashboard-loading.ts. --}}
+  <span :if="loading()" role="status" class="sr-only">Loading</span>
 
   <!-- Toolbar: only rendered when something asked for it. -->
   {{-- `$slots.toolbar` used to be the last arm of this `||`, which only ever
@@ -953,7 +958,15 @@ function cellClass(column: DashboardTableColumn, index: number): string {
         </tr>
       </thead>
 
-      <tbody class="divide-stone-100 divide-y dark:divide-neutral-700">
+      <tbody :if="loading() && visibleRows().length === 0" data-dashboard-skeleton aria-hidden="true" class="divide-stone-100 divide-y dark:divide-neutral-700">
+        <tr :for="skeletonRow in skeletonRows()">
+          <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'"><span data-dashboard-bone class="h-4 w-4"></span></td>
+          <td :for="(column, columnIndex) in visibleColumns()" :class="cellClass(column, columnIndex)"><span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"></span></td>
+          <td :if="$slots.actions" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'"></td>
+          <td :else-if="hasRowActions()" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'"></td>
+        </tr>
+      </tbody>
+      <tbody :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
         <tr :for="(row, rowIndex) in visibleRows()" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
             <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'">
               <input

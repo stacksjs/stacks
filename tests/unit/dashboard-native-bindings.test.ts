@@ -871,7 +871,6 @@ describe('dashboard native STX bindings', () => {
     expect(table).not.toContain('data-row-select')
 
     for (const path of [
-      'UI/ChartCard.stx',
       'UI/Avatar.stx',
       'UI/WindowControls.stx',
     ]) {
@@ -879,6 +878,11 @@ describe('dashboard native STX bindings', () => {
       expect(source).toContain('i-hugeicons-')
       expect(source).not.toContain('<svg')
     }
+    // The chart card's one icon was its loading spinner; it now draws the
+    // shape of a chart while it waits (tests/unit/dashboard-skeletons.test.ts).
+    const chartCard = componentSource('UI/ChartCard.stx')
+    expect(chartCard).not.toContain('<svg')
+    expect(chartCard).toContain('<SkeletonChart label="Loading chart" height="h-full" />')
 
     const windowControls = componentSource('UI/WindowControls.stx')
     expect(windowControls).toContain('<script client>')
