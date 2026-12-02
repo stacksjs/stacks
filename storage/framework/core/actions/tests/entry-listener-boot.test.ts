@@ -22,11 +22,12 @@ import { join, resolve } from 'node:path'
 const SRC = resolve(import.meta.dir, '../src')
 const EVENTS = resolve(import.meta.dir, '../../events/src/index.ts')
 
-function fixtureApp(): { root: string, marker: string } {
+function fixtureApp(): { root: string, marker: string, settled: string } {
   // Not under a directory named `storage`: path.projectPath() walks up out of
   // one, which would resolve this fixture's app/ to somewhere else entirely.
   const root = mkdtempSync(join(tmpdir(), 'stacks-entry-boot-'))
   const marker = join(root, 'fired.log')
+  const settled = join(root, 'settled.log')
   mkdirSync(join(root, 'app', 'Listeners'), { recursive: true })
 
   writeFileSync(join(root, 'app', 'Events.ts'), `export default { 'entry-probe:fired': ['EntryProbe'] }\n`)
@@ -41,46 +42,77 @@ function fixtureApp(): { root: string, marker: string } {
   ].join('\n'))
   // runScheduler() calls this default export once at startup, as a real
   // app/Scheduler.ts is called to declare its schedule. Dispatching from it is
-  // what a scheduled job's model save does.
+  // what a scheduled job's model save does. dispatchAsync settles once every
+  // listener has run, so `settled` marks the moment the delivery count is
+  // final: no sleep is needed to wait out a second delivery.
   writeFileSync(join(root, 'app', 'Scheduler.ts'), [
+    `import { writeFileSync } from 'node:fs'`,
     `export default function () {`,
-    `  void import(${JSON.stringify(EVENTS)}).then(({ dispatch }) => dispatch('entry-probe:fired', { from: 'scheduler' }))`,
+    `  void import(${JSON.stringify(EVENTS)})`,
+    `    .then(({ dispatchAsync }) => dispatchAsync('entry-probe:fired', { from: 'scheduler' }))`,
+    `    .then(results => writeFileSync(${JSON.stringify(settled)}, String(results.length)))`,
+    `    .catch(error => writeFileSync(${JSON.stringify(settled)}, 'error: ' + String(error?.stack ?? error)))`,
     `}`,
     ``,
   ].join('\n'))
 
-  return { root, marker }
+  return { root, marker, settled }
 }
 
-async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean> {
-  const started = Date.now()
-  while (Date.now() - started < timeoutMs) {
+/**
+ * Resolve once `check` holds or the child exits, whichever is first. Exiting
+ * early is a failure worth reporting at once, not after the deadline.
+ */
+async function waitFor(check: () => boolean, exited: Promise<number>, timeoutMs: number): Promise<'ready' | 'exited' | 'timeout'> {
+  let done: 'exited' | undefined
+  void exited.then(() => { done = 'exited' })
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
     if (check())
-      return true
-    await Bun.sleep(100)
+      return 'ready'
+    if (done)
+      return check() ? 'ready' : done
+    await Bun.sleep(50)
   }
-  return check()
+  return check() ? 'ready' : 'timeout'
 }
+
+/**
+ * How long a cold `bun` process may take to boot the scheduler from source.
+ * A fresh CI runner has no transpiler cache, so the child transpiles the
+ * framework's whole import graph before it can run a line of the app. With
+ * the cache off and the disk busy that took 25 s on a fast laptop, against
+ * 0.4 s warm, and CI ran out the 45 s this used to allow with the child still
+ * silent. The wait ends as soon as the delivery settles, so a generous
+ * ceiling costs nothing when the machine is fast.
+ */
+const BOOT_DEADLINE_MS = 150_000
 
 describe('the scheduler entry registers the application\'s listeners', () => {
   test('an event dispatched in the scheduler process reaches the listener app/Events.ts maps it to, once', async () => {
-    const { root, marker } = fixtureApp()
+    const { root, marker, settled } = fixtureApp()
+    const started = Date.now()
     const child = Bun.spawn([process.execPath, join(SRC, 'schedule', 'run.ts')], {
       cwd: root,
       env: { ...process.env, APP_ENV: 'test', STACKS_ORM_EVENT_ERRORS: 'swallow' },
+      stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
     })
+    // Drained from the start: a child that fills an unread pipe blocks on its
+    // next write and never reaches the dispatch, and what it said before a
+    // failure is the only clue to why.
+    const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
 
     try {
-      const fired = await waitFor(() => existsSync(marker), 45_000)
-      // Long enough for a second delivery to land, were the listener
-      // registered twice.
-      await Bun.sleep(500)
+      const outcome = await waitFor(() => existsSync(settled), child.exited, BOOT_DEADLINE_MS)
       child.kill()
-      const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+      const [stdout, stderr] = await output
+      const report = `after ${Date.now() - started} ms (${outcome}, exit ${child.exitCode ?? child.signalCode}).\nsettled: ${existsSync(settled) ? readFileSync(settled, 'utf8') : '<none>'}\nstdout:\n${stdout}\nstderr:\n${stderr}`
 
-      expect(fired, `the listener never ran.\nstdout:\n${stdout}\nstderr:\n${stderr}`).toBe(true)
+      expect(outcome, `the dispatch never settled ${report}`).toBe('ready')
+      expect(readFileSync(settled, 'utf8'), report).toBe('1')
+      expect(existsSync(marker), `the listener never ran ${report}`).toBe(true)
       expect(readFileSync(marker, 'utf8').trim().split('\n')).toEqual([JSON.stringify({ from: 'scheduler' })])
       expect(`${stdout}\n${stderr}`).not.toContain('never registered the application\'s listeners')
     }
@@ -88,7 +120,7 @@ describe('the scheduler entry registers the application\'s listeners', () => {
       child.kill()
       rmSync(root, { recursive: true, force: true })
     }
-  }, 60_000)
+  }, BOOT_DEADLINE_MS + 30_000)
 })
 
 describe('the queue worker entry registers the application\'s listeners', () => {
