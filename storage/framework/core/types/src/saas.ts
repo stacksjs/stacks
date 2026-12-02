@@ -50,6 +50,13 @@ export interface SaasOption {
   billing?: {
     owner?: 'user' | 'team'
   }
+  /**
+   * The meters a `UsageEvent` may record (stacksjs/stacks#3581). When unset,
+   * the framework's five messaging meters (`contacts`, `email_sends`,
+   * `sms_segments`, `ai_generations`, `storage_bytes`) plus every meter a plan
+   * sets a limit for. When set, exactly these.
+   */
+  meters?: string[]
   webhook: {
     endpoint: string
     secret: string

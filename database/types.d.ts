@@ -1874,7 +1874,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
-      meter: "contacts" | "email_sends" | "sms_segments" | "ai_generations" | "storage_bytes"
+      meter: "contacts" | "email_sends" | "sms_segments" | "ai_generations" | "storage_bytes" | "requests" | "seats"
       quantity: number
       idempotency_key: string
       metadata: unknown

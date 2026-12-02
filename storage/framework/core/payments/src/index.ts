@@ -33,6 +33,7 @@ export { subscriptionGrantsAccess, subscriptionPeriod } from './subscription-sta
 
 // Plans, limits and features from config/saas.ts, and what an account may do.
 export * from './entitlements'
+export { DEFAULT_USAGE_METERS, isUsageMeter, usageMeters } from './usage-meters'
 
 // What a checkout.session.* webhook means: paid, processing, failed or expired.
 export * from './checkout-outcome'

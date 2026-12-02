@@ -12072,18 +12072,11 @@
           },
           {
             "name": "meter",
-            "type": "enum",
+            "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
-            "hasDefault": false,
-            "enumValues": [
-              "contacts",
-              "email_sends",
-              "sms_segments",
-              "ai_generations",
-              "storage_bytes"
-            ]
+            "hasDefault": false
           },
           {
             "name": "quantity",
@@ -15163,7 +15156,7 @@
       }
     ]
   },
-  "hash": "9b6ffe4a85f22d3e4c530be43ce275427c7749d862ca77cf388aa33b95b8e196",
+  "hash": "439f035a5693d7117175099535c72ccc489d6160c8d34c647933adbb52840d1e",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-02T06:38:08.325Z"
+  "updatedAt": "2026-12-02T07:31:56.518Z"
 }
