@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use when building or customizing the Stacks admin dashboard, including dashboard pages, model management views, analytics widgets, commerce dashboards, content management, settings panels, deployment monitoring, job/queue management, or the 461 built-in dashboard components. Covers the dashboard system at storage/framework/defaults/.
+description: Use when building or customizing the Stacks admin dashboard, including dashboard pages, model management views, analytics widgets, commerce dashboards, content management, settings panels, deployment monitoring, job/queue management, or the 466 built-in dashboard components. Covers the dashboard system at storage/framework/defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Dashboard
 
-The Stacks admin dashboard provides a full-featured admin panel with 100+ route views, 461 components, and a multi-section layout.
+The Stacks admin dashboard provides a full-featured admin panel with 100+ route views, 466 components, and a multi-section layout.
 
 ## Key Paths
 - Dashboard components: `storage/framework/defaults/resources/components/Dashboard/`
@@ -1712,30 +1712,54 @@ says so: active, paid, published are positive; inactive, failed, cancelled
 negative; pending, draft, queued pending; anything else (a role, a plan)
 neutral. A field's own `format` still comes first (`modelCellDisplay`).
 
-### How a model page loads
+### How a page loads
 
-No model page draws a skeleton (the list, a record's page, its edit and create
-forms, and the models overview). Three rules, the same on each:
+While a page waits for content it draws that content's shape: a skeleton from
+`resources/components/Dashboard/Skeleton/`, in the frame the content will have,
+so nothing moves when the answer comes.
 
-- **It does not say it is loading at once.** `dashboardLoaderTimer(slow)` in
-  `functions/dashboard-loading.ts` sets `slow` only after 250ms
-  (`DASHBOARD_LOADER_DELAY`); call what it returns in `finally`. A page that
-  answers at once never flashes a loader.
-- **Before a first answer it is one quiet panel**, `UI/QuietLoader.stx`
-  (`:slow`, `label`, `:framed="false"` inside a card), where the content will
-  be. Nothing is known yet, so nothing is drawn that claims otherwise: no
-  table, footer, count or empty state, a stat card reads `-` and never 0, and
+| Waiting for | Skeleton | Used by |
+|---|---|---|
+| A table | `<SkeletonTable :rows :columns :framed label />` | the model list, logs, queries, jobs, permissions |
+| A list of rows | `<SkeletonList :rows mark="icon\|avatar\|none" :framed label />` | activity, comments, captured mail, servers |
+| A record's fields | `<SkeletonDetail :sections :fields :columns label />` | a record's page, a job, a deployment, a server |
+| A form | `<SkeletonForm :fields :actions label />` | a record's edit and create forms |
+| A grid of cards | `<SkeletonCards :count :columns :stat :mark :lines height label />` | the models overview, insights, health, mailboxes |
+| A chart | `<SkeletonChart :bars height label />` | `UI/ChartCard`, the analytics charts |
+
+`UI/Table` draws its own: rows of bars under its real header while `loading`
+before the first rows, and the rows it has, dimmed, when it is asked again.
+`UI/StatsCard :loading` draws a bar where its number goes.
+
+Four rules, the same everywhere:
+
+- **It is not seen at once.** `[data-dashboard-skeleton]` in
+  `styles/dashboard-theme.css` keeps it invisible for 250ms
+  (`DASHBOARD_LOADER_DELAY` in `functions/dashboard-loading.ts`) and then fades
+  it in; asked for less motion, it appears without the fade. A page that
+  answers at once never flickers, and needs no timer of its own.
+- **It says nothing that is not known yet.** No word, count, column name or
+  empty state: a stat card has a bar where its number goes and never a 0, and
   a heading is worded from the address (`modelNameFromSlug`) so "View User"
-  does not start as "View Record".
+  does not start as "View Record". Its one sentence is for a screen reader:
+  each skeleton is a `role="status"` with its `label` in an `sr-only` span and
+  its bars `aria-hidden`.
+- **Its bars are the shared ones**: `data-dashboard-bone`, drawn in the text
+  colour at 9% (`color-mix(in srgb, currentColor 9%, transparent)`), so every
+  theme and both modes have them, pulsing only for a viewer who has not asked
+  for less motion. A shape a skeleton component does not cover is drawn inline
+  from the same two attributes. Never `animate-pulse` with a colour of its own.
 - **Asked again, what is on the page stays**, dimmed and out of reach
   (`dashboardReloadingClass(loading(), base)` with `aria-busy`), and is
   swapped when the answer comes: a sort or a keystroke in the list, a record
   read again after one of its actions (its related panels stay too), Refresh
   on the overview.
 
-Do not bring back placeholder rows or blocks. Before the columns are known
-the list's were a lone bar each under "Actions" over a footer that said "No
-records".
+A line of loading text stays only beside a single control: under an editor's
+disabled field while its text comes, or under a list that is already drawn,
+saying more is coming. `tests/unit/dashboard-skeletons.test.ts` fails on any
+other "Loading..." box, a centred spinner where content goes, or a bar outside
+a skeleton.
 
 The Activity log is not a list of editable records and stays its own page.
 
