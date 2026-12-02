@@ -57,7 +57,8 @@ assert(mixed.includes(finalToken), 'the final state belongs to a completed seria
 await db.insertInto('locked_records').values({ id: 10, tenant_id: 8, quantity: 30 }).execute()
 await Promise.all([[2, 10], ['02', '10']].map(ids => transaction(async (tx) => {
   const records = await lockRows(tx, 'locked_records', ids)
-  assert.deepEqual([...records.keys()], ['10', '2'], 'numeric aliases retain the same physical lock order')
+  // Ascending by numeric key since lockRows sorts numerically (56c6ac5f5c); 2 before 10.
+  assert.deepEqual([...records.keys()], ['2', '10'], 'numeric aliases retain the same physical lock order')
   for (const id of ids) await tx.updateTable('locked_records').set({ quantity: Number(records.get(String(Number(id)))!.quantity) + 1 }).where('id', '=', id).execute()
 })))
 assert.equal(Number((await db.selectFrom('locked_records').selectAll().where('id', '=', 2).executeTakeFirst())!.quantity), 22)
