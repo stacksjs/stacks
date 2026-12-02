@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runBeforeDeployHook } from '../src/deploy/hooks'
-import { assertPublicationAllowed } from '../src/publication-preflight'
+import { assertPublicationAllowed, PUBLICATION_CHECK_TIMEOUT_MS } from '../src/publication-preflight'
 import { runProjectScripts } from '../src/project-scripts'
 
 const roots: string[] = []
@@ -26,6 +26,13 @@ test('publication delivers the actual channel to the application policy', async 
   const result = await assertPublicationAllowed({ cwd: root, channel: 'ios' })
   expect(result.status).toBe('passed')
   expect(readFileSync(join(root, 'channel.txt'), 'utf8')).toBe('ios')
+})
+
+test('a publication policy gets a budget long enough for a full local CI run', async () => {
+  expect(PUBLICATION_CHECK_TIMEOUT_MS).toBeGreaterThanOrEqual(30 * 60_000)
+  const root = fixture({ 'publication:check': 'bun -e "await Bun.sleep(2000)"' })
+  await expect(assertPublicationAllowed({ cwd: root, channel: 'desktop', timeoutMs: 300 })).rejects.toThrow('exceeded its execution budget (0s)')
+  expect((await assertPublicationAllowed({ cwd: root, channel: 'desktop' })).status).toBe('passed')
 })
 
 test('an absent policy is optional but an invalid declared policy cannot be ignored', async () => {

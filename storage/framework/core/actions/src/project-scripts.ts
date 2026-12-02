@@ -142,7 +142,7 @@ export async function runProjectScripts(options: ProjectScriptOptions): Promise<
       const result = await Promise.race([completion, stopped.then(() => ({ kind: 'interrupted' as const }))])
       if (result.kind === 'interrupted' || interrupted) {
         await teardown
-        fail(`Consumer script ${script} was interrupted or exceeded its execution budget`)
+        fail(`Consumer script ${script} was interrupted or exceeded its execution budget (${Math.round(timeoutMs / 1000)}s)`)
       }
       exitCode = result.exitCode
       await dispose(true)
@@ -155,7 +155,7 @@ export async function runProjectScripts(options: ProjectScriptOptions): Promise<
         // A deadline remains a failed deadline even when Windows also reports
         // a process-tree cleanup race. Retain both causes for the operator.
         if (wasInterrupted)
-          fail(`Consumer script ${script} was interrupted or exceeded its execution budget; ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`)
+          fail(`Consumer script ${script} was interrupted or exceeded its execution budget (${Math.round(timeoutMs / 1000)}s); ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`)
         throw cleanupError
       }
       throw error
@@ -165,7 +165,7 @@ export async function runProjectScripts(options: ProjectScriptOptions): Promise<
       options.signal?.removeEventListener('abort', stop)
     }
     if (interrupted || options.signal?.aborted)
-      fail(`Consumer script ${script} was interrupted or exceeded its execution budget`)
+      fail(`Consumer script ${script} was interrupted or exceeded its execution budget (${Math.round(timeoutMs / 1000)}s)`)
     if (exitCode !== 0) fail(`Consumer script ${script} failed with exit code ${exitCode}`)
     if (readFileSync(manifestPath, 'utf8') !== originalManifest)
       fail(`Consumer script ${script} changed the project manifest`)
