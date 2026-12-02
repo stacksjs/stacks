@@ -53,10 +53,25 @@ async function check(name: string, user: Record<string, unknown> | undefined, pa
   })
 }
 
-await check('Team', undefined, {}, 401)
-await check('Team', { id: 1 }, {}, 403)
-await check('Team', { id: 1, team_id: 8, team_role: 'owner' }, { team: 'owner' })
-await check('Team', { id: 1, team_id: 8, team_role: 'member' }, { team: 'owner' }, 403)
+// The team middleware reads memberships, as the dashboard does: user 1 owns
+// team 8, user 3 is a member of it, user 2 belongs to no team.
+const { db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database/runtime')
+const teamsDb = `${(await import('node:os')).tmpdir()}/stacks-entrypoints-${process.pid}.sqlite`
+await ensureDatabaseConfigLoaded()
+initializeDbConfig({ database: { default: 'sqlite', connections: { sqlite: { database: teamsDb } } } })
+await db.unsafe('CREATE TABLE IF NOT EXISTS team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT)').execute()
+await db.unsafe('DELETE FROM team_members').execute()
+await db.unsafe('INSERT INTO team_members (team_id, user_id, role, status) VALUES (8, 1, \'owner\', \'active\'), (8, 3, \'member\', \'active\')').execute()
+try {
+  await check('Team', undefined, {}, 401)
+  await check('Team', { id: 2 }, {}, 403)
+  await check('Team', { id: 1 }, { team: 'owner' })
+  await check('Team', { id: 3 }, { team: 'owner' }, 403)
+}
+finally {
+  for (const suffix of ['', '-wal', '-shm'])
+    (await import('node:fs')).rmSync(`${teamsDb}${suffix}`, { force: true })
+}
 await check('EnsureEmailIsVerified', undefined, {}, 401)
 await check('EnsureEmailIsVerified', { id: 1 }, {}, 403)
 await check('EnsureEmailIsVerified', { id: 1, email_verified_at: '2026-09-08 00:00:00' })

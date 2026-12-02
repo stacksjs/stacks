@@ -2,7 +2,8 @@ import type { NewUser } from '@stacksjs/orm'
 import type { TokenCreateOptions } from '@stacksjs/types'
 import type { AuthToken } from './token'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { randomUUID } from 'node:crypto'
+import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { User } from '@stacksjs/orm'
 import { makeHash } from '@stacksjs/security'
@@ -54,6 +55,37 @@ export interface RegistrationResult {
   token: AuthToken
   refreshToken?: string
   expiresIn?: number
+}
+
+/** The name a personal team is given: the user's name, else their address's local part. */
+export function personalTeamName(name: string | null | undefined, email: string): string {
+  const owner = (typeof name === 'string' && name.trim()) || email.split('@')[0] || email
+  return `${owner}'s Team`
+}
+
+/**
+ * A team of one for a user who has just registered, with them as its owner,
+ * on the registration's own transaction: the user and their team exist
+ * together or not at all (`config.auth.registration.personalTeams`).
+ *
+ * Without it a new user belongs to no team, so every `team`-guarded route
+ * refuses them with a 403 until somebody adds them to one
+ * (stacksjs/stacks#3589).
+ */
+async function createPersonalTeam(trx: typeof db, userId: number, name: string | null | undefined, email: string): Promise<void> {
+  const now = sqlDateTime()
+  const teamUuid = randomUUID()
+  await trx.insertInto('teams')
+    .values({ uuid: teamUuid, name: personalTeamName(name, email), member_count: 1, status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
+    .execute()
+  const sql = sqlHelpers(getDatabaseDialect())
+  const rows = await trx.unsafe(`SELECT id FROM teams WHERE uuid = ${sql.param(1)} LIMIT 1`, [teamUuid]) as unknown as Array<{ id: unknown }>
+  const teamId = rows[0]?.id
+  if (teamId == null)
+    throw new Error('Failed to retrieve the created personal team')
+  await trx.insertInto('team_members')
+    .values({ uuid: randomUUID(), team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
+    .execute()
 }
 
 /**
@@ -154,6 +186,9 @@ export async function register(credentials: NewUser & { referralCode?: string },
 
     if (credentials.referralCode)
       await attributeReferral(Number(created.id), credentials.referralCode, trx)
+
+    if (config.auth?.registration?.personalTeams === true)
+      await createPersonalTeam(trx, Number(created.id), name, email)
 
     return Number(created.id)
   })

@@ -78,6 +78,10 @@ route.post('/api/contact', 'Actions/ContactAction').name('contact.send').skipCsr
 route.get('/api/team-invitation-links/{token}', 'Actions/Teams/ShowInvitationAction').rateLimit(30, 'minute')
 route.post('/api/team-invitations/{token}/accept', 'Actions/Teams/AcceptInvitationAction').middleware('auth').rateLimit(10, 'minute')
 
+// The workspace switcher: pins the current team after a membership check, so
+// pages, `team`-guarded routes and team-scoped actions all follow it.
+route.post('/api/teams/{id}/switch', 'Actions/Teams/SwitchTeamAction').middleware('auth').rateLimit(30, 'minute')
+
 // An external reviewer files feedback through a revocable link, without an
 // account: the only unauthenticated write the dashboard has. Outside every
 // `auth` group on purpose, and narrow because of it - the token names one

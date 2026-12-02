@@ -140,13 +140,22 @@ export async function resolveAuthenticatedMembership(request: TeamAuthRequest): 
   if (!user?.id)
     return null
 
-  const memberships = await db
-    .selectFrom('team_members')
-    .where('user_id', '=', user.id)
-    .where('status', '=', 'active')
-    .select(['team_id', 'role'])
-    .execute()
+  return resolveMembershipForUser(user.id, request)
+}
 
+/**
+ * The active team membership of a user already known to be authenticated,
+ * honouring the workspace switcher exactly as {@link resolveTeamContext}
+ * does: the `active_team` preference when the user is still an active member
+ * of that team, else the highest-priority membership.
+ *
+ * The `team` middleware resolves through this with the user it authenticated,
+ * so a `team`-guarded route and the page that links to it always agree on the
+ * current team (stacksjs/stacks#3589). Null when the user has no active
+ * membership.
+ */
+export async function resolveMembershipForUser(userId: number | string, request: TeamAuthRequest): Promise<TeamMembershipResult | null> {
+  const memberships = await activeMemberships(userId)
   if (memberships.length === 0)
     return null
 
@@ -154,15 +163,7 @@ export async function resolveAuthenticatedMembership(request: TeamAuthRequest): 
   // is still a member of it), scope to that; otherwise fall back to the
   // highest-priority membership. All team-scoped actions built on
   // resolveAuthenticatedTeamId therefore follow the switch automatically.
-  const picked = selectActiveTeam({
-    // Preserve a genuinely null role as null (don't coerce it to the string
-    // "null", which is truthy and would pass a bare `if (role)` check).
-    memberships: memberships.map((m: any) => ({
-      team_id: Number(m.team_id),
-      role: m.role == null ? null : String(m.role),
-    })),
-    activeTeamId: getActiveTeamPreference(request),
-  })
+  const picked = selectActiveTeam({ memberships, activeTeamId: getActiveTeamPreference(request) })
 
   // Use the PICKED team's role, never another team's. The old fallback
   // borrowed `memberships[0].role` — the highest-priority membership, which
@@ -173,6 +174,28 @@ export async function resolveAuthenticatedMembership(request: TeamAuthRequest): 
   return picked.teamId != null
     ? { teamId: picked.teamId, role: picked.role ?? '' }
     : null
+}
+
+/**
+ * The user's role in `teamId` when they are an active member of it, else null.
+ * What a team switch checks before pinning the team.
+ */
+export async function membershipInTeam(userId: number | string, teamId: number): Promise<TeamMembershipResult | null> {
+  const member = (await activeMemberships(userId)).find(m => Number(m.team_id) === teamId)
+  return member ? { teamId, role: member.role ?? '' } : null
+}
+
+/** The user's active memberships, roles kept null when absent. */
+async function activeMemberships(userId: number | string): Promise<Array<{ team_id: number, role: string | null }>> {
+  const rows = await db
+    .selectFrom('team_members')
+    .where('user_id', '=', userId)
+    .where('status', '=', 'active')
+    .select(['team_id', 'role'])
+    .execute()
+  // Preserve a genuinely null role as null (don't coerce it to the string
+  // "null", which is truthy and would pass a bare `if (role)` check).
+  return rows.map((m: any) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) }))
 }
 
 /**

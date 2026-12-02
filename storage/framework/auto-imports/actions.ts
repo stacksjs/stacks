@@ -789,6 +789,7 @@ export const actions = {
   'Actions/Support/SessionAction': '../defaults/app/Actions/Support/SessionAction.ts',
   'Actions/Teams/AcceptInvitationAction': '../defaults/app/Actions/Teams/AcceptInvitationAction.ts',
   'Actions/Teams/ShowInvitationAction': '../defaults/app/Actions/Teams/ShowInvitationAction.ts',
+  'Actions/Teams/SwitchTeamAction': '../defaults/app/Actions/Teams/SwitchTeamAction.ts',
   'Actions/Teams/team-response': '../defaults/app/Actions/Teams/team-response.ts',
   'Actions/TestErrorAction': '../defaults/app/Actions/TestErrorAction.ts',
   'Actions/UnsubscribeAction': '../defaults/app/Actions/UnsubscribeAction.ts',

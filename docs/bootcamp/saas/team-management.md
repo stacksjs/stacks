@@ -33,16 +33,15 @@ const team = await Team.create({
 
 ### Create a Personal Team
 
-Personal teams are automatically created for individual users:
+Give every new user a team of their own by turning on personal teams in `config/auth.ts`:
 
 ```ts
-const personalTeam = await Team.create({
-  name: `${user.name}'s Team`,
-  email: user.email,
-  is_personal: true,
-  status: 'active',
-})
+registration: {
+  personalTeams: true,
+},
 ```
+
+Registration then creates a team named after the user ("Ada's Team") with them as its `owner`, in the same transaction as the user, so a newly registered user passes the `team` middleware on their first request.
 
 ## Team Members
 
@@ -353,26 +352,13 @@ const response = await fetch(`/api/teams/${teamId}/invitations`, {
 
 ## Switching Teams
 
-For applications where users can belong to multiple teams:
+For applications where users can belong to multiple teams, post to the default switch route:
 
 ```ts
-async function switchTeam(user: UserModel, teamId: number) {
-  // Verify user belongs to the team
-  const member = await TeamMember
-    .where('team_id', '=', teamId)
-    .where('user_id', '=', user.id)
-    .first()
-
-  if (!member) {
-    throw new Error('You are not a member of this team')
-  }
-
-  // Update user's current team
-  await user.update({ current_team_id: teamId })
-
-  return Team.find(teamId)
-}
+await fetch(`/api/teams/${teamId}/switch`, { method: 'POST' })
 ```
+
+`SwitchTeamAction` checks that the user is an active member of the team and pins it in the `active_team` cookie. A team the user is not in is refused with a 403. The cookie carries no privilege: every request re-checks membership, so the `team` middleware, `resolveAuthenticatedTeamId()` in team-scoped actions and `resolveTeamContext()` on dashboard pages all follow the switch and always agree on the current team.
 
 ## Error Handling
 

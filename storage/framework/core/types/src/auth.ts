@@ -462,6 +462,17 @@ export interface AuthOptions {
       perIp?: number | false
       perEmail?: number | false
     }
+
+    /**
+     * Give every newly registered user a team of their own: a `Team` named
+     * after them ("Ada's Team") with them as its owner, created in the same
+     * transaction as the user. With it a new user passes the `team`
+     * middleware on their first request; without it they belong to no team
+     * until someone adds them to one.
+     *
+     * @default false
+     */
+    personalTeams?: boolean
   }
 
   /**

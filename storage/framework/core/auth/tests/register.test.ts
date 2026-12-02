@@ -73,6 +73,8 @@ const CREATED_ROW = { id: 7, email: 'fresh@example.com', name: 'Fresh' }
 let transactionCalled = false
 let insertRanOnTrx = false
 let insertedValues: Record<string, unknown> | null = null
+let inserts: Array<{ table: string, values: Record<string, unknown> }> = []
+let failInsertInto: string | null = null
 let userFindId: number | null = null
 let lookupSql = ''
 let lookupParams: unknown[] = []
@@ -84,6 +86,8 @@ function resetState(): void {
   transactionCalled = false
   insertRanOnTrx = false
   insertedValues = null
+  inserts = []
+  failInsertInto = null
   userFindId = null
   lookupSql = ''
   lookupParams = []
@@ -112,14 +116,21 @@ function makeTrx() {
       }
       return chain
     },
-    insertInto: () => ({
+    insertInto: (table: string) => ({
       values: (v: Record<string, unknown>) => ({
         execute: async () => {
+          if (table !== 'users') {
+            if (failInsertInto === table)
+              throw new Error(`insert into ${table} failed`)
+            inserts.push({ table, values: v })
+            return
+          }
           ops.push('insert')
           insertRanOnTrx = true
           if (scenario.insertError)
             throw scenario.insertError
           insertedValues = v
+          inserts.push({ table, values: v })
         },
       }),
     }),
@@ -323,5 +334,39 @@ describe('register() transactional create (#1953)', () => {
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).toBe('connection lost')
     expect(err).not.toBeInstanceOf(HttpError)
+  })
+})
+
+// stacksjs/stacks#3589 - a new user belonged to no team, so every `team`-guarded
+// route refused them with a 403 until someone added them to one.
+describe('register() personal teams', () => {
+  const registration = () => {
+    const auth = ((realConfig.config as any).auth ??= {})
+    return (auth.registration ??= {}) as { personalTeams?: boolean }
+  }
+  afterAll(() => { delete registration().personalTeams })
+
+  test('creates no team unless asked to', async () => {
+    delete registration().personalTeams
+    await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
+    expect(inserts.map(i => i.table)).toEqual(['users'])
+  })
+
+  test('creates a team named after the user, with them as its owner, on the same transaction', async () => {
+    registration().personalTeams = true
+    await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
+
+    expect(transactionCalled).toBe(true)
+    expect(inserts.map(i => i.table)).toEqual(['users', 'teams', 'team_members'])
+    expect(inserts[1]!.values).toMatchObject({ name: 'Fresh\'s Team', member_count: 1, status: 'active' })
+    expect(inserts[2]!.values).toMatchObject({ team_id: CREATED_ROW.id, user_id: CREATED_ROW.id, role: 'owner', status: 'active' })
+  })
+
+  test('fails the whole registration when the team cannot be created', async () => {
+    registration().personalTeams = true
+    failInsertInto = 'team_members'
+    await expect(register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)).rejects.toThrow('team_members')
+    // No session is issued for a user whose transaction failed.
+    expect(ops).not.toContain('find')
   })
 })

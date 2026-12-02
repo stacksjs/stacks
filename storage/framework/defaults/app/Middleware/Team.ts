@@ -1,4 +1,4 @@
-import { resolveAuthenticatedMembership } from '@stacksjs/auth'
+import { resolveMembershipForUser } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware } from '@stacksjs/router'
@@ -24,16 +24,15 @@ export default new Middleware({
       throw new HttpError(401, 'Unauthenticated.')
     }
 
-    let teamId = user.current_team_id ?? user.team_id ?? null
-    let teamRole: string | null = user.team_role ?? null
-
-    if (!teamId) {
-      const membership = await resolveAuthenticatedMembership(request).catch(() => null)
-      if (membership) {
-        teamId = membership.teamId
-        teamRole = membership.role
-      }
-    }
+    // The same switch-aware resolution the dashboard pages use
+    // (`resolveTeamContext`): the `active_team` the user switched to, when
+    // they are still a member of it, else their highest-priority team. It
+    // used to read `current_team_id` / `team_id` off the user first, columns
+    // the framework's User does not have, and so could check a route against
+    // a different team from the one the page showed (stacksjs/stacks#3589).
+    const membership = await resolveMembershipForUser(user.id, request)
+    const teamId = membership?.teamId ?? null
+    const teamRole: string | null = membership?.role || null
 
     if (!teamId) {
       throw new HttpError(403, 'You must belong to a team to access this resource.')
