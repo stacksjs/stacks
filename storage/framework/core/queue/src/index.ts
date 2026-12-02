@@ -38,6 +38,10 @@ export { type ActionRunner, getActionRunner, setActionRunner } from './action-ru
 // Stacks job helper for dispatching file-based jobs
 // =============================================================================
 export { Jobs, job, jobBatch, runJob } from './job'
+export type { DispatchResult } from './job'
+// Unique jobs (stacksjs/stacks#3571).
+export { acquireUniqueLock, releaseUniqueLock, renewUniqueLock, uniqueLockClaim, unlockUniqueJob } from './unique-lock'
+export type { UniqueJobOptions, UniqueLockClaim } from './unique-lock'
 // The generated name union and its payload type. Exported because a caller
 // building a name-to-job map wants a rename to be a compile error rather than a
 // dispatch that fails at runtime (stacksjs/stacks#2578).
@@ -222,6 +226,7 @@ export {
 export {
   executeFailedJobs,
   getActiveJobCount,
+  heartbeat,
   isWorkerRunning,
   retryFailedJob,
   startProcessor,

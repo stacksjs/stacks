@@ -11,7 +11,10 @@ import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
 import { moveToDeadLetter } from './dead-letter'
+import type { JobEnvelope } from './envelope'
 import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
+import type { UniqueJobOptions, UniqueLockClaim } from './unique-lock'
+import { acquireUniqueLock, releaseUniqueLock, uniqueLockClaim } from './unique-lock'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { claimDispatchKey, releaseDispatchKey } from './idempotency'
 import { isMissingTableError, missingJobsTableError } from './missing-table'
@@ -83,6 +86,18 @@ export interface JobDispatchOptions {
    * re-runs).
    */
   idempotencyKey?: string
+  /**
+   * Keep a second copy of this job from being queued while one holds the
+   * lock (stacksjs/stacks#3571). See ./unique-lock for how it differs from
+   * `idempotencyKey` and the scheduler's `withoutOverlapping`.
+   */
+  unique?: boolean | UniqueJobOptions
+}
+
+/** What a dispatch did. `skipped` names why: a used idempotency key, or a held unique lock. */
+export interface DispatchResult {
+  status: 'queued' | 'deferred' | 'skipped'
+  reason?: 'idempotency' | 'unique'
 }
 
 /**
@@ -172,6 +187,17 @@ class JobBuilder {
   }
 
   /**
+   * Skip this dispatch while another copy of the job holds its unique lock:
+   * pending (`until: 'processing'`) or pending-or-running (`'processed'`, the
+   * default). `key` decides what counts as the same job; `for` is the lock's
+   * lifetime in seconds, renewed while the job runs (stacksjs/stacks#3571).
+   */
+  unique(options: boolean | UniqueJobOptions = true): this {
+    this.options.unique = options
+    return this
+  }
+
+  /**
    * Force the dispatch to be buffered until the surrounding
    * `db.transaction(...)` commits (stacksjs/stacks#1882). Inside a
    * transaction this is the default behaviour; calling
@@ -203,7 +229,7 @@ class JobBuilder {
   /**
    * Dispatch the job to the queue
    */
-  async dispatch(): Promise<void> {
+  async dispatch(): Promise<DispatchResult> {
     // Check if queue is faked (testing mode)
     const { isFaked, getFakeQueue } = await (testingModule ??= import('./testing').catch((error) => {
       testingModule = undefined
@@ -211,7 +237,7 @@ class JobBuilder {
     }))
     if (isFaked()) {
       getFakeQueue()?.dispatch(this.name, this.payload, this.options)
-      return
+      return { status: 'queued' }
     }
 
     // Transaction-aware buffering (stacksjs/stacks#1882). When the
@@ -236,14 +262,14 @@ class JobBuilder {
         // scope vanished between `isInTransaction()` and now (can
         // happen if the user manually escapes the ALS context via
         // `.bind(null)` etc.). Fall through to immediate dispatch.
-        if (enqueued) return
+        if (enqueued) return { status: 'deferred' }
       }
       else if (this.txMode === 'after') {
         warnAfterCommitOutsideTransaction()
       }
     }
 
-    await this.runDispatchPipeline()
+    return await this.runDispatchPipeline()
   }
 
   /**
@@ -252,11 +278,16 @@ class JobBuilder {
    * either immediately or via the after-commit hook
    * (stacksjs/stacks#1882).
    */
-  private async runDispatchPipeline(): Promise<void> {
+  private async runDispatchPipeline(): Promise<DispatchResult> {
     // Resolve a by-name job's declared route before deduplication, quarantine
     // or driver selection. An explicit onQueue(), including "default", wins.
-    if (this.options.queue === undefined)
-      this.options.queue = (await jobDefaults(this.name)).queue
+    if (this.options.queue === undefined || this.options.unique === undefined) {
+      const declared = await jobDefaults(this.name)
+      if (this.options.queue === undefined)
+        this.options.queue = declared.queue
+      if (this.options.unique === undefined && declared.unique !== undefined)
+        this.options.unique = declared.unique
+    }
 
     // Idempotency-key claim (stacksjs/stacks#1872 Q-8, hardened in #1984). We
     // INSERT the dedup row UP FRONT and let the UNIQUE constraint be the gate,
@@ -271,9 +302,22 @@ class JobBuilder {
     if (this.options.idempotencyKey) {
       const claim = await claimDispatchKey(this.options.idempotencyKey, this.name, this.options.queue)
       if (claim === 'duplicate')
-        return
+        return { status: 'skipped', reason: 'idempotency' }
       claimedKey = claim === 'claimed'
     }
+
+    // The unique lock (stacksjs/stacks#3571): taken here, released by the
+    // worker when the job starts or finishes, or below if the dispatch fails.
+    let uniqueClaim: UniqueLockClaim | undefined
+    if (this.options.unique) {
+      uniqueClaim = uniqueLockClaim(this.name, this.payload, this.options.unique)
+      if (!await acquireUniqueLock(uniqueClaim)) {
+        if (claimedKey && this.options.idempotencyKey)
+          await releaseDispatchKey(this.options.idempotencyKey)
+        return { status: 'skipped', reason: 'unique' }
+      }
+    }
+    this.uniqueClaim = uniqueClaim
 
     try {
       // Quarantine short-circuit (stacksjs/stacks#1885 / #1984). A job+payload
@@ -296,8 +340,11 @@ class JobBuilder {
           payload: serializeEnvelope(envelope),
           exception: `quarantined: ${this.name}`,
         }, 'poison-detected')
+        // Dead-lettered is done with: a new copy may be queued.
+        if (moved && uniqueClaim)
+          await releaseUniqueLock(uniqueClaim.key)
         if (moved)
-          return
+          return { status: 'queued' }
       }
 
       const driver = getQueueDriver()
@@ -318,11 +365,20 @@ class JobBuilder {
          * where the connection is trivially available and was being thrown
          * away.
          */
-        await runJob(this.name, {
-          payload: this.payload,
-          context: this.options.context,
-          traceId: await currentTraceId(),
-        })
+        try {
+          if (uniqueClaim?.until === 'processing')
+            await releaseUniqueLock(uniqueClaim.key)
+          await runJob(this.name, {
+            payload: this.payload,
+            context: this.options.context,
+            traceId: await currentTraceId(),
+          })
+        }
+        finally {
+          // Inline, the job is processed (or failed for good) right here.
+          if (uniqueClaim?.until === 'processed')
+            await releaseUniqueLock(uniqueClaim.key)
+        }
       }
       else if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
         // Listed in config schemas but never implemented (stacksjs/stacks#1872 Q-1).
@@ -360,8 +416,13 @@ class JobBuilder {
       // legitimate retry with the same key would be wrongly deduped.
       if (claimedKey && this.options.idempotencyKey)
         await releaseDispatchKey(this.options.idempotencyKey)
+      // Nor the unique lock: no copy of the job was queued. (A job the sync
+      // driver ran released it already.)
+      if (uniqueClaim && getQueueDriver() !== 'sync')
+        await releaseUniqueLock(uniqueClaim.key).catch(() => {})
       throw err
     }
+    return { status: 'queued' }
   }
 
   /**
@@ -372,6 +433,9 @@ class JobBuilder {
       await this.dispatch()
     }
   }
+
+  /** The unique lock this dispatch claimed, for the envelope. */
+  private uniqueClaim: UniqueLockClaim | undefined
 
   /**
    * Dispatch unless the condition is true
@@ -400,6 +464,8 @@ class JobBuilder {
       tries: this.options.tries,
       backoff: this.options.backoff,
     }, await currentTraceId(), this.options.context)
+    if (this.uniqueClaim)
+      (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
 
     // `serializeEnvelope` rather than a bare `JSON.stringify`
     // (stacksjs/stacks#2282 item 6): a BigInt anywhere in the payload throws
@@ -459,6 +525,8 @@ class JobBuilder {
       tries: this.options.tries,
       backoff: this.options.backoff,
     }, await currentTraceId(), this.options.context)
+    if (this.uniqueClaim)
+      (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
 
     /*
      * bun-queue stringifies `data` itself, several layers down, so an
@@ -831,12 +899,12 @@ export function clearJobNameIndex(): void {
  * job asks for three tries with 10/30/60s backoff. The worker reads these
  * when the envelope is silent; anything set on the dispatch still wins.
  */
-export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number }> {
+export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, unique?: boolean | UniqueJobOptions }> {
   try {
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
-    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown } | undefined
+    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, unique?: unknown } | undefined
     if (!definition || typeof definition !== 'object')
       return {}
 
@@ -849,6 +917,10 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
       timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : undefined,
       backoff: typeof backoff === 'number' || (Array.isArray(backoff) && backoff.every(delay => typeof delay === 'number'))
         ? backoff as number | number[]
+        : undefined,
+      // A job file may declare itself unique (stacksjs/stacks#3571).
+      unique: definition.unique === true || (definition.unique && typeof definition.unique === 'object')
+        ? definition.unique as boolean | UniqueJobOptions
         : undefined,
     }
   }

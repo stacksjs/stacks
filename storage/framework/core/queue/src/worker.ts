@@ -12,6 +12,9 @@ import type { Result } from '@stacksjs/error-handling'
 import { err, ok } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import process from 'node:process'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { UniqueLockClaim } from './unique-lock'
+import { claimFromEnvelope, releaseUniqueLock, renewUniqueLock } from './unique-lock'
 import { parseEnvelope } from './envelope'
 import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
@@ -562,6 +565,66 @@ async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]
   return claimed
 }
 
+/** The lease of the job running in this async context, for `heartbeat()`. */
+const runningLease = new AsyncLocalStorage<{ heartbeat: () => Promise<void> }>()
+
+/**
+ * Renew the running job's lease now (stacksjs/stacks#3572). The worker already
+ * renews it on a timer while the handler runs; a handler that blocks the event
+ * loop in a long native call should call this between phases, since a blocked
+ * loop runs no timers. Outside a job it does nothing.
+ */
+export async function heartbeat(): Promise<void> {
+  await runningLease.getStore()?.heartbeat()
+}
+
+/**
+ * Keep a running job's reservation alive (stacksjs/stacks#3572).
+ *
+ * The sweep returns a job to the queue when its `reserved_at` is older than
+ * the reservation TTL. That used to be the claim time, so a job that ran
+ * longer than the TTL on a live worker was handed to a second worker and ran
+ * twice. Now `reserved_at` is the last heartbeat: renewed every third of the
+ * TTL while the handler is alive, fenced on the previous value so a worker
+ * that already lost the job cannot take it back. A killed worker stops
+ * renewing, and the sweep recovers its job within one TTL of the last beat.
+ * The job's unique lock, if it has one, is renewed with it.
+ */
+function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined): { heartbeat: () => Promise<void>, stop: () => void } {
+  const ttlSec = getReservationTtlSec()
+  let lost = false
+  const beat = async (): Promise<void> => {
+    if (lost)
+      return
+    const now = Math.floor(Date.now() / 1000)
+    const previous = job.reserved_at
+    try {
+      const renewed = await runQueueWrite(async (runner) => {
+        let query = runner.updateTable('jobs').set({ reserved_at: now }).where('id', '=', job.id)
+        if (previous != null)
+          query = query.where('reserved_at', '=', previous)
+        return updatedRowCount(await query.executeTakeFirst())
+      })
+      if (renewed > 0) {
+        job.reserved_at = now
+      }
+      else {
+        lost = true
+        log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
+      }
+      if (uniqueClaim?.until === 'processed')
+        await renewUniqueLock(uniqueClaim)
+    }
+    catch (error) {
+      log.warn(`[queue] Heartbeat for job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  const timer = setInterval(() => { void beat() }, Math.max(1, Math.floor(ttlSec / 3)) * 1000)
+  if (typeof timer === 'object' && timer && 'unref' in timer)
+    (timer as { unref: () => void }).unref()
+  return { heartbeat: beat, stop: () => clearInterval(timer) }
+}
+
 /**
  * Process a single job from the database
  */
@@ -576,11 +639,21 @@ async function processJob(job: any): Promise<void> {
   tracker.markActive(workerId)
 
   let parsedJobName: string | undefined
+  let uniqueClaim: UniqueLockClaim | undefined
   try {
-    parsedJobName = JSON.parse(job.payload || '{}').jobName
+    const envelope = JSON.parse(job.payload || '{}')
+    parsedJobName = envelope.jobName
+    uniqueClaim = claimFromEnvelope(envelope)
   }
   catch {
     // Malformed payload — will be caught during execution
+  }
+  // `until: 'processing'`: the lock only kept a second copy from queuing.
+  if (uniqueClaim?.until === 'processing')
+    await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
+  const releaseProcessedLock = async (): Promise<void> => {
+    if (uniqueClaim?.until === 'processed')
+      await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
   }
 
   await emitQueueEvent('job:processing', {
@@ -618,15 +691,17 @@ async function processJob(job: any): Promise<void> {
   // unsaid (see `jobDefaults`).
   const declared = parsedJobName ? await (await import('./job')).jobDefaults(parsedJobName) : {}
 
+  const lease = startJobLease(job, uniqueClaim)
   try {
     const payload = JSON.parse(job.payload || '{}')
     const timeoutSec = readJobTimeoutSec(payload) ?? declared.timeout
+    const run = () => runningLease.run(lease, () => executeJobPayload(payload))
     if (timeoutSec === undefined) {
-      await executeJobPayload(payload)
+      await run()
     }
     else {
       await raceWithTimeout(
-        executeJobPayload(payload),
+        run(),
         timeoutSec * 1000,
         `Job ${jobId} exceeded ${timeoutSec}s timeout`,
       )
@@ -635,12 +710,16 @@ async function processJob(job: any): Promise<void> {
   catch (e) {
     jobError = e instanceof Error ? e : new Error(String(e))
   }
+  finally {
+    lease.stop()
+  }
 
   // Handle success or failure
   if (!jobError) {
     // Success - delete the job
     try {
       await deleteJob(jobId, job.reserved_at)
+      await releaseProcessedLock()
       log.info(`[Queue] Job ${jobId} completed`)
       tracker.recordCompletion(workerId)
       // Feed the circuit breaker so successful jobs offset failures
@@ -759,6 +838,9 @@ async function processJob(job: any): Promise<void> {
       else {
         log.error(`[Queue] Job ${jobId} exhausted its retries but could NOT be persisted to failed_jobs - leaving it in the queue to avoid data loss (the reservation sweep will retry it). Check that the failed_jobs table exists and is writable.`)
       }
+      // Failed for good: a new copy may be queued.
+      if (persisted)
+        await releaseProcessedLock()
 
       // Poison-message detection + circuit-breaker accounting
       // (stacksjs/stacks#1885). Both opt-in via their respective

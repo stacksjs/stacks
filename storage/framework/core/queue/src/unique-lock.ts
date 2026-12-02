@@ -1,0 +1,130 @@
+import { createHash } from 'node:crypto'
+
+/**
+ * Unique jobs (stacksjs/stacks#3571): a lock taken at dispatch that keeps a
+ * second copy of a job from being queued while the first is pending, or
+ * running, or both.
+ *
+ * Three different guarantees, easily confused:
+ *
+ * - `withIdempotencyKey(key)` deduplicates the SAME dispatch (a retried
+ *   webhook, a double click): the key is remembered after the job ran, so the
+ *   same key never queues twice.
+ * - `unique()` keeps two copies from OVERLAPPING: a second dispatch is skipped
+ *   while the first holds the lock, and queues normally once it is released.
+ * - The scheduler's `withoutOverlapping` does the same for scheduled runs only.
+ *
+ * The lock lives in the app's database (`queue_unique_locks`, created on first
+ * use), so every driver and process shares it. It has a TTL (`for`, default an
+ * hour) so a worker that dies holding it cannot hold it forever; a running job
+ * renews it with every lease heartbeat.
+ */
+
+export interface UniqueJobOptions {
+  /** What makes two dispatches the same job. Defaults to the job name and its payload. */
+  key?: string | ((payload: unknown) => string)
+  /** Seconds the lock lives without a renewal. @default 3600 */
+  for?: number
+  /**
+   * Hold the lock until the job starts (`'processing'`: one pending copy at a
+   * time) or until it finishes or fails for good (`'processed'`, the default:
+   * one pending-or-running copy at a time).
+   */
+  until?: 'processing' | 'processed'
+}
+
+/** What travels in the job's envelope so the worker can release the lock. */
+export interface UniqueLockClaim {
+  key: string
+  until: 'processing' | 'processed'
+  ttl: number
+}
+
+const TABLE = 'queue_unique_locks'
+
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== 'object')
+    return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value))
+    return `[${value.map(stableJson).join(',')}]`
+  return `{${Object.keys(value as object).sort().filter(key => (value as Record<string, unknown>)[key] !== undefined).map(key => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(',')}}`
+}
+
+/** The lock a dispatch claims, from the job name, its payload and the options. */
+export function uniqueLockClaim(jobName: string, payload: unknown, options: boolean | UniqueJobOptions): UniqueLockClaim {
+  const settings = options === true || options === false ? {} : options
+  const custom = typeof settings.key === 'function' ? settings.key(payload) : settings.key
+  const identity = custom ?? createHash('sha256').update(stableJson(payload ?? null)).digest('hex').slice(0, 32)
+  const ttl = settings.for ?? 3600
+  if (!Number.isFinite(ttl) || ttl <= 0)
+    throw new RangeError(`[queue] A unique job's lock lifetime must be a positive number of seconds, got ${String(ttl)}`)
+  return { key: `${jobName}:${identity}`, until: settings.until ?? 'processed', ttl: Math.ceil(ttl) }
+}
+
+let ready: Promise<void> | undefined
+
+async function database(): Promise<any> {
+  const { db } = await import('@stacksjs/database/runtime')
+  ready ??= (async () => {
+    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL)`).execute()
+  })().catch((error) => {
+    ready = undefined
+    throw error
+  })
+  await ready
+  return db
+}
+
+const nowSeconds = (): number => Math.floor(Date.now() / 1000)
+
+/**
+ * Take the lock, or answer false when a live holder has it. Atomic: the
+ * primary key decides between two concurrent dispatches. An expired lock (its
+ * holder died) is taken over.
+ */
+export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean> {
+  const db = await database()
+  await db.deleteFrom(TABLE).where('lock_key', '=', claim.key).where('expires_at', '<=', nowSeconds()).execute()
+  try {
+    await db.insertInto(TABLE).values({ lock_key: claim.key, expires_at: nowSeconds() + claim.ttl }).execute()
+    return true
+  }
+  catch (error) {
+    const message = String((error as Error)?.message ?? error).toLowerCase()
+    if (message.includes('unique') || message.includes('duplicate') || message.includes('primary key'))
+      return false
+    throw error
+  }
+}
+
+/** Release a lock (idempotent). */
+export async function releaseUniqueLock(key: string): Promise<void> {
+  const db = await database()
+  await db.deleteFrom(TABLE).where('lock_key', '=', key).execute()
+}
+
+/** Push a held lock's expiry out by its TTL; a running job's heartbeat calls this. */
+export async function renewUniqueLock(claim: UniqueLockClaim): Promise<void> {
+  const db = await database()
+  await db.updateTable(TABLE).set({ expires_at: nowSeconds() + claim.ttl }).where('lock_key', '=', claim.key).execute()
+}
+
+/**
+ * Release a unique job's lock by job name and key, for an operator clearing a
+ * lock by hand: `unlockUniqueJob('RebuildIndex', 'de')`. Without a key, every
+ * lock the job holds.
+ */
+export async function unlockUniqueJob(jobName: string, key?: string): Promise<number> {
+  const db = await database()
+  const query = key === undefined
+    ? db.deleteFrom(TABLE).where('lock_key', 'like', `${jobName.replace(/[\\%_]/g, '\\$&')}:%`)
+    : db.deleteFrom(TABLE).where('lock_key', '=', `${jobName}:${key}`)
+  const result = await query.executeTakeFirst()
+  return Number((result as { numDeletedRows?: unknown, changes?: unknown } | undefined)?.numDeletedRows ?? (result as { changes?: unknown } | undefined)?.changes ?? 0)
+}
+
+/** The claim a job envelope carries, if it was dispatched as unique. */
+export function claimFromEnvelope(envelope: unknown): UniqueLockClaim | undefined {
+  const claim = (envelope as { _uniqueLock?: UniqueLockClaim } | null)?._uniqueLock
+  return claim && typeof claim.key === 'string' && (claim.until === 'processing' || claim.until === 'processed') ? claim : undefined
+}

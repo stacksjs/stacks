@@ -161,6 +161,36 @@ console.log(result.successful) // Number of successful jobs
 console.log(result.failed)     // Number of failed jobs
 ```
 
+### Unique Jobs
+
+Keep a second copy of a job from being queued while the first holds its lock:
+
+```ts
+const result = await job('RebuildIndex', { country: 'de' }).unique().dispatch()
+// { status: 'queued' }, or { status: 'skipped', reason: 'unique' } while one is pending or running
+
+await job('SyncAccount', { id }).unique({ key: p => String(p.id), until: 'processing', for: 600 }).dispatch()
+```
+
+A job file can declare `unique: true` (or the options) to apply it to every dispatch. `until: 'processed'` (the default) holds the lock until the job finishes or fails for good; `'processing'` releases it when the job starts, so one copy may wait while another runs. The lock lives in the app's database (`queue_unique_locks`) with a lifetime (`for`, default an hour) that a running job renews on every heartbeat, so a dead worker's lock expires. `unlockUniqueJob('RebuildIndex', key)` clears one by hand.
+
+How it differs from the alternatives: `withIdempotencyKey(key)` deduplicates the same dispatch for good (a retried webhook never queues twice); `unique()` only keeps copies from overlapping; the scheduler's `withoutOverlapping` does that for scheduled runs. Unique locks are released by the database worker and the sync driver.
+
+### Long-Running Jobs
+
+The database worker renews a running job's reservation every third of the reservation TTL (`STACKS_QUEUE_RESERVATION_TTL_SEC`, an hour by default), so a job may run for many TTLs on a live worker without being handed to a second one; the job row's `reserved_at` is its last heartbeat. A worker that is killed stops renewing, and the sweep requeues its job within one TTL of the last beat. A handler that blocks the event loop in a long native call should renew between phases, since a blocked loop runs no timers:
+
+```ts
+import { heartbeat } from '@stacksjs/queue'
+
+export default { name: 'BuildTiles', async handle(payload) {
+  for (const phase of phases) {
+    runNativeStep(phase)
+    await heartbeat()
+  }
+} }
+```
+
 ## Queue Workers
 
 ### Starting Workers
