@@ -117,6 +117,9 @@ export * from './managed-columns'
 // Foreign keys a model gets from `belongsTo` rather than from `attributes`
 export * from './relation-columns'
 
+// Newsletter list tables for apps without the framework models (stacksjs/stacks#3543)
+export { defaultListMemberships, migrateNewsletterTables } from './newsletter-tables'
+
 // Notification tables migration (stacksjs/stacks#1937)
 export { ensureNotificationForeignKeys, migrateNotificationTables } from './notification-tables'
 

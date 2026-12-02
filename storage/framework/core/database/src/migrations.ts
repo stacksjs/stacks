@@ -59,6 +59,7 @@ import { acquireLibsqlMigrationLock, acquireMigrationLock } from './migration-lo
 import type { CorpusGate } from './migration-ledger'
 import { auditMissingTables } from './migration-ledger'
 import { relativeMigrationDirectory, resolveMigrationDirectory } from './migration-path'
+import { migrateNewsletterTables } from './newsletter-tables'
 import { ensureNotificationForeignKeys, migrateNotificationTables, notificationTablePreflight } from './notification-tables'
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { AUTH_TABLES } from './auth-tables'
@@ -2218,6 +2219,17 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
      * the numbered migrations, and for the same reason.
      */
     await ensureNotificationForeignKeys()
+
+    /*
+     * The newsletter's list tables, in an app that serves signups without the
+     * framework's models (stacksjs/stacks#3543). After the batch, so a corpus
+     * that owns them has created them already and this only reads the catalog.
+     * A failure fails the migrate: a deploy that went on would serve a signup
+     * form that answers 404 or 500.
+     */
+    const newsletterTables = await migrateNewsletterTables()
+    if (!newsletterTables.success)
+      throw new Error(newsletterTables.error || 'Failed to prepare the newsletter list tables')
 
     const appliedCount = Math.max(0, appliedAfter - appliedBefore)
     await writeMigrateMarker(appliedCount)
