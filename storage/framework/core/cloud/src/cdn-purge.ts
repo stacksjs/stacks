@@ -1,0 +1,238 @@
+/**
+ * Purge a CDN's cache at runtime (stacksjs/stacks#3567): when the data behind
+ * cached responses changes, rather than only everything at deploy time.
+ *
+ * ```ts
+ * import { purgeCdn } from '@stacksjs/cloud'
+ *
+ * await purgeCdn({ tags: ['suggest'] })              // what `.cache({ tags })` tagged (#3566)
+ * await purgeCdn({ urls: ['https://example.com/v1/suggest?q=ber'] })
+ * await purgeCdn({ everything: true })
+ * ```
+ *
+ * The provider comes from `config/cloud.ts`: the Cloudflare proxy CDN the
+ * deploy manages (`infrastructure.compute.proxy.cdn`, with the same zone and
+ * token), or a CloudFront distribution (`CLOUDFRONT_DISTRIBUTION_ID`). Calls
+ * are batched to each provider's limit and spaced to its rate limit, and every
+ * batch reports its own outcome: a failure is in the result, never swallowed.
+ *
+ * Token scopes: Cloudflare needs `Zone > Cache Purge > Purge` on the zone;
+ * CloudFront needs `cloudfront:CreateInvalidation` on the distribution.
+ */
+
+export interface CdnPurgeRequest {
+  /** Full URLs to drop. */
+  urls?: string[]
+  /** Cache tags (`Cache-Tag`) to drop. Cloudflare only. */
+  tags?: string[]
+  /** Path prefixes to drop, e.g. `/v1/suggest`. CloudFront only (as `prefix*`). */
+  prefixes?: string[]
+  /** Every cached response for the zone or distribution. */
+  everything?: boolean
+}
+
+export type CdnPurgeKind = 'url' | 'tag' | 'prefix' | 'everything'
+
+/** One provider call and what came of it. */
+export interface CdnPurgeBatchResult {
+  kind: CdnPurgeKind
+  items: string[]
+  ok: boolean
+  error?: string
+  /** CloudFront's invalidation id. */
+  id?: string
+}
+
+export interface CdnPurgeResult {
+  provider: string
+  ok: boolean
+  results: CdnPurgeBatchResult[]
+}
+
+/** A provider the purge can drive. */
+export interface CdnPurger {
+  readonly name: string
+  purge: (request: CdnPurgeRequest) => Promise<CdnPurgeBatchResult[]>
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size)
+    out.push(items.slice(i, i + size))
+  return out
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Space calls to stay under a provider's rate limit. */
+function pacer(minIntervalMs: number, sleep: (ms: number) => Promise<void>): () => Promise<void> {
+  let last = 0
+  return async () => {
+    const wait = last + minIntervalMs - Date.now()
+    if (last > 0 && wait > 0)
+      await sleep(wait)
+    last = Date.now()
+  }
+}
+
+/** What `cloudflarePurger` needs: ts-cloud's `CloudflareProvider` or its shape. */
+export interface CloudflarePurgeClient {
+  purgeCache: (domain: string, options?: { purgeEverything?: boolean, files?: string[], tags?: string[], hosts?: string[] }) => Promise<boolean>
+}
+
+export interface CloudflarePurgerOptions {
+  client: CloudflarePurgeClient
+  /** The zone apex. */
+  zone: string
+  /** Items per call. Cloudflare takes 30 on every plan. @default 30 */
+  batchSize?: number
+  /** Calls per minute. @default 60 */
+  maxCallsPerMinute?: number
+  sleep?: (ms: number) => Promise<void>
+}
+
+/** Purge through Cloudflare: by URL, by cache tag, or everything. */
+export function cloudflarePurger(options: CloudflarePurgerOptions): CdnPurger {
+  const size = options.batchSize ?? 30
+  const pace = pacer(60_000 / (options.maxCallsPerMinute ?? 60), options.sleep ?? (ms => Bun.sleep(ms)))
+  const call = async (kind: CdnPurgeKind, items: string[], body: Parameters<CloudflarePurgeClient['purgeCache']>[1]): Promise<CdnPurgeBatchResult> => {
+    await pace()
+    try {
+      const ok = await options.client.purgeCache(options.zone, body)
+      return ok ? { kind, items, ok } : { kind, items, ok, error: 'Cloudflare refused the purge (check the token has Cache Purge on the zone).' }
+    }
+    catch (error) {
+      return { kind, items, ok: false, error: message(error) }
+    }
+  }
+  return {
+    name: 'cloudflare',
+    async purge(request) {
+      const results: CdnPurgeBatchResult[] = []
+      if (request.everything) {
+        results.push(await call('everything', [], { purgeEverything: true }))
+        return results
+      }
+      for (const batch of chunk(request.urls ?? [], size))
+        results.push(await call('url', batch, { files: batch }))
+      for (const batch of chunk(request.tags ?? [], size))
+        results.push(await call('tag', batch, { tags: batch }))
+      if (request.prefixes?.length)
+        results.push({ kind: 'prefix', items: request.prefixes, ok: false, error: 'Prefix purge is not available through the Cloudflare client; purge by tag or URL.' })
+      return results
+    },
+  }
+}
+
+/** What `cloudfrontPurger` needs: ts-cloud's `CloudFrontClient` or its shape. */
+export interface CloudFrontPurgeClient {
+  createInvalidation: (options: { distributionId: string, paths: string[], callerReference?: string }) => Promise<{ Id: string, Status: string }>
+}
+
+export interface CloudFrontPurgerOptions {
+  client: CloudFrontPurgeClient
+  distributionId: string
+  /** Paths per invalidation. @default 1000 */
+  batchSize?: number
+  /** Invalidations per minute. @default 30 */
+  maxCallsPerMinute?: number
+  sleep?: (ms: number) => Promise<void>
+}
+
+function pathOf(url: string): string {
+  try {
+    const parsed = new URL(url)
+    return `${parsed.pathname}${parsed.search}`
+  }
+  catch {
+    return url.startsWith('/') ? url : `/${url}`
+  }
+}
+
+/** Purge through CloudFront invalidations: by URL path, by prefix, or everything. */
+export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
+  const size = options.batchSize ?? 1000
+  const pace = pacer(60_000 / (options.maxCallsPerMinute ?? 30), options.sleep ?? (ms => Bun.sleep(ms)))
+  const call = async (kind: CdnPurgeKind, items: string[], paths: string[]): Promise<CdnPurgeBatchResult> => {
+    await pace()
+    try {
+      const invalidation = await options.client.createInvalidation({
+        distributionId: options.distributionId,
+        paths,
+        callerReference: `stacks-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      })
+      return { kind, items, ok: true, id: invalidation.Id }
+    }
+    catch (error) {
+      return { kind, items, ok: false, error: message(error) }
+    }
+  }
+  return {
+    name: 'cloudfront',
+    async purge(request) {
+      const results: CdnPurgeBatchResult[] = []
+      if (request.everything) {
+        results.push(await call('everything', [], ['/*']))
+        return results
+      }
+      for (const batch of chunk(request.urls ?? [], size))
+        results.push(await call('url', batch, batch.map(pathOf)))
+      for (const batch of chunk(request.prefixes ?? [], size))
+        results.push(await call('prefix', batch, batch.map(prefix => `${pathOf(prefix).replace(/\*+$/, '')}*`)))
+      if (request.tags?.length)
+        results.push({ kind: 'tag', items: request.tags, ok: false, error: 'CloudFront cannot invalidate by cache tag; purge by URL or prefix.' })
+      return results
+    },
+  }
+}
+
+let configured: CdnPurger | null | undefined
+
+/** Use this purger for `purgeCdn` (tests, or an app wiring its own). `null` resets to config. */
+export function useCdnPurger(purger: CdnPurger | null): void {
+  configured = purger ?? undefined
+}
+
+/** The purger `config/cloud.ts` describes, or null when it describes none. */
+export async function resolveCdnPurger(): Promise<CdnPurger | null> {
+  if (configured !== undefined)
+    return configured
+  const cloud = await import('@stacksjs/ts-cloud') as Record<string, any>
+  let tsCloud: unknown
+  try {
+    const { path } = await import('@stacksjs/path')
+    tsCloud = (await import(path.projectPath('config/cloud.ts'))).tsCloud
+  }
+  catch {
+    tsCloud = undefined
+  }
+
+  if (typeof cloud.resolveCloudflareCdnPlan === 'function' && tsCloud) {
+    const { plan } = cloud.resolveCloudflareCdnPlan(tsCloud)
+    if (plan) {
+      configured = cloudflarePurger({ client: new cloud.CloudflareProvider(plan.apiToken, { zoneId: plan.zoneId, accountId: plan.accountId }), zone: plan.zone })
+      return configured
+    }
+  }
+  const distributionId = process.env.CLOUDFRONT_DISTRIBUTION_ID
+  if (distributionId) {
+    configured = cloudfrontPurger({ client: new cloud.CloudFrontClient(), distributionId })
+    return configured
+  }
+  configured = null
+  return configured
+}
+
+/**
+ * Purge the configured CDN. With no CDN configured, answers `ok: false` with
+ * one result saying so, rather than pretending a purge happened.
+ */
+export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult> {
+  const purger = await resolveCdnPurger()
+  if (!purger)
+    return { provider: 'none', ok: false, results: [{ kind: request.everything ? 'everything' : 'url', items: request.urls ?? [], ok: false, error: 'No CDN is configured: set up the Cloudflare proxy CDN in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
+  const results = await purger.purge(request)
+  return { provider: purger.name, ok: results.every(result => result.ok), results }
+}

@@ -227,6 +227,20 @@ return response.cache({ sMaxAge: query.length > 3 ? 300 : 30, tags: ['suggest'] 
 
 Behind the Cloudflare proxy ts-cloud configures, `cloudflare: true` lets Cloudflare cache for `sMaxAge` (or `cdnMaxAge`) while downstream caches follow `Cache-Control`; Cloudflare's "Cache Everything" rule is not needed for routes that send these headers, and tags can be purged with Cloudflare's purge-by-tag.
 
+### Purging the CDN
+
+When the data behind cached responses changes, purge them from the CDN with `purgeCdn` from `@stacksjs/cloud`:
+
+```ts
+import { purgeCdn } from '@stacksjs/cloud'
+
+const { ok, results } = await purgeCdn({ tags: ['suggest'] })   // what `.cache({ tags })` tagged
+await purgeCdn({ urls: ['https://example.com/v1/suggest?q=ber'] })
+await purgeCdn({ everything: true })
+```
+
+The provider is the Cloudflare proxy CDN in `config/cloud.ts` (with the zone and token the deploy uses; the token needs Zone > Cache Purge), or a CloudFront distribution named by `CLOUDFRONT_DISTRIBUTION_ID` (the credentials need `cloudfront:CreateInvalidation`). Calls are batched (30 items per Cloudflare call, 1000 paths per CloudFront invalidation) and spaced to stay under each provider's rate limit, and `results` reports every batch's outcome, with the provider's error on a failed one. Cloudflare purges by URL, tag or everything; CloudFront by URL path, `prefixes`, or everything.
+
 ## Route File Registry
 
 Stacks uses `app/Routes.ts` to register which route files to load and how to prefix them:

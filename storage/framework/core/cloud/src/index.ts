@@ -10,6 +10,7 @@ export * from './cloud'
  */
 export type { CloudConfig, EnvironmentType, InfrastructureConfig } from '@stacksjs/ts-cloud'
 export * from './helpers'
+export * from './cdn-purge'
 export type * from './types'
 
 /**

@@ -1,0 +1,93 @@
+/**
+ * stacksjs/stacks#3567: purging a CDN at runtime, batched and rate limited,
+ * with each provider call's outcome reported.
+ */
+
+import { afterEach, describe, expect, test } from 'bun:test'
+import { cloudflarePurger, cloudfrontPurger, purgeCdn, useCdnPurger } from '../src/cdn-purge'
+
+afterEach(() => useCdnPurger(null))
+
+function cloudflareClient(fail?: (body: any) => boolean) {
+  const calls: any[] = []
+  return {
+    calls,
+    async purgeCache(zone: string, body: any) {
+      calls.push({ zone, ...body })
+      if (fail?.(body))
+        throw new Error('Cloudflare API error 1134: rate limited')
+      return true
+    },
+  }
+}
+
+describe('Cloudflare', () => {
+  test('purges URLs and tags in batches of 30, spaced to the rate limit', async () => {
+    const client = cloudflareClient()
+    const sleeps: number[] = []
+    const purger = cloudflarePurger({ client, zone: 'example.com', maxCallsPerMinute: 600, sleep: async (ms) => { sleeps.push(ms) } })
+    const urls = Array.from({ length: 65 }, (_, i) => `https://example.com/v1/suggest?q=${i}`)
+    const results = await purger.purge({ urls, tags: ['suggest'] })
+
+    expect(client.calls.map(call => (call.files ?? call.tags).length)).toEqual([30, 30, 5, 1])
+    expect(client.calls[3]).toEqual({ zone: 'example.com', tags: ['suggest'] })
+    expect(results.every(result => result.ok)).toBe(true)
+    // Four calls at ten a second: three waits.
+    expect(sleeps).toHaveLength(3)
+  })
+
+  test('reports a failed batch with its items and the provider\'s error, and carries on', async () => {
+    const client = cloudflareClient(body => body.files?.includes('https://example.com/bad'))
+    useCdnPurger(cloudflarePurger({ client, zone: 'example.com', sleep: async () => {} }))
+    const result = await purgeCdn({ urls: ['https://example.com/bad'], tags: ['ok'] })
+    expect(result.ok).toBe(false)
+    expect(result.results).toEqual([
+      { kind: 'url', items: ['https://example.com/bad'], ok: false, error: 'Cloudflare API error 1134: rate limited' },
+      { kind: 'tag', items: ['ok'], ok: true },
+    ])
+  })
+
+  test('purges everything in one call, and says prefixes are not available', async () => {
+    const client = cloudflareClient()
+    const purger = cloudflarePurger({ client, zone: 'example.com', sleep: async () => {} })
+    expect(await purger.purge({ everything: true })).toEqual([{ kind: 'everything', items: [], ok: true }])
+    expect(client.calls).toEqual([{ zone: 'example.com', purgeEverything: true }])
+    expect((await purger.purge({ prefixes: ['/v1'] }))[0]).toMatchObject({ kind: 'prefix', ok: false })
+  })
+})
+
+describe('CloudFront', () => {
+  test('invalidates URL paths and prefixes, and refuses tags by name', async () => {
+    const invalidations: any[] = []
+    const client = { async createInvalidation(options: any) { invalidations.push(options); return { Id: `I${invalidations.length}`, Status: 'InProgress' } } }
+    const purger = cloudfrontPurger({ client, distributionId: 'E123', sleep: async () => {} })
+    const results = await purger.purge({ urls: ['https://example.com/a?x=1', '/b'], prefixes: ['/v1/suggest'], tags: ['suggest'] })
+    expect(invalidations.map(i => i.paths)).toEqual([['/a?x=1', '/b'], ['/v1/suggest*']])
+    expect(invalidations[0].distributionId).toBe('E123')
+    expect(results.map(r => [r.kind, r.ok, r.id])).toEqual([['url', true, 'I1'], ['prefix', true, 'I2'], ['tag', false, undefined]])
+  })
+
+  test('maps a provider error to its batch', async () => {
+    const client = { async createInvalidation() { throw new Error('TooManyInvalidationsInProgress') } }
+    const results = await cloudfrontPurger({ client, distributionId: 'E123', sleep: async () => {} }).purge({ everything: true })
+    expect(results).toEqual([{ kind: 'everything', items: [], ok: false, error: 'TooManyInvalidationsInProgress' }])
+  })
+})
+
+test('without a configured CDN, nothing pretends to purge', async () => {
+  useCdnPurger(null)
+  const original = process.env.CLOUDFRONT_DISTRIBUTION_ID
+  delete process.env.CLOUDFRONT_DISTRIBUTION_ID
+  try {
+    const { resolveCdnPurger } = await import('../src/cdn-purge')
+    const purger = await resolveCdnPurger()
+    if (purger === null) {
+      const result = await purgeCdn({ urls: ['https://example.com/'] })
+      expect(result).toMatchObject({ provider: 'none', ok: false })
+    }
+  }
+  finally {
+    if (original !== undefined)
+      process.env.CLOUDFRONT_DISTRIBUTION_ID = original
+  }
+})
