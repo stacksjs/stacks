@@ -147,43 +147,91 @@ describe('Model.search() through the Typesense driver', () => {
   })
 })
 
-describe('Model.makeAllSearchable()', () => {
-  test('orders native chunk queries by the primary key before reading pages', async () => {
-    const originalQuery = Gadget.query
-    const originalAdd = driver.addDocuments
-    const ordered = { chunk: async (size: number, callback: (rows: any[]) => Promise<void>) => {
-      expect(size).toBe(2)
-      await callback([{ id: 1, name: 'A', status: 'open' }])
-    } }
-    Gadget.query = () => ({
-      chunk: async () => { throw new Error('unordered pages') },
-      orderBy: (column: string, direction: string) => {
-        expect([column, direction]).toEqual(['id', 'asc'])
-        return ordered
+/**
+ * The model's real query builder, with `get()` answered from `pages` and the
+ * SQL of every page recorded, so the paging is checked against the queries
+ * the builder actually renders.
+ */
+function pagedQuery(model: any, pages: any[][]): { sql: string[], bindings: unknown[][], restore: () => void } {
+  const original = model.query
+  const sql: string[] = []
+  const bindings: unknown[][] = []
+  let page = 0
+  model.query = function () {
+    const builder = original.call(model)
+    const wrap = (b: any): any => new Proxy(b, {
+      get(target, prop) {
+        if (prop === 'get') {
+          return async () => {
+            const rendered = target.toSql()
+            sql.push(rendered.sql)
+            bindings.push(rendered.params ?? rendered.bindings ?? [])
+            return pages[page++] ?? []
+          }
+        }
+        const value = Reflect.get(target, prop)
+        return typeof value === 'function' ? (...args: unknown[]) => wrap(value.apply(target, args)) : value
       },
     })
+    return wrap(builder)
+  }
+  return { sql, bindings, restore: () => { model.query = original } }
+}
+
+describe('Model.makeAllSearchable()', () => {
+  test('pages by primary key (keyset), with no OFFSET and no count per page', async () => {
+    const paged = pagedQuery(Gadget, [
+      [{ id: 1, name: 'A', status: 'open' }, { id: 2, name: 'B', status: 'open' }],
+      [{ id: 5, name: 'C', status: 'open' }, { id: 9, name: 'D', status: 'open' }],
+      [{ id: 12, name: 'E', status: 'open' }],
+    ])
+    const originalAdd = driver.addDocuments
+    const batches: string[][] = []
     driver.addDocuments = async (index, documents) => {
       expect(index).toBe('gadgets')
-      expect(documents.map(row => row.id)).toEqual(['1'])
+      batches.push(documents.map(row => row.id))
       return {} as any
     }
-    try { expect(await Gadget.makeAllSearchable(2)).toBe(1) }
+    try {
+      expect(await Gadget.makeAllSearchable(2)).toBe(5)
+      expect(batches).toEqual([['1', '2'], ['5', '9'], ['12']])
+      expect(paged.sql).toEqual([
+        'SELECT * FROM gadgets ORDER BY id ASC LIMIT 2',
+        'SELECT * FROM gadgets WHERE id > ? ORDER BY id ASC LIMIT 2',
+        'SELECT * FROM gadgets WHERE id > ? ORDER BY id ASC LIMIT 2',
+      ])
+      expect(paged.bindings.slice(1)).toEqual([[2], [9]])
+      expect(paged.sql.join(' ')).not.toMatch(/OFFSET|COUNT/i)
+    }
     finally {
-      Gadget.query = originalQuery
+      paged.restore()
       driver.addDocuments = originalAdd
     }
   })
 
-  test('propagates a rejected chunk without retrying the whole table', async () => {
-    const originalQuery = Gadget.query
+  test('pages a UUID primary key the same way', async () => {
+    const paged = pagedQuery(Gadget, [
+      [{ id: '0b9c-a', name: 'A' }, { id: '7f2e-b', name: 'B' }],
+      [],
+    ])
+    const originalAdd = driver.addDocuments
+    driver.addDocuments = async () => ({}) as any
+    try {
+      expect(await Gadget.makeAllSearchable(2)).toBe(2)
+      expect(paged.bindings[1]).toEqual(['7f2e-b'])
+    }
+    finally {
+      paged.restore()
+      driver.addDocuments = originalAdd
+    }
+  })
+
+  test('propagates a rejected batch without retrying the whole table', async () => {
+    const paged = pagedQuery(Gadget, [[{ id: 1, name: 'A', status: 'open' }]])
     const originalAll = Gadget.all
     const originalAdd = driver.addDocuments
     let allCalls = 0
     let batchCalls = 0
-    Gadget.query = () => ({ chunk: async (size: number, callback: (rows: any[]) => Promise<void>) => {
-      expect(size).toBe(2)
-      await callback([{ id: 1, name: 'A', status: 'open' }])
-    } })
     Gadget.all = async () => { allCalls++; return [] }
     driver.addDocuments = async () => { batchCalls++; throw new Error('rejected document') }
     try {
@@ -192,29 +240,35 @@ describe('Model.makeAllSearchable()', () => {
       expect(allCalls).toBe(0)
     }
     finally {
-      Gadget.query = originalQuery
+      paged.restore()
       Gadget.all = originalAll
       driver.addDocuments = originalAdd
     }
   })
 
-  test('bounds legacy projection and write batches when chunking is unavailable', async () => {
+  test('without a query builder, loads only a table known to be small, in bounded batches', async () => {
     const originalQuery = Gadget.query
     const originalAll = Gadget.all
+    const originalCount = Gadget.count
     const originalAdd = driver.addDocuments
     const batches: number[] = []
+    let rows = 5
     Gadget.query = undefined
-    Gadget.all = async () => Array.from({ length: 5 }, (_, id) => ({ id: id + 1, name: `Item ${id}`, status: 'open' }))
+    Gadget.count = async () => rows
+    Gadget.all = async () => Array.from({ length: rows }, (_, id) => ({ id: id + 1, name: `Item ${id}`, status: 'open' }))
     driver.addDocuments = async (index, documents) => { expect(index).toBe('gadgets'); batches.push(documents.length); return {} as any }
     try {
       expect(await Gadget.makeAllSearchable(2)).toBe(5)
       expect(batches).toEqual([2, 2, 1])
+      rows = 10_001
+      await expect(Gadget.makeAllSearchable(2)).rejects.toThrow(/will not load 10001 rows at once/)
       await expect(Gadget.makeAllSearchable(0)).rejects.toThrow('positive integer')
       await expect(Gadget.makeAllSearchable(Number.NaN)).rejects.toThrow('positive integer')
     }
     finally {
       Gadget.query = originalQuery
       Gadget.all = originalAll
+      Gadget.count = originalCount
       driver.addDocuments = originalAdd
     }
   })

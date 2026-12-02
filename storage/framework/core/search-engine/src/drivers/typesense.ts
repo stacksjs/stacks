@@ -18,6 +18,10 @@ import type {
   SearchHit,
   SearchHitGroup,
   SearchHitMeta,
+  SearchImportFailure,
+  SearchImportOptions,
+  SearchImportResult,
+  SearchImportSource,
 } from '@stacksjs/types'
 import type {
   EnqueuedTask,
@@ -918,64 +922,216 @@ async function addDocument(indexName: string, params: Record<string, unknown>): 
 export class TypesenseImportError extends Error {
   constructor(
     public indexName: string,
-    public failures: Array<{ id: unknown, error: string }>,
+    /** The first refusals, capped; `failed` is the exact count. */
+    public failures: SearchImportFailure[],
     public total: number,
+    public failed: number = failures.length,
   ) {
-    const shown = failures.slice(0, 5).map(f => `#${String(f.id ?? '?')}: ${f.error}`).join('; ')
-    const more = failures.length > 5 ? `; and ${failures.length - 5} more` : ''
-    super(`[search/typesense] import into "${indexName}" rejected ${failures.length} of ${total} document(s): ${shown}${more}`)
+    const shown = failures.slice(0, 5).map(f => `#${String(f.id ?? f.line ?? '?')}: ${f.error}`).join('; ')
+    const more = failed > 5 ? `; and ${failed - 5} more` : ''
+    super(`[search/typesense] import into "${indexName}" rejected ${failed} of ${total} document(s): ${shown}${more}`)
   }
 }
 
-/**
- * Upsert a batch through `/documents/import`.
- *
- * That endpoint answers HTTP 200 whatever happens to the documents, with one
- * JSON line per document saying whether it was written. Only the status used to
- * be checked, so a batch Typesense refused in full - a field typed `string`
- * meeting a number - was reported as indexed. Every line is read now, and any
- * refusal is thrown with the ids and reasons.
- */
-const TYPESENSE_IMPORT_BATCH_SIZE = 1000
+/** Default documents per `/documents/import` request. */
+export const TYPESENSE_IMPORT_BATCH_SIZE = 1000
+const MAX_IMPORT_ATTEMPTS = 4
 
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+/**
+ * One import request, retried while Typesense is busy.
+ *
+ * A node under write pressure answers 503 ("Not Ready or Lagging") or 429
+ * rather than queueing, and a multi-hour import of tens of millions of
+ * documents will meet that. Those, and a dropped connection, are retried with
+ * backoff; anything else fails the import.
+ */
+async function postImportBatch(indexName: string, body: string, query: string): Promise<string> {
+  const path = `${collectionPath(indexName)}/documents/import?${query}`
+  for (let attempt = 1; ; attempt++) {
+    let res: Response
+    try {
+      res = await fetch(`${baseUrl()}${path}`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'text/plain' }, body })
+    }
+    catch (error) {
+      if (attempt >= MAX_IMPORT_ATTEMPTS) throw error
+      await sleep(250 * 2 ** (attempt - 1))
+      continue
+    }
+    const text = await res.text().catch(() => '')
+    if (res.ok) return text
+    if ((res.status === 503 || res.status === 429) && attempt < MAX_IMPORT_ATTEMPTS) {
+      await sleep(250 * 2 ** (attempt - 1))
+      continue
+    }
+    throw new TypesenseRequestError(res.status, 'POST', path, text)
+  }
+}
+
+/** Documents from either source: objects as they are, or NDJSON lines parsed one at a time. */
+async function* documentsFrom(source: SearchImportSource): AsyncGenerator<{ doc?: Record<string, unknown>, line: number, error?: string }> {
+  let line = 0
+  if (source instanceof ReadableStream) {
+    const decoder = new TextDecoder()
+    let buffered = ''
+    const parse = (text: string) => {
+      line++
+      if (text.trim() === '') return undefined
+      try {
+        const doc = JSON.parse(text)
+        if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+          return { line, error: 'not a JSON object' }
+        return { doc: doc as Record<string, unknown>, line }
+      }
+      catch (error) {
+        return { line, error: `invalid JSON: ${(error as Error).message}` }
+      }
+    }
+    for await (const chunk of source as ReadableStream<Uint8Array>) {
+      buffered += decoder.decode(chunk, { stream: true })
+      let newline = buffered.indexOf('\n')
+      while (newline !== -1) {
+        const entry = parse(buffered.slice(0, newline).replace(/\r$/, ''))
+        buffered = buffered.slice(newline + 1)
+        if (entry) yield entry
+        newline = buffered.indexOf('\n')
+      }
+    }
+    buffered += decoder.decode()
+    if (buffered.length > 0) {
+      const entry = parse(buffered)
+      if (entry) yield entry
+    }
+    return
+  }
+  for await (const doc of source as AsyncIterable<Record<string, unknown>> | Iterable<Record<string, unknown>>) {
+    line++
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+      yield { line, error: 'not a document object' }
+    else
+      yield { doc, line }
+  }
+}
+
+interface ImportBatch { docs: Record<string, unknown>[], lines: number[] }
+
+/**
+ * Stream documents into a collection through `/documents/import`.
+ *
+ * Nothing is held beyond the batches in flight: at most `concurrency`
+ * batches of `batchSize` documents, and the next document is not pulled from
+ * the source until a slot frees, which is the back-pressure. The collection
+ * is checked (and created, or its schema reconciled, from the first batch)
+ * once per import, not once per batch. Typesense answers each line
+ * separately behind its HTTP 200; every line is read, refusals are counted
+ * exactly, the first `failureSampleSize` are kept, and with
+ * `failureLogPath` every refusal is appended to that file as NDJSON.
+ */
+async function importDocuments(indexName: string, source: SearchImportSource, options: SearchImportOptions = {}): Promise<SearchImportResult> {
+  return await streamImport(indexName, source, options, false)
+}
+
+async function streamImport(indexName: string, source: SearchImportSource, options: SearchImportOptions, collectionReady: boolean): Promise<SearchImportResult> {
+  const batchSize = options.batchSize ?? TYPESENSE_IMPORT_BATCH_SIZE
+  const concurrency = options.concurrency ?? 1
+  const sampleSize = options.failureSampleSize ?? 20
+  if (!Number.isInteger(batchSize) || batchSize < 1) throw new TypeError('[search/typesense] `batchSize` must be a positive integer')
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new TypeError('[search/typesense] `concurrency` must be a positive integer')
+
+  const query = new URLSearchParams({ action: options.action ?? 'upsert', ...options.params }).toString()
+  const failureLog = options.failureLogPath ? Bun.file(options.failureLogPath).writer() : undefined
+  const result: SearchImportResult = { imported: 0, failed: 0, failureSample: [] }
+  if (options.failureLogPath) result.failureLogPath = options.failureLogPath
+
+  const recordFailure = (failure: SearchImportFailure) => {
+    result.failed++
+    if (result.failureSample.length < sampleSize) result.failureSample.push(failure)
+    failureLog?.write(`${JSON.stringify(failure)}\n`)
+  }
+
+  let ready = collectionReady
+  const inFlight = new Set<Promise<void>>()
+  let firstError: unknown
+
+  const send = async (batch: ImportBatch) => {
+    if (!ready) {
+      await ensureCollection(indexName, batch.docs)
+      ready = true
+    }
+    const text = await writeToCollection(indexName, () => postImportBatch(indexName, batch.docs.map(d => JSON.stringify(d)).join('\n'), query))
+    const lines = text.split('\n').filter(entry => entry.trim() !== '')
+    batch.docs.forEach((doc, i) => {
+      let outcome: { success?: boolean, error?: string }
+      try {
+        outcome = lines[i] === undefined ? { success: false, error: 'no result line for this document' } : JSON.parse(lines[i]!)
+      }
+      catch {
+        outcome = { success: false, error: lines[i] }
+      }
+      if (outcome.success === true) result.imported++
+      else recordFailure({ line: batch.lines[i], id: doc.id, error: outcome.error ?? 'not written' })
+    })
+    options.onProgress?.({ imported: result.imported, failed: result.failed })
+  }
+
+  const dispatch = async (batch: ImportBatch) => {
+    // The first batch creates or reconciles the collection; the rest wait for it.
+    if (!ready) {
+      await send(batch)
+      return
+    }
+    const pending: Promise<void> = send(batch)
+      .catch((error) => { firstError ??= error })
+      .finally(() => { inFlight.delete(pending) })
+    inFlight.add(pending)
+    while (inFlight.size >= concurrency) await Promise.race(inFlight)
+  }
+
+  try {
+    let batch: ImportBatch = { docs: [], lines: [] }
+    for await (const entry of documentsFrom(source)) {
+      if (firstError) break
+      if (entry.error || !entry.doc) {
+        recordFailure({ line: entry.line, error: entry.error ?? 'not a document' })
+        continue
+      }
+      batch.docs.push(normalizeDocument(entry.doc))
+      batch.lines.push(entry.line)
+      if (batch.docs.length >= batchSize) {
+        await dispatch(batch)
+        batch = { docs: [], lines: [] }
+      }
+    }
+    if (batch.docs.length > 0 && !firstError) await dispatch(batch)
+    await Promise.all(inFlight)
+  }
+  finally {
+    await failureLog?.end()
+  }
+
+  if (firstError) throw firstError
+  return result
+}
+
+/**
+ * Upsert an array, on top of the streamed import.
+ *
+ * The schema is still reconciled from every document in the array (they are
+ * all in memory anyway), and a refusal still throws, with the exact count and
+ * the first reasons. For more than fits comfortably in memory, use
+ * `importDocuments` with an iterable or a stream.
+ */
 async function addDocuments(indexName: string, params: Record<string, unknown>[]): Promise<EnqueuedTask> {
   if (!Array.isArray(params)) throw new TypeError('[search/typesense] addDocuments requires an array of documents')
   if (params.length === 0) return fakeTask(indexName)
 
-  const docs = params.map(normalizeDocument)
-  await ensureCollection(indexName, docs)
-
-  const failures: Array<{ id: unknown, error: string }> = []
-  for (let start = 0; start < docs.length; start += TYPESENSE_IMPORT_BATCH_SIZE) {
-    const chunk = docs.slice(start, start + TYPESENSE_IMPORT_BATCH_SIZE)
-    const importBody = chunk.map(d => JSON.stringify(d)).join('\n')
-    const res = await fetch(`${baseUrl()}${collectionPath(indexName)}/documents/import?action=upsert`, {
-      method: 'POST',
-      headers: {
-        ...headers(),
-        'Content-Type': 'text/plain',
-      },
-      body: importBody,
-    })
-    const text = await res.text().catch(() => '')
-    if (!res.ok)
-      throw new Error(`[search/typesense] bulk import failed (${res.status}): ${text}`)
-
-    text.split('\n').filter(line => line.trim() !== '').forEach((line, i) => {
-      let result: { success?: boolean, error?: string }
-      try {
-        result = JSON.parse(line)
-      }
-      catch {
-        result = { success: false, error: line }
-      }
-      if (result.success !== true)
-        failures.push({ id: chunk[i]?.id, error: result.error ?? 'not written' })
-    })
-  }
-
-  if (failures.length > 0)
-    throw new TypesenseImportError(indexName, failures, docs.length)
+  await ensureCollection(indexName, params.map(normalizeDocument))
+  const result = await streamImport(indexName, params, {}, true)
+  if (result.failed > 0)
+    throw new TypesenseImportError(indexName, result.failureSample, params.length, result.failed)
 
   return fakeTask(indexName)
 }
@@ -1181,6 +1337,7 @@ const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
   capabilities: {
     aliases: true,
+    streamingImport: true,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: true },
@@ -1216,6 +1373,7 @@ const typesense: SearchEngineDriver = {
 
   addDocument,
   addDocuments,
+  importDocuments,
   updateDocument: (indexName, doc) => addDocument(indexName, doc as Record<string, unknown>),
   updateDocuments: (indexName, docs) => addDocuments(indexName, docs as Record<string, unknown>[]),
   deleteDocument,

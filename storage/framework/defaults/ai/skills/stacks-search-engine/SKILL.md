@@ -127,8 +127,9 @@ Environment variables: `SEARCH_ENGINE_DRIVER`; `MEILISEARCH_HOST`, `MEILISEARCH_
 - Algolia requires API keys from your Algolia dashboard
 - Settings updates don't re-index - run `search-engine:update` after changes
 - Bulk reindex, flush and settings updates use the schema's model scope: application models override defaults, nested models are included, and framework defaults are a fallback unless explicitly enabled. Maintenance commands exit nonzero on provider errors.
-- Model reindexing uses bounded chunks. Query, projection and provider failures propagate without retrying the entire table through `all()`. Legacy adapters without chunking still send bounded projection and write batches.
-- Chunk queries order by the model's primary key, so database page plans cannot repeat or omit unchanged records during a rebuild.
+- Model reindexing pages by primary key (keyset: `WHERE pk > last ORDER BY pk LIMIT n`), never OFFSET. Query, projection and provider failures propagate without retrying the entire table through `all()`; a model with no query builder is loaded whole only when it has at most 10,000 rows.
+- Large non-model data: `buddy search:import <index> <file.jsonl[.zst]>` / `importDocuments()` stream with bounded memory (Typesense).
+- Zero-downtime rebuilds: `buddy search:reindex <Model> --swap` (Typesense, OpenSearch aliases); roll back with `buddy search:alias`.
 
 
 ## Readiness and driver boundaries

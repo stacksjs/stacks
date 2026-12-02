@@ -642,9 +642,12 @@ async function resetSettings(index: string): Promise<any> {
   })
 }
 
+const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
+
 const opensearch: SearchEngineDriver = {
   capabilities: {
     aliases: true,
+    streamingImport: false,
     keys: { manage: false, scoped: false },
     multiSearch: { union: false, isolatedErrors: true },
     geo: { radius: true, box: true, sort: true, precision: false },
@@ -673,6 +676,7 @@ const opensearch: SearchEngineDriver = {
   listAllIndices: listAllIndexes,
   addDocument,
   addDocuments,
+  importDocuments: async () => unsupportedFeature('opensearch', 'A streamed import', streamHint),
   updateDocument: addDocument,
   updateDocuments: addDocuments,
   getDocument,

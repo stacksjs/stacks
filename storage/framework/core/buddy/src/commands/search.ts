@@ -151,6 +151,47 @@ export function search(buddy: CLI): void {
       process.exit(ExitCode.Success)
     })
 
+  // A JSONL file (optionally .zst or .gz) streamed into an index with
+  // bounded memory: the path for data that does not come from a model.
+  buddy
+    .command('search:import <index> <file>', 'Stream a .jsonl / .jsonl.zst file into a search index')
+    .option('--batch-size <size>', 'Documents per request', { default: 1000 })
+    .option('--concurrency <count>', 'Requests in flight at once', { default: 4 })
+    .option('--action <action>', 'create, upsert, update or emplace', { default: 'upsert' })
+    .option('--failures <path>', 'Append every refused document to this NDJSON file')
+    .action(async (index: string, file: string, options: { batchSize?: number | string, concurrency?: number | string, action?: string, failures?: string }) => {
+      const { importJsonlFile, searchEngineReady } = await import('@stacksjs/search-engine')
+      const action = String(options.action ?? 'upsert')
+      if (!['create', 'upsert', 'update', 'emplace'].includes(action)) {
+        log.error(`--action must be create, upsert, update or emplace, not ${action}`)
+        process.exit(ExitCode.InvalidArgument)
+      }
+      const perf = await intro(`search:import ${index} ${file}`)
+      let lastReport = 0
+      try {
+        const result = await importJsonlFile(await searchEngineReady(), index, file, {
+          action: action as 'create' | 'upsert' | 'update' | 'emplace',
+          batchSize: Number(options.batchSize ?? 1000),
+          concurrency: Number(options.concurrency ?? 4),
+          failureLogPath: options.failures,
+          onProgress: ({ imported, failed }) => {
+            if (imported + failed - lastReport >= 100_000) {
+              lastReport = imported + failed
+              log.info(`${imported} imported, ${failed} failed`)
+            }
+          },
+        })
+        for (const failure of result.failureSample.slice(0, 10))
+          log.warn(`line ${failure.line ?? '?'}${failure.id !== undefined ? ` (id ${String(failure.id)})` : ''}: ${failure.error}`)
+        await outro(`${result.imported} imported, ${result.failed} failed${result.failureLogPath && result.failed ? `; every failure is in ${result.failureLogPath}` : ''}`, { startTime: perf, useSeconds: true })
+        process.exit(result.failed > 0 ? ExitCode.FatalError : ExitCode.Success)
+      }
+      catch (error) {
+        await outro('search:import failed', { startTime: perf, useSeconds: true }, error as Error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
   // Aliases, for inspecting a --swap and rolling one back: list them all,
   // show one, point one at another index, or delete one.
   buddy

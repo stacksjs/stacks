@@ -1,4 +1,4 @@
-/** `buddy search:status` through the real CLI parser, against a fake engine. */
+/** `buddy search:status` and `search:import` through the real CLI parser, against a fake engine. */
 import process from 'node:process'
 
 const engine = await import('@stacksjs/search-engine')
@@ -10,6 +10,13 @@ Bun.plugin({
         ...engine,
         searchEngineReady: async () => ({
           health: async () => healthy ? { ok: true } : { ok: false, detail: 'HTTP 503 (still loading or not ready)' },
+          importDocuments: async (_index: string, source: ReadableStream<Uint8Array>, options: { batchSize?: number }) => {
+            const text = await new Response(source).text()
+            const lines = text.split('\n').filter(Boolean)
+            const bad = lines.filter(line => !line.startsWith('{'))
+            console.log(JSON.stringify({ call: 'importDocuments', batchSize: options.batchSize }))
+            return { imported: lines.length - bad.length, failed: bad.length, failureSample: bad.map((_, i) => ({ line: i + 1, error: 'invalid JSON' })) }
+          },
           metrics: async () => ({ memoryBytes: 3 * 1024 * 1024, diskBytes: 1024, documents: 12, indexes: [{ name: 'streets', documents: 12 }], raw: {} }),
         }),
       },

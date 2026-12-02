@@ -1775,10 +1775,9 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       }
     }
 
-    // Model.makeAllSearchable() — bulk reindex every row. Uses
-    // `chunk(500)` when available; falls back to `.all()` for
-    // models that don't expose chunking. Returns the total count
-    // indexed.
+    // Model.makeAllSearchable() — bulk reindex every row, a keyset page at a
+    // time (`WHERE pk > last ORDER BY pk LIMIT n`). Returns the number of
+    // documents indexed.
     if (typeof baseModel.makeAllSearchable !== 'function') {
       baseModel.makeAllSearchable = async function (chunkSize: number = 500, options: { index?: string } = {}): Promise<number> {
         // `index` writes somewhere other than the model's own index - the
@@ -1792,40 +1791,64 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         const engine = useSearchEngine()
         await ensureSearchIndex(engine, target, searchConfig)
         let total = 0
-
-        // Fall back only when chunking is unavailable. An indexing or query
-        // failure must propagate: retrying the whole table through all() can
-        // exhaust memory while hiding the original rejected document.
-        const query = baseModel.query as Function | undefined
-        if (typeof query === 'function') {
-          type ChunkQuery = {
-            orderBy?: (column: string, direction: 'asc') => ChunkQuery
-            chunk?: (size: number, cb: (rows: any[]) => Promise<void>) => Promise<void>
-          }
-          let q = query.call(baseModel) as ChunkQuery
-          if (q && typeof q.chunk === 'function') {
-            // OFFSET pages without ORDER BY can repeat and omit rows, even
-            // while the table is unchanged (for example synchronized PG scans).
-            if (typeof q.orderBy === 'function') q = q.orderBy(pk, 'asc')
-            await q.chunk!(chunkSize, async (rows: any[]) => {
-              const docs = await projectDocumentsFromTrait(rows, searchConfig)
-              if (docs.length > 0) await engine.addDocuments(target, docs)
-              total += docs.length
-            })
-            return total
-          }
-        }
-
-        const all = baseModel.all as Function | undefined
-        if (typeof all !== 'function')
-          throw new Error(`[ORM] ${definition.name}.makeAllSearchable cannot run: the underlying query builder did not expose all()`)
-
-        const rows = (await all.call(baseModel)) || []
-        for (let offset = 0; offset < rows.length; offset += chunkSize) {
-          const docs = await projectDocumentsFromTrait(rows.slice(offset, offset + chunkSize), searchConfig)
+        const write = async (rows: any[]) => {
+          const docs = await projectDocumentsFromTrait(rows, searchConfig)
           if (docs.length > 0) await engine.addDocuments(target, docs)
           total += docs.length
         }
+
+        /*
+         * Keyset pages, not OFFSET ones. `chunk()` paged with OFFSET and a
+         * count per page, so page n cost a scan of every row before it and a
+         * rebuild of millions of rows went quadratic; the last value of the
+         * primary key seen is an index seek whatever the page. Works for any
+         * primary key with a total order: integers and UUIDs alike.
+         *
+         * An indexing or query failure propagates. Nothing retries the whole
+         * table, which could exhaust memory while hiding the rejected document.
+         */
+        type KeysetQuery = {
+          where: (column: string, operator: string, value: unknown) => KeysetQuery
+          orderBy: (column: string, direction: 'asc') => KeysetQuery
+          limit: (count: number) => KeysetQuery
+          get: () => Promise<any[]>
+        }
+        const query = baseModel.query as (() => Partial<KeysetQuery>) | undefined
+        const probe = typeof query === 'function' ? query.call(baseModel) : undefined
+        if (probe && typeof probe.where === 'function' && typeof probe.orderBy === 'function' && typeof probe.limit === 'function' && typeof probe.get === 'function') {
+          const keyOf = (row: any) => row?.[pk] ?? row?._attributes?.[pk] ?? row?.get?.(pk)
+          let last: unknown
+          for (;;) {
+            let q = (last === undefined ? probe : query!.call(baseModel)) as KeysetQuery
+            if (last !== undefined) q = q.where(pk, '>', last)
+            const rows = await q.orderBy(pk, 'asc').limit(chunkSize).get()
+            if (!rows || rows.length === 0) break
+            await write(rows)
+            if (rows.length < chunkSize) break
+            const next = keyOf(rows.at(-1))
+            if (next === undefined || next === null || next === last)
+              throw new Error(`[ORM] ${definition.name}.makeAllSearchable cannot page by "${pk}": the last row of a page has no usable value for it`)
+            last = next
+          }
+          return total
+        }
+
+        /*
+         * No query builder to page with. Loading the table is only allowed
+         * when it is known to be small: an unbounded all() on a large table
+         * holds every row in memory at once.
+         */
+        const count = baseModel.count as (() => Promise<number>) | undefined
+        const all = baseModel.all as (() => Promise<any[]>) | undefined
+        if (typeof all !== 'function' || typeof count !== 'function')
+          throw new Error(`[ORM] ${definition.name}.makeAllSearchable cannot run: the model exposes no query builder to page through`)
+        const rowCount = Number(await count.call(baseModel))
+        if (!(rowCount <= MAX_UNPAGED_REINDEX_ROWS))
+          throw new Error(`[ORM] ${definition.name}.makeAllSearchable will not load ${rowCount} rows at once without a query builder to page with (limit ${MAX_UNPAGED_REINDEX_ROWS})`)
+
+        const rows = (await all.call(baseModel)) || []
+        for (let offset = 0; offset < rows.length; offset += chunkSize)
+          await write(rows.slice(offset, offset + chunkSize))
         return total
       }
     }
@@ -3668,6 +3691,9 @@ function warnSearchFailure(key: string, message: string): void {
   else if (seen === 9)
     log.warn(`[orm/search] ${key} is still failing; further identical warnings suppressed for this process.`)
 }
+
+/** The most rows a reindex will load at once when the model has no query builder to page with. */
+const MAX_UNPAGED_REINDEX_ROWS = 10_000
 
 /**
  * Indexes whose declared schema has been handed to the engine in this

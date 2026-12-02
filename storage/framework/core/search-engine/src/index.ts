@@ -98,4 +98,5 @@ export function useTypesense(): Promise<typeof import('./drivers/typesense').def
 export * from './documents'
 export * from './errors'
 export * from './health'
+export * from './import-file'
 export * from './schema'

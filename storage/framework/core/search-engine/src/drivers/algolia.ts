@@ -1293,9 +1293,12 @@ async function resetSettings(index: string): Promise<EnqueuedTask> {
 
 const noAliases = 'Algolia has no aliases: build a temporary index and `moveIndex` it over the live one, which is atomic.'
 
+const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
+
 const algoliaDriver: SearchEngineDriver = {
   capabilities: {
     aliases: false,
+    streamingImport: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: false, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: true },
@@ -1328,6 +1331,7 @@ const algoliaDriver: SearchEngineDriver = {
 
   addDocument,
   addDocuments,
+  importDocuments: async () => unsupported('A streamed import', streamHint),
   updateDocument: (indexName, document) => updateDocuments(indexName, [document]),
   updateDocuments,
   getDocument,

@@ -230,6 +230,8 @@ export interface SearchGeoParams {
  * feature reported `false` here throws `SearchFeatureUnsupportedError`.
  */
 export interface SearchEngineCapabilities {
+  /** `importDocuments`: a streamed bulk import with bounded memory. */
+  streamingImport: boolean
   /** `upsertAlias`, `getAlias`, `listAliases`, `deleteAlias`, and so `search:reindex --swap`. */
   aliases: boolean
   keys: {
@@ -428,6 +430,45 @@ export interface SearchAlias {
   index: string
 }
 
+/** Documents to import: objects, or a byte stream of newline-delimited JSON (one document per line). */
+export type SearchImportSource =
+  | AsyncIterable<Record<string, unknown>>
+  | Iterable<Record<string, unknown>>
+  | ReadableStream<Uint8Array>
+
+export interface SearchImportOptions {
+  /** How each document is written. Default `upsert`. */
+  action?: 'create' | 'upsert' | 'update' | 'emplace'
+  /** Documents per request. Default 1000. */
+  batchSize?: number
+  /** Requests in flight at once. Memory holds at most `concurrency` batches. Default 1. */
+  concurrency?: number
+  /** Called after each batch with the running totals. */
+  onProgress?: (progress: { imported: number, failed: number }) => void
+  /** How many refusals to keep in `failureSample`. Default 20. */
+  failureSampleSize?: number
+  /** Append every refusal to this file, one JSON object per line. */
+  failureLogPath?: string
+  /** Extra engine query parameters for the import request (Typesense: `dirty_values`, `return_id`, ...). */
+  params?: Record<string, string>
+}
+
+/** One document the engine (or the parser) refused. */
+export interface SearchImportFailure {
+  /** 1-based position in the source. */
+  line?: number
+  id?: unknown
+  error: string
+}
+
+export interface SearchImportResult {
+  imported: number
+  failed: number
+  /** The first refusals, capped at `failureSampleSize`. */
+  failureSample: SearchImportFailure[]
+  failureLogPath?: string
+}
+
 /** Whether the engine can serve searches right now. */
 export interface SearchEngineHealth {
   ok: boolean
@@ -500,6 +541,13 @@ export interface SearchEngineDriver {
   updateDocuments: (indexName: string, params: DocumentOptions[]) => Promise<EnqueuedTask>
   updateDocument: (indexName: string, params: DocumentOptions) => Promise<EnqueuedTask>
   addDocuments: (indexName: string, params: any[]) => Promise<EnqueuedTask>
+  /**
+   * Stream documents in with bounded memory: batched, `concurrency` requests
+   * in flight, failures counted exactly with a capped sample. Resolves once
+   * every document is accounted for; a refused document is a counted failure,
+   * not an exception.
+   */
+  importDocuments: (indexName: string, source: SearchImportSource, options?: SearchImportOptions) => Promise<SearchImportResult>
   /** The stored document, by id. (Typed as a task until now, which no driver returns.) */
   getDocument: (indexName: string, id: number | string, fields?: any) => Promise<Record<string, any>>
   deleteDocument: (indexName: string, id: number) => Promise<EnqueuedTask>

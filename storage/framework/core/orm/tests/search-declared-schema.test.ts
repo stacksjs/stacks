@@ -37,9 +37,22 @@ beforeAll(async () => {
 })
 
 afterEach(() => {
+  pageCursor = 0
   for (const undo of restore.splice(0).reverse()) undo()
   resetDeclaredSearchIndexes()
 })
+
+/** A chainable stand-in for the keyset query: each query() call answers the next page. */
+let pageCursor = 0
+function keysetPages(pages: any[][]): any {
+  const chain: any = {
+    where: () => chain,
+    orderBy: () => chain,
+    limit: () => chain,
+    get: async () => pages[pageCursor++] ?? [],
+  }
+  return chain
+}
 
 function record(): string[] {
   const calls: string[] = []
@@ -63,15 +76,7 @@ describe('a declared useSearch schema', () => {
   test('makeAllSearchable creates the index from the schema before the first batch', async () => {
     const calls = record()
     const originalQuery = Street.query
-    Street.query = () => ({
-      chunk: async () => { throw new Error('unordered pages') },
-      orderBy: () => ({
-        chunk: async (_size: number, callback: (rows: any[]) => Promise<void>) => {
-          await callback([{ id: 1, name: 'Main St', display: 'Main St, Berlin' }])
-          await callback([{ id: 2, name: 'High St', display: 'High St, Berlin' }])
-        },
-      }),
-    })
+    Street.query = () => keysetPages([[{ id: 1, name: 'Main St', display: 'Main St, Berlin' }], [{ id: 2, name: 'High St', display: 'High St, Berlin' }]])
     restore.push(() => { Street.query = originalQuery })
 
     expect(await Street.makeAllSearchable(1)).toBe(2)
@@ -148,10 +153,7 @@ describe('makeAllSearchable({ index })', () => {
   test('writes into another index, created from the schema first (the --swap build)', async () => {
     const calls = record()
     const originalQuery = Street.query
-    Street.query = () => ({
-      chunk: async () => { throw new Error('unordered pages') },
-      orderBy: () => ({ chunk: async (_size: number, callback: (rows: any[]) => Promise<void>) => callback([{ id: 1, name: 'Main St' }]) }),
-    })
+    Street.query = () => keysetPages([[{ id: 1, name: 'Main St' }]])
     restore.push(() => { Street.query = originalQuery })
 
     expect(await Street.makeAllSearchable(10, { index: 'streets_v2' })).toBe(1)

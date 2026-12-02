@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **424 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **425 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -65,7 +65,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `route` | 1 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
-| `search` | 4 |
+| `search` | 5 |
 | `search-engine` | 2 |
 | `security` | 2 |
 | `seed` | 2 |
@@ -5701,6 +5701,22 @@ Delete all documents from a model index (Scout-style alias)
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `search:import`
+
+Stream a .jsonl / .jsonl.zst file into a search index
+
+- Usage: `$ buddy search:import <index> <file>`
+- Namespace: `search`
+- Aliases: none
+- Arguments: `<index>`, `<file>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--batch-size` | Documents per request | value, required | `1000` |
+| `--concurrency` | Requests in flight at once | value, required | `4` |
+| `--action` | create, upsert, update or emplace | value, required | `"upsert"` |
+| `--failures` | Append every refused document to this NDJSON file | value, required | - |
 
 ### `search:reindex`
 

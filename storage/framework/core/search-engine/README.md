@@ -288,6 +288,35 @@ index mappings. What an engine cannot express is logged at debug level.
 Rows are indexed on create, update and delete. `buddy search-engine:update` rebuilds every searchable
 model's index.
 
+## Bulk import
+
+```ts
+// Any async iterable of documents, or a byte stream of newline-delimited JSON:
+const result = await search.importDocuments('streets', jsonlFileStream('streets.jsonl.zst'), {
+  batchSize: 1000,         // documents per request
+  concurrency: 4,          // requests in flight; memory holds at most this many batches
+  action: 'upsert',        // create | upsert | update | emplace
+  failureLogPath: 'failures.ndjson',
+  onProgress: ({ imported, failed }) => {},
+})
+result // { imported, failed, failureSample: [{ line, id, error }], failureLogPath }
+```
+
+```bash
+buddy search:import streets streets.jsonl.zst --concurrency 4 --failures failures.ndjson
+```
+
+The source is read only as fast as batches are accepted, so memory stays flat however large the
+file. The collection is checked once per import. Every line Typesense answers is read: refused
+documents and unparsable lines are counted exactly, the first 20 kept in `failureSample`, and all of
+them written to `failureLogPath` when given. A node that answers 503 or 429 under write pressure is
+retried with backoff. `.jsonl`, `.ndjson`, and either compressed with zstd (`.zst`) or gzip (`.gz`).
+`addDocuments` is the same path for an array, and still throws on any refusal. Typesense only;
+the other drivers throw `SearchFeatureUnsupportedError` and keep `addDocuments`.
+
+`Model.makeAllSearchable()` reads the table in keyset pages (`WHERE id > ? ORDER BY id LIMIT n`),
+so a rebuild costs the same per page on row 10 million as on row 1, for integer and UUID keys alike.
+
 ## Zero-downtime reindexing
 
 ```bash

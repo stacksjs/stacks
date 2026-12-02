@@ -577,11 +577,14 @@ function convertToFilter(filter: SearchFilter | undefined): string | Array<strin
 
 const noAliases = 'Meilisearch has no aliases: build a new index and swap it in with `swapIndexes` (POST /swap-indexes).'
 
+const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
+
 const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
   capabilities: {
     aliases: false,
+    streamingImport: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: false },
     geo: { radius: true, box: true, sort: true, precision: false },
@@ -611,6 +614,7 @@ const meilisearch: SearchEngineDriver = {
 
   addDocument,
   addDocuments,
+  importDocuments: async () => unsupportedFeature('meilisearch', 'A streamed import', streamHint),
   updateDocument,
   updateDocuments,
   deleteDocument,
