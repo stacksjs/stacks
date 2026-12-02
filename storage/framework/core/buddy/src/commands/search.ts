@@ -107,7 +107,7 @@ export function search(buddy: CLI): void {
       const opts = { ...options, model: model ?? '' }
       log.debug('Running `search:reindex` ...', opts)
       if (!options.swap && (options.keepPrevious || options.replaceCollection)) {
-        log.error('--keep-previous and --replace-collection only apply with --swap')
+        await log.error('--keep-previous and --replace-collection only apply with --swap')
         process.exit(ExitCode.InvalidArgument)
       }
       const perf = await intro(`search:reindex${model ? ` ${model}` : ''}${options.swap ? ' --swap' : ''}`)
@@ -163,7 +163,7 @@ export function search(buddy: CLI): void {
       const { importJsonlFile, searchEngineReady } = await import('@stacksjs/search-engine')
       const action = String(options.action ?? 'upsert')
       if (!['create', 'upsert', 'update', 'emplace'].includes(action)) {
-        log.error(`--action must be create, upsert, update or emplace, not ${action}`)
+        await log.error(`--action must be create, upsert, update or emplace, not ${action}`)
         process.exit(ExitCode.InvalidArgument)
       }
       const perf = await intro(`search:import ${index} ${file}`)
@@ -201,7 +201,7 @@ export function search(buddy: CLI): void {
       const { manageSearchAlias } = await import('@stacksjs/search-engine')
       const result = await manageSearchAlias(alias, index, { delete: options.delete })
       if (result.isErr) {
-        log.error(result.error)
+        await log.error(result.error)
         process.exit(ExitCode.FatalError)
       }
       if (options.delete)
