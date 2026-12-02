@@ -36,9 +36,9 @@ function registerFlushOnExit(): void {
   _flushOnExitRegistered = true
   // `beforeExit` fires when the event loop empties (a natural exit),
   // and unlike `process.exit()` it can run async work. We drain there.
-  // The explicit-`process.exit` race is intentionally NOT covered here
-  // — that's what the sync escape hatches (`log.syncError`/`log.fatal`)
-  // are for; see their docs.
+  // An explicit `process.exit` skips `beforeExit`: the console line is
+  // covered by `writeLine` and its `exit` listener below, while transports
+  // and the log file still need `await log.flush()` (or `log.exit`).
   //
   // `once`, not `on`. A `beforeExit` listener that schedules real
   // event-loop work gets `beforeExit` emitted AGAIN when the loop next
@@ -51,6 +51,77 @@ function registerFlushOnExit(): void {
   // intent; re-arming was never part of it.
   process.once('beforeExit', () => {
     void log.flush()
+  })
+}
+
+// --- Console writes that survive `process.exit` (stacksjs/stacks#3585) ------
+//
+// `log.info('x'); process.exit(1)` is how most commands end, and it printed
+// nothing. Every method awaited the logger before writing, so the console
+// line was always at least a microtask away, and `process.exit` runs before
+// any microtask. On the first call it was further still: building the logger
+// reads `config/logging.ts` and imports clarity.
+//
+// Two halves close it. Once the logger exists, a method calls it without an
+// `await` in front, and clarity writes the console line synchronously before
+// its own first `await` (only the file write stays async). Before the logger
+// exists, the line is held here, and a synchronous `exit` listener prints
+// whatever is still held, so a process that exits during initialization
+// still shows what it logged.
+
+interface UnwrittenLine {
+  level: LogLevel
+  message: string
+}
+
+/** Lines accepted for the console but not yet handed to the logger, in call order. */
+const unwrittenLines = new Set<UnwrittenLine>()
+
+let _syncFlushOnExitRegistered = false
+function registerSyncFlushOnExit(): void {
+  if (_syncFlushOnExitRegistered) return
+  _syncFlushOnExitRegistered = true
+  // `exit` listeners must be synchronous: the process ends as they return.
+  process.on('exit', writeUnwrittenLinesSync)
+}
+
+/**
+ * Print every held line to stderr, synchronously. clarity prints every level
+ * to stderr, so this keeps them on the stream they would have reached.
+ */
+function writeUnwrittenLinesSync(): void {
+  if (unwrittenLines.size === 0) return
+  const json = parseLogFormat(process.env.LOG_FORMAT) === 'json'
+  const lines = [...unwrittenLines].map(({ level, message }) => json
+    ? safeJsonStringify({ timestamp: new Date().toISOString(), level, message })
+    : `${level === 'error' ? 'ERROR: ' : level === 'warning' ? 'WARN: ' : ''}${message}`)
+  unwrittenLines.clear()
+  // `console.error`, not `fs.writeSync(2, ...)`. Once anything has touched
+  // `process.stderr`, Bun makes a piped stderr nonblocking, and `writeSync`
+  // on it stops at the pipe buffer (64 KiB), dropping the rest. Bun's console
+  // writer finishes the write before the process ends, even from `exit`.
+  console.error(lines.join('\n'))
+}
+
+/**
+ * Hand `message` to the logger, synchronously when it already exists.
+ *
+ * `write` must call the logger without awaiting anything first, so the
+ * console line lands before this returns. Lines held during initialization
+ * are written in order before any later line, so the ready-logger fast path
+ * waits until the hold is empty.
+ */
+function writeLine(level: LogLevel, message: string, write: (logger: Logger) => Promise<void>): Promise<void> {
+  if (_logger && unwrittenLines.size === 0)
+    return write(_logger)
+
+  const line: UnwrittenLine = { level, message }
+  unwrittenLines.add(line)
+  registerSyncFlushOnExit()
+  return getLogger().then((logger) => {
+    // Already printed by the exit listener: writing it again would double it.
+    if (!unwrittenLines.delete(line)) return
+    return write(logger)
   })
 }
 
@@ -806,10 +877,11 @@ export interface Log {
   echo: (...args: unknown[]) => Promise<void>
   time: (label: string) => (metadata?: LogContext) => Promise<void>
   /**
-   * Synchronously write to stderr without going through the async file
-   * logger. Use right before `process.exit` — the async `log.warn` /
-   * `log.error` paths return a Promise, and `process.exit` kills the
-   * runtime before that Promise resolves, so the message vanishes.
+   * Synchronously write a bare line to stderr, bypassing the logger, its
+   * formatting and its transports. `log.warn` / `log.error` no longer lose
+   * their console line to a `process.exit` right after them
+   * (stacksjs/stacks#3585), so this is only for output that must not go
+   * through the logger at all.
    */
   syncWarn: (msg: string) => void
   syncError: (msg: string) => void
@@ -823,8 +895,11 @@ export interface Log {
    */
   fatal: (msg: string, exitCode?: number) => never
   /**
-   * Await pending async log writes so a subsequent `process.exit` doesn't
-   * truncate the output. Cheap when nothing is buffered.
+   * Await pending async log writes (the log file, transports, error
+   * reporters) so a subsequent `process.exit` doesn't truncate them. The
+   * console line never needs it: that is written before the `log.*` call
+   * returns, or by an `exit` listener if the logger is still initializing.
+   * Cheap when nothing is buffered.
    */
   flush: () => Promise<void>
   /**
@@ -903,11 +978,12 @@ export const log: Log = {
       return
     }
 
-    const logger = await getLogger()
     // Before the write, not after: a transport should still see the line if
     // the console or file write is the thing that fails.
     dispatch('info', message, args)
-    await logger.info(message)
+    // `writeLine`, not `await getLogger()`: the console line has to be written
+    // before this returns, or `process.exit` right after drops it (#3585).
+    await writeLine('info', message, logger => logger.info(message))
   },
 
   success: async (message: string) => {
@@ -922,9 +998,8 @@ export const log: Log = {
       return
     }
 
-    const logger = await getLogger()
     dispatch('success', message, [message])
-    await logger.success(message)
+    await writeLine('success', message, logger => logger.success(message))
   },
 
   warn: async (message: string, context?: unknown) => {
@@ -937,20 +1012,19 @@ export const log: Log = {
       return
     }
 
-    const logger = await getLogger()
     dispatch('warning', message, context === undefined ? [message] : [message, context])
     // No context → call with a single arg. Passing a nullish second arg makes
     // clarity stringify it and append a stray " undefined" / " null" to the
     // line (e.g. `log.warn('… All data will be lost.')`, or `log.warn(msg,
     // null)`). `== null` catches both. Matches `warning`.
     if (context == null) {
-      await logger.warn(message)
+      await writeLine('warning', message, logger => logger.warn(message))
       return
     }
     // Normalize so Errors in the context survive clarity's JSON.stringify
     // (stacksjs/stacks#1956).
     const normalized = normalizeContextValue(context) as Record<string, unknown>
-    await logger.warn(message, normalized)
+    await writeLine('warning', `${message} ${safeJsonStringify(normalized)}`, logger => logger.warn(message, normalized))
   },
 
   warning: async (message: string) => {
@@ -963,9 +1037,8 @@ export const log: Log = {
       return
     }
 
-    const logger = await getLogger()
     dispatch('warning', message, [message])
-    await logger.warn(message)
+    await writeLine('warning', message, logger => logger.warn(message))
   },
 
   error: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
@@ -1001,12 +1074,11 @@ export const log: Log = {
       }
     }
 
-    const logger = await getLogger()
     // The raw call, not the assembled line: a transport building structured
     // output wants the `Error` itself and the context as an object, which is
     // exactly what `line` has just finished flattening into a string.
     dispatch('error', line, legacyOptions ? [message] : [message, error, context].filter(a => a !== undefined))
-    await logger.error(line)
+    await writeLine('error', line, logger => logger.error(line))
 
     // Legacy fatal path: only exit when explicitly asked.
     if (legacyOptions?.shouldExit) {
@@ -1060,19 +1132,17 @@ export const log: Log = {
       return
     }
 
-    const logger = await getLogger()
     dispatch('debug', message, args)
-    await logger.debug(message)
+    await writeLine('debug', message, logger => logger.debug(message))
   },
 
   dump: async (...args: any[]) => {
     const message = formatMessage(...args)
-    const logger = await getLogger()
     // `dump` is the user-facing fire-and-forget debug helper. Awaiting the
     // write makes sure the message survives a quick `process.exit` after
     // the call (otherwise the disk transport's pending write gets dropped
     // and the user sees the dump line vanish).
-    await logger.debug(`DUMP: ${message}`)
+    await writeLine('debug', `DUMP: ${message}`, logger => logger.debug(`DUMP: ${message}`))
   },
 
   dd: async (...args: any[]) => {
@@ -1084,17 +1154,16 @@ export const log: Log = {
 
   echo: async (...args: any[]) => {
     const message = formatMessage(...args)
-    const logger = await getLogger()
-    await logger.info(`ECHO: ${message}`)
+    await writeLine('info', `ECHO: ${message}`, logger => logger.info(`ECHO: ${message}`))
   },
 
   time: (label: string) => {
     const start = performance.now()
     return async (metadata?: LogContext) => {
       const duration = performance.now() - start
-      const logger = await getLogger()
       const meta = metadata ? ` ${safeJsonStringify(normalizeContext(metadata))}` : ''
-      await logger.info(`${label}: ${duration.toFixed(2)}ms${meta}`)
+      const line = `${label}: ${duration.toFixed(2)}ms${meta}`
+      await writeLine('info', line, logger => logger.info(line))
     }
   },
 

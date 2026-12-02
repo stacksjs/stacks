@@ -11,8 +11,11 @@
  * setup:ai bogus` returned exit 9 in silence, and 215 call sites across the
  * CLI had the same shape (stacksjs/stacks#2056).
  *
- * Either await it, or - in a sync function that cannot - use `console.error`,
- * which writes before the process dies.
+ * The logger itself now guarantees the console line (stacksjs/stacks#3585):
+ * it is written before `log.error` returns, or by an `exit` listener while the
+ * logger is still initializing. The log file and registered transports are
+ * still written asynchronously, so an unawaited call before the exit still
+ * drops the record from both. Await it, or `log.flush()` before exiting.
  */
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -35,7 +38,9 @@ function offenders(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
     if (statSync(full).isDirectory()) {
-      if (!['dist', 'node_modules'].includes(entry))
+      // `fixtures` hold test inputs; logging's exit probe is unawaited on
+      // purpose, since an unawaited line is exactly what it checks.
+      if (!['dist', 'node_modules', 'fixtures'].includes(entry))
         offenders(full, found)
       continue
     }

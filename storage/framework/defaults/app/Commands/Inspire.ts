@@ -49,8 +49,10 @@ export default defineCommand((cli) => {
     process.exit(ExitCode.Success)
   })
 
-  cli.on('inspire:*', () => {
-    console.error('Invalid command: %s\nSee --help for a list of available commands.', cli.args.join(' '))
+  cli.on('inspire:*', async () => {
+    // The console line would survive an unawaited call (stacksjs/stacks#3585);
+    // awaiting also lets the log file and any transport receive it.
+    await log.error(`Invalid command: ${cli.args.join(' ')}\nSee --help for a list of available commands.`)
     process.exit(1)
   })
 

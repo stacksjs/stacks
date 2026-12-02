@@ -40,6 +40,12 @@ before an explicit exit to drain writes, transport buffers and error reporters.
 The native beforeExit hook drains once on natural shutdown; process.exit bypasses
 that opportunity. log.exit(message?, code?) flushes before exiting.
 
+The console line is never lost to an immediate process.exit, awaited or not:
+once the logger exists it is written before the log.* call returns, and a line
+logged while the logger is still initializing is printed by a synchronous exit
+listener (stderr, plain text or JSON per LOG_FORMAT). Only the log file,
+transports and error reporters need the await or log.flush().
+
 syncWarn/syncError write synchronously; fatal(message, code?) synchronously
 prints and exits. Legacy shouldExit error options remain compatibility behavior;
 use the explicit exit API for a CLI and return/throw from an HTTP action instead.

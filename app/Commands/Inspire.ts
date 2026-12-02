@@ -49,12 +49,10 @@ export default defineCommand((cli) => {
     process.exit(ExitCode.Success)
   })
 
-  cli.on('inspire:*', () => {
-    // Sync handler that exits: `log.error` is async and yields before it
-    // writes, so `process.exit` below outran it and the message never
-    // printed. The defaults copy of this file was fixed in 8ec70305cc; this
-    // is the app-level override, which is the one that actually runs.
-    console.error('Invalid command: %s\nSee --help for a list of available commands.', cli.args.join(' '))
+  cli.on('inspire:*', async () => {
+    // The console line would survive an unawaited call (stacksjs/stacks#3585);
+    // awaiting also lets the log file and any transport receive it.
+    await log.error(`Invalid command: ${cli.args.join(' ')}\nSee --help for a list of available commands.`)
     process.exit(1)
   })
 })
