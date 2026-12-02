@@ -1,5 +1,20 @@
 export interface SaasOption {
   plans: {
+    /**
+     * The plan's stable key, what entitlements report and code compares
+     * (`'free'`, `'pro'`). Defaults to the product name in snake case.
+     */
+    key?: string
+    /** The plan an account with no subscription is on. At most one plan is free. */
+    free?: boolean
+    /** Days of trial a new subscription starts with. */
+    trialDays?: number
+    /** Meter name to allowance per period; `null` is unlimited (stacksjs/stacks#3561). */
+    limits?: Record<string, number | null>
+    /** Feature names the plan includes, checked with `can(owner, feature)` and `feature:<name>` middleware. */
+    features?: string[]
+    /** Meters billed past their limit, each with the metered price that bills it. */
+    overage?: Record<string, { meter: string, priceKey: string }>
     productName: string
     description: string
     pricing: {
@@ -16,6 +31,16 @@ export interface SaasOption {
      */
     metadata?: Record<string, string>
   }[]
+  /**
+   * Who a plan belongs to when a request is checked against it (the
+   * `feature:` middleware): the signed-in user, or their current team. A
+   * request carrying an API key is always its key's owner.
+   *
+   * @default { owner: 'user' }
+   */
+  billing?: {
+    owner?: 'user' | 'team'
+  }
   webhook: {
     endpoint: string
     secret: string

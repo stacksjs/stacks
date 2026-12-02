@@ -7060,6 +7060,24 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "owner_type",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "owner_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 255
           }
         ],
         "indexes": [
@@ -15145,7 +15163,7 @@
       }
     ]
   },
-  "hash": "6d36661a9c76e63b5beab5bf2b07387649cfa902865133a81a51f1d5a7152251",
+  "hash": "9b6ffe4a85f22d3e4c530be43ce275427c7749d862ca77cf388aa33b95b8e196",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-01T01:08:03.907Z"
+  "updatedAt": "2026-12-02T06:38:08.325Z"
 }

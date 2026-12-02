@@ -31,6 +31,9 @@ export { freshIdempotencyKey, stacksIdempotencyKey } from './idempotency'
 
 export { subscriptionGrantsAccess, subscriptionPeriod } from './subscription-state'
 
+// Plans, limits and features from config/saas.ts, and what an account may do.
+export * from './entitlements'
+
 // What a checkout.session.* webhook means: paid, processing, failed or expired.
 export * from './checkout-outcome'
 

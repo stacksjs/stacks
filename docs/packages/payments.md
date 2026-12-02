@@ -129,6 +129,37 @@ route.post('/webhooks/payments', async (request) => {
 
 A refund event's `amount` is that one refund, never a running total. Each `(provider, id)` is recorded in `payment_webhook_events` in the same transaction as the update, so a provider's retry does nothing.
 
+## Plans, limits and features
+
+Each plan in `config/saas.ts` can carry what it allows: `limits` (meter name to allowance per period, `null` for unlimited), `features`, `trialDays`, and `overage` for meters billed past their limit. The plan marked `free: true` is what an account without a subscription is on, and `buddy stripe:setup` skips it.
+
+```ts
+plans: [
+  { key: 'free', free: true, productName: 'Free', description: '', pricing: [], limits: { requests: 1_000, seats: 1 } },
+  { key: 'pro', productName: 'Pro', description: '', pricing: [{ key: 'pro_monthly', price: 2900, interval: 'month', currency: 'usd' }], limits: { requests: 100_000, seats: null }, features: ['webhooks'] },
+]
+```
+
+Ask what an account may do:
+
+```ts
+import { can, entitlements, limitFor } from '@stacksjs/payments'
+
+const { planKey, limits, features, status, periodEnd } = await entitlements({ type: 'team', id: team.id })
+await limitFor({ type: 'team', id: team.id }, 'requests') // 100000, null for unlimited, 0 for a meter no plan grants
+await can(user, 'webhooks')
+```
+
+The account is a user, or whatever a subscription names as its owner: `manageSubscription.create(user, type, lookupKey, params, { owner: { type: 'team', id } })` bills `user` and entitles the team. Subscriptions stored before owners existed keep entitling their user. Results are cached per owner for a minute; every subscription write in the package and every `customer.subscription.*` webhook clears the cache, and `invalidateEntitlements(owner)` does it by hand.
+
+Gate routes with the `feature:<name>` middleware. It checks the API key's owner when the `api` middleware verified a key, else the signed-in user, or their current team with `billing: { owner: 'team' }` in `config/saas.ts`:
+
+```ts
+route.post('/v1/webhooks', 'Actions/CreateWebhookAction').middleware(['api', 'feature:webhooks'])
+```
+
+Plans are validated the first time they are read: duplicate plan or price keys, more than one free plan, a limit that is not a whole number, or overage on a meter the plan does not limit fails with a `SaasConfigError` naming the plan. Existing apps can add `key`s to their plans (a plan without one is keyed by its product name in snake case) and then limits and features, without touching their prices.
+
 ## Configure Stripe
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` in the environment. `config/payment.ts` selects the Stripe driver and reads those values.

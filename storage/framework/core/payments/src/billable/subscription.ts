@@ -11,9 +11,15 @@ import { manageCustomer } from './customer'
 import { managePrice } from './price'
 import { subscriptionPeriodEnd } from '../driver/stripe'
 import { freshIdempotencyKey, stacksIdempotencyKey } from '../idempotency'
+import { invalidateEntitlements } from '../entitlements'
 
 export interface SubscriptionManager {
-  create: (user: UserModel, type: string, lookupKey: string, params: Partial<Stripe.SubscriptionCreateParams>) => Promise<Stripe.Response<Stripe.Subscription>>
+  /**
+   * Subscribe `user` (who pays) to the price `lookupKey`. `options.owner` is
+   * what the subscription entitles when that is not the user: a team, a
+   * project (stacksjs/stacks#3561).
+   */
+  create: (user: UserModel, type: string, lookupKey: string, params: Partial<Stripe.SubscriptionCreateParams>, options?: { owner?: { type: string, id: string | number } }) => Promise<Stripe.Response<Stripe.Subscription>>
   update: (user: UserModel, type: string, lookupKey: string, params: Partial<Stripe.SubscriptionUpdateParams>) => Promise<Stripe.Response<Stripe.Subscription>>
   /**
    * Cancel params, not create params. The interface said
@@ -77,6 +83,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     type: string,
     lookupKey: string,
     params: Partial<Stripe.SubscriptionCreateParams>,
+    options: { owner?: { type: string, id: string | number } } = {},
   ): Promise<Stripe.Response<Stripe.Subscription>> {
     const price = await managePrice.retrieveByLookupKey(lookupKey)
 
@@ -118,7 +125,7 @@ export const manageSubscription: SubscriptionManager = (() => {
       idempotencyKey: stacksIdempotencyKey('subscription.create', user.id, type, lookupKey),
     })
 
-    await storeSubscription(user, type, lookupKey, subscription)
+    await storeSubscription(user, type, lookupKey, subscription, options.owner)
 
     return subscription
   }
@@ -218,6 +225,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     const endsAt = stripeTimestamp(subscriptionPeriodEnd(subscription))
     if (endsAt)
       await db.updateTable('subscriptions').set({ ends_at: endsAt }).where('provider_id', '=', subscriptionId).executeTakeFirst()
+    invalidateEntitlements()
 
     return subscription
   }
@@ -228,6 +236,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     })
 
     await db.updateTable('subscriptions').set({ ends_at: null }).where('provider_id', '=', subscriptionId).executeTakeFirst()
+    invalidateEntitlements()
 
     return subscription
   }
@@ -251,6 +260,7 @@ export const manageSubscription: SubscriptionManager = (() => {
 
   async function updateStoredSubscription(subscriptionId: string): Promise<void> {
     await db.updateTable('subscriptions').set({ provider_status: 'canceled' }).where('provider_id', '=', subscriptionId).executeTakeFirst()
+    invalidateEntitlements()
   }
 
   function isActive(subscription: SubscriptionsTable): boolean {
@@ -298,7 +308,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     return await hasSubscriptionInStatus(user, type, ENTITLING_STATUSES)
   }
 
-  async function storeSubscription(user: UserModel, type: string, _lookupKey: string, options: Stripe.Subscription): Promise<SubscriptionsTable | undefined> {
+  async function storeSubscription(user: UserModel, type: string, lookupKey: string, options: Stripe.Subscription, owner?: { type: string, id: string | number }): Promise<SubscriptionsTable | undefined> {
     const firstItem = options.items.data[0]
     if (!firstItem)
       throw new Error('Stripe subscription contains no line items - cannot store subscription')
@@ -306,6 +316,10 @@ export const manageSubscription: SubscriptionManager = (() => {
     const data = removeNullValues({
       user_id: user.id,
       type,
+      // The pricing key: what entitlements read the plan from.
+      plan: lookupKey,
+      owner_type: owner ? owner.type.toLowerCase() : undefined,
+      owner_id: owner ? String(owner.id) : undefined,
       unit_price: Number(firstItem.price.unit_amount),
       provider_id: options.id,
       provider_status: options.status,
@@ -332,6 +346,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     }
     if (!subscriptionModelCreated)
       throw new Error('Failed to insert subscription record')
+    invalidateEntitlements()
 
     const subscriptionModel = await db.selectFrom('subscriptions').where('id', '=', Number(subscriptionModelCreated.insertId)).selectAll().executeTakeFirst()
 
@@ -345,6 +360,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     if (!firstItem)
       throw new Error('Stripe subscription contains no line items - cannot update subscription')
 
+    invalidateEntitlements()
     await db?.updateTable('subscriptions')
       .set({
         type,

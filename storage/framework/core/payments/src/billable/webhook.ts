@@ -8,6 +8,7 @@ import type Stripe from 'stripe'
 import type { WebhookEventStore } from './webhook-events'
 import { log } from '@stacksjs/logging'
 import { stripe } from '../drivers/stripe'
+import { invalidateEntitlements } from '../entitlements'
 import { webhookEventStore } from './webhook-events'
 
 export type WebhookEventType =
@@ -205,6 +206,10 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
 
 async function runHandlers(event: Stripe.Event, eventHandlers: WebhookHandler[]): Promise<HandleWebhookEventResult> {
   const errors: string[] = []
+  // A subscription changed at the provider: what an account is entitled to may
+  // have too (stacksjs/stacks#3561).
+  if (event.type.startsWith('customer.subscription.'))
+    invalidateEntitlements()
 
   for (const handler of eventHandlers) {
     try {

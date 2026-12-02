@@ -1759,6 +1759,8 @@ declare module '@stacksjs/database' {
       trial_ends_at: string
       ends_at: string
       last_used_at: string
+      owner_type: string
+      owner_id: string
       user_id: number
     }
     taggable_models: {

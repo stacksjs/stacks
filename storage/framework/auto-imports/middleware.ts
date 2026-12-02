@@ -22,6 +22,7 @@ export const middleware = {
   'EnvNotStaging': '../defaults/app/Middleware/EnvNotStaging.ts',
   'EnvProduction': '../defaults/app/Middleware/EnvProduction.ts',
   'EnvStaging': '../defaults/app/Middleware/EnvStaging.ts',
+  'Feature': '../defaults/app/Middleware/Feature.ts',
   'Guest': '../defaults/app/Middleware/Guest.ts',
   'Honeypot': '../defaults/app/Middleware/Honeypot.ts',
   'Logger': '../defaults/app/Middleware/Logger.ts',

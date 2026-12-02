@@ -152,6 +152,24 @@ export default defineModel({
         return date.toISOString().slice(0, 19).replace('T', ' ')
       },
     },
+
+    /**
+     * What the subscription entitles, when that is not the user who pays: a
+     * team, a project (stacksjs/stacks#3561). Unset is the user in `user_id`.
+     */
+    ownerType: {
+      fillable: true,
+      validation: {
+        rule: schema.string().max(255),
+      },
+    },
+
+    ownerId: {
+      fillable: true,
+      validation: {
+        rule: schema.string().max(255),
+      },
+    },
   },
 
   dashboard: {

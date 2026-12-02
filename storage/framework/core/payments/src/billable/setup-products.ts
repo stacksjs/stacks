@@ -101,6 +101,9 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
       return ok({ dryRun, actions })
 
     for (const plan of plans) {
+      // A free plan is entitlements only; there is nothing to sell.
+      if (plan.free && !(plan.pricing?.length))
+        continue
       const existingProduct = await findProductByName(plan.productName)
       let productId = existingProduct?.id
 

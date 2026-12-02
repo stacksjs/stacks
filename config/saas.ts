@@ -13,8 +13,27 @@ const appName = env.APP_NAME || 'Stacks'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
+  /**
+   * Each plan's `limits` (meter name to allowance per period, `null` for
+   * unlimited) and `features` are what `entitlements(owner)`, `limitFor()`,
+   * `can()` and the `feature:<name>` middleware read. The plan marked `free`
+   * is what an account with no subscription is on.
+   */
   plans: [
     {
+      key: 'free',
+      free: true,
+      productName: `${appName} Free`,
+      description: `Try ${appName} at no cost.`,
+      pricing: [],
+      limits: {
+        requests: 1_000,
+        seats: 1,
+      },
+      features: [],
+    },
+    {
+      key: 'hobby',
       productName: `${appName} Hobby`,
       description: `All the ${appName} features.`,
       pricing: [
@@ -43,12 +62,18 @@ export default {
           currency: 'usd',
         },
       ],
+      limits: {
+        requests: 50_000,
+        seats: 1,
+      },
+      features: ['api'],
       metadata: {
         createdBy: 'admin',
         version: '1.0.0',
       },
     },
     {
+      key: 'pro',
       productName: `${appName} Pro`,
       description: `All the ${appName} features, including being able to invite team members.`,
       pricing: [
@@ -77,12 +102,18 @@ export default {
           currency: 'usd',
         },
       ],
+      limits: {
+        requests: 500_000,
+        seats: null,
+      },
+      features: ['api', 'team'],
       metadata: {
         createdBy: 'admin',
         version: '1.0.0',
       },
     },
     {
+      key: 'lifetime',
       productName: `${appName} Lifetime`,
       description: `One-time lifetime access to all ${appName} features.`,
       pricing: [
