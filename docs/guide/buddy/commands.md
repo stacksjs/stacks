@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **425 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **426 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -61,7 +61,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `publish` | 8 |
 | `queue` | 21 |
 | `realtime` | 2 |
-| `release` | 11 |
+| `release` | 12 |
 | `route` | 1 |
 | `scaffold` | 1 |
 | `schedule` | 9 |
@@ -5279,6 +5279,22 @@ Accept exact successful source CI and download its original library candidate
 | `--tag` | Actual release tag (defaults to GITHUB_REF_NAME) | value, required | - |
 | `--run-id` | Exact source CI run for a historical readback or retry | value, required | - |
 | `--historical` | Read-only acquisition using current source policy, independent of current public package definitions | boolean, optional | `false` |
+
+### `release:bootstrap-npm`
+
+Create framework packages npm has never seen and trust the release workflow to publish them
+
+- Usage: `$ buddy release:bootstrap-npm`
+- Namespace: `release`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--package` | Comma-separated package names to bootstrap; existing ones are only trusted (default: every public framework package missing from npm) | value, required | - |
+| `--repository` | GitHub repository whose workflow publishes (default: the origin remote) | value, required | - |
+| `--workflow` | Publishing workflow file under .github/workflows | value, required | `"release.yml"` |
+| `--dry-run` | List what would be created without signing in or publishing | boolean, optional | `false` |
 
 ### `release:desktop`
 
