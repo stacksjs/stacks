@@ -1,5 +1,99 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.760...v0.75.761)
+
+## ✨ Features
+
+- **database**: migrate creates the list tables a newsletter signup needs ([73770b5](https://github.com/stacksjs/stacks/commit/73770b5)) _(by glennmichael123)_ ([stacksjs/stacks#3543](https://github.com/stacksjs/stacks/issues/3543))
+- **dashboard**: invitations, deployments, remote hosts and Buddy load as skeletons ([2178e1f](https://github.com/stacksjs/stacks/commit/2178e1f)) _(by glennmichael123)_
+- **dashboard**: queries, issues, operations and search load as skeletons ([9ef2baf](https://github.com/stacksjs/stacks/commit/9ef2baf)) _(by glennmichael123)_
+- **dashboard**: access tokens, permissions and settings load as skeletons ([20a5ec7](https://github.com/stacksjs/stacks/commit/20a5ec7)) _(by glennmichael123)_
+- **dashboard**: kanban and CI load as skeletons ([b3412ac](https://github.com/stacksjs/stacks/commit/b3412ac)) _(by glennmichael123)_
+- **dashboard**: content pages load as skeletons ([55137f8](https://github.com/stacksjs/stacks/commit/55137f8)) _(by glennmichael123)_
+- **dashboard**: mail, the activity log and billing load as skeletons ([1509b03](https://github.com/stacksjs/stacks/commit/1509b03)) _(by glennmichael123)_
+- **dashboard**: jobs, queue and health load as skeletons ([a1d2bb4](https://github.com/stacksjs/stacks/commit/a1d2bb4)) _(by glennmichael123)_
+- **dashboard**: logs, mailboxes, servers and insights load as skeletons ([1f00783](https://github.com/stacksjs/stacks/commit/1f00783)) _(by glennmichael123)_
+- **commerce**: the overview tables and delivery overview load as skeletons ([74dc737](https://github.com/stacksjs/stacks/commit/74dc737)) _(by glennmichael123)_
+- **commerce**: the catalog, a product and print logs load as skeletons ([f8a7217](https://github.com/stacksjs/stacks/commit/f8a7217)) _(by glennmichael123)_
+- **dashboard**: analytics charts and breakdowns load as skeletons ([1a46ce0](https://github.com/stacksjs/stacks/commit/1a46ce0)) _(by glennmichael123)_
+- **dashboard**: Table, ChartCard and activity cards load as skeletons ([3e472a9](https://github.com/stacksjs/stacks/commit/3e472a9)) _(by glennmichael123)_
+- **dashboard**: the model list, overview and stat cards draw their shape ([7af0e01](https://github.com/stacksjs/stacks/commit/7af0e01)) _(by glennmichael123)_
+- **dashboard**: a record's page and forms draw their shape while loading ([3c60a17](https://github.com/stacksjs/stacks/commit/3c60a17)) _(by glennmichael123)_
+- **dashboard**: form, card grid and chart skeletons ([e30541c](https://github.com/stacksjs/stacks/commit/e30541c)) _(by glennmichael123)_
+- **dashboard**: table, list and record skeletons ([c1286b2](https://github.com/stacksjs/stacks/commit/c1286b2)) _(by glennmichael123)_
+- **dashboard**: shared skeleton bars that stay hidden for 250ms ([e103e32](https://github.com/stacksjs/stacks/commit/e103e32)) _(by glennmichael123)_
+- **maps**: a geocoding driver contract, config/maps.ts and a MapsHQ driver ([6ecc178](https://github.com/stacksjs/stacks/commit/6ecc178)) _(by Chris Breuer)_ ([#3564](https://github.com/stacksjs/stacks/issues/3564), [#3582](https://github.com/stacksjs/stacks/issues/3582))
+- **hq**: register MapsHQ as an HQ service ([5d5d4b7](https://github.com/stacksjs/stacks/commit/5d5d4b7)) _(by Chris Breuer)_ ([#3562](https://github.com/stacksjs/stacks/issues/3562))
+- **notifications**: outbound customer webhooks, a first slice ([fdbc13a](https://github.com/stacksjs/stacks/commit/fdbc13a)) _(by Chris Breuer)_ ([#3573](https://github.com/stacksjs/stacks/issues/3573))
+- **analytics**: opt-in automatic analytics head tag ([6cbbc6e](https://github.com/stacksjs/stacks/commit/6cbbc6e)) _(by Chris Breuer)_ ([#3578](https://github.com/stacksjs/stacks/issues/3578))
+- **payments**: UsageEvent meters come from config ([f8a0e43](https://github.com/stacksjs/stacks/commit/f8a0e43)) _(by Chris Breuer)_ ([#3581](https://github.com/stacksjs/stacks/issues/3581))
+- **auth**: mount the email-verification routes and send the link at sign-up ([5f4afb3](https://github.com/stacksjs/stacks/commit/5f4afb3)) _(by Chris Breuer)_ ([#3577](https://github.com/stacksjs/stacks/issues/3577))
+- **cloud**: purge the CDN at runtime by URL, tag, prefix or everything ([cc12ca8](https://github.com/stacksjs/stacks/commit/cc12ca8)) _(by Chris Breuer)_ ([#3567](https://github.com/stacksjs/stacks/issues/3567))
+- **storage**: streamed S3 downloads, ranged and resumable reads, verified transfers ([cfe6ddf](https://github.com/stacksjs/stacks/commit/cfe6ddf)) _(by Chris Breuer)_ ([#3565](https://github.com/stacksjs/stacks/issues/3565))
+- **queue**: unique jobs and a lease heartbeat for long-running jobs ([b37d983](https://github.com/stacksjs/stacks/commit/b37d983)) _(by Chris Breuer)_ ([#3571](https://github.com/stacksjs/stacks/issues/3571), [#3572](https://github.com/stacksjs/stacks/issues/3572))
+- **payments**: usage-based billing on Stripe (meters, usage reporting, overage) ([4f50440](https://github.com/stacksjs/stacks/commit/4f50440)) _(by Chris Breuer)_ ([#3560](https://github.com/stacksjs/stacks/issues/3560))
+- **payments**: plan limits, entitlements, free plans and team-owned subscriptions ([3f047e6](https://github.com/stacksjs/stacks/commit/3f047e6)) _(by Chris Breuer)_ ([#3561](https://github.com/stacksjs/stacks/issues/3561))
+- **hq**: request-API meter policies, daily and anchored periods, shared admission ([3bfa922](https://github.com/stacksjs/stacks/commit/3bfa922)) _(by Chris Breuer)_ ([#3557](https://github.com/stacksjs/stacks/issues/3557), [#3558](https://github.com/stacksjs/stacks/issues/3558), [#3559](https://github.com/stacksjs/stacks/issues/3559))
+- **router**: throttle by API key, and named limiters with key and limit resolvers ([ccdaa94](https://github.com/stacksjs/stacks/commit/ccdaa94)) _(by Chris Breuer)_ ([#3556](https://github.com/stacksjs/stacks/issues/3556))
+- **auth**: first-party API keys and an api middleware that enforces them ([cb9720a](https://github.com/stacksjs/stacks/commit/cb9720a)) _(by Chris Breuer)_ ([#3555](https://github.com/stacksjs/stacks/issues/3555))
+- **api**: emit security schemes in the generated OpenAPI spec ([a23de4a](https://github.com/stacksjs/stacks/commit/a23de4a)) _(by Chris Breuer)_ ([#3576](https://github.com/stacksjs/stacks/issues/3576))
+- **router**: CDN cache-control helpers for dynamic routes ([0a7ac70](https://github.com/stacksjs/stacks/commit/0a7ac70)) _(by Chris Breuer)_ ([#3566](https://github.com/stacksjs/stacks/issues/3566))
+- **auth**: configurable team roles, ownership transfer, leaving, seat limits ([62bbad8](https://github.com/stacksjs/stacks/commit/62bbad8)) _(by Chris Breuer)_ ([#3590](https://github.com/stacksjs/stacks/issues/3590))
+- **auth**: switch-aware team middleware, a switch action, personal teams ([05bdde5](https://github.com/stacksjs/stacks/commit/05bdde5)) _(by Chris Breuer)_ ([#3589](https://github.com/stacksjs/stacks/issues/3589))
+- **router**: let an action, route group or app render validation failures ([31b7532](https://github.com/stacksjs/stacks/commit/31b7532)) _(by Chris Breuer)_ ([#3588](https://github.com/stacksjs/stacks/issues/3588))
+- **cache**: an LRU driver, and evict instead of throwing at maxKeys ([fd9be1f](https://github.com/stacksjs/stacks/commit/fd9be1f)) _(by Chris Breuer)_ ([#3575](https://github.com/stacksjs/stacks/issues/3575))
+- **database**: named connections and read-only SQLite data files ([dbb6bba](https://github.com/stacksjs/stacks/commit/dbb6bba)) _(by Chris Breuer)_ ([#3574](https://github.com/stacksjs/stacks/issues/3574))
+
+## 🐛 Bug Fixes
+
+- **auth**: sessionLogin honours auth.session.lifetime ([c859926](https://github.com/stacksjs/stacks/commit/c859926)) _(by glennmichael123)_ ([stacksjs/stacks#3597](https://github.com/stacksjs/stacks/issues/3597))
+- **browser**: completeSocialLogin hands back the 2FA challenge ([8186fe3](https://github.com/stacksjs/stacks/commit/8186fe3)) _(by glennmichael123)_ ([stacksjs/stacks#3596](https://github.com/stacksjs/stacks/issues/3596))
+- **auth**: social sign-in asks for the second factor ([a5040cc](https://github.com/stacksjs/stacks/commit/a5040cc)) _(by glennmichael123)_ ([stacksjs/stacks#3596](https://github.com/stacksjs/stacks/issues/3596))
+- **hq**: HqServiceName stays a union of names in built declarations ([0975cc0](https://github.com/stacksjs/stacks/commit/0975cc0)) _(by Chris Breuer)_ ([#3563](https://github.com/stacksjs/stacks/issues/3563))
+- **ci**: the views typecheck passes, and two core tests stop depending on the machine ([95b4aaf](https://github.com/stacksjs/stacks/commit/95b4aaf)) _(by glennmichael123)_
+- **buddy**: the buddy suite passes on macOS and against current manifests ([9e81154](https://github.com/stacksjs/stacks/commit/9e81154)) _(by glennmichael123)_
+- **database**: SQLite alignment opens read-write on every supported Bun ([43b49d8](https://github.com/stacksjs/stacks/commit/43b49d8)) _(by glennmichael123)_
+- **migrate**: migrate:status can gate a deploy ([cae63e3](https://github.com/stacksjs/stacks/commit/cae63e3)) _(by glennmichael123)_ ([stacksjs/stacks#3594](https://github.com/stacksjs/stacks/issues/3594))
+- **serve**: hold a request that arrives before the first worker is ready ([b332933](https://github.com/stacksjs/stacks/commit/b332933)) _(by glennmichael123)_ ([stacksjs/stacks#3542](https://github.com/stacksjs/stacks/issues/3542))
+- **dashboard**: the skeletons import the dashboard's Card ([d2ff3e0](https://github.com/stacksjs/stacks/commit/d2ff3e0)) _(by glennmichael123)_ ([stacksjs/stacks#3592](https://github.com/stacksjs/stacks/issues/3592))
+- **config**: list the lru cache driver in the capability matrix ([aa3542e](https://github.com/stacksjs/stacks/commit/aa3542e)) _(by Chris Breuer)_ ([#3575](https://github.com/stacksjs/stacks/issues/3575))
+- **database**: open immutable SQLite files on Linux ([becf964](https://github.com/stacksjs/stacks/commit/becf964)) _(by Chris Breuer)_ ([#3574](https://github.com/stacksjs/stacks/issues/3574))
+- **defaults**: let the component library answer for app views, not the dashboard's UI ([42b5ade](https://github.com/stacksjs/stacks/commit/42b5ade)) _(by Chris Breuer)_ ([#3592](https://github.com/stacksjs/stacks/issues/3592))
+- **validation**: implement strict() and the rest of object()'s methods ([8dd8dbd](https://github.com/stacksjs/stacks/commit/8dd8dbd)) _(by Chris Breuer)_ ([#3586](https://github.com/stacksjs/stacks/issues/3586))
+- **validation**: live enums, so team roles stay an enum in the dashboard ([5d2ea66](https://github.com/stacksjs/stacks/commit/5d2ea66)) _(by Chris Breuer)_ ([#3590](https://github.com/stacksjs/stacks/issues/3590))
+- harden web-push SSRF via fetchPublicUrl, APNs stream errors, Redis queue sharing, primary reads, and SQLite jobs/cache ([e8982f5](https://github.com/stacksjs/stacks/commit/e8982f5)) _(by Chris Breuer)_
+- **orm**: create model_audits, and record instance writes in both trails ([79b428c](https://github.com/stacksjs/stacks/commit/79b428c)) _(by Chris Breuer)_ ([#3591](https://github.com/stacksjs/stacks/issues/3591))
+- **buddy**: wait for the watchdog's TERM trap before stopping it ([057fcdd](https://github.com/stacksjs/stacks/commit/057fcdd)) _(by Chris Breuer)_
+- **testing**: restore the SQLite snapshot through SQLite, not over the open file ([119ad00](https://github.com/stacksjs/stacks/commit/119ad00)) _(by Chris Breuer)_ ([#3587](https://github.com/stacksjs/stacks/issues/3587))
+
+## ♻️ Code Refactoring
+
+- **hq**: one registry for the HQ services ([b79f380](https://github.com/stacksjs/stacks/commit/b79f380)) _(by Chris Breuer)_ ([#3563](https://github.com/stacksjs/stacks/issues/3563))
+
+## 📝 Documentation
+
+- **auth**: one session lifetime for every database session ([c63c6b1](https://github.com/stacksjs/stacks/commit/c63c6b1)) _(by glennmichael123)_ ([stacksjs/stacks#3597](https://github.com/stacksjs/stacks/issues/3597))
+- **auth**: finishing a social sign-in for a 2FA account ([f25931d](https://github.com/stacksjs/stacks/commit/f25931d)) _(by glennmichael123)_ ([stacksjs/stacks#3596](https://github.com/stacksjs/stacks/issues/3596))
+- **migrate**: gating a deploy on migrate:status ([736d569](https://github.com/stacksjs/stacks/commit/736d569)) _(by glennmichael123)_ ([stacksjs/stacks#3594](https://github.com/stacksjs/stacks/issues/3594))
+- **skills**: migrate gives a newsletter signup its list tables ([7722f49](https://github.com/stacksjs/stacks/commit/7722f49)) _(by glennmichael123)_ ([stacksjs/stacks#3543](https://github.com/stacksjs/stacks/issues/3543))
+- **dashboard**: how a page loads, and a test that keeps it that way ([fc33585](https://github.com/stacksjs/stacks/commit/fc33585)) _(by glennmichael123)_
+
+## ✅ Tests
+
+- **storage**: the bucket provisioning test puts back @stacksjs/ts-cloud ([d220e72](https://github.com/stacksjs/stacks/commit/d220e72)) _(by Chris Breuer)_
+- **auth**: the passkey removal test puts back the modules it mocks ([ccb6e4d](https://github.com/stacksjs/stacks/commit/ccb6e4d)) _(by Chris Breuer)_ ([#3590](https://github.com/stacksjs/stacks/issues/3590))
+- **router**: the API guard tests ask for an API key ([fa1c665](https://github.com/stacksjs/stacks/commit/fa1c665)) _(by glennmichael123)_ ([stacksjs/stacks#3555](https://github.com/stacksjs/stacks/issues/3555))
+- **actions**: wait for the scheduler's dispatch to settle, not a fixed window ([3b10c7e](https://github.com/stacksjs/stacks/commit/3b10c7e)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **docs**: refresh generated declarations, agent counts and the native catalog ([93ac0c6](https://github.com/stacksjs/stacks/commit/93ac0c6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.759...v0.75.760)
 
 ## 🐛 Bug Fixes

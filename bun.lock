@@ -17,103 +17,103 @@
     },
     "storage/framework": {
       "name": "stacks-framework",
-      "version": "0.75.760",
+      "version": "0.75.761",
     },
     "storage/framework/core": {
       "name": "stacks",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
-        "@stacksjs/actions": "0.75.760",
-        "@stacksjs/ai": "0.75.760",
-        "@stacksjs/alias": "0.75.760",
-        "@stacksjs/analytics": "0.75.760",
-        "@stacksjs/api": "0.75.760",
-        "@stacksjs/arrays": "0.75.760",
-        "@stacksjs/audio": "0.75.760",
-        "@stacksjs/auth": "0.75.760",
-        "@stacksjs/browser": "0.75.760",
-        "@stacksjs/browser-extension": "0.75.760",
-        "@stacksjs/buddy": "0.75.760",
-        "@stacksjs/build": "0.75.760",
-        "@stacksjs/cache": "0.75.760",
-        "@stacksjs/calendar-api": "0.75.760",
-        "@stacksjs/charts": "0.75.760",
-        "@stacksjs/chat": "0.75.760",
-        "@stacksjs/cli": "0.75.760",
-        "@stacksjs/cloud": "0.75.760",
-        "@stacksjs/cms": "0.75.760",
-        "@stacksjs/collections": "0.75.760",
-        "@stacksjs/commerce": "0.75.760",
-        "@stacksjs/composables": "0.75.760",
-        "@stacksjs/config": "0.75.760",
-        "@stacksjs/cron": "0.75.760",
-        "@stacksjs/database": "0.75.760",
-        "@stacksjs/datetime": "0.75.760",
-        "@stacksjs/debugbar": "0.75.760",
-        "@stacksjs/defaults": "0.75.760",
+        "@stacksjs/actions": "0.75.761",
+        "@stacksjs/ai": "0.75.761",
+        "@stacksjs/alias": "0.75.761",
+        "@stacksjs/analytics": "0.75.761",
+        "@stacksjs/api": "0.75.761",
+        "@stacksjs/arrays": "0.75.761",
+        "@stacksjs/audio": "0.75.761",
+        "@stacksjs/auth": "0.75.761",
+        "@stacksjs/browser": "0.75.761",
+        "@stacksjs/browser-extension": "0.75.761",
+        "@stacksjs/buddy": "0.75.761",
+        "@stacksjs/build": "0.75.761",
+        "@stacksjs/cache": "0.75.761",
+        "@stacksjs/calendar-api": "0.75.761",
+        "@stacksjs/charts": "0.75.761",
+        "@stacksjs/chat": "0.75.761",
+        "@stacksjs/cli": "0.75.761",
+        "@stacksjs/cloud": "0.75.761",
+        "@stacksjs/cms": "0.75.761",
+        "@stacksjs/collections": "0.75.761",
+        "@stacksjs/commerce": "0.75.761",
+        "@stacksjs/composables": "0.75.761",
+        "@stacksjs/config": "0.75.761",
+        "@stacksjs/cron": "0.75.761",
+        "@stacksjs/database": "0.75.761",
+        "@stacksjs/datetime": "0.75.761",
+        "@stacksjs/debugbar": "0.75.761",
+        "@stacksjs/defaults": "0.75.761",
         "@stacksjs/desktop": "^0.2.983",
-        "@stacksjs/desktop-build": "0.75.760",
-        "@stacksjs/dns": "0.75.760",
-        "@stacksjs/docs": "0.75.760",
-        "@stacksjs/email": "0.75.760",
-        "@stacksjs/enums": "0.75.760",
-        "@stacksjs/env": "0.75.760",
-        "@stacksjs/error-handling": "0.75.760",
-        "@stacksjs/events": "0.75.760",
-        "@stacksjs/faker": "0.75.760",
-        "@stacksjs/feature-flags": "0.75.760",
-        "@stacksjs/forms": "0.75.760",
-        "@stacksjs/git": "0.75.760",
-        "@stacksjs/github": "0.75.760",
-        "@stacksjs/health": "0.75.760",
-        "@stacksjs/hq": "0.75.760",
-        "@stacksjs/http": "0.75.760",
-        "@stacksjs/i18n": "0.75.760",
-        "@stacksjs/image": "0.75.760",
-        "@stacksjs/lint": "0.75.760",
-        "@stacksjs/logging": "0.75.760",
-        "@stacksjs/malware": "0.75.760",
-        "@stacksjs/maps": "0.75.760",
-        "@stacksjs/mobile": "0.75.760",
-        "@stacksjs/newsletter": "0.75.760",
-        "@stacksjs/notifications": "0.75.760",
-        "@stacksjs/objects": "0.75.760",
-        "@stacksjs/orm": "0.75.760",
-        "@stacksjs/path": "0.75.760",
-        "@stacksjs/payments": "0.75.760",
-        "@stacksjs/push": "0.75.760",
-        "@stacksjs/query-builder": "0.75.760",
-        "@stacksjs/queue": "0.75.760",
-        "@stacksjs/realtime": "0.75.760",
-        "@stacksjs/registry": "0.75.760",
-        "@stacksjs/repl": "0.75.760",
-        "@stacksjs/router": "0.75.760",
-        "@stacksjs/scheduler": "0.75.760",
-        "@stacksjs/search-engine": "0.75.760",
-        "@stacksjs/security": "0.75.760",
-        "@stacksjs/server": "0.75.760",
-        "@stacksjs/shell": "0.75.760",
-        "@stacksjs/sites": "0.75.760",
-        "@stacksjs/skills": "0.75.760",
-        "@stacksjs/slug": "0.75.760",
-        "@stacksjs/sms": "0.75.760",
-        "@stacksjs/socials": "0.75.760",
-        "@stacksjs/storage": "0.75.760",
-        "@stacksjs/strings": "0.75.760",
-        "@stacksjs/support": "0.75.760",
-        "@stacksjs/telephony": "0.75.760",
-        "@stacksjs/testing": "0.75.760",
-        "@stacksjs/tinker": "0.75.760",
+        "@stacksjs/desktop-build": "0.75.761",
+        "@stacksjs/dns": "0.75.761",
+        "@stacksjs/docs": "0.75.761",
+        "@stacksjs/email": "0.75.761",
+        "@stacksjs/enums": "0.75.761",
+        "@stacksjs/env": "0.75.761",
+        "@stacksjs/error-handling": "0.75.761",
+        "@stacksjs/events": "0.75.761",
+        "@stacksjs/faker": "0.75.761",
+        "@stacksjs/feature-flags": "0.75.761",
+        "@stacksjs/forms": "0.75.761",
+        "@stacksjs/git": "0.75.761",
+        "@stacksjs/github": "0.75.761",
+        "@stacksjs/health": "0.75.761",
+        "@stacksjs/hq": "0.75.761",
+        "@stacksjs/http": "0.75.761",
+        "@stacksjs/i18n": "0.75.761",
+        "@stacksjs/image": "0.75.761",
+        "@stacksjs/lint": "0.75.761",
+        "@stacksjs/logging": "0.75.761",
+        "@stacksjs/malware": "0.75.761",
+        "@stacksjs/maps": "0.75.761",
+        "@stacksjs/mobile": "0.75.761",
+        "@stacksjs/newsletter": "0.75.761",
+        "@stacksjs/notifications": "0.75.761",
+        "@stacksjs/objects": "0.75.761",
+        "@stacksjs/orm": "0.75.761",
+        "@stacksjs/path": "0.75.761",
+        "@stacksjs/payments": "0.75.761",
+        "@stacksjs/push": "0.75.761",
+        "@stacksjs/query-builder": "0.75.761",
+        "@stacksjs/queue": "0.75.761",
+        "@stacksjs/realtime": "0.75.761",
+        "@stacksjs/registry": "0.75.761",
+        "@stacksjs/repl": "0.75.761",
+        "@stacksjs/router": "0.75.761",
+        "@stacksjs/scheduler": "0.75.761",
+        "@stacksjs/search-engine": "0.75.761",
+        "@stacksjs/security": "0.75.761",
+        "@stacksjs/server": "0.75.761",
+        "@stacksjs/shell": "0.75.761",
+        "@stacksjs/sites": "0.75.761",
+        "@stacksjs/skills": "0.75.761",
+        "@stacksjs/slug": "0.75.761",
+        "@stacksjs/sms": "0.75.761",
+        "@stacksjs/socials": "0.75.761",
+        "@stacksjs/storage": "0.75.761",
+        "@stacksjs/strings": "0.75.761",
+        "@stacksjs/support": "0.75.761",
+        "@stacksjs/telephony": "0.75.761",
+        "@stacksjs/testing": "0.75.761",
+        "@stacksjs/tinker": "0.75.761",
         "@stacksjs/tlsx": "^0.13.19",
         "@stacksjs/ts-cloud": "^0.16.158",
-        "@stacksjs/tunnel": "0.75.760",
-        "@stacksjs/types": "0.75.760",
-        "@stacksjs/ui": "0.75.760",
-        "@stacksjs/utils": "0.75.760",
-        "@stacksjs/validation": "0.75.760",
-        "@stacksjs/video": "0.75.760",
-        "@stacksjs/waf": "0.75.760",
-        "@stacksjs/whois": "0.75.760",
+        "@stacksjs/tunnel": "0.75.761",
+        "@stacksjs/types": "0.75.761",
+        "@stacksjs/ui": "0.75.761",
+        "@stacksjs/utils": "0.75.761",
+        "@stacksjs/validation": "0.75.761",
+        "@stacksjs/video": "0.75.761",
+        "@stacksjs/waf": "0.75.761",
+        "@stacksjs/whois": "0.75.761",
         "bun-query-builder": "^0.6.4",
       },
       "devDependencies": {
@@ -122,7 +122,7 @@
     },
     "storage/framework/core/action-runner": {
       "name": "@stacksjs/action-runner",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/enums": "workspace:*",
         "@stacksjs/types": "workspace:*",
@@ -130,7 +130,7 @@
     },
     "storage/framework/core/actions": {
       "name": "@stacksjs/actions",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@babel/parser": "^8.1.2",
         "@babel/types": "^8.1.2",
@@ -202,7 +202,7 @@
     },
     "storage/framework/core/ai": {
       "name": "@stacksjs/ai",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -226,7 +226,7 @@
     },
     "storage/framework/core/alias": {
       "name": "@stacksjs/alias",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
       },
@@ -236,7 +236,7 @@
     },
     "storage/framework/core/analytics": {
       "name": "@stacksjs/analytics",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/database": "workspace:*",
         "@stacksjs/env": "workspace:*",
@@ -248,7 +248,7 @@
     },
     "storage/framework/core/api": {
       "name": "@stacksjs/api",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/pagination": "workspace:*",
@@ -268,14 +268,14 @@
     },
     "storage/framework/core/arrays": {
       "name": "@stacksjs/arrays",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/audio": {
       "name": "@stacksjs/audio",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@ts-audio/core": "^0.2.0",
         "ts-video-player": "^0.1.6",
@@ -287,7 +287,7 @@
     },
     "storage/framework/core/auth": {
       "name": "@stacksjs/auth",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/bun-router": "^0.1.25",
         "@stacksjs/cache": "workspace:*",
@@ -326,7 +326,7 @@
     },
     "storage/framework/core/browser": {
       "name": "@stacksjs/browser",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/composables": "workspace:*",
         "@stacksjs/datetime": "workspace:*",
@@ -348,7 +348,7 @@
     },
     "storage/framework/core/browser-extension": {
       "name": "@stacksjs/browser-extension",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "bun-plugin-stx": "^0.2.983",
         "ts-pantry": "^0.11.198",
@@ -365,80 +365,80 @@
     },
     "storage/framework/core/buddy": {
       "name": "@stacksjs/buddy",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "bin": {
         "stacks": "dist/cli.js",
         "buddy": "dist/cli.js",
         "bud": "dist/cli.js",
       },
       "dependencies": {
-        "@stacksjs/actions": "0.75.760",
-        "@stacksjs/ai": "0.75.760",
-        "@stacksjs/alias": "0.75.760",
-        "@stacksjs/analytics": "0.75.760",
-        "@stacksjs/api": "0.75.760",
-        "@stacksjs/arrays": "0.75.760",
-        "@stacksjs/auth": "0.75.760",
-        "@stacksjs/browser-extension": "0.75.760",
-        "@stacksjs/build": "0.75.760",
+        "@stacksjs/actions": "0.75.761",
+        "@stacksjs/ai": "0.75.761",
+        "@stacksjs/alias": "0.75.761",
+        "@stacksjs/analytics": "0.75.761",
+        "@stacksjs/api": "0.75.761",
+        "@stacksjs/arrays": "0.75.761",
+        "@stacksjs/auth": "0.75.761",
+        "@stacksjs/browser-extension": "0.75.761",
+        "@stacksjs/build": "0.75.761",
         "@stacksjs/bumpx": "^0.2.32",
-        "@stacksjs/cache": "0.75.760",
-        "@stacksjs/chat": "0.75.760",
+        "@stacksjs/cache": "0.75.761",
+        "@stacksjs/chat": "0.75.761",
         "@stacksjs/clapp": "^0.2.17",
-        "@stacksjs/cli": "0.75.760",
-        "@stacksjs/cloud": "0.75.760",
-        "@stacksjs/cms": "0.75.760",
-        "@stacksjs/collections": "0.75.760",
-        "@stacksjs/commerce": "0.75.760",
-        "@stacksjs/config": "0.75.760",
-        "@stacksjs/database": "0.75.760",
-        "@stacksjs/debugbar": "0.75.760",
-        "@stacksjs/desktop-build": "0.75.760",
-        "@stacksjs/dns": "0.75.760",
+        "@stacksjs/cli": "0.75.761",
+        "@stacksjs/cloud": "0.75.761",
+        "@stacksjs/cms": "0.75.761",
+        "@stacksjs/collections": "0.75.761",
+        "@stacksjs/commerce": "0.75.761",
+        "@stacksjs/config": "0.75.761",
+        "@stacksjs/database": "0.75.761",
+        "@stacksjs/debugbar": "0.75.761",
+        "@stacksjs/desktop-build": "0.75.761",
+        "@stacksjs/dns": "0.75.761",
         "@stacksjs/dnsx": "^0.2.3",
-        "@stacksjs/docs": "0.75.760",
-        "@stacksjs/email": "0.75.760",
-        "@stacksjs/enums": "0.75.760",
-        "@stacksjs/env": "0.75.760",
-        "@stacksjs/error-handling": "0.75.760",
-        "@stacksjs/events": "0.75.760",
-        "@stacksjs/features": "0.75.760",
-        "@stacksjs/git": "0.75.760",
-        "@stacksjs/github": "0.75.760",
+        "@stacksjs/docs": "0.75.761",
+        "@stacksjs/email": "0.75.761",
+        "@stacksjs/enums": "0.75.761",
+        "@stacksjs/env": "0.75.761",
+        "@stacksjs/error-handling": "0.75.761",
+        "@stacksjs/events": "0.75.761",
+        "@stacksjs/features": "0.75.761",
+        "@stacksjs/git": "0.75.761",
+        "@stacksjs/github": "0.75.761",
         "@stacksjs/gitit": "^0.2.9",
-        "@stacksjs/health": "0.75.760",
-        "@stacksjs/hq": "0.75.760",
+        "@stacksjs/health": "0.75.761",
+        "@stacksjs/hq": "0.75.761",
         "@stacksjs/httx": "^0.1.10",
-        "@stacksjs/image": "0.75.760",
-        "@stacksjs/lint": "0.75.760",
-        "@stacksjs/logging": "0.75.760",
-        "@stacksjs/notifications": "0.75.760",
-        "@stacksjs/objects": "0.75.760",
-        "@stacksjs/orm": "0.75.760",
-        "@stacksjs/path": "0.75.760",
-        "@stacksjs/payments": "0.75.760",
-        "@stacksjs/realtime": "0.75.760",
-        "@stacksjs/router": "0.75.760",
+        "@stacksjs/image": "0.75.761",
+        "@stacksjs/lint": "0.75.761",
+        "@stacksjs/logging": "0.75.761",
+        "@stacksjs/notifications": "0.75.761",
+        "@stacksjs/objects": "0.75.761",
+        "@stacksjs/orm": "0.75.761",
+        "@stacksjs/path": "0.75.761",
+        "@stacksjs/payments": "0.75.761",
+        "@stacksjs/realtime": "0.75.761",
+        "@stacksjs/router": "0.75.761",
         "@stacksjs/rpx": "^0.11.54",
-        "@stacksjs/scheduler": "0.75.760",
-        "@stacksjs/search-engine": "0.75.760",
-        "@stacksjs/security": "0.75.760",
-        "@stacksjs/server": "0.75.760",
-        "@stacksjs/sites": "0.75.760",
-        "@stacksjs/skills": "0.75.760",
-        "@stacksjs/socials": "0.75.760",
-        "@stacksjs/storage": "0.75.760",
-        "@stacksjs/strings": "0.75.760",
+        "@stacksjs/scheduler": "0.75.761",
+        "@stacksjs/search-engine": "0.75.761",
+        "@stacksjs/security": "0.75.761",
+        "@stacksjs/server": "0.75.761",
+        "@stacksjs/sites": "0.75.761",
+        "@stacksjs/skills": "0.75.761",
+        "@stacksjs/socials": "0.75.761",
+        "@stacksjs/storage": "0.75.761",
+        "@stacksjs/strings": "0.75.761",
         "@stacksjs/stx": "^0.2.983",
-        "@stacksjs/testing": "0.75.760",
-        "@stacksjs/tinker": "0.75.760",
+        "@stacksjs/testing": "0.75.761",
+        "@stacksjs/tinker": "0.75.761",
         "@stacksjs/tlsx": "^0.13.19",
         "@stacksjs/ts-cloud": "^0.16.158",
-        "@stacksjs/tunnel": "0.75.760",
-        "@stacksjs/types": "0.75.760",
-        "@stacksjs/ui": "0.75.760",
-        "@stacksjs/utils": "0.75.760",
-        "@stacksjs/validation": "0.75.760",
+        "@stacksjs/tunnel": "0.75.761",
+        "@stacksjs/types": "0.75.761",
+        "@stacksjs/ui": "0.75.761",
+        "@stacksjs/utils": "0.75.761",
+        "@stacksjs/validation": "0.75.761",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
         "bun-plugin-stx": "^0.2.983",
@@ -450,7 +450,7 @@
     },
     "storage/framework/core/build": {
       "name": "@stacksjs/build",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@dtsx/bun": "^0.11.56",
         "@stacksjs/cli": "workspace:*",
@@ -463,7 +463,7 @@
     },
     "storage/framework/core/cache": {
       "name": "@stacksjs/cache",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/ts-cache": "^0.1.9",
@@ -471,7 +471,7 @@
     },
     "storage/framework/core/calendar-api": {
       "name": "@stacksjs/calendar-api",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/stx": "^0.2.983",
@@ -484,7 +484,7 @@
     },
     "storage/framework/core/charts": {
       "name": "@stacksjs/charts",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@ts-charts/format": "^0.2.9",
         "@ts-charts/scale": "^0.2.9",
@@ -496,7 +496,7 @@
     },
     "storage/framework/core/chat": {
       "name": "@stacksjs/chat",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
@@ -511,7 +511,7 @@
     },
     "storage/framework/core/cli": {
       "name": "@stacksjs/cli",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/clapp": "^0.2.17",
         "@stacksjs/collections": "workspace:*",
@@ -529,7 +529,7 @@
     },
     "storage/framework/core/cloud": {
       "name": "@stacksjs/cloud",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
@@ -552,7 +552,7 @@
     },
     "storage/framework/core/cms": {
       "name": "@stacksjs/cms",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/database": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
@@ -572,7 +572,7 @@
     },
     "storage/framework/core/collections": {
       "name": "@stacksjs/collections",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "ts-collect": "^0.4.4",
       },
@@ -582,7 +582,7 @@
     },
     "storage/framework/core/commerce": {
       "name": "@stacksjs/commerce",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -606,7 +606,7 @@
     },
     "storage/framework/core/composables": {
       "name": "@stacksjs/composables",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/stx": "^0.2.983",
@@ -617,7 +617,7 @@
     },
     "storage/framework/core/config": {
       "name": "@stacksjs/config",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/events": "workspace:*",
         "@stacksjs/features": "workspace:*",
@@ -635,24 +635,24 @@
     },
     "storage/framework/core/cron": {
       "name": "@stacksjs/cron",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/database": {
       "name": "@stacksjs/database",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/env": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
-        "@stacksjs/faker": "0.75.760",
+        "@stacksjs/faker": "0.75.761",
         "@stacksjs/features": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/model-meta": "workspace:*",
         "@stacksjs/path": "workspace:*",
-        "@stacksjs/query-builder": "0.75.760",
+        "@stacksjs/query-builder": "0.75.761",
         "@stacksjs/security": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
@@ -669,7 +669,7 @@
     },
     "storage/framework/core/datetime": {
       "name": "@stacksjs/datetime",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "@stacksjs/utils": "workspace:*",
         "better-dx": "^0.2.42",
@@ -677,7 +677,7 @@
     },
     "storage/framework/core/debugbar": {
       "name": "@stacksjs/debugbar",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -697,7 +697,7 @@
     },
     "storage/framework/core/defaults": {
       "name": "@stacksjs/defaults",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@iconify-json/f7": "^1.2.2",
         "@iconify-json/hugeicons": "^1.2.35",
@@ -705,9 +705,9 @@
         "@stacksjs/config": "workspace:*",
         "@stacksjs/desktop": "^0.2.983",
         "@stacksjs/i18n": "workspace:*",
-        "@stacksjs/mobile": "0.75.760",
+        "@stacksjs/mobile": "0.75.761",
         "@stacksjs/sanitizer": "^0.2.983",
-        "@stacksjs/strings": "0.75.760",
+        "@stacksjs/strings": "0.75.761",
         "@stacksjs/stx": "^0.2.983",
         "@stacksjs/support": "workspace:*",
         "@xterm/addon-fit": "^0.11.0",
@@ -718,19 +718,19 @@
     },
     "storage/framework/core/deploy": {
       "name": "@stacksjs/deploy",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/ts-cloud": "^0.16.158",
       },
     },
     "storage/framework/core/desktop": {
       "name": "@stacksjs/desktop-build",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
-        "@stacksjs/config": "0.75.760",
-        "@stacksjs/router": "0.75.760",
-        "@stacksjs/server": "0.75.760",
-        "@stacksjs/storage": "0.75.760",
+        "@stacksjs/config": "0.75.761",
+        "@stacksjs/router": "0.75.761",
+        "@stacksjs/server": "0.75.761",
+        "@stacksjs/storage": "0.75.761",
         "craft-native": ">=0.0.505",
       },
       "devDependencies": {
@@ -752,11 +752,11 @@
     },
     "storage/framework/core/development": {
       "name": "@stacksjs/development",
-      "version": "0.75.760",
+      "version": "0.75.761",
     },
     "storage/framework/core/dns": {
       "name": "@stacksjs/dns",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/action-runner": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -776,7 +776,7 @@
     },
     "storage/framework/core/docs": {
       "name": "@stacksjs/docs",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/bunpress": "^0.2.36",
         "@stacksjs/cli": "workspace:*",
@@ -797,7 +797,7 @@
     },
     "storage/framework/core/email": {
       "name": "@stacksjs/email",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -827,14 +827,14 @@
     },
     "storage/framework/core/enums": {
       "name": "@stacksjs/enums",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/env": {
       "name": "@stacksjs/env",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
         "@stacksjs/ts-validation": "^0.5.7",
@@ -846,7 +846,7 @@
     },
     "storage/framework/core/error-handling": {
       "name": "@stacksjs/error-handling",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@bughq/sdk": "^0.3.0",
         "@stacksjs/config": "workspace:*",
@@ -864,7 +864,7 @@
     },
     "storage/framework/core/events": {
       "name": "@stacksjs/events",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
       },
@@ -874,7 +874,7 @@
     },
     "storage/framework/core/faker": {
       "name": "@stacksjs/faker",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/ts-faker": "^0.1.8",
       },
@@ -886,7 +886,7 @@
     },
     "storage/framework/core/feature-flags": {
       "name": "@stacksjs/feature-flags",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -898,14 +898,14 @@
     },
     "storage/framework/core/features": {
       "name": "@stacksjs/features",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
       },
     },
     "storage/framework/core/forms": {
       "name": "@stacksjs/forms",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -921,7 +921,7 @@
     },
     "storage/framework/core/git": {
       "name": "@stacksjs/git",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "cz-git": "^1.14.0",
       },
@@ -931,14 +931,14 @@
     },
     "storage/framework/core/github": {
       "name": "@stacksjs/github",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/health": {
       "name": "@stacksjs/health",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "@stacksjs/notifications": "workspace:*",
         "better-dx": "^0.2.42",
@@ -946,14 +946,14 @@
     },
     "storage/framework/core/hq": {
       "name": "@stacksjs/hq",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/http": {
       "name": "@stacksjs/http",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/httx": "^0.1.11",
       },
@@ -963,7 +963,7 @@
     },
     "storage/framework/core/i18n": {
       "name": "@stacksjs/i18n",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
@@ -977,7 +977,7 @@
     },
     "storage/framework/core/image": {
       "name": "@stacksjs/image",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/ts-svg": "0.1.8",
         "@stacksjs/types": "workspace:*",
@@ -989,7 +989,7 @@
     },
     "storage/framework/core/lint": {
       "name": "@stacksjs/lint",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "pickier": "^0.1.97",
       },
@@ -999,7 +999,7 @@
     },
     "storage/framework/core/logging": {
       "name": "@stacksjs/logging",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@loghq/stacks": "^0.2.6",
         "@stacksjs/clarity": "^0.3.33",
@@ -1017,7 +1017,7 @@
     },
     "storage/framework/core/malware": {
       "name": "@stacksjs/malware",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/logging": "workspace:*",
@@ -1037,7 +1037,7 @@
     },
     "storage/framework/core/maps": {
       "name": "@stacksjs/maps",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/types": "workspace:*",
@@ -1048,7 +1048,7 @@
     },
     "storage/framework/core/mobile": {
       "name": "@stacksjs/mobile",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@bughq/sdk": "^0.3.0",
         "@stacksjs/types": "workspace:*",
@@ -1061,7 +1061,7 @@
     },
     "storage/framework/core/model-meta": {
       "name": "@stacksjs/model-meta",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
@@ -1073,7 +1073,7 @@
     },
     "storage/framework/core/newsletter": {
       "name": "@stacksjs/newsletter",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/database": "workspace:*",
         "@stacksjs/email": "workspace:*",
@@ -1091,7 +1091,7 @@
     },
     "storage/framework/core/notifications": {
       "name": "@stacksjs/notifications",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/chat": "workspace:*",
         "@stacksjs/cli": "workspace:*",
@@ -1113,7 +1113,7 @@
     },
     "storage/framework/core/objects": {
       "name": "@stacksjs/objects",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/utils": "workspace:*",
         "@stacksjs/validation": "workspace:*",
@@ -1126,7 +1126,7 @@
     },
     "storage/framework/core/orm": {
       "name": "@stacksjs/orm",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/cli": "workspace:*",
@@ -1167,18 +1167,18 @@
     },
     "storage/framework/core/pagination": {
       "name": "@stacksjs/pagination",
-      "version": "0.75.760",
+      "version": "0.75.761",
     },
     "storage/framework/core/path": {
       "name": "@stacksjs/path",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/payments": {
       "name": "@stacksjs/payments",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -1202,7 +1202,7 @@
     },
     "storage/framework/core/push": {
       "name": "@stacksjs/push",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -1215,7 +1215,7 @@
     },
     "storage/framework/core/query-builder": {
       "name": "@stacksjs/query-builder",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "bun-query-builder": "^0.6.6",
       },
@@ -1227,7 +1227,7 @@
     },
     "storage/framework/core/queue": {
       "name": "@stacksjs/queue",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/action-runner": "workspace:*",
         "@stacksjs/bun-queue": "^0.1.8",
@@ -1254,7 +1254,7 @@
     },
     "storage/framework/core/realtime": {
       "name": "@stacksjs/realtime",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
@@ -1266,7 +1266,7 @@
     },
     "storage/framework/core/registry": {
       "name": "@stacksjs/registry",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/types": "workspace:*",
       },
@@ -1276,7 +1276,7 @@
     },
     "storage/framework/core/repl": {
       "name": "@stacksjs/repl",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/tinker": "workspace:*",
       },
@@ -1286,7 +1286,7 @@
     },
     "storage/framework/core/router": {
       "name": "@stacksjs/router",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/bun-router": "^0.1.25",
         "@stacksjs/cache": "workspace:*",
@@ -1322,7 +1322,7 @@
     },
     "storage/framework/core/scheduler": {
       "name": "@stacksjs/scheduler",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/action-runner": "workspace:*",
         "@stacksjs/cli": "workspace:*",
@@ -1344,7 +1344,7 @@
     },
     "storage/framework/core/search-engine": {
       "name": "@stacksjs/search-engine",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -1368,7 +1368,7 @@
     },
     "storage/framework/core/security": {
       "name": "@stacksjs/security",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "ts-security-crypto": "0.0.2",
@@ -1382,7 +1382,7 @@
     },
     "storage/framework/core/server": {
       "name": "@stacksjs/server",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/bun-router": "^0.1.25",
@@ -1405,14 +1405,14 @@
     },
     "storage/framework/core/shell": {
       "name": "@stacksjs/shell",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/sites": {
       "name": "@stacksjs/sites",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/config": "workspace:*",
@@ -1432,7 +1432,7 @@
     },
     "storage/framework/core/skills": {
       "name": "@stacksjs/skills",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
@@ -1444,7 +1444,7 @@
     },
     "storage/framework/core/slug": {
       "name": "@stacksjs/slug",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/database": "workspace:*",
         "ts-slug": "^0.2.1",
@@ -1459,7 +1459,7 @@
     },
     "storage/framework/core/sms": {
       "name": "@stacksjs/sms",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
         "@stacksjs/database": "workspace:*",
@@ -1474,7 +1474,7 @@
     },
     "storage/framework/core/socials": {
       "name": "@stacksjs/socials",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/api": "workspace:*",
         "@stacksjs/composables": "workspace:*",
@@ -1490,7 +1490,7 @@
     },
     "storage/framework/core/storage": {
       "name": "@stacksjs/storage",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/arrays": "workspace:*",
         "@stacksjs/cli": "workspace:*",
@@ -1512,7 +1512,7 @@
     },
     "storage/framework/core/strings": {
       "name": "@stacksjs/strings",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "@stacksjs/alias": "workspace:*",
         "@stacksjs/types": "workspace:*",
@@ -1521,21 +1521,21 @@
     },
     "storage/framework/core/support": {
       "name": "@stacksjs/support",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/telephony": {
       "name": "@stacksjs/telephony",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
     },
     "storage/framework/core/testing": {
       "name": "@stacksjs/testing",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/cache": "workspace:*",
@@ -1560,7 +1560,7 @@
     },
     "storage/framework/core/tinker": {
       "name": "@stacksjs/tinker",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@babel/parser": "^8.1.2",
       },
@@ -1570,7 +1570,7 @@
     },
     "storage/framework/core/tunnel": {
       "name": "@stacksjs/tunnel",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "localtunnels": "^0.2.13",
       },
@@ -1580,7 +1580,7 @@
     },
     "storage/framework/core/types": {
       "name": "@stacksjs/types",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/bunpress": "^0.2.36",
         "@stacksjs/clapp": "^0.2.17",
@@ -1604,7 +1604,7 @@
     },
     "storage/framework/core/ui": {
       "name": "@stacksjs/ui",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/components": "^0.2.983",
         "@stacksjs/config": "workspace:*",
@@ -1618,7 +1618,7 @@
     },
     "storage/framework/core/utils": {
       "name": "@stacksjs/utils",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/browser": "workspace:*",
         "@stacksjs/cli": "workspace:*",
@@ -1641,7 +1641,7 @@
     },
     "storage/framework/core/validation": {
       "name": "@stacksjs/validation",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/malware": "workspace:*",
@@ -1664,7 +1664,7 @@
     },
     "storage/framework/core/video": {
       "name": "@stacksjs/video",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@ts-videos/mp4": "^0.5.0",
         "@ts-videos/webm": "^0.5.0",
@@ -1677,7 +1677,7 @@
     },
     "storage/framework/core/waf": {
       "name": "@stacksjs/waf",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/types": "workspace:*",
       },
@@ -1687,7 +1687,7 @@
     },
     "storage/framework/core/whois": {
       "name": "@stacksjs/whois",
-      "version": "0.75.760",
+      "version": "0.75.761",
       "dependencies": {
         "@stacksjs/logging": "workspace:*",
       },
@@ -1728,15 +1728,15 @@
 
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@1.16.0", "", { "dependencies": { "@opentelemetry/api": "^1.4.1", "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-cznGnPGLEixzaTsH7h06/k2Bq3ZwE8KqP5j/bZrQ4fYv13SQUqu/dAEuGaK233sW1JPIzmWLr7zE51U0WNhIHQ=="],
 
-    "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.3", "", {}, "sha512-5HTuREtgj0xIc345zU4gtD2+3vIPkZpJw7wUYytt/mzBTQN2mWpGr1nxYiocYa2E8sWggRkrSg/k7BK51pAxIg=="],
+    "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 
-    "@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@8.0.6", "", {}, "sha512-HYx0YmuchRxRSpnjvcNffnPS8DCauKNmnumIuHG3jnQAVewRA7kfJGwF13ayEpSZs7s4R/oBH4eppuXcAQd5JQ=="],
+    "@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@8.1.5", "", {}, "sha512-NRlPW1cWEuh3BRjDsro0vFFjKyqRKP4Xkan1CDcYu5igr4mXgnQ3xjWRTBl7gXyEX3UUvZl1MBbPPdqsTvPflg=="],
 
-    "@babel/parser": ["@babel/parser@8.1.3", "", { "dependencies": { "@babel/types": "^8.1.3" }, "bin": "./bin/babel-parser.js" }, "sha512-v3ck2WN7jn8gEJlEfIDEwTM8dCBjOac1CZjolvB6/r0O1ome6E7xS2cDQEOQqESRQZWWrLrhnjxD0qjmZ8QBgg=="],
+    "@babel/parser": ["@babel/parser@8.1.5", "", { "dependencies": { "@babel/types": "^8.1.5" }, "bin": { "parser": "bin/babel-parser.js" } }, "sha512-pP3FUZPDnwLHcOIRwVV18efLXxgU/b8NeRTqV/MEzKVNS4L+YmYZCFZfhTK+bG5L0WXRzbPabt12PnmVo18GgQ=="],
 
-    "@babel/runtime": ["@babel/runtime@7.29.16", "", {}, "sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ=="],
+    "@babel/runtime": ["@babel/runtime@7.29.17", "", {}, "sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw=="],
 
-    "@babel/types": ["@babel/types@8.1.3", "", { "dependencies": { "@babel/helper-string-parser": "^8.1.3", "@babel/helper-validator-identifier": "^8.0.6" } }, "sha512-eBREGwDHRPHtdsg44t071GE2KRDEuJrf0J2uT5/qvJPB2+pfPZOKlx93dMZOFkE7QW5G0JWoczySD7a01Jf0iw=="],
+    "@babel/types": ["@babel/types@8.1.5", "", { "dependencies": { "@babel/helper-string-parser": "^8.1.5", "@babel/helper-validator-identifier": "^8.1.5" } }, "sha512-mhkINmhKZEvtLntIA9t/ZT1x+1ESsywcPqoJz8gYfJLyn7R4MPiJrXTWb0u6dC0l3ztVmZTUirvs6GpIRq1StQ=="],
 
     "@bughq/sdk": ["@bughq/sdk@0.3.0", "", {}, "sha512-7hHjXJNUrMK/G5w+arw2b8IM2dlV1pU6i7KOScvO9+K/QbHDUjsz/CousavHEh7CE0Puo1TavbG7hl3Rkt1LOA=="],
 
@@ -1763,6 +1763,20 @@
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 
     "@stablelib/base64": ["@stablelib/base64@1.0.1", "", {}, "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="],
+
+    "@stablelib/binary": ["@stablelib/binary@1.0.1", "", { "dependencies": { "@stablelib/int": "^1.0.1" } }, "sha512-ClJWvmL6UBM/wjkvv/7m5VP3GMr9t0osr4yVgLZsLCOz4hGN9gIAFEqnJ0TsSMAN+n840nf2cHZnA5/KFqHC7Q=="],
+
+    "@stablelib/ed25519": ["@stablelib/ed25519@1.0.3", "", { "dependencies": { "@stablelib/random": "^1.0.2", "@stablelib/sha512": "^1.0.1", "@stablelib/wipe": "^1.0.1" } }, "sha512-puIMWaX9QlRsbhxfDc5i+mNPMY+0TmQEskunY1rZEBPi1acBCVQAhnsk/1Hk50DGPtVsZtAWQg4NHGlVaO9Hqg=="],
+
+    "@stablelib/hash": ["@stablelib/hash@1.0.1", "", {}, "sha512-eTPJc/stDkdtOcrNMZ6mcMK1e6yBbqRBaNW55XA1jU8w/7QdnCF0CmMmOD1m7VSkBR44PWrMHU2l6r8YEQHMgg=="],
+
+    "@stablelib/int": ["@stablelib/int@1.0.1", "", {}, "sha512-byr69X/sDtDiIjIV6m4roLVWnNNlRGzsvxw+agj8CIEazqWGOQp2dTYgQhtyVXV9wpO6WyXRQUzLV/JRNumT2w=="],
+
+    "@stablelib/random": ["@stablelib/random@1.0.2", "", { "dependencies": { "@stablelib/binary": "^1.0.1", "@stablelib/wipe": "^1.0.1" } }, "sha512-rIsE83Xpb7clHPVRlBj8qNe5L8ISQOzjghYQm/dZ7VaM2KHYwMW5adjQjrzTZCchFnNCNhkwtnOBa9HTMJCI8w=="],
+
+    "@stablelib/sha512": ["@stablelib/sha512@1.0.1", "", { "dependencies": { "@stablelib/binary": "^1.0.1", "@stablelib/hash": "^1.0.1", "@stablelib/wipe": "^1.0.1" } }, "sha512-13gl/iawHV9zvDKciLo1fQ8Bgn2Pvf7OV6amaRVKiq3pjQ3UmEpXxWiAfV8tYjUpeZroBxtyrwtdooQT/i3hzw=="],
+
+    "@stablelib/wipe": ["@stablelib/wipe@1.0.1", "", {}, "sha512-WfqfX/eXGiAd3RJe4VU2snh/ZPwtSjLG4ynQ/vYzvghTh7dHFcI1wl+nrkWG6lGhukOxOsUHfv8dUXr58D0ayg=="],
 
     "@stacksjs/action-runner": ["@stacksjs/action-runner@workspace:storage/framework/core/action-runner"],
 
@@ -1980,7 +1994,7 @@
 
     "@stacksjs/ts-cache": ["@stacksjs/ts-cache@0.1.9", "", { "dependencies": { "@stacksjs/clapp": "^0.2.5", "bunfig": "^0.15.11", "clone": "^2.1.2" }, "bin": { "cache": "./dist/bin/cli.js" } }, "sha512-9SpMAbe+rjfbl50xPHTa0kRrHLex6pA8btNhBHkhBwx7FSizRHc13xZk87GPAPyEoCC0FfJ8czFDu3SZboUc9g=="],
 
-    "@stacksjs/ts-cloud": ["@stacksjs/ts-cloud@0.16.159", "", { "dependencies": { "@stacksjs/ts-xml": "^0.1.2", "@ts-cloud/aws-types": "0.16.159", "@ts-cloud/core": "0.16.159", "hash-wasm": "^4.12.0" }, "bin": { "cloud": "./dist/bin/cli.js" } }, "sha512-Ky2ThyOLw1xve9OdH1N0JHi3xrUqvRZpc0q1vlt+KF1nJiGFMZU8LkVycKIVdJUiWzObJw74zzXgvK02eLfOOA=="],
+    "@stacksjs/ts-cloud": ["@stacksjs/ts-cloud@0.16.160", "", { "dependencies": { "@stacksjs/ts-xml": "^0.1.2", "@ts-cloud/aws-types": "0.16.160", "@ts-cloud/core": "0.16.160", "hash-wasm": "^4.12.0" }, "bin": { "cloud": "./dist/bin/cli.js" } }, "sha512-WaE1xePv0W5Q9Jp+HWnwczABWuMtpwtvf42NIZD/UibHbiqCtiLKru9viVvpNrLLMwHYzrTc6DQJ7BjUSJDOBg=="],
 
     "@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
 
@@ -2060,9 +2074,9 @@
 
     "@ts-charts/time-format": ["@ts-charts/time-format@0.2.9", "", { "dependencies": { "@ts-charts/time": "0.2.9" } }, "sha512-eSyj/+Rz7I9fi67tRtbJrhEhqntYd7a7N6sO8bIuzdik8XX1KLiNfWQSIP4CsXOM9kbaCJJTY0dcKL61Cp9bcw=="],
 
-    "@ts-cloud/aws-types": ["@ts-cloud/aws-types@0.16.159", "", {}, "sha512-njS41mgmmouBbYQpGiLcomYyOW/Lq2YsP78IqP916f1dg1giRpQS4ELo9tgAUTyVOPFRp0MRf9kn0wK+MsoRTQ=="],
+    "@ts-cloud/aws-types": ["@ts-cloud/aws-types@0.16.160", "", {}, "sha512-+/4aFTOvNt/RVMKX5J6IjlqKIpOBFB9KJjqcZ8jf0BjaBnHsbIi3AcUdG0eZ62E/E8NDxZDgVtR4LXqrDkZFNw=="],
 
-    "@ts-cloud/core": ["@ts-cloud/core@0.16.159", "", { "dependencies": { "@ts-cloud/aws-types": "0.16.159" } }, "sha512-H3gv8I/bfawWtOYX5DkYaSUDPsn/5u6W7ug3ViOBvTV0Is6g/ReKnDQDG4LOZCjtAlbGgcuhXCMrB3gk9ZTn4A=="],
+    "@ts-cloud/core": ["@ts-cloud/core@0.16.160", "", { "dependencies": { "@ts-cloud/aws-types": "0.16.160" } }, "sha512-pfXzSIHjMaQTxNDp+HxmxhYW+xvJymuuqIL+wS4KSMS98u3hoE7dKIEOYZf3WNm07c9j3ZsB+BIhyj3+jB4g3g=="],
 
     "@ts-videos/mp4": ["@ts-videos/mp4@0.5.0", "", { "peerDependencies": { "ts-videos": "0.5.0" } }, "sha512-lxFlUYlInT6lhad/dYNMYI/U9Jyi/waISYhaL0nlhQ6gzL7WicsVjtoFSrHBTBtG8ak1YV1xA5cOE3rVfaj0ow=="],
 
@@ -2146,7 +2160,7 @@
 
     "cors": ["cors@2.8.6", "", { "dependencies": { "object-assign": "^4", "vary": "^1" } }, "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw=="],
 
-    "craft-native": ["craft-native@0.0.564", "", { "bin": { "craft-sdk": "dist/cli.js" } }, "sha512-dN5Dr2IU5AUSrNY/jCvA1qt79ydDThPUqSGFKY88v20A5XaxwU7BxRfrD2d/MrahyxNpg7jVkY7FnNYQ9R/37g=="],
+    "craft-native": ["craft-native@0.0.565", "", { "bin": { "craft-sdk": "dist/cli.js" } }, "sha512-sRiN9bcH0Vic1AHQ0IDJ4qDx4wRxDr7Pp1VaoGZ69RuZWXiThHqsZnXeHIrapu02UJLs4R6RDOGVPCdxmAKMqg=="],
 
     "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
@@ -2320,7 +2334,7 @@
 
     "stacks-framework": ["stacks-framework@workspace:storage/framework"],
 
-    "standardwebhooks": ["standardwebhooks@1.3.0", "", { "dependencies": { "@stablelib/base64": "^1.0.0", "fast-sha256": "^1.3.0" } }, "sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg=="],
+    "standardwebhooks": ["standardwebhooks@1.4.0", "", { "dependencies": { "@stablelib/base64": "^1.0.1", "@stablelib/ed25519": "^1.0.3", "fast-sha256": "^1.3.0" } }, "sha512-DtS/AMsXfnVMwZrDWugAt3buoPdjGduOEzph/rrz6Hdf2Q1/7j9f5iVrgCeltBk84TqjWgtn8j7Qa6Uj+L/JLQ=="],
 
     "statuses": ["statuses@2.0.2", "", {}, "sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw=="],
 
