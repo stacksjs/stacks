@@ -33,6 +33,7 @@ buddy generate:migrations --dialect all       # the connected dialect and every 
 buddy generate:db-types --dialect postgres    # generate committed raw-row types for an explicit target
 buddy migrate:regenerate <dialect>  # rebuild the whole corpus from the models
 buddy migrate:status                # corpus vs ledger vs live schema; lists hand-written files
+buddy migrate:status --require-applied  # deploy gate: also fail when the next migrate would run anything
 buddy migrate:align                 # plan repairs of a database that drifted from the models
 buddy migrate:align --relax-constraints # also plan lossless removal of obsolete constraints
 buddy migrate:align --apply         # rename legacy indexes, add missing indexes/FKs/columns, widen losslessly
@@ -262,6 +263,16 @@ repoints, prunes or deletes them: the files are still in the other corpus, and
 the rows stop them running twice. Reconcile names every ledger row it changes.
 A row whose name several files share (`auto-misc`) is ambiguous, never a
 duplicate.
+
+Rows for migrations renamed or regenerated long ago are history too
+(`audit.history`, not in `orphans`, never drift): a row with no file of its
+logical name, or an ambiguous row whose every same-named file is recorded under
+its own name. An ambiguous row that some unrecorded file could be the record of
+stays drift, because the next migrate would run that file again. A pending
+migration is not drift either, so `migrate:status` exits 0 for it;
+`--require-applied` fails whenever `audit.behind` is true (any unrecorded,
+ungated file, including data migrations) or the dialect is unaudited. Use it
+after `migrate` in a deploy (#3594).
 
 ## Gotchas
 - `migrate:fresh` drops ALL tables — only use in development

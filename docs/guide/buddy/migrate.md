@@ -336,6 +336,29 @@ see is still unrecorded after a run, `migrate` fails and names it.
 
 As a last resort, `buddy migrate:fresh` rebuilds everything and drops all data.
 
+### Gating a Deploy on Migration Status
+
+`migrate:status` exits 1 on drift: a file applied but unrecorded, half
+applied, or recorded with its effects gone. A migration that simply has not
+run yet is not drift, since on a developer machine it only means "migrate
+next", so it exits 0 for that. Right after a deploy's `migrate`, though, an
+unapplied file is exactly the failure to catch. Ask for it:
+
+```bash
+buddy migrate
+buddy migrate:status --require-applied
+```
+
+`--require-applied` also fails when the next `migrate` would run anything
+(including a data migration the schema cannot vouch for), and when the
+database's dialect cannot be audited at all. With `--json`, the audit carries
+`behind` (the next migrate would run something) and `history` beside `drift`.
+
+Ledger rows for migrations renamed or regenerated long ago, which no file in
+the corpus can stand for, are listed as history and never fail the check. No
+command removes them: each one stops its migration running twice if the file
+ever comes back.
+
 ### A Database That Drifted From Its Models
 
 A database built from hand-written migrations can hold the right tables in the

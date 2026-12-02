@@ -4455,6 +4455,7 @@ Compare database/migrations, the migrations ledger, and the live schema
 | `--requeue-reverted` | With --reconcile, un-record the migrations of a table that is missing so the next migrate rebuilds it | boolean, optional | `false` |
 | `--json` | Emit the audit as JSON | boolean, optional | `false` |
 | `--strict` | Also fail when a migration was written by hand rather than generated from the models | boolean, optional | `false` |
+| `--require-applied` | Also fail when the next migrate would run anything, or the database cannot be audited: the check for a deploy, after migrate | boolean, optional | `false` |
 
 ### `migrate:switch`
 
