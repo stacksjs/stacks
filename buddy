@@ -8,7 +8,7 @@ USER_LOCAL_BIN="${HOME}/.local/bin"
 PANTRY_INSTALLER="${ROOT_DIR}/storage/framework/scripts/pantry-install"
 # The standalone shell uses the exact acquisition cohort; once Bun runs,
 # Buddy checks the caller's and project's declared SDK ranges.
-PANTRY_VERSION="${PANTRY_VERSION:-0.11.205}"
+PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"
 PANTRY_BOOTSTRAP_TIMEOUT_SECONDS="${PANTRY_BOOTSTRAP_TIMEOUT_SECONDS:-600}"
 PANTRY_DEPENDENCIES_TIMEOUT_SECONDS="${PANTRY_DEPENDENCIES_TIMEOUT_SECONDS:-1200}"
 

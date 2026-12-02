@@ -214,8 +214,12 @@ describe('the environment the daemon keeps', () => {
       USER: 'dev',
       LANG: 'en_US.UTF-8',
       STACKS_HOME: '/Users/dev/.stacks',
-      PATH: '/Users/dev/Code/shop/pantry/.bin:/Users/dev/Code/shop/node_modules/.bin/:/Users/dev/.bun/bin:/usr/bin',
-      // What a project's `.env` put in the process that started the daemon.
+      PATH: '/Users/dev/Code/shop/pantry/.bin:/Users/dev/.local/share/pantry/envs/shop_a1b2c3d4/bin:/Users/dev/Code/shop/node_modules/.bin/:/Users/dev/.local/share/pantry/global/bin:/Users/dev/.bun/bin:/usr/bin',
+      // What Pantry shell activation and a project's `.env` put in the process.
+      PANTRY_CURRENT_PROJECT: '/Users/dev/Code/shop',
+      PANTRY_ENV_DIR: '/Users/dev/.local/share/pantry/envs/shop_a1b2c3d4',
+      PANTRY_ENV_BIN_PATH: '/Users/dev/.local/share/pantry/envs/shop_a1b2c3d4/bin',
+      PANTRY_BIN_PATH: '/Users/dev/Code/shop/pantry/.bin',
       APP_KEY: 'base64:secret',
       DB_DATABASE: 'shop',
       PORT_ADMIN: '3002',
@@ -228,7 +232,7 @@ describe('the environment the daemon keeps', () => {
       USER: 'dev',
       LANG: 'en_US.UTF-8',
       STACKS_HOME: '/Users/dev/.stacks',
-      PATH: '/Users/dev/.bun/bin:/usr/bin',
+      PATH: '/Users/dev/.local/share/pantry/global/bin:/Users/dev/.bun/bin:/usr/bin',
     })
   })
 })

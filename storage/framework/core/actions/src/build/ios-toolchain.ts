@@ -78,9 +78,52 @@ export function pantryPackageRoots(projectRoot: string, env: Env = process.env):
   ]
 }
 
+function splitPantryVersion(version: string): { base: string, revision: number } {
+  const parts = version.split('.')
+  if (parts.length === 4) {
+    return { base: parts.slice(0, 3).join('.'), revision: Number(parts[3]) }
+  }
+  return { base: version, revision: 0 }
+}
+
+function comparePantryVersions(a: string, b: string): number {
+  const pa = splitPantryVersion(a)
+  const pb = splitPantryVersion(b)
+  const baseOrder = Bun.semver.order(pa.base, pb.base)
+  if (baseOrder !== 0)
+    return baseOrder
+  return pa.revision - pb.revision
+}
+
+function satisfiesPantryConstraint(version: string, constraint: string): boolean {
+  const trimmed = constraint.trim()
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(trimmed))
+    return version === trimmed
+
+  const { base, revision } = splitPantryVersion(version)
+  const fourPartRange = /^([~^]|>=|<=|>|<|=)?(\d+\.\d+\.\d+)\.(\d+)$/.exec(trimmed)
+  if (fourPartRange) {
+    const [, op = '', cBase, cRevRaw] = fourPartRange
+    const cRev = Number(cRevRaw)
+    if (!Bun.semver.satisfies(base, `${op}${cBase}`))
+      return false
+    if (base === cBase) {
+      if (op === '>' && revision <= cRev) return false
+      if (op === '<' && revision >= cRev) return false
+      if ((op === '^' || op === '~' || op === '>=' || op === '') && revision < cRev) return false
+      if (op === '<=' && revision > cRev) return false
+    }
+    return true
+  }
+
+  return Bun.semver.satisfies(base, trimmed)
+}
+
 /**
  * The highest installed version of `pkg` under `roots` that satisfies
  * `constraint` and ships `program`, searching the roots in order.
+ * Accepts both 3-component upstream versions (`v2.46.0`) and 4-component
+ * Pantry packaging build revisions (`v2.46.0.1`).
  */
 export function findPantryProgram(
   pkg: string,
@@ -91,10 +134,10 @@ export function findPantryProgram(
 ): PantryTool | null {
   for (const root of roots) {
     const versions = fs.list(join(root, pkg))
-      .filter(entry => /^v\d+\.\d+\.\d+$/.test(entry))
+      .filter(entry => /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(entry))
       .map(entry => entry.slice(1))
-      .filter(version => Bun.semver.satisfies(version, constraint))
-      .sort((a, b) => Bun.semver.order(b, a))
+      .filter(version => satisfiesPantryConstraint(version, constraint))
+      .sort((a, b) => comparePantryVersions(b, a))
     for (const version of versions) {
       const path = join(root, pkg, `v${version}`, 'bin', program)
       if (fs.exists(path))

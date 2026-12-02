@@ -59,6 +59,16 @@ describe('the iOS toolchain', () => {
 
     const local = install(join(project, 'pantry'), '2.46.0')
     expect(findPantryProgram(XCODEGEN_PACKAGE, '^2.45.0', 'xcodegen', [join(project, 'pantry'), user])?.path).toBe(local)
+
+    // Pantry packaging build revisions (4-component versions like v2.46.0.1) outrank v2.46.0
+    const revision = install(join(project, 'pantry'), '2.46.0.1')
+    expect(findPantryProgram(XCODEGEN_PACKAGE, '^2.46.0', 'xcodegen', [join(project, 'pantry'), user])).toEqual({
+      pkg: XCODEGEN_PACKAGE,
+      constraint: '^2.46.0',
+      version: '2.46.0.1',
+      path: revision,
+    })
+    expect(findPantryProgram(XCODEGEN_PACKAGE, '2.46.0.1', 'xcodegen', [join(project, 'pantry')])?.version).toBe('2.46.0.1')
     rmSync(join(project, 'pantry'), { recursive: true, force: true })
   })
 

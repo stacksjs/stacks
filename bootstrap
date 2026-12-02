@@ -11,7 +11,7 @@ ASSUME_YES=0
 PROJECT_NAME=""
 # This standalone pre-Bun entry uses the same exact acquisition pin as the
 # framework installer and CI. Buddy checks SDK ranges once Bun is available.
-PANTRY_VERSION="${PANTRY_VERSION:-0.11.205}"
+PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
