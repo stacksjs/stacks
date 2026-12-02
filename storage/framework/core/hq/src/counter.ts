@@ -1,7 +1,8 @@
 import type { MeterPolicy, MeterPolicyName, UsageEvaluation } from './policy'
 import process from 'node:process'
-import { periodOf } from './period'
-import { evaluate, graceCeiling } from './policy'
+import type { PeriodSpec } from './period'
+import { daysBetween, nextPeriodStart, periodFor } from './period'
+import { evaluate, graceCeiling, resolvePolicy } from './policy'
 
 /**
  * Buffered usage counting for a hot path.
@@ -22,7 +23,7 @@ import { evaluate, graceCeiling } from './policy'
 export interface CounterKey {
   owner: string
   meter: string
-  /** `YYYY-MM`, UTC. */
+  /** `YYYY-MM` by default; `YYYY-MM-DD` or `YYYY-MM@DD` for daily or anchored counters. UTC. */
   period: string
 }
 
@@ -38,6 +39,8 @@ export interface CounterStore {
   add: (delta: CounterDelta) => Promise<number | null>
   /** The stored total; `0` when there is no row. */
   read: (key: CounterKey) => Promise<number>
+  /** Stored totals for periods `from` to `to` inclusive (string order), for charts. Optional. */
+  range?: (owner: string, meter: string, from: string, to: string) => Promise<Array<{ period: string, used: number }>>
 }
 
 export interface CounterOptions {
@@ -49,6 +52,39 @@ export interface CounterOptions {
   now?: () => Date
   /** Told about a failed flush or read. Defaults to `console.error`. */
   onError?: (error: unknown, key: CounterKey) => void
+  /**
+   * How time is divided (stacksjs/stacks#3558): `'month'` (default), `'day'`,
+   * `{ anchorDay }` for a billing cycle, or a function. A list records every
+   * unit into each period in the same flush - `['month', 'day']` keeps a
+   * monthly quota and a daily chart from one `record` - and decides
+   * admissions against the first.
+   */
+  period?: PeriodSpec | readonly PeriodSpec[]
+  /**
+   * A store every process shares, for admissions that hold across processes
+   * (stacksjs/stacks#3559). See `admitShared`. Without one, `admit` decides
+   * from this process's own view, which N processes can each exhaust.
+   */
+  sharedStore?: SharedAdmissionStore
+  /** Units a process takes from the shared store at once. Bigger is fewer round trips. Default 10. */
+  leaseSize?: number
+  /**
+   * When the shared store cannot be reached: `'open'` falls back to this
+   * process's own view, `'closed'` refuses. Default: open for policies that
+   * never refuse (soft-ingest, overage), closed for the ones that do.
+   */
+  sharedFailure?: 'open' | 'closed'
+}
+
+/**
+ * The shared running totals behind `admitShared`: Redis (`redisAdmissionStore`)
+ * or anything with the same two atomic operations.
+ */
+export interface SharedAdmissionStore {
+  /** Atomically add `by` and answer the new total, creating the key at `by` with a TTL. */
+  incrBy: (key: string, by: number, ttlSeconds: number) => Promise<number>
+  /** Set the key to `value` only if it does not exist; answer whether it was set. */
+  setIfAbsent: (key: string, value: number, ttlSeconds: number) => Promise<boolean>
 }
 
 export interface Admission extends UsageEvaluation {
@@ -73,6 +109,16 @@ export interface UsageCounter {
    * sequence still advances on every event received.
    */
   admit: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName) => Admission
+  /**
+   * `admit`, against totals every process shares (`sharedStore`). A process
+   * takes `leaseSize` units at a time with one atomic increment and spends them
+   * without a round trip; a lease is cut at the policy's ceiling, so the
+   * processes together never admit past it, and a process's first lease for an
+   * account starts from the durable total, so a fresh process cannot re-admit
+   * an account already over. Leased units not yet spent count as used until
+   * `flush` hands them back.
+   */
+  admitShared: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName) => Promise<Admission>
   /** Load the durable total so the first decisions after a restart are not made from zero. */
   prime: (owner: string | number, meter: string) => Promise<void>
   /** Fold buffered deltas into the store. Safe to call while `record` runs. */
@@ -131,7 +177,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
       map.set(id, next)
   }
 
-  const current = (owner: string, meter: string): CounterKey => ({ owner, meter, period: periodOf(now()) })
+  const specs: readonly PeriodSpec[] = Array.isArray(options.period) ? options.period : [options.period as PeriodSpec | undefined ?? 'month']
+  if (specs.length === 0)
+    throw new Error('[hq:meter] A counter needs at least one period.')
+  /** The period admissions are decided in: the first. */
+  const current = (owner: string, meter: string): CounterKey => ({ owner, meter, period: periodFor(specs[0], now()) })
+  const currentPeriods = (): string[] => [...new Set(specs.map(spec => periodFor(spec, now())))]
 
   function local(id: string): number | null {
     if (!known.has(id) && !pending.has(id) && !inFlight.has(id))
@@ -143,7 +194,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null || !meter || !Number.isFinite(quantity) || quantity <= 0)
       return
-    bump(pending, keyOf(current(id, meter)), quantity)
+    for (const period of currentPeriods())
+      bump(pending, keyOf({ owner: id, meter, period }), quantity)
   }
 
   function usageOf(owner: string | number | null | undefined, meter: string): number | null {
@@ -197,7 +249,122 @@ export function createCounter(options: CounterOptions): UsageCounter {
     return { ...evaluation, used: evaluation.allowed ? candidate : candidate - 1, meter, accept: evaluation.allowed }
   }
 
+  /* ---------------------------------------------------------------------- */
+  /* Shared admission (stacksjs/stacks#3559)                                */
+  /* ---------------------------------------------------------------------- */
+
+  const shared = options.sharedStore
+  const leaseSize = Math.max(1, Math.floor(options.leaseSize ?? 10))
+  /** Per key: units leased and not yet spent, and the shared total the last lease saw. */
+  const leases = new Map<string, { remaining: number, total: number }>()
+  const sharedPrimed = new Set<string>()
+  const leasing = new Map<string, Promise<void>>()
+
+  const sharedKey = (key: CounterKey): string => `hq:admit:${key.period}:${key.owner}:${key.meter}`
+  const sharedTtl = (): number => {
+    const end = nextPeriodStart(specs[0], now())
+    // A day past the period's end, so a late flush still finds its key.
+    return end ? Math.max(60, Math.ceil((end.getTime() - now().getTime()) / 1000) + 86_400) : 40 * 86_400
+  }
+
+  async function takeLease(key: CounterKey, ceiling: number | null): Promise<void> {
+    const keyId = keyOf(key)
+    const skey = sharedKey(key)
+    const ttl = sharedTtl()
+    if (!sharedPrimed.has(keyId)) {
+      // Start the shared total from the durable one, so a process (or a Redis)
+      // that restarts mid-period does not begin again from zero.
+      const durable = await store.read(key) + (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
+      await shared!.setIfAbsent(skey, durable, ttl)
+      sharedPrimed.add(keyId)
+    }
+    const total = await shared!.incrBy(skey, leaseSize, ttl)
+    const start = total - leaseSize
+    // Cut at the ceiling: units past it are handed straight back.
+    const usable = ceiling === null ? leaseSize : Math.max(0, Math.min(leaseSize, ceiling - start))
+    if (usable < leaseSize)
+      await shared!.incrBy(skey, usable - leaseSize, ttl)
+    const lease = leases.get(keyId) ?? { remaining: 0, total: 0 }
+    lease.remaining += usable
+    lease.total = start + usable
+    leases.set(keyId, lease)
+  }
+
+  async function admitShared(owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName): Promise<Admission> {
+    const id = ownerId(owner)
+    if (!shared || id === null)
+      return admit(owner, meter, limit, policy)
+    const resolved = resolvePolicy(policy)
+    // Policies that never refuse gain nothing from coordination.
+    if (resolved.kind === 'soft-ingest' || resolved.kind === 'overage' || limit === null || limit === undefined)
+      return admit(owner, meter, limit, policy)
+
+    const key = current(id, meter)
+    const keyId = keyOf(key)
+    const ceiling = graceCeiling(limit, resolved)
+    let lease = leases.get(keyId)
+    if (!lease || lease.remaining === 0) {
+      try {
+        let running = leasing.get(keyId)
+        if (!running) {
+          running = takeLease(key, ceiling).finally(() => leasing.delete(keyId))
+          leasing.set(keyId, running)
+        }
+        await running
+      }
+      catch (error) {
+        onError(error, key)
+        const failOpen = (options.sharedFailure ?? 'closed') === 'open'
+        if (failOpen)
+          return admit(owner, meter, limit, policy)
+        const known = local(keyId) ?? 0
+        return { ...evaluate(known, limit, resolved), allowed: false, accept: false, state: 'over', meter }
+      }
+      lease = leases.get(keyId)
+      // Another waiter may have spent the lease this call waited on.
+      if (lease && lease.remaining === 0 && (ceiling === null || lease.total < ceiling))
+        return admitShared(owner, meter, limit, policy)
+    }
+
+    if (!lease || lease.remaining === 0) {
+      const used = Math.max(lease?.total ?? 0, local(keyId) ?? 0)
+      const evaluation = evaluate(used + 1, limit, resolved)
+      record(id, droppedMeter(meter))
+      return { ...evaluation, used, allowed: false, accept: false, meter }
+    }
+
+    lease.remaining--
+    const used = lease.total - lease.remaining
+    const evaluation = evaluate(used, limit, resolved)
+    record(id, meter)
+    return { ...evaluation, allowed: true, used, meter, accept: true }
+  }
+
+  /** Hand unspent leased units back, so they stop counting as used elsewhere. */
+  async function releaseLeases(): Promise<void> {
+    if (!shared)
+      return
+    const ttl = sharedTtl()
+    await Promise.all([...leases].map(async ([keyId, lease]) => {
+      if (lease.remaining === 0)
+        return
+      const giveBack = lease.remaining
+      lease.remaining = 0
+      try {
+        await shared.incrBy(sharedKey(parseKey(keyId)), -giveBack, ttl)
+      }
+      catch (error) {
+        onError(error, parseKey(keyId))
+      }
+    }))
+    for (const [keyId, lease] of leases) {
+      if (lease.remaining === 0 && !leasing.has(keyId))
+        leases.delete(keyId)
+    }
+  }
+
   async function flush(): Promise<void> {
+    await releaseLeases()
     if (pending.size === 0)
       return
     // Snapshot and clear first. If a write then fails, those counts are gone,
@@ -209,7 +376,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     for (const [id, delta] of batch)
       bump(inFlight, id, delta)
 
-    const period = periodOf(now())
+    const periods = currentPeriods()
     await Promise.all(batch.map(async ([id, delta]) => {
       const key = parseKey(id)
       try {
@@ -229,7 +396,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
 
     // Totals for a period that has ended will never be asked for again.
     for (const id of known.keys()) {
-      if (!id.startsWith(`${period}${SEPARATOR}`))
+      if (!periods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
         known.delete(id)
     }
   }
@@ -238,7 +405,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null)
       return 0
-    const key = { owner: id, meter, period: period ?? periodOf(now()) }
+    const key = { owner: id, meter, period: period ?? current(id, meter).period }
     const keyId = keyOf(key)
     const buffered = (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
     try {
@@ -290,7 +457,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     }
   }
 
-  return { record, usageOf, admit, prime, flush, read, stop }
+  return { record, usageOf, admit, admitShared, prime, flush, read, stop }
 }
 
 /** A `CounterStore` held in memory, for tests and for local development. */
@@ -305,6 +472,79 @@ export function createMemoryCounterStore(): CounterStore & { totals: () => Count
     async read(key) {
       return totals.get(keyOf(key)) ?? 0
     },
+    async range(owner, meter, from, to) {
+      return [...totals.entries()]
+        .map(([id, used]) => ({ ...parseKey(id), used }))
+        .filter(row => row.owner === owner && row.meter === meter && row.period >= from && row.period <= to)
+        .map(({ period, used }) => ({ period, used }))
+        .sort((a, b) => (a.period < b.period ? -1 : 1))
+    },
     totals: () => [...totals.entries()].map(([id, delta]) => ({ ...parseKey(id), delta })),
+  }
+}
+
+/**
+ * Per-day totals for one owner and meter, `from` to `to` inclusive, with the
+ * days that recorded nothing as zero: a usage chart from a counter that
+ * records into daily periods (`period: ['month', 'day']`).
+ */
+export async function dailyTotals(store: CounterStore, owner: string | number, meter: string, from: Date | string, to: Date | string): Promise<Array<{ day: string, used: number }>> {
+  if (!store.range)
+    throw new Error('[hq:meter] This counter store cannot read a range of periods.')
+  const days = daysBetween(from, to)
+  if (days.length === 0)
+    return []
+  const rows = await store.range(String(owner), meter, days[0]!, days[days.length - 1]!)
+  const byDay = new Map(rows.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.period)).map(row => [row.period, row.used]))
+  return days.map(day => ({ day, used: byDay.get(day) ?? 0 }))
+}
+
+/** A `SharedAdmissionStore` in memory: one process, for tests and development. */
+export function createMemoryAdmissionStore(): SharedAdmissionStore & { value: (key: string) => number | undefined } {
+  const values = new Map<string, number>()
+  return {
+    async incrBy(key, by) {
+      const next = (values.get(key) ?? 0) + by
+      values.set(key, next)
+      return next
+    },
+    async setIfAbsent(key, value) {
+      if (values.has(key))
+        return false
+      values.set(key, value)
+      return true
+    },
+    value: key => values.get(key),
+  }
+}
+
+/** What `redisAdmissionStore` needs: Bun's `RedisClient`, or anything that sends a command. */
+export interface RedisCommandClient {
+  send: (command: string, args: string[]) => Promise<unknown>
+}
+
+/**
+ * A `SharedAdmissionStore` over Redis: `INCRBY` for the running total and
+ * `SET NX EX` to prime it. Hand it Bun's client:
+ *
+ * ```ts
+ * import { RedisClient } from 'bun'
+ * const counter = createCounter({ store, sharedStore: redisAdmissionStore(new RedisClient(process.env.REDIS_URL)) })
+ * ```
+ */
+export function redisAdmissionStore(client: RedisCommandClient, options: { prefix?: string } = {}): SharedAdmissionStore {
+  const prefix = options.prefix ?? ''
+  return {
+    async incrBy(key, by, ttlSeconds) {
+      const total = Number(await client.send('INCRBY', [`${prefix}${key}`, String(Math.trunc(by))]))
+      // A key INCRBY created has no TTL yet; give it one.
+      if (total === by)
+        await client.send('EXPIRE', [`${prefix}${key}`, String(Math.max(1, Math.ceil(ttlSeconds)))])
+      return total
+    },
+    async setIfAbsent(key, value, ttlSeconds) {
+      const answer = await client.send('SET', [`${prefix}${key}`, String(Math.trunc(value)), 'NX', 'EX', String(Math.max(1, Math.ceil(ttlSeconds)))])
+      return answer === 'OK'
+    },
   }
 }

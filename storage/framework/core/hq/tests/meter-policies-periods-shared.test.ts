@@ -1,0 +1,211 @@
+/**
+ * stacksjs/stacks#3557 (hard-request and overage policies, the 429 helper),
+ * #3558 (daily and anchored periods, dual-period recording, daily totals) and
+ * #3559 (admission that holds across processes).
+ */
+
+import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import {
+  anchoredPeriod,
+  createCounter,
+  createMemoryAdmissionStore,
+  createMemoryCounterStore,
+  dailyTotals,
+  dayPeriod,
+  evaluate,
+  nextPeriodStart,
+  parseUsageHeader,
+  QuotaExceededError,
+  quotaExceededResponse,
+  redisAdmissionStore,
+  sqlCounterStore,
+  usageCountersMigrationSql,
+  usageCountersWidenPeriodSql,
+} from '../src/meter'
+
+describe('hard-request', () => {
+  test('admits the unit that reaches the limit and refuses the one that would pass it', () => {
+    expect(evaluate(100, 100, 'hard-request')).toMatchObject({ allowed: true, state: 'over' })
+    expect(evaluate(101, 100, 'hard-request')).toMatchObject({ allowed: false, state: 'over', overage: 1 })
+    expect(evaluate(80, 100, 'hard-request')).toMatchObject({ allowed: true, state: 'warn' })
+  })
+
+  test('through a counter: exactly the limit is admitted', () => {
+    const counter = createCounter({ store: createMemoryCounterStore(), flushMs: 0 })
+    const admitted = Array.from({ length: 15 }, () => counter.admit('acct', 'requests', 10, 'hard-request').accept).filter(Boolean)
+    expect(admitted).toHaveLength(10)
+  })
+})
+
+describe('overage', () => {
+  test('never refuses, and reports the units past the limit', () => {
+    expect(evaluate(100, 100, 'overage')).toMatchObject({ allowed: true, state: 'over' })
+    expect(evaluate(1_250, 1_000, 'overage')).toMatchObject({ allowed: true, state: 'over', overage: 250 })
+    expect(evaluate(500, 1_000, 'overage').overage).toBeUndefined()
+  })
+})
+
+describe('quotaExceededResponse()', () => {
+  test('answers 429 with Retry-After to the next period, X-HQ-Usage and the documented body', async () => {
+    const now = new Date('2026-12-31T23:00:00.000Z')
+    const response = quotaExceededResponse(new QuotaExceededError({ meter: 'requests', used: 1_000, limit: 1_000, upgradeUrl: 'https://maps.test/billing' }), { now })
+    expect(response.status).toBe(429)
+    expect(response.headers.get('retry-after')).toBe('3600')
+    expect(parseUsageHeader(response.headers.get('x-hq-usage'))).toEqual({ meter: 'requests', used: 1_000, limit: 1_000, state: 'over', upgradeUrl: 'https://maps.test/billing' })
+    expect(await response.json()).toEqual({
+      error: 'quota_exceeded',
+      message: 'Usage limit reached for requests: 1000 of 1000.',
+      meter: 'requests',
+      used: 1_000,
+      limit: 1_000,
+      period: '2026-12',
+      resetAt: '2027-01-01T00:00:00.000Z',
+      upgradeUrl: 'https://maps.test/billing',
+    })
+  })
+
+  test('takes a refused admission and a daily period', async () => {
+    const counter = createCounter({ store: createMemoryCounterStore(), flushMs: 0 })
+    counter.admit('acct', 'requests', 1, 'hard-request')
+    const refused = counter.admit('acct', 'requests', 1, 'hard-request')
+    const response = quotaExceededResponse(refused, { period: 'day', now: new Date('2026-12-01T23:59:00.000Z') })
+    expect(response.headers.get('retry-after')).toBe('60')
+    expect((await response.json() as { period: string }).period).toBe('2026-12-01')
+  })
+})
+
+describe('periods', () => {
+  test('a unit at 23:59:59 and one at 00:00:00 UTC land in different days', () => {
+    expect(dayPeriod('2026-12-01T23:59:59.000Z')).toBe('2026-12-01')
+    expect(dayPeriod('2026-12-02T00:00:00.000Z')).toBe('2026-12-02')
+  })
+
+  test('an anchored period rolls over on its anchor day, and clamps in short months', () => {
+    expect(anchoredPeriod('2026-03-14T23:59:59Z', 15)).toBe('2026-02@15')
+    expect(anchoredPeriod('2026-03-15T00:00:00Z', 15)).toBe('2026-03@15')
+    expect(anchoredPeriod('2026-02-28T12:00:00Z', 31)).toBe('2026-02@28')
+    expect(anchoredPeriod('2026-02-27T12:00:00Z', 31)).toBe('2026-01@31')
+    expect(nextPeriodStart({ anchorDay: 31 }, new Date('2026-01-31T00:00:00Z'))?.toISOString()).toBe('2026-02-28T00:00:00.000Z')
+    expect(nextPeriodStart({ anchorDay: 15 }, new Date('2026-03-20T00:00:00Z'))?.toISOString()).toBe('2026-04-15T00:00:00.000Z')
+  })
+
+  test('one record call increments a monthly and a daily counter in the same flush', async () => {
+    const store = createMemoryCounterStore()
+    const clock = { now: new Date('2026-12-01T12:00:00Z') }
+    const counter = createCounter({ store, flushMs: 0, period: ['month', 'day'], now: () => clock.now })
+    counter.record('acct', 'requests', 3)
+    clock.now = new Date('2026-12-02T08:00:00Z')
+    counter.record('acct', 'requests', 2)
+    await counter.flush()
+    const rows = store.totals().map(row => [row.period, row.delta]).sort()
+    expect(rows).toEqual([['2026-12', 5], ['2026-12-01', 3], ['2026-12-02', 2]])
+    // Admission still decides against the first period: the month.
+    expect(counter.usageOf('acct', 'requests')).toBe(5)
+
+    expect(await dailyTotals(store, 'acct', 'requests', '2026-11-30', '2026-12-03')).toEqual([
+      { day: '2026-11-30', used: 0 },
+      { day: '2026-12-01', used: 3 },
+      { day: '2026-12-02', used: 2 },
+      { day: '2026-12-03', used: 0 },
+    ])
+  })
+
+  test('monthly is still the default', async () => {
+    const store = createMemoryCounterStore()
+    const counter = createCounter({ store, flushMs: 0, now: () => new Date('2026-12-01T12:00:00Z') })
+    counter.record('acct', 'requests')
+    await counter.flush()
+    expect(store.totals().map(row => row.period)).toEqual(['2026-12'])
+  })
+
+  test('the SQL table holds every period shape, and reads a range', async () => {
+    const db = new Database(':memory:')
+    for (const sql of usageCountersMigrationSql())
+      db.run(sql)
+    const client = {
+      unsafe: async (sql: string, params: unknown[] = []) => {
+        const statement = db.query(sql)
+        return /^\s*(?:SELECT|INSERT[\s\S]*RETURNING)/i.test(sql) ? statement.all(...params as never[]) : (statement.run(...params as never[]), [])
+      },
+    }
+    const store = sqlCounterStore(client)
+    await store.add({ owner: 'a', meter: 'm', period: '2026-12-01', delta: 2 })
+    await store.add({ owner: 'a', meter: 'm', period: '2026-12@15', delta: 4 })
+    expect(await dailyTotals(store, 'a', 'm', '2026-12-01', '2026-12-02')).toEqual([{ day: '2026-12-01', used: 2 }, { day: '2026-12-02', used: 0 }])
+    expect(usageCountersMigrationSql()[0]).toContain('period VARCHAR(16)')
+    expect(usageCountersWidenPeriodSql({ dialect: 'postgres' })).toEqual(['ALTER TABLE usage_counters ALTER COLUMN period TYPE VARCHAR(16)'])
+    expect(usageCountersWidenPeriodSql()).toEqual([])
+  })
+})
+
+describe('shared admission', () => {
+  test('four processes sharing a store never admit past the limit together', async () => {
+    const durable = createMemoryCounterStore()
+    const sharedStore = createMemoryAdmissionStore()
+    const limit = 50
+    const leaseSize = 7
+    const processes = Array.from({ length: 4 }, () => createCounter({ store: durable, flushMs: 0, sharedStore, leaseSize }))
+    const attempts = Array.from({ length: 200 }, (_, i) => processes[i % 4]!.admitShared('acct', 'requests', limit, 'hard-request'))
+    const results = await Promise.all(attempts)
+    const admitted = results.filter(result => result.accept).length
+    expect(admitted).toBeLessThanOrEqual(limit + 4 * leaseSize)
+    expect(admitted).toBe(limit)
+  })
+
+  test('a freshly started process does not re-admit an account already over its limit', async () => {
+    const durable = createMemoryCounterStore()
+    await durable.add({ owner: 'acct', meter: 'requests', period: dayPeriod().slice(0, 7), delta: 50 })
+    const fresh = createCounter({ store: durable, flushMs: 0, sharedStore: createMemoryAdmissionStore(), leaseSize: 5 })
+    const result = await fresh.admitShared('acct', 'requests', 50, 'hard-request')
+    expect(result.accept).toBe(false)
+  })
+
+  test('flush hands unspent leased units back', async () => {
+    const sharedStore = createMemoryAdmissionStore()
+    const counter = createCounter({ store: createMemoryCounterStore(), flushMs: 0, sharedStore, leaseSize: 10 })
+    await counter.admitShared('acct', 'requests', 100, 'hard-request')
+    const key = `hq:admit:${dayPeriod().slice(0, 7)}:acct:requests`
+    expect(sharedStore.value(key)).toBe(10)
+    await counter.flush()
+    expect(sharedStore.value(key)).toBe(1)
+  })
+
+  test('an unreachable store refuses by default, and falls back to the process view when open', async () => {
+    const broken = { incrBy: async () => { throw new Error('down') }, setIfAbsent: async () => { throw new Error('down') } }
+    const closed = createCounter({ store: createMemoryCounterStore(), flushMs: 0, sharedStore: broken, onError: () => {} })
+    expect((await closed.admitShared('acct', 'requests', 10, 'hard-request')).accept).toBe(false)
+    const open = createCounter({ store: createMemoryCounterStore(), flushMs: 0, sharedStore: broken, sharedFailure: 'open', onError: () => {} })
+    expect((await open.admitShared('acct', 'requests', 10, 'hard-request')).accept).toBe(true)
+  })
+
+  test('without a shared store, admitShared is admit', async () => {
+    const counter = createCounter({ store: createMemoryCounterStore(), flushMs: 0 })
+    expect((await counter.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(true)
+    expect((await counter.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(false)
+  })
+
+  test('the Redis store speaks INCRBY, EXPIRE and SET NX EX', async () => {
+    const sent: string[] = []
+    const values = new Map<string, number>()
+    const client = {
+      async send(command: string, args: string[]) {
+        sent.push([command, ...args].join(' '))
+        if (command === 'INCRBY') {
+          const next = (values.get(args[0]!) ?? 0) + Number(args[1])
+          values.set(args[0]!, next)
+          return next
+        }
+        if (command === 'SET')
+          return values.has(args[0]!) ? null : (values.set(args[0]!, Number(args[1])), 'OK')
+        return 1
+      },
+    }
+    const store = redisAdmissionStore(client, { prefix: 'maps:' })
+    expect(await store.setIfAbsent('k', 5, 60)).toBe(true)
+    expect(await store.setIfAbsent('k', 9, 60)).toBe(false)
+    expect(await store.incrBy('k', 3, 60)).toBe(8)
+    expect(await store.incrBy('fresh', 4, 60)).toBe(4)
+    expect(sent).toEqual(['SET maps:k 5 NX EX 60', 'SET maps:k 9 NX EX 60', 'INCRBY maps:k 3', 'INCRBY maps:fresh 4', 'EXPIRE maps:fresh 60'])
+  })
+})

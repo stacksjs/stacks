@@ -25,12 +25,28 @@ export function usageCountersMigrationSql(options: UsageCountersSchemaOptions = 
     `CREATE TABLE IF NOT EXISTS ${table} (`
     + 'owner VARCHAR(191) NOT NULL,'
     + 'meter VARCHAR(64) NOT NULL,'
-    + 'period CHAR(7) NOT NULL,'
+    // Wide enough for every period: `YYYY-MM`, `YYYY-MM-DD`, `YYYY-MM@DD`.
+    + 'period VARCHAR(16) NOT NULL,'
     + 'used BIGINT NOT NULL DEFAULT 0,'
     + `updated_at ${timestamp} DEFAULT CURRENT_TIMESTAMP,`
     + 'PRIMARY KEY (owner, meter, period)'
     + ')',
   ]
+}
+
+/**
+ * Widen `period` on a table made before daily and anchored periods
+ * (stacksjs/stacks#3558), where it was `CHAR(7)`. Postgres and MySQL enforce
+ * that width; SQLite does not, so it needs nothing.
+ */
+export function usageCountersWidenPeriodSql(options: UsageCountersSchemaOptions = {}): string[] {
+  const table = tableName(options.table ?? USAGE_COUNTERS_TABLE)
+  const dialect = options.dialect ?? 'sqlite'
+  if (dialect === 'postgres')
+    return [`ALTER TABLE ${table} ALTER COLUMN period TYPE VARCHAR(16)`]
+  if (dialect === 'mysql')
+    return [`ALTER TABLE ${table} MODIFY period VARCHAR(16) NOT NULL`]
+  return []
 }
 
 /** Explicitly provision the table using the package-owned schema. */
@@ -61,6 +77,14 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersSchemaO
 
   return {
     read,
+    async range(owner, meter, from, to) {
+      const rows = await runSql(
+        client,
+        `SELECT period, used FROM ${table} WHERE owner = ${p(1)} AND meter = ${p(2)} AND period >= ${p(3)} AND period <= ${p(4)} ORDER BY period`,
+        [owner, meter, from, to],
+      )
+      return rows.map(row => ({ period: String(row.period), used: Number(row.used ?? 0) }))
+    },
     async add({ owner, meter, period, delta }) {
       const values = [owner, meter, period, delta]
       if (dialect === 'mysql') {

@@ -1,4 +1,7 @@
 import type { UsageState } from './types'
+import type { PeriodSpec } from './period'
+import { nextPeriodStart, periodFor } from './period'
+import { formatUsageHeader, USAGE_HEADER } from './usage-header'
 
 /**
  * What a meter does as an account approaches and passes its allowance.
@@ -7,7 +10,7 @@ import type { UsageState } from './types'
  * so 120% of 500 is 600 on every machine rather than 599.9999 on some.
  */
 export interface MeterPolicy {
-  kind: 'soft-ingest' | 'hard-send'
+  kind: 'soft-ingest' | 'hard-send' | 'hard-request' | 'overage'
   /** `warn` begins at this share of the limit. */
   warnPercent: number
   /** How far past the limit a unit is still taken in full. */
@@ -31,11 +34,36 @@ export const SOFT_INGEST: Readonly<MeterPolicy> = Object.freeze({ kind: 'soft-in
  */
 export const HARD_SEND: Readonly<MeterPolicy> = Object.freeze({ kind: 'hard-send', warnPercent: 80, gracePercent: 20, keepEvery: 1 })
 
+/**
+ * Request/response APIs on a plan with a hard cap (a free tier): the unit that
+ * would pass the limit is refused, the one that reaches it is not. No grace,
+ * because the caller is waiting and the limit is what the plan says.
+ */
+export const HARD_REQUEST: Readonly<MeterPolicy> = Object.freeze({ kind: 'hard-request', warnPercent: 80, gracePercent: 0, keepEvery: 1 })
+
+/**
+ * Paid plans that bill past their allowance: never refuse, and report the
+ * units past the limit as `overage` for billing to charge.
+ */
+export const OVERAGE: Readonly<MeterPolicy> = Object.freeze({ kind: 'overage', warnPercent: 80, gracePercent: 0, keepEvery: 1 })
+
+/**
+ * Which policy, by name or as an object:
+ *
+ * - `soft-ingest` (default): ingest. Never refuse; sample past 120%.
+ * - `hard-send`: sends that cost money. Refuse past a 20% grace.
+ * - `hard-request`: a metered API on a capped plan. Refuse past the limit exactly.
+ * - `overage`: a metered API on a paid plan. Never refuse; report the overage.
+ */
 export function resolvePolicy(policy: MeterPolicy | MeterPolicyName | undefined): MeterPolicy {
   if (policy === undefined || policy === 'soft-ingest')
     return SOFT_INGEST
   if (policy === 'hard-send')
     return HARD_SEND
+  if (policy === 'hard-request')
+    return HARD_REQUEST
+  if (policy === 'overage')
+    return OVERAGE
   return policy
 }
 
@@ -47,6 +75,8 @@ export interface UsageEvaluation {
   limit: number | null
   /** The last count taken in full: the limit plus its grace. `null` when unlimited. */
   ceiling: number | null
+  /** Units past the limit, present once there are any: what an `overage` plan bills. */
+  overage?: number
 }
 
 function count(value: number): number {
@@ -96,15 +126,18 @@ export function evaluate(
   const ceiling = graceCeiling(allowance, resolved) as number
   const base = { used: total, limit: allowance, ceiling }
 
+  const overage = total > allowance ? { overage: total - allowance } : {}
+  if (resolved.kind === 'overage' && total > allowance)
+    return { ...base, ...overage, state: 'over', allowed: true }
   if (total > ceiling) {
-    if (resolved.kind === 'hard-send')
-      return { ...base, state: 'over', allowed: false }
+    if (resolved.kind === 'hard-send' || resolved.kind === 'hard-request')
+      return { ...base, ...overage, state: 'over', allowed: false }
     const keepEvery = Math.max(1, count(resolved.keepEvery))
     const seen = sequence === undefined ? total - ceiling : count(sequence)
-    return { ...base, state: 'sampled', allowed: seen > 0 && seen % keepEvery === 0 }
+    return { ...base, ...overage, state: 'sampled', allowed: seen > 0 && seen % keepEvery === 0 }
   }
   if (total >= allowance)
-    return { ...base, state: 'over', allowed: true }
+    return { ...base, ...overage, state: 'over', allowed: true }
   if (total * 100 >= allowance * count(resolved.warnPercent))
     return { ...base, state: 'warn', allowed: true }
   return { ...base, state: 'ok', allowed: true }
@@ -146,4 +179,46 @@ export function enforceQuota(
   if (!evaluation.allowed)
     throw new QuotaExceededError({ meter, used: evaluation.used, limit: evaluation.limit ?? 0, upgradeUrl: options.upgradeUrl })
   return evaluation
+}
+
+/** What `quotaExceededResponse` needs: an error, or a refused admission with its meter. */
+export type QuotaRefusal = QuotaExceededError | (UsageEvaluation & { meter: string })
+
+/**
+ * A refused unit as an HTTP 429 (stacksjs/stacks#3557): `Retry-After` counting
+ * down to the start of the next period, the `X-HQ-Usage` header, and a JSON
+ * body every metered service answers the same way:
+ *
+ * ```json
+ * { "error": "quota_exceeded", "meter": "requests", "used": 1000, "limit": 1000,
+ *   "period": "2026-12", "resetAt": "2027-01-01T00:00:00.000Z", "upgradeUrl": "https://..." }
+ * ```
+ */
+export function quotaExceededResponse(
+  refusal: QuotaRefusal,
+  options: { period?: PeriodSpec, now?: Date, upgradeUrl?: string | null, headers?: Record<string, string> } = {},
+): Response {
+  const now = options.now ?? new Date()
+  const used = refusal.used
+  const limit = refusal instanceof QuotaExceededError ? refusal.limit : (refusal.limit ?? 0)
+  const upgradeUrl = options.upgradeUrl ?? (refusal instanceof QuotaExceededError ? refusal.upgradeUrl : null)
+  const resetAt = nextPeriodStart(options.period, now)
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    [USAGE_HEADER]: formatUsageHeader({ meter: refusal.meter, used, limit, state: 'over', upgradeUrl }),
+    ...options.headers,
+  }
+  if (resetAt)
+    headers['retry-after'] = String(Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000)))
+  return new Response(JSON.stringify({
+    error: 'quota_exceeded',
+    message: `Usage limit reached for ${refusal.meter}: ${used} of ${limit}.`,
+    meter: refusal.meter,
+    used,
+    limit,
+    period: periodFor(options.period, now),
+    resetAt: resetAt?.toISOString() ?? null,
+    upgradeUrl,
+  }), { status: 429, headers })
 }
