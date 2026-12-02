@@ -175,6 +175,35 @@ export default {
 
 For more details, see the [Middleware documentation](/basics/middleware).
 
+## CDN Caching
+
+Declare how a CDN and browsers may keep a route's responses with `.cache()`:
+
+```ts
+route.get('/v1/suggest', 'Actions/SuggestAction').cache({
+  sMaxAge: 300,              // shared caches (the CDN) keep it 5 minutes
+  maxAge: 0,                 // browsers revalidate
+  staleWhileRevalidate: 60,
+  vary: ['Accept-Language'],
+  tags: ['suggest'],         // Cache-Tag, for purging by tag
+  cloudflare: true,          // also Cloudflare-CDN-Cache-Control
+})
+```
+
+The router emits `Cache-Control`, `CDN-Cache-Control`, `Vary`, `Cache-Tag` and a weak `ETag` computed from the body, and answers a matching `If-None-Match` with a `304` and no body. Only `GET`/`HEAD` responses with a 200, 203 or 204 are touched.
+
+When the policy depends on the request, return `response.cache(policy, value)` from the action instead:
+
+```ts
+return response.cache({ sMaxAge: query.length > 3 ? 300 : 30, tags: ['suggest'] }, results)
+```
+
+**Never shared by accident.** A response that sets a cookie, or answers a request carrying an `Authorization` header, is sent as `private` (no `s-maxage`, no CDN headers, no tags) unless the policy sets `allowCookies: true` or `allowAuthorization: true`, which says the body is the same for everyone. The framework's own CSRF cookie is not added to a shared-cacheable response.
+
+**One entry per equivalent URL.** `canonicalQuery: { params: ['q', 'lang'], lowercaseNames: true }` redirects (308) a request whose query is not in canonical form (unknown parameters dropped, names lower-cased, sorted), so `?Lang=de&q=ber&utm_source=x` and `?lang=de&q=ber` share one CDN entry. `normalizeCacheQuery(url, options)` gives the same canonical form for a CDN cache-key rule.
+
+Behind the Cloudflare proxy ts-cloud configures, `cloudflare: true` lets Cloudflare cache for `sMaxAge` (or `cdnMaxAge`) while downstream caches follow `Cache-Control`; Cloudflare's "Cache Everything" rule is not needed for routes that send these headers, and tags can be purged with Cloudflare's purge-by-tag.
+
 ## Route File Registry
 
 Stacks uses `app/Routes.ts` to register which route files to load and how to prefix them:

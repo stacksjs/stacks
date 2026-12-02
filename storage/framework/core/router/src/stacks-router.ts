@@ -350,6 +350,8 @@ import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
 import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse } from './security-headers'
 import { isCursorPaginator, isPaginator, isSimplePaginator } from '@stacksjs/pagination'
+import type { CachePolicy } from './cache-control'
+import { applyCachePolicy, cachePolicyOf, canonicalQueryRedirect, isSharedCachePolicy, validateCachePolicy } from './cache-control'
 
 type ErrorHandlerModule = typeof import('./error-handler')
 let errorHandlerModule: ErrorHandlerModule | undefined
@@ -657,6 +659,19 @@ export interface ChainableRoute {
    */
   rateLimit: (max: number, window: 'second' | 'minute' | 'hour' | 'day' | number) => ChainableRoute
   /**
+   * How a CDN and browsers may cache this route's GET/HEAD responses:
+   * `Cache-Control`, `CDN-Cache-Control`, `Vary`, `Cache-Tag` and a weak
+   * `ETag` with `If-None-Match` handling. A response that sets a cookie, or
+   * answers an `Authorization` request, is kept `private` unless the policy
+   * allows it. See ./cache-control.
+   *
+   * @example
+   * ```ts
+   * route.get('/v1/suggest', 'Actions/SuggestAction').cache({ sMaxAge: 300, staleWhileRevalidate: 60, tags: ['suggest'] })
+   * ```
+   */
+  cache: (policy: CachePolicy) => ChainableRoute
+  /**
    * Say how an uptime monitor may check this route, or that it may not.
    *
    * `buddy hq:sync` works out a check for most routes from what the router
@@ -708,6 +723,8 @@ interface RouteRateLimitConfig {
 }
 interface RouteRuntimeState {
   parseBody?: boolean
+  /** `.cache(policy)`: the cache headers for this route's responses (stacksjs/stacks#3566). */
+  cache?: CachePolicy
   middleware?: string[]
   csrfMode: RouteCsrfMode
   rateLimit?: RouteRateLimitConfig
@@ -986,6 +1003,21 @@ let routeActionRegistry: Map<string, RouterAction> | undefined
 
 /** HTTP methods that mutate state and therefore need CSRF protection. */
 const CSRF_SEEDED_BY_HANDLE_REQUEST = Symbol.for('stacks.router.csrfSeededByHandleRequest')
+
+/**
+ * Set on a request whose route answers under a shared-cache policy. The CSRF
+ * cookie is one visitor's, so it is never added to a response a CDN may hand
+ * to everyone (stacksjs/stacks#3566).
+ */
+const SHARED_CACHE_ROUTE = Symbol.for('stacks.router.sharedCacheRoute')
+
+/** Whether a response's own headers let a shared cache keep it. */
+function sharedCacheableResponse(response: Response): boolean {
+  if (response.headers.has('cdn-cache-control'))
+    return true
+  const cacheControl = response.headers.get('cache-control')?.toLowerCase() ?? ''
+  return /(?:^|,)\s*(?:public|s-maxage=)/.test(cacheControl)
+}
 // Present only when formatJsonResult preapplied every framework header. The
 // numeric value doubles as the metadata marker and a conservative compression
 // input; it may overestimate the exact UTF-8 byte length, but never undershoots.
@@ -2214,6 +2246,7 @@ function finishSynchronousResult(
     || req._startNs != null
     || Array.isArray(req._afterResponse)
     || req._responseHeaders
+    || cachePolicyOf(response)
   ) {
     return
   }
@@ -2319,6 +2352,16 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
   ): Promise<Response> => {
     if (routeMatchedChannel.hasSubscribers)
       publishRouteMatch(req, routeKey, handler, routeState?.middleware)
+    // `.cache({ canonicalQuery })`: send an equivalent URL to its canonical
+    // form before doing any work, so the CDN keeps one entry for it.
+    if (routeState?.cache && isSharedCachePolicy(routeState.cache))
+      (req as unknown as Record<symbol, unknown>)[SHARED_CACHE_ROUTE] = true
+    const canonicalQuery = routeState?.cache?.canonicalQuery
+    if (canonicalQuery) {
+      const redirect = canonicalQueryRedirect(req as unknown as Request, canonicalQuery)
+      if (redirect)
+        return redirect
+    }
     // Parse body and enhance request first. parseRequestBody can throw
     // an HttpError(400) on malformed JSON (stacksjs/stacks#1859 H-5) —
     // route that to the standard error response path instead of letting
@@ -2398,6 +2441,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       && (routeFlags & ROUTE_ACCEPTS_CSRF) === 0
       && !routeState?.middleware?.length
       && !routeState?.rateLimit
+      && !routeState?.cache
     ) {
       try {
         preparedBaseResult = runWithRequestArguments(
@@ -2743,8 +2787,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       // read but never written. See stacksjs/stacks#1859 (CSRF
       // seeding INVESTIGATE → confirmed broken-by-default).
       if (response) {
+        const sharedPolicy = cachePolicyOf(response) ?? routeState?.cache
         if (
           (routeFlags & ROUTE_SEEDS_CSRF) !== 0
+          && !(sharedPolicy && isSharedCachePolicy(sharedPolicy))
           && !csrfHandledByOuter
           && (enhancedReq as unknown as Record<symbol, unknown>)[CSRF_SEEDED_BY_HANDLE_REQUEST] !== true
         ) {
@@ -2899,6 +2945,13 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
         }
       }
 
+      // Cache headers (stacksjs/stacks#3566): the route's `.cache()` policy,
+      // or one an action attached to its response. Before compression, so the
+      // ETag describes the body itself and a 304 skips compressing anything.
+      const cachePolicy = cachePolicyOf(response) ?? routeState?.cache
+      if (cachePolicy && response)
+        response = await applyCachePolicy(enhancedReq as unknown as Request, response, cachePolicy)
+
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is
       // set by the `compress` middleware's `handle()` when it's in this
@@ -2926,7 +2979,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     return rememberStacksRouteHandler(bindAsyncRouteHandler(handleAsyncInContext))
 
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
-    if (routeState?.middleware?.length || routeState?.rateLimit)
+    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache)
       return runWithRequestArgument(req, handleAsyncInContext, req)
 
     // Routes that reach the asynchronous handler publish there.
@@ -2993,6 +3046,7 @@ function createInertRoute(): ChainableRoute {
     skipCsrf: () => inert,
     requireCsrf: () => inert,
     rateLimit: () => inert,
+    cache: () => inert,
     monitor: () => inert,
   }
 
@@ -3063,6 +3117,13 @@ function createChainableRoute(routeStates: Map<string, RouteRuntimeState>, route
       // Forced-on mode overrides the action-level skip cache.
       for (const state of states)
         state.csrfMode = CSRF_REQUIRED
+      return chain
+    },
+
+    cache(policy) {
+      validateCachePolicy(policy)
+      for (const state of states)
+        state.cache = policy
       return chain
     },
 
@@ -4479,6 +4540,7 @@ function formatJsonResult(result: unknown, req: EnhancedRequest, linkHeader?: st
     ? undefined
     : Buffer.byteLength(body)
   const nativeColdRequest = requestMarkers[CSRF_SEEDED_BY_HANDLE_REQUEST] !== true
+    && requestMarkers[SHARED_CACHE_ROUTE] !== true
     && typeof requestMarkers[CSRF_SECURE_TRANSPORT] === 'boolean'
   const csrf = nativeColdRequest ? loadCsrfModule() : null
   const csrfCookie = canPreapplyMetadata && csrf && !(csrf instanceof Promise) && typeof csrf.createCsrfCookie === 'function'
@@ -6509,7 +6571,8 @@ function wrapHandleRequestForCsrf(bunRouter: Router): void {
 
     const response = await original(request)
 
-    if (!response)
+    // A response a CDN may hand to everyone must not carry one visitor's token.
+    if (!response || sharedCacheableResponse(response))
       return response
 
     try {

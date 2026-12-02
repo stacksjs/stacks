@@ -13,6 +13,9 @@
 // all, has, file, user, …) without `as any` casts. See
 // `./request-augmentation.ts` and stacksjs/stacks#1863 T-3.
 import './request-augmentation'
+import { response as bunRouterResponse } from '@stacksjs/bun-router'
+import type { CachePolicy } from './cache-control'
+import { validateCachePolicy, withCachePolicy } from './cache-control'
 
 export { readJsonBody, readTextBody, RequestBodyError } from './body'
 export { parseJsonText } from './json'
@@ -20,6 +23,27 @@ export type { JsonParseOptions } from './json'
 
 // Re-export everything from bun-router (includes response factory)
 export * from '@stacksjs/bun-router'
+
+/**
+ * bun-router's response factory, plus `response.cache(policy, value)`: answer
+ * with `value` (a Response, or anything `response.json` takes) under a cache
+ * policy the router applies on the way out, for a policy that depends on the
+ * request. See ./cache-control (stacksjs/stacks#3566).
+ *
+ * @example
+ * ```ts
+ * return response.cache({ sMaxAge: query.length > 3 ? 300 : 60, tags: ['suggest'] }, results)
+ * ```
+ */
+export const response: typeof bunRouterResponse & {
+  cache: (policy: CachePolicy, value?: unknown) => Response
+} = Object.assign(Object.create(bunRouterResponse) as typeof bunRouterResponse, {
+  cache(policy: CachePolicy, value?: unknown): Response {
+    validateCachePolicy(policy)
+    const answer = value instanceof Response ? value : (bunRouterResponse.json as (data: unknown) => Response)(value ?? null)
+    return withCachePolicy(answer, policy)
+  },
+})
 
 // Re-export the augmentation types so userland can refer to the marker
 // surface explicitly when needed.
@@ -97,6 +121,8 @@ export type { UrlParams } from './stacks-router'
 export { isRouterAction, provideActions, provideMiddleware, resolveActionHandler, resolveActionValidations, wrapAction } from './stacks-router'
 export { withRouteAdmission } from './stacks-router'
 export { setValidationResponse } from './stacks-router'
+export { applyCachePolicy, cacheControlValue, cachePolicyOf, canonicalQueryRedirect, cdnCacheControlValue, ifNoneMatchMatches, isSharedCachePolicy, normalizeCacheQuery, validateCachePolicy, withCachePolicy } from './cache-control'
+export type { CachePolicy, CacheQueryOptions } from './cache-control'
 export type { ValidationResponder } from './stacks-router'
 export type { RouteAdmission, WithheldRoute } from './stacks-router'
 export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, StacksHandler, StacksRouterInstance } from './stacks-router'
