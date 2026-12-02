@@ -421,3 +421,49 @@ export interface StacksOptions {
 }
 
 export type StacksConfig = Partial<StacksOptions>
+
+/**
+ * **App config namespaces** (stacksjs/stacks#3582)
+ *
+ * Every `config/<name>.ts` an app adds that is not a framework or tool config
+ * file is loaded as `config.<name>`. Augment this interface to type it:
+ *
+ *   // config/maps.ts
+ *   export interface MapsConfig { engine: 'typesense' | 'meilisearch' }
+ *
+ *   declare module '@stacksjs/types' {
+ *     interface ConfigNamespaces { maps: MapsConfig }
+ *   }
+ *
+ *   export default { engine: 'typesense' } satisfies MapsConfig
+ *
+ * It is its own interface rather than an augmentation of `StacksOptions`
+ * because the framework's defaults are typed as a complete `StacksOptions`:
+ * a required key added there would be one the defaults lack, and an app that
+ * compiles the framework from source would fail to typecheck. `config` is
+ * typed `StacksOptions & ConfigNamespaces`, so both halves read the same way.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export interface ConfigNamespaces {}
+
+/** What `config` from `@stacksjs/config` is: the framework's sections plus the app's own. */
+export type LoadedConfig = StacksOptions & ConfigNamespaces
+
+/** One problem a config file's `validate` export reports; `path` is relative to its section. */
+export interface ConfigValidatorIssue {
+  path?: string
+  message: string
+}
+
+/** What a config file's `validate` export returns: nothing or `true` when the section is fine. */
+export type ConfigValidatorResult = void | undefined | null | boolean | string | Array<string | ConfigValidatorIssue>
+
+/**
+ * The optional `validate` export of a `config/*.ts` file. It receives the
+ * section the file exports and runs at boot with the framework's validators;
+ * anything it reports stops the boot like a framework config issue.
+ *
+ *   export const validate: ConfigValidator<MapsConfig> = maps =>
+ *     maps.engine ? undefined : 'engine is required'
+ */
+export type ConfigValidator<T = unknown> = (section: T) => ConfigValidatorResult | Promise<ConfigValidatorResult>

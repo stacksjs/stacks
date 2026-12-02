@@ -94,6 +94,67 @@ export function userConfigFileNames(): string[] {
   return USER_CONFIG_FILES.flatMap(([, ...names]) => names)
 }
 
+/**
+ * Files under `config/` that configure a tool rather than a `config.*`
+ * section. Each is read directly by the tool that owns it (pickier reads
+ * `lint.ts` and `code-style.ts`, `buddy release:ios` edits `mobile.ts`,
+ * `@stacksjs/env` compiles `env.ts`, the router imports `health.ts`, the
+ * desktop build reads `desktop.ts`, ...), so the loader leaves them alone:
+ * importing them at boot would only cost time, and several import packages an
+ * app need not have installed.
+ */
+export const TOOL_CONFIG_FILES: ReadonlySet<string> = new Set([
+  'blog',
+  'buddy-bot',
+  'changelog',
+  'code-style',
+  'commit',
+  'crosswind',
+  'css',
+  'deps',
+  'desktop',
+  'env',
+  'extension',
+  'health',
+  'lint',
+  'mobile',
+  'phone',
+  'pickier',
+  'qb',
+  'query-builder',
+  'remote',
+  'screenshots',
+  'site',
+  'stacks',
+  'stories',
+  'style-guide',
+  'workflows',
+])
+
+/**
+ * The app's own config namespaces among the files in `config/`, by name
+ * (`maps` for `config/maps.ts`), sorted (stacksjs/stacks#3582).
+ *
+ * Every `config/<name>.ts` that is neither a framework config file nor a
+ * {@link TOOL_CONFIG_FILES tool's} becomes `config.<name>`. Declarations,
+ * tests and files starting with `_` or `.` are skipped, so helpers can sit
+ * beside the config files. Names are returned whether or not they are usable
+ * as a key; the loader reports the ones that are not, rather than this
+ * silently dropping a file the app expected to load.
+ *
+ * Takes a directory listing rather than reading one, so the build (which
+ * compiles these files into an app) and the loader classify identically and
+ * this module still imports nothing.
+ */
+export function appConfigFileNames(entries: readonly string[]): string[] {
+  const framework = new Set(userConfigFileNames())
+  return entries
+    .filter(entry => entry.endsWith('.ts') && !/\.(?:d|test|spec)\.ts$/.test(entry) && !/^[_.]/.test(entry))
+    .map(entry => entry.slice(0, -'.ts'.length))
+    .filter(name => !framework.has(name) && !TOOL_CONFIG_FILES.has(name))
+    .sort()
+}
+
 /** A config file the build compiled in: its `config/<name>.ts`, by name, as a static `import()`. */
 export type BundledConfig = Record<string, () => unknown>
 
@@ -105,6 +166,8 @@ export interface ConfigSource {
   root?: string
   /** The `config/<name>.ts` files that loaded, by name. Every other section is the framework default. */
   loaded: string[]
+  /** Which of `loaded` are the app's own namespaces (`config/maps.ts` as `config.maps`). Absent when there are none. */
+  app?: string[]
   /** Files that exist but threw while loading; their sections are the framework defaults too. */
   failed: Array<{ name: string, error: string }>
 }
@@ -161,5 +224,6 @@ export function describeConfigSource(source: ConfigSource): string {
   if (source.from === 'skipped') return 'config: not loaded (SKIP_CONFIG_LOADING), framework defaults throughout'
   const failed = source.failed.length ? `; failed: ${source.failed.map(file => `${file.name}.ts (${file.error})`).join(', ')}` : ''
   if (!source.loaded.length) return `config: no config/*.ts ${source.from === 'bundled' ? 'compiled into the app' : `under ${source.root ?? '.'}`}, framework defaults throughout${failed}`
-  return `config: ${source.loaded.map(name => `${name}.ts`).join(', ')} ${where}; framework defaults for the rest${failed}`
+  const app = source.app?.length ? `; app namespaces: ${source.app.map(name => `config.${name}`).join(', ')}` : ''
+  return `config: ${source.loaded.map(name => `${name}.ts`).join(', ')} ${where}${app}; framework defaults for the rest${failed}`
 }

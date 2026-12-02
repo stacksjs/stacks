@@ -1,4 +1,4 @@
-import type { StacksOptions } from '@stacksjs/types'
+import type { LoadedConfig, StacksOptions } from '@stacksjs/types'
 import { defaults } from './defaults'
 import { overrides, overridesReady } from './overrides'
 
@@ -119,8 +119,10 @@ function readMerged(prop: string): unknown {
 // The combined effect: `config.ports.api` re-evaluates `readMerged` every
 // time, so once `overridesReady` resolves, the ports values from
 // `config/ports.ts` are immediately visible.
-const proxyTarget = function configProxyTarget() { /* unused */ } as unknown as StacksOptions
-export const config: StacksOptions = new Proxy(proxyTarget, {
+const proxyTarget = function configProxyTarget() { /* unused */ } as unknown as LoadedConfig
+// `LoadedConfig`: the framework's sections plus the app's own namespaces,
+// which an app types by augmenting `ConfigNamespaces` (stacksjs/stacks#3582).
+export const config: LoadedConfig = new Proxy(proxyTarget, {
   get(_t, prop: string) {
     return readMerged(prop)
   },
@@ -181,7 +183,7 @@ export const config: StacksOptions = new Proxy(proxyTarget, {
   preventExtensions() {
     return false
   },
-}) as StacksOptions
+}) as LoadedConfig
 
 // Database config is now initialized lazily in database/utils.ts when first accessed.
 // This avoids the static import cycle config → database → orm → config that
@@ -209,7 +211,7 @@ export const config: StacksOptions = new Proxy(proxyTarget, {
  * console.log(config.ports.api) // guaranteed to be the user value
  * ```
  */
-export async function awaitConfig(): Promise<StacksOptions> {
+export async function awaitConfig(): Promise<LoadedConfig> {
   await overridesReady
   return config
 }
@@ -230,7 +232,7 @@ const globalScope = globalThis as Record<symbol, unknown>
  * resolves can still race the connection setup. The database driver flips
  * this signal to `true` once it has a working connection.
  */
-export async function awaitDatabaseConfig(): Promise<StacksOptions> {
+export async function awaitDatabaseConfig(): Promise<LoadedConfig> {
   await overridesReady
   // Database init is push-driven — we wait up to ~5s for the driver to
   // flip the readiness flag. Past that, we assume the user is running in
@@ -255,7 +257,7 @@ export function markDatabaseReady(): void {
   globalScope[DB_READY] = true
 }
 
-export function getConfig(): StacksOptions {
+export function getConfig(): LoadedConfig {
   return config
 }
 

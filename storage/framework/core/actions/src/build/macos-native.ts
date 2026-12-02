@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { parse } from '@babel/parser'
 import { isExportAllDeclaration, isExportNamedDeclaration, isExportSpecifier, isIdentifier, isImportDeclaration, isImportExpression, isImportSpecifier, isMemberExpression, isMetaProperty, isNewExpression, isStringLiteral, traverseFast } from '@babel/types'
 import { log } from '@stacksjs/cli'
-import { userConfigFileNames } from '@stacksjs/config/sources'
+import { appConfigFileNames, userConfigFileNames } from '@stacksjs/config/sources'
 import { AGENT_MANIFEST, agentHostArguments, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { blankScriptDirectives, extractScriptBlocks, substituteInterpolationsInPlace } from '@stacksjs/stx/stx-virtual-ts'
@@ -396,9 +396,10 @@ export async function appClientScripts(root: string, outDir: string): Promise<Re
 
 /**
  * The project's config files a compiled app carries, by name (`app`): every
- * `config/<name>.ts` the config loader reads that the project has. The loader
- * cannot follow its own `import()` into a compiled app, so the entry names
- * these statically instead (stacksjs/stacks#3368).
+ * `config/<name>.ts` the config loader reads that the project has, the app's
+ * own namespaces included (`config/maps.ts`, stacksjs/stacks#3582). The
+ * loader cannot follow its own `import()` into a compiled app, so the entry
+ * names these statically instead (stacksjs/stacks#3368).
  */
 export function appConfigFiles(root: string): Record<string, string> {
   const files: Record<string, string> = {}
@@ -406,6 +407,9 @@ export function appConfigFiles(root: string): Record<string, string> {
     const file = join(root, 'config', `${name}.ts`)
     if (existsSync(file)) files[name] = file
   }
+  const directory = join(root, 'config')
+  for (const name of appConfigFileNames(existsSync(directory) ? readdirSync(directory) : []))
+    files[name] = join(directory, `${name}.ts`)
   return files
 }
 

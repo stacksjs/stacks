@@ -15,6 +15,7 @@ source and retained evidence; driver limits are explicit.
 ## Inside the skill
 
 - Loading and readiness
+- App config namespaces
 - Driver capability evidence
 - Framework feature gates
 - Native resource discovery

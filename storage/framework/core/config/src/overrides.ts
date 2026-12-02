@@ -7,14 +7,15 @@
  */
 
 import type { StacksConfig } from '@stacksjs/types'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { projectPath } from '@stacksjs/path'
 import { defaults } from './defaults'
 import type { BundledConfig, ConfigSource } from './sources'
 import { plainEnv } from './plain-env'
-import { bundledConfig, OVERRIDES_READY_KEY, recordConfigSource, USER_CONFIG_FILES } from './sources'
+import type { ConfigValidationIssue } from './validators'
+import { appConfigFileNames, bundledConfig, OVERRIDES_READY_KEY, recordConfigSource, USER_CONFIG_FILES } from './sources'
 import { validateConfig } from './validators'
 
 // PRODUCTION BINARY MODE: Skip runtime config loading
@@ -203,6 +204,40 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
   const source: ConfigSource = skipConfigLoading
     ? { from: 'skipped', loaded: [], failed: [] }
     : bundled ? { from: 'bundled', loaded: [], failed: [] } : { from: 'files', root, loaded: [], failed: [] }
+
+  /** Every loaded file's `validate` export, run with the framework validators. */
+  const validators: Array<{ key: string, name: string, validate: (section: unknown) => unknown }> = []
+
+  /** Import `config/<name>.ts` and store its default export as `config.<key>`. */
+  async function loadConfigFile(key: string, name: string): Promise<void> {
+    const modulePath = bundled ? `config/${name}.ts (compiled in)` : userConfigUrl(name, root)
+    try {
+      const mod = bundled ? await bundled[name]!() as ConfigModule : await import(modulePath) as ConfigModule
+      if (mod?.default !== undefined) {
+        (overrides as Record<string, unknown>)[key] = mod.default
+        source.loaded.push(name)
+        if (typeof mod.validate === 'function')
+          validators.push({ key, name, validate: mod.validate })
+      }
+    }
+    catch (err: unknown) {
+      // Distinguish "file simply doesn't exist" from "file exists but is
+      // malformed". The first is the common case (projects don't ship
+      // every config category) and is fine to silence. The second is a
+      // bug that used to silently fall through to defaults — surface it
+      // on stderr so users can spot the typo / syntax error in their
+      // config file. A compiled-in file exists by definition.
+      const code = (err as { code?: string })?.code
+      const msg = (err as { message?: string })?.message ?? String(err)
+      const isMissing = !bundled && (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND' || /Cannot find module/i.test(msg))
+      if (!isMissing) {
+        source.failed.push({ name, error: msg })
+        // eslint-disable-next-line no-console
+        console.warn(`[config] Failed to load ${String(key)} config from ${modulePath}: ${msg}`)
+      }
+    }
+  }
+
   const promise = skipConfigLoading
     ? Promise.resolve(overrides).then((loaded) => {
       recordConfigSource(source)
@@ -211,31 +246,18 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
     : Promise.all(USER_CONFIG_FILES.map(async ([key, ...names]) => {
       const name = bundled ? bundledConfigName(bundled, names) : resolveUserConfigName(names as [string, ...string[]], root)
       if (name === undefined) return
-      const modulePath = bundled ? `config/${name}.ts (compiled in)` : userConfigUrl(name, root)
-      try {
-        const mod = bundled ? await bundled[name]!() as { default?: unknown } : await import(modulePath)
-        if (mod?.default !== undefined) {
-          (overrides as Record<string, unknown>)[key] = mod.default
-          source.loaded.push(name)
-        }
-      }
-      catch (err: unknown) {
-        // Distinguish "file simply doesn't exist" from "file exists but is
-        // malformed". The first is the common case (projects don't ship
-        // every config category) and is fine to silence. The second is a
-        // bug that used to silently fall through to defaults — surface it
-        // on stderr so users can spot the typo / syntax error in their
-        // config file. A compiled-in file exists by definition.
-        const code = (err as { code?: string })?.code
-        const msg = (err as { message?: string })?.message ?? String(err)
-        const isMissing = !bundled && (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND' || /Cannot find module/i.test(msg))
-        if (!isMissing) {
-          source.failed.push({ name, error: msg })
-          // eslint-disable-next-line no-console
-          console.warn(`[config] Failed to load ${String(key)} config from ${modulePath}: ${msg}`)
-        }
-      }
-    })).then(() => {
+      await loadConfigFile(key, name)
+    })).then(async () => {
+      // The app's own namespaces load after the framework's, so a framework
+      // section is complete before any app file could read it
+      // (stacksjs/stacks#3582). A name that cannot be a key, or that is a
+      // framework key, is reported and never loaded: it must not shadow the
+      // framework section.
+      const { names, issues: namespaceIssues } = appConfigNamespaces(bundled ? Object.keys(bundled).map(name => `${name}.ts`) : listConfigDirectory(root!))
+      await Promise.all(names.map(name => loadConfigFile(name, name)))
+      const app = names.filter(name => source.loaded.includes(name))
+      if (app.length) source.app = app
+
       // Boot-time validation (stacksjs/stacks#1874 F-6). The validators
       // exist in `validators.ts` but were previously never invoked
       // automatically — a typo like `database: { default: 'mysq' }`
@@ -243,21 +265,31 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       // crash deep inside a query builder. Now: gather all issues,
       // print a structured report, and throw with a clear summary so
       // the bug stops at boot instead of trickling downstream.
-      if (!skipConfigValidation) {
-        const issues = validateConfig(overrides)
-        if (issues.length > 0) {
+      if (skipConfigValidation) {
+        for (const issue of namespaceIssues) {
           // eslint-disable-next-line no-console
-          console.error('[config] Configuration issues detected:')
-          for (const issue of issues) {
-            // eslint-disable-next-line no-console
-            console.error(`  • ${issue.path}: ${issue.message}`)
-          }
-          const summary = issues.map(i => `  • ${i.path}: ${i.message}`).join('\n')
-          throw new Error(
-            `[config] ${issues.length} configuration issue(s) detected at boot:\n${summary}\n`
-            + `Set SKIP_CONFIG_VALIDATION=true to bypass (e.g. when running migrations against partial config).`,
-          )
+          console.warn(`[config] ${issue.path}: ${issue.message} (not loaded)`)
         }
+        return overrides
+      }
+
+      const issues = [
+        ...namespaceIssues,
+        ...validateConfig(overrides),
+        ...await runConfigValidators(validators, overrides as Record<string, unknown>),
+      ]
+      if (issues.length > 0) {
+        // eslint-disable-next-line no-console
+        console.error('[config] Configuration issues detected:')
+        for (const issue of issues) {
+          // eslint-disable-next-line no-console
+          console.error(`  • ${issue.path}: ${issue.message}`)
+        }
+        const summary = issues.map(i => `  • ${i.path}: ${i.message}`).join('\n')
+        throw new Error(
+          `[config] ${issues.length} configuration issue(s) detected at boot:\n${summary}\n`
+          + `Set SKIP_CONFIG_VALIDATION=true to bypass (e.g. when running migrations against partial config).`,
+        )
       }
       return overrides
     }).finally(() => {
@@ -268,6 +300,122 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
   globalScope[READY_KEY] = promise
   return promise
 })()
+
+/** What the loader reads from a `config/*.ts` module. */
+interface ConfigModule {
+  default?: unknown
+  validate?: (section: unknown) => unknown
+}
+
+/** The file names in the project's `config/`, or none when it has no such directory. */
+function listConfigDirectory(root: string): string[] {
+  try {
+    return readdirSync(resolve(root, 'config'))
+  }
+  catch {
+    return []
+  }
+}
+
+/**
+ * Keys an app file may not take. `then` would make `config` look like a
+ * Promise to every `await` that touches it, and the `Object.prototype` names
+ * are not data keys at all.
+ */
+function isReservedKey(name: string): boolean {
+  return name === 'then' || name in Object.prototype
+}
+
+/**
+ * The app's config namespaces among `entries` (a `config/` listing), split
+ * into the ones that can load and the issues that stop the rest
+ * (stacksjs/stacks#3582). Exported for tests.
+ */
+export function appConfigNamespaces(entries: readonly string[]): { names: string[], issues: ConfigValidationIssue[] } {
+  const frameworkKeys = new Set<string>([
+    ...USER_CONFIG_FILES.map(([key]) => key),
+    ...Object.keys(defaultsForOverrides()),
+    ...Object.keys(defaults),
+  ])
+  const names: string[] = []
+  const issues: ConfigValidationIssue[] = []
+
+  for (const name of appConfigFileNames(entries)) {
+    const file = `config/${name}.ts`
+    if (!/^[A-Z_$][\w$]*$/i.test(name)) {
+      const suggestion = name.replace(/[^\w$]+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '').replace(/^\d+/, '')
+      issues.push({
+        path: file,
+        message: `"${name}" is not a valid identifier, so it cannot be a config key.${suggestion ? ` Rename it to config/${suggestion}.ts to read it as config.${suggestion}.` : ''}`,
+      })
+      continue
+    }
+    if (frameworkKeys.has(name)) {
+      const owner = USER_CONFIG_FILES.find(([key]) => key === name)
+      issues.push({
+        path: file,
+        message: owner
+          ? `would define config.${name}, which the framework reads from config/${owner[1]}.ts. Configure it there, or rename ${file}.`
+          : `would define config.${name}, which is a framework config key. Rename ${file}.`,
+      })
+      continue
+    }
+    if (isReservedKey(name)) {
+      issues.push({ path: file, message: `"${name}" is reserved and cannot be a config key. Rename ${file}.` })
+      continue
+    }
+    names.push(name)
+  }
+
+  return { names, issues }
+}
+
+/**
+ * Run each config file's `validate` export against the section it exported
+ * (stacksjs/stacks#3582). A validator returns nothing (or `true`) when the
+ * section is fine, or a message, or a list of messages and
+ * `{ path, message }` issues with `path` relative to the section. `false`
+ * and a throw are issues too. Exported for tests.
+ */
+export async function runConfigValidators(
+  validators: ReadonlyArray<{ key: string, name: string, validate: (section: unknown) => unknown }>,
+  sections: Record<string, unknown>,
+): Promise<ConfigValidationIssue[]> {
+  const issues: ConfigValidationIssue[] = []
+
+  for (const { key, name, validate } of validators) {
+    let result: unknown
+    try {
+      result = await validate(sections[key])
+    }
+    catch (err) {
+      issues.push({ path: key, message: `validate() in config/${name}.ts threw: ${(err as { message?: string })?.message ?? String(err)}` })
+      continue
+    }
+
+    if (result === undefined || result === null || result === true)
+      continue
+    if (result === false) {
+      issues.push({ path: key, message: `rejected by validate() in config/${name}.ts` })
+      continue
+    }
+
+    for (const entry of Array.isArray(result) ? result : [result]) {
+      if (typeof entry === 'string') {
+        issues.push({ path: key, message: entry })
+      }
+      else if (entry && typeof entry === 'object' && typeof (entry as { message?: unknown }).message === 'string') {
+        const { path, message } = entry as { path?: string, message: string }
+        issues.push({ path: path ? `${key}.${path}` : key, message })
+      }
+      else {
+        issues.push({ path: key, message: `validate() in config/${name}.ts returned ${JSON.stringify(entry)}; expected messages or { path, message } issues` })
+      }
+    }
+  }
+
+  return issues
+}
 
 /** The first of a config's accepted names the app compiled in, if any. */
 function bundledConfigName(bundled: BundledConfig, names: readonly string[]): string | undefined {

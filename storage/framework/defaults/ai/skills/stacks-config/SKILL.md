@@ -37,6 +37,32 @@ dependency-free `@stacksjs/config/sources` (it throws once config has loaded).
 or `skipped`, the files that loaded and those that threw.
 `describeConfigSource()` turns that into one log line.
 
+## App config namespaces
+
+Every `config/<name>.ts` that is not a framework file (`USER_CONFIG_FILES`) or
+a tool's (`TOOL_CONFIG_FILES`: lint, code-style, env, mobile, desktop,
+health, ...) loads as `config.<name>` after the framework files, in file and
+bundled mode alike (`appConfigFileNames()` classifies; the desktop build
+compiles them in). Type it by augmenting `ConfigNamespaces`, never
+`StacksOptions` (the framework defaults are a complete `StacksOptions`):
+
+~~~ts
+// config/maps.ts
+declare module '@stacksjs/types' {
+  interface ConfigNamespaces { maps: MapsConfig }
+}
+export const validate: ConfigValidator<MapsConfig> = maps => maps.engine ? undefined : 'engine is required'
+export default { engine: 'typesense' } satisfies MapsConfig
+~~~
+
+The name must be an identifier (`my-maps.ts` is refused, suggesting
+`myMaps.ts`); a framework key (`featureFlags.ts`) or `then` / an
+`Object.prototype` name is refused and never shadows anything. Refusals and a
+config file's optional `validate(section)` export (any loaded file, framework
+ones included) join the boot validation issues; `SKIP_CONFIG_VALIDATION=true`
+downgrades refusals to warnings. `ConfigSource.app` and
+`describeConfigSource()` name the loaded namespaces.
+
 Individual exports (app, auth, database, queue, filesystems and others) are also
 available. Use the matching `satisfies ...Config` type or define helper.
 `defineModel` belongs to `@stacksjs/orm`. App registries are owned by their
@@ -121,7 +147,7 @@ editing a nested live object is not the same as persisting that source file.
 ## Sources and verification
 
 Public contract: `storage/framework/core/config/src/index.ts`,
-`config.ts`, `overrides.ts`, `capabilities.ts`,
+`config.ts`, `overrides.ts`, `sources.ts`, `capabilities.ts`,
 `features.ts`, `discovered-resources.ts` and `request-context.ts`.
 Retained tests are under `core/config/tests/`; driver readiness also has
 `core/search-engine/tests/early-proxy.test.ts`.

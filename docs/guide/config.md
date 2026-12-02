@@ -518,6 +518,72 @@ if (config.has('services.stripe')) {
 const mailConfig = config('mail')
 ```
 
+## Your Own Config Files
+
+An app can add its own namespaces next to the framework's. Every
+`config/<name>.ts` that is not a framework config file is loaded as
+`config.<name>`, after the framework files, with the same environment
+handling and boot validation:
+
+```typescript
+// config/maps.ts
+import type { ConfigValidator } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
+
+export interface MapsConfig {
+  engine: 'typesense' | 'meilisearch'
+  maxZoom: number
+}
+
+// Types `config.maps` everywhere in the app.
+declare module '@stacksjs/types' {
+  interface ConfigNamespaces {
+    maps: MapsConfig
+  }
+}
+
+// Optional: runs at boot with the framework's validators. Return nothing
+// when the section is fine, or messages / `{ path, message }` issues.
+export const validate: ConfigValidator<MapsConfig> = maps =>
+  maps.maxZoom > 22 ? [{ path: 'maxZoom', message: 'at most 22' }] : undefined
+
+export default {
+  engine: env.MAPS_ENGINE === 'meilisearch' ? 'meilisearch' : 'typesense',
+  maxZoom: 18,
+} satisfies MapsConfig
+```
+
+```typescript
+import { config } from '@stacksjs/config'
+
+config.maps.engine // 'typesense' | 'meilisearch', in actions, commands and tests
+```
+
+The rules:
+
+- **The name is the file's basename** and must be a valid identifier:
+  `config/maps.ts` is `config.maps`, `config/my-maps.ts` is a boot error that
+  suggests `config/myMaps.ts`.
+- **Framework keys are taken.** A file that would define a framework section
+  (`config/featureFlags.ts`, whose section the framework reads from
+  `config/feature-flags.ts`) is never loaded, so it cannot shadow the
+  framework, and the boot error names both files. `then` and the
+  `Object.prototype` names are reserved too.
+- **Tool config files are left alone.** Files read directly by their tool,
+  such as `lint.ts`, `code-style.ts`, `env.ts`, `mobile.ts`, `desktop.ts` and
+  `health.ts`, are not loaded into `config` (`TOOL_CONFIG_FILES` in
+  `@stacksjs/config/sources` lists them). Neither are `*.d.ts`, `*.test.ts`
+  and files starting with `_`, so helpers can sit beside your config.
+- **Type it through `ConfigNamespaces`**, not `StacksOptions`: the framework's
+  defaults are a complete `StacksOptions`, and a key added there would be one
+  they lack.
+- **Compiled apps carry it.** A desktop build compiles your namespaces in
+  alongside the framework files, and `describeConfigSource()` lists them
+  (`app namespaces: config.maps`).
+- A boot error from a refused name or a failing `validate` can be bypassed
+  with `SKIP_CONFIG_VALIDATION=true`, like any other validation issue; a
+  refused file still does not load.
+
 ## Environment Helpers
 
 ```typescript

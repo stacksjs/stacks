@@ -131,13 +131,17 @@ describe('appConfigFiles', () => {
     const root = mkdtempSync(join(tmpdir(), 'stacks-app-config-'))
     try {
       mkdirSync(join(root, 'config'))
-      for (const name of ['app', 'database', 'feature-flags', 'stx', 'desktop'])
+      for (const name of ['app', 'database', 'feature-flags', 'stx', 'desktop', 'lint', 'maps', '_helpers'])
         writeFileSync(join(root, 'config', `${name}.ts`), 'export default {}\n')
 
+      // `maps` is the app's own namespace (stacksjs/stacks#3582); `desktop`
+      // and `lint` belong to tools that read them directly, and `_helpers`
+      // is a helper, so none of those is compiled in.
       expect(appConfigFiles(root)).toEqual({
         'app': join(root, 'config/app.ts'),
         'database': join(root, 'config/database.ts'),
         'feature-flags': join(root, 'config/feature-flags.ts'),
+        'maps': join(root, 'config/maps.ts'),
         'stx': join(root, 'config/stx.ts'),
       })
     }

@@ -671,6 +671,10 @@ function validateConfig() {
 | `team` | Team settings |
 | `ui` | UI configuration |
 
+Any other `config/<name>.ts` your app adds is its own namespace,
+`config.<name>`, typed by augmenting `ConfigNamespaces`. See
+[Your Own Config Files](/guide/config#your-own-config-files).
+
 ### Configuration Loading Order
 
 1. Default values from `storage/framework/core/config/src/defaults.ts`
