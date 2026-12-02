@@ -1,3 +1,4 @@
+@import('../UI/Card')
 <script client>
 // The shape of a record that is still being asked for: a card for each
 // section, each a heading and pairs of a label and its value, laid out as the

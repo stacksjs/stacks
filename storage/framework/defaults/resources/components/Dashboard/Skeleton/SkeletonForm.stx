@@ -1,3 +1,4 @@
+@import('../UI/Card')
 <script client>
 // The shape of a form that is still being asked for: a card with a heading
 // and a label over an input for each field, in the half of the page the form

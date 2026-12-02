@@ -1,3 +1,4 @@
+@import('../UI/Card')
 <script client>
 // The shape of a grid of cards that is still being asked for: stat cards, or
 // cards of a heading and a few lines, on the grid they will have. A stat card
