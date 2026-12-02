@@ -467,6 +467,7 @@ const config: BunPressOptions = {
             { text: 'Forms', link: '/skills/domain/forms' },
             { text: 'Sites', link: '/skills/domain/sites' },
             { text: 'HQ', link: '/skills/domain/hq' },
+            { text: 'Maps', link: '/skills/domain/maps' },
             { text: 'AnalyticsHQ', link: '/skills/domain/analyticshq' },
             { text: 'BugHQ', link: '/skills/domain/bughq' },
             { text: 'CommsHQ', link: '/skills/domain/commshq' },

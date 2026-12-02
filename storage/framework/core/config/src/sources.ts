@@ -61,6 +61,7 @@ export const USER_CONFIG_FILES: ReadonlyArray<readonly [string, string, ...strin
   ['library', 'library'],
   ['logging', 'logging'],
   ['malware', 'malware'],
+  ['maps', 'maps'],
   ['marketing', 'marketing'],
   ['monitoring', 'monitoring'],
   ['notification', 'notification'],

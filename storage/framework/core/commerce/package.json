@@ -64,6 +64,7 @@
     "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/events": "workspace:*",
     "@stacksjs/logging": "workspace:*",
+    "@stacksjs/maps": "workspace:*",
     "@stacksjs/orm": "workspace:*",
     "@stacksjs/payments": "workspace:*",
     "@stacksjs/realtime": "workspace:*",

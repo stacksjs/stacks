@@ -47,16 +47,16 @@ compiles them in). Type it by augmenting `ConfigNamespaces`, never
 `StacksOptions` (the framework defaults are a complete `StacksOptions`):
 
 ~~~ts
-// config/maps.ts
+// config/fleet.ts
 declare module '@stacksjs/types' {
-  interface ConfigNamespaces { maps: MapsConfig }
+  interface ConfigNamespaces { fleet: FleetConfig }
 }
-export const validate: ConfigValidator<MapsConfig> = maps => maps.engine ? undefined : 'engine is required'
-export default { engine: 'typesense' } satisfies MapsConfig
+export const validate: ConfigValidator<FleetConfig> = fleet => fleet.engine ? undefined : 'engine is required'
+export default { engine: 'typesense' } satisfies FleetConfig
 ~~~
 
-The name must be an identifier (`my-maps.ts` is skipped with a warning
-suggesting `myMaps.ts`, and is not loaded); a framework key (`featureFlags.ts`) or `then` / an
+The name must be an identifier (`my-fleet.ts` is skipped with a warning
+suggesting `myFleet.ts`, and is not loaded); a framework key (`featureFlags.ts`) or `then` / an
 `Object.prototype` name is refused and never shadows anything. Refusals and a
 config file's optional `validate(section)` export (any loaded file, framework
 ones included) join the boot validation issues; `SKIP_CONFIG_VALIDATION=true`

@@ -186,3 +186,25 @@ describe('nominatim precision mapping', () => {
     }
   })
 })
+
+describe('delivery geocoding follows config/maps.ts (#3564)', () => {
+  it('geocodes through the driver @stacksjs/maps resolves, keeping the precision floor', async () => {
+    const { fakeGeocodingDriver, Geocoder } = await import('@stacksjs/maps')
+    const { geocode, setGeocodingDriver } = await import('../src/shippings/geocoding')
+    setGeocodingDriver(null)
+    Geocoder.use(fakeGeocodingDriver([
+      { id: 'a', result: { text: '3821 Grand View Blvd, Los Angeles', center: { lat: 34.0128, lng: -118.4361 }, placeType: 'address', properties: { precision: 'rooftop' } } },
+      { id: 'b', result: { text: '90066, Los Angeles', center: { lat: 34.0, lng: -118.43 }, placeType: 'postcode' } },
+    ], { name: `maps-fake-${Date.now()}` }))
+    try {
+      const found = await geocode({ street: '3821 Grand View Blvd', city: 'Los Angeles' })
+      expect(found).toMatchObject({ precision: 'rooftop', confidence: 1, latitude: 34.0128 })
+      expect(found?.provider).toStartWith('maps-fake-')
+      // A postcode centroid is still refused for delivery.
+      expect(await geocode({ street: '90066', city: 'Los Angeles' })).toBeNull()
+    }
+    finally {
+      Geocoder.reset()
+    }
+  })
+})

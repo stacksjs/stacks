@@ -24,6 +24,7 @@ import type {
   LibraryConfig,
   LoggingConfig,
   MalwareConfig,
+  MapsConfig,
   MarketingConfig,
   MonitoringConfig,
   NotificationConfig,
@@ -206,6 +207,13 @@ export interface StacksOptions {
    * for `@stacksjs/malware`.
    */
   malware: MalwareConfig
+
+  /**
+   * **Maps Options**
+   *
+   * The geocoding driver `@stacksjs/maps` uses, and the tiles a map loads.
+   */
+  maps: MapsConfig
 
   /**
    * **Errors Options**
@@ -428,14 +436,14 @@ export type StacksConfig = Partial<StacksOptions>
  * Every `config/<name>.ts` an app adds that is not a framework or tool config
  * file is loaded as `config.<name>`. Augment this interface to type it:
  *
- *   // config/maps.ts
- *   export interface MapsConfig { engine: 'typesense' | 'meilisearch' }
+ *   // config/fleet.ts
+ *   export interface FleetConfig { engine: 'typesense' | 'meilisearch' }
  *
  *   declare module '@stacksjs/types' {
- *     interface ConfigNamespaces { maps: MapsConfig }
+ *     interface ConfigNamespaces { fleet: FleetConfig }
  *   }
  *
- *   export default { engine: 'typesense' } satisfies MapsConfig
+ *   export default { engine: 'typesense' } satisfies FleetConfig
  *
  * It is its own interface rather than an augmentation of `StacksOptions`
  * because the framework's defaults are typed as a complete `StacksOptions`:

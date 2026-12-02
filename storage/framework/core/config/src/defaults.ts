@@ -186,6 +186,12 @@ export const defaults: StacksOptions = {
     surfaces: { storage: true, forms: true, email: true, ai: true, fileManager: true, validation: true },
   },
 
+  // Geocoding needs no account by default: Nominatim. `MAPS_DRIVER=mapshq`
+  // (after `buddy hq:connect mapshq`) switches providers with no code change.
+  maps: {
+    driver: plainEnv('MAPS_DRIVER') || 'nominatim',
+  },
+
   cloud: {
     infrastructure: {
       type: 'serverless',

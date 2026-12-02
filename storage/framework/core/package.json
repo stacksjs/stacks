@@ -363,6 +363,7 @@
     "@stacksjs/lint": "0.75.760",
     "@stacksjs/logging": "0.75.760",
     "@stacksjs/malware": "0.75.760",
+    "@stacksjs/maps": "0.75.760",
     "@stacksjs/mobile": "0.75.760",
     "@stacksjs/notifications": "0.75.760",
     "@stacksjs/objects": "0.75.760",

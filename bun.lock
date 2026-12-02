@@ -73,6 +73,7 @@
         "@stacksjs/lint": "0.75.760",
         "@stacksjs/logging": "0.75.760",
         "@stacksjs/malware": "0.75.760",
+        "@stacksjs/maps": "0.75.760",
         "@stacksjs/mobile": "0.75.760",
         "@stacksjs/newsletter": "0.75.760",
         "@stacksjs/notifications": "0.75.760",
@@ -590,6 +591,7 @@
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/events": "workspace:*",
         "@stacksjs/logging": "workspace:*",
+        "@stacksjs/maps": "workspace:*",
         "@stacksjs/orm": "workspace:*",
         "@stacksjs/payments": "workspace:*",
         "@stacksjs/realtime": "workspace:*",
@@ -1032,6 +1034,17 @@
         "@stacksjs/database",
         "@stacksjs/storage",
       ],
+    },
+    "storage/framework/core/maps": {
+      "name": "@stacksjs/maps",
+      "version": "0.75.760",
+      "dependencies": {
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/types": "workspace:*",
+      },
+      "devDependencies": {
+        "better-dx": "^0.2.42",
+      },
     },
     "storage/framework/core/mobile": {
       "name": "@stacksjs/mobile",
@@ -1884,6 +1897,8 @@
     "@stacksjs/mail": ["@stacksjs/mail@0.3.26", "", {}, "sha512-pwOF08FwykYQ6wGyRXt/f+mhGfdgoTvm5S/coZ+RXjBw4lOE1cL+cO9SaQFvxcpeJTTe+eCDR228vmI0bvRAdw=="],
 
     "@stacksjs/malware": ["@stacksjs/malware@workspace:storage/framework/core/malware"],
+
+    "@stacksjs/maps": ["@stacksjs/maps@workspace:storage/framework/core/maps"],
 
     "@stacksjs/mobile": ["@stacksjs/mobile@workspace:storage/framework/core/mobile"],
 

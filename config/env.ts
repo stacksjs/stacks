@@ -157,6 +157,16 @@ const envSchema = defineEnv({
     default: '',
   },
 
+  MAPS_DRIVER: {
+    validation: schema.enum(['mapshq', 'nominatim', 'photon']),
+    default: 'nominatim',
+  },
+
+  MAPSHQ_API_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
   MAPSHQ_URL: {
     validation: schema.string(),
     default: '',

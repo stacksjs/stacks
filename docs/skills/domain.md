@@ -21,6 +21,7 @@ models, actions, routes and dashboard views.
 | [Forms](/skills/domain/forms) | building persisted form definitions, conditional fields, uploads, payments, submissions, or CSV exports.. |
 | [Sites](/skills/domain/sites) | resolving multi-site tenants by host, provisioning sites, scoping queries, or authorizing site-owned content.. |
 | [HQ](/skills/domain/hq) | metering usage against a plan allowance, answering the X-HQ-Usage header, mounting an HQ service's connect and usage endpoints, or reading an HQ service from an app. |
+| [Maps](/skills/domain/maps) | geocoding an address, address typeahead, reverse geocoding, verifying a delivery address, or choosing a geocoding provider. |
 | [AnalyticsHQ](/skills/domain/analyticshq) | configuring, connecting, or tracking privacy-first web and app-mode product analytics with AnalyticsHQ. |
 | [BugHQ](/skills/domain/bughq) | configuring, connecting, or querying BugHQ error monitoring, issue triage, and production telemetry. |
 | [CommsHQ](/skills/domain/commshq) | configuring, connecting, or sending transactional and audience emails through CommsHQ or the self-hosted Stacks Mail Server. |

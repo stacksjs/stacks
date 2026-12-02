@@ -1,10 +1,12 @@
 import type { Coordinates } from '../tracking/geo'
 import type { GeocodePrecision, GeocodeQuery, GeocodeResult, GeocodingDriver, GeocodingOptions } from './types'
 import { distanceInMeters } from '../tracking/geo'
-import { nominatimDriver } from './nominatim'
+import { Geocoder } from '@stacksjs/maps'
+import { fromMapsDriver, nominatimDriver } from './nominatim'
 import { formatQuery, PRECISION_RANK } from './types'
 
-export { nominatimDriver } from './nominatim'
+export { fromMapsDriver, nominatimDriver } from './nominatim'
+export type { NominatimOptions } from './nominatim'
 export type {
   GeocodePrecision,
   GeocodeQuery,
@@ -16,13 +18,29 @@ export { formatQuery, PRECISION_RANK } from './types'
 
 let configured: GeocodingDriver | null = null
 
-/** Swap the provider once, at boot. */
-export function setGeocodingDriver(driver: GeocodingDriver): void {
+/**
+ * Use this driver instead of `config/maps.ts`.
+ *
+ * @deprecated Choose the provider in `config/maps.ts` (or `MAPS_DRIVER`);
+ * pass `{ driver }` to `geocode()` for one call. Kept so code that set a
+ * driver at boot keeps working.
+ */
+export function setGeocodingDriver(driver: GeocodingDriver | null): void {
   configured = driver
 }
 
+/**
+ * The driver set with `setGeocodingDriver`, or Nominatim.
+ *
+ * @deprecated Use `resolveGeocodingDriver()`, which follows `config/maps.ts`.
+ */
 export function geocodingDriver(): GeocodingDriver {
   return configured ?? nominatimDriver()
+}
+
+/** The driver deliveries geocode with: one set by `setGeocodingDriver`, or the one `config/maps.ts` names (stacksjs/stacks#3564). */
+export async function resolveGeocodingDriver(): Promise<GeocodingDriver> {
+  return configured ?? fromMapsDriver((await Geocoder.resolve()).driver)
 }
 
 /**
@@ -42,7 +60,7 @@ export async function geocode(
   query: GeocodeQuery,
   options: GeocodingOptions = {},
 ): Promise<GeocodeResult | null> {
-  const driver = options.driver ?? geocodingDriver()
+  const driver = options.driver ?? await resolveGeocodingDriver()
   const minimum = options.minimumPrecision ?? 'street'
   const key = `geocode:${driver.name}:${formatQuery(query).toLowerCase()}`
 

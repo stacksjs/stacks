@@ -2,7 +2,7 @@
  * An app's own `config/<name>.ts` becomes `config.<name>` (stacksjs/stacks#3582).
  *
  * `config.*` used to be built only from the framework's fixed list of files,
- * so an app's `config/maps.ts` was never loaded and `config.maps` was
+ * so an app's `config/fleet.ts` was never loaded and `config.fleet` was
  * undefined. The loader runs once per process, so each boot case starts a
  * child in a throwaway project; the classification rules are tested directly.
  */
@@ -65,9 +65,9 @@ async function boot(root: string, keys: string[], options: { prelude?: string, e
 describe('which config/ files are app namespaces', () => {
   test('anything that is not a framework or tool config file, skipping helpers, tests and declarations', () => {
     expect(appConfigFileNames([
-      'maps.ts', 'app2.ts', 'app.ts', 'stx.ts', 'feature-flags.ts', 'lint.ts', 'env.ts', 'health.ts',
-      'README.md', '_shared.ts', '.hidden.ts', 'types.d.ts', 'maps.test.ts', 'maps.spec.ts',
-    ])).toEqual(['app2', 'maps'])
+      'fleet.ts', 'app2.ts', 'app.ts', 'stx.ts', 'feature-flags.ts', 'lint.ts', 'env.ts', 'health.ts',
+      'README.md', '_shared.ts', '.hidden.ts', 'types.d.ts', 'fleet.test.ts', 'fleet.spec.ts',
+    ])).toEqual(['app2', 'fleet'])
   })
 
   test('no framework config file is also a tool file', () => {
@@ -76,7 +76,7 @@ describe('which config/ files are app namespaces', () => {
   })
 
   test('a valid, unclaimed name loads', () => {
-    expect(appConfigNamespaces(['maps.ts', 'app2.ts'])).toEqual({ names: ['app2', 'maps'], issues: [], skipped: [] })
+    expect(appConfigNamespaces(['fleet.ts', 'app2.ts'])).toEqual({ names: ['app2', 'fleet'], issues: [], skipped: [] })
   })
 
   test('a name that is a framework key is refused, naming both files', () => {
@@ -91,13 +91,13 @@ describe('which config/ files are app namespaces', () => {
   test('a name that is not an identifier is skipped, not fatal, with the name that would work', () => {
     // Before namespaces every non-framework file in config/ was ignored; a
     // hyphenated helper or fixture there must not stop the app booting.
-    const { names, issues, skipped } = appConfigNamespaces(['my-maps.ts', 'editor-sibling.ts'])
+    const { names, issues, skipped } = appConfigNamespaces(['my-fleet.ts', 'editor-sibling.ts'])
     expect(names).toEqual([])
     expect(issues).toEqual([])
     expect(skipped).toHaveLength(2)
     expect(skipped).toEqual(expect.arrayContaining([
       { path: 'config/editor-sibling.ts', message: expect.stringContaining('config/editorSibling.ts') },
-      { path: 'config/my-maps.ts', message: expect.stringContaining('config/myMaps.ts') },
+      { path: 'config/my-fleet.ts', message: expect.stringContaining('config/myFleet.ts') },
     ]))
   })
 
@@ -111,7 +111,7 @@ describe('which config/ files are app namespaces', () => {
 
 describe('a config file\'s validate export', () => {
   const run = (validate: (section: unknown) => unknown, section: unknown = { engine: 'typesense' }) =>
-    runConfigValidators([{ key: 'maps', name: 'maps', validate }], { maps: section })
+    runConfigValidators([{ key: 'fleet', name: 'fleet', validate }], { fleet: section })
 
   test('nothing, true or an empty list is a pass', async () => {
     expect(await run(() => undefined)).toEqual([])
@@ -126,40 +126,40 @@ describe('a config file\'s validate export', () => {
   })
 
   test('messages and issues are reported under the section', async () => {
-    expect(await run(() => 'engine is required')).toEqual([{ path: 'maps', message: 'engine is required' }])
+    expect(await run(() => 'engine is required')).toEqual([{ path: 'fleet', message: 'engine is required' }])
     expect(await run(async () => [{ path: 'engine', message: 'unknown engine' }, 'second'])).toEqual([
-      { path: 'maps.engine', message: 'unknown engine' },
-      { path: 'maps', message: 'second' },
+      { path: 'fleet.engine', message: 'unknown engine' },
+      { path: 'fleet', message: 'second' },
     ])
   })
 
   test('false and a throw are issues, not crashes', async () => {
-    expect(await run(() => false)).toEqual([{ path: 'maps', message: 'rejected by validate() in config/maps.ts' }])
-    expect(await run(() => { throw new Error('boom') })).toEqual([{ path: 'maps', message: 'validate() in config/maps.ts threw: boom' }])
+    expect(await run(() => false)).toEqual([{ path: 'fleet', message: 'rejected by validate() in config/fleet.ts' }])
+    expect(await run(() => { throw new Error('boom') })).toEqual([{ path: 'fleet', message: 'validate() in config/fleet.ts threw: boom' }])
   })
 })
 
 describe('booting an app with its own config namespaces', () => {
-  test('config/maps.ts is config.maps, beside a second namespace, and the source names them', async () => {
+  test('config/fleet.ts is config.fleet, beside a second namespace, and the source names them', async () => {
     const root = project({
-      'config/maps.ts': `export default { engine: 'typesense' }\n`,
+      'config/fleet.ts': `export default { engine: 'typesense' }\n`,
       'config/app2.ts': `export default { colour: 'blue' }\n`,
       'config/app.ts': `export default { name: 'Namespaced' }\n`,
     })
-    const { out, stderr } = await boot(root, ['maps', 'app2'])
+    const { out, stderr } = await boot(root, ['fleet', 'app2'])
 
     expect(out.error, stderr).toBeNull()
-    expect(out.values).toEqual({ maps: { engine: 'typesense' }, app2: { colour: 'blue' } })
-    expect(out.source).toMatchObject({ from: 'files', loaded: ['app', 'app2', 'maps'], app: ['app2', 'maps'], failed: [] })
-    expect(out.described).toContain('app namespaces: config.app2, config.maps')
+    expect(out.values).toEqual({ fleet: { engine: 'typesense' }, app2: { colour: 'blue' } })
+    expect(out.source).toMatchObject({ from: 'files', loaded: ['app', 'app2', 'fleet'], app: ['app2', 'fleet'], failed: [] })
+    expect(out.described).toContain('app namespaces: config.app2, config.fleet')
   }, 30_000)
 
   test('tool config files are not loaded as namespaces', async () => {
     const root = project({
-      'config/maps.ts': `export default { engine: 'typesense' }\n`,
+      'config/fleet.ts': `export default { engine: 'typesense' }\n`,
       'config/lint.ts': `throw new Error('lint.ts must not be imported by the config loader')\n`,
     })
-    const { out, stderr } = await boot(root, ['maps', 'lint'])
+    const { out, stderr } = await boot(root, ['fleet', 'lint'])
 
     expect(out.error, stderr).toBeNull()
     expect(out.values.lint).toBeUndefined()
@@ -181,58 +181,58 @@ describe('booting an app with its own config namespaces', () => {
   test('with validation skipped, a refused file is still not loaded, and says so', async () => {
     const root = project({
       'config/featureFlags.ts': `export default { shadowed: true }\n`,
-      'config/my-maps.ts': `export default { engine: 'typesense' }\n`,
+      'config/my-fleet.ts': `export default { engine: 'typesense' }\n`,
     })
-    const { out, stderr } = await boot(root, ['featureFlags', 'my-maps'], { env: { SKIP_CONFIG_VALIDATION: 'true' } })
+    const { out, stderr } = await boot(root, ['featureFlags', 'my-fleet'], { env: { SKIP_CONFIG_VALIDATION: 'true' } })
 
     expect(out.error).toBeNull()
     expect(out.values.featureFlags?.shadowed).toBeUndefined()
-    expect(out.values['my-maps']).toBeUndefined()
-    expect(stderr).toContain('config/my-maps.ts')
+    expect(out.values['my-fleet']).toBeUndefined()
+    expect(stderr).toContain('config/my-fleet.ts')
     expect(stderr).toContain('not loaded')
   }, 30_000)
 
   test('a validate export runs at boot with the framework validators', async () => {
     const failing = project({
-      'config/maps.ts': `
-        export const validate = maps => maps.engine === 'typesense' || maps.engine === 'meilisearch' ? undefined : [{ path: 'engine', message: 'expected typesense or meilisearch' }]
+      'config/fleet.ts': `
+        export const validate = fleet => fleet.engine === 'typesense' || fleet.engine === 'meilisearch' ? undefined : [{ path: 'engine', message: 'expected typesense or meilisearch' }]
         export default { engine: 'elastic' }
       `,
     })
     const passing = project({
-      'config/maps.ts': `
-        export const validate = maps => maps.engine === 'typesense' ? undefined : 'wrong engine'
+      'config/fleet.ts': `
+        export const validate = fleet => fleet.engine === 'typesense' ? undefined : 'wrong engine'
         export default { engine: 'typesense' }
       `,
     })
 
-    const failed = await boot(failing, ['maps'])
-    expect(failed.out.error).toContain('maps.engine: expected typesense or meilisearch')
+    const failed = await boot(failing, ['fleet'])
+    expect(failed.out.error).toContain('fleet.engine: expected typesense or meilisearch')
 
-    const passed = await boot(passing, ['maps'])
+    const passed = await boot(passing, ['fleet'])
     expect(passed.out.error, passed.stderr).toBeNull()
-    expect(passed.out.values.maps).toEqual({ engine: 'typesense' })
+    expect(passed.out.values.fleet).toEqual({ engine: 'typesense' })
   }, 30_000)
 
   test('bundled mode reads the same namespace from the compiled-in loader', async () => {
     const root = project({})
-    writeFileSync(join(root, 'bundled-maps.ts'), `export default { engine: 'typesense' }\n`)
-    const { out, stderr } = await boot(root, ['maps'], {
+    writeFileSync(join(root, 'bundled-fleet.ts'), `export default { engine: 'typesense' }\n`)
+    const { out, stderr } = await boot(root, ['fleet'], {
       prelude: `
         const { registerBundledConfig } = await import(${JSON.stringify(sourcesEntry)})
-        registerBundledConfig({ maps: () => import(${JSON.stringify(join(root, 'bundled-maps.ts'))}) })
+        registerBundledConfig({ fleet: () => import(${JSON.stringify(join(root, 'bundled-fleet.ts'))}) })
       `,
     })
 
     expect(out.error, stderr).toBeNull()
-    expect(out.values.maps).toEqual({ engine: 'typesense' })
-    expect(out.source).toEqual({ from: 'bundled', loaded: ['maps'], app: ['maps'], failed: [] })
+    expect(out.values.fleet).toEqual({ engine: 'typesense' })
+    expect(out.source).toEqual({ from: 'bundled', loaded: ['fleet'], app: ['fleet'], failed: [] })
   }, 30_000)
 })
 
 describe('describeConfigSource with app namespaces', () => {
   test('lists them after the files', () => {
-    expect(describeConfigSource({ from: 'bundled', loaded: ['app', 'maps'], app: ['maps'], failed: [] }))
-      .toBe('config: app.ts, maps.ts compiled into the app; app namespaces: config.maps; framework defaults for the rest')
+    expect(describeConfigSource({ from: 'bundled', loaded: ['app', 'fleet'], app: ['fleet'], failed: [] }))
+      .toBe('config: app.ts, fleet.ts compiled into the app; app namespaces: config.fleet; framework defaults for the rest')
   })
 })

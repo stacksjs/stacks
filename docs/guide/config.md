@@ -526,44 +526,44 @@ An app can add its own namespaces next to the framework's. Every
 handling and boot validation:
 
 ```typescript
-// config/maps.ts
+// config/fleet.ts
 import type { ConfigValidator } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
-export interface MapsConfig {
+export interface FleetConfig {
   engine: 'typesense' | 'meilisearch'
   maxZoom: number
 }
 
-// Types `config.maps` everywhere in the app.
+// Types `config.fleet` everywhere in the app.
 declare module '@stacksjs/types' {
   interface ConfigNamespaces {
-    maps: MapsConfig
+    fleet: FleetConfig
   }
 }
 
 // Optional: runs at boot with the framework's validators. Return nothing
 // when the section is fine, or messages / `{ path, message }` issues.
-export const validate: ConfigValidator<MapsConfig> = maps =>
-  maps.maxZoom > 22 ? [{ path: 'maxZoom', message: 'at most 22' }] : undefined
+export const validate: ConfigValidator<FleetConfig> = fleet =>
+  fleet.maxZoom > 22 ? [{ path: 'maxZoom', message: 'at most 22' }] : undefined
 
 export default {
-  engine: env.MAPS_ENGINE === 'meilisearch' ? 'meilisearch' : 'typesense',
+  engine: env.FLEET_ENGINE === 'meilisearch' ? 'meilisearch' : 'typesense',
   maxZoom: 18,
-} satisfies MapsConfig
+} satisfies FleetConfig
 ```
 
 ```typescript
 import { config } from '@stacksjs/config'
 
-config.maps.engine // 'typesense' | 'meilisearch', in actions, commands and tests
+config.fleet.engine // 'typesense' | 'meilisearch', in actions, commands and tests
 ```
 
 The rules:
 
 - **The name is the file's basename** and must be a valid identifier:
-  `config/maps.ts` is `config.maps`, `config/my-maps.ts` is skipped with a warning that
-  suggests `config/myMaps.ts`.
+  `config/fleet.ts` is `config.fleet`, `config/my-fleet.ts` is skipped with a warning that
+  suggests `config/myFleet.ts`.
 - **Framework keys are taken.** A file that would define a framework section
   (`config/featureFlags.ts`, whose section the framework reads from
   `config/feature-flags.ts`) is never loaded, so it cannot shadow the
@@ -579,7 +579,7 @@ The rules:
   they lack.
 - **Compiled apps carry it.** A desktop build compiles your namespaces in
   alongside the framework files, and `describeConfigSource()` lists them
-  (`app namespaces: config.maps`).
+  (`app namespaces: config.fleet`).
 - A boot error from a refused name or a failing `validate` can be bypassed
   with `SKIP_CONFIG_VALIDATION=true`, like any other validation issue; a
   refused file still does not load.
