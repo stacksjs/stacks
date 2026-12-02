@@ -160,6 +160,49 @@ route.post('/v1/webhooks', 'Actions/CreateWebhookAction').middleware(['api', 'fe
 
 Plans are validated the first time they are read: duplicate plan or price keys, more than one free plan, a limit that is not a whole number, or overage on a meter the plan does not limit fails with a `SaasConfigError` naming the plan. Existing apps can add `key`s to their plans (a plan without one is keyed by its product name in snake case) and then limits and features, without touching their prices.
 
+## Usage-based billing
+
+On the Stripe driver, a price can bill what was used: give a `pricing` entry a `meter` (the billing meter's event name), per unit or in graduated `tiers`, and `buddy stripe:setup` creates the meter and the metered price.
+
+```ts
+{
+  key: 'pro',
+  productName: 'Pro',
+  pricing: [
+    { key: 'pro_monthly', price: 2900, interval: 'month', currency: 'usd' },
+    { key: 'pro_requests', price: 0, interval: 'month', currency: 'usd', meter: 'api_requests',
+      tiers: [{ upTo: 100_000, unitAmount: 0 }, { upTo: null, unitAmount: 1 }] },
+  ],
+  limits: { requests: 100_000 },
+  overage: { requests: { meter: 'api_requests', priceKey: 'pro_requests' } },
+}
+```
+
+Subscribe the customer to both prices, then report usage as meter events. Stripe totals them onto the next invoice:
+
+```ts
+import { reportUsage, upcomingUsageCharges } from '@stacksjs/payments'
+
+await reportUsage(team, 'api_requests', 250) // the same report sent twice is billed once
+const { total, lines } = await upcomingUsageCharges(team, { meteredPriceIds: ['price_...'] })
+```
+
+To bill only what passes the plan's allowance, report overage per period slice from the HQ meter's daily counters. `reportOverageSlice` is safe to re-run: a slice already in the ledger (`payment_usage_reports`) is skipped, and the meter event's identifier is the slice, so a crash between the two is not billed twice. A scheduled job:
+
+```ts
+// app/Jobs/ReportOverage.ts, scheduled daily after midnight UTC
+const yesterday = new Date(Date.now() - 86_400_000)
+const days = await dailyTotals(counterStore, team.id, 'requests', startOfPeriod, yesterday)
+const usedThrough = days.reduce((sum, day) => sum + day.used, 0)
+const usedBefore = usedThrough - (days.at(-1)?.used ?? 0)
+await reportOverageSlice({
+  customer: billingUser, meter: 'api_requests', limit: await limitFor({ type: 'team', id: team.id }, 'requests'),
+  usedBefore, usedThrough, slice: `${team.id}:${days.at(-1)!.day}`, sliceEnd: new Date(`${days.at(-1)!.day}T23:59:59Z`),
+})
+```
+
+`onInvoice({ upcoming, finalized })` and `meteredInvoiceLines(event, meteredPriceIds)` read the metered lines off invoice webhooks. In Stripe test mode: run `buddy stripe:setup`, subscribe a test customer to the plan's prices, report usage, and preview the upcoming invoice in the dashboard. Paddle, Lemon Squeezy and Adyen do not bill on usage here; every usage call refuses with a `PaymentUnsupportedError` naming the driver.
+
 ## Configure Stripe
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` in the environment. `config/payment.ts` selects the Stripe driver and reads those values.

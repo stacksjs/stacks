@@ -19,9 +19,18 @@ export interface SaasOption {
     description: string
     pricing: {
       key: string
+      /** Minor units. For a metered price, the amount per unit (or use `tiers`). */
       price: number
       interval?: 'day' | 'month' | 'week' | 'year' // Optional interval
       currency: string
+      /**
+       * Bill this price on usage: the Stripe billing meter's event name
+       * (stacksjs/stacks#3560). `buddy stripe:setup` creates the meter, and
+       * `reportUsage(customer, meter, quantity)` reports against it.
+       */
+      meter?: string
+      /** Graduated tiers for a metered price, in minor units; the last `upTo` is null. */
+      tiers?: { upTo: number | null, unitAmount: number, flatAmount?: number }[]
     }[]
     /**
      * Stored on the Stripe product `buddy stripe:setup` creates, as Stripe

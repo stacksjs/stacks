@@ -27,6 +27,7 @@ export type WebhookEventType =
   | 'invoice.payment_failed'
   | 'invoice.finalized'
   | 'invoice.created'
+  | 'invoice.upcoming'
   | 'checkout.session.completed'
   | 'checkout.session.expired'
   | 'charge.succeeded'
@@ -306,7 +307,10 @@ export function onInvoice(handlers: {
   paymentFailed?: WebhookHandler
   created?: WebhookHandler
   finalized?: WebhookHandler
+  /** Stripe's notice that a subscription invoice is about to be drafted, a chance to report the last usage. */
+  upcoming?: WebhookHandler
 }): void {
+  if (handlers.upcoming) onWebhookEvent('invoice.upcoming', handlers.upcoming)
   if (handlers.paid) onWebhookEvent('invoice.paid', handlers.paid)
   if (handlers.paymentFailed) onWebhookEvent('invoice.payment_failed', handlers.paymentFailed)
   if (handlers.created) onWebhookEvent('invoice.created', handlers.created)
@@ -421,4 +425,33 @@ export const manageWebhook = {
   getCheckoutSession,
   getCharge,
   getCustomer,
+}
+
+/**
+ * The metered lines of an invoice event (`invoice.upcoming`,
+ * `invoice.finalized`): what usage-based billing charged, per price
+ * (stacksjs/stacks#3560).
+ */
+export function meteredInvoiceLines(event: Stripe.Event, meteredPriceIds?: readonly string[]): Array<{ priceId: string | null, quantity: number, amount: number, currency: string, description: string | null }> {
+  const invoice = getInvoice(event)
+  if (!invoice)
+    return []
+  return (invoice.lines?.data ?? [])
+    .map(line => ({ line, shaped: line as unknown as { price?: { id?: string, recurring?: { usage_type?: string } }, pricing?: { price_details?: { price?: string } } } }))
+    .filter(({ shaped }) => {
+      // Lines name their price in `pricing.price_details` (API 2025-03-31) or
+      // in `price` with its usage type (earlier). Without the usage type, the
+      // caller says which prices are metered.
+      const priceId = shaped.pricing?.price_details?.price ?? shaped.price?.id
+      return shaped.price?.recurring?.usage_type === 'metered' || (priceId !== undefined && Boolean(meteredPriceIds?.includes(priceId)))
+    })
+    .map(({ line, shaped }) => {
+      return {
+        priceId: shaped.pricing?.price_details?.price ?? shaped.price?.id ?? null,
+        quantity: Number(line.quantity ?? 0),
+        amount: Number(line.amount ?? 0),
+        currency: line.currency,
+        description: line.description ?? null,
+      }
+    })
 }

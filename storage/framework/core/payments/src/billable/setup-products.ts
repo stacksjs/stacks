@@ -5,17 +5,23 @@ import { saas } from '@stacksjs/config'
 import { err, ok } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { stripe } from '@stacksjs/payments'
+import { ensureBillingMeter, listBillingMeters } from './usage'
 import { findManagedPortalConfiguration, portalConfigurationMatches, portalConfigurationParams } from './portal'
 
 interface PriceParams {
-  unit_amount: number
+  unit_amount?: number
   currency: string
   product: string
   lookup_key: string
   transfer_lookup_key?: boolean
   recurring?: {
     interval: 'day' | 'month' | 'week' | 'year'
+    usage_type?: 'metered'
+    meter?: string
   }
+  billing_scheme?: 'per_unit' | 'tiered'
+  tiers_mode?: 'graduated'
+  tiers?: Array<{ up_to: number | 'inf', unit_amount: number, flat_amount?: number }>
 }
 
 export interface SetupProductsOptions {
@@ -25,7 +31,7 @@ export interface SetupProductsOptions {
 
 /** One line of the plan of record, in the order it would be applied. */
 export interface SetupProductAction {
-  kind: 'product' | 'price' | 'coupon' | 'promotion-code' | 'portal'
+  kind: 'product' | 'price' | 'coupon' | 'promotion-code' | 'portal' | 'meter'
   /**
    * `create` writes a new object, `reuse` found an equivalent one, `replace`
    * moves a lookup key onto a new price, `update` edits one in place (the
@@ -68,10 +74,14 @@ async function findPriceByLookupKey(lookupKey: string): Promise<Stripe.Price | u
 
 /** True when the live price already encodes exactly what the config asks for. */
 function priceMatches(price: Stripe.Price, params: PriceParams): boolean {
-  return price.unit_amount === params.unit_amount
+  const recurring = price.recurring as (Stripe.Price.Recurring & { meter?: string | null }) | null
+  return (price.unit_amount ?? undefined) === params.unit_amount
     && price.currency === params.currency
     && price.product === params.product
-    && (price.recurring?.interval ?? undefined) === params.recurring?.interval
+    && (recurring?.interval ?? undefined) === params.recurring?.interval
+    && (recurring?.usage_type === 'metered') === (params.recurring?.usage_type === 'metered')
+    && (recurring?.meter ?? undefined) === params.recurring?.meter
+    && (price.billing_scheme ?? 'per_unit') === (params.billing_scheme ?? 'per_unit')
 }
 
 /**
@@ -141,6 +151,32 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
         }
         if (pricing.interval)
           priceParams.recurring = { interval: pricing.interval }
+
+        // A metered price bills the units reported against a billing meter
+        // (stacksjs/stacks#3560): per unit, or in graduated tiers.
+        if (pricing.meter) {
+          let meterId = `<meter ${pricing.meter}>`
+          const existingMeter = (await listBillingMeters()).find(meter => meter.event_name === pricing.meter && meter.status === 'active')
+          if (existingMeter) {
+            meterId = existingMeter.id
+          }
+          else {
+            actions.push({ kind: 'meter', verb: 'create', target: pricing.meter })
+            if (!dryRun)
+              meterId = (await ensureBillingMeter({ eventName: pricing.meter })).id
+          }
+          priceParams.recurring = { interval: pricing.interval ?? 'month', usage_type: 'metered', meter: meterId }
+          if (pricing.tiers?.length) {
+            delete priceParams.unit_amount
+            priceParams.billing_scheme = 'tiered'
+            priceParams.tiers_mode = 'graduated'
+            priceParams.tiers = pricing.tiers.map(tier => ({
+              up_to: tier.upTo === null ? 'inf' : tier.upTo,
+              unit_amount: tier.unitAmount,
+              ...(tier.flatAmount !== undefined ? { flat_amount: tier.flatAmount } : {}),
+            }))
+          }
+        }
 
         const existingPrice = await findPriceByLookupKey(pricing.key)
 
