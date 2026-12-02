@@ -64,6 +64,25 @@ export interface ApiSecurityOptions {
 
   /** @default 'own' */
   models: ModelApiSelection
+
+  /**
+   * How the generated OpenAPI document describes authentication
+   * (stacksjs/stacks#3576). `auth` maps to the bearer token and the login
+   * cookie by default; map your own middleware to schemes here, or to `null`
+   * for middleware that authenticates nothing.
+   *
+   * @example
+   * ```ts
+   * openapi: {
+   *   securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-Api-Key' } },
+   *   middleware: { 'api-key': 'apiKeyAuth' },
+   * }
+   * ```
+   */
+  openapi?: {
+    securitySchemes?: Record<string, { type: 'http' | 'apiKey' | 'oauth2' | 'openIdConnect' | 'mutualTLS', scheme?: string, bearerFormat?: string, in?: 'header' | 'query' | 'cookie', name?: string, description?: string, [extension: string]: unknown }>
+    middleware?: Record<string, string | string[] | null>
+  }
 }
 
 /** Application-level rate limits: route `.rateLimit()`, `rateLimit()` and the auth lockout. */

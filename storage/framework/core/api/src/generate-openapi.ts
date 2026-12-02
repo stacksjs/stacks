@@ -1,5 +1,7 @@
 import { path } from '@stacksjs/path'
 import type { SchemaObject } from './generate-types'
+import type { OpenApiSecurityConfig, SecuritySchemeObject } from './openapi-security'
+import { defaultSecuritySchemes, operationSecurity, securityResponses } from './openapi-security'
 
 interface OpenApiPathItem {
   [method: string]: {
@@ -12,6 +14,10 @@ interface OpenApiPathItem {
       headers?: Record<string, { description: string, schema?: SchemaObject }>
     }>
     requestBody?: { content: Record<string, { schema?: SchemaObject }>, required?: boolean }
+    /** Alternatives, each an AND of schemes; `[]` marks a public operation. */
+    security?: Array<Record<string, string[]>>
+    /** Token abilities the operation requires (`abilities:` middleware). */
+    'x-required-scopes'?: string[]
   }
 }
 
@@ -19,7 +25,7 @@ interface OpenApiSpec {
   openapi: string
   info: { title: string, version: string }
   paths: Record<string, OpenApiPathItem>
-  components: { schemas: Record<string, SchemaObject> }
+  components: { schemas: Record<string, SchemaObject>, securitySchemes?: Record<string, SecuritySchemeObject> }
 }
 
 /**
@@ -374,6 +380,7 @@ export async function generateOpenApi(options: {
   // them (`security.api.models`, `STACKS_MODEL_APIS`), so the spec documents no
   // schema for a model whose routes the app switched off. stacksjs/stacks#2866.
   let modelRegistry: Record<string, any> = {}
+  let openapiSecurity: OpenApiSecurityConfig = {}
   try {
     const registryPackage = '@stacksjs/orm/model-registry'
     let registryModule: typeof import('../../orm/src/model-registry')
@@ -390,6 +397,7 @@ export async function generateOpenApi(options: {
     let securityApi: { models?: unknown } | undefined
     try {
       securityApi = (await import(path.projectPath('config/security.ts'))).default?.api
+      openapiSecurity = (securityApi as { openapi?: OpenApiSecurityConfig } | undefined)?.openapi ?? {}
     }
     catch {
       // No config/security.ts: the default selection, as orm/routes does.
@@ -448,6 +456,18 @@ export async function generateOpenApi(options: {
     }
     catch { /* best-effort — keep the generic fallback */ }
   }
+
+  // The login cookie's name, for the cookie scheme. From committed config, so
+  // it is the same on every machine.
+  let cookieName = 'auth-token'
+  try {
+    const { config } = await import('@stacksjs/config')
+    const configured = (config.auth as { cookie?: { name?: unknown } } | undefined)?.cookie?.name
+    if (typeof configured === 'string' && configured.length > 0) cookieName = configured
+  }
+  catch { /* the default name */ }
+  const availableSchemes: Record<string, SecuritySchemeObject> = { ...defaultSecuritySchemes(cookieName), ...openapiSecurity.securitySchemes }
+  const usedSchemes = new Set<string>()
 
   const spec: OpenApiSpec = {
     openapi: '3.0.0',
@@ -550,6 +570,19 @@ export async function generateOpenApi(options: {
 
     op.responses = describedResponses(action, op.responses)
 
+    // Who may call it, from the middleware on the route (stacksjs/stacks#3576).
+    // A route with none authenticating is marked public explicitly, so a
+    // client knows to send nothing rather than guessing.
+    const security = operationSecurity(r.middleware, openapiSecurity)
+    op.security = security.security
+    for (const requirement of security.security) {
+      for (const scheme of Object.keys(requirement)) usedSchemes.add(scheme)
+    }
+    if (security.scopes.length > 0) op['x-required-scopes'] = security.scopes
+    for (const [status, response] of Object.entries(securityResponses(security))) {
+      if (!op.responses[status]) op.responses[status] = response
+    }
+
     /*
      * Headers the request carries, for endpoints whose inputs are not fields.
      *
@@ -621,6 +654,14 @@ export async function generateOpenApi(options: {
 
     spec.paths[oasPath][method] = op
   }
+
+  const securitySchemes = Object.fromEntries([...usedSchemes].sort().map(name => {
+    const scheme = availableSchemes[name]
+    if (!scheme)
+      throw new Error(`[generateOpenApi] Middleware is mapped to the security scheme "${name}", which config/security.ts api.openapi.securitySchemes does not define.`)
+    return [name, scheme]
+  }))
+  if (Object.keys(securitySchemes).length > 0) spec.components.securitySchemes = securitySchemes
 
   if (options.write !== false) {
     // Persist for build pipelines that want the file on disk; in dev,
