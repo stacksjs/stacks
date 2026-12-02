@@ -1,5 +1,5 @@
 import { defineModel } from '@stacksjs/orm'
-import { isTeamRole } from '@stacksjs/auth/team-roles'
+import { teamRoles } from '@stacksjs/auth/team-roles'
 import { schema } from '@stacksjs/validation/runtime'
 
 /**
@@ -72,7 +72,7 @@ export default defineModel({
       validation: {
         // `config.auth.teams.roles`, read when a value is checked rather than
         // when the model loads, so an app's own roles apply (stacksjs/stacks#3590).
-        rule: schema.string().custom(value => isTeamRole(value), 'Choose one of the team roles in config.auth.teams.roles.'),
+        rule: schema.enum(() => teamRoles()),
       },
     },
 

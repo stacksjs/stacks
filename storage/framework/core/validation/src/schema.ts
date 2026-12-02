@@ -49,7 +49,8 @@ type ConditionalValidationInstance = {
 export type SchemaWithFile = Omit<ConditionalValidationInstance, 'array' | 'enum' | 'file' | 'object'> & {
   file: () => FileValidator
   array: <TValue = unknown>() => WithConditionals<InferredArrayValidator<TValue>>
-  enum: <const TValues extends readonly string[]>(values: TValues) => WithConditionals<InferredEnumValidator<TValues[number]>>
+  enum: (<const TValues extends readonly string[]>(values: TValues) => WithConditionals<InferredEnumValidator<TValues[number]>>)
+    & ((values: () => readonly string[]) => WithConditionals<InferredEnumValidator<string>>)
   object: typeof objectWithContext
 }
 
@@ -163,6 +164,24 @@ function projectArray(validator: Validator<any>): Validator<any> {
   return array
 }
 
+/**
+ * `schema.enum(() => values)`: an enum whose values are read each time it is
+ * used, for a list that comes from config (`config.auth.teams.roles`). The
+ * values passed when a model file loads would be the ones from before the
+ * app's own config was read. Everything that inspects an enum - the dashboard
+ * fields, its options, the failure message - reads `allowedValues`, which is
+ * live here.
+ */
+function liveEnum(validator: Validator<any>, values: () => readonly string[]): Validator<any> {
+  Object.defineProperty(validator, 'allowedValues', { get: () => [...values()], configurable: true })
+  const rules = (validator as unknown as { rules?: Array<{ name: string, params?: Record<string, unknown> }> }).rules ?? []
+  for (const rule of rules) {
+    if (rule.name === 'enum' && rule.params)
+      Object.defineProperty(rule.params, 'values', { get: () => values().join(', '), enumerable: true, configurable: true })
+  }
+  return validator
+}
+
 const wrappedFactories: Record<string, (...args: any[]) => Validator<any>> = Object.create(null)
 
 /**
@@ -184,6 +203,10 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
       if (!FACTORY_KEYS.has(prop)) return Reflect.get(target, prop, receiver)
       const wrapped = (...args: any[]) => {
         const factory = Reflect.get(target, prop, receiver)
+        if (prop === 'enum' && typeof args[0] === 'function') {
+          const values = args[0] as () => readonly string[]
+          return withConditionals(liveEnum(factory([...values()]), values))
+        }
         const validator = factory(...args)
         return withConditionals(prop === 'array' ? projectArray(validator) : validator)
       }

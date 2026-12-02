@@ -76,7 +76,7 @@ export default defineModel({
       default: 'member',
       validation: {
         // Any configured team role but owner, which only a transfer hands over.
-        rule: schema.string().custom(value => typeof value === 'string' && assignableTeamRoles().includes(value), 'Choose a team role other than owner from config.auth.teams.roles.'),
+        rule: schema.enum(() => assignableTeamRoles()),
       },
     },
 
