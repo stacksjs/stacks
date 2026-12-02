@@ -31,6 +31,7 @@ export type TraitTableName =
   | 'commentable_upvotes'
   | 'taggable_models'
   | 'categorizable_models'
+  | 'model_audits'
 
 /**
  * Every table the framework owns that no model declares.

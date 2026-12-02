@@ -43,6 +43,8 @@
  * @see https://github.com/stacksjs/stacks/issues/2435
  */
 import { sqlDateTime } from '@stacksjs/database/runtime'
+import type { TrailHooks } from './trail-scope'
+import { inStaticTrailWrite, runStaticTrailWrite } from './trail-scope'
 import { redactSensitive, reportTrailFailure, resolveTrailActorId, resolveTrailIp } from './actor'
 
 const ACTIVITIES_TABLE = 'activities'
@@ -237,40 +239,77 @@ export function applyActivityLog(
   const originalCreate = baseModel.create
   if (typeof originalCreate === 'function') {
     baseModel.create = async function (...args: unknown[]) {
-      const result = await (originalCreate as (...a: unknown[]) => unknown).apply(this, args)
-      await log('created', plainAttributes(result))
-      return result
+      return await runStaticTrailWrite(modelName, async () => {
+        const result = await (originalCreate as (...a: unknown[]) => unknown).apply(this, args)
+        await log('created', plainAttributes(result))
+        return result
+      })
     }
   }
 
   const originalCreateMany = baseModel.createMany
   if (typeof originalCreateMany === 'function') {
     baseModel.createMany = async function (...args: unknown[]) {
-      const result = await (originalCreateMany as (...a: unknown[]) => unknown).apply(this, args)
-      for (const record of Array.isArray(result) ? result : [])
-        await log('created', plainAttributes(record))
-      return result
+      return await runStaticTrailWrite(modelName, async () => {
+        const result = await (originalCreateMany as (...a: unknown[]) => unknown).apply(this, args)
+        for (const record of Array.isArray(result) ? result : [])
+          await log('created', plainAttributes(record))
+        return result
+      })
     }
   }
 
   const originalUpdate = baseModel.update
   if (typeof originalUpdate === 'function') {
     baseModel.update = async function (id: number | string, data: Record<string, unknown>) {
-      const result = await (originalUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
-      await log('updated', plainAttributes(result) ?? await readRow(id))
-      return result
+      return await runStaticTrailWrite(modelName, async () => {
+        const result = await (originalUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
+        await log('updated', plainAttributes(result) ?? await readRow(id))
+        return result
+      })
     }
   }
 
   const originalDelete = baseModel.delete
   if (typeof originalDelete === 'function') {
     baseModel.delete = async function (id: number | string) {
-      // Read BEFORE the delete: afterwards the row is gone and the feed would
-      // have nothing to say about what was removed.
-      const before = await readRow(id)
-      const result = await (originalDelete as (i: number | string) => unknown).call(this, id)
-      await log('deleted', before ?? { [primaryKey]: id })
-      return result
+      return await runStaticTrailWrite(modelName, async () => {
+        // Read BEFORE the delete: afterwards the row is gone and the feed would
+        // have nothing to say about what was removed.
+        const before = await readRow(id)
+        const result = await (originalDelete as (i: number | string) => unknown).call(this, id)
+        await log('deleted', before ?? { [primaryKey]: id })
+        return result
+      })
     }
+  }
+}
+
+/**
+ * The lifecycle hooks that log INSTANCE writes to the feed: `row.update(data)`,
+ * `row.save()`, `row.delete()`, and a new row's `save()`.
+ *
+ * {@link applyActivityLog} wraps the static writes, since the static update
+ * fires no hook; an instance write fires only the hooks, and used to leave no
+ * `activities` row. The static create and delete fire the hooks as well, and
+ * are skipped here while the static wrapper logs them (see ./trail-scope).
+ */
+export function activityLogHooks(
+  modelName: string,
+  primaryKey: string,
+  options: ActivityLogOptions,
+  hidden: readonly string[] = [],
+): TrailHooks {
+  if (modelName === 'Activity')
+    return {}
+  const log = async (event: ActivityEvent, model: unknown): Promise<void> => {
+    if (inStaticTrailWrite(modelName))
+      return
+    await recordActivity({ modelName, event, attributes: plainAttributes(model), primaryKey, options, hidden })
+  }
+  return {
+    afterCreate: model => log('created', model),
+    afterUpdate: model => log('updated', model),
+    afterDelete: model => log('deleted', model),
   }
 }

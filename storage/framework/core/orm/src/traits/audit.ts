@@ -46,6 +46,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { resolveRequestTrailActorId } from './actor'
+import type { TrailHooks } from './trail-scope'
+import { inStaticTrailWrite, originalAttributes, runStaticTrailWrite } from './trail-scope'
 
 /**
  * Field-name patterns whose values should never end up in an audit row.
@@ -331,7 +333,7 @@ export function applyAudit(
   const origCreate = baseModel.create
   if (typeof origCreate === 'function') {
     baseModel.create = async function (...args: unknown[]) {
-      return await runWithOptionalTx(async () => {
+      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreate as (...a: unknown[]) => unknown).apply(this, args)
         try {
           const newAttrs = plainAttrs(result)
@@ -353,7 +355,7 @@ export function applyAudit(
           if (transactional) throw err
         }
         return result
-      })
+      }))
     }
   }
 
@@ -362,7 +364,7 @@ export function applyAudit(
   const origCreateMany = baseModel.createMany
   if (typeof origCreateMany === 'function') {
     baseModel.createMany = async function (...args: unknown[]) {
-      return await runWithOptionalTx(async () => {
+      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreateMany as (...a: unknown[]) => unknown).apply(this, args)
         try {
           const userId = Array.isArray(result) && result.length ? await resolveAuditUserId() : null
@@ -386,7 +388,7 @@ export function applyAudit(
           if (transactional) throw err
         }
         return result
-      })
+      }))
     }
   }
 
@@ -396,7 +398,7 @@ export function applyAudit(
   const origUpdate = baseModel.update
   if (typeof origUpdate === 'function') {
     baseModel.update = async function (id: number | string, data: Record<string, unknown>) {
-      return await runWithOptionalTx(async () => {
+      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (origUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
@@ -423,7 +425,7 @@ export function applyAudit(
           if (transactional) throw err
         }
         return result
-      })
+      }))
     }
   }
 
@@ -434,7 +436,7 @@ export function applyAudit(
     const orig = baseModel[key]
     if (typeof orig !== 'function') return
     baseModel[key] = async function (id: number | string) {
-      return await runWithOptionalTx(async () => {
+      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (orig as (i: number | string) => unknown).call(this, id)
@@ -458,9 +460,86 @@ export function applyAudit(
           if (transactional) throw err
         }
         return result
-      })
+      }))
     }
   }
   wrapDelete('delete')
   wrapDelete('softDelete')
+}
+
+/**
+ * The lifecycle hooks that audit INSTANCE writes: `row.update(data)`,
+ * `row.save()`, `row.delete()`, and a new row's `save()`.
+ *
+ * {@link applyAudit} wraps the static `create` / `update` / `delete`, because
+ * the static update fires no hook. An instance write goes through the hooks
+ * and nothing else, so before these it left no audit row at all: a create
+ * followed by two `row.update()` calls recorded only the create. The static
+ * create and delete fire the hooks as well; those are skipped here while the
+ * static wrapper records them (see ./trail-scope).
+ *
+ * With `{ transactional: true }` a failed audit row fails the instance write's
+ * promise. The row itself is already written by then; to roll it back with the
+ * audit, run the write inside `db.transaction()`.
+ */
+export function auditHooks(
+  modelName: string,
+  primaryKey: string = 'id',
+  opts: { transactional?: boolean } = {},
+  hidden: readonly string[] = [],
+): TrailHooks {
+  const transactional = opts.transactional === true
+  const extraHidden = hidden.length > 0 ? new Set(hidden) : undefined
+  const before = new WeakMap<object, Record<string, unknown>>()
+
+  const write = async (event: 'created' | 'updated' | 'deleted', id: unknown, old: Record<string, unknown> | null, next: Record<string, unknown> | null): Promise<void> => {
+    if (id == null)
+      return
+    try {
+      await writeAuditRow({
+        auditable_type: modelName,
+        auditable_id: id as number | string,
+        event,
+        old_values: redactSensitive(old, extraHidden),
+        new_values: redactSensitive(next, extraHidden),
+        user_id: await resolveAuditUserId(),
+      }, transactional)
+    }
+    catch (err) {
+      log.warn(`[orm] audit(${event}) failed for ${modelName}#${String(id)}`, { error: err })
+      if (transactional) throw err
+    }
+  }
+
+  return {
+    async afterCreate(model) {
+      if (inStaticTrailWrite(modelName))
+        return
+      const attrs = plainAttrs(model)
+      await write('created', attrs?.[primaryKey] ?? model?.[primaryKey], null, attrs)
+    },
+    beforeUpdate(model) {
+      if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
+        return
+      const original = originalAttributes(model)
+      if (original)
+        before.set(model, original)
+    },
+    async afterUpdate(model) {
+      if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
+        return
+      const old = before.get(model) ?? null
+      before.delete(model)
+      const { old: changedFrom, next } = diffAttrs(old, plainAttrs(model))
+      if (!next || Object.keys(next).length === 0)
+        return
+      await write('updated', plainAttrs(model)?.[primaryKey] ?? model[primaryKey], changedFrom, next)
+    },
+    async afterDelete(model) {
+      if (inStaticTrailWrite(modelName))
+        return
+      const attrs = plainAttrs(model)
+      await write('deleted', attrs?.[primaryKey] ?? model?.[primaryKey], attrs, null)
+    },
+  }
 }

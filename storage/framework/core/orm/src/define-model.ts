@@ -2897,8 +2897,8 @@ import { BILLABLE_INSTANCE_METHODS, createBillableMethods } from './traits/billa
 import { createLikeableMethods } from './traits/likeable'
 import { createTwoFactorMethods } from './traits/two-factor'
 import { createSoftDeleteMethods, resolveSoftDeleteOptions, cascadeSoftDelete } from './traits/soft-deletes'
-import { applyAudit, resolveAuditOptions } from './traits/audit'
-import { applyActivityLog, resolveActivityLogOptions } from './traits/activity-log'
+import { applyAudit, auditHooks, resolveAuditOptions } from './traits/audit'
+import { activityLogHooks, applyActivityLog, resolveActivityLogOptions } from './traits/activity-log'
 import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, isEncrypted, registerEncryptedTable } from './utils/encrypted'
 
 /**
@@ -3059,7 +3059,22 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // Build event hooks from observer configuration and search indexing
   const observeHooks = buildEventHooks(definition as unknown as BQBModelDefinition)
   const searchHooks = buildSearchHooks(definition as unknown as BQBModelDefinition)
-  const hooks = mergeModelHooks(observeHooks, searchHooks)
+
+  // The audit and activity trails. The static writes are wrapped further down
+  // (applyAudit / applyActivityLog); instance writes fire only the lifecycle
+  // hooks, so they are recorded from these.
+  const trailHidden = [
+    ...hiddenAttributeNames(definition as unknown as BQBModelDefinition),
+    ...collectEncryptedAttributes(definition).flatMap(k => [k, snakeCase(k)]),
+  ]
+  const useAuditDecl = (definition as { traits?: { useAudit?: unknown } }).traits?.useAudit
+  const auditOpts = useAuditDecl ? resolveAuditOptions(useAuditDecl) : null
+  const activityOptions = resolveActivityLogOptions((definition as { traits?: { useActivityLog?: unknown } }).traits?.useActivityLog)
+  const trailPrimaryKey = definition.primaryKey || 'id'
+  const auditTrailHooks = auditOpts ? auditHooks(definition.name, trailPrimaryKey, auditOpts, trailHidden) : undefined
+  const activityTrailHooks = activityOptions ? activityLogHooks(definition.name, trailPrimaryKey, activityOptions, trailHidden) : undefined
+
+  const hooks = mergeModelHooks(observeHooks, searchHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -3072,7 +3087,9 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   ;(definition as unknown as Record<string, unknown>).__traitMethods = traitMethods
   // Decided once, from the declarations, before any hook is merged in: the
   // instance proxy and the query wrappers read it from here.
-  const writesWait = modelWritesWait(definition)
+  // A trail writes its row after the model's own write, so with one an
+  // instance write is a promise, as the static writes already are.
+  const writesWait = modelWritesWait(definition) || Boolean(auditTrailHooks || activityTrailHooks)
   ;(definition as unknown as Record<string, unknown>).__writesWait = writesWait
 
   // A model that declares `useAuth` can hold personal access tokens, so it gets
@@ -3165,20 +3182,13 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // write — required for compliance scenarios), declare
   // `traits.useAudit: { transactional: true }` instead
   // (stacksjs/stacks#1876 X-2).
-  const trailHidden = [
-    ...hiddenAttributeNames(definition as unknown as BQBModelDefinition),
-    ...encryptedKeys.flatMap(k => [k, snakeCase(k)]),
-  ]
-
-  const useAuditDecl = (definition as { traits?: { useAudit?: unknown } }).traits?.useAudit
-  if (useAuditDecl) {
-    const auditOpts = resolveAuditOptions(useAuditDecl)
+  if (auditOpts) {
     applyAudit(baseModel, definition.name, definition.primaryKey || 'id', auditOpts, trailHidden)
   }
 
   // The activity feed, wrapped the same way and for the same reason: the
-  // lifecycle hooks do not fire for the static `update` / `delete` paths.
-  const activityOptions = resolveActivityLogOptions((definition as { traits?: { useActivityLog?: unknown } }).traits?.useActivityLog)
+  // lifecycle hooks do not fire for the static `update` path. Instance
+  // writes are logged by `activityTrailHooks` above.
   if (activityOptions) {
     applyActivityLog(
       baseModel,

@@ -13,6 +13,7 @@ import {
   taggableModelsTableSql,
   categorizableModelsTableSql,
   likesTableSql,
+  modelAuditsTableSql,
   messagingTableSql,
   UNSCOPED_OWNER_ID,
 } from '../src/trait-tables'
@@ -50,6 +51,7 @@ function ddlFor(driver: string): { tables: string[], indexes: string[] } {
       commentableUpvotesTableSql(sql),
       taggableModelsTableSql(sql),
       categorizableModelsTableSql(sql),
+      modelAuditsTableSql(sql),
       ...messagingTableSql(sql),
     ],
     indexes: traitTableIndexSql().map(s => indexSqlForDialect(s, driver)),

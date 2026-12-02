@@ -86,6 +86,7 @@ export function traitTableNames(): TraitTableName[] {
     'commentable_upvotes',
     'taggable_models',
     'categorizable_models',
+    'model_audits',
   ]
 }
 
@@ -137,6 +138,32 @@ export function commentablesTableSql(sql: SqlHelpers): string {
     is_active BOOLEAN NOT NULL DEFAULT ${boolTrue},
     ${createdAt(sql)},
     ${updatedAt(sql)}
+  )`
+}
+
+/**
+ * `model_audits` — one row per create, update and delete of a model that
+ * declares `traits: { useAudit: true }` (orm/src/traits/audit.ts).
+ *
+ * Polymorphic, so adding the trait to another model needs no migration:
+ * `auditable_type` is the model name and `auditable_id` its key, as text so a
+ * uuid or slug key fits. `old_values` / `new_values` are JSON, null on create
+ * and on delete respectively. `user_id` is null for writes outside a request.
+ *
+ * It used to exist only as `createModelAuditsTable()`, which nothing called,
+ * so every audited write failed with "no such table: model_audits" and the
+ * trait reported and swallowed it: no audit row was ever stored.
+ */
+export function modelAuditsTableSql(sql: SqlHelpers): string {
+  return `CREATE TABLE IF NOT EXISTS model_audits (
+    ${sql.pkColumn},
+    auditable_type VARCHAR(255) NOT NULL,
+    auditable_id VARCHAR(255) NOT NULL,
+    event VARCHAR(32) NOT NULL,
+    old_values TEXT,
+    new_values TEXT,
+    user_id INTEGER,
+    ${createdAt(sql)}
   )`
 }
 
@@ -349,6 +376,8 @@ export function traitTableIndexSql(): string[] {
     // database from then keeps that index as well, which is redundant, not wrong.
     `CREATE UNIQUE INDEX IF NOT EXISTS taggable_models_owner_unique ON taggable_models (tag_id, taggable_id, taggable_type)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS categorizable_models_owner_unique ON categorizable_models (category_id, categorizable_id, categorizable_type)`,
+    // `Model.audits(id)`: one row's trail, newest first.
+    'CREATE INDEX IF NOT EXISTS idx_model_audits_lookup ON model_audits (auditable_type, auditable_id, created_at)',
   ]
 }
 
@@ -531,6 +560,9 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
 
     if (options.verbose) log.info('Creating categorizable_models pivot...')
     await db.unsafe(categorizableModelsTableSql(sql)).execute()
+
+    if (options.verbose) log.info('Creating model_audits table...')
+    await db.unsafe(modelAuditsTableSql(sql)).execute()
 
     // One `<table>_likes` per model that sets `likeable`. Model discovery can
     // fail in environments without an app (a bare framework test run), which
