@@ -171,6 +171,56 @@ try {
   assert.deepEqual(await redeemSessionHandoff(native.code, verifier), { userId: Number(user.id), data: null })
   assert.equal(await redeemSessionHandoff(native.code, verifier), null)
 
+  // 10. An account with 2FA on stops at the challenge password sign-in
+  //     returns. Redeeming the handoff mints no session until a code is
+  //     verified, so a linked provider is not a way around the second factor
+  //     (stacksjs/stacks#3596).
+  const { generateTwoFactorSecret, generateTwoFactorToken } = await import('../../src/authenticator')
+  const { stashPendingTwoFactorSecret } = await import('../../src/two-factor')
+  const { confirmTwoFactorSetup } = await import('../../src/two-factor-recovery-codes')
+  const { default: VerifyTwoFactorLoginAction } = await import('../../../../defaults/app/Actions/Auth/VerifyTwoFactorLoginAction')
+  const totp = generateTwoFactorSecret()
+  await stashPendingTwoFactorSecret(Number(user.id), totp)
+  const setup = await confirmTwoFactorSetup(Number(user.id), await generateTwoFactorToken(totp))
+  if (!setup.enabled)
+    throw new Error(`2FA setup did not complete: ${setup.reason}`)
+
+  const guarded = await startFlow()
+  const guardedCallback = await SocialCallbackAction.handle(fakeRequest({ params: { provider: 'github' }, query: { state: guarded.state, code: 'c' }, cookie: guarded.cookie })) as Response
+  const guardedLanding = guardedCallback.headers.get('Location')!
+  const guardedCode = readSessionHandoffCode(guardedLanding.slice(guardedLanding.indexOf('#')))!
+  assert.match(guardedCode, /^[a-f0-9]{64}$/, guardedLanding)
+  const challenged = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code: guardedCode }, cookie: cookieJar(guardedCallback, guarded.cookie) })) as Response
+  assert.equal(challenged.status, 200, await challenged.clone().text())
+  const challenge = await challenged.json() as Record<string, any>
+  assert.equal(challenge.requires_two_factor, true, 'a 2FA account is asked for its second factor')
+  assert.match(String(challenge.challenge_token), /\S{16,}/)
+  assert.equal(challenge.access_token, undefined, 'no session before the second factor')
+  assert.equal(challenge.token, undefined)
+  assert.equal(challenge.refresh_token, undefined)
+  assert.ok(challenged.headers.getSetCookie().every(header => header.startsWith('stacks_oauth_')), 'only the spent handoff cookie is cleared; no auth cookie')
+
+  // The code is spent either way: it cannot be redeemed again for a session.
+  const retried = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code: guardedCode }, cookie: cookieJar(guardedCallback, guarded.cookie) })) as Response
+  assert.equal(retried.status, 401)
+
+  // A wrong code is refused, and the challenge is single use.
+  const wrong = await VerifyTwoFactorLoginAction.handle(fakeRequest({ method: 'POST', body: { challenge_token: challenge.challenge_token, code: '000000' } })) as Response
+  assert.equal(wrong.status, 401)
+
+  // A fresh sign-in with a right code (here a recovery code) gets the session.
+  const second = await startFlow()
+  const secondCallback = await SocialCallbackAction.handle(fakeRequest({ params: { provider: 'github' }, query: { state: second.state, code: 'c' }, cookie: second.cookie })) as Response
+  const secondLanding = secondCallback.headers.get('Location')!
+  const secondCode = readSessionHandoffCode(secondLanding.slice(secondLanding.indexOf('#')))!
+  const secondChallenge = await (await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code: secondCode }, cookie: cookieJar(secondCallback, second.cookie) })) as Response).json() as Record<string, any>
+  assert.equal(secondChallenge.requires_two_factor, true)
+  const verified = await VerifyTwoFactorLoginAction.handle(fakeRequest({ method: 'POST', body: { challenge_token: secondChallenge.challenge_token, code: setup.recoveryCodes[0] } })) as Response
+  assert.equal(verified.status, 200, await verified.clone().text())
+  const verifiedSession = await verified.json() as Record<string, any>
+  assert.ok(verifiedSession.access_token)
+  assert.equal(verifiedSession.user.email, 'octo@example.com')
+
   console.log('social callback flow OK')
 }
 finally {

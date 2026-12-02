@@ -846,7 +846,8 @@ is the declarative form and the one the ability-name completions come from.
 - Social bundle: `GET /auth/{provider}` → SocialRedirectAction (issues the
   browser-bound OAuth state), `GET|POST /auth/{provider}/callback` →
   SocialCallbackAction (redeems it, redirects with `#stx_handoff=<code>`),
-  `POST /auth/handoff` → SessionHandoffAction (redeems the code for the session)
+  `POST /auth/handoff` → SessionHandoffAction (redeems the code for the session,
+  or for LoginAction's 2FA challenge when the account has 2FA on)
 
 ## User Model Traits
 

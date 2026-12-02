@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 
 /**
  * `POST /auth/handoff` — trade a one-use sign-in code for a session.
@@ -12,7 +12,9 @@ import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, readSessi
  * copied out of history, a log or another browser answers 401.
  *
  * The answer is LoginAction's: an OAuth2-shaped token pack plus the auth
- * cookie for server-rendered pages.
+ * cookie for server-rendered pages. For an account with 2FA on it is
+ * LoginAction's challenge instead, and the session begins at
+ * VerifyTwoFactorLoginAction (stacksjs/stacks#3596).
  *
  * CSRF is skipped on the route because the binding cookie is the proof a
  * CSRF token would add: a cross-site page can neither read the code nor make
@@ -40,6 +42,18 @@ export default new Action({
 
     // The baseline (not remembered) browser session, as the other sign-in paths issue.
     const policy = resolveBrowserSessionPolicy(false)
+
+    // A handoff proves the first factor only: a provider sign-in, or a native
+    // app's sign-in sheet. An account with 2FA on stops at the same challenge
+    // password and magic-link sign-in return, so a linked provider is not a
+    // way around the second factor.
+    if ((await getTwoFactorState(handoff.userId)).enabled) {
+      return Response.json({
+        requires_two_factor: true,
+        challenge_token: await createTwoFactorChallenge(handoff.userId, { remembered: policy.remembered }),
+      }, { headers })
+    }
+
     const result = await Auth.loginUsingId(handoff.userId, {
       expiresInMinutes: policy.expiresInMinutes,
       withRefreshToken: policy.withRefreshToken,

@@ -166,6 +166,10 @@ HttpOnly cookie or to the SHA-256 hex of a native client's verifier), and
 `readSessionHandoffCookie(header, code)` / `clearSessionHandoffCookie(code)` read
 and clear the binding cookie. The default `POST /auth/handoff`
 (SessionHandoffAction) redeems and mints the session; mint nothing before it.
+A handoff proves the first factor only: for an account with 2FA on it answers
+LoginAction's `{ requires_two_factor, challenge_token }`, and the session
+begins at VerifyTwoFactorLoginAction. A custom redeem path must do the same
+(stacksjs/stacks#3596).
 
 Referrals expose createReferralCode(ownerId), attributeReferral(newUserId, input),
 qualifyReferral(referredUserId) and referralSummary(ownerId), with optional
