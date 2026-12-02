@@ -1,5 +1,6 @@
 @import('../UI/Badge', '../UI/Button')
 <script client>
+import type { BadgeVariant } from '../../../../functions/dashboard-badge'
 import type { IncidentAlert, IncidentOperationsResponse } from '../../../../functions/operations'
 import { fetchIncidentOperations, updateIncident } from '../../../../functions/operations'
 import { pushToast } from '../../../../functions/toasts'
@@ -22,7 +23,7 @@ async function mutate(action: 'acknowledge' | 'assign_self' | 'unassign' | 'sile
   catch (error) { pushToast('error', 'Incident update failed', { detail: String(error) }) }
   finally { busy.set('') }
 }
-function severityVariant(value: string): string { return value === 'critical' ? 'danger' : value === 'warning' ? 'warning' : 'info' }
+function severityVariant(value: string): BadgeVariant { return value === 'critical' ? 'danger' : value === 'warning' ? 'warning' : 'info' }
 onMount(() => void load())
 </script>
 

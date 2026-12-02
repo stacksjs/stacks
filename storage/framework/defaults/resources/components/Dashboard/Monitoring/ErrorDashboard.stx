@@ -156,6 +156,7 @@
 </div>
 
 <script client>
+import type { BadgeVariant } from '../../../../functions/dashboard-badge'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { fetchErrorGroupPage, useErrors } from '../../../../functions/monitoring/errors'
 import { pushToast } from '../../../../functions/toasts'
@@ -383,8 +384,8 @@ async function confirmDelete(): Promise<void> {
   closeDeleteModal()
 }
 
-function getStatusVariant(status: string): string {
-  const variants: Record<string, string> = {
+function getStatusVariant(status: string): BadgeVariant {
+  const variants: Record<string, BadgeVariant> = {
     unresolved: 'danger',
     resolved: 'success',
     ignored: 'warning',

@@ -15,15 +15,22 @@ process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
 
 const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
+const { config } = await import('@stacksjs/config')
 const { databaseWebhookStore } = await import('../src/webhooks')
 
 let release: () => void
+// Secrets are encrypted with the app key. A checkout's .env supplies one and CI
+// has none, so the test brings its own rather than passing only where a .env
+// happens to exist.
+const savedKey = config.app.key
 beforeAll(async () => {
+  config.app.key = 'test-key-webhooks-0123456789abcdef'
   release = await acquireDbConfigLock()
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({ app: { env: 'testing' }, database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } } })
 })
 afterAll(() => {
+  config.app.key = savedKey
   release?.()
   for (const file of [DB_PATH, `${DB_PATH}-wal`, `${DB_PATH}-shm`]) {
     if (existsSync(file))

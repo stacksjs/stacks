@@ -12,7 +12,8 @@ interface ButtonProps {
   iconOnly?: boolean
   tag?: 'button' | 'a'
   href?: string
-  download?: string
+  /** As on `<a download>`: bare to keep the server's file name, or the name to save under. */
+  download?: string | boolean
   target?: string
   rel?: string
   ariaLabel?: string
