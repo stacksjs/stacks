@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { TaxRateRecord, TaxRateSummary } from '../../../../app/Actions/Dashboard/Commerce/tax-rate-records'
 import { taxTypeLabel } from '../../../../functions/commerce/tax-types'

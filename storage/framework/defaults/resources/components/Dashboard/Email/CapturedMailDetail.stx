@@ -1,3 +1,4 @@
+@import('../UI/Badge')
 <script client>
 import type { CapturedMailMessage } from '../../../../functions/captured-mail'
 

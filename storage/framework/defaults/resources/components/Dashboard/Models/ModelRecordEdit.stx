@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card', '../UI/EmptyState')
 <script client>
 // A record's edit page (`/models/{slug}/{id}/edit`), where the pencil on any
 // table row and the Edit button on the record's page lead. The fields the

@@ -1,3 +1,4 @@
+@import('../UI/Card')
 <script>
 interface SettingsFormManagerProps {
   name?: string

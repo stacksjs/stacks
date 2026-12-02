@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 // The page every model gets for free (stacksjs/stacks#1838): a browsable,
 // sortable, filterable table over any model the app defines, with no

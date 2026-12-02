@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Button')
 <script client>
 import type { MigrationOperationsResponse } from '../../../../functions/operations'
 import { applyMigrationOperations, fetchMigrationOperations, reconcileMigrationLedger } from '../../../../functions/operations'

@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { DashboardJob, JobListResponse } from '../../../../functions/jobs'
 import { dashboardApi } from '../../../../functions/dashboard-api'

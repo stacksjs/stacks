@@ -1,3 +1,4 @@
+@import('../../UI/Button', '../../UI/Select')
 <script client>
 type CourierStatus = 'active' | 'on_delivery' | 'on_break'
 

@@ -1,3 +1,4 @@
+@import('./Button')
 <script client>
 type ConfirmVariant = 'danger' | 'warning'
 

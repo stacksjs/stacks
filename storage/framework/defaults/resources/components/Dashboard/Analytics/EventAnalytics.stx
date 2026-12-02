@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { AnalyticsRange, EventAnalyticsResponse } from '../../../../functions/analytics'
 import { fetchEventAnalytics, recordAnalyticsEvent } from '../../../../functions/analytics'

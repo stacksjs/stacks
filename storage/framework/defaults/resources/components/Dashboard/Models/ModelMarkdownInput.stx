@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 // A field asked for as Markdown (`dashboard.fields.<name>.input:
 // 'markdown'`): a box to write it in, a toolbar for the common marks, and a

@@ -23,7 +23,7 @@ describe('the stx components plugin', () => {
     expect(source).toContain('components: [')
   })
 
-  test('puts the framework defaults ahead of any package', () => {
+  test('puts the library, then the framework defaults, ahead of any package', () => {
     const source = readFileSync(pluginFile, 'utf8')
     const list = source.slice(source.indexOf('components: ['), source.indexOf('...packageDirs()'))
 
@@ -39,16 +39,17 @@ describe('the stx components plugin', () => {
     expect(defaults).toBeLessThan(packages)
 
     // `library` is a package root as well - the installed
-    // `@stacksjs/components` ui directory - and comparing only against
-    // `packageDirs()` left it unchecked. It sat FIRST for a long time, so for
-    // the 16 names present in both trees the package answered, and this test
-    // passed the whole time. `<EmptyState>` was the visible one: the
-    // framework's takes an Iconify class, the package's takes raw SVG, so ten
-    // dashboard components printed the class name as text.
-    // See stacksjs/stacks#2927.
+    // `@stacksjs/components` ui directory - and it comes FIRST, ahead of the
+    // framework tree. Below it, the dashboard's own `Dashboard/UI/Button.stx`
+    // and the other names both trees define answered for every app view, so
+    // an app's buttons ignored its design tokens and the library's
+    // `<Dropdown>` / `<Tabs>` rendered empty (stacksjs/stacks#3592). The
+    // dashboard keeps its own by importing them explicitly
+    // (dashboard-ui-isolation.test.ts), which is what #2927's EmptyState
+    // needed in the first place.
     const libraryEntry = list.search(/^\s*library,\s*$/m)
     expect(libraryEntry).toBeGreaterThan(-1)
-    expect(list.indexOf(`'resources/components'`)).toBeLessThan(libraryEntry)
+    expect(libraryEntry).toBeLessThan(list.indexOf(`'resources/components'`))
   })
 
   test('survives package resolution failing', () => {
@@ -89,7 +90,7 @@ test('the app keeps installed templates with the controllers it imports', () => 
     writeFileSync(join(packageRoot, 'package.json'), JSON.stringify({ name: '@stacksjs/components', type: 'module', exports: { './chat': './dist/chat.js' } }))
     writeFileSync(join(packageRoot, 'dist/chat.js'), "export const controllerVersion = 'Installed component cohort'")
     const child = Bun.spawnSync([process.execPath, '--no-env-file', '--eval',
-      `import plugin from ${JSON.stringify(pluginFile)}; import { controllerVersion } from '@stacksjs/components/chat'; console.log(JSON.stringify({ library: plugin.components[1], controllerVersion }))`,
+      `import plugin from ${JSON.stringify(pluginFile)}; import { controllerVersion } from '@stacksjs/components/chat'; console.log(JSON.stringify({ library: plugin.components[0], controllerVersion }))`,
     ], { cwd: project, env: { ...process.env, STX_COMPONENTS_DIR: undefined }, stdout: 'pipe', stderr: 'pipe' })
     expect(child.exitCode).toBe(0)
     const result = JSON.parse(child.stdout.toString().trim().split('\n').at(-1)!)
@@ -98,7 +99,7 @@ test('the app keeps installed templates with the controllers it imports', () => 
     const explicit = join(project, 'explicit-ui')
     mkdirSync(explicit)
     const override = Bun.spawnSync([process.execPath, '--no-env-file', '--eval',
-      `import plugin from ${JSON.stringify(pluginFile)}; console.log(JSON.stringify({ library: plugin.components[1] }))`,
+      `import plugin from ${JSON.stringify(pluginFile)}; console.log(JSON.stringify({ library: plugin.components[0] }))`,
     ], { cwd: project, env: { ...process.env, STX_COMPONENTS_DIR: explicit }, stdout: 'pipe', stderr: 'pipe' })
     expect(override.exitCode).toBe(0)
     expect(JSON.parse(override.stdout.toString().trim().split('\n').at(-1)!).library).toBe(explicit)
@@ -125,8 +126,10 @@ test('a native <Button> resolves to the library, through the real plugin', () =>
   expect(result.button).toMatch(/@stacksjs\/components[^/]*\/src\/ui\/button\/Button\.stx$/)
   // A client script the native compiler drops by design is the only report.
   expect(result.unrenderable).toEqual([])
-  // Control: an app-written name with no shared counterpart still gets the
-  // framework's component, diagnostics and all, so the probe sees the host.
-  expect(result.avatar).toMatch(/Dashboard\/UI\/Avatar\.stx$/)
-  expect(result.avatarUnrenderable).toBeGreaterThan(0)
+  // Control: a name only the framework defines still gets the framework's
+  // component, diagnostics and all, so the probe sees the host. (A shared
+  // name such as `<Avatar>` is the library's everywhere outside the
+  // dashboard now, stacksjs/stacks#3592.)
+  expect(result.framework).toMatch(/Dashboard\/UI\/StatsCard\.stx$/)
+  expect(result.frameworkUnrenderable).toBeGreaterThan(0)
 }, 60_000)

@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { AuditOperationsResponse } from '../../../../functions/operations'
 import { fetchAuditOperations } from '../../../../functions/operations'

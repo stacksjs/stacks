@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/Select')
 @import('../UI/Table')
 
 <script client>

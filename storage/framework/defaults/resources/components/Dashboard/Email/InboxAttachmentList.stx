@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { DashboardInboxAttachment } from '../../../../functions/inbox'
 import { downloadDashboardInboxAttachment } from '../../../../functions/inbox'

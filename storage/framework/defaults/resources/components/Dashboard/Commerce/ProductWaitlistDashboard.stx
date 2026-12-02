@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { ProductWaitlistRecord, ProductWaitlistSummary, ProductWaitlistWritePayload } from '../../../../app/Actions/Dashboard/Commerce/product-waitlist-records'
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'

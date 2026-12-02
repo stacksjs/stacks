@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Button', '../UI/Card', '../UI/Select')
 <div class="flex flex-col gap-6 p-6">
 
   <PageHeader title="Error Tracking" description="Monitor and manage application errors. Similar errors are grouped together." />

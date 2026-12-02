@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card')
 <script client>
 // The page that adds a user (`/data/users/invite`), where the Invite user
 // button on the Users list leads. A user is invited, not typed in: the

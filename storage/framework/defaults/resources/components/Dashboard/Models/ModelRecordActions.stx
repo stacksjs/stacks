@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { ModelCustomAction } from '../../../../functions/dashboard-model-record'
 import { modelActionIconClass } from '../../../../functions/dashboard-model-record'

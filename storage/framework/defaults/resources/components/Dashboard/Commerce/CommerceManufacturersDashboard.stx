@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { ManufacturerRecord, ManufacturerSummary } from '../../../../app/Actions/Dashboard/Commerce/manufacturer-records'
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'

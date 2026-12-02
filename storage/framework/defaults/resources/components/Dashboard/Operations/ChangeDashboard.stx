@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Button')
 <script client>
 import type { ChangeOperationsResponse, ReleaseApprovalItem } from '../../../../functions/operations'
 import { decideRelease, fetchChangeOperations } from '../../../../functions/operations'

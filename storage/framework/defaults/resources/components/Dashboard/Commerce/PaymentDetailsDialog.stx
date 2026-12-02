@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { PaymentRecord } from '../../../../app/Actions/Dashboard/Commerce/payment-records'
 import { isRefundablePayment } from '../../../../app/Actions/Dashboard/Commerce/payment-records'

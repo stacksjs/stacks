@@ -1,3 +1,4 @@
+@import('./Badge')
 <script client>
 interface ServiceHealthItem {
   name: string

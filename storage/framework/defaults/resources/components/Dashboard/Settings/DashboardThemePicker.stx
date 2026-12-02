@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { DashboardTheme } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import {

@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Textarea')
 <script client>
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { useTimeoutFn } from '@stacksjs/composables'

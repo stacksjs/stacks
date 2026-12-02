@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <template>
 <div class="min-h-screen dark:bg-neutral-800">
   <div class="flex h-screen">

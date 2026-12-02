@@ -1,3 +1,4 @@
+@import('./UI/Button')
 <script server>
 // The project switcher at the top of the dashboard sidebar.
 //

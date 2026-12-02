@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { CustomerChoice } from '../../../../app/Actions/Dashboard/Commerce/commerce-choice-records'
 import type { RestaurantWaitlistRecord, RestaurantWaitlistWritePayload } from '../../../../app/Actions/Dashboard/Commerce/restaurant-waitlist-records'

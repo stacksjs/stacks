@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { PrintLogRecord } from '../../../../app/Actions/Dashboard/Commerce/print-log-records'
 import { printLogTimestamp } from '../../../../app/Actions/Dashboard/Commerce/print-log-records'

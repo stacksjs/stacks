@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Tabs')
 <script client>
   // RBAC management surface (stacksjs/stacks#1845).
   //

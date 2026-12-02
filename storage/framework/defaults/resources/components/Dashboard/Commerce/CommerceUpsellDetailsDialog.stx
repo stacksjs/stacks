@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { UpsellOfferRecord, UpsellResponseRecord } from '../../../../app/Actions/Dashboard/Commerce/upsell-offer-records'
 import { formatCurrency } from '@stacksjs/commerce/money'

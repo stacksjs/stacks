@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card')
 <script client>
 // A record's own page (`/models/{slug}/{id}`), where the eye on any table row
 // leads. A breadcrumb back to the list, "View User", and the record's fields

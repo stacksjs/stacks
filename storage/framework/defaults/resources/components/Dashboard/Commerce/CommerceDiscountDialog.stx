@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { DiscountRecord, DiscountType } from '../../../../app/Actions/Dashboard/Commerce/discount-records'
 import { discountLabel } from '@stacksjs/commerce/discounts/engine'

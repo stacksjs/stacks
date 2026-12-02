@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Button', '../UI/Card')
 <script client>
 import type {
   RecoveryDestinationInput,

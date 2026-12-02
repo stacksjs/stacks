@@ -1,3 +1,4 @@
+@import('./Button')
 <script server>
 interface ModalProps {
   isOpen?: boolean

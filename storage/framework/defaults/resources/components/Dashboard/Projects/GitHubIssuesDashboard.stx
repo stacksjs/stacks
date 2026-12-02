@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Pagination', '../UI/Select')
 <script client>
 import { dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 

@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Checkbox', '../UI/Select')
 <script client>
 import type { RecoveryPoint, RestorePlanInput } from '../../../../functions/operations'
 

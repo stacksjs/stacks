@@ -1,4 +1,4 @@
-@import('../UI/Pagination')
+@import('../UI/Pagination', '../UI/Button', '../UI/Select')
 
 <script client>
 import type { CommercePosProduct } from '../../../../app/Actions/Dashboard/Commerce/commerce-pos'

@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { BuddyChatMessage, BuddyChatState } from '../../../../functions/buddy-chat'
 import { askBuddy, clearBuddyChat, fetchBuddyChat } from '../../../../functions/buddy-chat'

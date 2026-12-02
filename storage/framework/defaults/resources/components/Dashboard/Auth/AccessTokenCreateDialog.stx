@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
 <script client>
 interface ScopeOption {
   name: string

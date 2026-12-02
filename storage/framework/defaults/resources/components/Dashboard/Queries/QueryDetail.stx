@@ -1,3 +1,4 @@
+@import('../UI/Card')
 <script client>
 import type { DashboardQueryLog } from '../../../../functions/queries'
 import { fetchDashboardQuery } from '../../../../functions/queries'

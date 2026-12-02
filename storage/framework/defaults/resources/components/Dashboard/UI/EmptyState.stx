@@ -1,3 +1,4 @@
+@import('./Button')
 <script client>
 const icon = useReactiveProp('icon', 'i-hugeicons-folder-02')
 const title = useReactiveProp('title', '')

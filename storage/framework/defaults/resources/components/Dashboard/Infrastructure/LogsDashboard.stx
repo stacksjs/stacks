@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/EmptyState', '../UI/Select')
 <script client>
 import type {
   DashboardLogRecord,

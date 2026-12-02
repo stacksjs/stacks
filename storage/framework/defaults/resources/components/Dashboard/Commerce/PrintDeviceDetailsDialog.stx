@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { PrintDeviceRecord } from '../../../../app/Actions/Dashboard/Commerce/print-device-records'
 

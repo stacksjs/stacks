@@ -1,4 +1,4 @@
-@import('../UI/Table')
+@import('../UI/Table', '../UI/Button', '../UI/Card')
 @import('./CommandRunDialog')
 
 <script client>

@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { DeploymentRecord, DeploymentRollbackPlan } from '../../../../functions/deployments'
 import type { DeploymentPreview } from '@stacksjs/types'

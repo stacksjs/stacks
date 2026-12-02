@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Card')
 <script client>
 import type { OperatorOperation } from '../../../../functions/operations'
 

@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { GiftCardRecord } from '../../../../app/Actions/Dashboard/Commerce/gift-card-records'
 import { formatCurrency } from '@stacksjs/commerce/money'

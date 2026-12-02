@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 const to = useReactiveProp('to', '')
 const subject = useReactiveProp('subject', '')

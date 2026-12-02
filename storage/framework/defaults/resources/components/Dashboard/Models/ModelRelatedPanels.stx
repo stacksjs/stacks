@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card', '../UI/Table')
 <script client>
 // The records that point at the record on this page, one panel per model: a
 // team's members and its invitations, a user's team memberships. From the

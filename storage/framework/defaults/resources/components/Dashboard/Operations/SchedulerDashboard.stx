@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { OperatorOperation, SchedulerOperationsResponse, SchedulerTask } from '../../../../functions/operations'
 import { fetchSchedulerOperations, runSchedulerTask, updateSchedulerTask } from '../../../../functions/operations'

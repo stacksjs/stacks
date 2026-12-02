@@ -1,3 +1,4 @@
+@import('../UI/Select', '../UI/Textarea')
 <script client>
 // The inputs of a model's form, one per field, each in the control its kind
 // calls for: a select for a choice, a switch for yes or no, a date or a

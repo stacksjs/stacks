@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import type { DiscountRecord, DiscountTargetRecord } from '../../../../app/Actions/Dashboard/Commerce/discount-records'
 import { formatCurrency } from '@stacksjs/commerce/money'

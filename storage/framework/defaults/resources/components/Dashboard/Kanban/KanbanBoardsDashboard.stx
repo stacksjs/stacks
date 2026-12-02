@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
   // Lists every non-archived board with a card-count badge. Clicking a
   // board navigates to its complete drag-and-drop view.

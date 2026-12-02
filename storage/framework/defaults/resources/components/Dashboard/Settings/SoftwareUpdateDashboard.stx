@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script server>
 import { dashboardProjectIdentity } from '@stacksjs/defaults/resources/functions/dashboard/project-switcher'
 

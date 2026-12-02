@@ -58,24 +58,28 @@ export default {
    * Order is the precedence, because stx searches this list and takes the
    * first match.
    *
-   * The framework's own components are listed explicitly, ahead of any
-   * package's. They already resolve today through stx's fallback directory, so
-   * naming them here changes nothing on its own - what it does is put a floor
-   * under the package roots, making an installed package purely ADDITIVE. A
-   * package shipping its own `Button.stx` gets it used where nothing else
-   * defines `<Button />`, and cannot quietly replace the framework's.
+   * The library comes first, so an app's `<Button>`, `<Dropdown>` or `<Tabs>`
+   * is the documented `@stacksjs/components` one. The framework's tree was
+   * listed above it (stacksjs/stacks#2927), and since tag lookup walks
+   * subdirectories, the dashboard's own `Dashboard/UI/Button.stx` and its
+   * siblings answered for every app view: buttons ignored the app's design
+   * tokens, and the library's `<Dropdown>` / `<Tabs>` markup rendered empty
+   * against the dashboard's different props (stacksjs/stacks#3592).
+   *
+   * The dashboard keeps its own: every dashboard component that uses one of
+   * those names `@import`s it from `Dashboard/UI` explicitly, and an import
+   * outranks this list. The dashboard servers also search the dashboard
+   * directory ahead of every plugin.
+   *
+   * The framework's components still come before any other package's, so an
+   * installed package stays purely ADDITIVE: a package shipping its own
+   * `Button.stx` is used where nothing else defines `<Button />`, and cannot
+   * quietly replace the framework's or the library's.
    */
   components: [
+    library,
     // Relative to this file, which is what stx resolves plugin entries against.
     'resources/components',
-    // `library` is a package root too, and it used to sit above the line
-    // before this one - so for 16 names present in both trees the package
-    // answered, which is the exact thing the paragraph above says cannot
-    // happen. `<EmptyState>` was the visible one: the framework's takes an
-    // Iconify class, the package's takes raw SVG and prints it through
-    // `{!! icon !!}`, so ten dashboard components rendered the class name as
-    // text inside a grey circle. See stacksjs/stacks#2927.
-    library,
     ...packageDirs(),
   ],
 }

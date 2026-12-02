@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card', '../UI/EmptyState')
 <script client>
 import type { DashboardJob } from '../../../../functions/jobs'
 import { DashboardApiError } from '../../../../functions/dashboard-api'

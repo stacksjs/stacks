@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Drawer')
 <script client>
 interface AssignmentOption {
   name: string

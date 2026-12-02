@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script server>
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 

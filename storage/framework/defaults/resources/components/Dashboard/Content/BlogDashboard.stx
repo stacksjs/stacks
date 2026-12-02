@@ -1,4 +1,4 @@
-@import('../UI/Table')
+@import('../UI/Table', '../UI/Button', '../UI/Select')
 
 <script server>
 import { publicApplicationUrl } from '../../../../functions/public-application-url'

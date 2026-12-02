@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import { DashboardApiError, dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 import { serializeEnvironmentValue } from '@stacksjs/defaults/resources/functions/dashboard/environment-value'

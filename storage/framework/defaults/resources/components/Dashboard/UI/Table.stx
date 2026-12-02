@@ -1,3 +1,4 @@
+@import('./Button')
 <script client>
 import { formatCurrency } from '@stacksjs/commerce/money'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'

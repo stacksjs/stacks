@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 // A field asked for as a file (`dashboard.fields.<name>.input: 'upload'`):
 // a file chooser whose value is the address the chosen file was stored at.

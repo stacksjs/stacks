@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script server>
 import type { ProjectConfigSection } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
 

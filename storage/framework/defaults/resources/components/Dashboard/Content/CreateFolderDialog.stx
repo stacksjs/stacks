@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 const open = useReactiveProp('open', false)
 const location = useReactiveProp('location', 'Storage root')

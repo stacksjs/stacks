@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Card', '../UI/Pagination', '../UI/Select')
 <script client>
 import type { DashboardQueryCounts, DashboardQueryFilters, DashboardQueryLog, DashboardQueryResponse } from '../../../../functions/queries'
 import { useServerList } from '../../../../functions/dashboard-list'

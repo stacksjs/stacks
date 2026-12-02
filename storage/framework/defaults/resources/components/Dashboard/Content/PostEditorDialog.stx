@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
 <script client>
 type PostStatus = 'draft' | 'published' | 'archived'
 interface OptionRecord { id: string, name: string, slug: string }

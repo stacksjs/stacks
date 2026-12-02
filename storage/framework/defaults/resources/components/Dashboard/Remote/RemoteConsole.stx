@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/EmptyState')
 <script client>
 import type { RemoteCommandResult, RemoteRegistry } from '../../../../functions/remote'
 import { DashboardApiError } from '../../../../functions/dashboard-api'

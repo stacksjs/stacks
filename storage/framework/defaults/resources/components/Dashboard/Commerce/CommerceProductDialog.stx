@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select', '../UI/Textarea')
 <script client>
 import { formErrorMessages, slugify } from '../../../../functions/dashboard-form'
 import type {

@@ -1,4 +1,4 @@
-@import('../UI/Pagination')
+@import('../UI/Pagination', '../UI/Button', '../UI/Select')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'

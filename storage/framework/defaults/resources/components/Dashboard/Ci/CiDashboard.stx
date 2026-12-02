@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
   // CI tracking surface (stacksjs/stacks#1844).
   //

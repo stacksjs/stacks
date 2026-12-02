@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script server>
 // The navigation the toggles below control. Read from the same builder the
 // layout uses, so the list can never drift from what the sidebar renders -

@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Table')
+@import('../UI/Button', '../UI/Table', '../UI/Select')
 
 <script client>
 interface QuarantinedItem {

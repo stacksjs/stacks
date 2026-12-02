@@ -1,3 +1,4 @@
+@import('../UI/Drawer')
 <script client>
 import { ciStore } from '@stacksjs/defaults/views/dashboard/stores/ci'
 

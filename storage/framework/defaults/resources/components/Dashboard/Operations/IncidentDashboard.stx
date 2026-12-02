@@ -1,3 +1,4 @@
+@import('../UI/Badge', '../UI/Button')
 <script client>
 import type { IncidentAlert, IncidentOperationsResponse } from '../../../../functions/operations'
 import { fetchIncidentOperations, updateIncident } from '../../../../functions/operations'

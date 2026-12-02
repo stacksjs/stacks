@@ -1,3 +1,4 @@
+@import('../../UI/Button')
 <script client>
 const currentPage = useReactiveProp('current-page', 1)
 const totalItems = useReactiveProp('total-items', 0)

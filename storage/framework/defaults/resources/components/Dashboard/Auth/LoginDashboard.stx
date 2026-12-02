@@ -1,3 +1,4 @@
+@import('./Login')
 <script client>
 import type { AuthUser } from '../../../../types/dashboard'
 import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'

@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Select', '../UI/Textarea')
 <script client>
 import { DashboardApiError, dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 

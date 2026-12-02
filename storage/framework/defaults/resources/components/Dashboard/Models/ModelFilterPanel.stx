@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 // What a list can be narrowed by, each asked for in the control its kind
 // calls for: a few allowed values are picked from, a yes-or-no is yes or no,
