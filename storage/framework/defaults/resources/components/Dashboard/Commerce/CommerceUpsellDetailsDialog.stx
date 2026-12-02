@@ -131,7 +131,7 @@ function deleteRecord(): void {
 
     <section aria-label="Latest responses">
       <h3 class="font-semibold text-gray-900 text-sm dark:text-white">Latest responses</h3>
-      <p :if="loadingResponses()" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Loading...</p>
+      <div :if="loadingResponses()" class="mt-3"><SkeletonList label="Loading responses" :rows="3" mark="none" :framed="false" /></div>
       <p :else-if="responsesError()" class="mt-3 text-red-600 text-sm dark:text-red-400">{{ responsesError() }}</p>
       <p :else-if="responses().length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">No order has seen this offer yet.</p>
       <ul :else class="mt-3 divide-gray-100 divide-y dark:divide-neutral-700">

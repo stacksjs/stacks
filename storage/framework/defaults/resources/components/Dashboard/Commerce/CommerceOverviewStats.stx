@@ -22,11 +22,12 @@ function changeIcon(change: string): string {
 </script>
 
 <section aria-label="Commerce metrics" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-  <div :if="loading() && stats().length === 0" class="contents">
-    <div :for="index in [1, 2, 3, 4]" :key="index" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
-      <div class="h-4 w-28 bg-gray-100 dark:bg-neutral-700 rounded animate-pulse"></div>
-      <div class="mt-3 h-8 w-36 bg-gray-100 dark:bg-neutral-700 rounded animate-pulse"></div>
-      <div class="mt-3 h-3 w-24 bg-gray-100 dark:bg-neutral-700 rounded animate-pulse"></div>
+  <div :if="loading() && stats().length === 0" role="status" class="contents">
+    <span class="sr-only">Loading commerce metrics</span>
+    <div :for="index in [1, 2, 3, 4]" :key="index" aria-hidden="true" data-dashboard-skeleton class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+      <span data-dashboard-bone class="h-4 w-28"></span>
+      <span data-dashboard-bone class="mt-3 h-8 w-36"></span>
+      <span data-dashboard-bone class="mt-3 h-3 w-24"></span>
     </div>
   </div>
   <article :for="stat in stats()" :key="stat.label" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">

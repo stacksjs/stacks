@@ -183,7 +183,7 @@ onMount(() => {
     </div>
   </header>
 
-  <div :if="loading()" class="flex items-center justify-center py-24 text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><span class="mr-2 h-4 w-4 animate-spin i-hugeicons-loading-03"></span>Loading product details</div>
+  <div :if="loading()"><SkeletonDetail label="Loading product" :sections="2" /></div>
   <div :if="!loading() && loadError()" class="p-8 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><div class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div><p class="font-semibold text-gray-900 dark:text-white">{{ loadError() }}</p><div class="flex justify-center mt-4"><Button variant="outline" @click="goBack()">Return to products</Button></div></div>
 
   <template :if="!loading() && record()">
