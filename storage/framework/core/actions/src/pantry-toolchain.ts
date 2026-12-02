@@ -35,7 +35,7 @@ export interface PantryToolchainOptions {
 }
 
 export type PantryToolchain
-  = | { ok: true, bin: string, version: string, declared?: string, declaredIn?: string }
+  = | { ok: true, bin: string, version: string, declared?: string, declaredIn?: string, /** Why PANTRY_BIN was not used. */ note?: string }
     | { ok: false, bin: string, message: string, missing?: boolean }
 
 /** `pantry 0.11.103 (986749281)` → `0.11.103`. */
@@ -104,7 +104,13 @@ function probeVersion(bin: string, options: PantryToolchainOptions): { exitCode:
 export function resolvePantryToolchain(options: PantryToolchainOptions): PantryToolchain {
   const env = options.env ?? process.env
   const allowOverride = options.allowOverride !== false
-  const bin = options.bin ?? ((allowOverride && env.PANTRY_BIN?.trim()) || 'pantry')
+  // A PANTRY_BIN path that no longer exists (a deleted local build) is stale
+  // shell state, not a choice: use the Pantry on PATH and say so. The version
+  // checks below still decide whether that Pantry may run.
+  const override = allowOverride ? env.PANTRY_BIN?.trim() : undefined
+  const staleOverride = !options.bin && override?.includes('/') && !existsSync(override) ? override : undefined
+  const bin = options.bin ?? ((!staleOverride && override) || 'pantry')
+  const note = staleOverride ? `PANTRY_BIN (${staleOverride}) does not exist, so the Pantry on PATH was used.` : undefined
   const remedy = options.bin
     ? 'Select an executable that satisfies the declared range, then re-run.'
     : allowOverride
@@ -160,5 +166,5 @@ export function resolvePantryToolchain(options: PantryToolchainOptions): PantryT
   }
 
   const requirement = declared ?? options.required
-  return { ok: true, bin, version, declared: requirement?.range, declaredIn: requirement?.file }
+  return { ok: true, bin, version, declared: requirement?.range, declaredIn: requirement?.file, ...(note ? { note } : {}) }
 }

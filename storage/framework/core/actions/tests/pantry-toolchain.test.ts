@@ -138,17 +138,40 @@ describe('the Pantry a release regenerates pantry.lock with', () => {
   it('accepts the declared Pantry, preferring PANTRY_BIN to whatever is on PATH', () => {
     const { cwd, done } = workspace(framework)
     try {
+      const qualified = join(cwd, 'qualified-pantry')
+      writeFileSync(qualified, '')
       const asked: string[] = []
       const toolchain = resolvePantryToolchain({
         cwd,
-        env: { PANTRY_BIN: '/qualified/pantry' },
+        env: { PANTRY_BIN: qualified },
         probe: (bin) => {
           asked.push(bin)
           return { exitCode: 0, stdout: 'pantry 0.11.103 (986749281)' }
         },
       })
-      expect(asked).toEqual(['/qualified/pantry'])
-      expect(toolchain).toEqual({ ok: true, bin: '/qualified/pantry', version: '0.11.103', declared: '^0.11.103', declaredIn: 'storage/framework/core/buddy/package.json' })
+      expect(asked).toEqual([qualified])
+      expect(toolchain).toEqual({ ok: true, bin: qualified, version: '0.11.103', declared: '^0.11.103', declaredIn: 'storage/framework/core/buddy/package.json' })
+    }
+    finally {
+      done()
+    }
+  })
+
+  it('uses the Pantry on PATH, and says so, when PANTRY_BIN names a file that no longer exists', () => {
+    const { cwd, done } = workspace(framework)
+    try {
+      const asked: string[] = []
+      const toolchain = resolvePantryToolchain({
+        cwd,
+        env: { PANTRY_BIN: join(cwd, 'deleted/zig-out/bin/pantry') },
+        probe: (bin) => {
+          asked.push(bin)
+          return { exitCode: 0, stdout: 'pantry 0.11.103 (986749281)' }
+        },
+      })
+      expect(asked).toEqual(['pantry'])
+      expect(toolchain).toMatchObject({ ok: true, bin: 'pantry', version: '0.11.103' })
+      expect(toolchain.ok && toolchain.note).toContain('does not exist, so the Pantry on PATH was used')
     }
     finally {
       done()

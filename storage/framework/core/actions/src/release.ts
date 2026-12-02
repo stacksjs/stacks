@@ -117,6 +117,7 @@ if (!pantryToolchain.ok) {
   await log.exit(pantryToolchain.message, 1)
 }
 else {
+  if (pantryToolchain.note) log.warn(pantryToolchain.note)
   log.info(`Pantry ${pantryToolchain.version} (${pantryToolchain.bin})${pantryToolchain.declared ? ` satisfies ts-pantry ${pantryToolchain.declared}` : ''}`)
 }
 
