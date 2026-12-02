@@ -235,6 +235,20 @@ Retained evidence:
 - [storage/framework/core/cache/tests/Memory.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/Memory.test.ts)
 - [storage/framework/core/cache/tests/ttl.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/ttl.test.ts)
 
+## cache: lru
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/cache/src/drivers/lru.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/drivers/lru.ts).
+
+Limitations:
+
+- Not shared across processes. Bounded by maxKeys: the least recently used key is evicted.
+
+Retained evidence:
+
+- [storage/framework/core/cache/tests/lru.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/lru.test.ts)
+
 ## cache: sqlite
 
 Status: **supported**. Topology: embedded.
