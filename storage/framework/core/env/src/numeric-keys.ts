@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { projectPath } from '@stacksjs/path'
+
 /**
  * Which environment variables hold numbers.
  *
@@ -58,7 +61,40 @@ export function registerNumericEnvKeys(schema: Record<string, unknown>): void {
   }
 }
 
+let appSchemaLoaded = false
+
+/**
+ * Load the app's `config/env.ts` once, so its `defineEnv()` has registered
+ * its numbers before the first one is read.
+ *
+ * Nothing else imports it at runtime: the config loader skips `env.ts` as a
+ * tool file, so in an app process `defineEnv()` never ran and a variable the
+ * app validates with `schema.number()` (`MAPS_STORE_TIMEOUT_MS=70`) came back
+ * as the string `'70'`, though its type says number. Loaded synchronously and
+ * only on the first read that needs it; an app without the file, or a
+ * compiled one, is unaffected.
+ */
+function loadAppEnvSchema(): void {
+  if (appSchemaLoaded)
+    return
+  appSchemaLoaded = true
+  const file = projectPath('config/env.ts')
+  if (!existsSync(file))
+    return
+  try {
+    // eslint-disable-next-line ts/no-require-imports
+    require(file)
+  }
+  catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn(`[env] could not load ${file}, so its schema.number() variables stay strings: ${(error as Error)?.message ?? error}`)
+  }
+}
+
 /** Whether a variable was declared as a number, by the framework or the app. */
 export function isDeclaredNumericEnvKey(key: string): boolean {
-  return FRAMEWORK_NUMERIC_ENV_KEYS.has(key) || declaredNumericKeys.has(key)
+  if (FRAMEWORK_NUMERIC_ENV_KEYS.has(key))
+    return true
+  loadAppEnvSchema()
+  return declaredNumericKeys.has(key)
 }

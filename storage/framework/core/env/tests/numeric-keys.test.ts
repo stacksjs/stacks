@@ -72,3 +72,24 @@ describe('numeric environment variables', () => {
     expect(env.PORT_API as unknown).toBe('auto')
   })
 })
+
+describe('an app process that never imports config/env.ts', () => {
+  it('still reads its schema.number() variables as numbers', () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs') as typeof import('node:fs')
+    const { join } = require('node:path') as typeof import('node:path')
+    const { tmpdir } = require('node:os') as typeof import('node:os')
+    const src = new URL('../src/index.ts', import.meta.url).pathname
+    const app = mkdtempSync(join(tmpdir(), 'stacks-env-schema-'))
+    try {
+      mkdirSync(join(app, 'config'))
+      writeFileSync(join(app, 'package.json'), '{"name":"app"}')
+      writeFileSync(join(app, 'config', 'env.ts'), `import { defineEnv } from ${JSON.stringify(src)}\nexport default defineEnv({ APP_SEARCH_DEADLINE_MS: { validation: { name: 'number' } as any, default: 50 } })\n`)
+      writeFileSync(join(app, 'read.ts'), `import { env } from ${JSON.stringify(src)}\nconst v = (env as any).APP_SEARCH_DEADLINE_MS\nconsole.log(typeof v, v)\n`)
+      const run = Bun.spawnSync(['bun', '--no-env-file', 'read.ts'], { cwd: app, env: { ...process.env, APP_SEARCH_DEADLINE_MS: '70' } })
+      expect(run.stdout.toString().trim()).toBe('number 70')
+    }
+    finally {
+      rmSync(app, { recursive: true, force: true })
+    }
+  })
+})
