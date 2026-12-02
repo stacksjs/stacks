@@ -1,4 +1,17 @@
-import { describe, expect, it, mock } from 'bun:test'
+import { afterAll, describe, expect, it, mock } from 'bun:test'
+
+// `mock.module` is process-wide and bun runs a directory in one process, so
+// the real modules are captured (spread: the mock patches the live namespace)
+// and put back afterwards. Left mocked, every later test file got this file's
+// `verifyHash`, and `@stacksjs/auth` with only two exports.
+const realPasskeyConfig = { ...await import('./passkey-config') }
+const realSecurity = { ...await import('@stacksjs/security') }
+const realAuth = { ...await import('@stacksjs/auth') }
+afterAll(() => {
+  mock.module('./passkey-config', () => realPasskeyConfig)
+  mock.module('@stacksjs/security', () => realSecurity)
+  mock.module('@stacksjs/auth', () => realAuth)
+})
 
 class PasskeyError extends Error {}
 let keyCount = 1
