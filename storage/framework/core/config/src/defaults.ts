@@ -1,6 +1,9 @@
 import type { StacksOptions } from '@stacksjs/types'
 import { commandsPath, projectPath, userDatabasePath } from '@stacksjs/path'
+import { hqServiceConnectionDefaults } from '@stacksjs/hq/registry'
 import { plainEnv } from './plain-env'
+
+const hqServices = hqServiceConnectionDefaults(name => plainEnv(name) || undefined)
 
 /**
  * Framework-wide default scalars. Defining these as named constants
@@ -796,49 +799,16 @@ export const defaults: StacksOptions = {
       apiKey: '',
     },
 
-    // The HQ services. Read straight from the environment so an app whose
-    // config/services.ts predates these entries still resolves its keys after
-    // `buddy hq:connect` writes them.
-    bughq: {
-      url: plainEnv('BUGHQ_HOST') || 'https://bughq.org',
-      key: plainEnv('BUGHQ_KEY') || undefined,
-      readKey: plainEnv('BUGHQ_READ_KEY') || undefined,
-      project: plainEnv('BUGHQ_PROJECT_ID') || undefined,
-    },
-    loghq: {
-      url: plainEnv('LOGHQ_BASE_URL') || 'https://loghq.org',
-      key: plainEnv('LOGHQ_KEY') || undefined,
-      readKey: plainEnv('LOGHQ_READ_KEY') || undefined,
-      project: plainEnv('LOGHQ_PROJECT_ID') || undefined,
-    },
-    analyticshq: {
-      url: plainEnv('ANALYTICSHQ_URL') || 'https://analyticshq.org',
-      readKey: plainEnv('ANALYTICSHQ_READ_KEY') || undefined,
-      project: plainEnv('ANALYTICSHQ_SITE_ID') || undefined,
-    },
-    statushq: {
-      url: plainEnv('STATUSHQ_URL') || 'https://statushq.org',
-      key: plainEnv('STATUSHQ_KEY') || undefined,
-      readKey: plainEnv('STATUSHQ_READ_KEY') || undefined,
-    },
+    // The HQ services, from the one registry (stacksjs/stacks#3563). Read
+    // straight from the environment so an app whose config/services.ts
+    // predates these entries still resolves its keys after `buddy hq:connect`
+    // writes them.
+    ...hqServices,
     supporthq: {
-      url: plainEnv('SUPPORTHQ_URL') || 'https://hq.support',
-      key: plainEnv('SUPPORTHQ_KEY') || undefined,
-      readKey: plainEnv('SUPPORTHQ_READ_KEY') || undefined,
-      project: plainEnv('SUPPORTHQ_PROJECT_ID') || undefined,
+      ...hqServices.supporthq,
       enabled: plainEnv('SUPPORTHQ_ENABLED') === 'true',
       expose: [],
       messenger: { enabled: plainEnv('SUPPORTHQ_MESSENGER') === 'true', loaderUrl: 'https://hq.support/support.js', locale: 'en' },
-    },
-
-    commshq: {
-      url: plainEnv('COMMSHQ_URL') || 'https://commshq.org',
-      key: plainEnv('COMMSHQ_KEY') || undefined,
-      readKey: plainEnv('COMMSHQ_READ_KEY') || undefined,
-    },
-    reportshq: {
-      url: plainEnv('REPORTSHQ_URL') || 'https://reportshq.org',
-      license: plainEnv('REPORTSHQ_LICENSE') || undefined,
     },
   },
 

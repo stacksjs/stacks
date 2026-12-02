@@ -1,6 +1,8 @@
 import type { HqUnavailable } from '@stacksjs/hq/client'
 import type { HqServiceName, HqServicesConfig } from '@stacksjs/types'
 import type { RouteManifest } from '@stacksjs/hq/route-manifest'
+import type { HqServiceDefinition } from '@stacksjs/hq/registry'
+import { HQ_SERVICE_ENV_KEYS, HQ_SERVICE_NAMES, HQ_SERVICE_REGISTRY } from '@stacksjs/hq/registry'
 import { createHqClient } from '@stacksjs/hq/client'
 import { describeRouteSync, syncRoutes } from './hq-routes'
 
@@ -14,28 +16,13 @@ import { describeRouteSync, syncRoutes } from './hq-routes'
  * service's answer into `writeEnv` and into request headers, and nowhere else.
  */
 
-export interface HqServiceDescriptor {
-  label: string
-  /** The `.env` names `hq:connect` writes this service's grant to, and the one a licence is read from. */
-  env: { key?: string, readKey?: string, project?: string, license?: string }
-  /** What `hq:connect` checks. SupportHQ only reads and never sends customer traffic. */
-  verify?: 'log' | 'error' | 'support'
-}
+/** What `hq:connect` and `hq:status` need to know about a service: its registry entry (stacksjs/stacks#3563). */
+export type HqServiceDescriptor = HqServiceDefinition
 
-export const HQ_SERVICES: Record<HqServiceName, HqServiceDescriptor> = {
-  bughq: { label: 'BugHQ', env: { key: 'BUGHQ_KEY', readKey: 'BUGHQ_READ_KEY', project: 'BUGHQ_PROJECT_ID' }, verify: 'error' },
-  loghq: { label: 'LogHQ', env: { key: 'LOGHQ_KEY', readKey: 'LOGHQ_READ_KEY', project: 'LOGHQ_PROJECT_ID' }, verify: 'log' },
-  analyticshq: { label: 'AnalyticsHQ', env: { readKey: 'ANALYTICSHQ_READ_KEY', project: 'ANALYTICSHQ_SITE_ID' } },
-  statushq: { label: 'StatusHQ', env: { key: 'STATUSHQ_KEY', readKey: 'STATUSHQ_READ_KEY' } },
-  supporthq: { label: 'HQ.support', env: { key: 'SUPPORTHQ_KEY', readKey: 'SUPPORTHQ_READ_KEY', project: 'SUPPORTHQ_PROJECT_ID' }, verify: 'support' },
-  commshq: { label: 'CommsHQ', env: { key: 'COMMSHQ_KEY', readKey: 'COMMSHQ_READ_KEY' } },
-  // ReportsHQ runs inside the app and has no keys or meters. A connect hands
-  // over a licence, which is checked offline, so there is nothing to send or
-  // read back and `hq:status` reads it from config and calls nothing.
-  reportshq: { label: 'ReportsHQ', env: { license: 'REPORTSHQ_LICENSE' } },
-}
+/** Every service's descriptor, from `@stacksjs/hq/registry`. */
+export const HQ_SERVICES: Record<HqServiceName, HqServiceDescriptor> = HQ_SERVICE_REGISTRY
 
-export const HQ_SERVICE_NAMES = Object.keys(HQ_SERVICES) as HqServiceName[]
+export { HQ_SERVICE_NAMES }
 
 /**
  * Every env key that is an app's connection to an HQ service: the keys
@@ -46,22 +33,7 @@ export const HQ_SERVICE_NAMES = Object.keys(HQ_SERVICES) as HqServiceName[]
  * deploy keeps a tenant's prefixed keys out of other projects' sites, and
  * without this list it took an app's `BUGHQ_KEY` for BugHQ's own secret.
  */
-export const HQ_CONNECTION_ENV_KEYS: readonly string[] = [
-  ...new Set([
-    ...Object.values(HQ_SERVICES).flatMap(service => Object.values(service.env)),
-    'BUGHQ_HOST',
-    'BUGHQ_DSN',
-    'BUGHQ_PROJECT',
-    'BUGHQ_RELEASE',
-    'LOGHQ_BASE_URL',
-    'LOGHQ_PROJECT',
-    'ANALYTICSHQ_URL',
-    'STATUSHQ_URL',
-    'SUPPORTHQ_URL',
-    'COMMSHQ_URL',
-    'REPORTSHQ_URL',
-  ]),
-]
+export const HQ_CONNECTION_ENV_KEYS: readonly string[] = HQ_SERVICE_ENV_KEYS
 
 /** The services `hq:connect` asks when none is named: the two that have shipped the contract. */
 export const HQ_DEFAULT_SERVICES: HqServiceName[] = ['bughq', 'loghq']

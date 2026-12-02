@@ -1,3 +1,4 @@
+import type { HqServiceName } from './registry'
 import type { UsageReport, UsageState } from './types'
 import { isPeriod } from './period'
 
@@ -15,7 +16,7 @@ export type { UsageHeader } from './usage-header'
  * failure is a typed `HqUnavailable` value.
  */
 
-export type HqServiceName = 'bughq' | 'loghq' | 'analyticshq' | 'statushq' | 'commshq' | 'reportshq' | 'supporthq'
+export type { HqServiceName } from './registry'
 
 export interface HqServiceConfig {
   /** The service's origin, e.g. `https://bughq.example`. */

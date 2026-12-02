@@ -1,11 +1,14 @@
+import type { HqServiceName } from '@stacksjs/hq/registry'
+
 /**
- * The HQ services an application can connect to.
+ * The HQ services an application can connect to, from the one list in
+ * `@stacksjs/hq/registry` (stacksjs/stacks#3563).
  *
  * They are separate products. Each keeps its own account, keys, plan and
  * subscription, so every service carries its own credentials and nothing is
  * shared between them.
  */
-export type HqServiceName = 'bughq' | 'loghq' | 'analyticshq' | 'statushq' | 'commshq' | 'reportshq' | 'supporthq'
+export type { HqServiceName }
 
 /** One HQ service's entry in `config/services.ts`, written by `buddy hq:connect`. */
 export interface HqServiceOptions {
@@ -46,9 +49,16 @@ export interface SupportHqOptions extends HqServiceOptions {
   expose?: readonly ('email' | 'name')[]
   messenger?: { enabled?: boolean, loaderUrl?: string, locale?: string }
 }
-export type HqServicesConfig = Partial<Record<HqServiceName, HqServiceOptions>> & { supporthq?: SupportHqOptions }
+export type HqServicesConfig = Partial<Record<HqServiceName, HqServiceOptions>> & { commshq?: CommsHqOptions, supporthq?: SupportHqOptions }
 
-export interface ServicesOptions {
+/**
+ * `HqServicesConfig` is the HQ services' entries. Each is its own account with
+ * its own keys, which `buddy hq:connect` writes to `.env` and `buddy hq:status`
+ * reads usage with. `config/logging.ts` and `config/monitoring.ts` take their
+ * LogHQ and BugHQ settings from these entries, and the dashboard's `hq`
+ * provider reads with their read keys.
+ */
+export interface ServicesOptions extends HqServicesConfig {
   algolia?: {
     appId: string
     apiKey: string
@@ -263,21 +273,6 @@ export interface ServicesOptions {
      */
     apiVersion?: string
   }
-
-  /**
-   * HQ services. Each is its own account with its own keys, which
-   * `buddy hq:connect` writes to `.env` and `buddy hq:status` reads usage with.
-   * `config/logging.ts` and `config/monitoring.ts` take their LogHQ and BugHQ
-   * settings from these entries, and the dashboard's `hq` provider reads with
-   * their read keys.
-   */
-  bughq?: HqServiceOptions
-  loghq?: HqServiceOptions
-  analyticshq?: HqServiceOptions
-  statushq?: HqServiceOptions
-  commshq?: CommsHqOptions
-  supporthq?: SupportHqOptions
-  reportshq?: HqServiceOptions
 
   // supabase?: {
   //   appId: string

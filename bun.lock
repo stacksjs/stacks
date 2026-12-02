@@ -619,6 +619,7 @@
       "dependencies": {
         "@stacksjs/events": "workspace:*",
         "@stacksjs/features": "workspace:*",
+        "@stacksjs/hq": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/tunnel": "workspace:*",
         "ts-pantry": "^0.11.198",
@@ -1571,6 +1572,7 @@
         "@stacksjs/bunpress": "^0.2.36",
         "@stacksjs/clapp": "^0.2.17",
         "@stacksjs/events": "workspace:*",
+        "@stacksjs/hq": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.983",
         "@stacksjs/ts-validation": "^0.5.7",
