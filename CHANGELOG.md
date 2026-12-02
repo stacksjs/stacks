@@ -1,5 +1,55 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.757...v0.75.758)
+
+## ✨ Features
+
+- **config**: load an app's own config/*.ts as config namespaces ([ec9b4bf](https://github.com/stacksjs/stacks/commit/ec9b4bf)) _(by Chris Breuer)_ ([#3582](https://github.com/stacksjs/stacks/issues/3582))
+- **search-engine**: Typesense synonym sets, curation and presets on the v30 API ([78a772f](https://github.com/stacksjs/stacks/commit/78a772f)) _(by Chris Breuer)_ ([#3552](https://github.com/stacksjs/stacks/issues/3552))
+- **search-engine**: streamed bulk import and keyset pagination for reindexing ([5e0a36b](https://github.com/stacksjs/stacks/commit/5e0a36b)) _(by Chris Breuer)_ ([#3549](https://github.com/stacksjs/stacks/issues/3549))
+- **search-engine**: collection aliases and zero-downtime search:reindex --swap ([5c9ee66](https://github.com/stacksjs/stacks/commit/5c9ee66)) _(by Chris Breuer)_ ([#3548](https://github.com/stacksjs/stacks/issues/3548))
+- **health**: pluggable probes and separate liveness and readiness endpoints ([53cf6d1](https://github.com/stacksjs/stacks/commit/53cf6d1)) _(by Chris Breuer)_ ([#3569](https://github.com/stacksjs/stacks/issues/3569), [#3568](https://github.com/stacksjs/stacks/issues/3568), [#3553](https://github.com/stacksjs/stacks/issues/3553))
+- **search-engine**: health() and metrics() in the driver contract ([ad2805e](https://github.com/stacksjs/stacks/commit/ad2805e)) _(by Chris Breuer)_ ([#3553](https://github.com/stacksjs/stacks/issues/3553), [#3569](https://github.com/stacksjs/stacks/issues/3569))
+- **search-engine**: scoped, search-only API keys ([b368c1d](https://github.com/stacksjs/stacks/commit/b368c1d)) _(by Chris Breuer)_ ([#3551](https://github.com/stacksjs/stacks/issues/3551))
+- **buddy**: choose the cloud provider for the scaffolded config/cloud.ts ([0917d5b](https://github.com/stacksjs/stacks/commit/0917d5b)) _(by Chris Breuer)_ ([#3570](https://github.com/stacksjs/stacks/issues/3570))
+- **search-engine**: multi-search in the driver contract ([53996da](https://github.com/stacksjs/stacks/commit/53996da)) _(by Chris Breuer)_ ([#3550](https://github.com/stacksjs/stacks/issues/3550))
+- **search-engine**: portable geo-radius filter and geo-distance sort ([2a7383f](https://github.com/stacksjs/stacks/commit/2a7383f)) _(by Chris Breuer)_ ([#3547](https://github.com/stacksjs/stacks/issues/3547))
+- **search-engine**: declare typed collection schemas in useSearch and createIndex ([360f2c1](https://github.com/stacksjs/stacks/commit/360f2c1)) _(by Chris Breuer)_ ([#3546](https://github.com/stacksjs/stacks/issues/3546))
+- **defaults**: ship issue forms with the app GitHub template ([a924bbd](https://github.com/stacksjs/stacks/commit/a924bbd)) _(by Chris Breuer)_
+- **search-engine**: forward every Typesense search parameter and return hit metadata ([8e22055](https://github.com/stacksjs/stacks/commit/8e22055)) _(by Chris Breuer)_ ([#3545](https://github.com/stacksjs/stacks/issues/3545))
+- **desktop**: prepare and resume signed update releases ([54cc959](https://github.com/stacksjs/stacks/commit/54cc959)) _(by Chris)_ ([#3544](https://github.com/stacksjs/stacks/issues/3544), [stacksjs/postline#297](https://github.com/stacksjs/postline/issues/297))
+
+## 🐛 Bug Fixes
+
+- **buddy**: await log.error before exiting in the search commands ([ccda62b](https://github.com/stacksjs/stacks/commit/ccda62b)) _(by Chris Breuer)_
+- **orm**: a create returns the declared defaults it stored ([9d66113](https://github.com/stacksjs/stacks/commit/9d66113)) _(by Chris Breuer)_ ([#3584](https://github.com/stacksjs/stacks/issues/3584))
+- **logging**: never lose a console line to an immediate process.exit ([f6a58b7](https://github.com/stacksjs/stacks/commit/f6a58b7)) _(by Chris Breuer)_ ([#3585](https://github.com/stacksjs/stacks/issues/3585))
+- **types**: add the pantry generator option ([f39de1e](https://github.com/stacksjs/stacks/commit/f39de1e)) _(by Chris Breuer)_
+- **health**: HealthAction reports real probe results and 503 on failure ([f7c3865](https://github.com/stacksjs/stacks/commit/f7c3865)) _(by Chris Breuer)_ ([#3568](https://github.com/stacksjs/stacks/issues/3568))
+- **core**: retry transient 408/425/429 queue errors, fix FCM v1 android payload, sort lockRows numerically, add scan to framework schema ([56c6ac5](https://github.com/stacksjs/stacks/commit/56c6ac5)) _(by Chris Breuer)_
+- **deploy**: route aws server mode through the ts-cloud box pipeline ([c2e67a1](https://github.com/stacksjs/stacks/commit/c2e67a1)) _(by Chris Breuer)_ ([#3579](https://github.com/stacksjs/stacks/issues/3579), [#251](https://github.com/stacksjs/stacks/issues/251), [#254](https://github.com/stacksjs/stacks/issues/254))
+- **buddy**: make generate:pantry-config write deps.yaml ([89c2fc7](https://github.com/stacksjs/stacks/commit/89c2fc7)) _(by Chris Breuer)_
+- **defaults**: pin the Pantry version in the app workflow templates ([7b2996b](https://github.com/stacksjs/stacks/commit/7b2996b)) _(by Chris Breuer)_
+- **search-engine**: one default driver and typed connection config for every engine ([c4790dd](https://github.com/stacksjs/stacks/commit/c4790dd)) _(by Chris Breuer)_ ([#3554](https://github.com/stacksjs/stacks/issues/3554))
+- **queue**: serialize SQLite worker mutations and skip missing-table circuit rollbacks ([aae442d](https://github.com/stacksjs/stacks/commit/aae442d)) _(by Chris Breuer)_
+- **docs**: emit single trailing newline in generated screenshot gallery.md ([5e23dba](https://github.com/stacksjs/stacks/commit/5e23dba)) _(by Chris Breuer)_
+- **desktop**: preserve signed update manifests before upload ([2274933](https://github.com/stacksjs/stacks/commit/2274933)) _(by Chris)_ ([stacksjs/postline#297](https://github.com/stacksjs/postline/issues/297))
+- **desktop**: bundle assets used by STX view scripts ([6f1b24b](https://github.com/stacksjs/stacks/commit/6f1b24b)) _(by Chris)_ ([#3541](https://github.com/stacksjs/stacks/issues/3541))
+- **lint**: allow STX styles backed by local CSS files ([f3997ba](https://github.com/stacksjs/stacks/commit/f3997ba)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- **defaults**: upgrade scaffolded GitHub Actions to Node 24, timeouts, and rollback SHA ([ece887f](https://github.com/stacksjs/stacks/commit/ece887f)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deploy**: remove unused AWS size and disk-type mappers ([a9a42b6](https://github.com/stacksjs/stacks/commit/a9a42b6)) _(by Chris Breuer)_ ([#3580](https://github.com/stacksjs/stacks/issues/3580), [#3579](https://github.com/stacksjs/stacks/issues/3579))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.756...v0.75.757)
 
 ## ✨ Features
