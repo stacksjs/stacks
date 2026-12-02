@@ -6,10 +6,7 @@ interface LoadingCardProps {
 
 const { width = 16, height = 4 } = defineProps<LoadingCardProps>()
 </script>
-<div class="mx-auto w-full rounded-md shadow">
-  <div class="flex space-x-4 animate-pulse">
-    <div class="flex-1 space-y-6">
-      <div class="bg-slate-300 rounded-md" style="height: {{ height }}rem"></div>
-    </div>
-  </div>
+<div role="status" data-dashboard-skeleton class="mx-auto w-full">
+  <span class="sr-only">Loading</span>
+  <span aria-hidden="true" data-dashboard-bone class="w-full" style="height: {{ height }}rem"></span>
 </div>

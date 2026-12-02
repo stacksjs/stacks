@@ -171,9 +171,7 @@ onMount(() => {
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Privacy-safe aggregates from recorded application requests.</p>
     </div>
 
-    <div :if="isLoading() && !analytics()" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
-      Loading analytics...
-    </div>
+    <div :if="isLoading() && !analytics()"><SkeletonTable label="Loading analytics" :framed="false" :rows="6" :columns="3" /></div>
     <div :if="!isLoading() && currentRows().length === 0" class="px-4 py-10 text-center">
       <div class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-chart-line-data-02"></div>
       <p class="font-medium text-gray-700 text-sm dark:text-neutral-200">No recorded data</p>
