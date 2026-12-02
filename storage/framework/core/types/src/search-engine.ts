@@ -230,6 +230,10 @@ export interface SearchGeoParams {
  * feature reported `false` here throws `SearchFeatureUnsupportedError`.
  */
 export interface SearchEngineCapabilities {
+  /** `listCurations`, `upsertCuration`, `deleteCuration`: pinned and hidden results per query. */
+  curation: boolean
+  /** `upsertPreset`, `getPreset`, `listPresets`, `deletePreset`, applied with the `preset` search parameter. */
+  presets: boolean
   /** `importDocuments`: a streamed bulk import with bounded memory. */
   streamingImport: boolean
   /** `upsertAlias`, `getAlias`, `listAliases`, `deleteAlias`, and so `search:reindex --swap`. */
@@ -469,6 +473,37 @@ export interface SearchImportResult {
   failureLogPath?: string
 }
 
+/**
+ * A curation rule: for searches matching `query` (or `filterBy`), pin some
+ * documents to fixed positions and hide others.
+ */
+export interface SearchCuration {
+  id: string
+  /** The query the rule applies to. */
+  query?: string
+  /** `exact`: the whole query; `contains`: the query contains it. Default `exact`. */
+  match?: 'exact' | 'contains'
+  /** Apply the rule to searches carrying this filter instead of (or as well as) a query. */
+  filterBy?: string
+  /** Documents to place at fixed 1-based positions. */
+  pin?: Array<{ id: string, position: number }>
+  /** Documents to leave out. */
+  hide?: string[]
+  /** Apply the search's filter to pinned documents too. Default false. */
+  filterCuratedHits?: boolean
+  /** Stop at this rule rather than evaluating later ones. Default true. */
+  stopProcessing?: boolean
+  /** Remove the matched query tokens before searching. Default true. */
+  removeMatchedTokens?: boolean
+}
+
+/** A named, stored set of search parameters, applied with `{ preset: name }`. */
+export interface SearchPreset {
+  name: string
+  /** The stored parameters, in the engine's own names. */
+  params: Record<string, unknown>
+}
+
 /** Whether the engine can serve searches right now. */
 export interface SearchEngineHealth {
   ok: boolean
@@ -589,6 +624,19 @@ export interface SearchEngineDriver {
   getSynonyms: (index: string) => Promise<any>
   updateSynonyms: (index: string, synonyms: Synonyms) => Promise<EnqueuedTask>
   resetSynonyms: (index: string) => Promise<EnqueuedTask>
+
+  // Curation and presets
+  listCurations: (index: string) => Promise<SearchCuration[]>
+  /** Create or replace a curation rule on the index. */
+  upsertCuration: (index: string, curation: SearchCuration) => Promise<SearchCuration>
+  /** Remove a rule. A missing rule is not an error. */
+  deleteCuration: (index: string, id: string) => Promise<void>
+  /** Store search parameters under a name; searches apply them with `{ preset: name }` and may override any of them. */
+  upsertPreset: (name: string, params: SearchEngineSearchParams) => Promise<SearchPreset>
+  getPreset: (name: string) => Promise<SearchPreset | null>
+  listPresets: () => Promise<SearchPreset[]>
+  /** A missing preset is not an error. */
+  deletePreset: (name: string) => Promise<void>
 
   getRankingRules: (index: string) => Promise<string[]>
   updateRankingRules: (index: string, rankingRules: string[] | null) => Promise<EnqueuedTask>

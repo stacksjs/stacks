@@ -1295,9 +1295,14 @@ const noAliases = 'Algolia has no aliases: build a temporary index and `moveInde
 
 const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
 
+const noCuration = 'Algolia expresses this as query rules (promote/hide); manage them in the Algolia dashboard or the rules API.'
+const noPresets = 'Algolia has no stored search presets: pass the parameters per search.'
+
 const algoliaDriver: SearchEngineDriver = {
   capabilities: {
     aliases: false,
+    curation: false,
+    presets: false,
     streamingImport: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: false, isolatedErrors: false },
@@ -1366,6 +1371,14 @@ const algoliaDriver: SearchEngineDriver = {
   getSynonyms,
   updateSynonyms,
   resetSynonyms,
+
+  listCurations: async () => unsupported('Curation (pinned and hidden results)', noCuration),
+  upsertCuration: async () => unsupported('Curation (pinned and hidden results)', noCuration),
+  deleteCuration: async () => unsupported('Curation (pinned and hidden results)', noCuration),
+  upsertPreset: async () => unsupported('Search presets', noPresets),
+  getPreset: async () => unsupported('Search presets', noPresets),
+  listPresets: async () => unsupported('Search presets', noPresets),
+  deletePreset: async () => unsupported('Search presets', noPresets),
 
   getRankingRules: rankingSetting.get,
   updateRankingRules: rankingSetting.update,

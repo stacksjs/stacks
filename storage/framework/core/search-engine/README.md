@@ -288,6 +288,33 @@ index mappings. What an engine cannot express is logged at debug level.
 Rows are indexed on create, update and delete. `buddy search-engine:update` rebuilds every searchable
 model's index.
 
+## Synonyms, curation and presets
+
+```ts
+await search.updateSynonyms('streets', { st: ['street', 'strasse'], ave: ['avenue'] })
+
+// Pin and hide results for a query:
+await search.upsertCuration('streets', { id: 'main-st', query: 'main street', pin: [{ id: '42', position: 1 }], hide: ['7'] })
+await search.listCurations('streets')
+await search.deleteCuration('streets', 'main-st')
+
+// Store search parameters once, apply them by name (explicit parameters still win):
+await search.upsertPreset('street_typeahead', { queryBy: ['name', 'alt_names'], prefix: [true, false], num_typos: 1, limit: 8 })
+await search.search('streets', { q: 'haupt', preset: 'street_typeahead' })
+```
+
+Typesense 30 moved synonyms and overrides out of collections into synonym sets and curation sets
+(#3552 records the release notes). The driver reads the server version once from `/debug`. On 30 and
+later it keeps an index's synonyms in the set `<index>_synonyms_index` and its curation rules in
+`<index>_curations_index`, the names Typesense's upgrade migration gives existing definitions, and
+links both to the collection (keeping any other linked sets). Repointing an alias carries those links
+to the new collection. Servers before 30 use the per-collection `synonyms` and `overrides` routes.
+
+Typesense has no index-level ranking rules, typo tolerance, distinct attribute or faceting settings:
+they are search parameters (`sort_by`, `num_typos`, `group_by`, `facet_by`, ...). Their setters
+therefore throw `SearchFeatureUnsupportedError`; pass the parameters per search, or store them in a
+preset. Curation and presets are Typesense-only here (`capabilities.curation` / `.presets`).
+
 ## Bulk import
 
 ```ts

@@ -644,9 +644,14 @@ async function resetSettings(index: string): Promise<any> {
 
 const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
 
+const noCuration = 'OpenSearch has no curation API here: use a pinned query in a search template.'
+const noPresets = 'Use an OpenSearch search template instead.'
+
 const opensearch: SearchEngineDriver = {
   capabilities: {
     aliases: true,
+    curation: false,
+    presets: false,
     streamingImport: false,
     keys: { manage: false, scoped: false },
     multiSearch: { union: false, isolatedErrors: true },
@@ -704,6 +709,14 @@ const opensearch: SearchEngineDriver = {
   getSynonyms: synonyms.get,
   updateSynonyms: synonyms.update,
   resetSynonyms: synonyms.reset,
+
+  listCurations: async () => unsupportedFeature('opensearch', 'Curation (pinned and hidden results)', noCuration),
+  upsertCuration: async () => unsupportedFeature('opensearch', 'Curation (pinned and hidden results)', noCuration),
+  deleteCuration: async () => unsupportedFeature('opensearch', 'Curation (pinned and hidden results)', noCuration),
+  upsertPreset: async () => unsupportedFeature('opensearch', 'Search presets', noPresets),
+  getPreset: async () => unsupportedFeature('opensearch', 'Search presets', noPresets),
+  listPresets: async () => unsupportedFeature('opensearch', 'Search presets', noPresets),
+  deletePreset: async () => unsupportedFeature('opensearch', 'Search presets', noPresets),
   getRankingRules: rankingRules.get,
   updateRankingRules: rankingRules.update,
   resetRankingRules: rankingRules.reset,

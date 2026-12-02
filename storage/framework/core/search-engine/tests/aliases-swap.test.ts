@@ -46,6 +46,8 @@ describe('Typesense aliases', () => {
     await typesense.deleteAlias('streets')
 
     expect(fetchStub.requests.map(r => [r.method, new URL(r.url).pathname, r.json])).toEqual([
+      // Already pointing there, so there are no set links to carry over.
+      ['GET', '/aliases/streets', undefined],
       ['PUT', '/aliases/streets', { collection_name: 'streets_2' }],
       ['GET', '/aliases/streets', undefined],
       ['GET', '/aliases/missing', undefined],

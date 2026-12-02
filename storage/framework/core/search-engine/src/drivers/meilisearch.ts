@@ -579,11 +579,16 @@ const noAliases = 'Meilisearch has no aliases: build a new index and swap it in 
 
 const streamHint = 'Use addDocuments in batches; the streamed import is implemented for Typesense.'
 
+const noCuration = 'Meilisearch has no pinned results: use ranking rules or a custom sort.'
+const noPresets = 'Meilisearch has no stored search presets: pass the parameters per search.'
+
 const meilisearch: SearchEngineDriver = {
   client,
   resetClient,
   capabilities: {
     aliases: false,
+    curation: false,
+    presets: false,
     streamingImport: false,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: false },
@@ -649,6 +654,14 @@ const meilisearch: SearchEngineDriver = {
   getSynonyms,
   updateSynonyms,
   resetSynonyms,
+
+  listCurations: async () => unsupportedFeature('meilisearch', 'Curation (pinned and hidden results)', noCuration),
+  upsertCuration: async () => unsupportedFeature('meilisearch', 'Curation (pinned and hidden results)', noCuration),
+  deleteCuration: async () => unsupportedFeature('meilisearch', 'Curation (pinned and hidden results)', noCuration),
+  upsertPreset: async () => unsupportedFeature('meilisearch', 'Search presets', noPresets),
+  getPreset: async () => unsupportedFeature('meilisearch', 'Search presets', noPresets),
+  listPresets: async () => unsupportedFeature('meilisearch', 'Search presets', noPresets),
+  deletePreset: async () => unsupportedFeature('meilisearch', 'Search presets', noPresets),
 
   getRankingRules,
   updateRankingRules,

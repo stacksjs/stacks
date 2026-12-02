@@ -275,9 +275,11 @@ describe('Typesense methods that used to pretend', () => {
     expect(fetchStub.requests.at(-1)!.url).toBe(`${BASE}/collections/products/documents/7`)
   })
 
-  test('synonyms round-trip through Typesense synonym sets', async () => {
+  test('synonyms round-trip through the per-collection routes on a server before Typesense 30', async () => {
     const requests: Array<{ method: string, url: string, body?: unknown }> = []
     fetchStub = stubFetch((request: RecordedRequest) => {
+      if (request.url.endsWith('/debug'))
+        return Response.json({ state: 1, version: '29.0' })
       requests.push({ method: request.method, url: request.url, body: request.body ? JSON.parse(String(request.body)) : undefined })
       if (request.method === 'GET')
         return Response.json({ synonyms: [{ id: 'old', synonyms: ['car', 'auto'] }, { id: 'one-way', root: 'tv', synonyms: ['television'] }] })

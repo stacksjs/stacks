@@ -4,8 +4,10 @@ import type {
   SearchKey,
   SearchKeyInfo,
   SearchKeyOptions,
+  SearchPreset,
   SearchAlias,
   SearchCollectionSchema,
+  SearchCuration,
   SearchEngineDriver,
   SearchEngineHealth,
   SearchEngineMetrics,
@@ -794,8 +796,33 @@ async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
     throw new TypeError('[search/typesense] upsertAlias needs an alias and the collection it points at')
   if (alias === index)
     throw new TypeError(`[search/typesense] alias "${alias}" cannot point at a collection of the same name`)
+  await carrySetLinks(alias, index)
   const result = await request<{ name: string, collection_name: string }>('PUT', aliasPath(alias), { collection_name: index })
   return { alias: result.name ?? alias, index: result.collection_name ?? index }
+}
+
+/**
+ * Synonym and curation sets are linked to a collection, not to an alias. A
+ * collection built to replace the one an alias points at would come up
+ * without them, so the links move with the alias: the new collection is given
+ * the sets the old one had before the alias is repointed.
+ */
+async function carrySetLinks(alias: string, index: string): Promise<void> {
+  const current = await getAlias(alias)
+  if (!current || current.index === index) return
+  const [previous, next] = await Promise.all([
+    request<Record<string, unknown>>('GET', collectionPath(current.index)),
+    request<Record<string, unknown>>('GET', collectionPath(index)),
+  ])
+  const patch: Record<string, string[]> = {}
+  for (const property of ['synonym_sets', 'curation_sets'] as const) {
+    const had = Array.isArray(previous[property]) ? previous[property] as string[] : []
+    const has = Array.isArray(next[property]) ? next[property] as string[] : []
+    const missing = had.filter(name => !has.includes(name))
+    if (missing.length > 0) patch[property] = [...has, ...missing]
+  }
+  if (Object.keys(patch).length > 0)
+    await request('PATCH', collectionPath(index), patch)
 }
 
 async function getAlias(alias: string): Promise<SearchAlias | null> {
@@ -1279,7 +1306,7 @@ function unsupported(feature: string, hint: string): never {
   return unsupportedFeature('typesense', feature, hint)
 }
 
-const perQuery = 'Typesense takes it per search request, not as an index setting.'
+const perQuery = 'Typesense has no index-level setting for it: it is a search parameter (`num_typos`, `sort_by`, `group_by`, `facet_by`, ...). Pass it per search, or store it once with upsertPreset() and search with `{ preset: name }`.'
 const viaSchema = 'Typesense derives it from the collection schema: declare it in the model\'s useSearch trait.'
 
 /** Every collection, in the shape `listAllIndexes()` returns for the other drivers. */
@@ -1294,49 +1321,294 @@ async function getDocument(indexName: string, id: number | string): Promise<Reco
   return await request<Record<string, unknown>>('GET', `${collectionPath(indexName)}/documents/${encodeURIComponent(String(id))}`)
 }
 
+/*
+ * Synonyms, curation and presets.
+ *
+ * Typesense 30 moved synonyms out of collections into top-level synonym
+ * sets, and overrides into curation sets, both linked to a collection through
+ * its `synonym_sets` / `curation_sets` schema properties (see #3552 for the
+ * release notes). On upgrade it migrates each collection's definitions into
+ * sets named `<collection>_synonyms_index` and `<collection>_curations_index`,
+ * so those are the names used here, and migrated definitions are found. The
+ * server's version is read once from `/debug`; servers before 30 keep the
+ * per-collection routes.
+ */
+
+let serverMajorVersion: Promise<number> | null = null
+
+/** The server's major version. One that cannot be read is taken to be current (30). */
+function majorVersion(): Promise<number> {
+  serverMajorVersion ??= request<{ version?: string }>('GET', '/debug')
+    .then(({ version }) => {
+      const major = Number.parseInt(String(version ?? ''), 10)
+      return Number.isFinite(major) ? major : 30
+    })
+    .catch((error) => {
+      serverMajorVersion = null
+      log.debug(`[search/typesense] could not read the server version (${(error as Error).message}); assuming 30 or later`)
+      return 30
+    })
+  return serverMajorVersion
+}
+
+const usesSets = async (): Promise<boolean> => (await majorVersion()) >= 30
+
+function synonymSetName(index: string): string {
+  return `${index}_synonyms_index`
+}
+
+function curationSetName(index: string): string {
+  return `${index}_curations_index`
+}
+
+/** Link a set to the collection, keeping whatever sets it already has. */
+async function linkSet(index: string, property: 'synonym_sets' | 'curation_sets', name: string): Promise<void> {
+  const collection = await request<Record<string, unknown>>('GET', collectionPath(index))
+  const linked = Array.isArray(collection[property]) ? collection[property] as string[] : []
+  if (linked.includes(name)) return
+  await request('PATCH', collectionPath(index), { [property]: [...linked, name] })
+}
+
+/** Create the set if it is not there yet; the docs do not say an item write creates it. */
+async function ensureSet(kind: 'synonym_sets' | 'curation_sets', name: string): Promise<void> {
+  try {
+    await request('GET', `/${kind}/${encodeURIComponent(name)}`)
+  }
+  catch (error) {
+    if (!isNotFound(error)) throw error
+    await request('PUT', `/${kind}/${encodeURIComponent(name)}`, { items: [] })
+  }
+}
+
 interface TypesenseSynonym { id: string, synonyms: string[], root?: string }
 
 /**
- * Synonyms in the contract's shape - `{ word: [words it also finds] }` - from
- * Typesense's synonym sets: a one-way set (`root`) is its root's entry; a
- * multi-way set gives each word the others.
+ * Synonyms in the contract's shape - `{ word: [words it also finds] }`: a
+ * one-way entry (`root`) is its root's; a multi-way entry gives each word the
+ * others.
  */
-async function getSynonyms(indexName: string): Promise<Synonyms> {
-  const result = await request<{ synonyms?: TypesenseSynonym[] }>('GET', `${collectionPath(indexName)}/synonyms`)
+function toContractSynonyms(entries: TypesenseSynonym[]): Synonyms {
   const synonyms: Record<string, string[]> = {}
-  for (const set of result.synonyms ?? []) {
-    if (set.root) {
-      synonyms[set.root] = [...(synonyms[set.root] ?? []), ...set.synonyms]
+  for (const entry of entries) {
+    if (entry.root) {
+      synonyms[entry.root] = [...(synonyms[entry.root] ?? []), ...entry.synonyms]
       continue
     }
-    for (const word of set.synonyms)
-      synonyms[word] = [...(synonyms[word] ?? []), ...set.synonyms.filter(other => other !== word)]
+    for (const word of entry.synonyms)
+      synonyms[word] = [...(synonyms[word] ?? []), ...entry.synonyms.filter(other => other !== word)]
   }
   return synonyms as Synonyms
 }
 
-/** Replace the collection's synonyms: one one-way set per word, as the contract means it. */
-async function updateSynonyms(indexName: string, synonyms: Synonyms): Promise<EnqueuedTask> {
-  await resetSynonyms(indexName)
-  for (const [word, others] of Object.entries((synonyms ?? {}) as Record<string, string[]>)) {
-    if (!others?.length)
-      continue
-    await request('PUT', `${collectionPath(indexName)}/synonyms/${encodeURIComponent(`stacks-${word}`)}`, { root: word, synonyms: others })
+/** The contract's synonyms as one one-way entry per word. */
+function toSynonymItems(synonyms: Synonyms): TypesenseSynonym[] {
+  return Object.entries((synonyms ?? {}) as Record<string, string[]>)
+    .filter(([, others]) => others?.length)
+    .map(([word, others]) => ({ id: `stacks-${word}`, root: word, synonyms: others }))
+}
+
+async function getSynonyms(indexName: string): Promise<Synonyms> {
+  if (await usesSets()) {
+    try {
+      const set = await request<{ items?: TypesenseSynonym[] }>('GET', `/synonym_sets/${encodeURIComponent(synonymSetName(indexName))}`)
+      return toContractSynonyms(set.items ?? [])
+    }
+    catch (error) {
+      if (isNotFound(error)) return {} as Synonyms
+      throw error
+    }
   }
+  const result = await request<{ synonyms?: TypesenseSynonym[] }>('GET', `${collectionPath(indexName)}/synonyms`)
+  return toContractSynonyms(result.synonyms ?? [])
+}
+
+/** Replace the index's synonyms. On Typesense 30 that is one set write, then the link. */
+async function updateSynonyms(indexName: string, synonyms: Synonyms): Promise<EnqueuedTask> {
+  const items = toSynonymItems(synonyms)
+  if (await usesSets()) {
+    const name = synonymSetName(indexName)
+    await request('PUT', `/synonym_sets/${encodeURIComponent(name)}`, { items })
+    await linkSet(indexName, 'synonym_sets', name)
+    return fakeTask(indexName)
+  }
+  await resetSynonyms(indexName)
+  for (const { id, ...entry } of items)
+    await request('PUT', `${collectionPath(indexName)}/synonyms/${encodeURIComponent(id)}`, entry)
   return fakeTask(indexName)
 }
 
 async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
+  if (await usesSets()) {
+    try {
+      await request('GET', `/synonym_sets/${encodeURIComponent(synonymSetName(indexName))}`)
+    }
+    catch (error) {
+      if (isNotFound(error)) return fakeTask(indexName)
+      throw error
+    }
+    // Emptied rather than deleted, so the collection's link stays valid.
+    await request('PUT', `/synonym_sets/${encodeURIComponent(synonymSetName(indexName))}`, { items: [] })
+    return fakeTask(indexName)
+  }
   const result = await request<{ synonyms?: TypesenseSynonym[] }>('GET', `${collectionPath(indexName)}/synonyms`)
   for (const set of result.synonyms ?? [])
     await request('DELETE', `${collectionPath(indexName)}/synonyms/${encodeURIComponent(set.id)}`)
   return fakeTask(indexName)
 }
 
+interface TypesenseCuration {
+  id: string
+  rule?: { query?: string, match?: 'exact' | 'contains', filter_by?: string }
+  includes?: Array<{ id: string, position: number }>
+  excludes?: Array<{ id: string }>
+  filter_curated_hits?: boolean
+  stop_processing?: boolean
+  remove_matched_tokens?: boolean
+}
+
+function toCurationItem(curation: SearchCuration): Omit<TypesenseCuration, 'id'> {
+  if (!curation?.id)
+    throw new TypeError('[search/typesense] a curation needs an `id`')
+  if (!curation.query && !curation.filterBy)
+    throw new TypeError(`[search/typesense] curation "${curation.id}" needs a \`query\` or a \`filterBy\` to apply to`)
+  for (const pin of curation.pin ?? []) {
+    if (!pin?.id || !Number.isInteger(pin.position) || pin.position < 1)
+      throw new TypeError(`[search/typesense] curation "${curation.id}": every pin needs a document id and a 1-based position`)
+  }
+  const rule: TypesenseCuration['rule'] = {}
+  if (curation.query) {
+    rule.query = curation.query
+    rule.match = curation.match ?? 'exact'
+  }
+  if (curation.filterBy) rule.filter_by = curation.filterBy
+  const item: Omit<TypesenseCuration, 'id'> = { rule }
+  if (curation.pin?.length) item.includes = curation.pin.map(pin => ({ id: String(pin.id), position: pin.position }))
+  if (curation.hide?.length) item.excludes = curation.hide.map(id => ({ id: String(id) }))
+  if (curation.filterCuratedHits !== undefined) item.filter_curated_hits = curation.filterCuratedHits
+  if (curation.stopProcessing !== undefined) item.stop_processing = curation.stopProcessing
+  if (curation.removeMatchedTokens !== undefined) item.remove_matched_tokens = curation.removeMatchedTokens
+  return item
+}
+
+function fromCurationItem(item: TypesenseCuration): SearchCuration {
+  const curation: SearchCuration = { id: item.id }
+  if (item.rule?.query) curation.query = item.rule.query
+  if (item.rule?.match) curation.match = item.rule.match
+  if (item.rule?.filter_by) curation.filterBy = item.rule.filter_by
+  if (item.includes?.length) curation.pin = item.includes.map(pin => ({ id: pin.id, position: pin.position }))
+  if (item.excludes?.length) curation.hide = item.excludes.map(entry => entry.id)
+  if (item.filter_curated_hits !== undefined) curation.filterCuratedHits = item.filter_curated_hits
+  if (item.stop_processing !== undefined) curation.stopProcessing = item.stop_processing
+  if (item.remove_matched_tokens !== undefined) curation.removeMatchedTokens = item.remove_matched_tokens
+  return curation
+}
+
+async function listCurations(index: string): Promise<SearchCuration[]> {
+  if (await usesSets()) {
+    try {
+      const set = await request<{ items?: TypesenseCuration[] }>('GET', `/curation_sets/${encodeURIComponent(curationSetName(index))}`)
+      return (set.items ?? []).map(fromCurationItem)
+    }
+    catch (error) {
+      if (isNotFound(error)) return []
+      throw error
+    }
+  }
+  const result = await request<{ overrides?: TypesenseCuration[] }>('GET', `${collectionPath(index)}/overrides`)
+  return (result.overrides ?? []).map(fromCurationItem)
+}
+
+/** Pin and hide documents for a query: a curation set item on Typesense 30, an override before it. */
+async function upsertCuration(index: string, curation: SearchCuration): Promise<SearchCuration> {
+  const item = toCurationItem(curation)
+  if (await usesSets()) {
+    const name = curationSetName(index)
+    await ensureSet('curation_sets', name)
+    await request('PUT', `/curation_sets/${encodeURIComponent(name)}/items/${encodeURIComponent(curation.id)}`, item)
+    await linkSet(index, 'curation_sets', name)
+  }
+  else {
+    await request('PUT', `${collectionPath(index)}/overrides/${encodeURIComponent(curation.id)}`, item)
+  }
+  return fromCurationItem({ id: curation.id, ...item })
+}
+
+async function deleteCuration(index: string, id: string): Promise<void> {
+  const path = await usesSets()
+    ? `/curation_sets/${encodeURIComponent(curationSetName(index))}/items/${encodeURIComponent(id)}`
+    : `${collectionPath(index)}/overrides/${encodeURIComponent(id)}`
+  try {
+    await request('DELETE', path)
+  }
+  catch (error) {
+    if (!isNotFound(error)) throw error
+  }
+}
+
+/**
+ * Search parameters as a preset stores them: Typesense's own names, with the
+ * contract's portable `filter`, `sort`, `queryBy` and `limit` translated.
+ * Paging is not filled in, so a preset only ever carries what it was given.
+ */
+function presetValue(params: SearchEngineSearchParams): Record<string, string> {
+  const value: Record<string, string> = {}
+  const q = params.q ?? params.query
+  if (q !== undefined) value.q = String(q)
+  const queryBy = queryByFrom(params)
+  if (queryBy) value.query_by = queryBy
+  const filterBy = (params.filter_by as string | undefined) || convertToFilterBy(params.filter)
+  if (filterBy) value.filter_by = filterBy
+  const sortBy = (params.sort_by as string | undefined) || sortToList('typesense', params.sort).join(',')
+  if (sortBy) value.sort_by = sortBy
+  const limit = params.limit ?? params.perPage
+  if (limit !== undefined) value.per_page = String(limit)
+  for (const [key, raw] of Object.entries(params)) {
+    if (PORTABLE_KEYS.has(key) || raw === undefined || raw === null) continue
+    value[key] = passThroughValue(key, raw)
+  }
+  if (params.geo)
+    throw new TypeError('[search/typesense] a preset cannot store `geo`: the point changes per search, so pass it with the search')
+  return value
+}
+
+async function upsertPreset(name: string, params: SearchEngineSearchParams): Promise<SearchPreset> {
+  if (!name) throw new TypeError('[search/typesense] a preset needs a name')
+  const value = presetValue(params ?? {})
+  await request('PUT', `/presets/${encodeURIComponent(name)}`, { value })
+  return { name, params: value }
+}
+
+async function getPreset(name: string): Promise<SearchPreset | null> {
+  try {
+    const preset = await request<{ name?: string, value?: Record<string, unknown> }>('GET', `/presets/${encodeURIComponent(name)}`)
+    return { name: preset.name ?? name, params: preset.value ?? {} }
+  }
+  catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}
+
+async function listPresets(): Promise<SearchPreset[]> {
+  const { presets } = await request<{ presets?: Array<{ name: string, value?: Record<string, unknown> }> }>('GET', '/presets')
+  return (presets ?? []).map(preset => ({ name: preset.name, params: preset.value ?? {} }))
+}
+
+async function deletePreset(name: string): Promise<void> {
+  try {
+    await request('DELETE', `/presets/${encodeURIComponent(name)}`)
+  }
+  catch (error) {
+    if (!isNotFound(error)) throw error
+  }
+}
+
 const typesense: SearchEngineDriver = {
   client: () => ({}) as ReturnType<SearchEngineDriver['client']>,
   capabilities: {
     aliases: true,
+    curation: true,
+    presets: true,
     streamingImport: true,
     keys: { manage: true, scoped: true },
     multiSearch: { union: true, isolatedErrors: true },
@@ -1347,6 +1619,7 @@ const typesense: SearchEngineDriver = {
     indexSettings.clear()
     declaredSchemas.clear()
     declaredReady.clear()
+    serverMajorVersion = null
   },
   search,
   multiSearch,
@@ -1367,7 +1640,7 @@ const typesense: SearchEngineDriver = {
   getIndex,
   createIndex,
   deleteIndex,
-  updateIndex: () => unsupported('updateIndex (changing the primary key)', 'A Typesense collection\'s key is always `id`.'),
+  updateIndex: async () => unsupported('updateIndex (changing the primary key)', 'A Typesense collection\'s key is always `id`.'),
   listAllIndexes,
   listAllIndices: listAllIndexes,
 
@@ -1386,48 +1659,56 @@ const typesense: SearchEngineDriver = {
   resetFilterableAttributes: index => updateSettings(index, { filterableAttributes: [] }),
 
   updateDisplayedAttributes: settingUpdater('displayedAttributes'),
-  resetDisplayedAttributes: () => unsupported('resetDisplayedAttributes', viaSchema),
+  resetDisplayedAttributes: async () => unsupported('resetDisplayedAttributes', viaSchema),
   getDisplayedAttributes,
 
   updateSearchableAttributes: settingUpdater('searchableAttributes'),
-  resetSearchableAttributes: () => unsupported('resetSearchableAttributes', viaSchema),
+  resetSearchableAttributes: async () => unsupported('resetSearchableAttributes', viaSchema),
   getSearchableAttributes,
 
   updateSortableAttributes: settingUpdater('sortableAttributes'),
-  resetSortableAttributes: () => unsupported('resetSortableAttributes', viaSchema),
+  resetSortableAttributes: async () => unsupported('resetSortableAttributes', viaSchema),
   getSortableAttributes,
 
   getSettings,
   updateSettings,
-  resetSettings: () => unsupported('resetSettings', viaSchema),
+  resetSettings: async () => unsupported('resetSettings', viaSchema),
 
-  getPagination: () => unsupported('Index pagination settings', perQuery),
-  updatePagination: () => unsupported('Index pagination settings', perQuery),
-  resetPagination: () => unsupported('Index pagination settings', perQuery),
+  getPagination: async () => unsupported('Index pagination settings', perQuery),
+  updatePagination: async () => unsupported('Index pagination settings', perQuery),
+  resetPagination: async () => unsupported('Index pagination settings', perQuery),
 
   getSynonyms,
   updateSynonyms,
   resetSynonyms,
 
-  getRankingRules: () => unsupported('Ranking rules', perQuery),
-  updateRankingRules: () => unsupported('Ranking rules', perQuery),
-  resetRankingRules: () => unsupported('Ranking rules', perQuery),
+  listCurations,
+  upsertCuration,
+  deleteCuration,
+  upsertPreset,
+  getPreset,
+  listPresets,
+  deletePreset,
 
-  getDistinctAttribute: () => unsupported('A distinct attribute', perQuery),
-  updateDistinctAttribute: () => unsupported('A distinct attribute', perQuery),
-  resetDistinctAttribute: () => unsupported('A distinct attribute', perQuery),
+  getRankingRules: async () => unsupported('Ranking rules', perQuery),
+  updateRankingRules: async () => unsupported('Ranking rules', perQuery),
+  resetRankingRules: async () => unsupported('Ranking rules', perQuery),
 
-  getFaceting: () => unsupported('Faceting settings', perQuery),
-  updateFaceting: () => unsupported('Faceting settings', perQuery),
-  resetFaceting: () => unsupported('Faceting settings', perQuery),
+  getDistinctAttribute: async () => unsupported('A distinct attribute', perQuery),
+  updateDistinctAttribute: async () => unsupported('A distinct attribute', perQuery),
+  resetDistinctAttribute: async () => unsupported('A distinct attribute', perQuery),
 
-  getTypoTolerance: () => unsupported('Typo tolerance settings', perQuery),
-  updateTypoTolerance: () => unsupported('Typo tolerance settings', perQuery),
-  resetTypoTolerance: () => unsupported('Typo tolerance settings', perQuery),
+  getFaceting: async () => unsupported('Faceting settings', perQuery),
+  updateFaceting: async () => unsupported('Faceting settings', perQuery),
+  resetFaceting: async () => unsupported('Faceting settings', perQuery),
 
-  getDictionary: () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
-  updateDictionary: () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
-  resetDictionary: () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
+  getTypoTolerance: async () => unsupported('Typo tolerance settings', perQuery),
+  updateTypoTolerance: async () => unsupported('Typo tolerance settings', perQuery),
+  resetTypoTolerance: async () => unsupported('Typo tolerance settings', perQuery),
+
+  getDictionary: async () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
+  updateDictionary: async () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
+  resetDictionary: async () => unsupported('Custom dictionaries', 'Typesense has no equivalent.'),
 }
 
 export default typesense
