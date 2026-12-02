@@ -4,7 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database as SqliteDatabase } from 'bun:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -185,6 +185,25 @@ describe('openSqliteFile()', () => {
     expect((file.query('SELECT count(*) AS c FROM streets').get() as { c: number }).c).toBe(3)
     expect(() => file.run('DELETE FROM streets')).toThrow()
     file.close()
+  })
+
+  test('opens an immutable file whose path needs escaping in a URI', () => {
+    const awkward = join(dir, 'release #1 ?.sqlite')
+    copyFileSync(releaseOne, awkward)
+    const file = openSqliteFile({ database: awkward, immutable: true })
+    expect((file.query('SELECT count(*) AS c FROM streets').get() as { c: number }).c).toBe(3)
+    file.close()
+  })
+})
+
+describe('an immutable named connection', () => {
+  test('opens through the query builder, read-only', async () => {
+    const { createConnection } = await import('../src/named-connections')
+    const frozen = createConnection('frozen', { driver: 'sqlite', database: releaseOne, immutable: true })
+    await frozen.ready()
+    expect(await frozen.builder.selectFrom('streets').get()).toHaveLength(3)
+    expect(() => frozen.builder.unsafe('DELETE FROM streets')).toThrow(ReadOnlyConnectionError)
+    await frozen.close()
   })
 })
 

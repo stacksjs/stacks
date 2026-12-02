@@ -32,7 +32,7 @@
  * handle is closed only once the queries already running on it have settled.
  */
 
-import { Database as SqliteDatabase } from 'bun:sqlite'
+import { constants as sqliteConstants, Database as SqliteDatabase } from 'bun:sqlite'
 import { SQL } from 'bun'
 import { createQueryBuilder } from '@stacksjs/query-builder'
 
@@ -63,6 +63,10 @@ export interface NamedConnectionOptions {
    * SQLite only: open with `immutable=1`, telling SQLite the file cannot
    * change while it is open, so it skips locking and change detection.
    * Only correct for files nothing writes to; implies `readonly`.
+   *
+   * Applies to the handles `openSqliteFile()` opens. The query-builder
+   * connection (`db.connection(name)`) goes through Bun SQL, which cannot pass
+   * SQLite URI parameters, so it opens the file read-only with `query_only`.
    */
   immutable?: boolean
   /** SQLite only: PRAGMAs applied to every handle opened for this connection. */
@@ -248,7 +252,8 @@ export function pragmaStatements(connection: Pick<NamedConnectionOptions, 'pragm
 
 /** The filename SQLite is opened with: a `file:` URI when `immutable` is asked for. */
 export function sqliteFilename(database: string, immutable?: boolean): string {
-  return immutable ? `file:${encodeURI(database)}?immutable=1` : database
+  // `encodeURI` leaves `?` and `#` alone, and in a URI they would end the path.
+  return immutable ? `file:${encodeURI(database).replace(/[?#]/g, encodeURIComponent)}?immutable=1` : database
 }
 
 /**
@@ -269,10 +274,11 @@ export function sqliteFilename(database: string, immutable?: boolean): string {
  */
 export function openSqliteFile(options: Omit<NamedConnectionOptions, 'driver'> & { driver?: 'sqlite' }): SqliteDatabase {
   const resolved = resolveNamedConnection('sqlite-file', { ...options, driver: 'sqlite' })
-  const database = new SqliteDatabase(
-    sqliteFilename(resolved.database!, resolved.immutable),
-    resolved.readonly ? { readonly: true } : { create: true, readwrite: true },
-  )
+  // `SQLITE_OPEN_URI`, so `immutable=1` is read wherever SQLite was built
+  // without URI filenames on by default (Bun's own build on Linux).
+  const database = resolved.immutable
+    ? new SqliteDatabase(sqliteFilename(resolved.database!, true), sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI)
+    : new SqliteDatabase(resolved.database!, resolved.readonly ? { readonly: true } : { create: true, readwrite: true })
   try {
     for (const statement of pragmaStatements(resolved))
       database.run(statement)
@@ -304,7 +310,9 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
   const sql = connection.driver === 'sqlite'
     ? new SQL({
         adapter: 'sqlite',
-        filename: sqliteFilename(connection.database!, connection.immutable),
+        // A plain path: Bun SQL reads a `?` in the filename as its own query
+        // string, so `immutable=1` cannot reach SQLite on this path.
+        filename: connection.database!,
         readonly: connection.readonly,
         create: !connection.readonly,
       } as ConstructorParameters<typeof SQL>[0])
