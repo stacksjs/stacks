@@ -6,7 +6,7 @@ export interface CacheOptions {
    * **Cache Driver**
    *
    * The cache driver that will be used by your application to store
-   * cached data. Supports 'memory', 'redis', and 'singlestore' drivers.
+   * cached data. Supports 'memory', 'lru', 'redis', 'sqlite' and 'singlestore'.
    *
    * The 'singlestore' driver persists cache entries in a SingleStore
    * rowstore table (with epoch-based TTL) — useful when you want a single
@@ -14,7 +14,7 @@ export interface CacheOptions {
    *
    * @default "memory"
    */
-  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite'
+  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru'
 
   /**
    * **Cache Prefix**
@@ -104,7 +104,8 @@ export interface CacheOptions {
 
     memory?: {
       /**
-       * Maximum number of keys
+       * Maximum number of keys (-1 = unlimited). At the limit a write evicts
+       * the least recently used entry instead of throwing.
        * @default -1
        */
       maxKeys?: number
@@ -178,6 +179,36 @@ export interface CacheOptions {
        * @default "stacks_cache"
        */
       table?: string
+    }
+
+    /**
+     * Bounded in-process cache: beyond `maxKeys` entries (or `maxBytes` of
+     * estimated value size) a write evicts the least recently used entry,
+     * never throwing. For hot per-process data that is cheap to recompute;
+     * use Redis or SQLite for entries shared between processes or kept
+     * across restarts.
+     */
+    lru?: {
+      /**
+       * Maximum number of entries
+       * @default 1000
+       */
+      maxKeys?: number
+
+      /**
+       * Maximum total estimated value size in bytes (0 = no byte limit)
+       * @default 0
+       */
+      maxBytes?: number
+
+      /** Estimate a value's size in bytes. Defaults to its JSON length in UTF-16 bytes. */
+      sizeOf?: (value: unknown) => number
+
+      /**
+       * Clone values on the way in and out
+       * @default true
+       */
+      useClones?: boolean
     }
   }
 }
@@ -290,6 +321,11 @@ export interface CacheDriver {
   getStats: () => Promise<CacheStats>
 
   /**
+   * Hits, misses, evictions and size (alias of `getStats`).
+   */
+  stats: () => Promise<CacheStats>
+
+  /**
    * Close the cache connection
    */
   close: () => Promise<void>
@@ -337,4 +373,6 @@ export interface CacheStats {
   keys: number
   size?: number
   hitRate?: number
+  /** Entries pushed out by a bounded driver's `maxKeys` or `maxBytes`. */
+  evictions?: number
 }

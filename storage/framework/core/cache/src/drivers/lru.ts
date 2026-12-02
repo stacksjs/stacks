@@ -1,0 +1,307 @@
+/**
+ * LRU cache driver.
+ *
+ * A bounded in-process cache: once it holds `maxKeys` entries (or `maxBytes`
+ * of estimated value size), a write evicts the least recently used entry
+ * instead of failing. Reads and writes both count as use. A full cache is
+ * never an error, which is what a hot-path cache in front of a request needs:
+ * the worst a burst of new keys can do is push older ones out.
+ *
+ * When to use which driver:
+ * - `lru`: per-process hot data that is cheap to recompute (suggestion
+ *   results, parsed documents). Bounded; entries die with the process.
+ * - `memory`: small per-process data with no natural bound worry. With
+ *   `maxKeys` set it evicts the same way, since a bounded memory cache now
+ *   uses this store.
+ * - `redis` / `sqlite` / `singlestore`: entries shared between processes or
+ *   kept across restarts.
+ *
+ * Like the SQLite and SingleStore stores, it implements the `CacheBackend`
+ * surface `StacksCache` consumes, so it inherits stampede protection and tags.
+ */
+
+import { EventEmitter } from 'node:events'
+
+export interface LruCacheOptions {
+  /** Maximum number of entries; the least recently used is evicted beyond it. @default 1000 */
+  maxKeys?: number
+  /**
+   * Maximum total estimated size of the values, in bytes (0 = no byte limit).
+   * Bounds memory when a few values are large. Measured with `sizeOf`.
+   */
+  maxBytes?: number
+  /** Estimate a value's size in bytes for `maxBytes`. Defaults to its JSON length in UTF-16 bytes. */
+  sizeOf?: (value: unknown) => number
+  /** Default TTL in seconds (0 = no expiration). @default 0 */
+  stdTTL?: number
+  /** Clone values on the way in and out, so callers cannot mutate a cached value in place. @default true */
+  useClones?: boolean
+  /** Key prefix for namespacing. */
+  prefix?: string
+}
+
+/** What `getStats()` reports. `evictions` counts entries pushed out by `maxKeys` or `maxBytes`. */
+export interface LruCacheStats {
+  hits: number
+  misses: number
+  keys: number
+  ksize: number
+  vsize: number
+  evictions: number
+}
+
+interface Entry {
+  value: unknown
+  /** Epoch ms; 0 = never expires. */
+  expiresAt: number
+  size: number
+}
+
+function expiryForSeconds(seconds: number): number {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0)
+    throw new RangeError('Cache TTL must be a finite non-negative number of seconds')
+  return seconds === 0 ? 0 : Date.now() + seconds * 1000
+}
+
+/** The default size estimate: a value's JSON length, two bytes per UTF-16 unit. */
+export function estimateSize(value: unknown): number {
+  if (value === undefined || value === null)
+    return 0
+  if (typeof value === 'string')
+    return value.length * 2
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value))
+    return value.byteLength
+  try {
+    return (JSON.stringify(value)?.length ?? 0) * 2
+  }
+  catch {
+    return 0
+  }
+}
+
+/** A `*` glob as an anchored regular expression; nothing else is a wildcard. */
+function globMatcher(pattern: string): RegExp {
+  const source = pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+  return new RegExp(`^${source}$`)
+}
+
+export class LruCacheStore extends EventEmitter {
+  /** Map iteration order is insertion order: the first entry is the least recently used. */
+  private readonly entries = new Map<string, Entry>()
+  private readonly maxKeys: number
+  private readonly maxBytes: number
+  private readonly sizeOf: (value: unknown) => number
+  private readonly stdTTL: number
+  private readonly useClones: boolean
+  private readonly prefix: string
+  private bytes = 0
+  private hits = 0
+  private misses = 0
+  private evictions = 0
+
+  constructor(options: LruCacheOptions = {}) {
+    super()
+    this.maxKeys = options.maxKeys ?? 1000
+    if (!Number.isInteger(this.maxKeys) || this.maxKeys < 1)
+      throw new RangeError('[cache] The LRU driver needs a positive integer maxKeys')
+    this.maxBytes = options.maxBytes ?? 0
+    if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0)
+      throw new RangeError('[cache] maxBytes must be a non-negative number')
+    this.sizeOf = options.sizeOf ?? estimateSize
+    this.stdTTL = options.stdTTL ?? 0
+    expiryForSeconds(this.stdTTL)
+    this.useClones = options.useClones ?? true
+    this.prefix = options.prefix ?? ''
+  }
+
+  private k(key: string): string {
+    return this.prefix ? `${this.prefix}:${key}` : key
+  }
+
+  private clone<T>(value: T): T {
+    return this.useClones && value !== null && typeof value === 'object' ? structuredClone(value) : value
+  }
+
+  private remove(fullKey: string, entry: Entry): void {
+    this.entries.delete(fullKey)
+    this.bytes -= entry.size
+  }
+
+  /** The live entry for a key, dropping it if it has expired. */
+  private live(fullKey: string): Entry | undefined {
+    const entry = this.entries.get(fullKey)
+    if (!entry)
+      return undefined
+    if (entry.expiresAt !== 0 && entry.expiresAt <= Date.now()) {
+      this.remove(fullKey, entry)
+      this.emit('expired', fullKey, entry.value)
+      return undefined
+    }
+    return entry
+  }
+
+  /** Mark an entry most recently used. */
+  private touch(fullKey: string, entry: Entry): void {
+    this.entries.delete(fullKey)
+    this.entries.set(fullKey, entry)
+  }
+
+  private evictUntilWithinLimits(): void {
+    const overBytes = () => this.maxBytes > 0 && this.bytes > this.maxBytes
+    if (this.entries.size <= this.maxKeys && !overBytes())
+      return
+    // Expired entries go first: dropping them costs nothing that is live.
+    const now = Date.now()
+    for (const [key, entry] of this.entries) {
+      if (entry.expiresAt !== 0 && entry.expiresAt <= now)
+        this.remove(key, entry)
+    }
+    for (const [key, entry] of this.entries) {
+      if (this.entries.size <= this.maxKeys && !overBytes())
+        break
+      this.remove(key, entry)
+      this.evictions++
+      this.emit('evict', key, entry.value)
+    }
+  }
+
+  private write(key: string, value: unknown, ttl?: number): boolean {
+    const expiresAt = expiryForSeconds(ttl === undefined ? this.stdTTL : ttl)
+    const fullKey = this.k(key)
+    const size = this.maxBytes > 0 ? Math.max(0, this.sizeOf(value) || 0) : 0
+    const existing = this.entries.get(fullKey)
+    if (existing)
+      this.remove(fullKey, existing)
+    // A value larger than the whole budget cannot be kept without evicting
+    // everything else for nothing; it is simply not cached.
+    if (this.maxBytes > 0 && size > this.maxBytes)
+      return false
+    this.entries.set(fullKey, { value: this.clone(value), expiresAt, size })
+    this.bytes += size
+    this.evictUntilWithinLimits()
+    this.emit('set', key, value)
+    return true
+  }
+
+  async get<T>(key: string): Promise<T | undefined> {
+    const fullKey = this.k(key)
+    const entry = this.live(fullKey)
+    if (!entry) {
+      this.misses++
+      return undefined
+    }
+    this.hits++
+    this.touch(fullKey, entry)
+    return this.clone(entry.value as T)
+  }
+
+  async mget<T>(keys: string[]): Promise<Record<string, T>> {
+    const found: Record<string, T> = {}
+    for (const key of keys) {
+      const value = await this.get<T>(key)
+      if (value !== undefined)
+        found[key] = value
+    }
+    return found
+  }
+
+  async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    return this.write(key, value, ttl)
+  }
+
+  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+    // Validated up front so a bad TTL leaves the cache as it was.
+    for (const entry of entries)
+      expiryForSeconds(entry.ttl === undefined ? this.stdTTL : entry.ttl)
+    let all = true
+    for (const entry of entries)
+      all = this.write(entry.key, entry.value, entry.ttl) && all
+    return all
+  }
+
+  async del(keys: string | string[]): Promise<number> {
+    let deleted = 0
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      const fullKey = this.k(key)
+      const entry = this.entries.get(fullKey)
+      if (entry) {
+        this.remove(fullKey, entry)
+        deleted++
+        this.emit('del', key, entry.value)
+      }
+    }
+    return deleted
+  }
+
+  async has(key: string): Promise<boolean> {
+    return this.live(this.k(key)) !== undefined
+  }
+
+  async flush(): Promise<void> {
+    if (!this.prefix) {
+      this.entries.clear()
+      this.bytes = 0
+    }
+    else {
+      for (const [key, entry] of this.entries) {
+        if (key.startsWith(`${this.prefix}:`))
+          this.remove(key, entry)
+      }
+    }
+    this.emit('flush')
+  }
+
+  async keys(pattern?: string): Promise<string[]> {
+    const prefix = this.prefix ? `${this.prefix}:` : ''
+    const matcher = pattern === undefined ? undefined : globMatcher(pattern)
+    const keys: string[] = []
+    for (const fullKey of [...this.entries.keys()]) {
+      if (!fullKey.startsWith(prefix) || !this.live(fullKey))
+        continue
+      const key = fullKey.slice(prefix.length)
+      if (!matcher || matcher.test(key))
+        keys.push(key)
+    }
+    return keys
+  }
+
+  async getTtl(key: string): Promise<number | undefined> {
+    // Same contract as ts-cache: 0 = no expiration, else the expiry in epoch ms.
+    return this.live(this.k(key))?.expiresAt
+  }
+
+  async ttl(key: string, ttl: number): Promise<boolean> {
+    const expiresAt = expiryForSeconds(ttl)
+    const entry = this.live(this.k(key))
+    if (!entry)
+      return false
+    entry.expiresAt = expiresAt
+    return true
+  }
+
+  async take<T>(key: string): Promise<T | undefined> {
+    const fullKey = this.k(key)
+    const entry = this.live(fullKey)
+    if (!entry) {
+      this.misses++
+      return undefined
+    }
+    this.hits++
+    this.remove(fullKey, entry)
+    return entry.value as T
+  }
+
+  async getStats(): Promise<LruCacheStats> {
+    let ksize = 0
+    for (const fullKey of [...this.entries.keys()]) {
+      if (this.live(fullKey))
+        ksize += fullKey.length * 2
+    }
+    return { hits: this.hits, misses: this.misses, keys: this.entries.size, ksize, vsize: this.bytes, evictions: this.evictions }
+  }
+
+  async close(): Promise<void> {
+    this.entries.clear()
+    this.bytes = 0
+  }
+}

@@ -46,7 +46,8 @@ const cache = createMemoryCache({
   // Check period for expired keys (seconds)
   checkPeriod: 600,
 
-  // Maximum number of keys (-1 = unlimited)
+  // Maximum number of keys (-1 = unlimited). At the limit a write evicts
+  // the least recently used entry; it never throws.
   maxKeys: -1,
 
   // Clone values on get/set (safer but slower)
@@ -56,6 +57,30 @@ const cache = createMemoryCache({
   prefix: 'myapp:'
 })
 ```
+
+### LRU Cache Options
+
+A bounded in-process cache. Beyond `maxKeys` entries, or `maxBytes` of estimated value size, a write evicts the least recently used entry (reads and writes both count as use). A full cache is never an error, which makes it the right store in front of a hot request path.
+
+```typescript
+import { createCache } from '@stacksjs/cache'
+
+const suggestions = createCache('lru', {
+  maxKeys: 10_000,
+  maxBytes: 64 * 1024 * 1024,            // optional byte budget
+  sizeOf: value => JSON.stringify(value).length * 2, // optional; this is the default
+  stdTTL: 300,
+  useClones: false,                        // skip structuredClone on hot paths
+})
+```
+
+Or select it in `config/cache.ts` with `driver: 'lru'` and `drivers.lru`. A value larger than the whole `maxBytes` budget is not cached rather than evicting everything else.
+
+Which driver to use:
+
+- **`lru`**: per-process hot data that is cheap to recompute. Bounded; entries die with the process.
+- **`memory`**: small per-process data. With `maxKeys` set it evicts the same way.
+- **`redis`, `sqlite`, `singlestore`**: entries shared between processes or kept across restarts.
 
 ### Redis Cache Options
 
@@ -185,7 +210,10 @@ console.log(stats.misses)   // Number of cache misses
 console.log(stats.keys)     // Total number of keys
 console.log(stats.size)     // Memory size (if available)
 console.log(stats.hitRate)  // Hit rate percentage
+console.log(stats.evictions) // Entries pushed out by maxKeys / maxBytes (lru, bounded memory)
 ```
+
+`cache.stats()` is an alias of `getStats()`.
 
 ## Advanced Patterns
 

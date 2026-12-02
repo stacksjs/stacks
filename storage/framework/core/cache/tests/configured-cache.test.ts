@@ -35,12 +35,15 @@ describe('the configured cache', () => {
   })
 
   it('applies maxKeys and useClones to memory, from the top level or from drivers.memory', async () => {
+    // At the limit the oldest entry is evicted, never an error (stacksjs/stacks#3575).
     const small = cacheFromConfig({ driver: 'memory', maxKeys: 1 })
     await small.set('a', 1)
-    await expect(Promise.resolve().then(() => small.set('b', 2))).rejects.toThrow()
+    await small.set('b', 2)
+    expect(await small.keys()).toEqual(['b'])
     const nested = cacheFromConfig({ driver: 'memory', drivers: { memory: { maxKeys: 1 } } })
     await nested.set('a', 1)
-    await expect(Promise.resolve().then(() => nested.set('b', 2))).rejects.toThrow()
+    await nested.set('b', 2)
+    expect(await nested.keys()).toEqual(['b'])
 
     const object = { n: 1 }
     const shared = cacheFromConfig({ driver: 'memory', useClones: false })

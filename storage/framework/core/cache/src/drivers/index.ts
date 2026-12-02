@@ -14,6 +14,8 @@ import { cacheOperationChannel } from '../observer'
 import { SingleStoreCacheStore } from './singlestore'
 import type { SqliteCacheOptions } from './sqlite'
 import { SqliteCacheStore } from './sqlite'
+import type { LruCacheOptions } from './lru'
+import { LruCacheStore } from './lru'
 
 /**
  * Memory cache options
@@ -30,7 +32,9 @@ export interface MemoryOptions {
   checkPeriod?: number
 
   /**
-   * Maximum number of keys (-1 = unlimited)
+   * Maximum number of keys (-1 = unlimited). At the limit a write evicts the
+   * least recently used entry rather than throwing: a bounded memory cache is
+   * served by the LRU store.
    */
   maxKeys?: number
 
@@ -311,7 +315,7 @@ export class StacksCache implements CacheDriver {
   }
 
   async getStats(): Promise<CacheStats> {
-    const stats = await this.manager.getStats()
+    const stats = await this.manager.getStats() as Awaited<ReturnType<CacheBackend['getStats']>> & { evictions?: number }
     const total = stats.hits + stats.misses
     return {
       hits: stats.hits,
@@ -319,7 +323,13 @@ export class StacksCache implements CacheDriver {
       keys: stats.keys,
       size: stats.ksize + stats.vsize,
       hitRate: total > 0 ? stats.hits / total : 0,
+      evictions: stats.evictions ?? 0,
     }
+  }
+
+  /** Hits, misses, evictions and size: an alias of `getStats()`. */
+  async stats(): Promise<CacheStats> {
+    return await this.getStats()
   }
 
   async close(): Promise<void> {
@@ -563,6 +573,17 @@ export class TaggedCache {
  * Create a memory cache driver
  */
 export function createMemoryCache(options: MemoryOptions = {}): CacheDriver {
+  // ts-cache's memory driver throws "Cache max keys amount exceeded" once it
+  // is full, turning a full cache into request errors. A bounded memory cache
+  // evicts the least recently used entry instead.
+  if (options.maxKeys !== undefined && options.maxKeys > 0) {
+    return createLruCache({
+      maxKeys: options.maxKeys,
+      stdTTL: options.stdTTL,
+      useClones: options.useClones,
+      prefix: options.prefix,
+    })
+  }
   const manager = createTsCache({
     driver: 'memory',
     stdTTL: options.stdTTL ?? 0,
@@ -616,16 +637,29 @@ export function createSqliteCache(options: SqliteCacheOptions = {}): CacheDriver
 }
 
 /**
+ * Create a bounded in-process cache that evicts the least recently used entry
+ * beyond `maxKeys` (and `maxBytes` of estimated value size), and never throws
+ * for being full. See ./lru for when to use it over memory or Redis.
+ */
+export function createLruCache(options: LruCacheOptions = {}): CacheDriver {
+  return new StacksCache(new LruCacheStore(options))
+}
+
+/**
  * Create a cache driver based on the specified type
  */
 export function createCache(driver: 'memory', options?: MemoryOptions): CacheDriver
 export function createCache(driver: 'redis', options?: RedisOptions): CacheDriver
 export function createCache(driver: 'singlestore', options?: SingleStoreCacheOptions): CacheDriver
 export function createCache(driver: 'sqlite', options?: SqliteCacheOptions): CacheDriver
+export function createCache(driver: 'lru', options?: LruCacheOptions): CacheDriver
 export function createCache(
-  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite',
-  options?: MemoryOptions | RedisOptions | SingleStoreCacheOptions | SqliteCacheOptions,
+  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru',
+  options?: MemoryOptions | RedisOptions | SingleStoreCacheOptions | SqliteCacheOptions | LruCacheOptions,
 ): CacheDriver {
+  if (driver === 'lru') {
+    return createLruCache(options as LruCacheOptions)
+  }
   if (driver === 'redis') {
     return createRedisCache(options as RedisOptions)
   }
@@ -654,7 +688,7 @@ export const memory: CacheDriver = new StacksCache(defaultMemoryManager)
 
 /** What `config/cache.ts` holds, as far as choosing a driver goes. */
 export interface CacheSettings {
-  driver?: 'memory' | 'redis' | 'singlestore' | 'sqlite'
+  driver?: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru'
   prefix?: string
   ttl?: number
   maxKeys?: number
@@ -664,6 +698,7 @@ export interface CacheSettings {
     redis?: RedisOptions
     singlestore?: SingleStoreCacheOptions
     sqlite?: SqliteCacheOptions
+    lru?: LruCacheOptions
   }
 }
 
@@ -723,6 +758,16 @@ export function cacheFromConfig(
     }
     case 'singlestore': return createSingleStoreCache({ ...settings.drivers?.singlestore, ...shared })
     case 'sqlite': return createSqliteCache({ ...settings.drivers?.sqlite, ...shared })
+    case 'lru': {
+      const own = settings.drivers?.lru
+      return createLruCache({
+        ...own,
+        stdTTL: settings.ttl ?? own?.stdTTL,
+        prefix: settings.prefix ?? own?.prefix,
+        maxKeys: settings.maxKeys ?? own?.maxKeys,
+        useClones: settings.useClones ?? own?.useClones,
+      })
+    }
     case 'memory': {
       // `ttl`, `prefix`, `maxKeys`, `useClones` and `drivers.memory` mean the same on every driver
       // (stacksjs/stacks#3072). Config that sets none of them keeps the shared instance, so code that
@@ -798,6 +843,7 @@ class ConfiguredCache implements CacheDriver {
   remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> { return configuredCache().remember(key, ttl, callback) }
   rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().rememberForever(key, callback) }
   getStats(): Promise<CacheStats> { return configuredCache().getStats() }
+  stats(): Promise<CacheStats> { return configuredCache().stats() }
   close(): Promise<void> { return configuredCache().close() }
   disconnect(): Promise<void> { return configuredCache().disconnect() }
   tags(tags: readonly string[]): TaggedCache { return (configuredCache() as StacksCache).tags(tags) }
@@ -810,6 +856,8 @@ export type { SingleStoreCacheOptions } from './singlestore'
 export { SingleStoreCacheStore } from './singlestore'
 export type { SqliteCacheOptions } from './sqlite'
 export { SqliteCacheStore } from './sqlite'
+export type { LruCacheOptions, LruCacheStats } from './lru'
+export { estimateSize, LruCacheStore } from './lru'
 
 // Re-export ts-cache utilities for advanced usage
 export {
