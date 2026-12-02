@@ -3,7 +3,7 @@ import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs
 import { HttpError } from '@stacksjs/error-handling'
 import { getCurrentRequest } from '@stacksjs/router'
 import { authCookie, authCookieToken } from './cookie'
-import { readRequestFingerprint, sessionLogout } from './session-auth'
+import { databaseSessionLifetimeMs, readRequestFingerprint, sessionLogout } from './session-auth'
 import { browserSessionIdentifier, createBrowserSessionCredential } from './session-credential'
 import { findToken, parseScopes, revokeToken, revokeTokenById } from './tokens'
 
@@ -37,9 +37,7 @@ export async function startBrowserSession(
   signInToken: string,
   options: { lifetimeMs?: number, previousSession?: string, previousAccessToken?: string, fingerprint?: { ip?: string | null, userAgent?: string | null } } = {},
 ): Promise<IssuedBrowserSession | null> {
-  const lifetime = options.lifetimeMs ?? config.auth?.session?.lifetime ?? 24 * 60 * 60 * 1000
-  if (!Number.isFinite(lifetime) || lifetime < 1000)
-    throw new TypeError('[auth] Database browser-session lifetime must be at least one second in milliseconds.')
+  const lifetime = databaseSessionLifetimeMs(options.lifetimeMs)
   const observed = await findToken(signInToken)
   if (!observed || observed.subjectType !== 'users' || observed.grantId || !observed.scopes.includes('*'))
     return null

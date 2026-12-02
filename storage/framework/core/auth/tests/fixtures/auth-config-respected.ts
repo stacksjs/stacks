@@ -55,5 +55,26 @@ await auth.discoverPolicies()
 out.policyForPolicyHolder = auth.hasPolicy('PolicyHolder')
 out.policyForHolderPolicy = auth.hasPolicy('HolderPolicy')
 
+// 4. A database session lasts as long as auth.session.lifetime says, on the
+//    sessionLogin path too (stacksjs/stacks#3597).
+const { makeHash } = await import('@stacksjs/security')
+const { parseSqlDateTime } = await import('@stacksjs/database')
+await db.unsafe('CREATE TABLE sessions (id VARCHAR(255) PRIMARY KEY, user_id INTEGER, payload TEXT, expires_at TIMESTAMP, last_activity INTEGER, ip_address TEXT, user_agent TEXT)').execute()
+await db.insertInto('users').values({ id: 2, name: 'Grace', email: 'grace@example.test', password: await makeHash('session-lifetime-password', { algorithm: 'bcrypt' }) }).execute()
+async function sessionMinutes(lifetime: number | undefined): Promise<number | string> {
+  ;(config as any).auth = { ...config.auth, session: { ...config.auth?.session, lifetime } }
+  try {
+    const { sessionId } = await auth.sessionLogin('grace@example.test', 'session-lifetime-password', { ip: '127.0.0.1', userAgent: 'fixture' })
+    const rows = await db.unsafe('SELECT expires_at FROM sessions WHERE id = ?', [sessionId]).execute() as Array<{ expires_at: string }>
+    return Math.round(((parseSqlDateTime(rows[0]!.expires_at)?.getTime() ?? 0) - Date.now()) / 60_000)
+  }
+  catch (error) {
+    return (error as Error).name
+  }
+}
+out.sessionMinutesConfigured = await sessionMinutes(15 * 60 * 1000)
+out.sessionMinutesDefault = await sessionMinutes(undefined)
+out.sessionLifetimeInvalid = await sessionMinutes(10)
+
 console.log(JSON.stringify(out))
 process.exit(0)

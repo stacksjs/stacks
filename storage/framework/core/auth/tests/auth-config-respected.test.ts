@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * Three places auth did not do what it was configured or asked to:
+ * Places auth did not do what it was configured or asked to:
  *
  * - The code that enabled 2FA was not recorded as used, so the same six
  *   digits were accepted once more at login within their window.
@@ -13,6 +13,8 @@ import { join } from 'node:path'
  * - Policy discovery stripped the first `Policy` from a file name, so
  *   `PolicyHolderPolicy` registered for `HolderPolicy`, and every check on the
  *   real `PolicyHolder` model was denied.
+ * - `sessionLogin` fixed every database session at 24 hours, whatever
+ *   `auth.session.lifetime` said (stacksjs/stacks#3597).
  */
 test('auth respects its configuration', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'stacks-auth-config-'))
@@ -42,6 +44,10 @@ test('auth respects its configuration', async () => {
 
     expect(out.policyForPolicyHolder).toBe(true)
     expect(out.policyForHolderPolicy).toBe(false)
+
+    expect(out.sessionMinutesConfigured).toBe(15)
+    expect(out.sessionMinutesDefault).toBe(24 * 60)
+    expect(out.sessionLifetimeInvalid).toBe('TypeError')
   }
   finally {
     await rm(directory, { recursive: true, force: true })

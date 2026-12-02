@@ -109,6 +109,21 @@ function sessionFingerprintRejected(session: { ip_address?: unknown, user_agent?
   )
 }
 
+const DEFAULT_DATABASE_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000
+
+/**
+ * How long a database-backed browser session lasts, in milliseconds:
+ * `override`, else `auth.session.lifetime`, else 24 hours. Every path that
+ * writes a `sessions` row reads it here, so a lifetime set to meet an access
+ * policy applies to all of them (stacksjs/stacks#3597).
+ */
+export function databaseSessionLifetimeMs(override?: number): number {
+  const lifetime = override ?? config.auth?.session?.lifetime ?? DEFAULT_DATABASE_SESSION_LIFETIME_MS
+  if (!Number.isFinite(lifetime) || lifetime < 1000)
+    throw new TypeError('[auth] Database browser-session lifetime must be at least one second in milliseconds.')
+  return lifetime
+}
+
 /**
  * Authenticate a user via email and password, creating a session.
  * Sessions are persisted to the database so they survive server restarts.
@@ -121,6 +136,9 @@ export async function sessionLogin(
   password: string,
   fingerprint?: { ip?: string | null, userAgent?: string | null },
 ): Promise<{ user: UserModel, sessionId: string }> {
+  // A misconfigured lifetime fails before any credential is checked.
+  const lifetime = databaseSessionLifetimeMs()
+
   // Per-email brute-force lockout. The token-login path (Auth.attempt) has
   // always gated on RateLimiter; the session path previously did not, leaving
   // it open to unlimited credential stuffing. Mirror that path exactly,
@@ -148,7 +166,7 @@ export async function sessionLogin(
   await RateLimiter.resetAttempts(normalizedEmail)
 
   const sessionId = generateSessionId()
-  const expiresAt = new Date(Date.now() + (24 * 60 * 60 * 1000)) // 24 hours
+  const expiresAt = new Date(Date.now() + lifetime)
   // Match renewal's representable deadline; MySQL TIMESTAMP would otherwise
   // round fractional seconds upward and extend the initial session lifetime.
   if (getDatabaseDialect() === 'mysql') expiresAt.setUTCMilliseconds(0)
