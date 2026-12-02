@@ -1389,3 +1389,44 @@ html .dashboard-settings [data-dashboard-button="secondary"]:hover {
   height: var(--stx-mac-hairline);
   background: var(--stx-mac-separator);
 }
+
+/*
+ * Skeletons: the shape of content that is still being asked for
+ * (resources/components/Dashboard/Skeleton/). A skeleton holds its place from
+ * the first frame, so nothing moves when the answer comes, but is not seen for
+ * the first 250ms (DASHBOARD_LOADER_DELAY in functions/dashboard-loading.ts):
+ * most answers come sooner, and a shape seen for a few frames is a flicker.
+ *
+ * Bars are drawn in the text colour, faintly, so they suit every theme and
+ * both modes without a colour of their own.
+ */
+[data-dashboard-skeleton] {
+  animation: dashboard-skeleton-in 200ms ease-out 250ms both;
+}
+
+[data-dashboard-bone] {
+  display: block;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+@keyframes dashboard-skeleton-in {
+  from { opacity: 0; }
+}
+
+@keyframes dashboard-bone-pulse {
+  50% { opacity: .45; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-dashboard-bone] {
+    animation: dashboard-bone-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* Asked for less motion, a skeleton appears without fading in, still late. */
+@media (prefers-reduced-motion: reduce) {
+  [data-dashboard-skeleton] {
+    animation-duration: 1ms;
+  }
+}
