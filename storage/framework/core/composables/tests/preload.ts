@@ -76,7 +76,5 @@ mock.module('@stacksjs/stx', () => ({
   ref,
   watch,
   computed,
-  // This ref holds plain objects, so they are already raw.
-  toRaw: <T>(value: T): T => value,
   onUnmounted: (_cb: () => void) => {},
 }))

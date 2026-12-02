@@ -1,5 +1,4 @@
 import type { Ref } from '@stacksjs/stx'
-import { toRaw } from '@stacksjs/stx'
 
 /**
  * A value that may be a raw value or a Ref.
@@ -95,8 +94,29 @@ export function cloneSnapshot<T>(value: T): T {
   return JSON.parse(JSON.stringify(raw)) as T
 }
 
+/**
+ * The raw target behind a reactive proxy, through the `__v_raw` flag every stx
+ * (and Vue 3) reactive proxy answers. This is what stx's own `toRaw` reads.
+ *
+ * It is not imported from `@stacksjs/stx`: composables are bundled into page
+ * client scripts, where a named `@stacksjs/stx` import becomes a lookup on the
+ * `window.stx` runtime, and that runtime does not export `toRaw`. Importing it
+ * put a "toRaw ... the client runtime does not provide it" error on every page
+ * whose script pulls in any composable (the whole dashboard).
+ */
+function rawTarget(value: unknown): unknown {
+  let current = value
+  while (current !== null && typeof current === 'object') {
+    const raw = (current as { __v_raw?: unknown }).__v_raw
+    if (!raw || raw === current)
+      break
+    current = raw
+  }
+  return current
+}
+
 function unwrapReactive(value: unknown, seen: Map<object, unknown>): unknown {
-  const raw = toRaw(value)
+  const raw = rawTarget(value)
   if (raw === null || typeof raw !== 'object')
     return raw
   if (seen.has(raw))
