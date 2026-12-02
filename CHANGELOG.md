@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.761...v0.75.762)
+
+## 🐛 Bug Fixes
+
+- **actions**: give publication:check a budget for a full local CI run ([85e6d20](https://github.com/stacksjs/stacks/commit/85e6d20)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.760...v0.75.761)
 
 ## ✨ Features

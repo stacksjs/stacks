@@ -2,7 +2,7 @@
   "name": "@stacksjs/utils",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.761",
+  "version": "0.75.762",
   "description": "The Stacks helper functions.",
   "author": "Chris Breuer",
   "contributors": [
