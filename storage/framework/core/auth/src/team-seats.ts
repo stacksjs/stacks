@@ -1,0 +1,101 @@
+import { db } from '@stacksjs/database/runtime'
+import { verifyHash } from '@stacksjs/security'
+import { teamsConfig } from './team-roles'
+
+/**
+ * Team seats and the re-authentication a sensitive team action asks for
+ * (stacksjs/stacks#3590).
+ */
+
+/** How a team's seats are used: active members plus pending, unexpired invitations. */
+export interface TeamSeatUsage {
+  members: number
+  pending: number
+  used: number
+  /** Null when the app sets no limit for this team. */
+  limit: number | null
+}
+
+/** Raised when adding someone to a team would exceed its seat limit. */
+export class TeamSeatLimitError extends Error {
+  override readonly name = 'TeamSeatLimitError'
+  readonly status = 402
+  readonly usage: TeamSeatUsage
+
+  constructor(usage: TeamSeatUsage) {
+    super(`This team has no seats left: ${usage.used} of ${usage.limit} are taken, counting pending invitations. Remove a member or revoke an invitation, or upgrade the plan.`)
+    this.usage = usage
+  }
+}
+
+function timestampMs(value: unknown): number {
+  if (value instanceof Date)
+    return value.getTime()
+  const text = String(value ?? '')
+  // `YYYY-MM-DD HH:MM:SS` is how the team records are written, in UTC.
+  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+}
+
+/**
+ * How many of a team's seats are taken, and its limit.
+ *
+ * `excludeInvitationId` leaves one pending invitation out of the count: the one
+ * being accepted, whose seat becomes the new member's.
+ */
+export async function teamSeatUsage(teamId: number, connection: typeof db = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
+  const [members, invitations] = await Promise.all([
+    (connection as any)
+      .selectFrom('team_members')
+      .where('team_id', '=', teamId)
+      .where('status', '=', 'active')
+      .select(['id'])
+      .execute() as Promise<unknown[]>,
+    (connection as any)
+      .selectFrom('team_invitations')
+      .where('team_id', '=', teamId)
+      .where('status', '=', 'pending')
+      .select(['id', 'expires_at'])
+      .execute() as Promise<Array<{ id: unknown, expires_at: unknown }>>,
+  ])
+  const now = Date.now()
+  const pending = invitations.filter(invitation =>
+    Number(invitation.id) !== options.excludeInvitationId
+    && !(timestampMs(invitation.expires_at) <= now),
+  ).length
+  const limit = await teamsConfig().seatLimit?.(teamId)
+  return {
+    members: members.length,
+    pending,
+    used: members.length + pending,
+    limit: typeof limit === 'number' && Number.isFinite(limit) && limit >= 0 ? Math.floor(limit) : null,
+  }
+}
+
+/**
+ * Refuse, with a {@link TeamSeatLimitError}, a new member or invitation that
+ * would take the team past `config.auth.teams.seatLimit`. Called by the
+ * invite and accept actions inside their transactions.
+ */
+export async function assertTeamSeatAvailable(teamId: number, connection: typeof db = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
+  const usage = await teamSeatUsage(teamId, connection, options)
+  if (usage.limit !== null && usage.used + 1 > usage.limit)
+    throw new TeamSeatLimitError(usage)
+  return usage
+}
+
+/**
+ * Whether `password` is the user's current password: the re-authentication a
+ * sensitive team action (an ownership transfer) asks for. False for a user
+ * with no password (a social or passkey-only account).
+ */
+export async function confirmUserPassword(userId: number | string, password: unknown): Promise<boolean> {
+  if (typeof password !== 'string' || password.length === 0)
+    return false
+  const row = await (db as any)
+    .selectFrom('users')
+    .where('id', '=', userId)
+    .select(['password'])
+    .executeTakeFirst() as { password?: unknown } | undefined
+  const hash = typeof row?.password === 'string' ? row.password : ''
+  return hash ? await verifyHash(password, hash) : false
+}

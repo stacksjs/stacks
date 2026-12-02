@@ -476,6 +476,30 @@ export interface AuthOptions {
   }
 
   /**
+   * Team roles and seats (stacksjs/stacks#3590).
+   */
+  teams?: {
+    /**
+     * The roles a team member may hold, highest priority first. `owner` is
+     * always a role and always first; list it or not. The order decides which
+     * team is current for a user in several (`selectActiveTeam`), and the
+     * names are what `team:<role>` middleware parameters and the `TeamMember`
+     * and `TeamInvitation` validation accept.
+     *
+     * @default ['owner', 'admin', 'member', 'viewer']
+     */
+    roles?: string[]
+
+    /**
+     * How many seats a team has, or null for no limit. Consulted when someone
+     * is invited and when an invitation is accepted; active members and
+     * pending, unexpired invitations both take a seat. Typically read from the
+     * team's plan.
+     */
+    seatLimit?: (teamId: number) => number | null | undefined | Promise<number | null | undefined>
+  }
+
+  /**
    * Social sign-in policy (stacksjs/stacks#2276).
    */
   socials?: {

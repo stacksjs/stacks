@@ -1,0 +1,54 @@
+import { config } from '@stacksjs/config'
+
+/**
+ * Team roles (stacksjs/stacks#3590). Config only, so a model can import it.
+ *
+ * The roles a team member may hold come from `config.auth.teams.roles`, in
+ * priority order: the first is the highest. `owner` is always a role, and
+ * always the highest, because last-owner protection and ownership transfer are
+ * built on it. Without config the roles are the framework's four.
+ */
+
+export const DEFAULT_TEAM_ROLES: readonly string[] = ['owner', 'admin', 'member', 'viewer']
+
+/** The role that owns a team. Not configurable: transfer and last-owner protection key off it. */
+export const TEAM_OWNER_ROLE = 'owner'
+
+/** What `config.auth.teams.seatLimit` answers for a team: a number of seats, or null for no limit. */
+export type TeamSeatLimit = (teamId: number) => number | null | undefined | Promise<number | null | undefined>
+
+/** `config.auth.teams`. */
+export interface TeamsConfig {
+  roles?: readonly string[]
+  seatLimit?: TeamSeatLimit
+}
+
+/** `config.auth.teams`, or nothing set. */
+export function teamsConfig(): TeamsConfig {
+  return ((config.auth as { teams?: TeamsConfig } | undefined)?.teams) ?? {}
+}
+
+/** Every team role, highest priority first, `owner` leading. */
+export function teamRoles(): string[] {
+  const configured = teamsConfig().roles
+  const roles = (configured && configured.length > 0 ? configured : DEFAULT_TEAM_ROLES)
+    .map(role => String(role).trim().toLowerCase())
+    .filter(Boolean)
+  return [TEAM_OWNER_ROLE, ...new Set(roles.filter(role => role !== TEAM_OWNER_ROLE))]
+}
+
+/** The roles an invitation or a role change may grant: every role but `owner`, which only a transfer hands over. */
+export function assignableTeamRoles(): string[] {
+  return teamRoles().filter(role => role !== TEAM_OWNER_ROLE)
+}
+
+/** Whether `role` is one of the configured team roles. */
+export function isTeamRole(role: unknown): role is string {
+  return typeof role === 'string' && teamRoles().includes(role)
+}
+
+/** Each role's rank, 0 for `owner`: what `selectActiveTeam` sorts memberships by. */
+export function teamRolePriority(): Record<string, number> {
+  return Object.fromEntries(teamRoles().map((role, index) => [role, index]))
+}
+

@@ -81,6 +81,10 @@ route.post('/api/team-invitations/{token}/accept', 'Actions/Teams/AcceptInvitati
 // The workspace switcher: pins the current team after a membership check, so
 // pages, `team`-guarded routes and team-scoped actions all follow it.
 route.post('/api/teams/{id}/switch', 'Actions/Teams/SwitchTeamAction').middleware('auth').rateLimit(30, 'minute')
+// Leaving a team, and handing it to another member (owner only, after a
+// password confirmation). Neither lets the team end up without an owner.
+route.post('/api/teams/{id}/leave', 'Actions/Teams/LeaveTeamAction').middleware('auth').rateLimit(10, 'minute')
+route.post('/api/teams/{id}/transfer-ownership', 'Actions/Teams/TransferTeamOwnershipAction').middleware('auth').rateLimit(5, 'minute')
 
 // An external reviewer files feedback through a revocable link, without an
 // account: the only unauthenticated write the dashboard has. Outside every

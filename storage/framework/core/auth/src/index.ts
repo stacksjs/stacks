@@ -93,6 +93,8 @@ export * from './two-factor-recovery-codes'
 
 // Team resolution from auth credentials (dashboard-form scoping)
 export * from './team'
+export * from './team-roles'
+export * from './team-seats'
 
 // Referral codes, signup attribution, and server-verified conversions.
 export * from './referrals'

@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { Auth } from './authentication'
 import { sessionUser } from './session-auth'
 import { authCookieName } from './cookie-auth'
+import { teamRolePriority } from './team-roles'
 
 /**
  * Team resolution from a request's real auth credential (bearer token or
@@ -58,8 +59,8 @@ export const ACTIVE_TEAM_COOKIE = 'active_team'
  * - Honors `activeTeamId` only when the user may access it: a member always
  *   may; a privileged operator may access any team when `allowAnyTeam` is set
  *   (the app decides who is privileged — e.g. a super-admin flag).
- * - Otherwise falls back to the highest-priority membership (owner > admin >
- *   anything else), matching what dashboard pages have always shown, so the
+ * - Otherwise falls back to the highest-priority membership, in the order of
+ *   `config.auth.teams.roles` (owner > admin > member > viewer by default), matching what dashboard pages have always shown, so the
  *   "current team" never differs between a rendered form and the action it
  *   posts to.
  */
@@ -69,9 +70,11 @@ export function selectActiveTeam(opts: {
   allowAnyTeam?: boolean
   rolePriority?: Record<string, number>
 }): { teamId: number | null, role: string | null } {
-  const priority = opts.rolePriority ?? { owner: 0, admin: 1 }
+  // The configured roles' order (`config.auth.teams.roles`), owner first.
+  const priority = opts.rolePriority ?? teamRolePriority()
+  const unranked = Object.keys(priority).length
   const sorted = [...(opts.memberships ?? [])].sort(
-    (a, b) => (priority[a.role ?? ''] ?? 2) - (priority[b.role ?? ''] ?? 2),
+    (a, b) => (priority[a.role ?? ''] ?? unranked) - (priority[b.role ?? ''] ?? unranked),
   )
 
   const active = opts.activeTeamId == null ? null : Number(opts.activeTeamId)

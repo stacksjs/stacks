@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
+import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import {
@@ -104,6 +105,10 @@ export default new Action({
           .executeTakeFirst()
 
         if (!existing) {
+          // The invitation held a seat; the new member takes it over. The
+          // check still runs, without this invitation, in case the limit was
+          // lowered after it was sent (stacksjs/stacks#3590).
+          await assertTeamSeatAvailable(teamId, trx, { excludeInvitationId: Number(invitation.id) })
           await (trx as any)
             .insertInto('team_members')
             .values({
@@ -122,6 +127,8 @@ export default new Action({
       })
     }
     catch (error) {
+      if (error instanceof TeamSeatLimitError)
+        return response.json({ message: error.message, seats: error.usage }, 402)
       return teamOperationalError(error, 'The invitation could not be accepted.', 'AcceptInvitationAction.accept', 500)
     }
 

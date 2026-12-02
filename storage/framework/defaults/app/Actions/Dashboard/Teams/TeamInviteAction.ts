@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
+import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
 import { db } from '@stacksjs/database/runtime'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -91,6 +92,12 @@ export default new Action({
         if (pending && new Date(String(pending.expires_at).replace(' ', 'T')).getTime() > Date.now()) {
           return response.json({ message: 'A pending invitation already exists. Resend or revoke it from the invitation list.' }, 409)
         }
+        // A new invitation takes a seat until it is accepted or revoked, so it
+        // is counted against the plan's limit now (stacksjs/stacks#3590). One
+        // replacing an expired invitation for the same address takes that
+        // address's seat again, which the count already leaves out.
+        await assertTeamSeatAvailable(teamId, trx)
+
         if (pending) {
           const expired = await trx
             .updateTable('team_invitations')
@@ -133,6 +140,8 @@ export default new Action({
     catch (error) {
       if (error instanceof TeamStateConflictError)
         return response.json({ message: error.message }, 409)
+      if (error instanceof TeamSeatLimitError)
+        return response.json({ message: error.message, seats: error.usage }, 402)
       if (isUniqueViolation(error))
         return response.json({ message: 'A pending invitation already exists. Resend or revoke it from the invitation list.' }, 409)
       return teamOperationalError(error, 'The invitation could not be created.', 'TeamInviteAction.create', 500)
