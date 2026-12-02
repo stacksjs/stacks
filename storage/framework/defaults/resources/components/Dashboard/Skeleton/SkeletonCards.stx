@@ -1,0 +1,51 @@
+<script client>
+// The shape of a grid of cards that is still being asked for: stat cards, or
+// cards of a heading and a few lines, on the grid they will have. A stat card
+// draws a bar where its number will be and never a number: 0 would be a
+// claim. When it is seen: functions/dashboard-loading.ts.
+import { skeletonRange, skeletonSize } from '@stacksjs/defaults/functions/dashboard-loading'
+
+const label = useReactiveProp('label', 'Loading')
+const count = useReactiveProp('count', 4)
+// How many cards share a row on a wide screen: 1, 2, 3 or 4. Narrower
+// screens take fewer, as the dashboard's grids do.
+const columns = useReactiveProp('columns', 4)
+const lines = useReactiveProp('lines', 2)
+// A stat card: a label, a bar where the number goes, and one line.
+const stat = useReactiveProp('stat', false)
+// A square before the heading, where a card has an icon.
+const mark = useReactiveProp('mark', false)
+// A class for each card's height, such as `min-h-36`, written out where the
+// skeleton is used so the stylesheet has it.
+const height = useReactiveProp('height', '')
+
+const GRIDS: Record<number, string> = {
+  1: 'grid gap-4 grid-cols-1',
+  2: 'grid gap-4 grid-cols-1 sm:grid-cols-2',
+  3: 'grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3',
+  4: 'grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4',
+}
+
+const cardList = derived(() => skeletonRange(count()))
+const lineList = derived(() => skeletonRange(stat() ? 1 : lines()))
+const gridClass = derived(() => GRIDS[Number(columns())] || GRIDS[4])
+const cardClass = derived(() => `flex flex-col p-5 ${height() || ''}`.trim())
+</script>
+
+<div role="status" data-dashboard-skeleton :class="gridClass()">
+  <span class="sr-only" :text="label()"></span>
+  <div :for="card in cardList()" aria-hidden="true" class="min-w-0">
+    <Card padding="none">
+      <div :class="cardClass()">
+        <div class="flex gap-3 items-center min-w-0">
+          <span :if="mark()" data-dashboard-bone class="flex-none h-9 w-9" style="border-radius: 8px"></span>
+          <div class="flex-1 min-w-0">
+            <span data-dashboard-bone class="h-3.5" :style="'max-width: 10rem; width: ' + skeletonSize(card, 2)"></span>
+            <span :if="stat()" data-dashboard-bone class="mt-3 h-6 w-20"></span>
+            <span :for="line in lineList()" data-dashboard-bone class="mt-2.5 h-3" :style="'width: ' + skeletonSize(card + line, 5)"></span>
+          </div>
+        </div>
+      </div>
+    </Card>
+  </div>
+</div>

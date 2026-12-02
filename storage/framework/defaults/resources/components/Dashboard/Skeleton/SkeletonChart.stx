@@ -1,0 +1,32 @@
+<script client>
+// The shape of a chart that is still being asked for: bars of no particular
+// height over an axis, in the space the chart will fill. They are not data,
+// and do not pretend to be a trend. When it is seen:
+// functions/dashboard-loading.ts.
+import { skeletonRange, skeletonSize } from '@stacksjs/defaults/functions/dashboard-loading'
+
+const label = useReactiveProp('label', 'Loading')
+const bars = useReactiveProp('bars', 12)
+// A class for the plot's height, such as `h-48`, written out where the
+// skeleton is used so the stylesheet has it. `h-full` fills a box that
+// already has a height, axis included.
+const height = useReactiveProp('height', 'h-64')
+
+const barList = derived(() => skeletonRange(bars()))
+const fills = derived(() => height() === 'h-full')
+const rootClass = derived(() => fills() ? 'flex flex-col w-full h-full' : 'flex flex-col w-full')
+const plotClass = derived(() => `flex gap-2 items-end ${fills() ? 'flex-1 min-h-0' : (height() || 'h-64')}`)
+</script>
+
+<div role="status" data-dashboard-skeleton :class="rootClass()">
+  <span class="sr-only" :text="label()"></span>
+  <div aria-hidden="true" :class="plotClass()">
+    <span :for="bar in barList()" data-dashboard-bone class="flex-1" :style="'border-radius: 4px 4px 0 0; height: ' + skeletonSize(bar, 1)"></span>
+  </div>
+  <div aria-hidden="true" class="flex justify-between mt-3">
+    <span data-dashboard-bone class="h-2.5 w-8"></span>
+    <span data-dashboard-bone class="h-2.5 w-8"></span>
+    <span data-dashboard-bone class="h-2.5 w-8"></span>
+    <span data-dashboard-bone class="h-2.5 w-8"></span>
+  </div>
+</div>
