@@ -42,7 +42,17 @@ export interface HqServiceDefinition {
   capabilities: readonly HqServiceCapability[]
 }
 
-export const HQ_SERVICE_REGISTRY = {
+/**
+ * The HQ services an application can connect to. Written out rather than
+ * inferred from the registry below: a declaration emitter keeps a literal
+ * union, but turns an inferred `keyof` into `string`, which made every
+ * `Record<HqServiceName, ...>` an index signature in a built app. The
+ * registry is typed by this, so a name without an entry, or an entry without
+ * a name, does not compile.
+ */
+export type HqServiceName = 'bughq' | 'loghq' | 'analyticshq' | 'statushq' | 'supporthq' | 'commshq' | 'reportshq' | 'mapshq'
+
+export const HQ_SERVICE_REGISTRY: Record<HqServiceName, HqServiceDefinition> = {
   bughq: {
     label: 'BugHQ',
     defaultUrl: 'https://bughq.org',
@@ -107,10 +117,7 @@ export const HQ_SERVICE_REGISTRY = {
     env: { key: 'MAPSHQ_KEY', readKey: 'MAPSHQ_READ_KEY', project: 'MAPSHQ_PROJECT_ID' },
     capabilities: ['ingest', 'read', 'usage'],
   },
-} as const satisfies Record<string, HqServiceDefinition>
-
-/** The HQ services an application can connect to. */
-export type HqServiceName = keyof typeof HQ_SERVICE_REGISTRY
+}
 
 /** Every service, in registry order. */
 export const HQ_SERVICE_NAMES = Object.keys(HQ_SERVICE_REGISTRY) as HqServiceName[]
