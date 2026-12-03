@@ -62,6 +62,8 @@ const plans = [{
     { key: 'pro_monthly', price: 2900, interval: 'month' as const, currency: 'usd' },
     { key: 'pro_requests', price: 1, interval: 'month' as const, currency: 'usd', meter: 'api_requests' },
     { key: 'pro_requests_tiered', price: 0, interval: 'month' as const, currency: 'usd', meter: 'api_requests', tiers: [{ upTo: 100_000, unitAmount: 2 }, { upTo: null, unitAmount: 1 }] },
+    // $1.50 per 1,000 sessions: 0.15 cents a session.
+    { key: 'pro_sessions_overage', price: 0.15, interval: 'month' as const, currency: 'usd', meter: 'sessions' },
   ],
   limits: { requests: 100_000 },
   overage: { requests: { meter: 'api_requests', priceKey: 'pro_requests' } },
@@ -91,7 +93,7 @@ describe('metered prices from config', () => {
   it('creates the billing meter and the metered prices, per unit and tiered', async () => {
     const result = await createStripeProduct()
     expect(result.isErr).toBeFalsy()
-    expect(account.meters.map(m => m.event_name)).toEqual(['api_requests'])
+    expect(account.meters.map(m => m.event_name)).toEqual(['api_requests', 'sessions'])
     const metered = account.prices.find(p => p.lookup_key === 'pro_requests')
     expect(metered.recurring).toEqual({ interval: 'month', usage_type: 'metered', meter: 'mtr_1' })
     expect(metered.unit_amount).toBe(1)
@@ -99,9 +101,39 @@ describe('metered prices from config', () => {
     expect(tiered).toMatchObject({ billing_scheme: 'tiered', tiers_mode: 'graduated', tiers: [{ up_to: 100_000, unit_amount: 2 }, { up_to: 'inf', unit_amount: 1 }] })
     expect(tiered.unit_amount).toBeUndefined()
 
-    // Re-running reuses the meter.
+    // Re-running reuses the meter and every price, tiered ones included.
     await createStripeProduct()
-    expect(account.meters).toHaveLength(1)
+    expect(account.meters).toHaveLength(2)
+    expect(account.prices).toHaveLength(4)
+  })
+
+  it('sends a price below a cent per unit as a decimal amount, and reuses it on a re-run', async () => {
+    const result = await createStripeProduct()
+    expect(result.isErr).toBeFalsy()
+    const overage = account.prices.find(p => p.lookup_key === 'pro_sessions_overage')
+    expect(overage.unit_amount_decimal).toBe('0.15')
+    expect(overage.unit_amount).toBeUndefined()
+    const tiered = account.prices.find(p => p.lookup_key === 'pro_requests_tiered')
+    expect(tiered.unit_amount_decimal).toBeUndefined()
+    await createStripeProduct()
+    expect(account.prices.filter(p => p.lookup_key === 'pro_sessions_overage')).toHaveLength(1)
+  })
+
+  it('replaces a tiered price whose tiers changed', async () => {
+    await createStripeProduct()
+    const before = account.prices.find(p => p.lookup_key === 'pro_requests_tiered')
+    before.tiers = [{ up_to: 50_000, unit_amount: 2 }, { up_to: 'inf', unit_amount: 1 }]
+    await createStripeProduct()
+    expect(account.prices.filter(p => p.lookup_key === 'pro_requests_tiered' || p.transfer_lookup_key)).toHaveLength(2)
+  })
+
+  it('takes whole and fractional amounts, and refuses negative or over-precise ones', async () => {
+    const { stripeUnitAmount } = await import('../src/billable/setup-products')
+    expect(stripeUnitAmount(2900)).toEqual({ unit_amount: 2900 })
+    expect(stripeUnitAmount(0.075)).toEqual({ unit_amount_decimal: '0.075' })
+    expect(() => stripeUnitAmount(-1)).toThrow(RangeError)
+    expect(() => stripeUnitAmount(Number.NaN)).toThrow(RangeError)
+    expect(() => stripeUnitAmount(0.1234567890123)).toThrow('12 decimal places')
   })
 })
 

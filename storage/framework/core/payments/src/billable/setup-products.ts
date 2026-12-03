@@ -10,6 +10,8 @@ import { findManagedPortalConfiguration, portalConfigurationMatches, portalConfi
 
 interface PriceParams {
   unit_amount?: number
+  /** A price below a cent per unit (`price: 0.15`), which Stripe takes as a decimal string. */
+  unit_amount_decimal?: string
   currency: string
   product: string
   lookup_key: string
@@ -21,7 +23,36 @@ interface PriceParams {
   }
   billing_scheme?: 'per_unit' | 'tiered'
   tiers_mode?: 'graduated'
-  tiers?: Array<{ up_to: number | 'inf', unit_amount: number, flat_amount?: number }>
+  tiers?: Array<{ up_to: number | 'inf', unit_amount?: number, unit_amount_decimal?: string, flat_amount?: number }>
+}
+
+/**
+ * An amount in the currency's smallest unit as Stripe takes it: whole amounts
+ * as `unit_amount`, fractions of it (a metered price of $1.50 per 1,000 units
+ * is 0.15 cents a unit) as `unit_amount_decimal`, which Stripe accepts to 12
+ * decimal places.
+ */
+export function stripeUnitAmount(amount: number): { unit_amount: number } | { unit_amount_decimal: string } {
+  if (!Number.isFinite(amount) || amount < 0)
+    throw new RangeError(`A price is a non-negative amount in the currency's smallest unit; got ${String(amount)}.`)
+  if (Number.isInteger(amount))
+    return { unit_amount: amount }
+  const decimal = String(Number(amount.toFixed(12)))
+  if (Number(decimal) !== amount)
+    throw new RangeError(`A price of ${String(amount)} has more than the 12 decimal places Stripe accepts.`)
+  return { unit_amount_decimal: decimal }
+}
+
+/** A live price's per-unit amount, whole or decimal, as a number. */
+function liveAmount(price: { unit_amount?: number | null, unit_amount_decimal?: string | null }): number | undefined {
+  if (price.unit_amount_decimal !== undefined && price.unit_amount_decimal !== null)
+    return Number(price.unit_amount_decimal)
+  return price.unit_amount ?? undefined
+}
+
+/** The amount a price parameter set asks for, whole or decimal, as a number. */
+function wantedAmount(params: { unit_amount?: number, unit_amount_decimal?: string }): number | undefined {
+  return params.unit_amount_decimal !== undefined ? Number(params.unit_amount_decimal) : params.unit_amount
 }
 
 export interface SetupProductsOptions {
@@ -68,14 +99,21 @@ async function findProductByName(name: string): Promise<Stripe.Product | undefin
 
 /** The active price carrying `lookupKey`, if one exists. A lookup key belongs to at most one price. */
 async function findPriceByLookupKey(lookupKey: string): Promise<Stripe.Price | undefined> {
-  const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })
+  // Tiers are only listed when asked for, and a tiered price is compared tier by tier.
+  const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1, expand: ['data.tiers'] })
   return prices.data[0]
 }
 
 /** True when the live price already encodes exactly what the config asks for. */
 function priceMatches(price: Stripe.Price, params: PriceParams): boolean {
   const recurring = price.recurring as (Stripe.Price.Recurring & { meter?: string | null }) | null
-  return (price.unit_amount ?? undefined) === params.unit_amount
+  const tiers = (price as Stripe.Price & { tiers?: Array<{ up_to: number | null, unit_amount: number | null, unit_amount_decimal?: string | null, flat_amount: number | null }> }).tiers
+  const tiersMatch = !params.tiers || (Array.isArray(tiers) && tiers.length === params.tiers.length && params.tiers.every((tier, index) => {
+    const live = tiers[index]!
+    return (live.up_to ?? 'inf') === tier.up_to && liveAmount(live) === wantedAmount(tier) && (live.flat_amount ?? undefined) === tier.flat_amount
+  }))
+  return liveAmount(price) === wantedAmount(params)
+    && tiersMatch
     && price.currency === params.currency
     && price.product === params.product
     && (recurring?.interval ?? undefined) === params.recurring?.interval
@@ -144,7 +182,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
         }
 
         const priceParams: PriceParams = {
-          unit_amount: pricing.price,
+          ...stripeUnitAmount(pricing.price),
           currency: pricing.currency,
           product: productId,
           lookup_key: pricing.key,
@@ -168,11 +206,12 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
           priceParams.recurring = { interval: pricing.interval ?? 'month', usage_type: 'metered', meter: meterId }
           if (pricing.tiers?.length) {
             delete priceParams.unit_amount
+            delete priceParams.unit_amount_decimal
             priceParams.billing_scheme = 'tiered'
             priceParams.tiers_mode = 'graduated'
             priceParams.tiers = pricing.tiers.map(tier => ({
               up_to: tier.upTo === null ? 'inf' : tier.upTo,
-              unit_amount: tier.unitAmount,
+              ...stripeUnitAmount(tier.unitAmount),
               ...(tier.flatAmount !== undefined ? { flat_amount: tier.flatAmount } : {}),
             }))
           }

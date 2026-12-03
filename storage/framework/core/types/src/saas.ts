@@ -19,7 +19,10 @@ export interface SaasOption {
     description: string
     pricing: {
       key: string
-      /** Minor units. For a metered price, the amount per unit (or use `tiers`). */
+      /**
+       * Minor units. For a metered price, the amount per unit (or use `tiers`), which may be a
+       * fraction of a minor unit: `0.15` is $1.50 per 1,000 units (up to 12 decimal places).
+       */
       price: number
       interval?: 'day' | 'month' | 'week' | 'year' // Optional interval
       currency: string
@@ -29,7 +32,7 @@ export interface SaasOption {
        * `reportUsage(customer, meter, quantity)` reports against it.
        */
       meter?: string
-      /** Graduated tiers for a metered price, in minor units; the last `upTo` is null. */
+      /** Graduated tiers for a metered price, in minor units (fractions allowed); the last `upTo` is null. */
       tiers?: { upTo: number | null, unitAmount: number, flatAmount?: number }[]
     }[]
     /**
