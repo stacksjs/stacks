@@ -4,7 +4,7 @@ import { log } from '@stacksjs/logging'
 import { buildUnsubscribeHeaders, shouldRunScheduledCampaign } from '@stacksjs/newsletter'
 import { Campaign, CampaignSend, EmailList, EmailListSubscriber, Subscriber } from '@stacksjs/orm'
 import { Job } from '@stacksjs/queue'
-import { url } from '@stacksjs/router'
+import { bundleRouteUrl } from '@stacksjs/router'
 
 /**
  * Newsletter campaign dispatcher.
@@ -122,7 +122,7 @@ export default new Job({
         // header and the in-body link point to the same handler so
         // RFC 8058 one-click and "click the link" land in the same
         // place.
-        const unsubscribeUrl = url('email.unsubscribe', { token: pivot.uuid })
+        const unsubscribeUrl = bundleRouteUrl('email.unsubscribe', { token: pivot.uuid })
         const headers = buildUnsubscribeHeaders({
           url: unsubscribeUrl,
           mailto: unsubscribeMailbox,

@@ -1,7 +1,7 @@
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
 import { buildUnsubscribeHeaders } from '@stacksjs/newsletter'
-import { url } from '@stacksjs/router'
+import { bundleRouteUrl } from '@stacksjs/router'
 
 export interface SubscriptionConfirmationOptions {
   to: string
@@ -51,7 +51,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
     throw new Error('[mail] sendSubscriptionConfirmation needs a token for the unsubscribe link')
 
   const appName = config.app.name || 'Stacks'
-  const unsubscribeUrl = url('email.unsubscribe', { token: unsubscribeToken })
+  const unsubscribeUrl = bundleRouteUrl('email.unsubscribe', { token: unsubscribeToken })
   const subject = `You are on the ${appName} list`
 
   const { html, text } = await template('subscription-confirmation', {

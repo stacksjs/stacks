@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createStacksRouter, findUnresolvableRouteMiddleware, url, validateActionInput } from '../src/stacks-router'
+import { bundleRouteUrl, createStacksRouter, findUnresolvableRouteMiddleware, url, validateActionInput } from '../src/stacks-router'
 
 // ---------------------------------------------------------------------------
 // createStacksRouter - basic instantiation
@@ -213,6 +213,13 @@ describe('Named routes', () => {
     const result = url('email.unsubscribe', { token: 'abc123' })
     expect(result).toContain('/api/email/unsubscribe')
     expect(result).toContain('token=abc123')
+  })
+
+  test('bundleRouteUrl() resolves a framework bundle route the same way, and refuses one not mounted', () => {
+    const router = createStacksRouter()
+    router.get('/api/email/confirm', () => new Response('ok')).name('email.confirm')
+    expect(bundleRouteUrl('email.confirm', { token: 'abc123' })).toBe(url('email.confirm' as never, { token: 'abc123' } as never))
+    expect(() => bundleRouteUrl('forms.submit.missing')).toThrow("Route 'forms.submit.missing' is not defined")
   })
 })
 

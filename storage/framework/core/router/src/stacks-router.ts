@@ -1289,6 +1289,21 @@ export function url(routeName: string, params: Record<string, string | number> =
 }
 
 /**
+ * A URL for a framework route that only some apps mount.
+ *
+ * `url()` accepts the names this app registers, which is what keeps it honest.
+ * A framework default bundle (`email`, `forms`, `storefront`...) mounts only
+ * when its feature is on, so code that ships in every app but runs only with
+ * that feature - the newsletter's unsubscribe link, say - cannot name its route
+ * through `url()` in an app that left the bundle off, although that code never
+ * runs there. This takes the name as a plain string and resolves it the same
+ * way, throwing the same error if the route is not mounted.
+ */
+export function bundleRouteUrl(routeName: string, params: Record<string, string | number> = {}): string {
+  return (url as (name: string, params?: Record<string, string | number>) => string)(routeName, params)
+}
+
+/**
  * List the placeholder names a named route expects — handy for
  * codegen/test cases and for detecting typos before runtime.
  */

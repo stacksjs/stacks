@@ -1,6 +1,6 @@
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
-import { url } from '@stacksjs/router'
+import { bundleRouteUrl } from '@stacksjs/router'
 
 export interface SubscriptionConfirmationOptions {
   to: string
@@ -16,7 +16,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
   const { to, subscriberUuid } = options
 
   const appName = config.app.name || 'Stacks'
-  const unsubscribeUrl = url('email.unsubscribe', { token: subscriberUuid })
+  const unsubscribeUrl = bundleRouteUrl('email.unsubscribe', { token: subscriberUuid })
 
   const { html, text } = await template('subscription-confirmation', {
     variables: {
