@@ -15,7 +15,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import process from 'node:process'
 
 /** The Pantry service a `DB_CONNECTION` is served by. SQLite is a file and has none. */
 const DATABASE_SERVICES: Record<string, string> = {
@@ -47,11 +46,8 @@ function canonical(path: string): string {
   }
 }
 
-/** Where Pantry records its assignments; `home` / `xdgDataHome` are injectable for tests. */
-export function pantryPortsFile(home?: string, xdgDataHome?: string): string {
-  const xdg = xdgDataHome ?? (home === undefined ? process.env.XDG_DATA_HOME : undefined)
-  if (xdg && process.platform !== 'darwin' && process.platform !== 'win32')
-    return join(xdg, 'pantry', 'ports.json')
+/** Where Pantry records its assignments (`~/.local/share/pantry/ports.json`); `home` is injectable for tests. */
+export function pantryPortsFile(home?: string): string {
   return join(home ?? homedir(), '.local', 'share', 'pantry', 'ports.json')
 }
 

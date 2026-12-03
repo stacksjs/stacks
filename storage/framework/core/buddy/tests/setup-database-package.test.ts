@@ -15,7 +15,7 @@ describe('setup database dependencies', () => {
     // which MySQL does in place and never undoes.
     expect(pantryDatabasePackage('mysql')).toEqual({
       name: 'mysql.com',
-      version: '^9.2',
+      version: '^8.4.11',
       service: 'mysql',
     })
   })

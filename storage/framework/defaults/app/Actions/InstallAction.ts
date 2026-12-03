@@ -30,14 +30,20 @@ export default new Action({
       echo "Project $1 exists locally. Please use a different name & run again."
       exit 1
     else
-      git clone https://github.com/stacksjs/stacks.git $1
-      cd $1
+      case "$1" in
+        -*)
+          echo "Invalid project name: $1" >&2
+          exit 1
+          ;;
+      esac
+      git clone https://github.com/stacksjs/stacks.git "$1" || exit $?
+      cd -- "$1" || exit $?
       # Run the pantry-install script
       "./storage/framework/scripts/pantry-install" || exit $?
 
       echo "Project $1 has been created. Please open a new terminal, run 'bun run dev' to start the server."
 
-      exit 1
+      exit 0
     fi
   fi
 fi
@@ -55,7 +61,7 @@ if [[ $* == *--verbose* ]]; then
   echo "Log path: $LOG_PATH"
 fi
 
-cd $PROJECT_ROOT
+cd -- "$PROJECT_ROOT" || exit $?
 # Run the pantry-install script
 if [[ $* == *--verbose* ]]; then
   "$SCRIPT_PATH" || exit $?
@@ -91,7 +97,11 @@ set -m
 # foreground timestamp command; waiting for background jobs is interruptible.
 ( while IFS= read -r line; do echo "$(date '+[%Y-%m-%d %H:%M:%S]') $line"; done < "$PIPE" >> "$LOG_PATH" ) &
 LOGGER_PID=$!
-( set -o pipefail; bun "$CLI_PATH" setup | tee "$PIPE" ) &
+if [ -x "$PROJECT_ROOT/buddy" ]; then
+  ( set -o pipefail; "$PROJECT_ROOT/buddy" setup | tee "$PIPE" ) &
+else
+  ( set -o pipefail; bun "$CLI_PATH" setup | tee "$PIPE" ) &
+fi
 SETUP_PID=$!
 set +m
 

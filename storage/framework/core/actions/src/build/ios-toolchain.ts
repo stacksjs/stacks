@@ -70,12 +70,15 @@ const realFilesystem: Filesystem = {
  */
 export function pantryPackageRoots(projectRoot: string, env: Env = process.env): string[] {
   const home = env.HOME || homedir()
-  const data = env.XDG_DATA_HOME || join(home, '.local', 'share')
-  return [
-    join(projectRoot, 'pantry'),
-    join(data, 'pantry', 'global', 'packages'),
-    '/usr/local/packages',
-  ]
+  const defaultUserRoot = join(home, '.local', 'share', 'pantry', 'global', 'packages')
+  const roots = [join(projectRoot, 'pantry')]
+  if (env.XDG_DATA_HOME)
+    roots.push(join(env.XDG_DATA_HOME, 'pantry', 'global', 'packages'))
+  // Zig Pantry's Paths.data() uses ~/.local/share on Darwin even when XDG_DATA_HOME is set.
+  if (!roots.includes(defaultUserRoot))
+    roots.push(defaultUserRoot)
+  roots.push('/usr/local/packages')
+  return roots
 }
 
 function splitPantryVersion(version: string): { base: string, revision: number } {
@@ -167,12 +170,12 @@ export function pantryInstallArgs(dependencies: Record<string, string>): string[
 /** The Pantry executable: PANTRY_BIN, the project's, the user's, else `pantry` on PATH. */
 export function pantryExecutable(projectRoot: string, env: Env = process.env, exists: (path: string) => boolean = existsSync): string {
   const home = env.HOME || homedir()
-  const data = env.XDG_DATA_HOME || join(home, '.local', 'share')
   const candidates = [
     env.PANTRY_BIN,
     join(projectRoot, 'pantry', '.bin', 'pantry'),
     join(home, '.local', 'bin', 'pantry'),
-    join(data, 'pantry', 'global', 'bin', 'pantry'),
+    env.XDG_DATA_HOME ? join(env.XDG_DATA_HOME, 'pantry', 'global', 'bin', 'pantry') : undefined,
+    join(home, '.local', 'share', 'pantry', 'global', 'bin', 'pantry'),
   ]
   return candidates.find(candidate => candidate && exists(candidate)) ?? 'pantry'
 }

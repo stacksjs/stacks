@@ -71,10 +71,11 @@ let developmentRpx: DevelopmentRpx | undefined
  */
 function resolveRpxEntryPath(): string | null {
   const candidates = [
+    process.env.RPX_MODULE,
     projectPath('node_modules/@stacksjs/rpx/dist/index.js'),
-    join(homedir(), 'Code/Tools/rpx/packages/rpx/dist/index.js'),
+    projectPath('pantry/@stacksjs/rpx/dist/index.js'),
     projectPath('pantry/@stacksjs/rpx/dist/src/index.js'),
-  ]
+  ].filter((entry): entry is string => Boolean(entry))
   return candidates.find(entry => existsSync(entry)) ?? null
 }
 
@@ -1355,7 +1356,7 @@ async function launchNativeAppWindow(url: string, options: DevOptions): Promise<
 
   const craftBinaryPath = resolveCraftBinaryPath()
   if (!craftBinaryPath) {
-    console.log(`  ${dim('Native window unavailable. Set CRAFT_BIN to a Craft binary, or install Craft in ~/Code/Tools/craft.')}\n`)
+    console.log(`  ${dim('Native window unavailable. Install Craft via Pantry (`pantry install craft`) or set CRAFT_BIN to a Craft binary.')}\n`)
     return undefined
   }
 
@@ -1394,12 +1395,9 @@ interface CraftSdk {
 }
 
 async function importCraftSdk(): Promise<CraftSdk> {
-  const localCraftSdk = process.env.HOME
-    ? `${process.env.HOME}/Code/Tools/craft/packages/typescript/src/index.ts`
-    : undefined
-
-  if (localCraftSdk && existsSync(localCraftSdk))
-    return await import(localCraftSdk) as CraftSdk
+  const explicitSdk = process.env.CRAFT_SDK_PATH
+  if (explicitSdk && existsSync(explicitSdk))
+    return await import(explicitSdk) as CraftSdk
 
   const packageNames = ['craft-native', '@craft-native/craft', '@stacksjs/ts-craft'] as const
   let primaryError: unknown
@@ -1491,13 +1489,13 @@ async function commandForPid(pid: number): Promise<string> {
 }
 
 function resolveCraftBinaryPath(): string | undefined {
-  const home = process.env.HOME
+  const home = homedir()
   const candidates = [
     process.env.CRAFT_BIN,
-    home ? `${home}/Code/Tools/craft/craft` : undefined,
-    home ? `${home}/Code/Tools/craft/bin/craft` : undefined,
-    home ? `${home}/Code/Tools/craft/packages/zig/zig-out/bin/craft` : undefined,
-    home ? `${home}/Documents/Projects/craft/packages/zig/zig-out/bin/craft` : undefined,
+    projectPath('pantry/.bin/craft'),
+    join(home, '.local', 'share', 'pantry', 'global', 'bin', 'craft'),
+    join(home, '.local', 'bin', 'craft'),
+    Bun.which('craft') ?? undefined,
   ].filter((candidate): candidate is string => Boolean(candidate))
 
   return candidates.find(candidate => existsSync(candidate))

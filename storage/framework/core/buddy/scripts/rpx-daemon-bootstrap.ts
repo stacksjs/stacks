@@ -14,7 +14,6 @@
  * extra fallbacks.
  */
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -26,7 +25,7 @@ function resolveRpxEntry(): string | null {
   const candidates = [
     process.env.RPX_MODULE,
     join(projectRoot, 'node_modules/@stacksjs/rpx/dist/index.js'),
-    join(homedir(), 'Code/Tools/rpx/packages/rpx/dist/index.js'),
+    join(projectRoot, 'pantry/@stacksjs/rpx/dist/index.js'),
     join(projectRoot, 'pantry/@stacksjs/rpx/dist/src/index.js'),
   ].filter((p): p is string => Boolean(p))
   return candidates.find(p => existsSync(p)) ?? null

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { existsSync } from 'node:fs'
 import { planNativeLibraryRelease } from './library/release-plan'
 import { selectNativeLibraryReleaseVersion } from './library/release-selection'
 import { parseOptions } from '@stacksjs/cli'
@@ -109,16 +110,18 @@ if (frameworkRelease) {
 }
 
 // The Pantry that regenerates pantry.lock must be the one the workspace
-// declares, or the release commit carries a lock CI rejects. Not bypassable:
-// unlike a stale artifact, a lock written by another Pantry is never correct.
-const pantryToolchain = resolvePantryToolchain({ cwd: projectPath() })
-if (!pantryToolchain.ok) {
-  await log.flush()
-  await log.exit(pantryToolchain.message, 1)
-}
-else {
-  if (pantryToolchain.note) log.warn(pantryToolchain.note)
-  log.info(`Pantry ${pantryToolchain.version} (${pantryToolchain.bin})${pantryToolchain.declared ? ` satisfies ts-pantry ${pantryToolchain.declared}` : ''}`)
+// declares, or the release commit carries a lock CI rejects. Only enforce when
+// releasing the framework itself or when the project actually uses Pantry.
+if (frameworkRelease || existsSync(projectPath('pantry.lock'))) {
+  const pantryToolchain = resolvePantryToolchain({ cwd: projectPath() })
+  if (!pantryToolchain.ok) {
+    await log.flush()
+    await log.exit(pantryToolchain.message, 1)
+  }
+  else {
+    if (pantryToolchain.note) log.warn(pantryToolchain.note)
+    log.info(`Pantry ${pantryToolchain.version} (${pantryToolchain.bin})${pantryToolchain.declared ? ` satisfies ts-pantry ${pantryToolchain.declared}` : ''}`)
+  }
 }
 
 const result = await runActions(

@@ -18,18 +18,19 @@ buddy() {
     return 1
   fi
 
-  local buddy_path="$(dirname "$buddy_path")"
+  local buddy_bin="$buddy_path"
+  local buddy_dir="$(dirname "$buddy_bin")"
   local buddy_start_time=$(date +%s)
 
-  bun "$buddy_path/buddy" "$@"
+  "$buddy_bin" "$@"
 
   local buddy_exit_status=$? # Store the exit status so we can return it later
 
   if [[ $1 = "make:"* && "$BUDDY_OPEN_ON_MAKE_EDITOR" != "" ]]; then
     # Find and open files created by buddy
     find \
-    "$buddy_path/app" \
-    "$buddy_path/tests" \
+    "$buddy_dir/app" \
+    "$buddy_dir/tests" \
     -type f \
     -newermt "-$(($(date +%s) - $buddy_start_time + 1)) seconds" \
     -exec "$BUDDY_OPEN_ON_MAKE_EDITOR" {} \; 2>/dev/null
@@ -85,23 +86,23 @@ brb() {
 compdef _buddy_add_completion buddy
 
 _buddy_find() {
-  # First, try to find a globally installed buddy binary
-  local global_buddy_path=$(which buddy)
-  if [[ -n "$global_buddy_path" ]]; then
-    echo "$global_buddy_path"
-    return 0
-  fi
-
-  # If not found globally, look for buddy up the file tree until the root directory
+  # First, look for a project-local buddy launcher up the file tree until root
   local dir=.
   until [[ "$dir" -ef / ]]; do
-    if [[ -f "$dir/buddy" ]]; then
+    if [[ -x "$dir/buddy" ]]; then
       echo "$dir/buddy"
       return 0
     fi
 
     dir+=/..
   done
+
+  # Otherwise, look for a globally installed buddy binary (skipping this zsh function)
+  local global_buddy_path=$(whence -p buddy 2>/dev/null)
+  if [[ -n "$global_buddy_path" ]]; then
+    echo "$global_buddy_path"
+    return 0
+  fi
 
   return 1
 }

@@ -535,9 +535,8 @@ const DB_CONNECTION_PACKAGES: Record<string, DatabasePackage> = {
   // Pinned to a major for the same reason Postgres is: MySQL's data directory
   // is upgraded in place and never downgraded, so an unconstrained `*` lets
   // pantry move a live cluster to the next major on an ordinary install and
-  // leaves no way back. 9.x is what this framework's MySQL support was built
-  // and tested against.
-  mysql: { name: 'mysql.com', version: '^9.2', service: 'mysql' },
+  // leaves no way back. 8.4 LTS is the published Pantry LTS major.
+  mysql: { name: 'mysql.com', version: '^8.4.11', service: 'mysql' },
   sqlite: { name: 'sqlite.org', version: '^3.47.2' },
 }
 
