@@ -346,6 +346,60 @@ permission decisions remain with each caller. A native `AuthorizationResponse`
 can cross bundles; arbitrary objects and accessor fields are rejected. This
 sharing does not extend to other processes or Workers.
 
+## Teams
+
+Users belong to teams through `TeamMember` (a role and a status per membership) and join through `TeamInvitation`. The dashboard's team pages invite, resend, revoke, change roles and remove members. Accepting, leaving and transferring are API routes:
+
+| Route | What it does |
+|---|---|
+| `POST /api/team-invitations/{token}/accept` | Join with an invitation sent to the signed-in user's email |
+| `POST /api/teams/{id}/leave` | Leave a team. The last owner cannot leave (409) |
+| `POST /api/teams/{id}/transfer-ownership` | Make another active member the owner. Needs the owner's re-authentication |
+
+### Roles
+
+Declare the roles in `config/auth.ts`, highest priority first. `owner` is always a role and always first:
+
+```ts
+export default {
+  teams: {
+    roles: ['owner', 'admin', 'developer', 'billing', 'viewer'],
+  },
+} satisfies AuthConfig
+```
+
+The list drives `TeamMember` and `TeamInvitation` validation, the role options in the dashboard, which team is current for someone in several (`selectActiveTeam`), and `team:<role>` route middleware. The default is `owner`, `admin`, `member`, `viewer`.
+
+The role columns are enums in the database, so after changing the list run `buddy generate:migrations` and `buddy migrate`. On Postgres the new values are added to the column's type; on SQLite the table is rebuilt with the wider `CHECK`.
+
+### Transferring ownership
+
+Only the owner can transfer, and only to an active member. The two swap roles in one transaction and the outgoing owner stays on as `admin`. The request must re-authenticate, with either the password:
+
+```json
+{ "user_id": 42, "password": "..." }
+```
+
+or, when passkeys are enabled, a passkey. Fetch options from `POST /auth/passkeys/confirmation/options`, run them through `navigator.credentials.get()`, and send both back:
+
+```json
+{ "user_id": 42, "ceremony": "<from the options>", "credential": { "...": "the assertion" } }
+```
+
+The confirmation ceremony is tied to the signed-in user, works once, expires after five minutes, and is separate from sign-in, so a login challenge cannot stand in for it. A request that carries a passkey assertion is never checked against the password, even if it includes one. Use `beginPasskeyConfirmation(userId, party)` and `finishPasskeyConfirmation(userId, ceremony, credential, party)` from `@stacksjs/auth` to protect your own sensitive actions the same way.
+
+### Seat limits
+
+`teams.seatLimit(teamId)` returns how many seats a team has, or `null` for no limit. It is typically read from the team's plan:
+
+```ts
+teams: {
+  seatLimit: async teamId => (await planFor(teamId)).seats,
+},
+```
+
+It is checked when someone is invited and again when the invitation is accepted. Active members and pending, unexpired invitations each take a seat, and a full team answers 402 with the current usage. `teamSeatUsage(teamId)` and `assertTeamSeatAvailable(teamId)` expose the same count.
+
 ## Passkeys and two-factor authentication
 
 Enable passkeys on the user model with `useAuth: { usePasskey: true }`. The package exports WebAuthn registration and authentication helpers plus TOTP secret, URI, token, and verification functions.

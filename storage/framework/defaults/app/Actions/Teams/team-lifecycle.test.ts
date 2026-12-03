@@ -6,7 +6,7 @@ import process from 'node:process'
 
 /**
  * stacksjs/stacks#3590: configurable team roles, ownership transfer behind a
- * password confirmation, leaving a team, and a seat limit that counts pending
+ * password or passkey confirmation, leaving a team, and a seat limit that counts pending
  * invitations. Against a real SQLite database.
  */
 
@@ -15,7 +15,7 @@ process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
 process.env.APP_ENV = 'test'
 
-const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
+const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, migrateAuthTables } = await import('@stacksjs/database')
 const { config } = await import('@stacksjs/config')
 const { makeHash } = await import('@stacksjs/security')
 const { assertTeamSeatAvailable, isTeamRole, selectActiveTeam, teamRoles, teamSeatUsage, TeamSeatLimitError } = await import('@stacksjs/auth')
@@ -67,6 +67,10 @@ beforeAll(async () => {
   const hash = await makeHash('correct horse battery', { algorithm: 'bcrypt' })
   await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password TEXT)').execute()
   await db.unsafe(`INSERT INTO users (id, email, password) VALUES (${OWNER}, 'owner@example.com', '${hash}'), (${DEV}, 'dev@example.com', '${hash}'), (${VIEWER}, 'viewer@example.com', '${hash}')`).execute()
+  // The runtime-owned auth tables (passkey ceremonies among them), as `buddy migrate` creates them.
+  const migrated = await migrateAuthTables()
+  if (!migrated.success)
+    throw new Error(`auth tables failed to migrate: ${migrated.error}`)
   await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, member_count INTEGER, updated_at TEXT)').execute()
   await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (${TEAM}, 'Maps', 3)`).execute()
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
@@ -110,6 +114,24 @@ describe('configured roles', () => {
 })
 
 describe('TransferTeamOwnershipAction', () => {
+  test('a passkey assertion that does not verify is refused, never falling back to a password', async () => {
+    const passkeysBefore = auth.passkeys
+    try {
+      auth.passkeys = undefined
+      const disabled = await TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV, ceremony: 'x'.repeat(43), credential: {}, password: 'correct horse battery' })) as Response
+      expect(disabled.status).toBe(403)
+      auth.passkeys = { enabled: true, origin: 'https://app.example' }
+      const forged = await TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV, ceremony: 'x'.repeat(43), credential: { id: 'nope', rawId: 'nope', type: 'public-key', response: {} }, password: 'correct horse battery' })) as Response
+      expect(forged.status).toBe(403)
+      const missing = await TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV, ceremony: 'x'.repeat(43) })) as Response
+      expect(missing.status).toBe(403)
+      expect(await roles()).toMatchObject({ [OWNER]: 'owner', [DEV]: 'developer' })
+    }
+    finally {
+      auth.passkeys = passkeysBefore
+    }
+  })
+
   test('refuses without the owner\'s password, and with a wrong one', async () => {
     const without = await TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV })) as Response
     expect(without.status).toBe(403)

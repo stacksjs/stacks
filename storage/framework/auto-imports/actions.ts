@@ -41,6 +41,7 @@ export const actions = {
   'Actions/Auth/OAuthTokenAction': '../defaults/app/Actions/Auth/OAuthTokenAction.ts',
   'Actions/Auth/PasskeyAuthenticationAction': '../defaults/app/Actions/Auth/PasskeyAuthenticationAction.ts',
   'Actions/Auth/PasskeyAuthenticationOptionsAction': '../defaults/app/Actions/Auth/PasskeyAuthenticationOptionsAction.ts',
+  'Actions/Auth/PasskeyConfirmationOptionsAction': '../defaults/app/Actions/Auth/PasskeyConfirmationOptionsAction.ts',
   'Actions/Auth/PasskeyDestroyAction': '../defaults/app/Actions/Auth/PasskeyDestroyAction.ts',
   'Actions/Auth/PasskeyIndexAction': '../defaults/app/Actions/Auth/PasskeyIndexAction.ts',
   'Actions/Auth/PasskeyRegistrationAction': '../defaults/app/Actions/Auth/PasskeyRegistrationAction.ts',

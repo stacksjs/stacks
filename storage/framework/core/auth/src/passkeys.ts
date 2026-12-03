@@ -18,7 +18,7 @@ function relyingParty(party: PasskeyRelyingParty): { origin: string, rpID: strin
   return { origin: url.origin, rpID: url.hostname }
 }
 interface Ceremony { id: string, challenge: string, user_id: number | null, purpose: string, expires_at: string }
-async function issue(purpose: 'registration' | 'authentication', challenge: Uint8Array, userId: number | null, origin: string): Promise<string> {
+async function issue(purpose: 'registration' | 'authentication' | 'confirmation', challenge: Uint8Array, userId: number | null, origin: string): Promise<string> {
   const token = randomBytes(32).toString('base64url')
   await db.deleteFrom('passkey_ceremonies').where('expires_at', '<', sqlDateTime()).execute()
   await db.insertInto('passkey_ceremonies').values({ id: digest(token), user_id: userId, purpose,
@@ -74,6 +74,35 @@ export async function beginPasskeyAuthentication(party: PasskeyRelyingParty): Pr
 export async function finishPasskeyAuthentication(token: unknown, credential: AuthenticationCredentialJSON, party: PasskeyRelyingParty): Promise<number> {
   const { origin, rpID } = relyingParty(party)
   const ceremony = await consume(token, 'authentication', origin)
+  return verifyAssertion(ceremony, credential, origin, rpID)
+}
+
+/**
+ * Re-authentication with a passkey for a sensitive action by a signed-in user
+ * (an ownership transfer, stacksjs/stacks#3590): the alternative to asking for
+ * the password, and the only one a passkey-only account has.
+ *
+ * The ceremony is bound to the user and has its own purpose, so neither a
+ * sign-in challenge nor another user's assertion can stand in for it, and it
+ * lists only that user's passkeys.
+ */
+export async function beginPasskeyConfirmation(userId: number, party: PasskeyRelyingParty): Promise<{ ceremony: string, options: AuthenticationOptionsJSON }> {
+  const { origin, rpID } = relyingParty(party)
+  const passkeys = await getUserPasskeys(userId)
+  if (!passkeys.length) throw new PasskeyError('No passkey is registered for this account.')
+  const options = generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: passkeyDescriptors(passkeys) })
+  return { ceremony: await issue('confirmation', options.challenge, userId, origin), options: authenticationOptionsToJSON(options) }
+}
+
+/** Throws {@link PasskeyError} unless `credential` is a fresh, user-verified assertion by one of `userId`'s passkeys. */
+export async function finishPasskeyConfirmation(userId: number, token: unknown, credential: AuthenticationCredentialJSON, party: PasskeyRelyingParty): Promise<void> {
+  const { origin, rpID } = relyingParty(party)
+  const ceremony = await consume(token, 'confirmation', origin, userId)
+  if (await verifyAssertion(ceremony, credential, origin, rpID) !== userId)
+    throw new PasskeyError('Passkey could not be verified.')
+}
+
+async function verifyAssertion(ceremony: Ceremony, credential: AuthenticationCredentialJSON, origin: string, rpID: string): Promise<number> {
   try {
     const decoded = authenticationCredentialFromJSON(credential)
     const passkey = await db.primary.selectFrom('passkeys').selectAll().where('id', '=', decoded.id).executeTakeFirst()
