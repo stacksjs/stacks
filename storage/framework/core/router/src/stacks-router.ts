@@ -2719,7 +2719,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
                 for (const t of middlewareTimings) {
                   parts.push(`mw_${t.name};dur=${t.ms.toFixed(1)}`)
                 }
-                if (parts.length > 0) error.headers.set('Server-Timing', parts.join(', '))
+                if (parts.length > 0) mergeServerTiming(error.headers, parts.join(', '))
                 if (reqId) error.headers.set('X-Request-ID', reqId)
               }
               catch { /* immutable headers — leave the response alone */ }
@@ -2751,7 +2751,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
               for (const t of middlewareTimings) {
                 parts.push(`mw_${t.name};dur=${t.ms.toFixed(1)}`)
               }
-              if (parts.length > 0) errorResponse.headers.set('Server-Timing', parts.join(', '))
+              if (parts.length > 0) mergeServerTiming(errorResponse.headers, parts.join(', '))
               if (reqId) errorResponse.headers.set('X-Request-ID', reqId)
             }
             catch { /* immutable headers — leave the response alone */ }
@@ -2907,7 +2907,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
             for (const t of middlewareTimings) {
               timing += `, mw_${t.name};dur=${t.ms.toFixed(1)}`
             }
-            h.set('Server-Timing', timing)
+            mergeServerTiming(h, timing)
           }
           if (!frameworkMetadataApplied)
             applySecurityHeaders(h)
@@ -5419,6 +5419,19 @@ export function enhanceRequest(req: EnhancedRequest, initializeRequestId = true)
  * refusing a request over a malformed diagnostic header would turn a header
  * nobody needs into an outage.
  */
+/**
+ * Put the router's `Server-Timing` entries (`total`, per-middleware) on a
+ * response, keeping the ones the handler set. A handler that reports its own
+ * stages (a search pipeline's parse, query, rank) is saying the most useful
+ * thing about where its time went; replacing the header threw that away.
+ * The router's entries come first, so `total` reads first in a browser's
+ * timing panel.
+ */
+export function mergeServerTiming(headers: Headers, routerTiming: string): void {
+  const own = headers.get('Server-Timing')?.trim()
+  headers.set('Server-Timing', own ? `${routerTiming}, ${own}` : routerTiming)
+}
+
 const INVALID_REQUEST_ID_CHARACTER = /[^\w.:-]/
 
 function incomingRequestId(req: EnhancedRequest): string | undefined {

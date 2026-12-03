@@ -68,6 +68,18 @@ describe('middleware timing labels', () => {
     }
   })
 
+  test('keeps the Server-Timing entries a handler set, after the router\'s own', async () => {
+    const router = createStacksRouter()
+    router.get('/timed/own', () => new Response('handled', { headers: { 'Server-Timing': 'parse;dur=1.2, tier1;dur=5.0' } }))
+
+    const request = new Request('http://localhost/timed/own')
+    Object.assign(request, { _startNs: process.hrtime.bigint() })
+    const response = await router.handleRequest(request)
+    const labels = response.headers.get('server-timing')!.split(', ').map(t => t.split(';')[0])
+    expect(labels).toEqual(['total', 'parse', 'tier1'])
+    expect(response.headers.get('server-timing')).toContain('parse;dur=1.2, tier1;dur=5.0')
+  })
+
   for (const [reference, label] of [
     ['__timing:alpha/beta', 'mw___timing_alpha_beta'],
     ['__timing:abcdefghijklmnopqrstuvwxyz0123456789', 'mw___timing_abcdefghijklmnopqrstuvw'],
