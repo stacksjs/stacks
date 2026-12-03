@@ -11,7 +11,7 @@ import { qbSnapshotDir, resetDatabaseConnection } from './utils'
 import type { QueryBuilderConfig, StacksDialect } from '@stacksjs/query-builder'
 import { createQueryBuilder, setConfig } from '@stacksjs/query-builder'
 import { env as stacksEnv } from '@stacksjs/env'
-import type { PragmaValue, StandaloneConnection } from './named-connections'
+import type { PragmaValue, PreparedStatementOptions, SqlitePreparedStatement, StandaloneConnection } from './named-connections'
 import { createConnection } from './named-connections'
 
 export interface DatabaseConnectionConfig {
@@ -105,6 +105,8 @@ export class Database {
   private _options: DatabaseOptions
   private _initialized = false
   private _ownConnection: StandaloneConnection | null = null
+  /** A plain SQLite file's own connection, opened by the first `prepare()`. */
+  private _statementConnection: StandaloneConnection | null = null
 
   constructor(options: DatabaseOptions) {
     this._options = {
@@ -153,6 +155,32 @@ export class Database {
       this.initialize()
     }
     return this._queryBuilder!
+  }
+
+  /**
+   * Prepare a statement once and run it synchronously: the path for hot
+   * lookups on a SQLite file, where the query builder's per-call cost would
+   * dominate (stacksjs/stacks#3630).
+   *
+   * ```ts
+   * const addresses = createSqliteDatabase('storage/data/addresses.sqlite', { readonly: true })
+   * const byId = addresses.prepare<{ hn: Uint8Array }>('SELECT hn FROM street WHERE id = ?', { safeIntegers: true })
+   * const row = byId.get(42n)
+   * ```
+   *
+   * On a `readonly` database a statement that writes throws
+   * `ReadOnlyConnectionError`. Statements re-prepare themselves after the
+   * file is reopened.
+   */
+  prepare<Row = Record<string, unknown>>(sql: string, options?: PreparedStatementOptions): SqlitePreparedStatement<Row> {
+    if (this._options.driver !== 'sqlite')
+      throw new Error(`[database] prepare() runs on SQLite only; this database uses ${this._options.driver}. Use the query builder.`)
+    this.initialize()
+    if (this._ownConnection)
+      return this._ownConnection.prepare<Row>(sql, options)
+    const { database } = this._options.connection
+    this._statementConnection ??= createConnection(database, { driver: 'sqlite', database })
+    return this._statementConnection.prepare<Row>(sql, options)
   }
 
   /**
@@ -230,6 +258,11 @@ export class Database {
    * (stacksjs/stacks#1862 L-36).
    */
   async close(): Promise<void> {
+    if (this._statementConnection) {
+      const statements = this._statementConnection
+      this._statementConnection = null
+      await statements.close()
+    }
     if (this._ownConnection) {
       // Its own handle: closing it leaves the process-wide connection alone.
       const own = this._ownConnection

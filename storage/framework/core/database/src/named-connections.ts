@@ -32,6 +32,7 @@
  * handle is closed only once the queries already running on it have settled.
  */
 
+import type { SQLQueryBindings, Statement } from 'bun:sqlite'
 import { constants as sqliteConstants, Database as SqliteDatabase } from 'bun:sqlite'
 import { SQL } from 'bun'
 import { createQueryBuilder } from '@stacksjs/query-builder'
@@ -347,12 +348,27 @@ interface ConnectionState {
   builder: ReturnType<typeof createQueryBuilder>
   /** Swaps queue behind one another so two reopens cannot interleave. */
   swapping: Promise<void>
+  /** The synchronous `bun:sqlite` handle prepared statements run on, opened on first `prepare`. */
+  syncDb?: SqliteDatabase
+  /** Bumped by every reopen, so prepared statements know to re-prepare on the new file. */
+  generation: number
 }
 
 const states = new Map<string, ConnectionState>()
 
 function signatureOf(connection: ResolvedNamedConnection): string {
   return JSON.stringify(connection)
+}
+
+/**
+ * Close a synchronous handle. `close(false)` defers until the statements
+ * prepared on it are finalized, so one held across a reopen is not cut off.
+ */
+function retireSync(state: ConnectionState): void {
+  const previous = state.syncDb
+  state.syncDb = undefined
+  state.generation++
+  previous?.close(false)
 }
 
 async function retire(handle: Handle): Promise<void> {
@@ -508,6 +524,8 @@ function stateFor(name: string): ConnectionState {
     // its queries have settled; the next access opens the new one.
     void retire(existing.current).catch(error => console.error(`[database] Failed to close connection "${name}": ${(error as Error).message}`))
   }
+  if (existing)
+    retireSync(existing)
 
   const state = createState(config)
   states.set(name, state)
@@ -520,6 +538,7 @@ function createState(config: ResolvedNamedConnection): ConnectionState {
     signature: signatureOf(config),
     current: undefined,
     swapping: Promise.resolve(),
+    generation: 0,
   } as unknown as ConnectionState
   state.builder = guardBuilder(state, createQueryBuilder({ sql: connectionFacade(state) as never }))
   return state
@@ -592,6 +611,8 @@ async function reopenState(state: ConnectionState, overrides: { database?: strin
     const previous = state.current
     state.config = next
     state.current = handle
+    // Prepared statements re-prepare on the new file at their next call.
+    retireSync(state)
     if (previous)
       await retire(previous)
   })
@@ -603,8 +624,101 @@ async function closeState(state: ConnectionState): Promise<void> {
   await state.swapping
   const handle = state.current
   state.current = undefined
+  retireSync(state)
   if (handle)
     await retire(handle)
+}
+
+/* -------------------------------------------------------------------------- */
+/* Prepared statements                                                         */
+/* -------------------------------------------------------------------------- */
+
+export interface PreparedStatementOptions {
+  /**
+   * Answer INTEGER columns as `bigint`, so 64-bit ids round-trip exactly.
+   * Without it SQLite integers above 2^53 lose precision as JavaScript numbers.
+   */
+  safeIntegers?: boolean
+}
+
+/**
+ * A statement prepared once on a SQLite connection and run synchronously:
+ * the path for hot lookups, where the query builder's per-call work would
+ * dominate (stacksjs/stacks#3630). Parameters bind positionally (`?`) or by
+ * name (`$id`), as in `bun:sqlite`.
+ *
+ * After the connection is reopened (a new data-file release), the next call
+ * re-prepares on the new file; nothing has to be prepared again by hand.
+ */
+export interface SqlitePreparedStatement<Row = Record<string, unknown>> {
+  readonly sql: string
+  /** The first row, or `null`. */
+  get: (...params: SQLQueryBindings[]) => Row | null
+  /** Every row. */
+  all: (...params: SQLQueryBindings[]) => Row[]
+  /** Every row as an array of column values, in select order. */
+  values: (...params: SQLQueryBindings[]) => unknown[][]
+  /** Rows one at a time, for large results. */
+  iterate: (...params: SQLQueryBindings[]) => IterableIterator<Row>
+  /** Run a write. Refused at prepare time on a read-only connection. */
+  run: (...params: SQLQueryBindings[]) => { changes: number, lastInsertRowid: number | bigint }
+  /** Release the statement now rather than when it is garbage collected. */
+  finalize: () => void
+}
+
+function syncHandle(state: ConnectionState): SqliteDatabase {
+  const { driver, ...config } = state.config
+  if (driver !== 'sqlite')
+    throw new NamedConnectionError(`[database] Connection "${config.name}" uses ${driver}; prepared statements run on SQLite connections only. Use the query builder.`)
+  state.syncDb ??= openSqliteFile(config)
+  return state.syncDb
+}
+
+function prepareOn<Row>(state: ConnectionState, sql: string, options: PreparedStatementOptions = {}): SqlitePreparedStatement<Row> {
+  // Refused before it reaches SQLite, with the connection's name, like the
+  // builder's writes; `query_only` refuses it in the engine as well.
+  if (state.config.readonly && !isReadOnlyStatement(sql))
+    throw new ReadOnlyConnectionError(state.config.name, sql)
+  let statement: Statement<Row, SQLQueryBindings[]> | undefined
+  let generation = -1
+  const current = (): Statement<Row, SQLQueryBindings[]> => {
+    if (!statement || generation !== state.generation) {
+      statement = syncHandle(state).prepare<Row, SQLQueryBindings[]>(sql)
+      if (options.safeIntegers)
+        statement.safeIntegers(true)
+      generation = state.generation
+    }
+    return statement
+  }
+  // Prepared now, so a typo fails where it is written rather than at first use.
+  current()
+  return {
+    sql,
+    get: (...params) => current().get(...params),
+    all: (...params) => current().all(...params),
+    values: (...params) => current().values(...params) as unknown[][],
+    iterate: (...params) => current().iterate(...params),
+    run: (...params) => current().run(...params),
+    finalize: () => {
+      statement?.finalize()
+      statement = undefined
+    },
+  }
+}
+
+/**
+ * Prepare a statement on a named SQLite connection, to run synchronously:
+ *
+ * ```ts
+ * const byId = prepareStatement<{ hn: Uint8Array }>('addresses', 'SELECT hn FROM street WHERE id = ?', { safeIntegers: true })
+ * const row = byId.get(id) // no await
+ * ```
+ *
+ * On a read-only connection, a statement that writes throws
+ * {@link ReadOnlyConnectionError}. Statements survive {@link reopenConnection}.
+ */
+export function prepareStatement<Row = Record<string, unknown>>(name: string, sql: string, options?: PreparedStatementOptions): SqlitePreparedStatement<Row> {
+  return prepareOn<Row>(stateFor(name), sql, options)
 }
 
 /** A connection owned by its creator rather than the `config/database.ts` registry. */
@@ -615,6 +729,8 @@ export interface StandaloneConnection {
   ready: () => Promise<void>
   /** Swap the file or database behind the builder; see {@link reopenConnection}. */
   reopen: (overrides?: { database?: string }) => Promise<void>
+  /** A synchronous prepared statement on this connection (SQLite only); see {@link prepareStatement}. */
+  prepare: <Row = Record<string, unknown>>(sql: string, options?: PreparedStatementOptions) => SqlitePreparedStatement<Row>
   /** Close the handle once running queries settle. */
   close: () => Promise<void>
 }
@@ -632,6 +748,7 @@ export function createConnection(name: string, options: NamedConnectionOptions):
     builder: state.builder,
     ready: async () => { await ensureOpen(state).ready },
     reopen: (overrides = {}) => reopenState(state, overrides),
+    prepare: (sql, options) => prepareOn(state, sql, options),
     close: () => closeState(state),
   }
 }

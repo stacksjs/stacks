@@ -197,6 +197,33 @@ const street = await db.connection('addresses')
 - **Same dialect.** A named connection currently has to speak the default connection's SQL dialect, since one query builder renders for both.
 - **Standalone handles.** `createSqliteDatabase(path, { readonly: true, pragmas })` gives the same guarded handle without registering a name, and leaves the default connection untouched.
 
+### Prepared statements
+
+A hot lookup, such as a key read from a read-only data file, can skip the query builder and the await: prepare the statement once and call it synchronously.
+
+```ts
+import { createSqliteDatabase, prepareStatement } from '@stacksjs/database'
+
+// On a named connection
+const streetById = prepareStatement<{ name: string, numbers: Uint8Array }>(
+  'addresses',
+  'SELECT name, numbers FROM streets WHERE id = ?',
+  { safeIntegers: true }, // 64-bit ids come back as bigint, exactly
+)
+const street = streetById.get(4_611_686_018_427_387_905n) // row or null
+
+// On a standalone handle
+const addresses = createSqliteDatabase('storage/data/addresses.sqlite', { readonly: true })
+const byPostcode = addresses.prepare<{ id: number }>('SELECT id FROM postcodes WHERE code = $code')
+byPostcode.all({ $code: '75001' })
+```
+
+- A statement exposes `get`, `all`, `values`, `iterate`, `run` and `finalize`, with `bun:sqlite`'s binding rules (positional `?` or named `$name`).
+- It is prepared once when created, so a syntax error throws there rather than on first use.
+- On a read-only connection, preparing anything but a read throws `ReadOnlyConnectionError`.
+- After `reopenConnection()` the same statement object re-prepares itself on the new file at its next call, so callers can hold statements across data releases.
+- SQLite only: other drivers throw `NamedConnectionError`. The synchronous handle sits beside the async one and closes with the connection.
+
 ### Synchronous reads under load
 
 `bun:sqlite` is synchronous, so a cold read of a multi-gigabyte file on the main thread stalls every in-flight request. For hot lookups, hold the file in a small pool of Bun workers instead and open it there with `openSqliteFile`, which applies the same `readonly`, `immutable` and `pragmas` options:
@@ -838,6 +865,7 @@ Size the pool against your database's `max_connections`, remembering to multiply
 | `isInitialized` | Check initialization state |
 | `initialize()` | Initialize connection |
 | `switchDriver()` | Switch database driver |
+| `prepare(sql, options?)` | Synchronous prepared statement (SQLite) |
 | `close()` | Close connection |
 
 ### Factory Functions
