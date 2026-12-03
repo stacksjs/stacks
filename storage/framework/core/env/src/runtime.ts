@@ -69,8 +69,10 @@ const handler: ProxyHandler<StacksEnv> = {
 
     // A variable declared as a number - in the framework's types or with
     // `schema.number()` in the app's config/env.ts - is one, zero and
-    // decimals included (see numeric-keys.ts).
-    if (typeof value === 'string' && isDeclaredNumericEnvKey(key) && /^-?\d+(?:\.\d+)?$/.test(value.trim()))
+    // decimals included (see numeric-keys.ts). Check the value first: asking
+    // about the declaration loads the app's config/env.ts, which imports the
+    // full env root, and a value like `sqlite` can never be a number anyway.
+    if (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value.trim()) && isDeclaredNumericEnvKey(key))
       return Number(value)
 
     // Otherwise only names that are clearly numeric settings. IDs and codes
