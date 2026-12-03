@@ -374,6 +374,7 @@ export default {
     agent: true,                     // or { port, entry, appRoutes, staticDir, resources }
     nativeScreens: ['Main'],
     webkit: true,                    // link WebKit into the host, for <WebView>
+    maps: true,                      // link MapKit into the host, for <Map> and its ref's flyTo/fitBounds
     defaultBrowser: true,            // http/https URL types, HTML/XHTML/webarchive/PDF document types
     permissions: { camera: true, microphone: 'For calls in web pages.', location: true, downloads: true, printing: true },
     dockMenu: [{ title: 'New Window', action: 'new-window' }],
@@ -408,6 +409,9 @@ export default {
   `usageDescriptions` entry wins).
 - `webkit` needs a craft-native whose `buildMacOSNative` takes `webkit`; the build checks Craft's source and fails by
   name rather than building a host with blank web views. `dockMenu` reaches the host through `craft-app.json`.
+- `maps` likewise needs a craft-native whose `buildMacOSNative` takes `maps` (Craft's `CRAFT_MAPS`); the host then
+  draws `<Map>` with `MapMarker`, `MapPolyline` and `MapPolygon` children as an MKMapView, and a map ref's `flyTo`,
+  `fitBounds` and `animateCamera` move it. A host with MapKit is cached under its own key.
 
 ### Menu-bar apps (`macos.menuBarOnly`, `macos.statusItems`, `macos.globalShortcuts`)
 

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolveMacosDesktop } from '@stacksjs/desktop-build'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry } from '../src/build/macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry } from '../src/build/macos-native'
 
 /**
  * The build side of `macos.agent` and `macos.webkit`: which routes the agent
@@ -41,6 +41,19 @@ describe('craftSupportsWebkit', () => {
     console.warn('[macos-native-agent.test] skipping: the installed craft-native buildMacOSNative does not accept `webkit` yet. Raise the craft-native floor in core/desktop/package.json once a release links WebKit.')
   test.skipIf(!supported)('the installed craft-native links WebKit when asked', () => {
     expect(craftSupportsWebkit(source)).toBe(true)
+  })
+})
+
+describe('craftSupportsMaps', () => {
+  test('recognises the option in source and once minified', () => {
+    expect(craftSupportsMaps("if (options.maps) flags.push('-D', 'CRAFT_MAPS')")).toBe(true)
+    expect(craftSupportsMaps('e.maps&&t.push("-D","CRAFT_MAPS")')).toBe(true)
+    expect(craftSupportsMaps('const { outdir, maps } = options')).toBe(true)
+  })
+
+  test('a host that only mentions maps in prose does not count', () => {
+    expect(craftSupportsMaps('/** Compile Craft\'s AppKit host; no maps here. */')).toBe(false)
+    expect(craftSupportsMaps('const sourcemaps = true')).toBe(false)
   })
 })
 

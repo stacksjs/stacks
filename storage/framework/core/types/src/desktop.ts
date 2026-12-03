@@ -386,6 +386,13 @@ export interface MacosDesktopConfig {
    */
   webkit?: boolean
   /**
+   * Build the AppKit host with MapKit linked, so screens can draw `<Map>` with
+   * `MapMarker`, `MapPolyline` and `MapPolygon` children and move its camera
+   * from a ref (`flyTo`, `fitBounds`, `animateCamera`). Default `false`: the
+   * host links no MapKit and a `<Map>` says it is unsupported.
+   */
+  maps?: boolean
+  /**
    * Offer the app as a web browser: `CFBundleURLTypes` for http and https and
    * `CFBundleDocumentTypes` for HTML, XHTML, web archives and PDF, so it is
    * listed under System Settings > Default web browser. Default `false`.

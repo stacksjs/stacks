@@ -28,7 +28,7 @@ import { craftBuilderVersion } from './craft-entry'
  */
 
 interface CraftMacosBuilder {
-  buildMacOSNative: (options: { outdir: string, nativeBundle: string, webkit?: boolean, updater?: boolean }) => Promise<{ executable: string, bundle: string }>
+  buildMacOSNative: (options: { outdir: string, nativeBundle: string, webkit?: boolean, updater?: boolean, maps?: boolean }) => Promise<{ executable: string, bundle: string }>
 }
 
 /** The file an entry URL names: the Craft source in a checkout, or the published `dist` module. */
@@ -63,6 +63,16 @@ export function craftSupportsUpdater(source: string): boolean {
   return /\.updater\b|[{,]\s*updater\s*[,}=]/.test(source)
 }
 
+/**
+ * Whether this Craft's `buildMacOSNative` takes `maps`, which links MapKit so
+ * screens can draw `<Map>` (Craft's `CRAFT_MAPS` compile flag). Read from its
+ * source for the same reason as `webkit`: a Craft that does not know it would
+ * build a host whose every map says it is unsupported.
+ */
+export function craftSupportsMaps(source: string): boolean {
+  return /\.maps\b|[{,]\s*maps\s*[,}=]/.test(source)
+}
+
 type CompileNativeBundle = (options: {
   screens: Record<string, string>
   initialScreen?: string
@@ -86,11 +96,12 @@ function craftMacosEntry(root: string): string {
 }
 
 /** What the host binary depends on, so a rebuilt screen reuses it and a new Craft does not. */
-function hostKey(entry: string, root: string, webkit = false, updater = false): string {
+function hostKey(entry: string, root: string, webkit = false, updater = false, maps = false): string {
   const hash = createHash('sha256')
-  // A host with WebKit linked is a different binary from one without, and so is one with the updater.
+  // A host with WebKit linked is a different binary from one without, and so is one with the updater or MapKit.
   if (webkit) hash.update('webkit')
   if (updater) hash.update('updater')
+  if (maps) hash.update('maps')
   const path = entry.startsWith('file:') ? new URL(entry).pathname : entry
   const version = craftBuilderVersion(entry, root)?.version
   hash.update(version ?? 'unversioned')
@@ -164,6 +175,12 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     if (!file || !existsSync(file) || !craftSupportsWebkit(readFileSync(file, 'utf8')))
       throw new Error(`macos.webkit needs a Craft whose buildMacOSNative links WebKit, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
   }
+  const maps = config.maps === true
+  if (maps) {
+    const file = entryFile(entry, root)
+    if (!file || !existsSync(file) || !craftSupportsMaps(readFileSync(file, 'utf8')))
+      throw new Error(`macos.maps needs a Craft whose buildMacOSNative links MapKit, and ${file ?? entry} does not. Upgrade craft-native, or point CRAFT_MACOS_SRC at a Craft checkout that has it.`)
+  }
   // The updater is compiled in only where the app may replace itself: never for the Mac App Store.
   let updater = macosSelfUpdates(config, options.distribution)
   if (updater) {
@@ -176,15 +193,15 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
       updater = false
     }
   }
-  const key = hostKey(entry, root, webkit, updater)
+  const key = hostKey(entry, root, webkit, updater, maps)
   const hostDirectory = storagePath(`framework/desktop/host/${key}`)
   const host = join(hostDirectory, 'craft-native-macos')
   if (!existsSync(host)) {
-    const parts = [webkit && 'WebKit', updater && 'the updater'].filter(Boolean)
+    const parts = [webkit && 'WebKit', maps && 'MapKit', updater && 'the updater'].filter(Boolean)
     await log.info(`Building the AppKit host${parts.length ? ` with ${parts.join(' and ')}` : ''} (first build for this Craft; the toolchain installs through Pantry)`)
     const builder = await import(entry) as CraftMacosBuilder
     mkdirSync(hostDirectory, { recursive: true })
-    await builder.buildMacOSNative({ outdir: hostDirectory, nativeBundle, ...(webkit ? { webkit: true } : {}), ...(updater ? { updater: true } : {}) })
+    await builder.buildMacOSNative({ outdir: hostDirectory, nativeBundle, ...(webkit ? { webkit: true } : {}), ...(maps ? { maps: true } : {}), ...(updater ? { updater: true } : {}) })
   }
 
   return { root, output, nativeBundle, host, hostKey: key, updater }
