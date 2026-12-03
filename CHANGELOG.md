@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.765...v0.75.766)
+
+## 🐛 Bug Fixes
+
+- **types**: type a named limiter's refusal, and keep functions whole in DeepPartial ([83e4173](https://github.com/stacksjs/stacks/commit/83e4173)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **types**: mark DeepPartial's function check as intentionally unused ([9f5a44b](https://github.com/stacksjs/stacks/commit/9f5a44b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.764...v0.75.765)
 
 ## ✨ Features
