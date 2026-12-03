@@ -108,6 +108,24 @@ async function verifyFinderLayout(dmg: string, layout: FinderLayout): Promise<vo
   }
 }
 
+export type DmgFormat = 'UDZO' | 'ULFO' | 'ULMO'
+
+/**
+ * Default disk-image compression for direct-distribution macOS apps.
+ *
+ * `ULMO` (LZMA) has been built into macOS since 10.15 Catalina and typically
+ * shrinks compiled desktop bundles by ~30% compared with `UDZO` (zlib). Set
+ * `DESKTOP_DMG_FORMAT=UDZO` (or `ULFO`) to override for legacy compatibility.
+ */
+export const DEFAULT_DMG_FORMAT: DmgFormat = 'ULMO'
+
+export function resolveDmgFormat(explicit?: DmgFormat): DmgFormat {
+  if (explicit) return explicit
+  const env = process.env.DESKTOP_DMG_FORMAT?.trim().toUpperCase()
+  if (env === 'UDZO' || env === 'ULFO' || env === 'ULMO') return env
+  return DEFAULT_DMG_FORMAT
+}
+
 /**
  * Image `staging` (which must hold only the `.app`) into `dmgPath`, with the
  * `/Applications` link every macOS DMG is expected to have, and sign the image:
@@ -119,9 +137,11 @@ export async function imageDmg(options: {
   dmgPath: string
   signingIdentity?: string
   root?: string
+  format?: DmgFormat
   layout?: FinderLayout
 }): Promise<void> {
   const { layout } = options
+  const format = layout?.format ?? resolveDmgFormat(options.format)
   if (layout) {
     const root = options.root ?? process.cwd()
     const pantry = pantryExecutable(root)
@@ -143,7 +163,7 @@ export async function imageDmg(options: {
       '--icon', layout.appName, ...layout.appPosition.map(String),
       '--hide-extension', layout.appName,
       '--app-drop-link', ...layout.applicationsPosition.map(String),
-      '--format', layout.format ?? 'UDZO',
+      '--format', format,
       '--filesystem', 'HFS+',
       options.dmgPath, options.staging,
     ]
@@ -165,7 +185,7 @@ export async function imageDmg(options: {
       'hdiutil', 'create',
       '-volname', options.volumeName,
       '-srcfolder', options.staging,
-      '-ov', '-format', 'UDZO',
+      '-ov', '-format', format,
       options.dmgPath,
     ], { cwd: options.staging })
     if (created.isErr)
@@ -199,6 +219,8 @@ export interface PackageMacReleaseOptions {
   updateZip?: string
   /** Where the disk image goes: what a person downloads. */
   dmg: string
+  /** Compression format for the disk image (`ULMO` by default). */
+  dmgFormat?: DmgFormat
   /** Signs the disk image. Without it the image is unsigned, which only a dry run wants. */
   signingIdentity?: string
   /** notarytool's sign-in (`notaryArguments`). Without it nothing is notarized. */
@@ -228,7 +250,13 @@ export async function packageMacRelease(options: PackageMacReleaseOptions): Prom
   const staging = join(scratch, 'dmg')
   mkdirSync(staging, { recursive: true })
   cpSync(app, join(staging, `${appName}.app`), { recursive: true, verbatimSymlinks: true })
-  await imageDmg({ staging, volumeName: appName, dmgPath: options.dmg, ...(options.signingIdentity ? { signingIdentity: options.signingIdentity } : {}) })
+  await imageDmg({
+    staging,
+    volumeName: appName,
+    dmgPath: options.dmg,
+    ...(options.dmgFormat ? { format: options.dmgFormat } : {}),
+    ...(options.signingIdentity ? { signingIdentity: options.signingIdentity } : {}),
+  })
   if (auth) {
     await notarizeAndStaple(options.dmg, 'the DMG', auth, scratch)
     // Checked against the file that gets uploaded, not only the build output.

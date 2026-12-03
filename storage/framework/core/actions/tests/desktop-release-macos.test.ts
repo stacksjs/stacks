@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { checkForDesktopUpdate, generateUpdateKeypair, macosReleasePlan, serveUpdateFeed, verifyUpdateManifestSignature } from '@stacksjs/desktop-build'
 import { assertReleasable, publishPlannedReleases, publishStagedDesktopRelease, releaseSigningKey, releaseStore, stageDesktopRelease } from '../src/build/desktop-release-shared'
 import { craftSupportsUpdater } from '../src/build/macos-native'
+import { DEFAULT_DMG_FORMAT, resolveDmgFormat } from '../src/build/notarize'
 
 /**
  * The publishing half of `buddy release:desktop` for a native macOS app:
@@ -254,5 +255,24 @@ describe('publishing a macos release', () => {
     expect(local).toEqual(published[0]!.manifest)
     expect(() => verifyUpdateManifestSignature(local, updates.publicKeys)).not.toThrow()
     expect(JSON.parse(readFileSync(join(root, 'release/release.json'), 'utf8')).version).toBe('1.4.0')
+  })
+
+  test('DMG compression defaults to ULMO (LZMA) and honours explicit or env overrides', () => {
+    const previous = process.env.DESKTOP_DMG_FORMAT
+    try {
+      delete process.env.DESKTOP_DMG_FORMAT
+      expect(DEFAULT_DMG_FORMAT).toBe('ULMO')
+      expect(resolveDmgFormat()).toBe('ULMO')
+      expect(resolveDmgFormat('UDZO')).toBe('UDZO')
+      process.env.DESKTOP_DMG_FORMAT = 'ulfo'
+      expect(resolveDmgFormat()).toBe('ULFO')
+      expect(resolveDmgFormat('UDZO')).toBe('UDZO')
+      process.env.DESKTOP_DMG_FORMAT = 'bogus'
+      expect(resolveDmgFormat()).toBe('ULMO')
+    }
+    finally {
+      if (previous === undefined) delete process.env.DESKTOP_DMG_FORMAT
+      else process.env.DESKTOP_DMG_FORMAT = previous
+    }
   })
 })

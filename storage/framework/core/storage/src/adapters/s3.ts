@@ -184,7 +184,7 @@ export class S3StorageAdapter implements StorageAdapter {
     if (this._client)
       return this._client
     if (!this._clientPromise) {
-      this._clientPromise = import('@stacksjs/ts-cloud').then((cloud) => {
+      this._clientPromise = import('@stacksjs/ts-cloud/aws').then((cloud) => {
         this._client = new cloud.S3Client(
           this.region,
           undefined,

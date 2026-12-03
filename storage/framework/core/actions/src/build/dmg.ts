@@ -5,7 +5,7 @@ import process from 'node:process'
 import { log, parseOptions, runCommand } from '@stacksjs/cli'
 import { appPath, projectPath, publicPath, resourcesPath, storagePath } from '@stacksjs/path'
 import { bundleDirectoryFor, codesignArgs, describeRuntimeDuplication, looksLikeBunExecutable, loadDesktopConfig, renderInfoPlist, resolveDmgPackaging } from '@stacksjs/desktop-build'
-import { imageDmg, notarizeAndStaple, notaryArguments } from './notarize'
+import { imageDmg, notarizeAndStaple, notaryArguments, resolveDmgFormat } from './notarize'
 import { runBuildStep } from './run-build-step'
 
 /**
@@ -362,7 +362,7 @@ if (local) {
       web.bytes += statSync(join(entry.parentPath, entry.name)).size
     }
   }
-  const compression = [{ format: local.dmg?.format ?? 'UDZO', bytes: statSync(dmgPath).size }]
+  const compression = [{ format: local.dmg?.format ?? resolveDmgFormat(), bytes: statSync(dmgPath).size }]
   writeFileSync(join(outputDir, 'size-report.json'), `${JSON.stringify({ web, runtimes, compression }, null, 2)}\n`)
 }
 

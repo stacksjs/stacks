@@ -4,7 +4,6 @@ import { log } from '@stacksjs/cli'
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { runFormat, runLintResult } from 'pickier'
 import { isIgnoredLocation, isLintableExtension, isLintablePath } from './files'
 
 // Code-style actions, exported as plain functions so commands (`buddy lint`)
@@ -174,6 +173,7 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
   }
 
   const targetFiles = files.map(file => resolve(cwd, file))
+  const { runLintResult } = await import('pickier')
   const result = await runLintResult(targetFiles, {
     maxWarnings,
     fix: options.fix,
@@ -227,6 +227,7 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
   if (!files.length)
     return { ok: true }
 
+  const { runFormat } = await import('pickier')
   const code = await runFormat(files.map(file => resolve(cwd, file)), {
     write: options.write,
     check: options.check,
