@@ -59,7 +59,7 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
   if (registered)
     return await registered(action, options)
 
-  const actionsPackage = '@stacksjs/actions'
+  const actionsPackage = '@stacksjs/actions/run-action'
   const loaded = await import(actionsPackage).catch(() => null) as { runAction?: ActionRunner } | null
 
   if (loaded?.runAction) {
