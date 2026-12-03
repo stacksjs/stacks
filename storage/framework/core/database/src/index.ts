@@ -122,6 +122,8 @@ export { defaultListMemberships, migrateNewsletterTables } from './newsletter-ta
 
 // Notification tables migration (stacksjs/stacks#1937)
 export { ensureNotificationForeignKeys, migrateNotificationTables } from './notification-tables'
+export { sealTwoFactorSecrets } from './two-factor-secrets'
+export type { SealTwoFactorSecretsResult } from './two-factor-secrets'
 
 // RBAC tables migration (stacksjs/stacks#1941 Phase A)
 export { migrateRbacTables } from './rbac-tables'

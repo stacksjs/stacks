@@ -25,6 +25,7 @@ import { log } from '@stacksjs/logging'
 import { makeHash } from '@stacksjs/security'
 import { db } from './utils'
 import { sqlHelpers } from './sql-helpers'
+import { sealTwoFactorSecrets } from './two-factor-secrets'
 import { indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
 
 type SqlHelpers = ReturnType<typeof sqlHelpers>
@@ -294,6 +295,18 @@ export async function ensureUsersAuthColumns(sql: SqlHelpers, options: { verbose
   }
   catch {
     if (options.verbose) log.debug(`[auth-tables] Skipped users.stripe_id unique index (already applied or users missing)`)
+  }
+
+  // TOTP secrets stored before they were sealed at rest (stacksjs/stacks#3598),
+  // for the accounts nobody signs in to. Without an app key they keep working
+  // as they are and sealTwoFactorSecrets() says so.
+  try {
+    const twoFactor = await sealTwoFactorSecrets()
+    if (twoFactor.sealed > 0)
+      log.info(`[auth] Sealed ${twoFactor.sealed} two-factor secret(s) at rest.`)
+  }
+  catch (error) {
+    log.error(`[auth] Two-factor secrets could not be sealed: ${(error as Error).message}`)
   }
 }
 
