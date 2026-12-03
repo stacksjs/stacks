@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.763...v0.75.764)
+
+## 🐛 Bug Fixes
+
+- **database**: reclaim a migration lock at once when its owner has exited ([2435bde](https://github.com/stacksjs/stacks/commit/2435bde)) _(by Chris Breuer)_
+- **router**: let newsletter code name its email routes in any app ([bea1967](https://github.com/stacksjs/stacks/commit/bea1967)) _(by Chris Breuer)_
+- **env**: check a value looks numeric before loading the app schema ([842a0d6](https://github.com/stacksjs/stacks/commit/842a0d6)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- list bundleRouteUrl in the native catalog ([ca3b753](https://github.com/stacksjs/stacks/commit/ca3b753)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.762...v0.75.763)
 
 ## ✨ Features
