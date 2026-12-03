@@ -278,8 +278,8 @@ async function acquireSqliteLock(
       }
     }
 
-    // Lock file exists. If it's stale (older than STALE_LOCK_MS), the
-    // holder probably crashed without unlinking. Reclaim and retry.
+    // Lock file exists. If its owner has exited (or, when the owner is
+    // unreadable, the file is older than STALE_LOCK_MS), reclaim and retry.
     reclaimIfStale(path)
 
     if (Date.now() - start >= timeoutMs)
@@ -301,7 +301,7 @@ function tryCreateLockFile(path: string): boolean {
   try {
     const fd = openSync(path, 'wx')
     try {
-      const payload = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })
+      const payload = JSON.stringify({ pid: process.pid, host: hostname(), startedAt: new Date().toISOString() })
       writeFileSync(fd, Buffer.from(payload, 'utf8'))
     }
     finally {
@@ -318,9 +318,14 @@ function tryCreateLockFile(path: string): boolean {
 
 function reclaimIfStale(path: string): void {
   try {
-    const st = statSync(path)
-    const age = Date.now() - st.mtimeMs
-    if (age <= STALE_LOCK_MS || lockOwnerIsAlive(path)) return
+    // A recorded owner that has exited cannot be holding the lock, whatever
+    // its age: reclaim it now rather than make every waiter time out first
+    // (a crashed test run blocked the next one for STALE_LOCK_MS, longer
+    // than DEFAULT_TIMEOUT_MS). Only a lock whose owner cannot be read (a
+    // legacy file, or one caught between create and write) waits for age.
+    const owner = lockOwner(path)
+    if (owner === 'alive') return
+    if (owner === 'unknown' && Date.now() - statSync(path).mtimeMs <= STALE_LOCK_MS) return
     try {
       unlinkSync(path)
     }
@@ -336,30 +341,35 @@ function reclaimIfStale(path: string): void {
 }
 
 /**
- * Check the PID written by the lock holder without making the lock's age
- * itself a reason to break it. `kill(pid, 0)` does not send a signal; it only
- * asks the OS whether that PID currently exists. EPERM also means the process
- * exists, just without permission to signal it.
+ * Check the PID written by the lock holder. `kill(pid, 0)` does not send a
+ * signal; it only asks the OS whether that PID currently exists. EPERM also
+ * means the process exists, just without permission to signal it.
  *
- * Malformed or legacy lock files return false so age-based recovery remains
- * available for locks that cannot identify their owner.
+ * A PID only means something on the host that wrote it (two containers
+ * sharing a database volume see each other's PIDs as dead), so a lock
+ * written elsewhere, a malformed or legacy file without a host, and one
+ * read between its creation and the write of its payload are `unknown`:
+ * age-based recovery remains available for those.
  */
-function lockOwnerIsAlive(path: string): boolean {
+function lockOwner(path: string): 'alive' | 'dead' | 'unknown' {
+  let pid: unknown
+  let host: unknown
   try {
-    const payload = JSON.parse(readFileSync(path, 'utf8')) as { pid?: unknown }
-    const pid = payload.pid
-    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0)
-      return false
-    try {
-      process.kill(pid, 0)
-      return true
-    }
-    catch (error) {
-      return (error as { code?: string }).code === 'EPERM'
-    }
+    ({ pid, host } = JSON.parse(readFileSync(path, 'utf8')) as { pid?: unknown, host?: unknown })
   }
   catch {
-    return false
+    return 'unknown'
+  }
+  if (host !== hostname())
+    return 'unknown'
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0)
+    return 'unknown'
+  try {
+    process.kill(pid, 0)
+    return 'alive'
+  }
+  catch (error) {
+    return (error as { code?: string }).code === 'EPERM' ? 'alive' : 'dead'
   }
 }
 

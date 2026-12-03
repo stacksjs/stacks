@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { userDatabasePath } from '@stacksjs/path'
@@ -94,9 +94,30 @@ describe('acquireMigrationLock (sqlite) - stacksjs/stacks#1876 D-1', () => {
   })
 
   test('does NOT reclaim an old lock while its owner is still alive', async () => {
-    writeFileSync(lockPath, JSON.stringify({ pid: process.pid, startedAt: '2020-01-01T00:00:00Z' }))
+    writeFileSync(lockPath, JSON.stringify({ pid: process.pid, host: hostname(), startedAt: '2020-01-01T00:00:00Z' }))
     const oldTime = (Date.now() - 120_000) / 1000
     utimesSync(lockPath, oldTime, oldTime)
+
+    await expect(
+      acquireMigrationLock('sqlite', null, { sqliteLockPath: lockPath, timeoutMs: 300 }),
+    ).rejects.toThrow(/another migration is in progress/i)
+  })
+
+  test('reclaims a fresh lock at once when its owner on this host has exited', async () => {
+    // A crashed run (a test killed by its hook timeout) left its lock behind;
+    // the next run must not wait STALE_LOCK_MS, longer than its own timeout.
+    const exited = Bun.spawnSync(['true'])
+    writeFileSync(lockPath, JSON.stringify({ pid: exited.pid, host: hostname(), startedAt: new Date().toISOString() }))
+
+    const handle = await acquireMigrationLock('sqlite', null, { sqliteLockPath: lockPath, timeoutMs: 300 })
+    expect((JSON.parse(readFileSync(lockPath, 'utf8')) as { pid: number }).pid).toBe(process.pid)
+    await handle.release()
+  })
+
+  test('does NOT trust a dead-looking PID written on another host', async () => {
+    // Another container sharing the volume: its PID means nothing here.
+    const exited = Bun.spawnSync(['true'])
+    writeFileSync(lockPath, JSON.stringify({ pid: exited.pid, host: `${hostname()}-other`, startedAt: new Date().toISOString() }))
 
     await expect(
       acquireMigrationLock('sqlite', null, { sqliteLockPath: lockPath, timeoutMs: 300 }),
