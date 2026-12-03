@@ -400,6 +400,28 @@ export interface MacosDesktopConfig {
   /** Items above the app's windows in its Dock menu (right-click the Dock icon). */
   dockMenu?: MacosDockMenuItem[]
   /**
+   * Run as a menu-bar app: no Dock icon (`LSUIElement`) and no window at
+   * launch. The app lives in its `statusItems`, and opens its main screen when
+   * something asks for it. Needs at least one status item. Default `false`.
+   */
+  menuBarOnly?: boolean
+  /**
+   * Items in the menu bar, made at launch. Screens add, change and remove
+   * them at run time through `craft.desktop.statusItem`.
+   *
+   * ```ts
+   * statusItems: [{ id: 'geocode', icon: 'mappin.and.ellipse', tooltip: 'Quick geocode', popover: { screen: 'QuickGeocode', width: 320, height: 420 } }]
+   * ```
+   */
+  statusItems?: MacosStatusItem[]
+  /**
+   * System-wide shortcuts registered at launch, heard through
+   * `craft.desktop.onGlobalShortcut` whichever app is frontmost. One another
+   * app or macOS holds is not registered, and `craft.desktop.shortcuts.list()`
+   * says why.
+   */
+  globalShortcuts?: MacosGlobalShortcut[]
+  /**
    * In-app updates for the copy people download from you (`buddy
    * release:desktop`, a Developer ID build): the feed the app asks and the
    * keys it trusts, the same shape as `webview.updates`. The app's screens
@@ -459,6 +481,50 @@ export interface MacosPermissions {
   downloads?: boolean | 'read-only'
   /** Printing (`com.apple.security.print`). */
   printing?: boolean
+}
+
+export interface MacosStatusItem {
+  /** The name screens receive in its events (`craft.desktop.statusItem.onClick`). */
+  id: string
+  /** Text beside or instead of the icon. */
+  title?: string
+  /** An SF Symbol, drawn as a template image so it follows light, dark and tinted menu bars. */
+  icon?: string
+  /** `false` keeps the symbol's own colours. Default `true`. */
+  template?: boolean
+  tooltip?: string
+  accessibilityLabel?: string
+  /** Opens on a click, or on a right click when the item also has a popover. Choices arrive through `craft.desktop.onCommand`. */
+  menu?: MacosMenuItem[]
+  /** A native screen shown under the item on a click; it closes on Escape and on a click outside it unless pinned. */
+  popover?: {
+    /** One of `nativeScreens`. */
+    screen: string
+    width?: number
+    height?: number
+    params?: Record<string, unknown>
+    pinned?: boolean
+  }
+}
+
+export interface MacosMenuItem {
+  /** The command screens receive when it is chosen. */
+  id?: string
+  label?: string
+  /** Shown beside the label, as `cmd+shift+k`. */
+  shortcut?: string
+  separator?: boolean
+  disabled?: boolean
+  checked?: boolean
+  /** An SF Symbol. */
+  icon?: string
+}
+
+export interface MacosGlobalShortcut {
+  /** The name screens receive in `craft.desktop.onGlobalShortcut`. */
+  id: string
+  /** `cmd+shift+space`, or `CommandOrControl+Shift+Space`: modifiers, then the key. */
+  accelerator: string
 }
 
 export interface MacosDockMenuItem {

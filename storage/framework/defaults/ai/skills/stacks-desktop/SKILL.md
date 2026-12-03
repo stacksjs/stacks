@@ -377,6 +377,7 @@ export default {
     defaultBrowser: true,            // http/https URL types, HTML/XHTML/webarchive/PDF document types
     permissions: { camera: true, microphone: 'For calls in web pages.', location: true, downloads: true, printing: true },
     dockMenu: [{ title: 'New Window', action: 'new-window' }],
+    // menuBarOnly, statusItems, globalShortcuts: see Menu-bar apps below
   },
 } satisfies DesktopConfig
 ```
@@ -407,6 +408,38 @@ export default {
   `usageDescriptions` entry wins).
 - `webkit` needs a craft-native whose `buildMacOSNative` takes `webkit`; the build checks Craft's source and fails by
   name rather than building a host with blank web views. `dockMenu` reaches the host through `craft-app.json`.
+
+### Menu-bar apps (`macos.menuBarOnly`, `macos.statusItems`, `macos.globalShortcuts`)
+
+A native-screen app can live in the menu bar and answer system-wide shortcuts:
+
+```ts
+macos: {
+  nativeScreens: ['Main', 'QuickGeocode'],
+  menuBarOnly: true, // no Dock icon (LSUIElement) and no window at launch
+  statusItems: [{
+    id: 'geocode',
+    icon: 'mappin.and.ellipse', // SF Symbol, a template image unless template: false
+    tooltip: 'Quick geocode',
+    popover: { screen: 'QuickGeocode', width: 320, height: 420 }, // closes on Escape / outside click unless pinned
+    menu: [{ id: 'open-studio', label: 'Open Studio' }, { separator: true }, { id: 'quit', label: 'Quit' }],
+  }],
+  globalShortcuts: [{ id: 'summon', accelerator: 'cmd+shift+space' }],
+},
+```
+
+- All three reach the host through `craft-app.json`; a popover's `screen` is written as the host's `route` and must
+  be one of `nativeScreens`. `menuBarOnly` needs at least one status item.
+- With a menu and a popover, a left click opens the popover and a right click the menu. Menu choices arrive through
+  `craft.desktop.onCommand`.
+- Screens change items at run time with `craft.desktop.statusItem` (`create`, `update`, `remove`, `show`, `hide`,
+  `setPinned`, `onClick`, `onRightClick`, `onPopoverShow`, `onPopoverHide`). They register shortcuts with
+  `craft.desktop.shortcuts` (`register`, `unregister`, `unregisterAll`, `isRegistered`, `list`) and hear presses
+  through `craft.desktop.onGlobalShortcut`.
+- Accelerators use the menu `shortcut` syntax or `CommandOrControl+Shift+K`, and need cmd, ctrl or alt unless the key
+  is F1 to F20. The build checks this with `acceleratorProblem`. The host refuses a combination macOS or another app
+  holds (`SHORTCUT_TAKEN`), and `list()` reports a declared one it could not register with the reason.
+- Shortcuts use Carbon's `RegisterEventHotKey`: no Accessibility permission, sandbox and Mac App Store safe.
 
 ### Updates and direct distribution (`macos.updates`)
 

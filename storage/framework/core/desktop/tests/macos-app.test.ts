@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  acceleratorProblem,
   hostArguments,
   ICONSET_SIZES,
   macosOutputDirectory,
@@ -86,6 +87,74 @@ describe('host settings', () => {
     const args = hostArguments(config, '/tmp/native-screen.js')
     expect(args).toContain('--no-session')
     expect(args.slice(0, 4)).toEqual(['--api-url', 'https://library.example.com', '--native-bundle', '/tmp/native-screen.js'])
+  })
+})
+
+describe('menu-bar apps', () => {
+  const menuBar = {
+    ...base,
+    nativeScreens: ['Main', 'QuickGeocode'],
+    menuBarOnly: true,
+    statusItems: [{
+      id: 'geocode',
+      icon: 'mappin.and.ellipse',
+      tooltip: 'Quick geocode',
+      popover: { screen: 'QuickGeocode', width: 320, height: 420 },
+      menu: [{ id: 'open-studio', label: 'Open Studio' }, { separator: true }, { id: 'quit', label: 'Quit' }],
+    }],
+    globalShortcuts: [{ id: 'summon', accelerator: 'CommandOrControl+Shift+Space' }],
+  }
+
+  test('the host reads the mode, its items with popovers by route, and the shortcuts', () => {
+    const config = resolveMacosDesktop(menuBar, '1.0.0')
+    expect(validateMacosDesktop(config)).toEqual([])
+    const parsed = JSON.parse(renderHostConfig(config))
+    expect(parsed.menuBarOnly).toBe(true)
+    expect(parsed.statusItems).toEqual([{
+      id: 'geocode',
+      icon: 'mappin.and.ellipse',
+      tooltip: 'Quick geocode',
+      popover: { route: 'QuickGeocode', width: 320, height: 420 },
+      menu: [{ id: 'open-studio', label: 'Open Studio' }, { separator: true }, { id: 'quit', label: 'Quit' }],
+    }])
+    expect(parsed.globalShortcuts).toEqual([{ id: 'summon', accelerator: 'CommandOrControl+Shift+Space' }])
+    expect(hostArguments(config, '/tmp/native-screen.js')).toContain('--menu-bar-only')
+  })
+
+  test('a menu-bar app has no Dock icon, and an ordinary one says nothing about it', () => {
+    expect(renderMacosInfoPlist(resolveMacosDesktop(menuBar, '1.0.0')).xml).toContain('<key>LSUIElement</key><true/>')
+    expect(renderMacosInfoPlist(resolveMacosDesktop(base, '1.0.0')).xml).not.toContain('LSUIElement')
+    const parsed = JSON.parse(renderHostConfig(resolveMacosDesktop(base, '1.0.0')))
+    for (const key of ['menuBarOnly', 'statusItems', 'globalShortcuts']) expect(parsed[key]).toBeUndefined()
+  })
+
+  test('names each mistake in the items and shortcuts', () => {
+    const errors = validateMacosDesktop(resolveMacosDesktop({
+      ...base,
+      menuBarOnly: true,
+      statusItems: [
+        { id: 'a', popover: { screen: 'Missing', width: -1 }, menu: [{ label: 'No id' }] },
+        { id: 'a', title: 'Again' },
+      ],
+      globalShortcuts: [{ id: 's', accelerator: 'k' }, { id: 's', accelerator: 'hyper+k' }, { id: 't', accelerator: 'cmd+' }],
+    }, '1.0.0')).join('\n')
+    expect(errors).toContain('macos.statusItems[0] needs an icon or a title')
+    expect(errors).toContain('macos.statusItems[0].popover.screen "Missing"')
+    expect(errors).toContain('macos.statusItems[0].popover.width')
+    expect(errors).toContain('macos.statusItems[0].menu[0] needs an id and a label')
+    expect(errors).toContain('macos.statusItems[1]: the id "a" is used twice')
+    expect(errors).toContain('macos.globalShortcuts[0].accelerator needs cmd, ctrl or alt')
+    expect(errors).toContain('macos.globalShortcuts[1]: the id "s" is used twice')
+    expect(errors).toContain('"hyper", which is not a modifier')
+    expect(errors).toContain('macos.globalShortcuts[2].accelerator is not a shortcut')
+    expect(validateMacosDesktop(resolveMacosDesktop({ ...base, menuBarOnly: true }, '1.0.0')).join()).toContain('menuBarOnly needs at least one')
+  })
+
+  test('accelerators follow the host\'s rules', () => {
+    for (const ok of ['cmd+shift+k', 'CommandOrControl+Shift+Space', 'ctrl+alt+f', 'f5', 'alt+up', 'cmd+plus', 'cmd+,'])
+      expect(acceleratorProblem(ok)).toBeNull()
+    for (const bad of ['k', 'shift+k', 'cmd+wat', 'super+hyper+k', '', 'cmd++'])
+      expect(acceleratorProblem(bad)).not.toBeNull()
   })
 })
 

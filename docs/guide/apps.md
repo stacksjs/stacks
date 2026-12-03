@@ -97,7 +97,7 @@ bun run dev:desktop                 # build the screens, start the agent, open t
 bun run build:desktop               # a signed .app in storage/framework/desktop/macos
 ```
 
-That writes `config/desktop.ts` with `macos.agent: true`, one screen in `resources/native/Main.stx`, and the agent's own routes in `app/Desktop/Agent.ts`. The agent also serves everything in `routes/`, and only the app's own window can call it: it hands that window an HttpOnly session cookie at `/native/session`, new on every launch, and refuses any request without it or with a Host header that is not its own. `macos.webkit`, `macos.defaultBrowser`, `macos.permissions` and `macos.dockMenu` cover what a browser needs; see the `stacks-desktop` skill for each.
+That writes `config/desktop.ts` with `macos.agent: true`, one screen in `resources/native/Main.stx`, and the agent's own routes in `app/Desktop/Agent.ts`. The agent also serves everything in `routes/`, and only the app's own window can call it: it hands that window an HttpOnly session cookie at `/native/session`, new on every launch, and refuses any request without it or with a Host header that is not its own. `macos.webkit`, `macos.defaultBrowser`, `macos.permissions` and `macos.dockMenu` cover what a browser needs; see the `stacks-desktop` skill for each. `macos.menuBarOnly`, `macos.statusItems` and `macos.globalShortcuts` make a menu-bar app: a status item with a menu or a popover screen, and system-wide shortcuts.
 
 ### Desktop Configuration
 

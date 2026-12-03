@@ -111,6 +111,7 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
     if (!item?.action?.trim()) errors.push(`macos.dockMenu[${index}] needs an action`)
   }
   const names = Object.keys(macosScreens(config))
+  errors.push(...menuBarProblems(config, names))
   if (!names.length) errors.push('macos.nativeScreens must name at least one screen')
   if (names.length && !names.includes(config.initialScreen)) errors.push(`macos.initialScreen "${config.initialScreen}" is not one of the native screens (${names.join(', ')})`)
   for (const scheme of config.urlSchemes ?? []) if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) errors.push(`macos.urlSchemes: "${scheme}" is not a valid URL scheme`)
@@ -161,6 +162,59 @@ export function macosScreens(config: Pick<MacosDesktopConfig, 'nativeScreens' | 
   return { ...config.nativeScreens }
 }
 
+/** Modifiers an accelerator may name, as the AppKit host reads them. */
+const ACCELERATOR_MODIFIERS = new Set(['cmd', 'command', 'meta', 'super', 'cmdorctrl', 'commandorcontrol', 'commandorctrl', 'cmdorcontrol', 'ctrl', 'control', 'alt', 'option', 'opt', 'shift'])
+/** Keys an accelerator may end with, beside letters, digits and F1 to F20. */
+const ACCELERATOR_KEYS = new Set(['-', 'minus', '=', 'equal', 'plus', '[', ']', ';', '\'', ',', '.', '/', '\\', '`', 'space', 'return', 'enter', 'tab', 'escape', 'esc', 'backspace', 'delete', 'forwarddelete', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown'])
+
+/** Why a global shortcut's accelerator would be refused by the host, or null when it would not. */
+export function acceleratorProblem(accelerator: string): string | null {
+  const parts = accelerator.toLowerCase().split('+').map(part => part.trim())
+  const key = parts.at(-1) ?? ''
+  if (!key || parts.slice(0, -1).includes('')) return 'is not a shortcut: write modifiers and a key, like cmd+shift+k'
+  const unknown = parts.slice(0, -1).find(part => !ACCELERATOR_MODIFIERS.has(part))
+  if (unknown) return `names "${unknown}", which is not a modifier: use cmd, ctrl, alt or shift`
+  const functionKey = /^f(?:[1-9]|1\d|20)$/.test(key)
+  if (!/^[a-z0-9]$/.test(key) && !functionKey && !ACCELERATOR_KEYS.has(key)) return `ends with "${key}", which is not a key a shortcut can use`
+  const modifiers = parts.slice(0, -1)
+  if (!functionKey && !modifiers.some(part => part !== 'shift')) return 'needs cmd, ctrl or alt: without one it would take the key from every app\'s typing'
+  return null
+}
+
+function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): string[] {
+  const errors: string[] = []
+  const items = config.statusItems ?? []
+  if (config.menuBarOnly && !items.length) errors.push('macos.menuBarOnly needs at least one macos.statusItems entry: without one the app has no way to be reached')
+  const seen = new Set<string>()
+  for (const [index, item] of items.entries()) {
+    const where = `macos.statusItems[${index}]`
+    if (!item?.id?.trim()) errors.push(`${where} needs an id`)
+    else if (seen.has(item.id)) errors.push(`${where}: the id "${item.id}" is used twice`)
+    else seen.add(item.id)
+    if (!item?.icon?.trim() && !item?.title?.trim()) errors.push(`${where} needs an icon or a title`)
+    if (item?.popover) {
+      if (!screens.includes(item.popover.screen)) errors.push(`${where}.popover.screen "${item.popover.screen}" is not one of the native screens (${screens.join(', ')})`)
+      for (const side of ['width', 'height'] as const) {
+        const value = item.popover[side]
+        if (value !== undefined && !(Number.isFinite(value) && value > 0)) errors.push(`${where}.popover.${side} must be a positive number of points`)
+      }
+    }
+    for (const [position, entry] of (item?.menu ?? []).entries()) {
+      if (!entry?.separator && (!entry?.id?.trim() || !entry?.label?.trim())) errors.push(`${where}.menu[${position}] needs an id and a label, or separator: true`)
+    }
+  }
+  const shortcuts = new Set<string>()
+  for (const [index, shortcut] of (config.globalShortcuts ?? []).entries()) {
+    const where = `macos.globalShortcuts[${index}]`
+    if (!shortcut?.id?.trim()) errors.push(`${where} needs an id`)
+    else if (shortcuts.has(shortcut.id)) errors.push(`${where}: the id "${shortcut.id}" is used twice`)
+    else shortcuts.add(shortcut.id)
+    const problem = typeof shortcut?.accelerator === 'string' ? acceleratorProblem(shortcut.accelerator) : 'is missing'
+    if (problem) errors.push(`${where}.accelerator ${problem}`)
+  }
+  return errors
+}
+
 /**
  * What the host reads from `Contents/Resources/craft-app.json` when Finder
  * launches it with no arguments. `updates` is written for a development or
@@ -185,8 +239,19 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
     ...(window.trafficLights ? { trafficLights: window.trafficLights } : {}),
     ...(config.webkit ? { webkit: true } : {}),
     ...(config.dockMenu?.length ? { dockMenu: config.dockMenu.map(item => ({ title: item.title, action: item.action })) } : {}),
+    ...(config.menuBarOnly ? { menuBarOnly: true } : {}),
+    ...(config.statusItems?.length ? { statusItems: config.statusItems.map(hostStatusItem) } : {}),
+    ...(config.globalShortcuts?.length ? { globalShortcuts: config.globalShortcuts.map(({ id, accelerator }) => ({ id, accelerator })) } : {}),
     ...(config.updates && macosSelfUpdates(config, distribution) ? { updates: macosHostUpdates(config.updates) } : {}),
   }, null, 2)}\n`
+}
+
+/** A status item as the host reads it: a popover names its screen as the host's `route`. */
+function hostStatusItem(item: NonNullable<ResolvedMacosDesktop['statusItems']>[number]): Record<string, unknown> {
+  const { popover, ...rest } = item
+  if (!popover) return rest
+  const { screen, ...size } = popover
+  return { ...rest, popover: { route: screen, ...size } }
 }
 
 /** The host's command line, for a bare executable run during development. */
@@ -209,6 +274,7 @@ function windowArguments(config: ResolvedMacosDesktop): string[] {
     '--title', config.appName, '--route', config.initialScreen,
     '--titlebar-style', window.titlebarStyle ?? 'standard', '--width', String(window.width), '--height', String(window.height), '--min-width', String(window.minWidth), '--min-height', String(window.minHeight),
     ...(window.trafficLights ? ['--traffic-lights', window.trafficLights.join(',')] : []),
+    ...(config.menuBarOnly ? ['--menu-bar-only'] : []),
   ]
 }
 
@@ -262,6 +328,8 @@ export function renderMacosInfoPlist(config: ResolvedMacosDesktop, options: Maco
   // Security would otherwise refuse every plain-http page in its web views.
   if (config.defaultBrowser && declared.NSAppTransportSecurity === undefined)
     declared.NSAppTransportSecurity = { NSAllowsArbitraryLoadsInWebContent: true }
+  // A menu-bar app never shows a Dock icon, not even for the moment before the host says so.
+  if (config.menuBarOnly && declared.LSUIElement === undefined) declared.LSUIElement = true
   const { xml: extra, ignored } = renderUserlandPlistEntries(Object.fromEntries(Object.entries(declared).filter(([key]) => !owns.includes(key))))
   const owned = Object.keys(declared).filter(key => owns.includes(key))
   const urlTypes: Array<Record<string, unknown>> = []
