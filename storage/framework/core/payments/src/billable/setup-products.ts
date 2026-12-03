@@ -1,4 +1,4 @@
-import type Stripe from 'stripe'
+import Stripe from 'stripe'
 import type { SaasCoupon } from '@stacksjs/types'
 import type { Result } from '@stacksjs/error-handling'
 import { saas } from '@stacksjs/config'
@@ -43,16 +43,37 @@ export function stripeUnitAmount(amount: number): { unit_amount: number } | { un
   return { unit_amount_decimal: decimal }
 }
 
-/** A live price's per-unit amount, whole or decimal, as a number. */
-function liveAmount(price: { unit_amount?: number | null, unit_amount_decimal?: string | null }): number | undefined {
+/**
+ * A live price's per-unit amount, whole or decimal, as a number. The Stripe
+ * SDK returns decimals as `Stripe.Decimal`, whose string form is the exact
+ * value Stripe stored.
+ */
+function liveAmount(price: { unit_amount?: number | null, unit_amount_decimal?: string | Stripe.Decimal | null }): number | undefined {
   if (price.unit_amount_decimal !== undefined && price.unit_amount_decimal !== null)
-    return Number(price.unit_amount_decimal)
+    return Number(String(price.unit_amount_decimal))
   return price.unit_amount ?? undefined
 }
 
 /** The amount a price parameter set asks for, whole or decimal, as a number. */
 function wantedAmount(params: { unit_amount?: number, unit_amount_decimal?: string }): number | undefined {
   return params.unit_amount_decimal !== undefined ? Number(params.unit_amount_decimal) : params.unit_amount
+}
+
+/** The create request for a price: decimal amounts go to the SDK as `Stripe.Decimal`, which serializes exactly. */
+function priceCreateParams(params: PriceParams): Stripe.PriceCreateParams {
+  const { unit_amount_decimal, tiers, ...rest } = params
+  return {
+    ...rest,
+    ...(unit_amount_decimal !== undefined ? { unit_amount_decimal: Stripe.Decimal.from(unit_amount_decimal) } : {}),
+    ...(tiers
+      ? {
+          tiers: tiers.map(({ unit_amount_decimal: decimal, ...tier }) => ({
+            ...tier,
+            ...(decimal !== undefined ? { unit_amount_decimal: Stripe.Decimal.from(decimal) } : {}),
+          })),
+        }
+      : {}),
+  }
 }
 
 export interface SetupProductsOptions {
@@ -107,7 +128,7 @@ async function findPriceByLookupKey(lookupKey: string): Promise<Stripe.Price | u
 /** True when the live price already encodes exactly what the config asks for. */
 function priceMatches(price: Stripe.Price, params: PriceParams): boolean {
   const recurring = price.recurring as (Stripe.Price.Recurring & { meter?: string | null }) | null
-  const tiers = (price as Stripe.Price & { tiers?: Array<{ up_to: number | null, unit_amount: number | null, unit_amount_decimal?: string | null, flat_amount: number | null }> }).tiers
+  const tiers = (price as Stripe.Price & { tiers?: Array<{ up_to: number | null, unit_amount: number | null, unit_amount_decimal?: string | Stripe.Decimal | null, flat_amount: number | null }> }).tiers
   const tiersMatch = !params.tiers || (Array.isArray(tiers) && tiers.length === params.tiers.length && params.tiers.every((tier, index) => {
     const live = tiers[index]!
     return (live.up_to ?? 'inf') === tier.up_to && liveAmount(live) === wantedAmount(tier) && (live.flat_amount ?? undefined) === tier.flat_amount
@@ -238,7 +259,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
         }
 
         if (!dryRun)
-          await stripe.prices.create(priceParams)
+          await stripe.prices.create(priceCreateParams(priceParams))
       }
     }
 

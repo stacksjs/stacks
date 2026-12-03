@@ -111,7 +111,8 @@ describe('metered prices from config', () => {
     const result = await createStripeProduct()
     expect(result.isErr).toBeFalsy()
     const overage = account.prices.find(p => p.lookup_key === 'pro_sessions_overage')
-    expect(overage.unit_amount_decimal).toBe('0.15')
+    // The SDK takes decimals as Stripe.Decimal and sends their exact string form.
+    expect(String(overage.unit_amount_decimal)).toBe('0.15')
     expect(overage.unit_amount).toBeUndefined()
     const tiered = account.prices.find(p => p.lookup_key === 'pro_requests_tiered')
     expect(tiered.unit_amount_decimal).toBeUndefined()

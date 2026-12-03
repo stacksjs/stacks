@@ -23,7 +23,7 @@ function resolvePantryBin(cwd: string): string {
     process.env.XDG_DATA_HOME ? join(process.env.XDG_DATA_HOME, 'pantry', 'global', 'bin', 'pantry') : undefined,
     join(home, '.local', 'share', 'pantry', 'global', 'bin', 'pantry'),
   ]
-  return candidates.find((candidate): candidate is string => Boolean(candidate) && existsSync(candidate)) ?? 'pantry'
+  return candidates.find((candidate): candidate is string => candidate !== undefined && candidate !== '' && existsSync(candidate)) ?? 'pantry'
 }
 
 export function install(buddy: CLI): void {
