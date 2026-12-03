@@ -52,6 +52,7 @@ export type DeepMerge<F, S> = S extends MergeLeaf | readonly unknown[] ? S
  * `key` or `refusal`, say) accepted any value and gave its callback no
  * parameter types.
  */
+// eslint-disable-next-line pickier/no-unused-vars
 export type DeepPartial<T> = T extends (...args: any[]) => any ? T : {
   [P in keyof T]?: DeepPartial<T[P]>
 }
