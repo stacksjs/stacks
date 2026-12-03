@@ -119,4 +119,17 @@ describe('describedResponses', () => {
 
     expect(base['200'].description).toBe('Successful response')
   })
+
+  it('documents a body under the media type the action names', () => {
+    const out = describedResponses({ responses: { 400: { description: 'Bad', contentType: 'application/problem+json', schema: { type: 'object' } } } }, BASE)
+    expect(out['400']).toEqual({ description: 'Bad', content: { 'application/problem+json': { schema: { type: 'object' } } } })
+    expect(describedResponses({ responses: { 404: { description: 'Gone', schema: { type: 'object' } } } }, BASE)['404']!.content).toHaveProperty('application/json')
+  })
+
+  it('drops the default 422 when the action renders validation failures itself', () => {
+    const own = { validationResponse: () => new Response(null, { status: 400 }) }
+    expect(describedResponses(own, BASE)).not.toHaveProperty('422')
+    expect(describedResponses({ ...own, responses: { 422: { description: 'Unprocessable' } } }, BASE)['422']).toEqual({ description: 'Unprocessable' })
+    expect(describedResponses({}, BASE)).toHaveProperty('422')
+  })
 })

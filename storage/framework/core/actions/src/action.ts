@@ -66,6 +66,8 @@ type InferRequest<TModel, TValidations, TPath extends string> =
 export interface ActionResponse {
   description: string
   schema?: Record<string, unknown>
+  /** Media type of the body `schema` describes. Default `application/json`. */
+  contentType?: string
 }
 
 /** Documented answers, keyed by status code. */

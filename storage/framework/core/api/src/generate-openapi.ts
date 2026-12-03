@@ -172,19 +172,31 @@ export function describedResponses(action: Record<string, unknown> | null, base:
 
   if (documented && typeof documented === 'object') {
     for (const [status, answer] of Object.entries(documented as Record<string, unknown>)) {
-      const shape = answer as { description?: unknown, schema?: unknown }
+      const shape = answer as { description?: unknown, schema?: unknown, contentType?: unknown }
 
       if (!shape || typeof shape !== 'object' || typeof shape.description !== 'string')
         continue
 
+      // An error body is often not plain JSON: `application/problem+json`
+      // (RFC 9457) is the usual case, and a client keys its parser on it.
+      const contentType = typeof shape.contentType === 'string' && shape.contentType ? shape.contentType : 'application/json'
       responses[String(status)] = {
         description: shape.description,
         ...(shape.schema && typeof shape.schema === 'object'
-          ? { content: { 'application/json': { schema: shape.schema as SchemaObject } } }
+          ? { content: { [contentType]: { schema: shape.schema as SchemaObject } } }
           : {}),
       }
     }
   }
+
+  // The default 422 describes the router's own validation body. An action with
+  // a `validationResponse` answers a failed validation in a shape of its own,
+  // under whatever status it chose, so the default would document a response
+  // it never sends. It stays only if the action documents a 422 itself.
+  const ownValidation = typeof action?.validationResponse === 'function'
+  const documents422 = !!documented && typeof documented === 'object' && '422' in (documented as Record<string, unknown>)
+  if (ownValidation && !documents422)
+    delete responses['422']
 
   const headers = action?.responseHeaders
 
