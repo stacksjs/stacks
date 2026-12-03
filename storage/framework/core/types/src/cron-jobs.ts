@@ -146,6 +146,14 @@ export interface JobOptions<T = unknown> {
    */
   timeout?: number
   /**
+   * The job's own reservation lease. While it runs, the worker renews its
+   * reservation every third of `ttlSeconds`; a job whose worker died returns
+   * to the queue within `ttlSeconds` of the last renewal. Defaults to
+   * `STACKS_QUEUE_RESERVATION_TTL_SEC` (1 hour) on the database driver and to
+   * the queue's `stalledThreshold` on Redis.
+   */
+  lease?: { ttlSeconds: number }
+  /**
    * Unique job key to prevent duplicates
    */
   key?: string

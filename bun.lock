@@ -1230,7 +1230,7 @@
       "version": "0.75.766",
       "dependencies": {
         "@stacksjs/action-runner": "workspace:*",
-        "@stacksjs/bun-queue": "^0.1.8",
+        "@stacksjs/bun-queue": "^0.1.9",
         "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/cron": "workspace:*",
@@ -1806,7 +1806,7 @@
 
     "@stacksjs/bumpx": ["@stacksjs/bumpx@0.2.35", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "@stacksjs/logsmith": "^0.2.16", "bunfig": "^0.15.6" }, "bin": { "bumpx": "./dist/bin/cli.js" } }, "sha512-UMdiwgIKbKKKxXr7bqv5/W0UIA8TrqoAYZlVpez7CRIpmPQtDyzwdntEhlbSheqWMTnUYos5XXKRZCQlRGYdMQ=="],
 
-    "@stacksjs/bun-queue": ["@stacksjs/bun-queue@0.1.8", "", {}, "sha512-4nrKGXksRW/57VJqpLQmnX5SI9yE4OsRKp60jE8MoZI4vzH45MJQrBzFgAiGITzmjnbmxHN1c5a9kG+kbp94rw=="],
+    "@stacksjs/bun-queue": ["@stacksjs/bun-queue@0.1.9", "", {}, "sha512-y2gMJsHniBe3sXHoGkt+eJx2ubtWbYaIhKuV+Z26BuCPGprnCVLgRnBktyMIGeuFtRVUQRI+gBrLM2NLh1wgjQ=="],
 
     "@stacksjs/bun-router": ["@stacksjs/bun-router@0.1.25", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "ts-rate-limiter": "^0.4.2" }, "peerDependencies": { "@stacksjs/stx": ">=0.2.227" }, "optionalPeers": ["@stacksjs/stx"], "bin": { "router": "./dist/cli.js", "bun-router": "./dist/cli.js" } }, "sha512-RwBNr0H58weD4M3Pz1M0W9aTcfXw8dlN9a7GQmZWyPO0ti0WeD4meDKJ/GazQW2zXAiP7YJRXZ1g0fb1urKOKQ=="],
 

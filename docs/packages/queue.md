@@ -191,6 +191,28 @@ export default { name: 'BuildTiles', async handle(payload) {
 } }
 ```
 
+#### A job's own lease
+
+The reservation TTL suits most jobs, but it is one number for the whole app: an hour is a long wait before a crashed worker's quick job runs again, and a job that may legitimately sit in one native call for longer than the TTL needs more. A job can set its own lease, on the dispatch or in its job file:
+
+```ts
+await job('SendReceipt', { orderId }).lease(60).dispatch()   // recovered within a minute of a crash
+
+export default {
+  name: 'BuildTiles',
+  lease: { ttlSeconds: 4 * 3600 },                              // every BuildTiles dispatch
+  async handle(payload) { /* ... */ },
+}
+```
+
+The worker renews a leased job every third of its own lease, and the sweep judges it by that lease rather than the TTL; a lease set on the dispatch wins over the job file's. Jobs without one keep the TTL.
+
+`buddy queue:status` lists running jobs with their last heartbeat and lease. A job whose heartbeat is older than its lease is shown as overdue: its worker has stopped, and the next sweep returns it to the queue.
+
+On the Redis driver the same applies through bun-queue: the worker heartbeats each running job, a job is stalled once it goes `stalledThreshold` milliseconds (`config/queue.ts`, default 30 seconds) or its own `lease` without one, and `heartbeat()` renews it from inside a handler.
+
+The SQS driver is not implemented yet (`QUEUE_DRIVER` accepts `database`, `redis` and `sync`); when it is, a lease will map to extending the message's visibility timeout.
+
 ## Queue Workers
 
 ### Starting Workers

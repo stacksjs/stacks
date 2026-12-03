@@ -2,6 +2,7 @@ import { queueActionOptions } from './options'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { db } from '@stacksjs/database'
+import { describeReservation } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const queueName = options.queue
@@ -89,6 +90,28 @@ try {
   console.log(`  Delayed: ${totalDelayed}`)
   console.log(`  Failed: ${totalFailed}`)
   console.log(`  Total: ${totalPending + totalProcessing + totalDelayed + totalFailed}`)
+
+  // Running jobs and their leases (stacksjs/stacks#3572). A running job's
+  // `reserved_at` is its last heartbeat: the worker renews it every third of
+  // the job's lease, so one older than the lease belongs to a worker that has
+  // stopped, and the sweep will hand the job to another.
+  const running = allJobs.filter(job => job.reserved_at)
+  if (running.length > 0) {
+    const seconds = (n: number): string => n >= 3600 ? `${Math.floor(n / 3600)}h${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}m` : n >= 60 ? `${Math.floor(n / 60)}m${String(n % 60).padStart(2, '0')}s` : `${n}s`
+    console.log('\nRunning:')
+    for (const job of running) {
+      const lease = describeReservation(job)
+      if (!lease)
+        continue
+      let name = '?'
+      try { name = String(JSON.parse(String(job.payload)).jobName ?? '?') }
+      catch {}
+      const state = lease.expiresInSec >= 0
+        ? `lease ${seconds(lease.leaseSec)}, expires in ${seconds(lease.expiresInSec)}`
+        : `lease ${seconds(lease.leaseSec)}, OVERDUE by ${seconds(-lease.expiresInSec)} - its worker stopped heartbeating; the sweep will requeue it`
+      console.log(`  #${job.id} ${name} on ${job.queue || 'default'} (attempt ${job.attempts}): last heartbeat ${seconds(lease.sinceHeartbeatSec)} ago, ${state}`)
+    }
+  }
 
   process.exit(0)
 }

@@ -59,6 +59,17 @@ export interface JobEnvelopeOptions {
   timeout?: number
   tries?: number
   backoff?: number | number[]
+  lease?: JobLeaseOptions
+}
+
+/**
+ * A job's own reservation lease (stacksjs/stacks#3572), overriding
+ * `STACKS_QUEUE_RESERVATION_TTL_SEC` for that job: while it runs, the worker
+ * renews the reservation every third of `ttlSeconds`; if its worker dies, the
+ * job is returned to the queue within `ttlSeconds` of the last renewal.
+ */
+export interface JobLeaseOptions {
+  ttlSeconds: number
 }
 
 export interface JobEnvelope {

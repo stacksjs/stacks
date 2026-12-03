@@ -174,6 +174,13 @@ export interface RedisConnectionConfig {
   stalledJobCheckInterval?: number
   /** Maximum stalled job retries */
   maxStalledJobRetries?: number
+  /**
+   * How long a running job may go without a heartbeat before it counts as
+   * stalled and is returned to the queue, in milliseconds (default 30000).
+   * The worker heartbeats each job at a third of this, or of the job's own
+   * `lease`, so a long job on a live worker is never run twice.
+   */
+  stalledThreshold?: number
   /** Enable distributed locking */
   distributedLock?: boolean
   /** Default dead letter queue options */

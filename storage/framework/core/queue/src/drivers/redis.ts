@@ -47,6 +47,8 @@ interface BunJobOptions {
   priority?: number
   lifo?: boolean
   timeout?: number
+  /** Stall threshold for this job in ms; bun-queue heartbeats it at a third of this. */
+  lease?: number
   jobId?: string
   dependsOn?: string | string[]
   keepJobs?: boolean
@@ -95,6 +97,7 @@ export class RedisQueue<T = any> {
       metrics: config.metrics,
       stalledJobCheckInterval: config.stalledJobCheckInterval,
       maxStalledJobRetries: config.maxStalledJobRetries,
+      stalledThreshold: config.stalledThreshold,
       distributedLock: config.distributedLock,
       defaultDeadLetterOptions: config.defaultDeadLetterOptions,
       horizontalScaling: config.horizontalScaling,
@@ -132,6 +135,7 @@ export class RedisQueue<T = any> {
       attempts: options?.maxTries,
       priority: options?.priority,
       timeout: options?.timeout ? options.timeout * 1000 : undefined,
+      lease: options?.lease?.ttlSeconds ? options.lease.ttlSeconds * 1000 : undefined,
       // Pass the per-attempt backoff array straight through (bun-queue takes
       // `number[]` in ms), instead of collapsing it to a single fixed delay
       // (stacksjs/stacks#1984). Stacks backoff is in seconds → ms, matching the

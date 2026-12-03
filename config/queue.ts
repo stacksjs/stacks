@@ -68,6 +68,9 @@ export default {
       stalledJobCheckInterval: 30000,
       // Maximum retries for stalled jobs
       maxStalledJobRetries: 3,
+      // A running job is stalled after this long without a heartbeat (ms).
+      // Workers heartbeat each job at a third of it, or of the job's `lease`.
+      stalledThreshold: 30000,
       // Rate limiting configuration
       limiter: env.QUEUE_RATE_LIMIT_ENABLED ? {
         max: Number(env.QUEUE_RATE_LIMIT_MAX || 100),

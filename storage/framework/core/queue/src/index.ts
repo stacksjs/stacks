@@ -27,6 +27,7 @@ export * from './bun-queue'
 // =============================================================================
 export { Job } from './action'
 export { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
+export { describeReservation, getReservationTtlSec, type ReservationLease } from './lease'
 export type { ProcessLeaseOwner } from './process-owner'
 
 // How a job runs an action it names by string. `@stacksjs/actions` registers

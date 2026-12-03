@@ -18,6 +18,7 @@ import { claimFromEnvelope, releaseUniqueLock, renewUniqueLock } from './unique-
 import { parseEnvelope } from './envelope'
 import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
+import { getReservationTtlSec, readJobLeaseSec } from './lease'
 
 /**
  * Keep a RUNNING worker alive through a failure in one job.
@@ -78,16 +79,33 @@ const inFlightDatabaseBatches = new Set<Promise<unknown>>()
 const reserveErrorLoggedAt = new Map<string, number>()
 let reservationScanAfter = 0
 
-function ownedReservationPayload(payload: string): string {
+/**
+ * The payload a claim writes: the envelope plus the claiming process (so the
+ * sweep can release a positively dead owner's job at once) and, when the job
+ * has one, its own lease in seconds (stacksjs/stacks#3572).
+ *
+ * The lease is resolved here, once - the dispatch's `lease` first, then the
+ * job file's - and stamped on the row as `_queueLeaseSec`, so the sweep, which
+ * may run in any worker process, reads every job's TTL from the row itself.
+ */
+async function claimPayload(payload: string): Promise<string> {
   const owner = captureProcessLeaseOwner()
-  if (!owner) return payload
   try {
     const envelope = JSON.parse(payload)
     if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return payload
-    return JSON.stringify({ ...envelope, _queueProcessOwner: owner })
+    const { jobDefaults, validLease } = await import('./job')
+    const lease = validLease(envelope.options?.lease)
+      ?? (typeof envelope.jobName === 'string' ? (await jobDefaults(envelope.jobName)).lease : undefined)
+    if (!owner && !lease) return payload
+    return JSON.stringify({
+      ...envelope,
+      ...(owner ? { _queueProcessOwner: owner } : {}),
+      ...(lease ? { _queueLeaseSec: lease.ttlSeconds } : {}),
+    })
   }
   catch { return payload }
 }
+
 
 /**
  * Track a job promise so {@link stopProcessor} can await it. The
@@ -100,19 +118,6 @@ function trackInFlight<T>(promise: Promise<T>, pending = inFlightJobs): Promise<
   return promise
 }
 
-/**
- * Reservation TTL — `reserved_at` rows older than this are eligible
- * for the sweep that requeues them. Default 1h; override via
- * `STACKS_QUEUE_RESERVATION_TTL_SEC`. Sized so a normal long-running
- * job (e.g. video transcode) finishes well under the window, but a
- * crashed worker's orphaned reservation isn't stranded forever.
- * See stacksjs/stacks#1872 Q-2.
- */
-function getReservationTtlSec(): number {
-  const raw = process.env.STACKS_QUEUE_RESERVATION_TTL_SEC
-  const n = raw === undefined ? Number.NaN : Number.parseInt(raw, 10)
-  return Number.isFinite(n) && n > 0 ? n : 3600
-}
 
 /**
  * How far retries are spread past their backoff delay, as a fraction of it.
@@ -189,27 +194,38 @@ function getSweepIntervalMs(): number {
  */
 async function sweepStaleReservations(): Promise<number> {
   const ttlSec = getReservationTtlSec()
-  const cutoff = Math.floor(Date.now() / 1000) - ttlSec
   const now = Math.floor(Date.now() / 1000)
+  const cutoff = now - ttlSec
   try {
     const { db } = await import('@stacksjs/database/runtime')
+    // Jobs on the default TTL: one indexed statement. A job with its own lease
+    // carries `_queueLeaseSec` on its row and is judged by that below instead,
+    // so a two-hour lease is not cut short by a one-hour default and a
+    // one-minute lease is not left waiting an hour. A payload that merely
+    // contains the marker text is only routed to the per-row check, which
+    // reads the real field, so the filter can never release a job early.
     const result = await db
       .updateTable('jobs')
       .set({ reserved_at: null, available_at: now })
       .where('reserved_at', '<=', cutoff)
+      .where('payload', 'not like', '%"_queueLeaseSec":%')
       .executeTakeFirst()
     let requeued = updatedRowCount(result)
-    // A positively dead local process needs no TTL wait. Walk bounded pages
-    // so foreign/live owners cannot starve a later abandoned reservation.
-    const owned = await db.selectFrom('jobs').select(['id', 'payload', 'reserved_at'])
-      .where('reserved_at', '>', cutoff).where('id', '>', reservationScanAfter)
+    // Leased jobs past their own TTL, and positively dead local owners, which
+    // need no TTL wait. Reserved rows number at most the workers' combined
+    // concurrency; walk bounded pages anyway so foreign/live owners cannot
+    // starve a later abandoned reservation.
+    const reserved = await db.selectFrom('jobs').select(['id', 'payload', 'reserved_at'])
+      .whereNotNull('reserved_at').where('id', '>', reservationScanAfter)
       .orderBy('id', 'asc').limit(128).execute()
-    reservationScanAfter = owned.length === 128 ? Number(owned.at(-1)!.id) : 0
-    for (const row of owned) {
-      let owner: unknown
-      try { owner = JSON.parse(String(row.payload))._queueProcessOwner }
+    reservationScanAfter = reserved.length === 128 ? Number(reserved.at(-1)!.id) : 0
+    for (const row of reserved) {
+      let envelope: { _queueProcessOwner?: unknown }
+      try { envelope = JSON.parse(String(row.payload)) }
       catch { continue }
-      if (processLeaseOwnerStatus(owner) !== 'dead') continue
+      const leaseSec = readJobLeaseSec(envelope)
+      const expired = Number(row.reserved_at) <= now - (leaseSec ?? ttlSec)
+      if (!expired && processLeaseOwnerStatus(envelope._queueProcessOwner) !== 'dead') continue
       const released = await db.updateTable('jobs').set({ reserved_at: null, available_at: now })
         .where('id', '=', row.id).where('reserved_at', '=', row.reserved_at!)
         .where('payload', '=', row.payload).executeTakeFirst()
@@ -217,9 +233,8 @@ async function sweepStaleReservations(): Promise<number> {
     }
     if (requeued > 0) {
       log.warn(
-        `[queue] Requeued ${requeued} job(s) after their owner exited or their reservation exceeded the `
-        + `${ttlSec}s TTL. Set `
-        + `STACKS_QUEUE_RESERVATION_TTL_SEC to tune.`,
+        `[queue] Requeued ${requeued} job(s) after their owner exited or they went a full lease without a heartbeat `
+        + `(${ttlSec}s unless the job sets its own). Set STACKS_QUEUE_RESERVATION_TTL_SEC, or a job's \`lease\`, to tune.`,
       )
     }
     return requeued
@@ -543,7 +558,7 @@ async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]
     if (!job || !workerRunning) break
 
     // Atomically reserve only if still unreserved (CAS pattern)
-    const payload = ownedReservationPayload(String(job.payload))
+    const payload = await claimPayload(String(job.payload))
     const result = await db
       .updateTable('jobs')
       // `jobs` is typed from the migration corpus (stacksjs/stacks#2409), but
@@ -588,10 +603,10 @@ export async function heartbeat(): Promise<void> {
  * TTL while the handler is alive, fenced on the previous value so a worker
  * that already lost the job cannot take it back. A killed worker stops
  * renewing, and the sweep recovers its job within one TTL of the last beat.
- * The job's unique lock, if it has one, is renewed with it.
+ * The job's unique lock, if it has one, is renewed with it. `ttlSec` is the
+ * job's own lease when it has one, else the reservation TTL.
  */
-function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined): { heartbeat: () => Promise<void>, stop: () => void } {
-  const ttlSec = getReservationTtlSec()
+function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined, ttlSec: number): { heartbeat: () => Promise<void>, stop: () => void } {
   let lost = false
   const beat = async (): Promise<void> => {
     if (lost)
@@ -691,7 +706,10 @@ async function processJob(job: any): Promise<void> {
   // unsaid (see `jobDefaults`).
   const declared = parsedJobName ? await (await import('./job')).jobDefaults(parsedJobName) : {}
 
-  const lease = startJobLease(job, uniqueClaim)
+  let stampedLeaseSec: number | undefined
+  try { stampedLeaseSec = readJobLeaseSec(JSON.parse(job.payload || '{}')) }
+  catch {}
+  const lease = startJobLease(job, uniqueClaim, stampedLeaseSec ?? declared.lease?.ttlSeconds ?? getReservationTtlSec())
   try {
     const payload = JSON.parse(job.payload || '{}')
     const timeoutSec = readJobTimeoutSec(payload) ?? declared.timeout
@@ -1178,7 +1196,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
       const { runJob } = await import('./job')
       // Same as the database driver: the dispatcher's id, when the envelope
       // carried one.
-      await runJob(data.jobName, { payload: data.payload, context: data.context, traceId: data.traceId })
+      // bun-queue heartbeats the job on a timer while this runs; `heartbeat()`
+      // inside the handler renews it at once, as on the database driver.
+      const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.() } }
+      await runningLease.run(redisLease, () => runJob(data.jobName, { payload: data.payload, context: data.context, traceId: data.traceId }))
 
       tracker.recordCompletion(workerId)
       await emitQueueEvent('job:completed', {

@@ -11,7 +11,7 @@ import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
 import { moveToDeadLetter } from './dead-letter'
-import type { JobEnvelope } from './envelope'
+import type { JobEnvelope, JobLeaseOptions } from './envelope'
 import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
 import type { UniqueJobOptions, UniqueLockClaim } from './unique-lock'
 import { acquireUniqueLock, releaseUniqueLock, uniqueLockClaim } from './unique-lock'
@@ -68,6 +68,13 @@ export interface JobDispatchOptions {
   timeout?: number
   /** Backoff delays in seconds */
   backoff?: number[]
+  /**
+   * This job's own reservation lease (stacksjs/stacks#3572). The worker renews
+   * the job's reservation every third of `ttlSeconds` while it runs; a job
+   * whose worker died returns to the queue within `ttlSeconds` of the last
+   * renewal. Defaults to `STACKS_QUEUE_RESERVATION_TTL_SEC` (1 hour).
+   */
+  lease?: JobLeaseOptions
   /** Additional context */
   context?: any
   /**
@@ -156,6 +163,15 @@ class JobBuilder {
    */
   timeout(seconds: number): this {
     this.options.timeout = seconds
+    return this
+  }
+
+  /**
+   * Set this job's reservation lease (in seconds): how long it may go without
+   * a heartbeat before it counts as abandoned. See `JobDispatchOptions.lease`.
+   */
+  lease(ttlSeconds: number): this {
+    this.options.lease = { ttlSeconds }
     return this
   }
 
@@ -334,6 +350,7 @@ class JobBuilder {
           timeout: this.options.timeout,
           tries: this.options.tries,
           backoff: this.options.backoff,
+          lease: this.options.lease,
         }, await currentTraceId(), this.options.context)
         const moved = await moveToDeadLetter({
           queue: this.options.queue || 'default',
@@ -463,6 +480,7 @@ class JobBuilder {
       timeout: this.options.timeout,
       tries: this.options.tries,
       backoff: this.options.backoff,
+      lease: this.options.lease,
     }, await currentTraceId(), this.options.context)
     if (this.uniqueClaim)
       (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
@@ -524,6 +542,7 @@ class JobBuilder {
       timeout: this.options.timeout,
       tries: this.options.tries,
       backoff: this.options.backoff,
+      lease: this.options.lease,
     }, await currentTraceId(), this.options.context)
     if (this.uniqueClaim)
       (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
@@ -562,6 +581,10 @@ class JobBuilder {
         maxTries: this.options.tries,
         timeout: this.options.timeout,
         backoff: this.options.backoff,
+        // The lease travels in bun-queue's own job options, where its
+        // stalled-job checker reads it in whichever process runs the check.
+        // A job file's declared lease applies when the dispatch sets none.
+        lease: this.options.lease ?? (await jobDefaults(this.name)).lease,
       },
     )
   }
@@ -887,6 +910,12 @@ export function clearJobNameIndex(): void {
   declaredNamesByDirectory.clear()
 }
 
+/** A usable `{ ttlSeconds }` lease, or undefined. */
+export function validLease(value: unknown): JobLeaseOptions | undefined {
+  const ttl = Number((value as { ttlSeconds?: unknown } | null | undefined)?.ttlSeconds)
+  return Number.isFinite(ttl) && ttl > 0 ? { ttlSeconds: ttl } : undefined
+}
+
 /**
  * What a job's own definition says about retrying it, for a dispatch that
  * did not.
@@ -899,12 +928,12 @@ export function clearJobNameIndex(): void {
  * job asks for three tries with 10/30/60s backoff. The worker reads these
  * when the envelope is silent; anything set on the dispatch still wins.
  */
-export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, unique?: boolean | UniqueJobOptions }> {
+export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, lease?: JobLeaseOptions, unique?: boolean | UniqueJobOptions }> {
   try {
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
-    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, unique?: unknown } | undefined
+    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, lease?: unknown, unique?: unknown } | undefined
     if (!definition || typeof definition !== 'object')
       return {}
 
@@ -915,6 +944,7 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
       queue: typeof definition.queue === 'string' && definition.queue.trim() ? definition.queue : undefined,
       tries: Number.isInteger(tries) && tries > 0 ? tries : undefined,
       timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : undefined,
+      lease: validLease(definition.lease),
       backoff: typeof backoff === 'number' || (Array.isArray(backoff) && backoff.every(delay => typeof delay === 'number'))
         ? backoff as number | number[]
         : undefined,
