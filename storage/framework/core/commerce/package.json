@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/commerce",
   "type": "module",
-  "version": "0.75.764",
+  "version": "0.75.765",
   "description": "Stacks commerce utilities.",
   "author": "Chris Breuer",
   "contributors": [

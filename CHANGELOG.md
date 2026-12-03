@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.764...v0.75.765)
+
+## ✨ Features
+
+- **cache**: atomic add (set-if-absent) and increment on every driver ([2343a3b](https://github.com/stacksjs/stacks/commit/2343a3b)) _(by Chris Breuer)_
+- **router**: a named rate limiter can render its own 429 ([a6a3dcd](https://github.com/stacksjs/stacks/commit/a6a3dcd)) _(by Chris Breuer)_
+- **auth**: updateApiKey, and an overlap window when rotating a key ([8c92ba4](https://github.com/stacksjs/stacks/commit/8c92ba4)) _(by Chris Breuer)_ ([#3555](https://github.com/stacksjs/stacks/issues/3555))
+
+## 🐛 Bug Fixes
+
+- **router**: keep the Server-Timing entries a handler set ([949c0c0](https://github.com/stacksjs/stacks/commit/949c0c0)) _(by Chris Breuer)_
+- **api**: document responses under their own media type, and no default 422 an action never sends ([b2b575d](https://github.com/stacksjs/stacks/commit/b2b575d)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- refresh the native skill catalog for the new cache tests ([73cbc37](https://github.com/stacksjs/stacks/commit/73cbc37)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: record the ts-cache 0.1.10 range in pantry.lock ([a6cee84](https://github.com/stacksjs/stacks/commit/a6cee84)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.763...v0.75.764)
 
 ## 🐛 Bug Fixes
