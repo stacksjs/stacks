@@ -37,6 +37,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'auth': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   // First-party API keys live with the rest of auth (stacksjs/stacks#3555).
   'make:api-key': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
+  'cdn:purge': { path: './commands/cdn.ts', load: () => import('./commands/cdn.ts'), exportName: 'cdn' },
   'api-key:revoke': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   'build': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
   'cd': { path: './commands/cd.ts', load: () => import('./commands/cd.ts'), exportName: 'cd' },

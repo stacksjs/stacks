@@ -241,6 +241,25 @@ await purgeCdn({ everything: true })
 
 The provider is the Cloudflare proxy CDN in `config/cloud.ts` (with the zone and token the deploy uses; the token needs Zone > Cache Purge), or a CloudFront distribution named by `CLOUDFRONT_DISTRIBUTION_ID` (the credentials need `cloudfront:CreateInvalidation`). Calls are batched (30 items per Cloudflare call, 1000 paths per CloudFront invalidation) and spaced to stay under each provider's rate limit, and `results` reports every batch's outcome, with the provider's error on a failed one. Cloudflare purges by URL, tag or everything; CloudFront by URL path, `prefixes`, or everything.
 
+From a model event or a job, queue the purge instead of waiting on the provider. The framework's `PurgeCdn` job retries a refused batch with backoff (purges are idempotent) and fails at once when no CDN is configured:
+
+```ts
+import { job } from '@stacksjs/queue'
+
+await job('PurgeCdn', { tags: ['suggest'] }).dispatch()
+```
+
+And from a terminal, the same purge:
+
+```bash
+buddy cdn:purge --tag suggest
+buddy cdn:purge --url https://example.com/v1/suggest?q=ber --url https://example.com/v1/suggest?q=berl
+buddy cdn:purge --prefix /v1/suggest     # CloudFront
+buddy cdn:purge --all
+```
+
+It exits non-zero when any batch fails, printing the provider's reason.
+
 ## Route File Registry
 
 Stacks uses `app/Routes.ts` to register which route files to load and how to prefix them:

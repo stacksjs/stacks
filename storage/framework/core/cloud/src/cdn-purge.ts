@@ -231,8 +231,12 @@ export async function resolveCdnPurger(): Promise<CdnPurger | null> {
  */
 export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult> {
   const purger = await resolveCdnPurger()
-  if (!purger)
-    return { provider: 'none', ok: false, results: [{ kind: request.everything ? 'everything' : 'url', items: request.urls ?? [], ok: false, error: 'No CDN is configured: set up the Cloudflare proxy CDN in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
+  if (!purger) {
+    const [kind, items]: [CdnPurgeKind, string[]] = request.everything
+      ? ['everything', []]
+      : request.urls?.length ? ['url', request.urls] : request.tags?.length ? ['tag', request.tags] : ['prefix', request.prefixes ?? []]
+    return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: 'No CDN is configured: set up the Cloudflare proxy CDN in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
+  }
   const results = await purger.purge(request)
   return { provider: purger.name, ok: results.every(result => result.ok), results }
 }
