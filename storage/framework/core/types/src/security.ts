@@ -182,6 +182,13 @@ export interface SecurityOptions {
     limit: { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }
       | ((request: any) => { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number } | Promise<{ max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }>)
     cacheSeconds?: number
+    /**
+     * Render the 429 yourself, for an API with its own error format. Gets the
+     * seconds until the budget refills, the limit and the rate-limit headers,
+     * which are added to whatever it returns. Default: the framework's JSON
+     * refusal.
+     */
+    refusal?: (info: { retryAfter: number, limit: number, headers: Record<string, string> }, request: any) => Response | Promise<Response>
   }>
 
   rateLimit: RateLimitSecurityOptions

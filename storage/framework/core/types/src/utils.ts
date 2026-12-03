@@ -46,6 +46,12 @@ export type DeepMerge<F, S> = S extends MergeLeaf | readonly unknown[] ? S
       } : S
     : S
 
-export type DeepPartial<T> = {
+/**
+ * Every property optional, all the way down. Functions are left whole: mapping
+ * over one turned it into `{}`, so a function-valued option (a rate limiter's
+ * `key` or `refusal`, say) accepted any value and gave its callback no
+ * parameter types.
+ */
+export type DeepPartial<T> = T extends (...args: any[]) => any ? T : {
   [P in keyof T]?: DeepPartial<T[P]>
 }
