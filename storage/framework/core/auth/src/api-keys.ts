@@ -408,7 +408,24 @@ export function apiKeyHasScopes(key: Pick<ApiKeyRecord, 'scopes'>, required: rea
  * next `last_used_at` flush.
  */
 export async function verifyApiKey(request: Request, options: { scopes?: readonly string[] } = {}): Promise<ApiKeyVerification> {
-  const plaintext = apiKeyFromRequest(request)
+  return verifyApiKeyValue(apiKeyFromRequest(request), { ...options, ip: clientAddress(request), origin: originOf(request) })
+}
+
+export interface VerifyApiKeyValueOptions {
+  scopes?: readonly string[]
+  /** The caller's address, checked against the key's IP allowlist. A key with an allowlist is refused without one. */
+  ip?: string | null
+  /** The caller's origin. A publishable key is refused without one it lists. */
+  origin?: string | null
+}
+
+/**
+ * {@link verifyApiKey} for a key that did not arrive in a request's headers:
+ * one read from a different header, a message body, or handed over by a
+ * library (an HQ service's read key, stacksjs/stacks#3563). Same checks, same
+ * cache, same usage recording.
+ */
+export async function verifyApiKeyValue(plaintext: string | null | undefined, options: VerifyApiKeyValueOptions = {}): Promise<ApiKeyVerification> {
   if (!plaintext)
     return { ok: false, status: 401, reason: 'missing', message: `An API key is required: send it in the ${settings().header} header.` }
 
@@ -419,10 +436,10 @@ export async function verifyApiKey(request: Request, options: { scopes?: readonl
     return { ok: false, status: 401, reason: 'revoked', message: 'The API key has been revoked.' }
   if (key.expiresAt && key.expiresAt.getTime() <= Date.now())
     return { ok: false, status: 401, reason: 'expired', message: 'The API key has expired.' }
-  if (!ipAllowed(clientAddress(request), key.allowedIps))
+  if (!ipAllowed(options.ip ?? null, key.allowedIps))
     return { ok: false, status: 403, reason: 'ip', message: 'The API key may not be used from this address.' }
   if (key.kind === 'publishable') {
-    const origin = originOf(request)
+    const origin = options.origin?.toLowerCase()
     if (!origin || !originAllowed(origin, key.allowedOrigins))
       return { ok: false, status: 403, reason: 'origin', message: 'The API key may not be used from this origin.' }
   }

@@ -30,6 +30,7 @@ import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { makeAuth } from '../make-auth'
+import { HQ_SERVICE_NAME, makeHqService } from '../make-hq-service'
 
 export function make(buddy: CLI): void {
   const descriptions = {
@@ -48,6 +49,7 @@ export function make(buddy: CLI): void {
     notification: 'Create a new notification',
     mail: 'Create a new Mailable + companion stx template',
     auth: 'Copy the sign-in pages and actions into your app so you can change them',
+    hqService: 'Scaffold the service side of an HQ app: adapter, routes, approve page, migration and contract test',
     policy: 'Create a new authorization policy',
     resource: 'Create a new API resource',
     name: 'The name of the action',
@@ -511,6 +513,56 @@ export function make(buddy: CLI): void {
       console.log('Next:')
       console.log('  ./buddy migrate    creates the users, password reset and token tables if they are missing')
       console.log('  ./buddy dev        then open /login')
+      process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('make:hq-service [name]', descriptions.hqService)
+    .option('-f, --force', 'Overwrite the files your app already has', { default: false })
+    .option('--dry-run', 'List the files it would write, and write nothing', { default: false })
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy make:hq-service mapshq')
+    .action(async (name: string | undefined, options: { force?: boolean, dryRun?: boolean }) => {
+      log.debug('Running `buddy make:hq-service` ...', name, options)
+      if (!name || !HQ_SERVICE_NAME.test(name)) {
+        log.error('Name the service in lowercase letters and digits: `buddy make:hq-service mapshq`.')
+        process.exit(ExitCode.InvalidArgument)
+      }
+
+      const { activeMigrationDirectory, getDatabaseDialect } = await import('@stacksjs/database')
+      const dryRun = options.dryRun === true
+      const result = makeHqService({
+        projectRoot: path.projectPath(),
+        name,
+        dialect: getDatabaseDialect() as 'sqlite' | 'mysql' | 'postgres',
+        migrationsDir: await activeMigrationDirectory(),
+        force: options.force === true,
+        dryRun,
+      })
+
+      if (result.written.length > 0) {
+        console.log(dryRun ? `Would write ${result.written.length} files:` : `✓ Wrote ${result.written.length} files:`)
+        for (const file of result.written)
+          console.log(`    ${file}`)
+      }
+      if (result.kept.length > 0) {
+        console.log(`Kept ${result.kept.length} files your app already has (--force overwrites them):`)
+        for (const file of result.kept)
+          console.log(`    ${file}`)
+      }
+      if (result.registeredRoutes)
+        console.log(`  ${dryRun ? 'Would mount' : 'Mounted'} routes/hq.ts at the root in app/Routes.ts`)
+      if (dryRun) {
+        console.log('  Dry run: nothing was written.')
+        process.exit(ExitCode.Success)
+      }
+
+      console.log('')
+      console.log('Next:')
+      console.log('  ./buddy migrate                     creates the connect, project and usage tables')
+      console.log('  bun test tests/hq-service.test.ts   runs the HQ contract suite against your adapter')
+      console.log(`  Edit METERS in app/Hq/service.ts for what ${name} sells, and register it in @stacksjs/hq/registry so apps can \`buddy hq:connect ${name}\`.`)
       process.exit(ExitCode.Success)
     })
 

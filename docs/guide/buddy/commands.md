@@ -6,15 +6,17 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **426 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **432 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
 | Group | Commands |
 | --- | ---: |
 | `ai` | 2 |
+| `api-key` | 1 |
 | `auth` | 4 |
 | `build` | 16 |
+| `cdn` | 1 |
 | `cloud` | 14 |
 | `cms` | 2 |
 | `coming-soon` | 1 |
@@ -50,7 +52,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `link` | 1 |
 | `lint` | 1 |
 | `mail` | 32 |
-| `make` | 21 |
+| `make` | 23 |
 | `marketing` | 2 |
 | `migrate` | 6 |
 | `monitoring` | 2 |
@@ -59,7 +61,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `ports` | 2 |
 | `projects` | 5 |
 | `publish` | 8 |
-| `queue` | 21 |
+| `queue` | 22 |
 | `realtime` | 2 |
 | `release` | 12 |
 | `route` | 1 |
@@ -85,6 +87,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `unpublish` | 2 |
 | `upgrade` | 5 |
 | `user` | 3 |
+| `webhooks` | 1 |
 | `workflow` | 8 |
 
 ## Commands
@@ -167,6 +170,20 @@ buddy ai:context
 buddy ai:context --json
 buddy ai:context --json --output storage/framework/runtime/ai-context.json
 ```
+
+### `api-key:revoke`
+
+Revoke an API key by its id
+
+- Usage: `$ buddy api-key:revoke [id]`
+- Namespace: `api-key`
+- Aliases: none
+- Arguments: `[id]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `auth:client`
 
@@ -524,6 +541,23 @@ Print the absolute path of a Stacks project by name
 | --- | --- | --- | --- |
 | `--eval` | Emit `cd "path"` instead of just the path - pair with `eval "$(buddy cd <name> --eval)"` for real shell-cd | boolean, optional | `false` |
 | `--root` | A directory to look in for a project that is not on the list yet (overrides STACKS_PROJECTS_ROOT) | value, required | - |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `cdn:purge`
+
+Purge cached responses from the CDN by URL, tag, prefix or everything
+
+- Usage: `$ buddy cdn:purge`
+- Namespace: `cdn`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--url` | Full URLs to purge (comma-separated, repeatable) | value, optional | - |
+| `--tag` | Cache tags to purge, as `.cache({ tags })` set them (Cloudflare) | value, optional | - |
+| `--prefix` | Path prefixes to purge, e.g. /v1/suggest (CloudFront) | value, optional | - |
+| `--all` | Purge everything the CDN has cached for the app | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `changelog`
@@ -3203,7 +3237,7 @@ Install your dependencies
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `-v`, `--verbose` | Enable verbose output | boolean, optional | `false` |
-| `--frozen-lockfile` | Install the exact versions in bun.lock without updating it | boolean, optional | - |
+| `--frozen-lockfile` | Install the exact versions in the lockfile without updating it | boolean, optional | - |
 | `--ignore-scripts` | Skip lifecycle scripts during installation | boolean, optional | - |
 
 ### `integrations:probe`
@@ -3961,6 +3995,27 @@ Create a new action
 | `--with-auth` | Generate a stub that requires an authenticated user | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `make:api-key`
+
+Create an API key and print it once
+
+- Usage: `$ buddy make:api-key`
+- Namespace: `make`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-o`, `--owner` | What the key belongs to, as Type:id (e.g. Team:7) | value, required | - |
+| `-n`, `--name` | A name to tell the key apart from its owner's others | value, required | - |
+| `-k`, `--kind` | secret (server to server) or publishable (browsers) | value, optional | `"secret"` |
+| `-s`, `--scopes` | Comma-separated scopes | value, optional | `"*"` |
+| `--origins` | Comma-separated origins a publishable key works from | value, optional | - |
+| `--ips` | Comma-separated IP addresses or CIDR ranges the key works from | value, optional | - |
+| `-e`, `--expires` | Days until it expires, or a date | value, optional | - |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
 ### `make:auth`
 
 Copy the sign-in pages and actions into your app so you can change them
@@ -4084,6 +4139,28 @@ Create a new function
 | `-n`, `--name` | The name of the action | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `make:hq-service`
+
+Scaffold the service side of an HQ app: adapter, routes, approve page, migration and contract test
+
+- Usage: `$ buddy make:hq-service [name]`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `[name]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-f`, `--force` | Overwrite the files your app already has | boolean, optional | `false` |
+| `--dry-run` | List the files it would write, and write nothing | boolean, optional | `false` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:hq-service mapshq
+```
 
 ### `make:job`
 
@@ -5184,6 +5261,19 @@ Deactivate the queue feature bundle.
 | `--keep-files` | Don't delete the queue scaffolding (action/model/view files). Flip the flag only. | boolean, optional | - |
 | `--force` | Delete the queue scaffolding even where you have edited it. Without this, changed files are kept. | boolean, optional | - |
 | `--dry-run` | Say what queue:uninstall would change, and change nothing. | boolean, optional | `false` |
+
+### `queue:unlock`
+
+Release a unique job's lock so the next dispatch queues (all of its locks without a key)
+
+- Usage: `$ buddy queue:unlock <job> [key]`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: `<job>`, `[key]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `queue:unquarantine`
 
@@ -6938,6 +7028,20 @@ Retrieving Stacks build version
 - Namespace: none
 - Aliases: none
 - Arguments: none
+
+### `webhooks:prune`
+
+Delete finished webhook delivery attempts older than the retention window
+
+- Usage: `$ buddy webhooks:prune`
+- Namespace: `webhooks`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--days` | Keep attempts finished within this many days (default: notification.webhooks.retentionDays, 30) | value, optional | - |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `workflow:artifacts`
 

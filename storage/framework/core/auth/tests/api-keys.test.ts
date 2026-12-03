@@ -125,6 +125,25 @@ describe('the api middleware', () => {
   })
 })
 
+describe('verifyApiKeyValue()', () => {
+  test('checks a key handed over as a value, with the same rules as a request', async () => {
+    const { plaintext } = await keys.createApiKey({ owner: TEAM, name: 'Reader', scopes: ['hq.read'] })
+    const { plaintext: writer } = await keys.createApiKey({ owner: TEAM, name: 'Writer', scopes: ['hq.ingest'] })
+    const { plaintext: fenced } = await keys.createApiKey({ owner: TEAM, name: 'Fenced', scopes: ['hq.read'], allowedIps: ['203.0.113.0/24'] })
+    const { plaintext: browser } = await keys.createApiKey({ owner: TEAM, name: 'Browser', kind: 'publishable', allowedOrigins: ['https://example.com'], scopes: ['hq.read'] })
+
+    expect(await keys.verifyApiKeyValue(plaintext, { scopes: ['hq.read'] })).toMatchObject({ ok: true, key: { name: 'Reader', ownerId: '7' } })
+    expect(await keys.verifyApiKeyValue(writer, { scopes: ['hq.read'] })).toMatchObject({ ok: false, status: 403, reason: 'scope' })
+    expect(await keys.verifyApiKeyValue('sk_not-a-key')).toMatchObject({ ok: false, status: 401, reason: 'unknown' })
+    expect(await keys.verifyApiKeyValue(undefined)).toMatchObject({ ok: false, status: 401, reason: 'missing' })
+    // No address given: a key fenced to a range is refused rather than waved through.
+    expect(await keys.verifyApiKeyValue(fenced)).toMatchObject({ ok: false, status: 403, reason: 'ip' })
+    expect(await keys.verifyApiKeyValue(fenced, { ip: '203.0.113.9' })).toMatchObject({ ok: true })
+    expect(await keys.verifyApiKeyValue(browser)).toMatchObject({ ok: false, status: 403, reason: 'origin' })
+    expect(await keys.verifyApiKeyValue(browser, { origin: 'https://example.com' })).toMatchObject({ ok: true })
+  })
+})
+
 describe('the hot path', () => {
   test('a repeated key is not looked up in the database every time, nor is a repeated unknown one', async () => {
     const { plaintext } = await keys.createApiKey({ owner: TEAM, name: 'Server' })

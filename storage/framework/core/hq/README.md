@@ -169,6 +169,37 @@ nor a key. `connectCodesMigrationSql()` is the table for `sqlConnectCodeStore`.
 The handlers do not rate-limit. Put a limit on `POST /api/cli/connect` in the
 router.
 
+### Scaffolding a service
+
+`buddy make:hq-service <name>` writes the service side of a new HQ app, wired
+to Stacks and passing the contract suite as generated:
+
+| File | What it is |
+|---|---|
+| `app/Hq/adapter.ts` | The `HqServiceAdapter`: creates or reuses the project named after the connecting app, mints its keys, resolves read keys, reports usage. No database code: it takes a `ProjectStore`, and `createMemoryProjectStore()` is one for tests |
+| `app/Hq/service.ts` | The adapter wired up: projects in `hq_projects`, keys as Stacks API keys (`<name>.ingest` and `<name>.read` scopes, stored hashed), codes in `hq_connect_codes`, usage from a `createCounter` over `usage_counters`, and the `METERS` the service sells |
+| `routes/hq.ts` | `POST /api/cli/connect`, `GET /api/cli/connect/{code}`, `GET /api/v1/usage`, and the approve page's `describe` and `approve` routes behind `auth`. Every route is rate limited. Mounted at the root in `app/Routes.ts` |
+| `resources/views/cli/connect.stx` | The approve page: sends a signed-out visitor to sign in and back (`withConnectReturn`), shows which app is asking, and asks for the confirmation code from the terminal without ever showing it |
+| `database/migrations/<timestamp>-create-hq-service-tables.sql` | `connectCodesMigrationSql()`, `hq_projects` and `usageCountersMigrationSql()` in the app's dialect |
+| `tests/hq-service.test.ts` | `hqServiceContract` against the adapter with in-memory stores |
+
+Files the app already has are kept (`--force` rewrites them, `--dry-run` lists
+them). Afterwards: `./buddy migrate`, edit `METERS`, protect write routes with
+`.middleware('api:<name>.ingest')`, and add the service to `src/registry.ts`
+(see "Adding a service") so apps can `buddy hq:connect <name>`.
+
+The contract the files implement, in one place:
+
+- **connect**: `POST /api/cli/connect` answers a code, the approve URL, and a
+  confirmation code for the terminal only.
+- **approve**: a signed-in person on the approve page types that confirmation
+  code; `approveConnect` provisions nothing until it matches.
+- **collect**: the CLI polls `GET /api/cli/connect/{code}` and receives the
+  project and its keys exactly once.
+- **usage**: `GET /api/v1/usage` with `Authorization: Bearer <read key>`
+  answers every meter's standing; ingest responses carry the same state per
+  request in `X-HQ-Usage` (`formatUsageHeader`, see "The usage header").
+
 ### Contract suite
 
 ```ts
@@ -222,7 +253,6 @@ seconds by default) or not configured costs the page one panel.
 The implemented project readers accept the read key as a bearer token and
 answer `404` (not `401`) for a key that does not open the project, which the
 client reports as `reason: 'http'` with `status: 404`.
-
 
 ### MapsHQ
 

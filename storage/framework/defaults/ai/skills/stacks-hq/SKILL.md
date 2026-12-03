@@ -117,6 +117,12 @@ return new Response(null, {
 
 ## Service contract
 
+To start a new service, run `buddy make:hq-service <name>` rather than writing
+these files by hand: it generates `app/Hq/adapter.ts`, `app/Hq/service.ts`,
+`routes/hq.ts` (rate limited, mounted at the root), the approve page
+`resources/views/cli/connect.stx`, the tables' migration and a
+`hqServiceContract` test that passes as generated. See the hq README.
+
 `createHqService(adapter)` returns handlers a service mounts in its own
 `routes/hq.ts`. They take a Fetch-style request and return a `Response`.
 
