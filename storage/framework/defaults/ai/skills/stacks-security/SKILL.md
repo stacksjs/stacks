@@ -255,6 +255,14 @@ while rotating) and `verifySignedWebhook` / `verifyWebhook('signed', ...)` is
 the receiver's check (tolerance applies both ways). `generateWebhookSecret()`
 mints a `whsec_` secret; store it encrypted, since signing needs the plaintext.
 
+For a secret stored in a column that may still hold plaintext from before it
+was encrypted, use the sealed helpers in `core/security/src/sealed.ts`:
+`seal(plaintext)` returns `sealed:v1:` + `encrypt()` ciphertext, `isSealed(value)`
+tells the two apart, and `openSealed(stored)` decrypts a sealed value and passes
+an unprefixed one through, so a migration can seal old rows while they keep
+working. A sealed value that does not decrypt throws rather than reading as
+empty. Two-factor secrets use this (stacksjs/stacks#3598).
+
 Outbound requests to a URL a user typed (webhook endpoints, import-from-URL)
 go through `await fetchPublicUrl(url, init?, opts?)`, which makes the request
 rather than blessing it: https only, no credentials, every resolved address

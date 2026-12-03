@@ -133,3 +133,39 @@ describe('error handling', () => {
     await expect(decrypt('not-valid-encrypted-data', TEST_APP_KEY)).rejects.toThrow()
   })
 })
+
+// ---------------------------------------------------------------------------
+// Sealed values: encrypted at rest with the app key, and marked so a column
+// can hold them beside plaintext written before it was sealed
+// (stacksjs/stacks#3598)
+// ---------------------------------------------------------------------------
+describe('sealed values', () => {
+  const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+
+  test('seal marks and encrypts, and openSealed returns the plaintext', async () => {
+    const { isSealed, openSealed, seal, SEALED_PREFIX } = await import('../src/sealed')
+    const stored = await seal(SECRET, TEST_APP_KEY)
+    expect(stored.startsWith(SEALED_PREFIX)).toBe(true)
+    expect(isSealed(stored)).toBe(true)
+    expect(stored).not.toContain(SECRET)
+    expect(await openSealed(stored, TEST_APP_KEY)).toBe(SECRET)
+  })
+
+  test('the same value seals differently each time', async () => {
+    const { seal } = await import('../src/sealed')
+    expect(await seal(SECRET, TEST_APP_KEY)).not.toBe(await seal(SECRET, TEST_APP_KEY))
+  })
+
+  test('a value stored before sealing comes back unchanged', async () => {
+    const { isSealed, openSealed } = await import('../src/sealed')
+    expect(isSealed(SECRET)).toBe(false)
+    expect(isSealed(null)).toBe(false)
+    expect(await openSealed(SECRET, TEST_APP_KEY)).toBe(SECRET)
+  })
+
+  test('a sealed value under another key throws instead of reading as empty', async () => {
+    const { openSealed, seal } = await import('../src/sealed')
+    const stored = await seal(SECRET, TEST_APP_KEY)
+    await expect(openSealed(stored, 'another-key-that-is-32-chars-ok!')).rejects.toThrow()
+  })
+})

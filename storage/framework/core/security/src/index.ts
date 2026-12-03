@@ -1,4 +1,5 @@
 export * from './crypt'
+export * from './sealed'
 export * from './hash'
 export * from './key'
 export * from './webhook'
