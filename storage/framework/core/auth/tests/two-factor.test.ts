@@ -39,6 +39,11 @@ const {
   withTwoFactorChallenge,
 } = await import('../src/two-factor')
 const { generateTwoFactorToken, twoFactorQrCode } = await import('../src/authenticator')
+const { config } = await import('@stacksjs/config')
+
+// 2FA secrets are sealed with the app key (stacksjs/stacks#3598). A checkout's
+// .env supplies one and CI has none, so the test brings its own.
+const savedAppKey = config.app.key
 
 async function seedUser(email: string): Promise<number> {
   await db.unsafe(`
@@ -56,6 +61,7 @@ async function seedUser(email: string): Promise<number> {
 let releaseDbConfigLock: () => void
 
 beforeAll(async () => {
+  config.app.key = 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE='
   releaseDbConfigLock = await acquireDbConfigLock()
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
@@ -100,6 +106,7 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
+  config.app.key = savedAppKey
   if (existsSync(DB_PATH))
     unlinkSync(DB_PATH)
   releaseDbConfigLock?.()

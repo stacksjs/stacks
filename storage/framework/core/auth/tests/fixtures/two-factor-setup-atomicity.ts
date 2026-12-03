@@ -13,8 +13,11 @@ else {
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(process.env.DB_HOST!))
   assert(process.env.DB_PORT && !['5432', '3306'].includes(process.env.DB_PORT))
 }
-const { overridesReady } = await import('@stacksjs/config')
+const { config, overridesReady } = await import('@stacksjs/config')
 await overridesReady
+// Pending 2FA secrets are sealed with the app key (stacksjs/stacks#3598). This
+// process runs from a temp directory with no config/app.ts, so nothing reads APP_KEY.
+config.app.key = 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE='
 const { db, initializeDbConfig, ensureDatabaseConfigLoaded, closeDatabaseConnection, sqlDateTime } = await import('@stacksjs/database/runtime')
 await ensureDatabaseConfigLoaded()
 initializeDbConfig({ app: { env: 'test' }, database: {
@@ -23,6 +26,7 @@ initializeDbConfig({ app: { env: 'test' }, database: {
   }, queryLogging: { enabled: false },
 } })
 const { stashPendingTwoFactorSecret, consumePendingTwoFactorSecret } = await import('../../src/two-factor')
+const { isSealed, openSealed } = await import('@stacksjs/security')
 if (process.argv[2] === 'worker') {
   try { await stashPendingTwoFactorSecret(1, process.argv[3]!) }
   finally { await closeDatabaseConnection() }
@@ -135,7 +139,10 @@ try {
       // Wait for every process before a failing assertion can start cleanup.
       const rejected = results.filter(result => result.status === 'rejected')
       assert.deepEqual(rejected, [], 'every concurrent setup must finish successfully')
-      assert(secrets.includes(String((await current())?.secret)))
+      // The winner is stored sealed (stacksjs/stacks#3598), so open it to see which one won.
+      const stored = String((await current())?.secret)
+      assert(isSealed(stored), 'the pending secret is sealed at rest')
+      assert(secrets.includes(await openSealed(stored)))
       assert.equal((await db.primary.selectFrom('two_factor_pending_secrets').selectAll().execute()).length, 1)
     })
   }

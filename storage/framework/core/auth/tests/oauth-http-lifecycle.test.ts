@@ -11,6 +11,8 @@ test('OAuth delegated lifecycle and replay containment work through real HTTP ro
       env: {
         ...process.env,
         APP_ENV: 'test',
+        // 2FA secrets are sealed with the app key, and CI has no .env (stacksjs/stacks#3598).
+        APP_KEY: 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE=',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: database,
         STACKS_OAUTH_HTTP_FIXTURE_DB: database,

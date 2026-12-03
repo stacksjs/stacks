@@ -13,8 +13,11 @@ else {
   assert(process.env.DB_DATABASE?.startsWith('stacks_credential_test_'))
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(process.env.DB_HOST!))
 }
-const { overridesReady } = await import('@stacksjs/config')
+const { config, overridesReady } = await import('@stacksjs/config')
 await overridesReady
+// Pending 2FA secrets are sealed with the app key (stacksjs/stacks#3598). This
+// process runs from a temp directory with no config/app.ts, so nothing reads APP_KEY.
+config.app.key = 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE='
 const { db, initializeDbConfig, ensureDatabaseConfigLoaded, closeDatabaseConnection, parseSqlDateTime } = await import('@stacksjs/database/runtime')
 await ensureDatabaseConfigLoaded()
 initializeDbConfig({ app: { env: 'test' }, database: {

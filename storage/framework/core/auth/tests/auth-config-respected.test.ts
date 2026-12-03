@@ -24,6 +24,8 @@ test('auth respects its configuration', async () => {
       env: {
         ...process.env,
         APP_ENV: 'test',
+        // 2FA secrets are sealed with the app key, and CI has no .env (stacksjs/stacks#3598).
+        APP_KEY: 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE=',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: database,
         STACKS_AUTH_CONFIG_FIXTURE_DB: database,
