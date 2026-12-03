@@ -6,9 +6,9 @@ const TWO_FACTOR_CODE_VALIDITY_SECONDS = 90
 export function createTwoFactorMethods() {
   return {
     async generateTwoFactorForModel(model: any): Promise<void> {
-      const { generateTwoFactorSecret } = await import('@stacksjs/auth')
-      const secret = generateTwoFactorSecret()
-      await model.update({ two_factor_secret: secret })
+      const { generateTwoFactorSecret, sealTwoFactorSecret } = await import('@stacksjs/auth')
+      // Sealed at rest like every other path that stores one (stacksjs/stacks#3598).
+      await model.update({ two_factor_secret: await sealTwoFactorSecret(generateTwoFactorSecret()) })
     },
 
     /**
@@ -33,14 +33,17 @@ export function createTwoFactorMethods() {
      *     and we don't want a cache outage to lock out legitimate logins.
      */
     async verifyTwoFactorCode(model: any, code: string): Promise<boolean> {
-      const modelTwoFactorSecret = model.get('two_factor_secret')
-      if (typeof modelTwoFactorSecret !== 'string')
+      const storedTwoFactorSecret = model.get('two_factor_secret')
+      if (typeof storedTwoFactorSecret !== 'string')
         return false
+      // A sealed secret that does not open throws rather than failing quietly.
+      const { openTwoFactorSecret } = await import('@stacksjs/auth')
+      const modelTwoFactorSecret = await openTwoFactorSecret(storedTwoFactorSecret)
 
       const { verifyTwoFactorCode, RateLimiter } = await import('@stacksjs/auth')
 
       // Stable per-identity key, distinct from the password-login limiter.
-      const identity = String(model.id ?? model.get?.('id') ?? model.get?.('email') ?? modelTwoFactorSecret)
+      const identity = String(model.id ?? model.get?.('id') ?? model.get?.('email') ?? storedTwoFactorSecret)
       const rlKey = `2fa:${identity}`
 
       if (await RateLimiter.isRateLimited(rlKey)) {

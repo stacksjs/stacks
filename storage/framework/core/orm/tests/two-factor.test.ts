@@ -64,3 +64,31 @@ describe('verifyTwoFactorCode hardening', () => {
     expect(status).toBe(429)
   })
 })
+
+// The secret is sealed at rest like every other path that stores one, and a
+// sealed secret still verifies (stacksjs/stacks#3598).
+describe('two-factor secrets at rest', () => {
+  it('generateTwoFactorForModel stores a sealed secret, and verifyTwoFactorCode opens it', async () => {
+    const { config } = await import('@stacksjs/config')
+    const { openTwoFactorSecret } = await import('@stacksjs/auth')
+    const savedKey = config.app.key
+    config.app.key = 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE='
+    try {
+      const { generateTwoFactorForModel, verifyTwoFactorCode } = createTwoFactorMethods()
+      let stored: string | undefined
+      const model = {
+        id: 9004,
+        get: (key: string) => (key === 'two_factor_secret' ? stored : undefined),
+        update: async (values: { two_factor_secret: string }) => { stored = values.two_factor_secret },
+      }
+      await generateTwoFactorForModel(model)
+      expect(stored?.startsWith('sealed:v1:')).toBe(true)
+      const secret = await openTwoFactorSecret(stored!)
+      expect(stored).not.toContain(secret)
+      expect(await verifyTwoFactorCode(model, await generateTwoFactorToken(secret))).toBe(true)
+    }
+    finally {
+      config.app.key = savedKey
+    }
+  })
+})

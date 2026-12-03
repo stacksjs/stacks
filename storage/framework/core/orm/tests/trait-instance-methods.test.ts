@@ -544,7 +544,16 @@ describe('trait methods are wired onto hydrated instances (not just the static m
       expect(typeof user.generateTwoFactorForModel).toBe('function')
       expect(typeof user.verifyTwoFactorCode).toBe('function')
 
-      await user.generateTwoFactorForModel()
+      // The secret is sealed with the app key (stacksjs/stacks#3598), and CI has no .env.
+      const { config } = await import('@stacksjs/config')
+      const savedKey = config.app.key
+      config.app.key = 'base64:c3RhY2tzLTM1OTgtdHdvLWZhY3Rvci1zZWFsLWtleSE='
+      try {
+        await user.generateTwoFactorForModel()
+      }
+      finally {
+        config.app.key = savedKey
+      }
 
       const refetched = await (User as any).find(user.id)
       expect(typeof refetched.two_factor_secret).toBe('string')
