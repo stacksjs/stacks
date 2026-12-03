@@ -1,6 +1,6 @@
 import type { DnsConfig, EnvironmentConfig } from '@stacksjs/ts-cloud'
 import type { CLI, DeploymentPreview, DeploymentSiteKind, DeployOptions, EmailConfig } from '@stacksjs/types'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
@@ -175,32 +175,43 @@ function collectMatchingFiles(root: string, names: string[], maxDepth = 8): stri
 }
 
 function isElfBinary(filePath: string): boolean {
-  const header = readFileSync(filePath).slice(0, 4)
-  return header[0] === 0x7f && header[1] === 0x45 && header[2] === 0x4c && header[3] === 0x46
+  const fd = openSync(filePath, 'r')
+  try {
+    const header = Buffer.allocUnsafe(4)
+    const bytesRead = readSync(fd, header, 0, 4, 0)
+    return bytesRead === 4 && header[0] === 0x7f && header[1] === 0x45 && header[2] === 0x4c && header[3] === 0x46
+  }
+  finally {
+    closeSync(fd)
+  }
 }
 
-function resolvePantryInstallCommand(): { command: string, args: string[] } {
-  const localPantryCli = join(homedir(), 'Code', 'Tools', 'pantry', 'packages', 'ts-pantry', 'bin', 'cli.ts')
-  if (existsSync(localPantryCli)) {
-    return { command: 'bun', args: [localPantryCli] }
+function resolveTsPantryCliCommand(): { command: string, args: string[] } | null {
+  try {
+    const pkgJsonPath = fileURLToPath(import.meta.resolve('ts-pantry/package.json'))
+    const pkgDir = dirname(pkgJsonPath)
+    for (const rel of ['dist/bin/cli.js', 'bin/cli.ts']) {
+      const candidate = join(pkgDir, rel)
+      if (existsSync(candidate))
+        return { command: process.execPath, args: [candidate] }
+    }
+  }
+  catch {
+    // Fall through to PATH lookup when ts-pantry is not resolvable from this module.
   }
 
-  const projectPantry = p.projectPath('pantry/.bin/pantry')
-  if (existsSync(projectPantry)) {
-    return { command: projectPantry, args: [] }
-  }
+  const tsPantryBin = Bun.which('ts-pantry')
+  if (tsPantryBin)
+    return { command: tsPantryBin, args: [] }
 
-  const globalPantry = join(homedir(), '.local', 'share', 'pantry', 'global', 'bin', 'pantry')
-  if (existsSync(globalPantry)) {
-    return { command: globalPantry, args: [] }
-  }
-
-  return { command: 'pantry', args: [] }
+  return null
 }
 
 async function installMailBinaryWithPantry(): Promise<void> {
   const { execFileSync } = await import('node:child_process')
-  const pantry = resolvePantryInstallCommand()
+  const pantry = resolveTsPantryCliCommand()
+  if (!pantry)
+    throw new Error('ts-pantry CLI not found — install ts-pantry to cross-install the mail binary.')
 
   execFileSync(pantry.command, [
     ...pantry.args,
@@ -6240,10 +6251,10 @@ async function buildContainerImageWithPantry(args: {
   const { slug, sites, verbose } = args
   const { execFileSync } = await import('node:child_process')
 
-  // Resolve the pantry CLI (system install preferred; falls back to ts-pantry).
-  const cli = ['pantry', 'ts-pantry'].find(candidate => Boolean(Bun.which(candidate)))
+  // Resolve the ts-pantry CLI (native OCI image builder lives in ts-pantry, not the Zig pantry binary).
+  const cli = resolveTsPantryCliCommand()
   if (!cli) {
-    log.warn('pantry CLI not found on PATH - skipping container image build. Install pantry to enable `--docker`.')
+    log.warn('ts-pantry CLI not found - skipping container image build. Install ts-pantry to enable `--docker`.')
     return
   }
 
@@ -6256,6 +6267,7 @@ async function buildContainerImageWithPantry(args: {
     const tag = `${slug}-${siteName}:latest`
     log.info(`[${siteName}] building image ${tag} with pantry (native, no Docker daemon)...`)
     const flags = [
+      ...cli.args,
       'build', '.',
       '-t', tag,
       '-f', dockerfile,
@@ -6263,7 +6275,7 @@ async function buildContainerImageWithPantry(args: {
     ]
     if (canPush)
       flags.push('--push')
-    execFileSync(cli, flags, {
+    execFileSync(cli.command, flags, {
       stdio: verbose ? 'inherit' : 'pipe',
       maxBuffer: 1024 * 1024 * 512,
     })

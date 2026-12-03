@@ -12,6 +12,7 @@ PROJECT_NAME=""
 # This standalone pre-Bun entry uses the same exact acquisition pin as the
 # framework installer and CI. Buddy checks SDK ranges once Bun is available.
 PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"
+PANTRY_VERSION="${PANTRY_VERSION#v}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -64,6 +65,38 @@ run_owned() {
   fi
   ACTIVE_PID=""
   return "$status"
+}
+
+# Extract a zip archive using unzip when available, falling back to python3,
+# bsdtar, or busybox so fresh server images without unzip still bootstrap.
+extract_zip() {
+  archive="$1"
+  dest="$2"
+  member="${3:-}"
+  if command -v unzip >/dev/null 2>&1; then
+    if [ -n "$member" ]; then
+      run_owned unzip -oq "$archive" "$member" -d "$dest"
+    else
+      run_owned unzip -q "$archive" -d "$dest"
+    fi
+  elif command -v python3 >/dev/null 2>&1; then
+    run_owned python3 -m zipfile -e "$archive" "$dest"
+  elif command -v bsdtar >/dev/null 2>&1; then
+    if [ -n "$member" ]; then
+      run_owned bsdtar -xf "$archive" -C "$dest" "$member"
+    else
+      run_owned bsdtar -xf "$archive" -C "$dest"
+    fi
+  elif command -v busybox >/dev/null 2>&1; then
+    if [ -n "$member" ]; then
+      run_owned busybox unzip -oq "$archive" "$member" -d "$dest"
+    else
+      run_owned busybox unzip -oq "$archive" -d "$dest"
+    fi
+  else
+    printf 'Extraction failed: install unzip, python3, bsdtar, or busybox.\n' >&2
+    return 1
+  fi
 }
 
 has_tty() {
@@ -127,7 +160,7 @@ ensure_pantry() {
   echo "Downloading Pantry from ${URL}..."
   TEMP_DIR=$(mktemp -d "${INSTALL_DIR}/.stacks-pantry.XXXXXX")
   run_owned curl -fsSL -o "${TEMP_DIR}/${ZIP}" "$URL"
-  run_owned unzip -oq "${TEMP_DIR}/${ZIP}" pantry -d "$TEMP_DIR"
+  extract_zip "${TEMP_DIR}/${ZIP}" "$TEMP_DIR" pantry
   chmod +x "${TEMP_DIR}/pantry"
   verify_pantry "${TEMP_DIR}/pantry"
   # Stage on the destination filesystem. A failed download, extraction or
@@ -249,7 +282,7 @@ if [ ! -d "storage/framework/core" ] && ! is_stacks_app; then
   echo "Downloading Stacks ${RELEASE_TAG}..."
   TEMP_DIR=$(mktemp -d)
   run_owned curl -fsSL -o "${TEMP_DIR}/stacks.zip" "https://github.com/stacksjs/stacks/archive/refs/tags/${RELEASE_TAG}.zip"
-  run_owned unzip -q "${TEMP_DIR}/stacks.zip" -d "$TEMP_DIR"
+  extract_zip "${TEMP_DIR}/stacks.zip" "$TEMP_DIR"
   ARCHIVE_DIR="${TEMP_DIR}/stacks-${RELEASE_TAG#v}"
 
   if [ ! -d "$ARCHIVE_DIR" ]; then

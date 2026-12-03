@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import type { CLI, CliOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { IosToolchainError, loadIosDependencies, pantryExecutable, pantryInstallArgs, resolveXcodegen, runAction, XCODE_NOTE, xcodeDeveloperDir } from '@stacksjs/actions'
@@ -217,6 +217,8 @@ export function setup(buddy: CLI): void {
   onUnknownSubcommand(buddy, "setup")
 }
 
+const PINNED_PANTRY_VERSION = '0.11.231'
+
 async function attemptPantryInstall(cwd: string): Promise<{ error: unknown } | null> {
   const bundledInstaller = join(cwd, 'storage/framework/scripts/pantry-install')
   let result
@@ -229,12 +231,12 @@ async function attemptPantryInstall(cwd: string): Promise<{ error: unknown } | n
     return { error }
   }
 
-  const localBin = join(homedir(), '.local', 'bin')
-  if (!process.env.PATH?.split(':').includes(localBin))
-    process.env.PATH = `${localBin}:${process.env.PATH || ''}`
-
-  if (result.isOk)
+  if (result.isOk) {
+    const localBin = join(homedir(), '.local', 'bin')
+    if (!process.env.PATH?.split(delimiter).includes(localBin))
+      process.env.PATH = process.env.PATH ? `${localBin}${delimiter}${process.env.PATH}` : localBin
     return null
+  }
 
   return { error: resultFailed(result) ? result.error : new Error('Pantry installation failed.') }
 }
@@ -261,7 +263,12 @@ async function downloadPantryInstaller(cwd: string) {
     const remainingMs = deadline - performance.now()
     if (remainingMs <= 0)
       throw new Error('Pantry acquisition timed out before the installer could start.')
-    return await runCommand(['bash', file], { ...options, timeoutMs: remainingMs })
+    const pinnedVersion = (process.env.PANTRY_VERSION || PINNED_PANTRY_VERSION).replace(/^v/, '')
+    return await runCommand(['bash', file], {
+      ...options,
+      timeoutMs: remainingMs,
+      env: { PANTRY_VERSION: pinnedVersion },
+    })
   }
   finally {
     process.removeListener('exit', cleanup)
@@ -279,28 +286,28 @@ function pantryToolchain(cwd: string, bin?: string) {
   })
 }
 
-async function attemptPantryInstalled(cwd: string): Promise<{ error: unknown } | null> {
+async function attemptPantryInstalled(cwd: string): Promise<{ ok: true, bin: string } | { ok: false, error: unknown }> {
   let toolchain = pantryToolchain(cwd)
   if (toolchain.ok)
-    return null
+    return { ok: true, bin: toolchain.bin }
 
   if (toolchain.missing) {
     log.info('Pantry is required. Installing it from https://pantry.dev...')
     const installFailure = await attemptPantryInstall(cwd)
     if (installFailure !== null)
-      return installFailure
+      return { ok: false, error: installFailure.error }
     toolchain = pantryToolchain(cwd)
     if (toolchain.ok)
-      return null
+      return { ok: true, bin: toolchain.bin }
   }
 
-  return { error: new Error(toolchain.message) }
+  return { ok: false, error: new Error(toolchain.message) }
 }
 
 export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<void> {
-  const failure = await attemptPantryInstalled(cwd)
-  if (failure !== null) {
-    await reportPantryFailure(failure.error)
+  const result = await attemptPantryInstalled(cwd)
+  if (!result.ok) {
+    await reportPantryFailure(result.error)
     process.exit(ExitCode.FatalError)
   }
 }
@@ -313,13 +320,13 @@ export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<void
  * (stacksjs/stacks#3209). `ensurePantryDependencies` is the exiting form.
  */
 export async function attemptPantryDependencies(cwd: string): Promise<{ error: unknown } | null> {
-  const pantryFailure = await attemptPantryInstalled(cwd)
-  if (pantryFailure !== null)
-    return pantryFailure
+  const pantry = await attemptPantryInstalled(cwd)
+  if (!pantry.ok)
+    return { error: pantry.error }
 
   log.info('Installing project dependencies with Pantry...')
 
-  const result = await runCommand('pantry install', {
+  const result = await runCommand([pantry.bin, 'install'], {
     cwd,
     timeoutMs: PANTRY_DEPENDENCIES_TIMEOUT_MS,
   })

@@ -16,7 +16,7 @@
  * does not satisfy the declared range.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface PantryToolchainOptions {
@@ -66,16 +66,24 @@ export function declaredPantryRange(cwd: string): { range: string, file: string 
   return undefined
 }
 
-/** The source and publication jobs must use the SDK's declared toolchain too. */
+// Historical cache replay fixtures intentionally pin the older release they replay.
+const WORKFLOW_PIN_EXCLUSIONS = new Set(['native-cache-replay.yml'])
+
+/** Every active GitHub workflow must use the SDK's declared toolchain too. */
 export function declaredPantryWorkflowVersions(cwd: string): Array<{ file: string, job: string, version: string }> {
   const versions: Array<{ file: string, job: string, version: string }> = []
-  for (const file of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
-    const path = join(cwd, file)
-    if (!existsSync(path)) continue
-    const workflow = Bun.YAML.parse(readFileSync(path, 'utf8')) as {
+  const workflowDir = join(cwd, '.github/workflows')
+  if (!existsSync(workflowDir))
+    return versions
+  const files = readdirSync(workflowDir)
+    .filter(name => (name.endsWith('.yml') || name.endsWith('.yaml')) && !WORKFLOW_PIN_EXCLUSIONS.has(name))
+    .sort()
+  for (const name of files) {
+    const file = `.github/workflows/${name}`
+    const workflow = Bun.YAML.parse(readFileSync(join(workflowDir, name), 'utf8')) as {
       jobs?: Record<string, { steps?: Array<{ uses?: string, with?: { version?: unknown } }> }>
-    }
-    for (const [job, config] of Object.entries(workflow.jobs ?? {})) {
+    } | null
+    for (const [job, config] of Object.entries(workflow?.jobs ?? {})) {
       for (const step of config.steps ?? []) {
         if (step.uses?.startsWith('pantry-pm/pantry/packages/action@'))
           versions.push({ file, job, version: String(step.with?.version ?? '') })
@@ -143,13 +151,23 @@ export function resolvePantryToolchain(options: PantryToolchainOptions): PantryT
   if (declared?.file === 'storage/framework/core/buddy/package.json') {
     try {
       const pins = declaredPantryWorkflowVersions(options.cwd)
-      const bootstrap = 'storage/framework/scripts/pantry-install'
-      const bootstrapPath = join(options.cwd, bootstrap)
-      if (existsSync(bootstrapPath)) pins.push({
-        file: bootstrap,
-        job: 'bootstrap',
-        version: readFileSync(bootstrapPath, 'utf8').match(/PANTRY_VERSION:-([0-9.]+)/)?.[1] ?? '',
-      })
+      const filePins: Array<{ file: string, job: string, pattern: RegExp }> = [
+        { file: 'storage/framework/scripts/pantry-install', job: 'bootstrap', pattern: /PANTRY_VERSION:-([0-9.]+)/ },
+        { file: 'bootstrap', job: 'bootstrap', pattern: /PANTRY_VERSION:-([0-9.]+)/ },
+        { file: 'buddy', job: 'launcher', pattern: /PANTRY_VERSION:-([0-9.]+)/ },
+        { file: 'storage/framework/core/buddy/src/commands/setup.ts', job: 'setup', pattern: /PINNED_PANTRY_VERSION\s*=\s*['"]([0-9.]+)['"]/ },
+        { file: 'storage/framework/core/buddy/src/workflow-template.ts', job: 'workflow-template', pattern: /config\.pantry\s*\?\?\s*['"]([0-9.]+)['"]/ },
+      ]
+      for (const { file, job, pattern } of filePins) {
+        const filePath = join(options.cwd, file)
+        if (existsSync(filePath)) {
+          pins.push({
+            file,
+            job,
+            version: readFileSync(filePath, 'utf8').match(pattern)?.[1] ?? '',
+          })
+        }
+      }
       const mismatches = pins
         .filter(pin => !/^\d+\.\d+\.\d+$/.test(pin.version) || !Bun.semver.satisfies(pin.version, declared.range))
       if (mismatches.length) return {

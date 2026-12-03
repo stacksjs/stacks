@@ -9,6 +9,7 @@ PANTRY_INSTALLER="${ROOT_DIR}/storage/framework/scripts/pantry-install"
 # The standalone shell uses the exact acquisition cohort; once Bun runs,
 # Buddy checks the caller's and project's declared SDK ranges.
 PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"
+PANTRY_VERSION="${PANTRY_VERSION#v}"
 PANTRY_BOOTSTRAP_TIMEOUT_SECONDS="${PANTRY_BOOTSTRAP_TIMEOUT_SECONDS:-600}"
 PANTRY_DEPENDENCIES_TIMEOUT_SECONDS="${PANTRY_DEPENDENCIES_TIMEOUT_SECONDS:-1200}"
 
@@ -236,7 +237,18 @@ verify_pantry() {
 }
 
 is_usable_bun() {
-  [ -x "$1" ] && sh -c '"$1" --version >/dev/null 2>&1' sh "$1" 2>/dev/null
+  [ -x "$1" ] && { "$1" --version >/dev/null 2>&1; } 2>/dev/null
+}
+
+# Zero-fork check for whether a directory exists and contains at least one entry.
+dir_has_entries() {
+  [ -d "$1" ] || return 1
+  for _entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    if [ -e "$_entry" ] || [ -L "$_entry" ]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Run buddy with the correct PATH and NODE_PATH for pantry resolution.
@@ -274,7 +286,7 @@ run_buddy() {
   # it buys nothing; a directory with packages in it is the whole module root
   # for a pantry-installed app, and leaving it off is what makes `buddy` die on
   # `Cannot find module '@stacksjs/env'` from a preload.
-  if [ -d "${PANTRY_DIR}" ] && [ -n "$(ls -A "${PANTRY_DIR}" 2>/dev/null)" ]; then
+  if dir_has_entries "${PANTRY_DIR}"; then
     exec env PATH="${PANTRY_LOCAL_BIN}:${PATH}:${USER_LOCAL_BIN}" NODE_PATH="${ROOT_DIR}/node_modules:${PANTRY_DIR}${NODE_PATH:+:${NODE_PATH}}" "${BUN_CMD}" ${CONDITIONS} "${BUDDY_ENTRY}" "$@"
   fi
   exec env PATH="${PANTRY_LOCAL_BIN}:${PATH}:${USER_LOCAL_BIN}" "${BUN_CMD}" ${CONDITIONS} "${BUDDY_ENTRY}" "$@"

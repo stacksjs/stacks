@@ -89,15 +89,48 @@ describe('the Pantry a release regenerates pantry.lock with', () => {
     finally { done() }
   })
 
-  it('keeps the actual source and release workflows compatible with the declared SDK', () => {
+  it('keeps the actual source, release, script, and template pins compatible with the declared SDK', () => {
     const root = resolve(import.meta.dir, '../../../../..')
     const declared = declaredPantryRange(root)
     expect(declared).toBeDefined()
     const pins = declaredPantryWorkflowVersions(root)
     expect(pins.some(pin => pin.file.endsWith('ci.yml'))).toBe(true)
     expect(pins.some(pin => pin.file.endsWith('release.yml') && pin.job === 'publish')).toBe(true)
+    expect(pins.some(pin => pin.file.endsWith('native-cache-replay.yml'))).toBe(false)
     for (const pin of pins)
       expect(Bun.semver.satisfies(pin.version, declared!.range), `${pin.file} (${pin.job}) uses Pantry ${pin.version}`).toBe(true)
+
+    const result = resolvePantryToolchain({ cwd: root, env: {}, probe: answers('pantry 0.11.231') })
+    expect(result.ok, result.ok ? '' : result.message).toBe(true)
+  })
+
+  it('rejects drift in bootstrap, buddy, setup, workflow-template, or additional workflow files', () => {
+    const { cwd, done } = workspace({
+      ...framework,
+      'storage/framework/core/buddy/package.json': { dependencies: { 'ts-pantry': '^0.11.205' } },
+    })
+    const options = { cwd, env: {}, probe: answers('pantry 0.11.231') }
+    try {
+      const extraWorkflow = join(cwd, '.github/workflows/extra.yml')
+      mkdirSync(join(extraWorkflow, '..'), { recursive: true })
+      writeFileSync(extraWorkflow, 'jobs:\n  audit:\n    steps:\n      - uses: pantry-pm/pantry/packages/action@old\n        with:\n          version: 0.11.199\n')
+      expect(resolvePantryToolchain(options).ok).toBe(false)
+      writeFileSync(extraWorkflow, 'jobs:\n  audit:\n    steps:\n      - uses: pantry-pm/pantry/packages/action@ok\n        with:\n          version: 0.11.231\n')
+      expect(resolvePantryToolchain(options).ok).toBe(true)
+
+      const template = join(cwd, 'storage/framework/core/buddy/src/workflow-template.ts')
+      mkdirSync(join(template, '..'), { recursive: true })
+      writeFileSync(template, "const v = config.pantry ?? '0.11.199'\n")
+      expect(resolvePantryToolchain(options).ok).toBe(false)
+      writeFileSync(template, "const v = config.pantry ?? '0.11.231'\n")
+      expect(resolvePantryToolchain(options).ok).toBe(true)
+
+      writeFileSync(join(cwd, 'bootstrap'), 'PANTRY_VERSION="${PANTRY_VERSION:-0.11.199}"\n')
+      expect(resolvePantryToolchain(options).ok).toBe(false)
+      writeFileSync(join(cwd, 'bootstrap'), 'PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"\n')
+      expect(resolvePantryToolchain(options).ok).toBe(true)
+    }
+    finally { done() }
   })
 
   it('reads the version a Pantry CLI reports', () => {
