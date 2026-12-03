@@ -457,7 +457,7 @@
       "version": "0.75.764",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
-        "@stacksjs/ts-cache": "^0.1.9"
+        "@stacksjs/ts-cache": "^0.1.10"
       }
     },
     "storage/framework/core/calendar-api": {
