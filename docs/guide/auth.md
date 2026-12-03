@@ -350,4 +350,8 @@ sharing does not extend to other processes or Workers.
 
 Enable passkeys on the user model with `useAuth: { usePasskey: true }`. The package exports WebAuthn registration and authentication helpers plus TOTP secret, URI, token, and verification functions.
 
+Two-factor secrets are encrypted at rest with `APP_KEY`, so set one before anyone turns 2FA on (`./buddy key:generate`). `users.two_factor_secret` and pending setup secrets are stored sealed; `getTwoFactorState()` and the verify functions open them for you. A secret written before sealing existed keeps working, is sealed on its next use, and `./buddy migrate` seals any left over. Keep the key stable: a sealed secret only opens with the key that sealed it.
+
+If you read or write the column yourself, use `openTwoFactorSecret(stored)` and `sealTwoFactorSecret(secret)` from `@stacksjs/auth` rather than the raw value.
+
 Never log tokens, passkey challenges, reset tokens, or two-factor secrets.

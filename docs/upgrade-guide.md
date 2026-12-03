@@ -510,6 +510,47 @@ if (result && 'requires_two_factor' in result) {
 Native apps that redeem a handoff with a verifier get the same challenge and
 finish it the same way.
 
+## Two-factor secrets are encrypted at rest (#3598)
+
+### What changed
+
+`users.two_factor_secret` and `two_factor_pending_secrets.secret` held the raw
+TOTP secret, so anyone who could read the database, a replica or a backup
+could mint valid codes for every 2FA account. Both are now sealed with the app
+key: the stored value is `sealed:v1:` followed by `encrypt()` ciphertext.
+
+- New and pending secrets are sealed when they are written.
+- A secret stored in plaintext before the upgrade keeps working, and is
+  sealed the next time it verifies a code.
+- `./buddy migrate` seals the rest (accounts nobody signs in to) with the
+  other `users` guarantees, and logs how many it sealed.
+- `getTwoFactorState(userId)` still returns the plaintext secret. A sealed
+  value that does not decrypt now throws, so a 2FA account never reads as
+  having no secret.
+
+### Who is affected
+
+Every app with 2FA accounts. Turning on 2FA now needs `APP_KEY`: without it,
+setup throws `APP_KEY is not defined`. Existing plaintext secrets still verify
+without a key, and migrate warns that they could not be sealed.
+
+Keep `APP_KEY` stable. A sealed secret opens only with the key that sealed it,
+so changing the key locks every 2FA account out until rotation with previous
+keys lands (#3614).
+
+Code that read `two_factor_secret` straight from the database and passed it to
+`verifyTOTP` must open it first:
+
+```ts
+import { openTwoFactorSecret } from '@stacksjs/auth'
+
+const secret = await openTwoFactorSecret(row.two_factor_secret)
+```
+
+Code that writes the column itself seals with `sealTwoFactorSecret(secret)`.
+Tests that enable 2FA need a key; CI has no `.env`, so set `config.app.key` or
+pass `APP_KEY` to the process.
+
 ## One credential sweep for password changes, and `revokeOtherTokens` fails closed
 
 ### What changed

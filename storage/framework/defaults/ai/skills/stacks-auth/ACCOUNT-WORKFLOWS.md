@@ -33,6 +33,10 @@ consumePendingTwoFactorSecret, enableTwoFactor, disableTwoFactor,
 verifyTwoFactorLoginCode, createTwoFactorChallenge, consumeTwoFactorChallenge,
 withTwoFactorChallenge and revokeTwoFactorChallenges.
 
+The secret is sealed with the app key wherever it is stored, so setup needs
+`APP_KEY`. Read and write it through `getTwoFactorState`, `openTwoFactorSecret`
+and `sealTwoFactorSecret`, never the raw column (stacksjs/stacks#3598).
+
 Use the default action flow as the application reference: the password step
 creates a challenge, and completed verification issues the actual browser
 credential. The challenge carries the remembered-lifetime choice. Setup and

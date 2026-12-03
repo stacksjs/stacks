@@ -377,6 +377,22 @@ authenticated and CSRF protected.
 ### Re-exported from @stacksjs/ts-auth
 - `generateTOTP`, `verifyTOTP`, `generateTOTPSecret`, `totpKeyUri`
 
+### Secrets at rest (two-factor.ts)
+`users.two_factor_secret` and `two_factor_pending_secrets.secret` are sealed
+with the app key (`sealed:v1:` + `encrypt()` ciphertext, stacksjs/stacks#3598).
+Never store or compare the raw secret:
+- `sealTwoFactorSecret(secret)` before writing the column; throws without `APP_KEY`.
+- `openTwoFactorSecret(stored)` before `verifyTOTP`; plaintext from before
+  sealing comes back as is, a sealed value that will not decrypt throws.
+- `getTwoFactorState(userId)` returns the opened secret and throws on one it
+  cannot open, so a 2FA account never reads as having none.
+- A plaintext secret is resealed on its next successful code, and
+  `./buddy migrate` seals the rest (`sealTwoFactorSecrets()` in
+  `@stacksjs/database`).
+- Enabling 2FA needs `APP_KEY`. Tests bring their own (`config.app.key`, or
+  `APP_KEY` in a spawned fixture's env when it boots from the project), since
+  CI has no `.env`. Changing the key locks 2FA accounts out until #3614.
+
 ## Authorization Gates (gate.ts)
 
 Gate registrations, policies and before/after callbacks are shared by native
