@@ -187,6 +187,9 @@ describe('migrationFeature', () => {
 
   it('leaves an unclaimed or unparseable migration ungated', () => {
     expect(migrationFeature('0000000001-create-storage_items-table.sql')).toBeNull()
+    // SaaS billing's table runs in every app: entitlements() reads it with commerce off.
+    expect(migrationFeature('0000000036-create-subscriptions-table.sql')).toBeNull()
+    expect(FEATURE_FILES.commerce).not.toContain('app/Models/Subscription.ts')
     expect(migrationFeature('0000000134-auto-misc.sql')).toBeNull()
   })
 })

@@ -68,8 +68,7 @@ export const FEATURE_FILES: Record<FeatureName, readonly string[]> = {
     'app/Models/PaymentMethod.ts',
     'app/Models/PaymentProduct.ts',
     'app/Models/PaymentTransaction.ts',
-    // Not Subscriber or SubscriberEmail: see the tables below.
-    'app/Models/Subscription.ts',
+    // Not Subscriber or SubscriberEmail, nor Subscription: see the tables below.
     'resources/components/Dashboard/Commerce/',
     'resources/views/dashboard/commerce/',
   ],
@@ -195,7 +194,13 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
     // every app gets. Gated here, they disappeared with commerce off - the
     // default - and marketing's migrations died on the missing parent on
     // PostgreSQL and MySQL (stacksjs/stacks#2995). They run ungated now.
-    'customers', 'subscriptions',
+    //
+    // Not `subscriptions` either. It is SaaS billing, not commerce: plans in
+    // config/saas.ts, checkout, the billing portal and `entitlements()` read
+    // and write it in any app that bills, commerce or not. Gated here, every
+    // app with commerce off (the default) answered its first entitlement check
+    // with 'no such table: subscriptions'.
+    'customers',
     'gift_cards', 'coupons', 'transactions', 'reviews',
     // Automatic and code discounts, and post-purchase offers with their
     // responses (which key to `post_purchase_offers` and `orders`).

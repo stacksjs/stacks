@@ -17,7 +17,6 @@ const rootModels: Array<[FeatureName, string, string]> = [
   ['commerce', 'PaymentMethod', 'payment_methods'],
   ['commerce', 'PaymentProduct', 'payment_products'],
   ['commerce', 'PaymentTransaction', 'payment_transactions'],
-  ['commerce', 'Subscription', 'subscriptions'],
 ]
 
 let root: string
