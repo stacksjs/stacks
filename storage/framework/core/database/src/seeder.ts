@@ -317,7 +317,7 @@ export const PROTECTED_MODELS: readonly string[] = Object.freeze([
   'PersonalAccessToken',
   'ApiKey',
   // Signing secrets: a reseed would re-roll them under receivers that hold the old ones.
-  'WebhookEndpoint',
+  'OutboundWebhookEndpoint',
 ])
 
 /**

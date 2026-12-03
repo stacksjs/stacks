@@ -28,6 +28,10 @@ beforeAll(async () => {
   release = await acquireDbConfigLock()
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({ app: { env: 'testing' }, database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } } })
+  // An app's own table under the generic name, as commshq has: the
+  // framework's tables must sit beside it, not on top of it.
+  await db.unsafe('CREATE TABLE webhook_endpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER, provider TEXT, name TEXT)').execute()
+  await db.unsafe(`INSERT INTO webhook_endpoints (team_id, provider, name) VALUES (1, 'shopify', 'Commerce events')`).execute()
 })
 afterAll(() => {
   config.app.key = savedKey
@@ -59,7 +63,7 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   expect(await store.getEndpoint(endpoint.id)).toEqual(endpoint)
   expect(await store.endpointsOf({ type: 'team', id: 7 })).toEqual([endpoint])
 
-  const [raw] = await db.unsafe('SELECT secret FROM webhook_endpoints WHERE id = ?', [endpoint.id]) as Array<{ secret: string }>
+  const [raw] = await db.unsafe('SELECT secret FROM outbound_webhook_endpoints WHERE id = ?', [endpoint.id]) as Array<{ secret: string }>
   expect(raw!.secret).not.toContain('plaintext-secret')
 
   await store.updateEndpoint(endpoint.id, { previousSecret: 'whsec_old', previousSecretExpiresAt: 1_800_000_100_000, failureCount: 2 })
@@ -87,9 +91,12 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   expect(await store.deliveriesOf(endpoint.id)).toEqual([{ ...delivery, status: 'succeeded', statusCode: 200, durationMs: 12, completedAt: 1_800_000_000_012 }])
   expect(await store.pruneDeliveries(1_800_000_000_013)).toBe(1)
   expect(await store.deliveriesOf(endpoint.id)).toEqual([])
+
+  const app = await db.unsafe('SELECT provider, name FROM webhook_endpoints').execute() as Array<{ provider: string, name: string }>
+  expect(app).toEqual([{ provider: 'shopify', name: 'Commerce events' }])
 })
 
-test('the dashboard listing and the WebhookEndpoint model read the store\'s rows, never the secrets', async () => {
+test('the dashboard listing and the OutboundWebhookEndpoint model read the store\'s rows, never the secrets', async () => {
   const store = databaseWebhookStore()
   const id = crypto.randomUUID()
   await store.insertEndpoint({
@@ -118,9 +125,9 @@ test('the dashboard listing and the WebhookEndpoint model read the store\'s rows
   expect(JSON.stringify(json)).not.toContain('secret"')
   expect(((await Index.handle(request({ owner_type: 'Team', owner_id: 'nobody' })) as Response).json() as Promise<any>).then(body => body.endpoints)).resolves.toEqual([])
 
-  const { ormReady, WebhookEndpoint } = await import('@stacksjs/orm')
+  const { ormReady, OutboundWebhookEndpoint } = await import('@stacksjs/orm')
   await ormReady
-  const row = await (WebhookEndpoint as any).find(id)
+  const row = await (OutboundWebhookEndpoint as any).find(id)
   expect(row?.get('url')).toBe('https://example.com/listed')
   expect(JSON.stringify(row?.toJSON())).not.toContain('whsec')
 })

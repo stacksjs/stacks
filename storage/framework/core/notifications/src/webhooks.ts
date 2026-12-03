@@ -131,8 +131,8 @@ export function memoryWebhookStore(): WebhookStore {
   }
 }
 
-const ENDPOINTS = 'webhook_endpoints'
-const DELIVERIES = 'webhook_deliveries'
+const ENDPOINTS = 'outbound_webhook_endpoints'
+const DELIVERIES = 'outbound_webhook_deliveries'
 
 const endpointColumns: Record<keyof WebhookEndpoint, string> = {
   id: 'id',
@@ -170,7 +170,7 @@ const deliveryColumns: Record<keyof WebhookDelivery, string> = {
 const num = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value))
 
 /**
- * A store in the app's database: `webhook_endpoints` and `webhook_deliveries`,
+ * A store in the app's database: `outbound_webhook_endpoints` and `outbound_webhook_deliveries`,
  * created by `buddy migrate`, or on first use if the app has not migrated.
  * Secrets are encrypted with the app key.
  */
@@ -179,7 +179,7 @@ export function databaseWebhookStore(): WebhookStore {
   const database = (): Promise<any> => ready ??= (async () => {
     const { db } = await import('@stacksjs/database/runtime')
     // One schema, owned by the database package: `buddy migrate` creates the
-    // same tables, and the `WebhookEndpoint`/`WebhookDelivery` models read them.
+    // same tables, and the `OutboundWebhookEndpoint`/`OutboundWebhookDelivery` models read them.
     const { migrateWebhookTables } = await import('@stacksjs/database/webhook-tables')
     const prepared = await migrateWebhookTables()
     if (!prepared.success)

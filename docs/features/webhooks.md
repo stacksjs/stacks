@@ -150,12 +150,15 @@ Operators manage every owner's endpoints under `/api/dashboard/webhooks`
 
 ### Models
 
-`WebhookEndpoint` and `WebhookDelivery` map the `webhook_endpoints` and
-`webhook_deliveries` tables, for queries:
+`OutboundWebhookEndpoint` and `OutboundWebhookDelivery` map the
+`outbound_webhook_endpoints` and `outbound_webhook_deliveries` tables, for
+queries. They are prefixed so they never collide with an app's own
+`WebhookEndpoint` model or `webhook_endpoints` table, such as one for
+webhooks it receives:
 
 ```typescript
-const failing = await WebhookEndpoint.where('status', 'disabled').get()
-const recent = await WebhookDelivery.where('endpoint_id', endpoint.id).orderBy('created_at', 'desc').limit(20).get()
+const failing = await OutboundWebhookEndpoint.where('status', 'disabled').get()
+const recent = await OutboundWebhookDelivery.where('endpoint_id', endpoint.id).orderBy('created_at', 'desc').limit(20).get()
 ```
 
 The secrets are hidden from serialised output, and every column is guarded:

@@ -2,16 +2,21 @@
  * The outbound webhook tables (stacksjs/stacks#3573).
  *
  * `@stacksjs/notifications/webhooks` keeps endpoints and every delivery
- * attempt in `webhook_endpoints` and `webhook_deliveries`. Their schema lives
+ * attempt in `outbound_webhook_endpoints` and `outbound_webhook_deliveries`. Their schema lives
  * here, once: `buddy migrate` creates them beside the notification tables,
  * and the webhook store calls the same function before its first query, so an
  * app that dispatches before it has migrated still works.
  *
- * The `WebhookEndpoint` and `WebhookDelivery` models map these tables to read
+ * The `OutboundWebhookEndpoint` and `OutboundWebhookDelivery` models map these tables to read
  * them. Like the auth tables, they are runtime-owned (see
  * {@link RUNTIME_OWNED_TABLES} in `migrations.ts`): the migration generator
  * never emits DDL for them, because a CREATE built from a model's attributes
  * alone would race this one and could win with the wrong columns.
+ *
+ * The names say `outbound_` because apps already own `webhook_endpoints`
+ * and `webhook_deliveries` tables of their own (commshq's inbound provider
+ * endpoints, hq.training's, reviewos.org's), and a runtime-owned table is
+ * one the generator stops migrating and this file adds indexes to.
  *
  * Times are unix milliseconds in BIGINT columns, as the store writes them,
  * so ordering and retention compare plain numbers on every dialect.
@@ -22,11 +27,11 @@ import { indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } fro
 import { db } from './utils'
 
 /** Every table {@link migrateWebhookTables} creates. */
-export const WEBHOOK_TABLES: readonly string[] = ['webhook_endpoints', 'webhook_deliveries']
+export const WEBHOOK_TABLES: readonly string[] = ['outbound_webhook_endpoints', 'outbound_webhook_deliveries']
 
-/** `CREATE TABLE IF NOT EXISTS webhook_endpoints`. Secrets are stored encrypted with the app key. */
+/** `CREATE TABLE IF NOT EXISTS outbound_webhook_endpoints`. Secrets are stored encrypted with the app key. */
 export function webhookEndpointsTableSql(): string {
-  return `CREATE TABLE IF NOT EXISTS webhook_endpoints (
+  return `CREATE TABLE IF NOT EXISTS outbound_webhook_endpoints (
     id VARCHAR(36) PRIMARY KEY,
     owner_type VARCHAR(64) NOT NULL,
     owner_id VARCHAR(64) NOT NULL,
@@ -43,9 +48,9 @@ export function webhookEndpointsTableSql(): string {
   )`
 }
 
-/** `CREATE TABLE IF NOT EXISTS webhook_deliveries`: one row per attempt. */
+/** `CREATE TABLE IF NOT EXISTS outbound_webhook_deliveries`: one row per attempt. */
 export function webhookDeliveriesTableSql(): string {
-  return `CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  return `CREATE TABLE IF NOT EXISTS outbound_webhook_deliveries (
     id VARCHAR(36) PRIMARY KEY,
     endpoint_id VARCHAR(36) NOT NULL,
     event VARCHAR(128) NOT NULL,
@@ -65,10 +70,10 @@ export function webhookDeliveriesTableSql(): string {
 
 /** The indexes the store's queries use: endpoints by owner, attempts by endpoint and by message, and the prune. */
 export const webhookIndexes: readonly string[] = [
-  'CREATE INDEX IF NOT EXISTS webhook_endpoints_owner ON webhook_endpoints (owner_type, owner_id)',
-  'CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint ON webhook_deliveries (endpoint_id, created_at)',
-  'CREATE INDEX IF NOT EXISTS webhook_deliveries_message ON webhook_deliveries (message_id)',
-  'CREATE INDEX IF NOT EXISTS webhook_deliveries_completed ON webhook_deliveries (completed_at)',
+  'CREATE INDEX IF NOT EXISTS outbound_webhook_endpoints_owner ON outbound_webhook_endpoints (owner_type, owner_id)',
+  'CREATE INDEX IF NOT EXISTS outbound_webhook_deliveries_endpoint ON outbound_webhook_deliveries (endpoint_id, created_at)',
+  'CREATE INDEX IF NOT EXISTS outbound_webhook_deliveries_message ON outbound_webhook_deliveries (message_id)',
+  'CREATE INDEX IF NOT EXISTS outbound_webhook_deliveries_completed ON outbound_webhook_deliveries (completed_at)',
 ]
 
 export interface WebhookTablesResult {

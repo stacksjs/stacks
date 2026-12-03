@@ -1,7 +1,7 @@
 /**
  * stacksjs/stacks#3573: the outbound webhook tables have one schema, in
  * `webhook-tables.ts`, and the migration generator never emits DDL for them,
- * even though the `WebhookEndpoint` and `WebhookDelivery` models map them.
+ * even though the `OutboundWebhookEndpoint` and `OutboundWebhookDelivery` models map them.
  */
 
 import { describe, expect, it } from 'bun:test'
@@ -41,13 +41,21 @@ describe('WEBHOOK_TABLES', () => {
 describe('withoutRuntimeOwnedTableSql', () => {
   it('drops generated statements for the webhook tables by default', () => {
     const statements = [
-      'CREATE TABLE IF NOT EXISTS "webhook_endpoints" ("id" TEXT PRIMARY KEY, "url" TEXT)',
-      'CREATE INDEX IF NOT EXISTS "webhook_deliveries_status_idx" ON "webhook_deliveries" ("status")',
-      'ALTER TABLE "webhook_deliveries" ADD COLUMN "next_retry_at" BIGINT',
+      'CREATE TABLE IF NOT EXISTS "outbound_webhook_endpoints" ("id" TEXT PRIMARY KEY, "url" TEXT)',
+      'CREATE INDEX IF NOT EXISTS "outbound_webhook_deliveries_status_idx" ON "outbound_webhook_deliveries" ("status")',
+      'ALTER TABLE "outbound_webhook_deliveries" ADD COLUMN "next_retry_at" BIGINT',
       'CREATE TABLE IF NOT EXISTS "referrals" ("id" INTEGER PRIMARY KEY AUTOINCREMENT)',
     ]
     const { statements: kept, removed } = withoutRuntimeOwnedTableSql(statements)
     expect(kept).toEqual([statements[3]!])
     expect(removed).toHaveLength(3)
+  })
+  it('leaves an app\'s own webhook_endpoints and webhook_deliveries to its migrations', () => {
+    // commshq, hq.training and reviewos.org each own tables by these names.
+    const statements = [
+      'CREATE TABLE IF NOT EXISTS "webhook_endpoints" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "team_id" INTEGER, "provider" TEXT, "name" TEXT)',
+      'ALTER TABLE "webhook_deliveries" ADD COLUMN "attempts" INTEGER',
+    ]
+    expect(withoutRuntimeOwnedTableSql(statements)).toEqual({ statements, removed: [] })
   })
 })

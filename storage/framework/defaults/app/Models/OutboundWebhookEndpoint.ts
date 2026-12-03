@@ -4,13 +4,13 @@ import { schema } from '@stacksjs/validation/runtime'
 /**
  * A customer's outbound webhook endpoint (stacksjs/stacks#3573).
  *
- * Maps the `webhook_endpoints` table `@stacksjs/notifications/webhooks` owns
+ * Maps the `outbound_webhook_endpoints` table `@stacksjs/notifications/webhooks` owns
  * (created by `migrateWebhookTables`, runtime-owned, so the migration
  * generator leaves it alone). The webhooks module registers, rotates,
  * enables and disables endpoints - `createWebhookEndpoint`,
  * `rotateWebhookSecret`, `disableWebhookEndpoint`, `enableWebhookEndpoint` -
  * and this model is for reading them like any other row:
- * `WebhookEndpoint.where('owner_type', 'Team').where('owner_id', String(team.id)).get()`.
+ * `OutboundWebhookEndpoint.where('owner_type', 'Team').where('owner_id', String(team.id)).get()`.
  *
  * The signing secrets are encrypted with the app key, `hidden` so they never
  * leave through a serialised response, and `guarded` like every other column:
@@ -18,8 +18,8 @@ import { schema } from '@stacksjs/validation/runtime'
  * secret encryption. Times are unix milliseconds.
  */
 export default defineModel({
-  name: 'WebhookEndpoint',
-  table: 'webhook_endpoints',
+  name: 'OutboundWebhookEndpoint',
+  table: 'outbound_webhook_endpoints',
   primaryKey: 'id',
   autoIncrement: false,
 

@@ -5,19 +5,19 @@ import { schema } from '@stacksjs/validation/runtime'
  * One attempt to deliver one webhook event to one endpoint
  * (stacksjs/stacks#3573): the delivery log.
  *
- * Maps the `webhook_deliveries` table `@stacksjs/notifications/webhooks`
+ * Maps the `outbound_webhook_deliveries` table `@stacksjs/notifications/webhooks`
  * owns (created by `migrateWebhookTables`, runtime-owned). Every attempt is
  * its own row, written by `dispatchWebhook` and `deliverWebhook`; the
  * scheduler prunes finished ones after `notification.webhooks.retentionDays`.
  * Read it like any other model:
- * `WebhookDelivery.where('endpoint_id', id).orderBy('created_at', 'desc').get()`.
+ * `OutboundWebhookDelivery.where('endpoint_id', id).orderBy('created_at', 'desc').get()`.
  *
  * Every column is `guarded`: the log is a record of what was sent, and only
  * the module writes it. Times are unix milliseconds.
  */
 export default defineModel({
-  name: 'WebhookDelivery',
-  table: 'webhook_deliveries',
+  name: 'OutboundWebhookDelivery',
+  table: 'outbound_webhook_deliveries',
   primaryKey: 'id',
   autoIncrement: false,
 
@@ -38,7 +38,7 @@ export default defineModel({
     /**
      * The endpoint's id. No declared relation: the ORM derives relation keys
      * from model names (`webhook_endpoint_id`), and this column predates the
-     * model, so query it directly: `WebhookDelivery.where('endpoint_id', id)`.
+     * model, so query it directly: `OutboundWebhookDelivery.where('endpoint_id', id)`.
      */
     endpointId: {
       order: 2,

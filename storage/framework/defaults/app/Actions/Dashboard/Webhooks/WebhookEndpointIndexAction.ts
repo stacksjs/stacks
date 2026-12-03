@@ -25,8 +25,8 @@ export default new Action({
       if (!prepared.success)
         throw new Error(prepared.error)
 
-      let query = (db as any).selectFrom('webhook_endpoints')
-      let count = (db as any).selectFrom('webhook_endpoints')
+      let query = (db as any).selectFrom('outbound_webhook_endpoints')
+      let count = (db as any).selectFrom('outbound_webhook_endpoints')
       if (owner) {
         query = query.where('owner_type', '=', owner.type).where('owner_id', '=', owner.id)
         count = count.where('owner_type', '=', owner.type).where('owner_id', '=', owner.id)
