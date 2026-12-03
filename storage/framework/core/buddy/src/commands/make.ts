@@ -526,7 +526,7 @@ export function make(buddy: CLI): void {
     .action(async (name: string | undefined, options: { force?: boolean, dryRun?: boolean }) => {
       log.debug('Running `buddy make:hq-service` ...', name, options)
       if (!name || !HQ_SERVICE_NAME.test(name)) {
-        log.error('Name the service in lowercase letters and digits: `buddy make:hq-service mapshq`.')
+        await log.error('Name the service in lowercase letters and digits: `buddy make:hq-service mapshq`.')
         process.exit(ExitCode.InvalidArgument)
       }
 

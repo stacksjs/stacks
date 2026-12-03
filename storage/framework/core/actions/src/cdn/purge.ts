@@ -10,13 +10,13 @@ try {
   request = parseCdnPurgeArgs(process.argv.slice(2))
 }
 catch (error) {
-  log.error(error instanceof Error ? error.message : String(error))
+  await log.error(error instanceof Error ? error.message : String(error))
   process.exit(1)
 }
 
 const result = await purgeCdn(request)
 if (result.provider === 'none') {
-  log.error(result.results[0]?.error ?? 'No CDN is configured.')
+  await log.error(result.results[0]?.error ?? 'No CDN is configured.')
   process.exit(1)
 }
 for (const batch of result.results) {
@@ -24,6 +24,6 @@ for (const batch of result.results) {
   if (batch.ok)
     log.success(`${result.provider}: purged ${what}${batch.id ? ` (invalidation ${batch.id})` : ''}`)
   else
-    log.error(`${result.provider}: could not purge ${what}: ${batch.error}`)
+    await log.error(`${result.provider}: could not purge ${what}: ${batch.error}`)
 }
 process.exit(result.ok ? 0 : 1)

@@ -10,7 +10,7 @@ const flag = args.findIndex(arg => arg === '--days' || arg.startsWith('--days=')
 const raw = flag === -1 ? undefined : args[flag]!.includes('=') ? args[flag]!.slice('--days='.length) : args[flag + 1]
 const days = raw === undefined ? undefined : Number(raw)
 if (days !== undefined && (!Number.isFinite(days) || days < 0)) {
-  log.error(`--days takes zero or more days; got ${raw}.`)
+  await log.error(`--days takes zero or more days; got ${raw}.`)
   process.exit(1)
 }
 

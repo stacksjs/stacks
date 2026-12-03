@@ -8,7 +8,7 @@ const id = parseRevokeApiKeyArgs(process.argv.slice(2))
 
 await ensureDatabaseConfigLoaded()
 if (!(await revokeApiKey(id))) {
-  log.error(`No API key #${id}.`)
+  await log.error(`No API key #${id}.`)
   process.exit(1)
 }
 log.success(`Revoked API key #${id}. Other processes stop accepting it within their cache TTL.`)
