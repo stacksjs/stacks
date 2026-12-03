@@ -59,6 +59,21 @@ export interface NamedRateLimiter {
   key?: (request: EnhancedRequest) => string | Promise<string>
   limit: ThrottleLimit | ((request: EnhancedRequest) => ThrottleLimit | Promise<ThrottleLimit>)
   cacheSeconds?: number
+  /**
+   * Render the refusal yourself: an API with its own error format (problem
+   * details, a `code` field) answers a 429 in that shape. It receives the
+   * seconds until the budget refills and the rate-limit headers, which are
+   * added to whatever it returns. Default: the framework's JSON refusal.
+   */
+  refusal?: (info: ThrottleRefusal, request: EnhancedRequest) => Response | Promise<Response>
+}
+
+/** What a named limiter's `refusal` is told about a request over its budget. */
+export interface ThrottleRefusal {
+  retryAfter: number
+  limit: number
+  /** The `X-RateLimit-*`, IETF `RateLimit-*` and `Retry-After` headers of the refusal. */
+  headers: Record<string, string>
 }
 
 const UNIT_SECONDS = { second: 1, minute: 60, hour: 3600, day: 86400 } as const
@@ -203,6 +218,21 @@ export default new Middleware({
     if (result instanceof Response && result.status === 429) {
       // Transform the response to match stacks format
       const retryAfter = result.headers.get('Retry-After') || '60'
+
+      if (named?.refusal) {
+        const headers: Record<string, string> = {
+          'X-RateLimit-Limit': result.headers.get('X-RateLimit-Limit') || '',
+          'X-RateLimit-Remaining': result.headers.get('X-RateLimit-Remaining') || '0',
+          'X-RateLimit-Reset': result.headers.get('X-RateLimit-Reset') || '',
+          'Retry-After': retryAfter,
+          ...standardHeaders(result.headers),
+        }
+        const own = await named.refusal({ retryAfter: Number.parseInt(retryAfter, 10), limit: Number(headers['X-RateLimit-Limit']) || 0, headers }, request)
+        for (const [name, value] of Object.entries(headers)) {
+          if (value !== '' && !own.headers.has(name)) own.headers.set(name, value)
+        }
+        throw own
+      }
 
       throw new Response(JSON.stringify({
         success: false,

@@ -186,3 +186,37 @@ test('a named limiter gives each plan its own limit, and emits the standard head
     clearThrottleLimitCache()
   }
 })
+
+test('a named limiter can render its own refusal, which keeps the rate-limit headers', async () => {
+  const { config } = await import('@stacksjs/config')
+  const { clearThrottleLimitCache } = await import('../../../defaults/app/Middleware/Throttle')
+  const security = config.security as Record<string, unknown>
+  const before = security.rateLimiters
+  security.rateLimiters = {
+    problem: {
+      key: () => 'refusal-test',
+      limit: { max: 1, per: 'hour' },
+      refusal: ({ retryAfter, limit }: { retryAfter: number, limit: number }) => new Response(JSON.stringify({ code: 'rate_limited', status: 429, detail: `${limit} per hour; retry in ${retryAfter} s` }), { status: 429, headers: { 'Content-Type': 'application/problem+json' } }),
+    },
+  }
+  clearThrottleLimitCache()
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  router.get('/problem-throttle', () => ({ ok: true })).middleware('throttle:problem')
+  const server = await router.serve({ port: 0, hostname: '127.0.0.1' })
+  try {
+    const url = `http://127.0.0.1:${server.port}/problem-throttle`
+    expect((await fetch(url)).status).toBe(200)
+    const denied = await fetch(url)
+    expect(denied.status).toBe(429)
+    expect(denied.headers.get('content-type')).toBe('application/problem+json')
+    expect(await denied.json()).toMatchObject({ code: 'rate_limited', status: 429 })
+    expect(Number(denied.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(denied.headers.get('ratelimit-limit')).toBe('1')
+    expect(denied.headers.get('x-ratelimit-remaining')).toBe('0')
+  }
+  finally {
+    await server.stop(true)
+    security.rateLimiters = before
+    clearThrottleLimitCache()
+  }
+})
