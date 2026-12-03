@@ -33,6 +33,26 @@ declare module '@stacksjs/database' {
       currency: string
       properties: string
     }
+    api_keys: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      uuid: string
+      owner_type: string
+      owner_id: string
+      name: string
+      kind: string
+      prefix: string
+      key_hash: string
+      hint: string
+      scopes: string
+      allowed_origins: string
+      allowed_ips: string
+      expires_at: string
+      last_used_at: string
+      revoked_at: string
+    }
     auction_items: {
       // columns
       id: number
@@ -1148,6 +1168,39 @@ declare module '@stacksjs/database' {
       applied_coupon_id: string
       customer_id: number
       coupon_id: number
+    }
+    outbound_webhook_deliveries: {
+      // columns
+      id: string
+      endpoint_id: string
+      event: string
+      message_id: string
+      payload: string
+      payload_hash: string
+      attempt: number
+      status: string
+      status_code: number
+      duration_ms: number
+      response_excerpt: string
+      scheduled_at: number | bigint
+      completed_at: number | bigint
+      created_at: number | bigint
+    }
+    outbound_webhook_endpoints: {
+      // columns
+      id: string
+      owner_type: string
+      owner_id: string
+      url: string
+      events: string
+      secret: string
+      previous_secret: string
+      previous_secret_expires_at: number | bigint
+      status: string
+      failure_count: number
+      disabled_at: number | bigint
+      disabled_reason: string
+      created_at: number | bigint
     }
     page_revisions: {
       // columns
