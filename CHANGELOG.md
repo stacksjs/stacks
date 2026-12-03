@@ -1,5 +1,53 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.766...v0.75.767)
+
+## ✨ Features
+
+- **payments**: metered prices below a cent per unit, and tier-aware reuse ([8df7a2a](https://github.com/stacksjs/stacks/commit/8df7a2a)) _(by Chris Breuer)_
+- **desktop**: macos.maps links MapKit into the native host ([16d5a82](https://github.com/stacksjs/stacks/commit/16d5a82)) _(by Chris Breuer)_
+- **desktop**: menu-bar apps, status items and global shortcuts for native macOS apps ([677ade7](https://github.com/stacksjs/stacks/commit/677ade7)) _(by Chris Breuer)_
+- **blog**: emit rich RSS 2.0, JSON Feed 1.1, and HTML feed auto-discovery ([0de68de](https://github.com/stacksjs/stacks/commit/0de68de)) _(by Chris Breuer)_
+- **hq**: buddy make:hq-service scaffolds the service side of an HQ app ([8604885](https://github.com/stacksjs/stacks/commit/8604885)) _(by Chris Breuer)_ ([#3563](https://github.com/stacksjs/stacks/issues/3563))
+- **auth**: passkey confirmation for team ownership transfer ([edba5a6](https://github.com/stacksjs/stacks/commit/edba5a6)) _(by Chris Breuer)_ ([#3590](https://github.com/stacksjs/stacks/issues/3590))
+- **database**: synchronous prepared statements on SQLite connections ([8f2d5a2](https://github.com/stacksjs/stacks/commit/8f2d5a2)) _(by Chris Breuer)_ ([#3630](https://github.com/stacksjs/stacks/issues/3630))
+- **queue**: Redis workers release unique locks, and buddy queue:unlock ([a1f3e6e](https://github.com/stacksjs/stacks/commit/a1f3e6e)) _(by Chris Breuer)_ ([#3571](https://github.com/stacksjs/stacks/issues/3571))
+- **webhooks**: models, event catalogue, dashboard actions and daily prune ([b65601c](https://github.com/stacksjs/stacks/commit/b65601c)) _(by Chris Breuer)_ ([#3573](https://github.com/stacksjs/stacks/issues/3573))
+- **cdn**: buddy cdn:purge and a queueable PurgeCdn job ([61dd05b](https://github.com/stacksjs/stacks/commit/61dd05b)) _(by Chris Breuer)_ ([#3567](https://github.com/stacksjs/stacks/issues/3567))
+- **queue**: per-job leases, heartbeats on Redis, and lease status ([7c2a20c](https://github.com/stacksjs/stacks/commit/7c2a20c)) _(by Chris Breuer)_ ([#3572](https://github.com/stacksjs/stacks/issues/3572))
+- **auth**: ApiKey model and the make:api-key / api-key:revoke commands ([730ad62](https://github.com/stacksjs/stacks/commit/730ad62)) _(by Chris Breuer)_ ([#3555](https://github.com/stacksjs/stacks/issues/3555))
+- **database**: migrate seals plaintext two-factor secrets ([b1119a4](https://github.com/stacksjs/stacks/commit/b1119a4)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+- **security**: sealed values for secrets that may still be plaintext ([9b639fc](https://github.com/stacksjs/stacks/commit/9b639fc)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+
+## 🐛 Bug Fixes
+
+- **features**: SaaS subscriptions are not commerce ([8096cc8](https://github.com/stacksjs/stacks/commit/8096cc8)) _(by Chris Breuer)_ ([stacksjs/stacks#2995](https://github.com/stacksjs/stacks/issues/2995))
+- **webhooks**: namespace the framework's tables and models as outbound ([366bc23](https://github.com/stacksjs/stacks/commit/366bc23)) _(by Chris Breuer)_
+- **pantry**: route Pantry installs/fresh/clean, preserve deps.yml, harden upgrade/notarize/mail, and pin WAF CI action ([c475d61](https://github.com/stacksjs/stacks/commit/c475d61)) _(by Chris Breuer)_
+- **pantry**: fix MySQL pin, release gate, Darwin/ports paths, InstallAction, zsh plugin, and Craft/RPX resolution ([066ac9a](https://github.com/stacksjs/stacks/commit/066ac9a)) _(by Chris Breuer)_
+- **pantry**: harden Stacks Pantry integration, launcher fast path, and toolchain pin validation ([529509c](https://github.com/stacksjs/stacks/commit/529509c)) _(by Chris Breuer)_
+- **deps**: require bun-query-builder 0.6.7, which redacts multi-word hidden attributes ([fac2e57](https://github.com/stacksjs/stacks/commit/fac2e57)) _(by Chris Breuer)_
+- **orm**: the two-factor trait seals and opens its secret ([d8b81d7](https://github.com/stacksjs/stacks/commit/d8b81d7)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+- **auth**: seal two-factor secrets at rest ([a00a1a2](https://github.com/stacksjs/stacks/commit/a00a1a2)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+
+## 📝 Documentation
+
+- **auth**: two-factor secrets are encrypted at rest ([342fbc8](https://github.com/stacksjs/stacks/commit/342fbc8)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+
+## ✅ Tests
+
+- **auth**: two-factor tests bring their own app key ([66a32cd](https://github.com/stacksjs/stacks/commit/66a32cd)) _(by glennmichael123)_ ([stacksjs/stacks#3598](https://github.com/stacksjs/stacks/issues/3598))
+
+## 🔧 Chores
+
+- **types**: regenerate database declarations ([e1def18](https://github.com/stacksjs/stacks/commit/e1def18)) _(by Chris Breuer)_
+- **docs**: regenerate API artifacts, agent counts and native skill catalog ([6587bf6](https://github.com/stacksjs/stacks/commit/6587bf6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.765...v0.75.766)
 
 ## 🐛 Bug Fixes
