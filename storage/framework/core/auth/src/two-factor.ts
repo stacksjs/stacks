@@ -34,6 +34,8 @@
 
 import { randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
+import { isSealed, openSealed, seal } from '@stacksjs/security'
 import { verifyTOTPWithCounter } from '@stacksjs/ts-auth'
 import { generateTwoFactorSecret, generateTwoFactorUri, twoFactorQrCode } from './authenticator'
 import { RateLimiter } from './rate-limiter'
@@ -78,12 +80,16 @@ async function getLastUsedTwoFactorStep(userId: number): Promise<number | null> 
   return value == null ? null : Number(value)
 }
 
-/** Claim only the enabled secret and replay marker that this request read. */
-async function claimTwoFactorStep(userId: number, secret: string, step: number, lastStep: number | null): Promise<boolean> {
+/**
+ * Claim only the enabled secret and replay marker that this request read.
+ * `stored` is the column's value as read (sealed or not); `reseal` replaces a
+ * plaintext one in the same write.
+ */
+async function claimTwoFactorStep(userId: number, stored: string, step: number, lastStep: number | null, reseal?: string): Promise<boolean> {
   let claim = db.updateTable('users')
-    .set({ two_factor_last_used_step: step })
+    .set(reseal ? { two_factor_last_used_step: step, two_factor_secret: reseal } : { two_factor_last_used_step: step })
     .where('id', '=', userId)
-    .where('two_factor_secret', '=', secret)
+    .where('two_factor_secret', '=', stored)
     .where('two_factor_enabled', '=', true)
   claim = lastStep === null
     ? claim.whereNull('two_factor_last_used_step')
@@ -98,14 +104,8 @@ export interface TwoFactorUser {
   two_factor_enabled?: boolean | number | null
 }
 
-/**
- * Reads `two_factor_secret`/`two_factor_enabled` directly — these are
- * guarantee-ALTER columns (see ensureUsersAuthColumns), not part of
- * the User model's typed `attributes`, so callers query them the same
- * way email-verification.ts reads email_verified_at: raw db access,
- * not the ORM model.
- */
-export async function getTwoFactorState(userId: number): Promise<{ secret: string | null, enabled: boolean }> {
+/** The stored column value, the secret behind it, and whether 2FA is on. */
+async function readTwoFactorRow(userId: number): Promise<{ stored: string | null, secret: string | null, enabled: boolean }> {
   // A lagged replica can still say disabled after the user enabled 2FA.
   const row = await db.primary
     .selectFrom('users')
@@ -113,9 +113,58 @@ export async function getTwoFactorState(userId: number): Promise<{ secret: strin
     .select(['two_factor_secret', 'two_factor_enabled'])
     .executeTakeFirst()
 
+  const stored = (row?.two_factor_secret as string | null) ?? null
   return {
-    secret: (row?.two_factor_secret as string | null) ?? null,
+    stored,
+    secret: stored === null ? null : await openSealed(stored),
     enabled: Boolean(row?.two_factor_enabled),
+  }
+}
+
+/**
+ * Reads `two_factor_secret`/`two_factor_enabled` directly — these are
+ * guarantee-ALTER columns (see ensureUsersAuthColumns), not part of
+ * the User model's typed `attributes`, so callers query them the same
+ * way email-verification.ts reads email_verified_at: raw db access,
+ * not the ORM model.
+ *
+ * The secret is sealed at rest (stacksjs/stacks#3598) and comes back
+ * decrypted. One that does not decrypt throws: a 2FA account must never read
+ * as having no secret.
+ */
+export async function getTwoFactorState(userId: number): Promise<{ secret: string | null, enabled: boolean }> {
+  const { secret, enabled } = await readTwoFactorRow(userId)
+  return { secret, enabled }
+}
+
+/** Seal a TOTP secret for `users.two_factor_secret` (stacksjs/stacks#3598). Throws without an app key. */
+export function sealTwoFactorSecret(secret: string): Promise<string> {
+  return seal(secret)
+}
+
+/**
+ * The TOTP secret behind a stored `users.two_factor_secret` value. Plaintext
+ * stored before sealing comes back as it is; a sealed value that does not
+ * decrypt throws.
+ */
+export function openTwoFactorSecret(stored: string): Promise<string> {
+  return openSealed(stored)
+}
+
+/**
+ * A sealed copy of a secret still stored in plaintext, to write back on its
+ * next successful use. Without an app key the plaintext keeps working and the
+ * migrate guarantee reports it.
+ */
+async function resealIfPlaintext(stored: string): Promise<string | undefined> {
+  if (isSealed(stored))
+    return undefined
+  try {
+    return await seal(stored)
+  }
+  catch (error) {
+    log.warn(`[auth] A two-factor secret is stored in plaintext and could not be sealed: ${(error as Error).message}`)
+    return undefined
   }
 }
 
@@ -148,16 +197,17 @@ const PENDING_SECRET_TTL_SECONDS = 10 * 60
  */
 export async function stashPendingTwoFactorSecret(userId: number, secret: string, ttlSeconds: number = PENDING_SECRET_TTL_SECONDS): Promise<void> {
   const expiresAt = challengeExpiry(ttlSeconds)
+  const sealed = await seal(secret)
 
   await db.transaction(async () => {
     await db.upsert('two_factor_pending_secrets', [{
-      user_id: userId, secret, expires_at: expiresAt,
+      user_id: userId, secret: sealed, expires_at: expiresAt,
     }], ['user_id'], ['secret', 'expires_at'])
     // Triggers can suppress a write without throwing. Check under the same
     // transaction lock so another setup cannot replace our row before reading.
     const stored = await db.primary.selectFrom('two_factor_pending_secrets')
       .where('user_id', '=', userId).select(['secret', 'expires_at']).executeTakeFirst()
-    if (stored?.secret !== secret || parseSqlDateTime(stored.expires_at)?.getTime() !== parseSqlDateTime(expiresAt)?.getTime())
+    if (stored?.secret !== sealed || parseSqlDateTime(stored.expires_at)?.getTime() !== parseSqlDateTime(expiresAt)?.getTime())
       throw new Error('[auth] Pending two-factor setup could not be stored.')
   })
 }
@@ -188,7 +238,7 @@ export async function consumePendingTwoFactorSecret(userId: number): Promise<str
   const expiresAt = parseSqlDateTime(row.expires_at)?.getTime() ?? 0
   if (Date.now() >= expiresAt) return null
 
-  return String(row.secret)
+  return await openSealed(String(row.secret))
 }
 
 /**
@@ -230,9 +280,11 @@ export async function revokeTwoFactorRecoveryCodes(userId: number): Promise<void
 }
 
 async function persistTwoFactorState(userId: number, secret: string | null, enabled: boolean, lastUsedStep: number | null): Promise<boolean> {
+  // Sealed at rest: the plaintext secret mints codes (stacksjs/stacks#3598).
+  const value = secret === null ? null : await seal(secret)
   return db.transaction(async () => {
     await db.updateTable('users')
-      .set({ two_factor_secret: secret, two_factor_enabled: enabled, two_factor_last_used_step: lastUsedStep })
+      .set({ two_factor_secret: value, two_factor_enabled: enabled, two_factor_last_used_step: lastUsedStep })
       .where('id', '=', userId).execute()
 
     // A successful query is not proof that a trigger accepted the requested
@@ -241,7 +293,7 @@ async function persistTwoFactorState(userId: number, secret: string | null, enab
     const stored = await db.primary.selectFrom('users').where('id', '=', userId)
       .select(['two_factor_secret', 'two_factor_enabled']).executeTakeFirst()
     if (!stored) return false
-    if (stored.two_factor_secret !== secret || Boolean(stored.two_factor_enabled) !== enabled)
+    if (stored.two_factor_secret !== value || Boolean(stored.two_factor_enabled) !== enabled)
       throw new Error('[auth] Two-factor state could not be stored.')
     return true
   })
@@ -261,8 +313,8 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   const rateKey = `${TWO_FACTOR_RATE_LIMIT_PREFIX}${userId}`
   await RateLimiter.validateAttempt(rateKey)
 
-  const { secret, enabled } = await getTwoFactorState(userId)
-  if (!enabled || !secret)
+  const { stored, secret, enabled } = await readTwoFactorRow(userId)
+  if (!enabled || !secret || stored === null)
     return false
 
   const { valid, counter: step } = await verifyTOTPWithCounter(code, { secret })
@@ -284,7 +336,7 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   if (lastStep !== null && step <= lastStep)
     return false
 
-  if (!await claimTwoFactorStep(userId, secret, step, lastStep))
+  if (!await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored)))
     return false
   await RateLimiter.resetAttempts(rateKey)
   return true

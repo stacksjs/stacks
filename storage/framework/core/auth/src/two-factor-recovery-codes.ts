@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime } from '@stacksjs/database/runtime'
+import { openSealed } from '@stacksjs/security'
 import { RateLimiter } from './rate-limiter'
 import { disableTwoFactor, enableTwoFactor, getTwoFactorState, revokeTwoFactorRecoveryCodes, verifyTwoFactorLoginCode } from './two-factor'
 
@@ -82,7 +83,7 @@ export async function confirmTwoFactorSetup(userId: number, code: string): Promi
     const pending = await db.primary.selectFrom('two_factor_pending_secrets').select(['secret', 'expires_at'])
       .where('user_id', '=', userId).executeTakeFirst()
     if (!pending || (parseSqlDateTime(pending.expires_at)?.getTime() ?? 0) <= Date.now()) return { enabled: false, reason: 'missing' }
-    if (!await enableTwoFactor(userId, String(pending.secret), code)) return { enabled: false, reason: 'invalid' }
+    if (!await enableTwoFactor(userId, await openSealed(String(pending.secret)), code)) return { enabled: false, reason: 'invalid' }
     const recoveryCodes = await generateTwoFactorRecoveryCodes(userId)
     await db.deleteFrom('two_factor_pending_secrets').where('user_id', '=', userId).execute()
     await db.deleteFrom('two_factor_challenges').where('user_id', '=', userId).execute()

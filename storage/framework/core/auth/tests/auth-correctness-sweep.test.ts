@@ -157,7 +157,7 @@ describe('TOTP replay guard - migration column + verify wiring (#1985)', () => {
     const s = src('two-factor.ts')
     expect(s).toContain('const { valid, counter: step } = await verifyTOTPWithCounter(code, { secret })')
     expect(s).toContain('if (lastStep !== null && step <= lastStep)')
-    expect(s).toContain('if (!await claimTwoFactorStep(userId, secret, step, lastStep))')
+    expect(s).toContain('if (!await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored)))')
   })
 })
 
