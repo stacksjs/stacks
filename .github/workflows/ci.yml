@@ -49,14 +49,16 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0-dev.1441+d5181a9c9
+      - name: Set up Pantry
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
       - name: Install zig-waf's native libraries
         working-directory: .zig-waf
-        env:
-          PANTRY_VERSION: 0.11.231
         run: |
-          curl -fsSL https://pantry.dev | bash
-          ~/.local/bin/pantry install --no-save openldap.org/liblmdb@0.9.35
-          ~/.local/bin/pantry install --no-save gnome.org/libxml2@2.13.9
+          pantry install --no-save openldap.org/liblmdb@0.9.35
+          pantry install --no-save gnome.org/libxml2@2.13.9
       - name: Build zig-waf's shared library
         working-directory: .zig-waf
         run: zig build -Doptimize=ReleaseFast

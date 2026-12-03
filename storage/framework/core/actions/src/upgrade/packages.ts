@@ -12,6 +12,7 @@ import process from 'node:process'
 import { buddyOptionArgs, runCommand } from '@stacksjs/cli'
 import { DEFAULTS_SYNC_MARKER, installedDefaultsVersion } from '@stacksjs/path'
 import { runPostSyncAiRefresh, runPostSyncDatabaseTypesRefresh } from './framework-hooks'
+import { pantryExecutable } from '../build/ios-toolchain'
 import {
   measureDefaultsDrift,
   migrateAppGatesUser,
@@ -180,8 +181,13 @@ async function refreshPantryWorkspaceMetadata(projectRoot: string, changed: bool
   if (!existsSync(join(projectRoot, 'pantry.lock'))) return
   const state = pantryWorkspaceMetadataState(projectRoot)
   if (state === 'native-only' || (!changed && state === 'current')) return
+  const pantry = pantryExecutable(projectRoot)
   console.log('  Refreshing Pantry workspace metadata with `pantry install --ignore-scripts`...')
-  const result = await runCommand('pantry install --ignore-scripts', { cwd: projectRoot })
+  const result = await runCommand([pantry, 'install', '--ignore-scripts'], {
+    cwd: projectRoot,
+    env: { PANTRY_ENV_DEPS: '0' },
+    timeoutMs: 120_000,
+  })
   if (result.isErr || pantryWorkspaceMetadataState(projectRoot) === 'stale')
     throw new Error('The framework was installed, but Pantry workspace metadata is not current. Resolve the Pantry install error and re-run buddy upgrade before committing the lockfiles.')
 }

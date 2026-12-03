@@ -4,6 +4,8 @@ import { getErrorMessage } from '@stacksjs/utils'
 import { CLI } from '@stacksjs/clapp'
 import { randomBytes, timingSafeEqual } from 'crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { addMailUser, mailUserClient, resolveMailUserBackend } from '../mail-users'
 
@@ -2080,13 +2082,24 @@ export const LOCAL_MAIL_DIR = 'storage/framework/mail'
  * PATH.
  */
 export function resolveMailBinary(root: string = process.cwd()): string | undefined {
-  const local = `${root}/pantry/.bin/mail`
-  if (existsSync(local))
-    return local
+  for (const name of ['mail', 'mail-server']) {
+    const local = join(root, 'pantry', '.bin', name)
+    if (existsSync(local))
+      return local
+  }
 
-  const found = Bun.which('mail')
-  if (found && isMailServer(found))
-    return found
+  const home = process.env.HOME || homedir()
+  for (const name of ['mail', 'mail-server']) {
+    const globalBin = join(home, '.local', 'share', 'pantry', 'global', 'bin', name)
+    if (existsSync(globalBin) && isMailServer(globalBin))
+      return globalBin
+  }
+
+  for (const name of ['mail-server', 'mail']) {
+    const found = Bun.which(name)
+    if (found && isMailServer(found))
+      return found
+  }
 
   return undefined
 }

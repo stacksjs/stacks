@@ -75,15 +75,15 @@ export function setup(buddy: CLI): void {
       // the flag by hand, because it was registered process-wide and setup ran
       // the migrations anyway (stacksjs/stacks#853); now that it is declared
       // per command, clapp refuses the unknown option before this action runs.
-      await ensurePantryInstalled()
+      const pantryBin = await ensurePantryInstalled()
 
-      // ensure the minimal amount of deps are written to ./pantry.yaml
+      // ensure the minimal amount of deps are written to ./deps.yaml (or existing ./deps.yml)
       await optimizePantryDeps()
 
       // TODO: optimizeConfigDir()
       // TODO: optimizeAddDir()
 
-      await initializeProject(options)
+      await initializeProject(options, pantryBin)
     })
 
   buddy
@@ -304,12 +304,13 @@ async function attemptPantryInstalled(cwd: string): Promise<{ ok: true, bin: str
   return { ok: false, error: new Error(toolchain.message) }
 }
 
-export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<void> {
+export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<string> {
   const result = await attemptPantryInstalled(cwd)
   if (!result.ok) {
     await reportPantryFailure(result.error)
     process.exit(ExitCode.FatalError)
   }
+  return result.bin
 }
 
 /**
@@ -319,14 +320,18 @@ export async function ensurePantryInstalled(cwd = p.projectPath()): Promise<void
  * `buddy new` uses this form, because exiting there leaves a half-built tree
  * (stacksjs/stacks#3209). `ensurePantryDependencies` is the exiting form.
  */
-export async function attemptPantryDependencies(cwd: string): Promise<{ error: unknown } | null> {
-  const pantry = await attemptPantryInstalled(cwd)
-  if (!pantry.ok)
-    return { error: pantry.error }
+export async function attemptPantryDependencies(cwd: string, pantryBin?: string): Promise<{ error: unknown } | null> {
+  let bin = pantryBin
+  if (!bin) {
+    const pantry = await attemptPantryInstalled(cwd)
+    if (!pantry.ok)
+      return { error: pantry.error }
+    bin = pantry.bin
+  }
 
   log.info('Installing project dependencies with Pantry...')
 
-  const result = await runCommand([pantry.bin, 'install'], {
+  const result = await runCommand([bin, 'install'], {
     cwd,
     timeoutMs: PANTRY_DEPENDENCIES_TIMEOUT_MS,
   })
@@ -334,8 +339,8 @@ export async function attemptPantryDependencies(cwd: string): Promise<{ error: u
   return resultFailed(result) ? { error: result.error } : null
 }
 
-export async function ensurePantryDependencies(cwd: string): Promise<void> {
-  const failure = await attemptPantryDependencies(cwd)
+export async function ensurePantryDependencies(cwd: string, pantryBin?: string): Promise<void> {
+  const failure = await attemptPantryDependencies(cwd, pantryBin)
   if (failure !== null) {
     await reportPantryFailure(failure.error)
     process.exit(ExitCode.FatalError)
@@ -422,10 +427,10 @@ async function databaseIsReachable(): Promise<Reachability> {
   }
 }
 
-async function initializeProject(options: SetupOptions): Promise<void> {
+async function initializeProject(options: SetupOptions, pantryBin?: string): Promise<void> {
   const cwd = options.cwd || p.projectPath()
 
-  await ensurePantryDependencies(cwd)
+  await ensurePantryDependencies(cwd, pantryBin)
 
   await ensureEnvIsSet(options)
 
@@ -716,10 +721,13 @@ export async function optimizePantryDeps(cwd: string = p.projectPath()): Promise
     }
   }
 
+  const depsYmlPath = join(cwd, 'deps.yml')
   const depsYamlPath = join(cwd, 'deps.yaml')
-  writeFileSync(depsYamlPath, `${lines.join('\n')}\n`)
+  const useYml = existsSync(depsYmlPath) && !existsSync(depsYamlPath)
+  const targetPath = useYml ? depsYmlPath : depsYamlPath
+  writeFileSync(targetPath, `${lines.join('\n')}\n`)
 
-  log.success('Generated deps.yaml from config/deps.ts')
+  log.success(`Generated ${useYml ? 'deps.yml' : 'deps.yaml'} from config/deps.ts`)
   return true
 }
 

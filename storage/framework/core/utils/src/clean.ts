@@ -27,7 +27,7 @@ export async function cleanProject(): Promise<void> {
   const remove = (path: string) => {
     if (ownedDirectory(root, dirname(path))) rmSync(path, { recursive: true, force: true })
   }
-  for (const path of [p.projectPath('bun.lock'), p.projectPath('yarn.lock'), p.projectPath('node_modules'),
+  for (const path of [p.projectPath('bun.lock'), p.projectPath('yarn.lock'), p.projectPath('pantry.lock'), p.projectPath('node_modules'), p.projectPath('pantry'),
     p.frameworkCloudPath('cdk.out'), p.frameworkCloudPath('cdk.context.json'), p.cloudPath('dist.zip')]) remove(path)
 
   const walk = (directory: string): void => {

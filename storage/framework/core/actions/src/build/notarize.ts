@@ -7,6 +7,7 @@ import type { DesktopLauncherConfig } from '@stacksjs/types'
 import type { NotaryCredentials } from '@stacksjs/desktop-build'
 import { log, runCommand } from '@stacksjs/cli'
 import { notarizationOutcome, notarytoolAuthArgs } from '@stacksjs/desktop-build'
+import { pantryExecutable } from './ios-toolchain'
 import { runBuildStep } from './run-build-step'
 
 /**
@@ -123,10 +124,11 @@ export async function imageDmg(options: {
   const { layout } = options
   if (layout) {
     const root = options.root ?? process.cwd()
-    await runBuildStep(['pantry', 'install', 'github.com/create-dmg/create-dmg@1.2.3', '--no-save'], {
+    const pantry = pantryExecutable(root)
+    await runBuildStep([pantry, 'install', 'github.com/create-dmg/create-dmg@1.2.3', '--no-save'], {
       cwd: root, describe: 'Installing the disk image builder',
     })
-    const lookup = Bun.spawnSync(['pantry', 'which', '--resolve', join(root, 'pantry/.bin/create-dmg')], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
+    const lookup = Bun.spawnSync([pantry, 'which', '--resolve', join(root, 'pantry/.bin/create-dmg')], { cwd: root, stdout: 'pipe', stderr: 'pipe', timeout: 15_000 })
     const executable = lookup.stdout.toString().trim()
     if (lookup.exitCode !== 0 || !executable)
       throw new Error(`Pantry could not locate create-dmg: ${lookup.stderr.toString().trim()}`)
