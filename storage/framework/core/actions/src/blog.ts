@@ -172,8 +172,114 @@ function escapeXml(s: string): string {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&apos;' }[c]!))
 }
 
+function escapeCdata(s: string): string {
+  return String(s).replaceAll(']]>', ']]]]><![CDATA[>')
+}
+
 function postUrl(baseUrl: string, slug: string): string {
   return `${baseUrl.replace(/\/$/, '')}/blog/${slug}`
+}
+
+function resolvePublicUrl(raw: unknown, origin: string): string | null {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!value) return null
+  if (/^https?:\/\//i.test(value)) return value
+  if (value.startsWith('/') && origin) return `${origin.replace(/\/$/, '')}${value}`
+  return null
+}
+
+function normalizeTags(fm: Record<string, any>): string[] {
+  const seen = new Set<string>()
+  const collected: string[] = []
+  const add = (value: unknown) => {
+    const clean = String(value ?? '').trim()
+    if (!clean) return
+    const key = clean.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    collected.push(clean)
+  }
+  if (Array.isArray(fm.tags)) {
+    for (const tag of fm.tags) add(tag)
+  }
+  else if (typeof fm.tags === 'string') {
+    for (const tag of fm.tags.split(',')) add(tag)
+  }
+  if (typeof fm.category === 'string') add(fm.category)
+  return collected
+}
+
+function firstMarkdownImage(body: string): string | null {
+  const match = /!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/.exec(body)
+  return match?.[1] || null
+}
+
+function absolutizeRelativeHtmlUrls(html: string, origin: string): string {
+  const cleanOrigin = origin.replace(/\/$/, '')
+  if (!cleanOrigin) return html
+  return html.replace(/\b(src|href)="(\/[^"]*)"/g, (_, attr: string, path: string) => `${attr}="${cleanOrigin}${path}"`)
+}
+
+function stripTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, '\'')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function imageMimeType(url: string): string {
+  const clean = url.split(/[?#]/)[0]?.toLowerCase() || ''
+  if (clean.endsWith('.png')) return 'image/png'
+  if (clean.endsWith('.webp')) return 'image/webp'
+  if (clean.endsWith('.gif')) return 'image/gif'
+  if (clean.endsWith('.svg')) return 'image/svg+xml'
+  return 'image/jpeg'
+}
+
+interface FeedPostRecord {
+  slug: string
+  title: string
+  url: string
+  description: string
+  author: string
+  date?: string
+  tags: string[]
+  image: string | null
+  contentHtml: string
+  contentText: string
+}
+
+function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] {
+  return listPosts().slice(0, 50).map((entry) => {
+    const file = join(CONTENT_DIR, `${entry.slug}.md`)
+    let fm: Record<string, any> = entry.fm
+    let body = ''
+    if (existsSync(file)) {
+      const parsed = splitFrontmatter(readFileSync(file, 'utf-8'))
+      fm = { ...entry.fm, ...parsed.frontmatter }
+      body = parsed.body
+    }
+    const contentHtml = body ? absolutizeRelativeHtmlUrls(renderSafeMarkdown(body), origin) : ''
+    const contentText = contentHtml ? stripTags(contentHtml) : String(fm.description || '')
+    const image = resolvePublicUrl(fm.image || fm.cover || firstMarkdownImage(body), origin)
+    return {
+      slug: entry.slug,
+      title: String(fm.title || entry.slug),
+      url: postUrl(origin, entry.slug),
+      description: String(fm.description || contentText.slice(0, 240)),
+      author: String(fm.author || defaultAuthor || ''),
+      date: fm.date ? String(fm.date) : undefined,
+      tags: normalizeTags(fm),
+      image,
+      contentHtml,
+      contentText,
+    }
+  })
 }
 
 function rssDate(date?: string): string {
@@ -183,34 +289,91 @@ function rssDate(date?: string): string {
   return Number.isNaN(parsed.getTime()) ? date : parsed.toUTCString()
 }
 
+function isoDate(date?: string): string | undefined {
+  if (!date) return undefined
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString()
+}
+
 async function fallbackFeedXml(baseUrl: string): Promise<string> {
   const cfg = await site()
   const origin = usableOrigin(baseUrl) || usableOrigin(cfg.url) || cfg.url
-  const posts = listPosts().slice(0, 50)
+  const posts = readFeedPosts(origin, cfg.author)
+  const feedUrl = `${origin.replace(/\/$/, '')}/blog/feed.xml`
+  const newestDate = posts.map(p => rssDate(p.date)).find(Boolean)
   const items = posts.map((p) => {
-    const url = postUrl(origin, p.slug)
-
-    // `dc:creator` is carried over from the BunPress-built feed this replaced,
-    // so readers that show a byline keep showing one.
-    return `    <item>
-      <title>${escapeXml(p.fm.title || p.slug)}</title>
-      <link>${escapeXml(url)}</link>
-      <guid>${escapeXml(url)}</guid>
-      <pubDate>${escapeXml(rssDate(p.fm.date))}</pubDate>
-      <description>${escapeXml(p.fm.description || '')}</description>
-      <dc:creator>${escapeXml(p.fm.author || cfg.author)}</dc:creator>
-    </item>`
+    const lines = [
+      '    <item>',
+      `      <title>${escapeXml(p.title)}</title>`,
+      `      <link>${escapeXml(p.url)}</link>`,
+      `      <guid isPermaLink="true">${escapeXml(p.url)}</guid>`,
+      ...(p.date ? [`      <pubDate>${escapeXml(rssDate(p.date))}</pubDate>`] : []),
+      `      <description>${escapeXml(p.description)}</description>`,
+      ...(p.author ? [`      <dc:creator>${escapeXml(p.author)}</dc:creator>`] : []),
+      ...p.tags.map(tag => `      <category>${escapeXml(tag)}</category>`),
+      ...(p.image ? [`      <enclosure url="${escapeXml(p.image)}" length="0" type="${imageMimeType(p.image)}"/>`] : []),
+      ...(p.contentHtml ? [`      <content:encoded><![CDATA[${escapeCdata(p.contentHtml)}]]></content:encoded>`] : []),
+      '    </item>',
+    ]
+    return lines.join('\n')
   }).join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>${escapeXml(cfg.title)}</title>
-    <link>${escapeXml(`${origin}/blog`)}</link>
+    <link>${escapeXml(`${origin.replace(/\/$/, '')}/blog`)}</link>
     <description>${escapeXml(cfg.description)}</description>
-${items}
+    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml"/>
+${newestDate ? `    <lastBuildDate>${escapeXml(newestDate)}</lastBuildDate>\n` : ''}${items}
   </channel>
 </rss>`
+}
+
+async function fallbackFeedJson(baseUrl: string): Promise<string> {
+  const cfg = await site()
+  const origin = (usableOrigin(baseUrl) || usableOrigin(cfg.url) || cfg.url).replace(/\/$/, '')
+  const posts = readFeedPosts(origin, cfg.author)
+  const payload: Record<string, unknown> = {
+    version: 'https://jsonfeed.org/version/1.1',
+    title: cfg.title,
+    home_page_url: `${origin}/blog`,
+    feed_url: `${origin}/blog/feed.json`,
+    description: cfg.description,
+    ...(cfg.author ? { authors: [{ name: cfg.author }] } : {}),
+    items: posts.map((p) => {
+      const published = isoDate(p.date)
+      return {
+        id: p.url,
+        url: p.url,
+        title: p.title,
+        summary: p.description,
+        ...(p.contentHtml ? { content_html: p.contentHtml } : {}),
+        ...(p.contentText ? { content_text: p.contentText } : {}),
+        ...(published ? { date_published: published } : {}),
+        ...(p.author ? { authors: [{ name: p.author }] } : {}),
+        ...(p.tags.length ? { tags: p.tags } : {}),
+        ...(p.image ? { image: p.image } : {}),
+      }
+    }),
+  }
+  return `${JSON.stringify(payload, null, 2)}\n`
+}
+
+function injectFeedDiscovery(html: string, title: string, origin: string): string {
+  const cleanOrigin = origin.replace(/\/$/, '')
+  const rssHref = cleanOrigin ? `${cleanOrigin}/blog/feed.xml` : '/blog/feed.xml'
+  const jsonHref = cleanOrigin ? `${cleanOrigin}/blog/feed.json` : '/blog/feed.json'
+  const links = [
+    html.includes('application/rss+xml')
+      ? ''
+      : `  <link rel="alternate" type="application/rss+xml" title="${escapeHtml(title)}" href="${escapeHtml(rssHref)}">`,
+    html.includes('application/feed+json')
+      ? ''
+      : `  <link rel="alternate" type="application/feed+json" title="${escapeHtml(title)} (JSON)" href="${escapeHtml(jsonHref)}">`,
+  ].filter(Boolean).join('\n')
+  if (!links || !html.includes('</head>')) return html
+  return html.replace('</head>', `${links}\n</head>`)
 }
 
 async function fallbackSitemapXml(baseUrl: string): Promise<string> {
@@ -467,11 +630,12 @@ async function postHtml(bp: BunPress, slug: string, origin: string): Promise<str
       </nav>`
     : ''
 
-  return bp.wrapInLayout(await blogChrome() + header + html + authorCard + share + more + await blogFooter() + articleScript(), await blogConfig(bp, fm), `/blog/${slug}`, 'page')
+  const rendered = await bp.wrapInLayout(await blogChrome() + header + html + authorCard + share + more + await blogFooter() + articleScript(), await blogConfig(bp, fm), `/blog/${slug}`, 'page')
+  return injectFeedDiscovery(rendered, cfg.title, usableOrigin(origin) || usableOrigin(cfg.url) || '')
 }
 
 /** Full HTML for the blog listing. */
-async function indexHtml(bp: BunPress): Promise<string> {
+async function indexHtml(bp: BunPress, origin = ''): Promise<string> {
   const cfg = await site()
   const posts = listPosts()
 
@@ -555,11 +719,12 @@ async function indexHtml(bp: BunPress): Promise<string> {
     </div>
     <div class="blog-list">${cards || emptyState}</div>`
 
-  return bp.wrapInLayout(await blogChrome() + body + await blogFooter(), await blogConfig(bp, { title: cfg.title, description: cfg.description }), '/blog', 'page')
+  const rendered = await bp.wrapInLayout(await blogChrome() + body + await blogFooter(), await blogConfig(bp, { title: cfg.title, description: cfg.description }), '/blog', 'page')
+  return injectFeedDiscovery(rendered, cfg.title, usableOrigin(origin) || usableOrigin(cfg.url) || '')
 }
 
 /**
- * RSS feed and XML sitemap. `baseUrl` is the site origin (no /blog).
+ * RSS feed, JSON Feed 1.1, and XML sitemap. `baseUrl` is the site origin (no /blog).
  *
  * Both are generated from `listPosts()` rather than BunPress's `buildRssFeed` /
  * `buildSitemap`. Those scan `content/blog/*.md` themselves and have no concept
@@ -571,6 +736,10 @@ async function feedXml(baseUrl: string): Promise<string> {
   return fallbackFeedXml(baseUrl)
 }
 
+async function feedJson(baseUrl: string): Promise<string> {
+  return fallbackFeedJson(baseUrl)
+}
+
 async function sitemapXml(baseUrl: string): Promise<string> {
   return fallbackSitemapXml(baseUrl)
 }
@@ -579,7 +748,7 @@ async function sitemapXml(baseUrl: string): Promise<string> {
 
 /**
  * Render a blog request via BunPress, or return null to let the caller handle
- * non-blog paths. Handles the listing, posts, the RSS feed, and the sitemap.
+ * non-blog paths. Handles the listing, posts, the RSS/JSON feeds, and the sitemap.
  */
 export async function renderBlog(req: Request): Promise<Response | null> {
   if (req.method !== 'GET' && req.method !== 'HEAD')
@@ -588,10 +757,18 @@ export async function renderBlog(req: Request): Promise<Response | null> {
   const url = new URL(req.url)
   const { pathname } = url
   const isFeed = pathname === '/blog/feed.xml'
+  const isJsonFeed = pathname === '/blog/feed.json'
   const isSitemap = pathname === '/blog/sitemap.xml'
   const isPage = pathname === '/blog' || pathname === '/blog/' || /^\/blog\/[^/.]+$/.test(pathname)
-  if (!isFeed && !isSitemap && !isPage)
+  if (!isFeed && !isJsonFeed && !isSitemap && !isPage)
     return null // assets, category/tag, etc. → not ours
+
+  if (isFeed)
+    return new Response(await feedXml(url.origin), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } })
+  if (isJsonFeed)
+    return new Response(await feedJson(url.origin), { headers: { 'Content-Type': 'application/feed+json; charset=utf-8' } })
+  if (isSitemap)
+    return new Response(await sitemapXml(url.origin), { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
 
   const bp = await loadBunPress()
   if (!bp)
@@ -599,12 +776,8 @@ export async function renderBlog(req: Request): Promise<Response | null> {
 
   const html = (s: string, status = 200) => new Response(s, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
 
-  if (isFeed)
-    return new Response(await feedXml(url.origin), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } })
-  if (isSitemap)
-    return new Response(await sitemapXml(url.origin), { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
   if (pathname === '/blog' || pathname === '/blog/')
-    return html(await indexHtml(bp))
+    return html(await indexHtml(bp, url.origin))
 
   const slug = pathname.replace(/^\/blog\//, '').replace(/\/$/, '')
   const post = await postHtml(bp, slug, url.origin)
@@ -612,13 +785,13 @@ export async function renderBlog(req: Request): Promise<Response | null> {
 }
 
 /**
- * RSS + sitemap for an stx-native blog. When an app renders /blog with its own
- * stx views (so BunPress is skipped for the HTML pages), it still wants
- * /blog/feed.xml and /blog/sitemap.xml — these are generated straight from the
- * `content/blog/*.md` frontmatter with NO BunPress dependency, so they work in
- * dev and production alike. Returns null for any non-feed path (the stx page
- * layer then handles /blog and /blog/<slug>). Absolute URLs use the configured
- * site url (blog config), never the loopback request origin.
+ * RSS + JSON Feed + sitemap for an stx-native blog. When an app renders /blog
+ * with its own stx views (so BunPress is skipped for the HTML pages), it still
+ * wants /blog/feed.xml, /blog/feed.json and /blog/sitemap.xml — these are
+ * generated straight from `content/blog/*.md` with NO BunPress dependency, so
+ * they work in dev and production alike. Returns null for any non-feed path
+ * (the stx page layer then handles /blog and /blog/<slug>). Absolute URLs use
+ * the configured site url (blog config), never the loopback request origin.
  */
 export async function renderBlogFeed(req: Request): Promise<Response | null> {
   if (req.method !== 'GET' && req.method !== 'HEAD')
@@ -626,6 +799,8 @@ export async function renderBlogFeed(req: Request): Promise<Response | null> {
   const { pathname } = new URL(req.url)
   if (pathname === '/blog/feed.xml')
     return new Response(await fallbackFeedXml(''), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } })
+  if (pathname === '/blog/feed.json')
+    return new Response(await fallbackFeedJson(''), { headers: { 'Content-Type': 'application/feed+json; charset=utf-8' } })
   if (pathname === '/blog/sitemap.xml')
     return new Response(await fallbackSitemapXml(''), { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
   return null
@@ -636,8 +811,8 @@ export async function renderBlogFeed(req: Request): Promise<Response | null> {
 /**
  * Build the blog to a static directory the same way /docs is built (see
  * config/cloud.ts). Emits clean-URL pages (`<slug>/index.html`), the listing,
- * the RSS feed, and the sitemap. `baseUrl` is the deployed site origin
- * (e.g. https://stacksjs.com) — used for absolute feed/sitemap/share URLs.
+ * the RSS feed, JSON Feed 1.1, and the sitemap. `baseUrl` is the deployed site
+ * origin (e.g. https://stacksjs.com) — used for absolute feed/sitemap/share URLs.
  */
 export async function buildBlog(options: { outDir: string, baseUrl?: string } = { outDir: 'dist/blog' }): Promise<void> {
   const outDir = options.outDir || 'dist/blog'
@@ -664,7 +839,7 @@ export async function buildBlog(options: { outDir: string, baseUrl?: string } = 
   }
 
   // Listing
-  write('index.html', await indexHtml(bp))
+  write('index.html', await indexHtml(bp, baseUrl))
 
   // Posts — clean-URL directories (`<slug>/index.html`).
   const posts = listPosts()
@@ -674,10 +849,11 @@ export async function buildBlog(options: { outDir: string, baseUrl?: string } = 
       write(join(p.slug, 'index.html'), html)
   }
 
-  // SEO
+  // SEO & Feeds
   write('feed.xml', await feedXml(baseUrl))
+  write('feed.json', await feedJson(baseUrl))
   write('sitemap.xml', await sitemapXml(baseUrl))
 
   // eslint-disable-next-line no-console
-  console.log(`[blog] built ${posts.length} post(s) + listing, feed.xml, sitemap.xml → ${outDir}`)
+  console.log(`[blog] built ${posts.length} post(s) + listing, feed.xml, feed.json, sitemap.xml → ${outDir}`)
 }
