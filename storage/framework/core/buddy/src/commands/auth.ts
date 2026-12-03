@@ -137,5 +137,52 @@ export function auth(buddy: CLI): void {
       process.exit(ExitCode.Success)
     })
 
+  // make:api-key - Mint a first-party API key (stacksjs/stacks#3555)
+  buddy
+    .command('make:api-key', 'Create an API key and print it once')
+    .option('-o, --owner <owner>', 'What the key belongs to, as Type:id (e.g. Team:7)')
+    .option('-n, --name <name>', 'A name to tell the key apart from its owner\'s others')
+    .option('-k, --kind [kind]', 'secret (server to server) or publishable (browsers)', { default: 'secret' })
+    .option('-s, --scopes [scopes]', 'Comma-separated scopes', { default: '*' })
+    .option('--origins [origins]', 'Comma-separated origins a publishable key works from')
+    .option('--ips [ips]', 'Comma-separated IP addresses or CIDR ranges the key works from')
+    .option('-e, --expires [expires]', 'Days until it expires, or a date')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options) => {
+      log.debug('Running `buddy make:api-key` ...', options)
+
+      const perf = await intro('buddy make:api-key')
+      const result = await runAction(Action.ApiKeyCreate, options)
+
+      if (resultFailed(result)) {
+        await outro('While creating the API key, there was an issue', { startTime: perf, useSeconds: true }, result.error)
+        process.exit(ExitCode.FatalError)
+      }
+
+      await outro('API key created.', { startTime: perf, useSeconds: true })
+      process.exit(ExitCode.Success)
+    })
+
+  // api-key:revoke - Revoke a first-party API key by id
+  buddy
+    .command('api-key:revoke [id]', 'Revoke an API key by its id')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (id: string | undefined, options) => {
+      log.debug('Running `buddy api-key:revoke` ...', id, options)
+
+      const perf = await intro('buddy api-key:revoke')
+      const result = await runAction(Action.ApiKeyRevoke, { ...options, id })
+
+      if (resultFailed(result)) {
+        await outro('While revoking the API key, there was an issue', { startTime: perf, useSeconds: true }, result.error)
+        process.exit(ExitCode.FatalError)
+      }
+
+      await outro('API key revoked.', { startTime: perf, useSeconds: true })
+      process.exit(ExitCode.Success)
+    })
+
   onUnknownSubcommand(buddy, "auth")
 }

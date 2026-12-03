@@ -479,6 +479,7 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
   ['Notification', [''], 'dashboard'],
   ['NotificationDelivery', [''], 'dashboard'],
   ['PersonalAccessToken', [''], 'dashboard'],
+  ['ApiKey', [''], 'dashboard'],
   ['MailPreference', [''], 'dashboard'],
   ['Log', [''], 'dashboard'],
   ['Request', [''], 'dashboard'],
@@ -675,6 +676,7 @@ export const NotificationDelivery = lazyModel<typeof import('../../../defaults/a
 export const Order = lazyModel<typeof import('../../../defaults/app/Models/commerce/Order').default>('Order')
 export const OrderIdempotency = lazyModel<typeof import('../../../defaults/app/Models/commerce/OrderIdempotency').default>('OrderIdempotency')
 export const PersonalAccessToken = lazyModel<typeof import('../../../defaults/app/Models/PersonalAccessToken').default>('PersonalAccessToken')
+export const ApiKey = lazyModel<typeof import('../../../defaults/app/Models/ApiKey').default>('ApiKey')
 export const OrderItem = lazyModel<typeof import('../../../defaults/app/Models/commerce/OrderItem').default>('OrderItem')
 export const Page = lazyModel<typeof import('../../../defaults/app/Models/Content/Page').default>('Page')
 export const Payment = lazyModel<typeof import('../../../defaults/app/Models/commerce/Payment').default>('Payment')

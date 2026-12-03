@@ -60,6 +60,7 @@ declare global {
   const useStorage: typeof import('@stacksjs/browser')['useStorage']
   const Activity: typeof import('../defaults/app/Models/Activity')['default']
   const AnalyticsEvent: typeof import('../defaults/app/Models/AnalyticsEvent')['default']
+  const ApiKey: typeof import('../defaults/app/Models/ApiKey')['default']
   const Automation: typeof import('../defaults/app/Models/Automation')['default']
   const AutomationRun: typeof import('../defaults/app/Models/AutomationRun')['default']
   const Board: typeof import('../defaults/app/Models/Board')['default']

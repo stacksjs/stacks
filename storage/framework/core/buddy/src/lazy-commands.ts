@@ -35,6 +35,9 @@ const commandRegistry: Record<string, CommandLoader> = {
   'ai:access': { path: './commands/ai-access.ts', load: () => import('./commands/ai-access.ts'), exportName: 'aiAccess' },
   'ai:context': { path: './commands/ai-context.ts', load: () => import('./commands/ai-context.ts'), exportName: 'aiContext' },
   'auth': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
+  // First-party API keys live with the rest of auth (stacksjs/stacks#3555).
+  'make:api-key': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
+  'api-key:revoke': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   'build': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
   'cd': { path: './commands/cd.ts', load: () => import('./commands/cd.ts'), exportName: 'cd' },
   // Machine-level: buddy in the background, and a project's dashboard from anywhere.

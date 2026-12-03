@@ -113,6 +113,10 @@ export enum Action {
   AuthClient = 'auth/client',
   /** [`auth/prune`](../../actions/src/auth/prune.ts) */
   AuthPrune = 'auth/prune',
+  /** [`auth/api-key-create`](../../actions/src/auth/api-key-create.ts) */
+  ApiKeyCreate = 'auth/api-key-create',
+  /** [`auth/api-key-revoke`](../../actions/src/auth/api-key-revoke.ts) */
+  ApiKeyRevoke = 'auth/api-key-revoke',
   /** [`dev/components`](../../actions/src/dev/components.ts) */
   DevComponents = 'dev/components',
   /** [`dev/dashboard`](../../actions/src/dev/dashboard.ts) */

@@ -348,6 +348,22 @@ Verified keys are cached for `cacheTtlSeconds` (30) and unknown ones for `negati
 
 The `api_keys` table is created by `buddy migrate` with the other auth tables. Apps that used personal access tokens as API keys can issue a key per integration with `createApiKey()` and keep accepting the old tokens on the old routes until clients have moved.
 
+Keys are rows of the `ApiKey` model, so they can be listed and related like any other model. The hash is `hidden`, so it never appears in serialised output, and every column but `name` is guarded: minting, rotating and revoking go through the functions above, which also keep the verification cache honest.
+
+```ts
+const keys = await ApiKey.where('owner_type', 'Team').where('owner_id', String(team.id)).whereNull('revoked_at').get()
+```
+
+From a terminal:
+
+```bash
+buddy make:api-key --owner Team:7 --name "Production server" --scopes geocode.read
+buddy make:api-key --owner Project:3 --name "Website" --kind publishable --origins https://example.com --expires 90
+buddy api-key:revoke 12
+```
+
+`make:api-key` prints the plaintext once. `--expires` takes a number of days or a date.
+
 ## Middleware
 
 ### Auth Middleware

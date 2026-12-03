@@ -315,6 +315,7 @@ export const PROTECTED_MODELS: readonly string[] = Object.freeze([
   'OauthAccessToken',
   'OauthRefreshToken',
   'PersonalAccessToken',
+  'ApiKey',
 ])
 
 /**
