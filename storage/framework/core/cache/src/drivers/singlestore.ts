@@ -346,6 +346,52 @@ export class SingleStoreCacheStore extends EventEmitter {
     return Array.isArray(rows) && rows.length > 0
   }
 
+  /**
+   * Store `value` only if the key is absent or expired; true when it stored.
+   * An expired row is cleared first (fenced on its expiry); `INSERT IGNORE`
+   * then lets exactly one of two racing writers win.
+   */
+  async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    await this.ensureReady()
+    await this.sql.unsafe(
+      `DELETE FROM ${this.qualified} WHERE cache_key = ? AND expires_at IS NOT NULL AND expires_at <= ?`,
+      [this.k(key), this.nowMs()],
+    )
+    const result = await this.sql.unsafe(
+      `INSERT IGNORE INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`,
+      [this.k(key), JSON.stringify(value), this.expiryFor(ttl)],
+    ) as { affectedRows?: number }
+    return (result.affectedRows ?? 0) > 0
+  }
+
+  /**
+   * Add `amount` to an integer in one statement, creating it at `amount`
+   * (with the default TTL) when absent or expired; an existing key keeps its
+   * expiry.
+   */
+  async increment(key: string, amount = 1): Promise<number> {
+    if (!Number.isSafeInteger(amount))
+      throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
+    await this.ensureReady()
+    const now = this.nowMs()
+    const expired = `(expires_at IS NOT NULL AND expires_at <= ${Number(now)})`
+    await this.sql.unsafe(
+      `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
+      + ` ON DUPLICATE KEY UPDATE value = IF(${expired}, VALUES(value), CAST(CAST(value AS SIGNED) + ? AS CHAR)),`
+      + ` expires_at = IF(${expired}, VALUES(expires_at), expires_at)`,
+      [this.k(key), JSON.stringify(amount), this.expiryFor(undefined), amount],
+    )
+    const rows = await this.sql.unsafe(`SELECT value FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`, [this.k(key)]) as Array<{ value: string }>
+    const next = Number(rows[0]?.value)
+    if (!Number.isSafeInteger(next))
+      throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
+    return next
+  }
+
+  async decrement(key: string, amount = 1): Promise<number> {
+    return this.increment(key, -amount)
+  }
+
   async take<T>(key: string): Promise<T | undefined> {
     const value = await this.get<T>(key)
     if (value !== undefined) {

@@ -116,7 +116,7 @@ export interface RedisOptions {
  * see it until it ran.
  */
 export type CacheBackend = Pick<CacheManager,
-  'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit'>
+  'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'>
 
 export class StacksCache implements CacheDriver {
   private manager: CacheBackend
@@ -308,6 +308,29 @@ export class StacksCache implements CacheDriver {
 
   async ttl(key: string, ttl: number): Promise<boolean> {
     return await this.manager.ttl(key, ttl)
+  }
+
+  /**
+   * Store a value only if the key is absent (or expired): true when it was
+   * stored. Atomic on every driver, Redis and SQL across processes, so two
+   * callers racing on one key see exactly one `true`.
+   */
+  async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    return await this.manager.add<T>(key, value, ttl)
+  }
+
+  /**
+   * Add `amount` (default 1) to an integer and return the result, creating
+   * the key at `amount` when absent; an existing key keeps its TTL. Atomic
+   * like `add`. Throws when the stored value is not an integer.
+   */
+  async increment(key: string, amount = 1): Promise<number> {
+    return await this.manager.increment(key, amount)
+  }
+
+  /** `increment` by `-amount`. */
+  async decrement(key: string, amount = 1): Promise<number> {
+    return await this.manager.decrement(key, amount)
   }
 
   async take<T>(key: string): Promise<T | undefined> {
@@ -840,6 +863,9 @@ class ConfiguredCache implements CacheDriver {
   getTtl(key: string): Promise<number | undefined> { return configuredCache().getTtl(key) }
   ttl(key: string, ttl: number): Promise<boolean> { return configuredCache().ttl(key, ttl) }
   take<T>(key: string): Promise<T | undefined> { return configuredCache().take<T>(key) }
+  add<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().add<T>(key, value, ttl) }
+  increment(key: string, amount?: number): Promise<number> { return configuredCache().increment(key, amount) }
+  decrement(key: string, amount?: number): Promise<number> { return configuredCache().decrement(key, amount) }
   remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> { return configuredCache().remember(key, ttl, callback) }
   rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().rememberForever(key, callback) }
   getStats(): Promise<CacheStats> { return configuredCache().getStats() }

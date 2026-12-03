@@ -246,6 +246,49 @@ export class SqliteCacheStore extends EventEmitter {
       .run(this.expiryFor(ttl), this.k(key), Date.now()).changes > 0
   }
 
+  /**
+   * Store `value` only if the key is absent or expired; true when it stored.
+   * One statement, so two writers (even in two processes) cannot both win.
+   */
+  async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    const now = Date.now()
+    return this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at WHERE ${this.qualified}.expires_at IS NOT NULL AND ${this.qualified}.expires_at <= ?`)
+      .run(this.k(key), JSON.stringify(value), this.expiryFor(ttl), now).changes > 0
+  }
+
+  /**
+   * Add `amount` to an integer, creating it at `amount` (with the default TTL)
+   * when absent or expired; an existing key keeps its expiry. Atomic across
+   * processes: the read and write run in one immediate transaction.
+   */
+  async increment(key: string, amount = 1): Promise<number> {
+    if (!Number.isSafeInteger(amount))
+      throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
+    const k = this.k(key)
+    const step = this.db.transaction((): number => {
+      const now = Date.now()
+      const row = this.db.query(`SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ?`).get(k) as { value: string, expires_at: number | null } | null
+      if (!row || (row.expires_at != null && row.expires_at <= now)) {
+        this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`)
+          .run(k, JSON.stringify(amount), this.expiryFor(undefined))
+        return amount
+      }
+      const current = JSON.parse(row.value) as unknown
+      if (typeof current !== 'number' || !Number.isSafeInteger(current))
+        throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
+      const next = current + amount
+      if (!Number.isSafeInteger(next))
+        throw new RangeError(`Cannot increment cache key "${key}": the result is not a safe integer`)
+      this.db.query(`UPDATE ${this.qualified} SET value = ? WHERE cache_key = ?`).run(JSON.stringify(next), k)
+      return next
+    })
+    return step.immediate()
+  }
+
+  async decrement(key: string, amount = 1): Promise<number> {
+    return this.increment(key, -amount)
+  }
+
   async take<T>(key: string): Promise<T | undefined> {
     const row = this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key = ? RETURNING value, expires_at`)
       .get(this.k(key)) as { value: string, expires_at: number | null } | null

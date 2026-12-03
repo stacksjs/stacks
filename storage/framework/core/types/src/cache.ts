@@ -305,6 +305,18 @@ export interface CacheDriver {
   take: <T>(key: string) => Promise<T | undefined>
 
   /**
+   * Store a value only if the key is absent or expired; true when stored.
+   * Atomic, across processes on shared drivers.
+   */
+  add: <T>(key: string, value: T, ttl?: number) => Promise<boolean>
+
+  /** Atomically add `amount` (default 1) to an integer, creating it when absent; returns the result. */
+  increment: (key: string, amount?: number) => Promise<number>
+
+  /** Atomically subtract `amount` (default 1); returns the result. */
+  decrement: (key: string, amount?: number) => Promise<number>
+
+  /**
    * Get a cached value or compute and store it (Laravel-style).
    * TTL comes before callback (Laravel convention).
    */

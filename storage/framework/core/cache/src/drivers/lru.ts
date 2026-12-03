@@ -279,6 +279,40 @@ export class LruCacheStore extends EventEmitter {
     return true
   }
 
+  /** Store `value` only if the key is absent or expired; true when it stored. */
+  async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    if (this.live(this.k(key)))
+      return false
+    return this.write(key, value, ttl)
+  }
+
+  /**
+   * Add `amount` to an integer, creating it at `amount` (with the default TTL)
+   * when absent or expired; an existing key keeps its expiry. No await between
+   * the read and the write, so it is atomic within the process.
+   */
+  async increment(key: string, amount = 1): Promise<number> {
+    if (!Number.isSafeInteger(amount))
+      throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
+    const fullKey = this.k(key)
+    const entry = this.live(fullKey)
+    if (!entry) {
+      this.write(key, amount)
+      return amount
+    }
+    if (typeof entry.value !== 'number' || !Number.isSafeInteger(entry.value))
+      throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
+    const next = entry.value + amount
+    if (!Number.isSafeInteger(next))
+      throw new RangeError(`Cannot increment cache key "${key}": the result is not a safe integer`)
+    entry.value = next
+    return next
+  }
+
+  async decrement(key: string, amount = 1): Promise<number> {
+    return this.increment(key, -amount)
+  }
+
   async take<T>(key: string): Promise<T | undefined> {
     const fullKey = this.k(key)
     const entry = this.live(fullKey)
