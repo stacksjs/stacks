@@ -70,7 +70,10 @@ export async function runScheduler(): Promise<Result<string, string>> {
   // it in app/Scheduler.ts keeps its own timing (#3360).
   try {
     const { config } = await import('@stacksjs/config')
-    scheduleFrameworkMaintenance({ auth: config.auth as { pruneTokens?: boolean, tokenRotation?: number } | undefined })
+    scheduleFrameworkMaintenance({
+      auth: config.auth as { pruneTokens?: boolean, tokenRotation?: number } | undefined,
+      webhooks: (config.notification as { webhooks?: { retentionDays?: number | false } } | undefined)?.webhooks,
+    })
   }
   catch (error) {
     log.error(`[scheduler] could not schedule the framework's maintenance: ${error instanceof Error ? error.message : String(error)}`)

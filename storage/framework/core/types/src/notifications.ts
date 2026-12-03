@@ -173,6 +173,46 @@ export interface NotificationOptions {
       // discord?: {}
     }
   }
+
+  /**
+   * Outbound customer webhooks (`@stacksjs/notifications/webhooks`,
+   * stacksjs/stacks#3573). Every key is optional; `configureWebhooks()`
+   * overrides any of them at runtime.
+   */
+  webhooks?: OutboundWebhookConfig
+}
+
+/** One event an app sends to its customers' endpoints. */
+export interface WebhookEventDefinition {
+  /** What happened, for the people choosing what to subscribe to. */
+  description: string
+}
+
+export interface OutboundWebhookConfig {
+  /**
+   * The events this app sends, by name. When declared, an endpoint can only
+   * subscribe to these (or `*`), and dispatching any other name throws, so a
+   * typo fails where it is made rather than reaching nobody. `webhook.test`,
+   * which `sendTestWebhook` sends, is always allowed. Omitted or empty, any
+   * well-formed name is accepted.
+   *
+   * @example { 'batch.completed': { description: 'A batch geocoding job finished.' } }
+   */
+  events?: Record<string, WebhookEventDefinition>
+  /**
+   * Days a finished delivery attempt is kept before the scheduler's daily
+   * prune deletes it. `false` keeps them until you prune them yourself.
+   * @default 30
+   */
+  retentionDays?: number | false
+  /** Attempts per event before it is given up on. @default 8 */
+  maxAttempts?: number
+  /** Failed attempts in a row after which an endpoint is switched off. @default 30 */
+  disableAfterFailures?: number
+  /** Give up on a receiver after this long. @default 10_000 */
+  timeoutMs?: number
+  /** Refused larger: the event body, in bytes. @default 262_144 */
+  maxPayloadBytes?: number
 }
 
 export type NotificationConfig = Partial<NotificationOptions>

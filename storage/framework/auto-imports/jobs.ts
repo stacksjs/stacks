@@ -11,6 +11,7 @@ export { default as PruneQuarantinedFilesJob } from '../defaults/app/Jobs/PruneQ
 export { default as PruneQueryLogsJob } from '../defaults/app/Jobs/PruneQueryLogsJob'
 export { default as PruneRetainedDataJob } from '../defaults/app/Jobs/PruneRetainedDataJob'
 export { default as PublishScheduledPagesJob } from '../defaults/app/Jobs/PublishScheduledPagesJob'
+export { default as PurgeCdnJob } from '../defaults/app/Jobs/PurgeCdnJob'
 export { default as ScanStagedUploadJob } from '../defaults/app/Jobs/ScanStagedUploadJob'
 export { default as ScanStorageFileJob } from '../defaults/app/Jobs/ScanStorageFileJob'
 export { default as SendCampaignJob } from '../defaults/app/Jobs/SendCampaignJob'

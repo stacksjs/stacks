@@ -24,7 +24,9 @@
  * are not followed.
  */
 
+import type { OutboundWebhookConfig, WebhookEventDefinition } from '@stacksjs/types'
 import { createHash, randomUUID } from 'node:crypto'
+import { config } from '@stacksjs/config'
 import { assertPublicOutboundUrl, decrypt, encrypt, fetchPublicUrl, generateWebhookSecret, signWebhook } from '@stacksjs/security'
 import type { OutboundUrlOptions } from '@stacksjs/security'
 
@@ -169,17 +171,19 @@ const num = (value: unknown): number | null => (value === null || value === unde
 
 /**
  * A store in the app's database: `webhook_endpoints` and `webhook_deliveries`,
- * created on first use. Secrets are encrypted with the app key.
+ * created by `buddy migrate`, or on first use if the app has not migrated.
+ * Secrets are encrypted with the app key.
  */
 export function databaseWebhookStore(): WebhookStore {
   let ready: Promise<any> | undefined
   const database = (): Promise<any> => ready ??= (async () => {
     const { db } = await import('@stacksjs/database/runtime')
-    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${ENDPOINTS} (id VARCHAR(36) PRIMARY KEY, owner_type VARCHAR(64) NOT NULL, owner_id VARCHAR(64) NOT NULL, url TEXT NOT NULL, events TEXT NOT NULL, secret TEXT NOT NULL, previous_secret TEXT, previous_secret_expires_at BIGINT, status VARCHAR(16) NOT NULL, failure_count INTEGER NOT NULL, disabled_at BIGINT, disabled_reason TEXT, created_at BIGINT NOT NULL)`).execute()
-    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_endpoints_owner ON ${ENDPOINTS} (owner_type, owner_id)`).execute()
-    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${DELIVERIES} (id VARCHAR(36) PRIMARY KEY, endpoint_id VARCHAR(36) NOT NULL, event VARCHAR(128) NOT NULL, message_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, payload_hash VARCHAR(64) NOT NULL, attempt INTEGER NOT NULL, status VARCHAR(16) NOT NULL, status_code INTEGER, duration_ms INTEGER, response_excerpt TEXT, scheduled_at BIGINT NOT NULL, completed_at BIGINT, created_at BIGINT NOT NULL)`).execute()
-    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint ON ${DELIVERIES} (endpoint_id, created_at)`).execute()
-    await db.unsafe(`CREATE INDEX IF NOT EXISTS webhook_deliveries_message ON ${DELIVERIES} (message_id)`).execute()
+    // One schema, owned by the database package: `buddy migrate` creates the
+    // same tables, and the `WebhookEndpoint`/`WebhookDelivery` models read them.
+    const { migrateWebhookTables } = await import('@stacksjs/database/webhook-tables')
+    const prepared = await migrateWebhookTables()
+    if (!prepared.success)
+      throw new Error(prepared.error || 'Failed to prepare the webhook tables')
     return db
   })().catch((error) => {
     ready = undefined
@@ -293,14 +297,30 @@ export interface WebhookSettings {
   maxPayloadBytes: number
   /** Passed to the URL checks; `allowPrivate`/`allowHttp` are for local development only. */
   outbound: OutboundUrlOptions
+  /**
+   * The events this app sends (`notification.webhooks.events`). When it has
+   * any, subscriptions and dispatches are held to it; empty accepts any
+   * well-formed name.
+   */
+  events: Record<string, WebhookEventDefinition>
+  /** Days finished attempts are kept (`notification.webhooks.retentionDays`); `false` keeps them. @default 30 */
+  retentionDays: number | false
   now: () => number
 }
+
+/** The event `sendTestWebhook` sends: allowed whatever the catalogue says. */
+export const WEBHOOK_TEST_EVENT = 'webhook.test'
 
 export const defaultWebhookBackoff = (retry: number): number => Math.min(30 * 4 ** (retry - 1), 12 * 60 * 60)
 
 let settings: WebhookSettings | undefined
 
+function configured(): OutboundWebhookConfig {
+  return ((config as { notification?: { webhooks?: OutboundWebhookConfig } } | undefined)?.notification?.webhooks) ?? {}
+}
+
 function defaults(): WebhookSettings {
+  const app = configured()
   return {
     store: databaseWebhookStore(),
     async enqueue(deliveryId, delaySeconds) {
@@ -308,13 +328,15 @@ function defaults(): WebhookSettings {
       const builder = job('DeliverWebhookJob', { deliveryId })
       await (delaySeconds > 0 ? builder.delay(delaySeconds) : builder).dispatch()
     },
-    maxAttempts: 8,
+    maxAttempts: app.maxAttempts ?? 8,
     backoff: defaultWebhookBackoff,
-    disableAfterFailures: 30,
-    timeoutMs: 10_000,
+    disableAfterFailures: app.disableAfterFailures ?? 30,
+    timeoutMs: app.timeoutMs ?? 10_000,
     responseExcerptBytes: 2048,
-    maxPayloadBytes: 256 * 1024,
+    maxPayloadBytes: app.maxPayloadBytes ?? 256 * 1024,
     outbound: {},
+    events: app.events ?? {},
+    retentionDays: app.retentionDays ?? 30,
     now: () => Date.now(),
   }
 }
@@ -344,11 +366,35 @@ export class WebhookError extends Error {
   }
 }
 
+/**
+ * The events this app declares it sends, by name, with their descriptions:
+ * what a subscription form lists. Empty when the app declares none.
+ */
+export function webhookEventCatalogue(): Array<{ name: string, description: string }> {
+  return Object.entries(current().events).map(([name, definition]) => ({ name, description: definition.description }))
+}
+
+function undeclared(names: readonly string[]): string[] {
+  const catalogue = current().events
+  if (Object.keys(catalogue).length === 0)
+    return []
+  return names.filter(name => name !== '*' && name !== WEBHOOK_TEST_EVENT && !Object.hasOwn(catalogue, name))
+}
+
 function validateEvents(events: readonly string[]): string[] {
   const list = [...new Set(events)]
   if (list.length === 0 || list.some(event => typeof event !== 'string' || !/^(?:\*|[\w.-]{1,128})$/.test(event)))
     throw new WebhookError('An endpoint subscribes to one or more event names (letters, digits, `.`, `_`, `-`), or `*`.', 'invalid')
+  const unknown = undeclared(list)
+  if (unknown.length > 0)
+    throw new WebhookError(`${unknown.map(name => `"${name}"`).join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in notification.webhooks.events. Declare ${unknown.length === 1 ? 'it' : 'them'} there, or subscribe to one of: ${Object.keys(current().events).join(', ')}.`, 'invalid')
   return list
+}
+
+function validateDispatchEvent(event: string): void {
+  if (event === '*')
+    throw new WebhookError('Dispatch one event by name; `*` is only for subscribing.', 'invalid')
+  validateEvents([event])
 }
 
 /**
@@ -398,6 +444,33 @@ export async function rotateWebhookSecret(endpointId: string, options: { overlap
   const previousSecretExpiresAt = now() + Math.max(0, options.overlapSeconds ?? 86_400) * 1000
   await store.updateEndpoint(endpointId, { secret, previousSecret: endpoint.secret, previousSecretExpiresAt })
   return { secret, previousSecretExpiresAt }
+}
+
+/** The owner's endpoints, active or not, oldest first. */
+export async function webhookEndpoints(owner: WebhookOwner): Promise<WebhookEndpoint[]> {
+  return (await current().store.endpointsOf(owner)).sort((a, b) => a.createdAt - b.createdAt)
+}
+
+/** One endpoint, or `null`. */
+export async function findWebhookEndpoint(endpointId: string): Promise<WebhookEndpoint | null> {
+  return await current().store.getEndpoint(endpointId)
+}
+
+/**
+ * Change where an endpoint points or what it subscribes to. A new URL is
+ * checked as at registration; the secret and the failure history stay.
+ */
+export async function updateWebhookEndpoint(endpointId: string, input: { url?: string, events?: readonly string[] }): Promise<WebhookEndpoint> {
+  const { store, outbound } = current()
+  const endpoint = await endpointOrThrow(endpointId)
+  const patch: Partial<WebhookEndpoint> = {}
+  if (input.url !== undefined)
+    patch.url = (await assertPublicOutboundUrl(input.url, outbound)).href
+  if (input.events !== undefined)
+    patch.events = validateEvents(input.events)
+  if (Object.keys(patch).length > 0)
+    await store.updateEndpoint(endpointId, patch)
+  return { ...endpoint, ...patch }
 }
 
 /** Switch an endpoint back on after it was disabled, with its failure count cleared. */
@@ -472,7 +545,7 @@ export interface DispatchWebhookOptions {
  */
 export async function dispatchWebhook(owner: WebhookOwner, event: string, payload: unknown, options: DispatchWebhookOptions = {}): Promise<WebhookDelivery[]> {
   const { store, now, maxPayloadBytes } = current()
-  validateEvents([event])
+  validateDispatchEvent(event)
   const messageId = options.idempotencyKey
     ? `msg_${createHash('sha256').update(`${owner.type}:${owner.id}:${event}:${options.idempotencyKey}`).digest('hex').slice(0, 32)}`
     : `msg_${randomUUID().replace(/-/g, '')}`
@@ -493,7 +566,7 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
 /** Send a `webhook.test` event to one endpoint, whatever it subscribes to. */
 export async function sendTestWebhook(endpointId: string): Promise<WebhookDelivery> {
   const endpoint = await endpointOrThrow(endpointId)
-  const [delivery] = await dispatchWebhook({ type: endpoint.ownerType, id: endpoint.ownerId }, 'webhook.test', { message: 'This is a test event.' }, { endpointId })
+  const [delivery] = await dispatchWebhook({ type: endpoint.ownerType, id: endpoint.ownerId }, WEBHOOK_TEST_EVENT, { message: 'This is a test event.' }, { endpointId })
   if (!delivery)
     throw new WebhookError(`Webhook endpoint "${endpointId}" is disabled; enable it before sending a test event.`, 'invalid')
   return delivery
@@ -596,8 +669,17 @@ export async function webhookDeliveries(endpointId: string, limit = 100): Promis
   return await current().store.deliveriesOf(endpointId, limit)
 }
 
-/** Delete finished attempts older than `days` (default 30). Answers how many went. */
-export async function pruneWebhookDeliveries(days = 30): Promise<number> {
-  const { store, now } = current()
-  return await store.pruneDeliveries(now() - days * 86_400_000)
+/**
+ * Delete finished attempts older than `days`: by default
+ * `notification.webhooks.retentionDays` (30). Answers how many went; with
+ * retention set to `false` and no `days`, nothing is deleted.
+ */
+export async function pruneWebhookDeliveries(days?: number): Promise<number> {
+  const { store, now, retentionDays } = current()
+  const keep = days ?? retentionDays
+  if (keep === false)
+    return 0
+  if (!Number.isFinite(keep) || keep < 0)
+    throw new WebhookError(`Webhook retention must be zero or more days; got ${keep}.`, 'invalid')
+  return await store.pruneDeliveries(now() - keep * 86_400_000)
 }

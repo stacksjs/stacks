@@ -88,3 +88,39 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   expect(await store.pruneDeliveries(1_800_000_000_013)).toBe(1)
   expect(await store.deliveriesOf(endpoint.id)).toEqual([])
 })
+
+test('the dashboard listing and the WebhookEndpoint model read the store\'s rows, never the secrets', async () => {
+  const store = databaseWebhookStore()
+  const id = crypto.randomUUID()
+  await store.insertEndpoint({
+    id,
+    ownerType: 'Team',
+    ownerId: '42',
+    url: 'https://example.com/listed',
+    events: ['*'],
+    secret: 'whsec_listed-secret',
+    previousSecret: null,
+    previousSecretExpiresAt: null,
+    status: 'active',
+    failureCount: 1,
+    disabledAt: null,
+    disabledReason: null,
+    createdAt: 1_800_000_000_500,
+  })
+
+  const { default: Index } = await import('../../../defaults/app/Actions/Dashboard/Webhooks/WebhookEndpointIndexAction')
+  const request = (input: Record<string, unknown>) => ({ get: (key: string, fallback?: unknown) => (key in input ? input[key] : fallback), getParam: () => undefined }) as any
+  const res = await Index.handle(request({ owner_type: 'Team', owner_id: '42' })) as Response
+  expect(res.status).toBe(200)
+  const json = await res.json() as { endpoints: Array<Record<string, unknown>>, pagination: { total: number } }
+  expect(json.pagination.total).toBe(1)
+  expect(json.endpoints[0]).toMatchObject({ id, url: 'https://example.com/listed', events: ['*'], failure_count: 1, created_at: 1_800_000_000_500 })
+  expect(JSON.stringify(json)).not.toContain('secret"')
+  expect(((await Index.handle(request({ owner_type: 'Team', owner_id: 'nobody' })) as Response).json() as Promise<any>).then(body => body.endpoints)).resolves.toEqual([])
+
+  const { ormReady, WebhookEndpoint } = await import('@stacksjs/orm')
+  await ormReady
+  const row = await (WebhookEndpoint as any).find(id)
+  expect(row?.get('url')).toBe('https://example.com/listed')
+  expect(JSON.stringify(row?.toJSON())).not.toContain('whsec')
+})

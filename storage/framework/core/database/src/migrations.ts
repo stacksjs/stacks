@@ -63,6 +63,7 @@ import { migrateNewsletterTables } from './newsletter-tables'
 import { ensureNotificationForeignKeys, migrateNotificationTables, notificationTablePreflight } from './notification-tables'
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { AUTH_TABLES } from './auth-tables'
+import { migrateWebhookTables, WEBHOOK_TABLES } from './webhook-tables'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
 import { corpusUniqueIndexes, hasIndex, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
@@ -362,8 +363,16 @@ function generatedStatementTables(statement: string): string[] {
 }
 
 /**
+ * Tables the framework creates at runtime rather than through a migration:
+ * the auth tables ({@link AUTH_TABLES}) and the outbound webhook tables
+ * ({@link WEBHOOK_TABLES}). Each owner's CREATE is the schema; a model that
+ * maps one only reads it.
+ */
+export const RUNTIME_OWNED_TABLES: readonly string[] = [...AUTH_TABLES, ...WEBHOOK_TABLES]
+
+/**
  * Leave out generated DDL for tables the framework creates at runtime rather
- * than through a migration - the auth tables, see {@link AUTH_TABLES}.
+ * than through a migration - see {@link RUNTIME_OWNED_TABLES}.
  *
  * A model may map one of them to read it, and that puts the table in the
  * differ's plan; the generated CREATE, built from the model's attributes alone,
@@ -371,7 +380,7 @@ function generatedStatementTables(statement: string): string[] {
  * snapshot still records the table, so the same statements are not proposed
  * again next run.
  */
-export function withoutRuntimeOwnedTableSql(statements: string[], owned: readonly string[] = AUTH_TABLES): { statements: string[], removed: string[] } {
+export function withoutRuntimeOwnedTableSql(statements: string[], owned: readonly string[] = RUNTIME_OWNED_TABLES): { statements: string[], removed: string[] } {
   const ownedSet = new Set(owned.map(table => table.toLowerCase()))
   const removed: string[] = []
   const kept = statements.filter((statement) => {
@@ -2220,6 +2229,13 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
      */
     await ensureNotificationForeignKeys()
 
+    // The outbound webhook tables (stacksjs/stacks#3573), so the
+    // `WebhookEndpoint` and `WebhookDelivery` models can be queried before
+    // the first dispatch creates them.
+    const webhookTables = await migrateWebhookTables()
+    if (!webhookTables.success)
+      throw new Error(webhookTables.error || 'Failed to prepare the webhook tables')
+
     /*
      * The newsletter's list tables, in an app that serves signups without the
      * framework's models (stacksjs/stacks#3543). After the batch, so a corpus
@@ -2876,10 +2892,10 @@ async function pendingMigrationOperationsForDialect(options: GenerateMigrationsO
 }
 
 async function relevantMigrationOperations(source: MigrationOperation[], protectedTables: string[]): Promise<MigrationOperation[]> {
-  // Tables the auth layer creates itself are never generated, so they are
+  // Tables the framework creates itself are never generated, so they are
   // never pending either (see `withoutRuntimeOwnedTableSql`).
-  const authOwned = new Set(AUTH_TABLES)
-  let operations = source.filter(op => !authOwned.has(op.table.toLowerCase()))
+  const runtimeOwned = new Set(RUNTIME_OWNED_TABLES)
+  let operations = source.filter(op => !runtimeOwned.has(op.table.toLowerCase()))
   // Protected tables are never dropped (see `withoutProtectedTableDropSql`),
   // so they must not appear in the confirmation gate either — sixty phantom
   // drops would train the user to approve a prompt that is, on any other run,
@@ -3256,7 +3272,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     {
       const runtimeOwned = withoutRuntimeOwnedTableSql(sqlStatements)
       if (runtimeOwned.removed.length > 0)
-        log.debug(`[migration] Left out ${runtimeOwned.removed.length} generated statement(s) for tables the auth layer creates itself`)
+        log.debug(`[migration] Left out ${runtimeOwned.removed.length} generated statement(s) for tables the framework creates itself`)
       sqlStatements = runtimeOwned.statements
     }
     if (result.hasChanges && sqlStatements.length > 0) {

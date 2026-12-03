@@ -30,4 +30,24 @@ export default {
     enabled: true,
     body: true,
   },
+
+  /**
+   * **Outbound Webhooks**
+   *
+   * The events your app sends to its customers' endpoints with
+   * `dispatchWebhook()` from `@stacksjs/notifications/webhooks`. Declaring
+   * them makes the list the only names an endpoint can subscribe to and a
+   * dispatch can send, so a misspelt event fails where it is written instead
+   * of silently reaching nobody. Left empty, any well-formed name works.
+   *
+   *   events: {
+   *     'invoice.paid': { description: 'An invoice was paid in full.' },
+   *   },
+   *
+   * Finished delivery attempts are pruned daily after `retentionDays`.
+   */
+  webhooks: {
+    events: {},
+    retentionDays: 30,
+  },
 } satisfies NotificationConfig

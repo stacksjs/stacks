@@ -518,6 +518,18 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/notification-deliveries/history', 'Actions/Dashboard/Notifications/NotificationDeliveryHistoryAction'))
   guard(route.post('/notification-deliveries/{id}/retry', 'Actions/Dashboard/Notifications/NotificationDeliveryRetryAction'))
 
+  // Outbound customer webhooks (stacksjs/stacks#3573). Operators manage any
+  // owner's endpoints here; an app's own customer-facing routes call the same
+  // `@stacksjs/notifications/webhooks` functions with the owner it resolves.
+  guard(route.get('/webhooks/events', 'Actions/Dashboard/Webhooks/WebhookEventIndexAction'))
+  guard(route.get('/webhooks/endpoints', 'Actions/Dashboard/Webhooks/WebhookEndpointIndexAction'))
+  guard(route.post('/webhooks/endpoints', 'Actions/Dashboard/Webhooks/WebhookEndpointStoreAction'))
+  guard(route.patch('/webhooks/endpoints/{id}', 'Actions/Dashboard/Webhooks/WebhookEndpointUpdateAction'))
+  guard(route.post('/webhooks/endpoints/{id}/rotate', 'Actions/Dashboard/Webhooks/WebhookEndpointRotateAction'))
+  guard(route.post('/webhooks/endpoints/{id}/test', 'Actions/Dashboard/Webhooks/WebhookEndpointTestAction'))
+  guard(route.get('/webhooks/endpoints/{id}/deliveries', 'Actions/Dashboard/Webhooks/WebhookDeliveryIndexAction'))
+  guard(route.post('/webhooks/deliveries/{id}/redeliver', 'Actions/Dashboard/Webhooks/WebhookDeliveryRedeliverAction'))
+
   // Models overview. Walks `app/Models/` + framework default models,
   // counts rows for each, returns grouped JSON for the
   // `views/dashboard/models/index.stx` page (stacksjs/stacks#1838).

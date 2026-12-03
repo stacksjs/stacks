@@ -62,6 +62,8 @@ export { default as TeamInvitation } from '../defaults/app/Models/TeamInvitation
 export { default as TeamMember } from '../defaults/app/Models/TeamMember'
 export { default as UsageEvent } from '../defaults/app/Models/UsageEvent'
 export { default as User } from '../defaults/app/Models/User'
+export { default as WebhookDelivery } from '../defaults/app/Models/WebhookDelivery'
+export { default as WebhookEndpoint } from '../defaults/app/Models/WebhookEndpoint'
 export { default as Auction } from '../defaults/app/Models/commerce/Auction'
 export { default as AuctionItem } from '../defaults/app/Models/commerce/AuctionItem'
 export { default as Bid } from '../defaults/app/Models/commerce/Bid'

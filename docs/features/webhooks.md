@@ -9,6 +9,33 @@ register: one queued delivery per subscribed endpoint, signed, retried with
 backoff, and logged attempt by attempt. Endpoints that keep failing are
 switched off.
 
+## Declare your events
+
+List the events your app sends in `config/notification.ts`:
+
+```typescript
+export default {
+  // ...
+  webhooks: {
+    events: {
+      'batch.completed': { description: 'A batch geocoding job finished.' },
+      'usage.threshold': { description: 'Usage crossed 80% or 100% of the plan.' },
+    },
+    retentionDays: 30,
+  },
+} satisfies NotificationConfig
+```
+
+Once any are declared, an endpoint can subscribe only to those names (or `*`),
+and `dispatchWebhook` throws for any other name, so a misspelt event fails
+where it is written instead of quietly reaching nobody. `webhook.test` is
+always allowed. With no events declared, any name made of letters, digits,
+`.`, `_` and `-` works. `webhookEventCatalogue()` returns the list with its
+descriptions, for a subscription form.
+
+`maxAttempts`, `disableAfterFailures`, `timeoutMs` and `maxPayloadBytes` can be
+set in the same block.
+
 ## Register an endpoint
 
 ```typescript
@@ -70,22 +97,86 @@ Every request carries these headers:
   receiver can fetch instead.
 - The first 2 KiB of each answer is kept with its attempt.
 
-Change any of these with `configureWebhooks({ maxAttempts, backoff, disableAfterFailures, timeoutMs, maxPayloadBytes })`.
+Set any of these in `notification.webhooks`, or at runtime with
+`configureWebhooks({ maxAttempts, backoff, disableAfterFailures, timeoutMs, maxPayloadBytes })`.
 
 ## Manage endpoints
 
 ```typescript
-import { redeliverWebhook, rotateWebhookSecret, sendTestWebhook, webhookDeliveries } from '@stacksjs/notifications/webhooks'
+import {
+  disableWebhookEndpoint,
+  enableWebhookEndpoint,
+  redeliverWebhook,
+  rotateWebhookSecret,
+  sendTestWebhook,
+  updateWebhookEndpoint,
+  webhookDeliveries,
+  webhookEndpoints,
+} from '@stacksjs/notifications/webhooks'
 
+const endpoints = await webhookEndpoints({ type: 'team', id: team.id }) // oldest first
+await updateWebhookEndpoint(endpoint.id, { url: 'https://example.com/v2/hooks', events: ['batch.completed'] })
 await sendTestWebhook(endpoint.id) // a `webhook.test` event
 const log = await webhookDeliveries(endpoint.id) // every attempt, newest first
 await redeliverWebhook(log[0].id) // the same body, under the same message id
 const { secret } = await rotateWebhookSecret(endpoint.id, { overlapSeconds: 86_400 })
+await disableWebhookEndpoint(endpoint.id, 'Paused by the customer')
+await enableWebhookEndpoint(endpoint.id)
 ```
 
-During a rotation's overlap, each delivery carries a `v1` signature for both
-secrets, so a receiver holding either one accepts it. Schedule
-`pruneWebhookDeliveries(30)` to delete attempts older than 30 days.
+A new URL is checked like a registration. During a rotation's overlap, each
+delivery carries a `v1` signature for both secrets, so a receiver holding
+either one accepts it.
+
+These are the building blocks for your customer-facing routes: resolve the
+owner from the signed-in user (their team, say), and call them with it. Check
+that an endpoint id belongs to that owner before acting on it.
+
+### In the dashboard
+
+Operators manage every owner's endpoints under `/api/dashboard/webhooks`
+(admin only outside local development):
+
+| Route | Does |
+| --- | --- |
+| `GET /webhooks/events` | The declared event catalogue |
+| `GET /webhooks/endpoints?owner_type=&owner_id=&status=` | Endpoints, newest first, paginated. Never the secrets. |
+| `POST /webhooks/endpoints` | Register one: `owner_type`, `owner_id`, `url`, `events`. Answers the secret once. |
+| `PATCH /webhooks/endpoints/{id}` | Change `url` or `events`, or set `status` to `active` or `disabled` |
+| `POST /webhooks/endpoints/{id}/rotate` | A new secret, with `overlap_seconds` (default a day) |
+| `POST /webhooks/endpoints/{id}/test` | Queue a `webhook.test` event |
+| `GET /webhooks/endpoints/{id}/deliveries` | The delivery log, newest first |
+| `POST /webhooks/deliveries/{id}/redeliver` | Send an attempt's body again |
+
+### Models
+
+`WebhookEndpoint` and `WebhookDelivery` map the `webhook_endpoints` and
+`webhook_deliveries` tables, for queries:
+
+```typescript
+const failing = await WebhookEndpoint.where('status', 'disabled').get()
+const recent = await WebhookDelivery.where('endpoint_id', endpoint.id).orderBy('created_at', 'desc').limit(20).get()
+```
+
+The secrets are hidden from serialised output, and every column is guarded:
+write through the functions above, which check URLs, encrypt secrets and keep
+the retry state consistent. Times are unix milliseconds. `buddy migrate`
+creates both tables, and the store creates them on first use if you have not
+migrated yet. The migration generator leaves them alone.
+
+### Retention
+
+Finished attempts older than `notification.webhooks.retentionDays` (30) are
+deleted every day at 03:45 by the scheduler. Set it to `false` to keep them,
+or run the prune yourself:
+
+```bash
+buddy webhooks:prune            # uses retentionDays
+buddy webhooks:prune --days 7
+```
+
+`pruneWebhookDeliveries(days?)` does the same from code. Attempts still
+pending are never pruned.
 
 ## Verify on the receiving side
 

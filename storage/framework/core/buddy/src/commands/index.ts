@@ -1,6 +1,7 @@
 export * from './about'
 export * from './auth'
 export * from './cdn'
+export * from './webhooks'
 export * from './build'
 export * from './cd'
 export * from './changelog'

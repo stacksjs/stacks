@@ -38,6 +38,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   // First-party API keys live with the rest of auth (stacksjs/stacks#3555).
   'make:api-key': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   'cdn:purge': { path: './commands/cdn.ts', load: () => import('./commands/cdn.ts'), exportName: 'cdn' },
+  'webhooks:prune': { path: './commands/webhooks.ts', load: () => import('./commands/webhooks.ts'), exportName: 'webhooks' },
   'api-key:revoke': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   'build': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
   'cd': { path: './commands/cd.ts', load: () => import('./commands/cd.ts'), exportName: 'cd' },

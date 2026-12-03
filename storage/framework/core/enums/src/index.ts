@@ -119,6 +119,8 @@ export enum Action {
   ApiKeyRevoke = 'auth/api-key-revoke',
   /** [`cdn/purge`](../../actions/src/cdn/purge.ts) */
   CdnPurge = 'cdn/purge',
+  /** [`webhooks/prune`](../../actions/src/webhooks/prune.ts) */
+  WebhooksPrune = 'webhooks/prune',
   /** [`dev/components`](../../actions/src/dev/components.ts) */
   DevComponents = 'dev/components',
   /** [`dev/dashboard`](../../actions/src/dev/dashboard.ts) */
