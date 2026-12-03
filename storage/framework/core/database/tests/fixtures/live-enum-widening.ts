@@ -49,7 +49,8 @@ const files = (): string[] => readdirSync(dir).filter(file => file.endsWith('.sq
 
 async function insertRole(role: string): Promise<void> {
   if (pg) {
-    const client = new SQL(process.env.LIVE_ENUM_PG!)
+    // Bun's PGDATABASE default (CI's Pantry sets one) otherwise overrides the URL path.
+    const client = new SQL(process.env.LIVE_ENUM_PG!, { database: pg.pathname.slice(1) })
     try { await client.unsafe(`INSERT INTO members (role) VALUES ('${role}')`) }
     finally { await client.close() }
     return

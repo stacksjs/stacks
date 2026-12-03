@@ -15,6 +15,7 @@ import {
   namedConnectionConfig,
   namedConnections,
   NamedConnectionError,
+  networkDatabase,
   openConnection,
   openSqliteFile,
   pragmaStatements,
@@ -217,5 +218,14 @@ describe('createSqliteDatabase() with read-only options', () => {
     expect(addresses.isInitialized).toBe(false)
     // The process-wide facade still answers after closing the standalone handle.
     expect(await db.unsafe('SELECT 1 AS one')).toEqual([{ one: 1 }])
+  })
+})
+
+describe('networkDatabase()', () => {
+  // Bun SQL lets PGDATABASE override a URL's path, so the database is passed explicitly.
+  test('names the configured database, or the one in the URL', () => {
+    expect(networkDatabase({ name: 'a', driver: 'postgres', database: 'maps' } as never)).toBe('maps')
+    expect(networkDatabase({ name: 'b', driver: 'postgres', url: 'postgres://u:p@127.0.0.1:5433/addr%20book?sslmode=disable' } as never)).toBe('addr book')
+    expect(networkDatabase({ name: 'c', driver: 'mysql', url: 'mysql://u@127.0.0.1:3307/' } as never)).toBeUndefined()
   })
 })

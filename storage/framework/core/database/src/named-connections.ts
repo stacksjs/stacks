@@ -303,6 +303,20 @@ function networkUrl(connection: ResolvedNamedConnection): string {
 }
 
 /**
+ * The database a network connection names, from its own field or its URL's
+ * path. Passed to Bun SQL beside the URL, because Bun lets PGDATABASE and
+ * MYSQL_DATABASE in the environment override the database a URL names.
+ */
+export function networkDatabase(connection: ResolvedNamedConnection): string | undefined {
+  if (connection.database)
+    return connection.database
+  if (!connection.url)
+    return undefined
+  const path = decodeURIComponent(new URL(connection.url).pathname.slice(1))
+  return path || undefined
+}
+
+/**
  * Open a driver handle for a connection. Construction is synchronous (Bun SQL
  * connects lazily); `ready` settles once the PRAGMAs have run and the handle
  * has answered, and every statement routed to the handle waits for it.
@@ -317,7 +331,8 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
         readonly: connection.readonly,
         create: !connection.readonly,
       } as ConstructorParameters<typeof SQL>[0])
-    : new SQL(networkUrl(connection))
+    // Bun's PGDATABASE/MYSQL_DATABASE defaults otherwise override the URL path.
+    : new SQL(networkUrl(connection), { database: networkDatabase(connection) })
   const ready = (async () => {
     if (connection.driver === 'sqlite') {
       for (const statement of pragmaStatements(connection))
