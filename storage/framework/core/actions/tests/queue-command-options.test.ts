@@ -17,6 +17,9 @@ test('queue actions preserve Buddy values in both argument forms', () => {
   expect(() => queueActionOptions(['--queue='])).toThrow('--queue requires a value')
   expect(() => queueActionOptions(['-q='])).toThrow('--queue requires a value')
   expect(parseArgv(['--number=3', '--flag=false']).options).toEqual({ number: 3, flag: false })
+  // queue:unlock forwards the job and its lock key verbatim (stacksjs/stacks#3571).
+  expect(queueActionOptions(buddyOptionArgs({ name: 'RebuildIndex', key: '007' }))).toEqual({ name: 'RebuildIndex', key: '007' })
+  expect(() => queueActionOptions(['--name', 'RebuildIndex', '--key'])).toThrow('--key requires a value')
 })
 
 test('queue work action exits non-zero with a validation error when --queue has no value', async () => {

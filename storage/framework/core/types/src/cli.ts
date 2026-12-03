@@ -230,6 +230,10 @@ export type ActionOptions = {
   dryRun?: boolean // used in buddy release
   /** The job or record an action targets, used by `queue:retry` / `queue:inspect`. */
   id?: string | number
+  /** The job class an action targets, used by `queue:unlock` / `queue:unquarantine`. */
+  name?: string
+  /** A unique job's lock key, used by `queue:unlock`. */
+  key?: string
   /**
    * Become the action instead of waiting on it: the calling process is
    * replaced by the action's, where the platform allows. For a command whose

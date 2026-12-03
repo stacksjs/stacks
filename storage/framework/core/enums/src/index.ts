@@ -196,6 +196,8 @@ export enum Action {
   QueueQuarantine = 'queue/quarantine',
   /** [`queue/unquarantine`](../../actions/src/queue/unquarantine.ts) */
   QueueUnquarantine = 'queue/unquarantine',
+  /** [`queue/unlock`](../../actions/src/queue/unlock.ts) */
+  QueueUnlock = 'queue/unlock',
   /** [`queue/pause`](../../actions/src/queue/pause.ts) */
   QueuePause = 'queue/pause',
   /** [`queue/resume`](../../actions/src/queue/resume.ts) */

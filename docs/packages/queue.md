@@ -172,9 +172,16 @@ const result = await job('RebuildIndex', { country: 'de' }).unique().dispatch()
 await job('SyncAccount', { id }).unique({ key: p => String(p.id), until: 'processing', for: 600 }).dispatch()
 ```
 
-A job file can declare `unique: true` (or the options) to apply it to every dispatch. `until: 'processed'` (the default) holds the lock until the job finishes or fails for good; `'processing'` releases it when the job starts, so one copy may wait while another runs. The lock lives in the app's database (`queue_unique_locks`) with a lifetime (`for`, default an hour) that a running job renews on every heartbeat, so a dead worker's lock expires. `unlockUniqueJob('RebuildIndex', key)` clears one by hand.
+A job file can declare `unique: true` (or the options) to apply it to every dispatch. `until: 'processed'` (the default) holds the lock until the job finishes or fails for good; `'processing'` releases it when the job starts, so one copy may wait while another runs. The lock lives in the app's database (`queue_unique_locks`) with a lifetime (`for`, default an hour) that a running job renews on every heartbeat, so a dead worker's lock expires. `unlockUniqueJob('RebuildIndex', key)` clears one by hand, as does the CLI:
 
-How it differs from the alternatives: `withIdempotencyKey(key)` deduplicates the same dispatch for good (a retried webhook never queues twice); `unique()` only keeps copies from overlapping; the scheduler's `withoutOverlapping` does that for scheduled runs. Unique locks are released by the database worker and the sync driver.
+```bash
+buddy queue:unlock RebuildIndex de   # the lock for key "de"
+buddy queue:unlock RebuildIndex      # every lock the job holds
+```
+
+The key is the one the lock was taken with: your `key`, or, without one, a hash of the payload.
+
+How it differs from the alternatives: `withIdempotencyKey(key)` deduplicates the same dispatch for good (a retried webhook never queues twice); `unique()` only keeps copies from overlapping; the scheduler's `withoutOverlapping` does that for scheduled runs. Unique locks are released by every driver's worker: the database worker, the Redis worker and the sync driver. With `until: 'processed'`, the lock is held between retries and released once the job succeeds or its last attempt fails.
 
 ### Long-Running Jobs
 

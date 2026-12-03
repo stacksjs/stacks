@@ -574,17 +574,23 @@ class JobBuilder {
 
     const queue = sharedRedisQueue(this.options.queue || 'default', redisConfig as Parameters<typeof sharedRedisQueue>[1])
 
+    // bun-queue retries, times out and leases from the options stored with
+    // the job, so a job file's declarations have to be resolved HERE, for
+    // whatever the dispatch left unsaid. The database worker reads them from
+    // the job file when it runs the job (`jobDefaults`); on Redis only the
+    // lease used to be resolved, so `tries: 3` in a job file meant one attempt
+    // and a declared backoff or timeout was never applied.
+    const declared = await jobDefaults(this.name)
     await queue.add(
       envelope,
       {
         delay: this.options.delay,
-        maxTries: this.options.tries,
-        timeout: this.options.timeout,
-        backoff: this.options.backoff,
+        maxTries: this.options.tries ?? declared.tries,
+        timeout: this.options.timeout ?? declared.timeout,
+        backoff: this.options.backoff ?? declared.backoff,
         // The lease travels in bun-queue's own job options, where its
         // stalled-job checker reads it in whichever process runs the check.
-        // A job file's declared lease applies when the dispatch sets none.
-        lease: this.options.lease ?? (await jobDefaults(this.name)).lease,
+        lease: this.options.lease ?? declared.lease,
       },
     )
   }

@@ -1169,6 +1169,21 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
     }
     const data = parsed.envelope
 
+    // The unique lock, released as on the database driver (stacksjs/stacks#3571):
+    // `'processing'` once the job starts, `'processed'` once it succeeds or
+    // fails for good. Read from the raw data, which carries `_uniqueLock`
+    // beside the parsed envelope.
+    let uniqueClaim: UniqueLockClaim | undefined
+    try { uniqueClaim = claimFromEnvelope(typeof bunJob.data === 'string' ? JSON.parse(bunJob.data) : bunJob.data) }
+    catch {}
+    const releaseLock = async (): Promise<void> => {
+      if (uniqueClaim)
+        await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
+    }
+    if (uniqueClaim?.until === 'processing')
+      await releaseLock()
+    const heldLock = uniqueClaim?.until === 'processed' ? uniqueClaim : undefined
+
     // Check if this job belongs to a cancelled batch. `_batchId` is
     // carried on the inner payload by the batch dispatcher.
     const batchId = batchMembershipId(data.payload)
@@ -1177,6 +1192,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
         const { isBatchCancelled } = await import('./batch')
         if (await isBatchCancelled(batchId)) {
           log.info(`[Queue] Skipping Redis job ${bunJob.id} - batch ${batchId} has been cancelled`)
+          if (heldLock)
+            await releaseLock()
           activeJobCount--
           tracker.markIdle(workerId)
           return
@@ -1192,14 +1209,26 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
       queueName,
     })
 
+    // A long job keeps its unique lock alive, a third of its lifetime at a
+    // time, as the database driver's lease heartbeat does.
+    const renewLock = async (): Promise<void> => {
+      if (heldLock)
+        await renewUniqueLock(heldLock).catch(error => log.warn(`[queue] Could not renew the unique lock ${heldLock.key}: ${String(error)}`))
+    }
+    const lockTimer = heldLock ? setInterval(() => { void renewLock() }, Math.max(1, Math.floor(heldLock.ttl / 3)) * 1000) : undefined
+    if (lockTimer && typeof lockTimer === 'object' && 'unref' in lockTimer)
+      (lockTimer as { unref: () => void }).unref()
+
     try {
       const { runJob } = await import('./job')
       // Same as the database driver: the dispatcher's id, when the envelope
       // carried one.
       // bun-queue heartbeats the job on a timer while this runs; `heartbeat()`
       // inside the handler renews it at once, as on the database driver.
-      const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.() } }
+      const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.(); await renewLock() } }
       await runningLease.run(redisLease, () => runJob(data.jobName, { payload: data.payload, context: data.context, traceId: data.traceId }))
+      if (heldLock)
+        await releaseLock()
 
       tracker.recordCompletion(workerId)
       await emitQueueEvent('job:completed', {
@@ -1246,6 +1275,12 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
       // responses, and HttpErrors with 4xx status are deterministic: the
       // exact same payload will fail the exact same way next time. Marking
       // them retryable just burns the retry budget and floods failed_jobs.
+      // Failed for good, so a new copy may be queued: no retry is coming,
+      // either because the error is deterministic or the attempts are spent.
+      // bun-queue counts `attemptsMade` after this handler returns.
+      const finalAttempt = isNonRetryableError(e) || Number(bunJob.attemptsMade ?? 0) + 1 >= Number(bunJob.opts?.attempts ?? 1)
+      if (heldLock && finalAttempt)
+        await releaseLock()
       if (isNonRetryableError(e)) {
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
         const errObj = e instanceof Error ? e : new Error(String(e))
@@ -1263,6 +1298,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
       throw e // Let bun-queue handle retries
     }
     finally {
+      if (lockTimer)
+        clearInterval(lockTimer)
       activeJobCount--
       tracker.markIdle(workerId)
     }

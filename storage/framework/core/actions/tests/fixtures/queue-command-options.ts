@@ -46,4 +46,14 @@ result = await action('retry', { id: 3 }); assert.equal(result.code, 0, result.o
 assert.equal((await db.selectFrom('failed_jobs').selectAll().execute()).length, 0)
 const jobs = await db.selectFrom('jobs').selectAll().execute()
 assert(jobs.some(row => row.queue === 'unrelated')); assert(jobs.some(row => row.queue === queue))
+// queue:unlock clears one unique lock by key, or all of a job's, and nothing else (stacksjs/stacks#3571).
+await db.unsafe('CREATE TABLE queue_unique_locks (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL)').execute()
+const future = Math.floor(Date.now() / 1000) + 3600
+await db.insertInto('queue_unique_locks').values([{ lock_key: 'RebuildIndex:de', expires_at: future }, { lock_key: 'RebuildIndex:fr', expires_at: future }, { lock_key: 'Other:de', expires_at: future }]).execute()
+const lockKeys = async () => (await db.selectFrom('queue_unique_locks').select(['lock_key']).orderBy('lock_key').execute()).map(row => String(row.lock_key))
+result = await action('unlock', { name: 'RebuildIndex', key: 'de' }); assert.equal(result.code, 0, result.output)
+assert.deepEqual(await lockKeys(), ['Other:de', 'RebuildIndex:fr'])
+result = await action('unlock', { name: 'RebuildIndex' }); assert.equal(result.code, 0, result.output)
+assert.deepEqual(await lockKeys(), ['Other:de'])
+result = await action('unlock', {}); assert.notEqual(result.code, 0)
 console.log('scoped queue controls preserve unrelated jobs')

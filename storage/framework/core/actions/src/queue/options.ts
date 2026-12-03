@@ -7,7 +7,7 @@ export function queueActionOptions(argv = process.argv.slice(2)): Record<string,
     options.queue = options.q
   delete options.q
 
-  const values = new Set(['add', 'queue', 'id', 'for', 'concurrency', 'interval', 'limit', 'name', 'olderThanDays', 'reason', 'since', 'status'])
+  const values = new Set(['add', 'queue', 'id', 'for', 'concurrency', 'interval', 'limit', 'name', 'key', 'olderThanDays', 'reason', 'since', 'status'])
   for (const [key, value] of Object.entries(options)) {
     if (values.has(key) && (typeof value !== 'string' || value.trim() === ''))
       throw new TypeError(`--${key} requires a value`)

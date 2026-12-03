@@ -332,6 +332,22 @@ export function queue(buddy: CLI): void {
       process.exit(ExitCode.Success)
     })
 
+  // queue:unlock - Clear a unique job's lock by hand (stacksjs/stacks#3571)
+  buddy
+    .command('queue:unlock <job> [key]', 'Release a unique job\'s lock so the next dispatch queues (all of its locks without a key)')
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (job: string, key: string | undefined, options: CliQueueOptions) => {
+      log.debug('Running `buddy queue:unlock` ...', options)
+      const perf = await intro('buddy queue:unlock')
+      const result = await runAction(Action.QueueUnlock, { ...options, name: job, ...(key === undefined ? {} : { key }) })
+      if (resultFailed(result)) {
+        await outro('While running queue:unlock there was an issue', { startTime: perf, useSeconds: true }, result.error)
+        process.exit(ExitCode.FatalError)
+      }
+      await outro('Unlocked', { startTime: perf, useSeconds: true })
+      process.exit(ExitCode.Success)
+    })
+
   buddy
     .command('queue:pause', 'Manually pause a queue (circuit-breaker)')
     .option('--queue [name]', 'Queue name to pause', { default: false })
