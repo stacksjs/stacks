@@ -208,11 +208,49 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   return true
 }
 
+/** What `updateApiKey` may change. The key itself, its owner and its kind never change. */
+export interface UpdateApiKeyOptions {
+  name?: string
+  scopes?: string[]
+  allowedOrigins?: string[]
+  allowedIps?: string[]
+  expiresAt?: Date | null
+}
+
+/**
+ * Change a key's name, scopes or restrictions. The cached lookup of the key is
+ * dropped in this process at once; other processes see the change once their
+ * cached entry expires (`cacheTtlSeconds`). Returns the updated record, or
+ * null when there is no such key.
+ */
+export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Promise<ApiKeyRecord | null> {
+  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+  if (!row)
+    return null
+  const set: Record<string, unknown> = { updated_at: sqlDateTime() }
+  if (changes.name !== undefined) {
+    if (!changes.name.trim()) throw new Error('[api-keys] An API key needs a name.')
+    set.name = changes.name.trim()
+  }
+  if (changes.scopes !== undefined) set.scopes = JSON.stringify(changes.scopes)
+  if (changes.allowedOrigins !== undefined) set.allowed_origins = JSON.stringify(changes.allowedOrigins)
+  if (changes.allowedIps !== undefined) set.allowed_ips = JSON.stringify(changes.allowedIps)
+  if (changes.expiresAt !== undefined) set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
+  await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
+  forgetCached(String(row.key_hash))
+  const updated = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+  return updated ? decode(updated) : null
+}
+
 /**
  * Replace a key with a new one holding the same name, owner, kind, scopes and
- * restrictions, and revoke the old one. Returns the new plaintext, once.
+ * restrictions. Returns the new plaintext, once.
+ *
+ * By default the old key is revoked at once. With `overlapSeconds`, it stays
+ * valid that long (its expiry is brought forward to then, never pushed back),
+ * so clients can be moved to the new key without an outage.
  */
-export async function rotateApiKey(id: number): Promise<CreatedApiKey> {
+export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
   if (!row)
     throw new Error(`[api-keys] No API key ${id}.`)
@@ -228,7 +266,16 @@ export async function rotateApiKey(id: number): Promise<CreatedApiKey> {
     allowedIps: old.allowedIps,
     expiresAt: old.expiresAt,
   })
-  await revokeApiKey(id)
+  const overlap = Math.max(0, Math.floor(options.overlapSeconds ?? 0))
+  if (overlap > 0) {
+    const until = new Date(Date.now() + overlap * 1000)
+    const expiresAt = old.expiresAt && old.expiresAt < until ? old.expiresAt : until
+    await (db as any).updateTable(TABLE).set({ expires_at: sqlDateTime(expiresAt), updated_at: sqlDateTime() }).where('id', '=', id).execute()
+    forgetCached(String(row.key_hash))
+  }
+  else {
+    await revokeApiKey(id)
+  }
   return created
 }
 

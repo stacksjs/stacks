@@ -161,6 +161,35 @@ describe('rotateApiKey()', () => {
   })
 })
 
+describe('rotation overlap and updates', () => {
+  test('rotateApiKey with overlapSeconds keeps the old key working until then, never longer than it had', async () => {
+    const old = await keys.createApiKey({ owner: TEAM, name: 'Server' })
+    expect((await keys.verifyApiKey(request({ 'x-api-key': old.plaintext }))).ok).toBe(true) // cached
+    const fresh = await keys.rotateApiKey(old.key.id, { overlapSeconds: 3600 })
+    expect((await keys.verifyApiKey(request({ 'x-api-key': old.plaintext }))).ok).toBe(true)
+    expect((await keys.verifyApiKey(request({ 'x-api-key': fresh.plaintext }))).ok).toBe(true)
+    const listed = (await keys.listApiKeys(TEAM)).find(k => k.id === old.key.id)!
+    expect(listed.revokedAt).toBeNull()
+    expect(listed.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 3500_000)
+    expect(listed.expiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + 3600_000)
+
+    const soon = await keys.createApiKey({ owner: TEAM, name: 'Soon', expiresAt: new Date(Date.now() + 60_000) })
+    await keys.rotateApiKey(soon.key.id, { overlapSeconds: 86_400 })
+    const kept = (await keys.listApiKeys(TEAM)).find(k => k.id === soon.key.id)!
+    expect(kept.expiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + 60_000)
+  })
+
+  test('updateApiKey changes restrictions and drops the cached lookup at once', async () => {
+    const { plaintext, key } = await keys.createApiKey({ owner: TEAM, name: 'Server', scopes: ['geocode.read'] })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': plaintext }, 'geocode.read'))).resolves.toBeUndefined()
+    const updated = await keys.updateApiKey(key.id, { name: 'Renamed', scopes: ['tiles.read'] })
+    expect(updated).toMatchObject({ name: 'Renamed', scopes: ['tiles.read'] })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': plaintext }, 'geocode.read'))).rejects.toMatchObject({ status: 403 })
+    expect(await keys.updateApiKey(999_999, { name: 'x' })).toBeNull()
+    await expect(keys.updateApiKey(key.id, { name: '  ' })).rejects.toThrow(/needs a name/)
+  })
+})
+
 describe('IP rules', () => {
   test('match addresses and CIDR ranges, v4 and v6', () => {
     expect(keys.ipAllowed('10.1.2.3', ['10.0.0.0/8'])).toBe(true)
