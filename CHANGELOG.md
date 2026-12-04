@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.782...v0.75.783)
+
+## 🐛 Bug Fixes
+
+- **orm**: keep the Activity routes to the caller's own rows ([d9a69d4](https://github.com/stacksjs/stacks/commit/d9a69d4)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.781...v0.75.782)
 
 ## ✨ Features
