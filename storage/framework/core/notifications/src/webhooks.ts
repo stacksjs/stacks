@@ -652,7 +652,9 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
 
   const failureCount = endpoint.failureCount + 1
   if (failureCount >= disableAfterFailures) {
-    await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason: `Disabled after ${failureCount} failed deliveries in a row.` })
+    const disabledReason = `Disabled after ${failureCount} failed deliveries in a row.`
+    await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason })
+    await announceDisabled({ ...endpoint, failureCount, status: 'disabled', disabledAt: finished, disabledReason })
     return { outcome: 'failed', statusCode, endpointDisabled: true }
   }
   await store.updateEndpoint(endpoint.id, { failureCount })
@@ -662,6 +664,38 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   const retryInSeconds = Math.max(0, Math.round(backoff(delivery.attempt)))
   const next = await queueAttempt(endpoint, delivery, delivery.attempt + 1, retryInSeconds)
   return { outcome: 'retrying', statusCode, retryInSeconds, nextDeliveryId: next.id }
+}
+
+export type WebhookEndpointDisabledHandler = (endpoint: WebhookEndpoint) => Promise<void> | void
+
+const disabledHandlers: WebhookEndpointDisabledHandler[] = []
+
+/**
+ * Run `handler` when an endpoint is switched off for failing
+ * `disableAfterFailures` times in a row, to tell its owner. Not for an owner
+ * disabling their own endpoint. Answers a function that removes the handler.
+ * A handler that throws is reported, and neither the attempt nor the other
+ * handlers are affected.
+ */
+export function onWebhookEndpointDisabled(handler: WebhookEndpointDisabledHandler): () => void {
+  disabledHandlers.push(handler)
+  return () => {
+    const at = disabledHandlers.indexOf(handler)
+    if (at >= 0)
+      disabledHandlers.splice(at, 1)
+  }
+}
+
+async function announceDisabled(endpoint: WebhookEndpoint): Promise<void> {
+  for (const handler of [...disabledHandlers]) {
+    try {
+      await handler(endpoint)
+    }
+    catch (error) {
+      const { log } = await import('@stacksjs/cli')
+      log.error(`[webhooks] A handler for disabled endpoint ${endpoint.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 }
 
 /** An endpoint's attempts, newest first: the delivery log. */

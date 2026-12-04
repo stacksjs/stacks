@@ -90,7 +90,17 @@ Every request carries these headers:
   then 2 minutes, then 8 minutes, and so on (×4 each time, capped at
   12 hours), for up to 8 attempts.
 - An endpoint is disabled after 30 failed attempts in a row. A success resets
-  the count. `enableWebhookEndpoint(id)` switches it back on.
+  the count. `enableWebhookEndpoint(id)` switches it back on. To tell its owner,
+  register a handler; it runs once, when the endpoint is switched off, and not
+  when an owner disables their own:
+
+  ```ts
+  import { onWebhookEndpointDisabled } from '@stacksjs/notifications/webhooks'
+
+  onWebhookEndpointDisabled(async (endpoint) => {
+    await mailTeam(endpoint.ownerId, `Webhooks to ${endpoint.url} were switched off: ${endpoint.disabledReason}`)
+  })
+  ```
 - Requests time out after 10 seconds, and redirects are not followed. A
   redirect counts as a failed attempt.
 - Bodies over 256 KiB are refused when the event is sent. Send a reference the

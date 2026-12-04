@@ -10,8 +10,11 @@ import {
   configureWebhooks,
   createWebhookEndpoint,
   deliverWebhook,
+  disableWebhookEndpoint,
   dispatchWebhook,
+  findWebhookEndpoint,
   memoryWebhookStore,
+  onWebhookEndpointDisabled,
   pruneWebhookDeliveries,
   redeliverWebhook,
   resetWebhooks,
@@ -127,6 +130,29 @@ describe('retries and disabling', () => {
     expect(log).toHaveLength(3)
     expect(await dispatchWebhook(team, 'batch.completed', {})).toEqual([])
     await expect(sendTestWebhook(endpoint.id)).rejects.toThrow('disabled')
+  })
+
+  test('tells the app once when it switches an endpoint off, and a failing handler changes nothing', async () => {
+    const told: Array<{ id: string, status: string, reason: string | null }> = []
+    const offA = onWebhookEndpointDisabled(() => { throw new Error('mailer down') })
+    const offB = onWebhookEndpointDisabled(endpoint => { told.push({ id: endpoint.id, status: endpoint.status, reason: endpoint.disabledReason }) })
+    try {
+      const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/gone`, events: ['*'] })
+      failing.add('/gone')
+      await dispatchWebhook(team, 'batch.completed', {})
+      await drain()
+      expect(told).toEqual([{ id: endpoint.id, status: 'disabled', reason: 'Disabled after 3 failed deliveries in a row.' }])
+      expect((await findWebhookEndpoint(endpoint.id))!.status).toBe('disabled')
+
+      // An owner switching their own endpoint off is not announced.
+      const { endpoint: mine } = await createWebhookEndpoint(team, { url: `${base}/mine`, events: ['*'] })
+      await disableWebhookEndpoint(mine.id)
+      expect(told).toHaveLength(1)
+    }
+    finally {
+      offA()
+      offB()
+    }
   })
 })
 
