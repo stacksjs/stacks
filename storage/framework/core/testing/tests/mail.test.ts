@@ -55,6 +55,15 @@ describe('mailFake', () => {
     expect(mailIsFaked()).toBe(false)
   })
 
+  it('starts every fake empty, even one installed again without a restore', async () => {
+    mailFake()
+    const { mail } = await import('@stacksjs/email')
+    await mail.send({ to: 'a@b.com', subject: 'Earlier test', text: 'hi' })
+    // A suite that fakes in beforeEach and restores only in afterAll.
+    mailFake()
+    expect(sentEmails()).toEqual([])
+  })
+
   it('restores quietly when no fake is active', () => {
     expect(() => restoreMail()).not.toThrow()
   })

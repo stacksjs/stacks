@@ -45,10 +45,14 @@ function ensureCleanupHook(): void {
  */
 export function mailFake(): void {
   ensureCleanupHook()
+  // Cleared even when a fake is already installed: the cleanup hook is
+  // registered lazily, and one registered from inside a `beforeEach` never
+  // runs, so a suite that fakes in `beforeEach` and restores in `afterAll`
+  // would otherwise see every earlier test's mail.
+  CaptureEmailDriver.clear()
   if (previousDriver !== null)
     return
   previousDriver = mail.fake()
-  CaptureEmailDriver.clear()
 }
 
 /** Whether a mail fake is currently installed. */
