@@ -149,7 +149,7 @@ function diffAttrs(
 
 /**
  * Insert a single audit row, as the next link of the `model_audits` hash
- * chain (stacksjs/stacks#3611), so `buddy audit:verify` shows whether it was
+ * chain (stacksjs/stacks#3611), so `buddy audit-log:verify` shows whether it was
  * later edited or deleted.
  *
  * **Error semantics** (stacksjs/stacks#1876 X-2):

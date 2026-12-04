@@ -11,7 +11,7 @@
  *
  * What this catches: an edit or deletion made by anyone who did not also
  * rewrite every later row and the head. Someone who can write to the database
- * can do that too, so the head `buddy audit:verify` prints is worth keeping
+ * can do that too, so the head `buddy audit-log:verify` prints is worth keeping
  * somewhere they cannot write; a later head that does not extend it shows the
  * history was rewritten.
  *
@@ -306,7 +306,7 @@ export function auditChainColumnSql(table: string, dialect: QueryBuilderDialect 
 /**
  * Add rows that are not in the chain to it, oldest first, then mark the chain
  * ready. Only while the chain is starting: once it is ready, a row outside it
- * was written around the chain, and `buddy audit:verify` reports it instead.
+ * was written around the chain, and `buddy audit-log:verify` reports it instead.
  */
 async function addExistingRows(spec: AuditChainSpec, batchSize: number): Promise<number> {
   let added = 0

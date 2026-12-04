@@ -10,7 +10,7 @@ interface Connection {
  * Record a platform operation before releasing protected data. Errors propagate.
  *
  * `auth_privileged_audits` is a hash chain (stacksjs/stacks#3611): each row
- * is appended as the next link, so `buddy audit:verify` shows an edit or a
+ * is appended as the next link, so `buddy audit-log:verify` shows an edit or a
  * deletion.
  */
 export async function recordPrivilegedAccess(actorId: number, action: string, subjectId: number | null = null): Promise<void> {
