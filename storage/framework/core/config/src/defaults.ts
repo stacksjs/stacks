@@ -53,6 +53,8 @@ const appDefaults = deriveAppDefaults()
 export const defaults: StacksOptions = {
   cms: { enabled: false },
   commerce: { enabled: false },
+  // No compliance profile: nothing changes until an app opts in (stacksjs/stacks#3599).
+  compliance: { profile: false },
   marketing: { enabled: false },
   monitoring: { enabled: false },
   sites: { enabled: false },

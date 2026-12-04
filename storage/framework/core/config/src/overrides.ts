@@ -90,6 +90,7 @@ export function defaultsForOverrides(): StacksConfig {
     cloud: {},
     cms: {},
     commerce: {},
+    compliance: {},
     dashboard: {},
     database: {},
     debugbar: {},

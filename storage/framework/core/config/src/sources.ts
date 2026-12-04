@@ -38,6 +38,7 @@ export const USER_CONFIG_FILES: ReadonlyArray<readonly [string, string, ...strin
   ['cloud', 'cloud'],
   ['cms', 'cms'],
   ['commerce', 'commerce'],
+  ['compliance', 'compliance'],
   // `config/cors.ts` is the file app/Middleware/Cors.ts documents as the
   // place to configure CORS, but it was missing from this list, so it was
   // read by nothing. The middleware fell back to its defaults —
