@@ -233,6 +233,8 @@ export function validateAndroidMobileConfig(config: AndroidMobileConfig): void {
     throw new Error(`android.mapProvider must be 'google' or 'maplibre', not ${String(config.mapProvider)}`)
   if (config.mapProvider && config.renderer !== 'native')
     throw new Error('android.mapProvider configures native map views: set android.renderer to \'native\'')
+  if (config.nativeIcons && config.renderer !== 'native')
+    throw new Error('android.nativeIcons configures native screen and chrome icons: set android.renderer to \'native\'')
   if (!config.appName?.trim()) throw new Error('config/mobile.ts must define android.appName')
   if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(config.packageName)) {
     throw new Error(`Invalid Android package name: ${config.packageName}`)

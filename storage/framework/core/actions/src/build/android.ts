@@ -107,10 +107,11 @@ if (nativeBundle) {
   log.info(`Compiled ${Object.keys(config.nativeScreens ?? {}).length} native screen path(s) into ${nativeBundle.outFile}`)
 }
 
-// Android has no SF Symbols: the screens' icons go in as the vectors the web
-// draws (the app's Lucide), by Iconify name and by the symbol stx maps them to.
-const { LUCIDE_TO_SF } = native ? await import('@stacksjs/stx/native') as { LUCIDE_TO_SF: Record<string, string> } : { LUCIDE_TO_SF: {} }
-const iconsPath = native ? writeAndroidIconTable(projectPath(), output, LUCIDE_TO_SF) : null
+// Android draws the app's configured Iconify vectors in place of SF Symbols.
+const { LUCIDE_TO_SF } = native && !config.nativeIcons
+  ? await import('@stacksjs/stx/native') as { LUCIDE_TO_SF: Record<string, string> }
+  : { LUCIDE_TO_SF: {} }
+const iconsPath = native ? writeAndroidIconTable(projectPath(), output, LUCIDE_TO_SF, config.nativeIcons) : null
 if (native && !iconsPath)
   log.warn('No @iconify-json/lucide in the app: Android draws its own glyphs for the screens\' icons.')
 

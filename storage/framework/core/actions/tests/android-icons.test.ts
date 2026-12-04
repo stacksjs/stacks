@@ -10,13 +10,14 @@ afterEach(() => {
   root = ''
 })
 
-function app(icons: Record<string, { body: string }>, aliases: Record<string, { parent: string }> = {}): string {
+function app(icons: Record<string, { body: string }>, aliases: Record<string, { parent: string }> = {}, collection = 'lucide'): string {
   root = mkdtempSync(join(tmpdir(), 'stacks-android-icons-'))
   writeFileSync(join(root, 'package.json'), '{"name":"app"}')
-  const lucide = join(root, 'node_modules/@iconify-json/lucide')
-  mkdirSync(lucide, { recursive: true })
-  writeFileSync(join(lucide, 'package.json'), '{"name":"@iconify-json/lucide","exports":{"./icons.json":"./icons.json"}}')
-  writeFileSync(join(lucide, 'icons.json'), JSON.stringify({ prefix: 'lucide', width: 24, height: 24, icons, aliases }))
+  const iconPackage = `@iconify-json/${collection}`
+  const directory = join(root, 'node_modules', iconPackage)
+  mkdirSync(directory, { recursive: true })
+  writeFileSync(join(directory, 'package.json'), JSON.stringify({ name: iconPackage, exports: { './icons.json': './icons.json' } }))
+  writeFileSync(join(directory, 'icons.json'), JSON.stringify({ prefix: collection, width: 24, height: 24, icons, aliases }))
   return root
 }
 
@@ -41,5 +42,31 @@ describe('Android icon table', () => {
     writeFileSync(join(root, 'package.json'), '{"name":"app"}')
     expect(androidIconTable(root, { sun: 'sun.max' })).toBeNull()
     expect(writeAndroidIconTable(root, root, { sun: 'sun.max' })).toBeNull()
+  })
+
+  it('writes configured Hugeicons vectors under tab symbols and qualified icon names', () => {
+    const house = '<path d="M2 12l10-10l10 10v10H2z"/>'
+    const heart = '<path d="M2 4l10 16L22 4z"/>'
+    const dir = app({ 'home-01': { body: house }, favourite: { body: heart } }, { home: { parent: 'home-01' } }, 'hugeicons')
+    const file = writeAndroidIconTable(dir, dir, {}, {
+      collection: 'hugeicons',
+      symbols: { house: 'home-01', 'house.fill': 'home', 'heart.fill': 'favourite' },
+      strokeWidth: 1.5,
+    })!
+    const table = JSON.parse(readFileSync(file, 'utf8'))
+    expect(table).toMatchObject({ viewBox: 24, strokeWidth: 1.5 })
+    expect(table.icons).toMatchObject({
+      'house': house,
+      'house.fill': house,
+      'i-hugeicons-home-01': house,
+      'hugeicons:home': house,
+      'heart.fill': heart,
+    })
+  })
+
+  it('reports a missing configured collection or icon rather than accepting glyph fallbacks', () => {
+    const dir = app({ favourite: { body: '<circle cx="12" cy="12" r="4"/>' } }, {}, 'hugeicons')
+    expect(() => androidIconTable(dir, {}, { collection: 'unknown', symbols: { 'heart.fill': 'favourite' } })).toThrow('@iconify-json/unknown')
+    expect(() => androidIconTable(dir, {}, { collection: 'hugeicons', symbols: { 'heart.fill': 'missing' } })).toThrow('hugeicons:missing')
   })
 })

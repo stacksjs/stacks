@@ -216,6 +216,12 @@ describe('Android mobile build configuration', () => {
     expect(() => validateAndroidMobileConfig({ appName: 'A', packageName: 'a.b', url: 'a.b', nativeApp: 'app.ts' })).toThrow('runs beside native screens')
   })
 
+  it('accepts a custom Iconify collection only for the native renderer', () => {
+    const nativeIcons = { collection: 'hugeicons', symbols: { 'house.fill': 'home-01' } }
+    expect(() => validateAndroidMobileConfig({ ...native, nativeIcons })).not.toThrow()
+    expect(() => validateAndroidMobileConfig({ appName: 'A', packageName: 'a.b', url: 'a.b', nativeIcons })).toThrow('android.nativeIcons')
+  })
+
   it('refuses a Craft that would build the app without its shell, Health Connect or background refresh', () => {
     expect(androidCraftFeatures(native)).toEqual(['nativeShell', 'healthConnect', 'backgroundRefresh'])
     expect(androidCraftFeatures(native, { appBundle: true })).toContain('appBundle')

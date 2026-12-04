@@ -146,7 +146,7 @@ export default {
 `ios.renderer: 'native'` with Android views and no web view. List the same `nativeScreens`,
 `tabs` and `nativeApp` (share them as constants in `config/mobile.ts`), and
 `buddy build:android` compiles the screens into the bundle Craft runs, writes
-the app's Lucide icons as vectors (Android has no SF Symbols), and stops when
+the app's native icons as vectors, and stops when
 the resolved Craft predates the Android shell (`CRAFT_ANDROID_FLOORS` in
 `actions/src/build/android-config.ts`, the sibling of iOS's capability floors).
 
@@ -168,6 +168,19 @@ export default {
     capabilities: { healthConnect: true, pushNotifications: true, haptics: true },
   },
 } satisfies MobileConfig
+```
+
+By default, Android builds use the app's Lucide collection when it is installed.
+Set `android.nativeIcons` to use another installed Iconify collection for symbols
+in the native screens, tabs and bar buttons. The keys are the shared SF Symbol
+names and the values are icon names without the collection prefix.
+
+```ts
+nativeIcons: {
+  collection: 'hugeicons',
+  symbols: { 'house.fill': 'home-01', magnifyingglass: 'search-01' },
+  strokeWidth: 1.5,
+},
 ```
 
 - `backgroundRefresh` wakes the app script through WorkManager (15 minutes at
