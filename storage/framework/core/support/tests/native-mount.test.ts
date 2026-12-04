@@ -45,6 +45,11 @@ test('native layout bridge authenticates server-side, clears identity before swi
   })
   await mount.refresh()
   expect(boots[0]?.sessionToken).toBe('scoped-customer-token')
+  const requestsWhileActive = requests
+  events.dispatchEvent(new Event('stx:navigate'))
+  await Bun.sleep(1)
+  expect(requests).toBe(requestsWhileActive)
+  expect(shutdowns).toBe(0)
   authenticated = false
   events.dispatchEvent(new Event('stacks:auth-changing'))
   expect(shutdowns).toBe(1)

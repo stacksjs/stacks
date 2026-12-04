@@ -814,7 +814,7 @@ export const defaults: StacksOptions = {
       ...hqServices.supporthq,
       enabled: plainEnv('SUPPORTHQ_ENABLED') === 'true',
       expose: [],
-      messenger: { enabled: plainEnv('SUPPORTHQ_MESSENGER') === 'true', loaderUrl: 'https://hq.support/support.js', locale: 'en' },
+      messenger: { enabled: plainEnv('SUPPORTHQ_MESSENGER') === 'true', loaderUrl: plainEnv('SUPPORTHQ_LOADER_URL') || `${hqServices.supporthq.url.replace(/\/$/, '')}/support.js`, locale: 'en' },
     },
   },
 

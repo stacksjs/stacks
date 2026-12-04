@@ -167,6 +167,8 @@ export interface CommsReader {
 /** HQ.support `GET /api/v1/projects/{project}/conversations`. */
 export interface SupportConversationQuery {
   status?: string
+  cursor?: string
+  /** @deprecated Use `cursor` instead. */
   before?: string
   /** 1 to 100. */
   limit?: number
@@ -386,8 +388,9 @@ export function createHqClient(options: HqClientOptions): HqClient {
         const params = new URLSearchParams()
         if (query.status)
           params.set('status', query.status)
-        if (query.before)
-          params.set('before', query.before)
+        const cursor = query.cursor ?? query.before
+        if (cursor)
+          params.set('cursor', cursor)
         if (query.limit !== undefined)
           params.set('limit', String(query.limit))
         return read('supporthq', config => config.project

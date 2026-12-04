@@ -91,8 +91,9 @@ route.get('/_stacks/mail/preview/{name}/raw', async (req: any) => {
   if (config.services.supporthq?.enabled === true) {
     route.get('/api/support/config', () => {
       const service = config.services.supporthq!
+      const defaultLoaderUrl = `${(service.url || 'https://hq.support').replace(/\/$/, '')}/support.js`
       return Response.json({ enabled: service.enabled === true && service.messenger?.enabled === true, project: service.project,
-        endpoint: service.url, loaderUrl: service.messenger?.loaderUrl ?? 'https://hq.support/support.js', locale: service.messenger?.locale ?? 'en', sessionEndpoint: '/api/support/session' }, { headers: { 'Cache-Control': 'no-store' } })
+        endpoint: service.url, loaderUrl: service.messenger?.loaderUrl ?? defaultLoaderUrl, locale: service.messenger?.locale ?? 'en', sessionEndpoint: '/api/support/session' }, { headers: { 'Cache-Control': 'no-store' } })
     })
     route.post('/api/support/session', 'Actions/Support/SessionAction').middleware('auth').rateLimit(60, 'minute')
   }

@@ -7,7 +7,7 @@ test('boots a registered widget without DOM globals and clears identity before r
     boot: async config => { calls.push(['boot', config]) },
     open: () => calls.push('open'), close: () => calls.push('close'),
     update: async config => { calls.push(['update', config]) },
-    track: async (event, attributes) => { calls.push(['track', event, attributes]) },
+    track: async input => { calls.push(['track', input]) },
     shutdown: () => calls.push('shutdown'),
   })
   await browser.boot({ project: 'p', sessionToken: 'customer-a' })
@@ -16,7 +16,7 @@ test('boots a registered widget without DOM globals and clears identity before r
   await browser.boot({ project: 'p', sessionToken: 'customer-b' })
   expect(calls).toEqual([
     ['boot', { url: 'https://hq.support', project: 'p', token: 'customer-a', locale: undefined }],
-    'open', ['track', 'order.viewed', { id: 'order-1' }], 'shutdown',
+    'open', ['track', { event: 'order.viewed', attributes: { id: 'order-1' } }], 'shutdown',
     ['boot', { url: 'https://hq.support', project: 'p', token: 'customer-b', locale: undefined }],
   ])
   browser.shutdown()
@@ -35,4 +35,29 @@ test('does not reopen a widget whose pending boot was shut down', async () => {
   await pending
   expect(shutdowns).toBeGreaterThanOrEqual(1)
   expect(() => browser.open()).toThrow('not booted')
+})
+
+test('a stale boot settling after shutdown and reboot does not shut down the newer boot', async () => {
+  const resolvers: Array<() => void> = []
+  let shutdowns = 0
+  const browser = createSupportBrowser({
+    boot: () => new Promise<void>(resolve => { resolvers.push(resolve) }),
+    open() {},
+    close() {},
+    update() {},
+    track: async () => {},
+    shutdown() { shutdowns++ },
+  })
+  const first = browser.boot({ project: 'p', sessionToken: 'first' })
+  browser.shutdown()
+  expect(shutdowns).toBe(1)
+  const second = browser.boot({ project: 'p', sessionToken: 'second' })
+  resolvers[0]!()
+  await first
+  expect(shutdowns).toBe(1)
+  await expect(browser.boot({ project: 'p', sessionToken: 'third' })).rejects.toThrow('already booting')
+  resolvers[1]!()
+  await second
+  expect(shutdowns).toBe(1)
+  expect(() => browser.open()).not.toThrow()
 })

@@ -13,9 +13,11 @@ describe('HQ.support reader', () => {
     service.seedConversation({ ...row, id: 'other-project', project: service.project('other').project.id })
     const client = createHqClient({ services: { supporthq: { url: service.origin, readKey: grant.readKey, project: grant.project.id } }, fetch: service.fetch })
     const page = await client.support.conversations({ status: 'open', limit: 1 })
-    expect(page).toEqual({ ok: true, data: { conversations: [{ id: 'c1', subject: row.subject, status: 'open', customerId: 'customer1', updatedAt: row.updated_at, unreadCount: 2 }], nextCursor: row.updated_at } })
-    const second = await client.support.conversations({ before: row.updated_at })
+    expect(page).toEqual({ ok: true, data: { conversations: [{ id: 'c1', subject: row.subject, status: 'open', customerId: 'customer1', updatedAt: row.updated_at, unreadCount: 2 }], nextCursor: 'c1' } })
+    const second = await client.support.conversations({ cursor: 'c1' })
     expect(second.ok && second.data.conversations.map(item => item.id)).toEqual(['c2'])
+    const compat = await client.support.conversations({ before: 'c1' })
+    expect(compat.ok && compat.data.conversations.map(item => item.id)).toEqual(['c2'])
   })
 
   test('refuses ingest keys and keys from other projects', async () => {

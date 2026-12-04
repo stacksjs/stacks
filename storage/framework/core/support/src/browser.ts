@@ -4,7 +4,7 @@ export interface SupportWidget {
   open: () => void
   close: () => void
   update: (options: { token?: string, locale?: string }) => void | Promise<void>
-  track: (event: string, attributes?: Record<string, string | number | boolean | null>) => Promise<unknown>
+  track: (input: { event: string, attributes?: Record<string, string | number | boolean | null> }) => Promise<unknown>
   shutdown: () => void
 }
 
@@ -45,10 +45,15 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
       try {
         await widget.boot({ url: options.endpoint ?? 'https://hq.support', project: options.project, token: options.sessionToken, locale: options.locale })
         if (current === generation) booted = true
-        else widget.shutdown()
+        else if (!booting && !booted) widget.shutdown()
       }
-      catch (error) { widget.shutdown(); throw error }
-      finally { booting = false }
+      catch (error) {
+        if (current === generation) widget.shutdown()
+        throw error
+      }
+      finally {
+        if (current === generation) booting = false
+      }
     },
     open() { requireBoot(); widget.open() },
     close() { requireBoot(); widget.close() },
@@ -59,7 +64,7 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
     async track(event, attributes) {
       requireBoot()
       if (!event.trim()) throw new Error('HQ.support event is required.')
-      await widget.track(event, attributes)
+      await widget.track({ event, attributes })
     },
     shutdown() {
       if (!booted && !booting) return
@@ -91,13 +96,14 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
   const fetcher = options.fetch ?? globalThis.fetch
   const load = options.load ?? (async (url: string) => await import(/* @vite-ignore */ url))
   const events = options.events ?? (typeof globalThis.addEventListener === 'function' ? globalThis : undefined)
-  let active: SupportBrowser | undefined, epoch = 0, disposed = false, abort: AbortController | undefined
-  function clear() { epoch++; abort?.abort(); active?.shutdown(); active = undefined }
+  let active: SupportBrowser | undefined, epoch = 0, disposed = false, abort: AbortController | undefined, inFlight = false
+  function clear() { epoch++; inFlight = false; abort?.abort(); active?.shutdown(); active = undefined }
   const controller: NativeSupportMount = {
     async refresh() {
       if (disposed) return
       clear()
       const current = epoch
+      inFlight = true
       abort = new AbortController()
       const init: RequestInit = { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) }
       try {
@@ -137,11 +143,15 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
       catch {
         if (!disposed && current === epoch) { clear(); options.onError?.('unavailable') }
       }
+      finally {
+        if (current === epoch) inFlight = false
+      }
     },
     shutdown() {
       disposed = true
       clear()
-      for (const name of ['stx:navigate', 'stacks:auth-changed']) events?.removeEventListener(name, refresh)
+      events?.removeEventListener('stx:navigate', navigate)
+      events?.removeEventListener('stacks:auth-changed', refresh)
       events?.removeEventListener('storage', storage)
       events?.removeEventListener('pagehide', clear)
       events?.removeEventListener('pageshow', restore)
@@ -149,11 +159,13 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
     },
   }
   const refresh = () => { void controller.refresh() }
+  const navigate = () => { if (!active && !inFlight) refresh() }
   const restore = (event: Event) => {
     if ((event as PageTransitionEvent).persisted) refresh()
   }
   const storage = (event: Event) => { const key = (event as StorageEvent).key; if (key === null || /auth|token|session/i.test(key)) refresh() }
-  for (const name of ['stx:navigate', 'stacks:auth-changed']) events?.addEventListener(name, refresh)
+  events?.addEventListener('stx:navigate', navigate)
+  events?.addEventListener('stacks:auth-changed', refresh)
   events?.addEventListener('storage', storage)
   events?.addEventListener('pagehide', clear)
   events?.addEventListener('pageshow', restore)

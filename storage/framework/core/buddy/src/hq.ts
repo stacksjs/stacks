@@ -635,7 +635,7 @@ export async function runSupportDoctor(config: HqServicesConfig, deps: Pick<HqCl
       catch { checks.push({ name: 'installation', ok: false, detail: 'native installation could not be read' }) }
       if (service.messenger?.enabled) {
         try {
-          const loader = new URL(service.messenger.loaderUrl || 'https://hq.support/support.js')
+          const loader = new URL(service.messenger.loaderUrl || `${(service.url || 'https://hq.support').replace(/\/$/, '')}/support.js`)
           if (loader.username || loader.password || loader.search || loader.hash || (loader.protocol !== 'https:' && !(loader.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(loader.hostname)))) throw new Error('Invalid loader')
           const response = await deps.fetch(new URL('/widgets/manifest.json', loader).href, { redirect: 'error', signal: AbortSignal.timeout(10000) })
           const manifest: unknown = response.ok ? await response.json() : null

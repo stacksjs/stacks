@@ -249,7 +249,7 @@ export default {
     project: env.SUPPORTHQ_PROJECT_ID || undefined,
     enabled: String(env.SUPPORTHQ_ENABLED) === 'true',
     expose: [],
-    messenger: { enabled: String(env.SUPPORTHQ_MESSENGER) === 'true', loaderUrl: 'https://hq.support/support.js', locale: 'en' },
+    messenger: { enabled: String(env.SUPPORTHQ_MESSENGER) === 'true', loaderUrl: env.SUPPORTHQ_LOADER_URL || `${(env.SUPPORTHQ_URL || 'https://hq.support').replace(/\/$/, '')}/support.js`, locale: 'en' },
   },
 
   commshq: {

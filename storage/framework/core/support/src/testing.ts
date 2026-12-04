@@ -30,8 +30,8 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
   const readKey = options.readKey ?? 'test-read-key'
   const now = options.now ?? (() => new Date())
   const contacts = new Map<string, { id: string, externalId: string }>()
-  const conversations = new Map<string, ConversationSummary>()
-  const retry = new Map<string, { body: string, answer: unknown }>()
+  const conversations = new Map<string, { order: number, summary: ConversationSummary }>()
+  const retry = new Map<string, { body: string, status: number, answer: unknown }>()
   let sequence = 0
   const next = (kind: string): string => `${kind}-${++sequence}`
 
@@ -46,8 +46,21 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
       return Response.json({ code: 'unauthorized' }, { status: 401 })
     const path = url.pathname.slice(prefix.length)
     if (read && path === '/conversations') {
-      const rows = [...conversations.values()].filter(row => !url.searchParams.get('status') || row.status === url.searchParams.get('status'))
-      return Response.json({ conversations: rows.slice(0, Number(url.searchParams.get('limit') ?? 100)), nextCursor: null })
+      const status = url.searchParams.get('status')
+      const cursor = url.searchParams.get('cursor')
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 100) || 100))
+      const sorted = [...conversations.values()]
+        .filter(item => !status || item.summary.status === status)
+        .sort((a, b) => b.order - a.order)
+      const cursorIndex = cursor ? sorted.findIndex(item => item.summary.id === cursor) : -1
+      const sliced = cursor
+        ? (cursorIndex >= 0 ? sorted.slice(cursorIndex + 1) : sorted.filter(item => item.summary.id < cursor))
+        : sorted
+      const page = sliced.slice(0, limit)
+      return Response.json({
+        conversations: page.map(item => item.summary),
+        nextCursor: sliced.length > limit ? page[page.length - 1]!.summary.id : null,
+      })
     }
     if (request.method !== 'POST') return Response.json({ code: 'not_found' }, { status: 404 })
     let body: Record<string, unknown>
@@ -55,7 +68,7 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
     catch { return Response.json({ code: 'validation' }, { status: 422 }) }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ code: 'validation' }, { status: 422 })
     if (path === '/sessions') {
-      if (typeof body.externalId !== 'string') return Response.json({ code: 'validation' }, { status: 422 })
+      if (typeof body.externalId !== 'string' || !body.externalId.trim()) return Response.json({ code: 'validation' }, { status: 422 })
       let contact = contacts.get(body.externalId)
       if (!contact) { contact = { id: next('contact'), externalId: body.externalId }; contacts.set(body.externalId, contact) }
       return Response.json({ token: next('session'), expiresAt: new Date(now().getTime() + 900000).toISOString(), contact })
@@ -65,28 +78,32 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
     const scopedKey = `${path}:${retryKey}`
     const fingerprint = canonical(body)
     const prior = retry.get(scopedKey)
-    if (prior) return prior.body === fingerprint ? Response.json(prior.answer) : Response.json({ code: 'conflict' }, { status: 409 })
+    if (prior) return prior.body === fingerprint ? Response.json(prior.answer, { status: prior.status }) : Response.json({ code: 'conflict' }, { status: 409 })
     let answer: unknown
+    let status = 201
     if (path === '/events') {
+      if (typeof body.externalId !== 'string' || !body.externalId.trim() || typeof body.event !== 'string' || !body.event.trim()) return Response.json({ code: 'validation' }, { status: 422 })
       answer = { id: next('event'), accepted: true }
+      status = 200
     }
     else if (path === '/conversations') {
-      if (typeof body.externalId !== 'string' || typeof body.subject !== 'string') return Response.json({ code: 'validation' }, { status: 422 })
-      const contact = contacts.get(body.externalId)
-      if (!contact) return Response.json({ code: 'not_found' }, { status: 404 })
-      const conversation: ConversationSummary = { id: next('conversation'), subject: body.subject, status: 'open', customer_id: contact.id, updated_at: now().toISOString(), unread_count: 1 }
-      conversations.set(conversation.id, conversation)
+      if (typeof body.externalId !== 'string' || !body.externalId.trim() || typeof body.subject !== 'string' || !body.subject.trim() || typeof body.body !== 'string' || !body.body.trim()) return Response.json({ code: 'validation' }, { status: 422 })
+      let contact = contacts.get(body.externalId)
+      if (!contact) { contact = { id: next('contact'), externalId: body.externalId }; contacts.set(body.externalId, contact) }
+      const order = ++sequence
+      const conversation: ConversationSummary = { id: `conversation-${order}`, subject: body.subject, status: 'open', customer_id: contact.id, updated_at: now().toISOString(), unread_count: 1 }
+      conversations.set(conversation.id, { order, summary: conversation })
       answer = { conversation }
     }
     else {
       const match = path.match(/^\/conversations\/([^/]+)\/messages$/)
       if (!match || !conversations.has(decodeURIComponent(match[1]!))) return Response.json({ code: 'not_found' }, { status: 404 })
-      if (typeof body.body !== 'string' || !['public', 'internal'].includes(String(body.visibility))) return Response.json({ code: 'validation' }, { status: 422 })
+      if (typeof body.body !== 'string' || !body.body.trim() || !['public', 'internal'].includes(String(body.visibility))) return Response.json({ code: 'validation' }, { status: 422 })
       const message: SupportMessage = { id: next('message'), conversation_id: decodeURIComponent(match[1]!), body: body.body, visibility: body.visibility as 'public' | 'internal', created_at: now().toISOString() }
       answer = { message }
     }
-    retry.set(scopedKey, { body: fingerprint, answer })
-    return Response.json(answer, { status: 201 })
+    retry.set(scopedKey, { body: fingerprint, status, answer })
+    return Response.json(answer, { status })
   }
   return { project, key, readKey, fetch }
 }

@@ -16,9 +16,9 @@ export default new Action({
       return Response.json({ token: session.token, expiresAt: session.expiresAt }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
     catch (error) {
-      if (error instanceof SupportError && error.code === 'unauthorized')
+      if (error instanceof SupportError && error.source === 'local' && error.code === 'unauthorized')
         return Response.json({ error: { code: 'unauthorized' } }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
-      if (error instanceof SupportError && error.code === 'forbidden')
+      if (error instanceof SupportError && error.source === 'local' && error.code === 'forbidden')
         return Response.json({ error: { code: 'forbidden' } }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
       return Response.json({ error: { code: 'support_unavailable' } }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
     }

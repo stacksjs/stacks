@@ -4,7 +4,11 @@ export type * from './types'
 
 /** A safe error: provider bodies and credentials never become error messages. */
 export class SupportError extends Error {
-  constructor(public readonly code: SupportErrorCode, public readonly status: number = 0) {
+  constructor(
+    public readonly code: SupportErrorCode,
+    public readonly status: number = 0,
+    public readonly source: 'local' | 'upstream' = 'local',
+  ) {
     super(`HQ.support request failed (${code}).`)
     this.name = 'SupportError'
   }
@@ -87,17 +91,17 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
       })
       if (!response.ok) {
         await response.body?.cancel()
-        throw new SupportError(statusCode(response.status), response.status)
+        throw new SupportError(statusCode(response.status), response.status, 'upstream')
       }
       let value: unknown
       try { value = await response.json() }
-      catch { throw new SupportError('bad_response', response.status) }
-      if (!check(value)) throw new SupportError('bad_response', response.status)
+      catch { throw new SupportError('bad_response', response.status, 'upstream') }
+      if (!check(value)) throw new SupportError('bad_response', response.status, 'upstream')
       return value
     }
     catch (error) {
       if (error instanceof SupportError) throw error
-      throw new SupportError(controller.signal.aborted ? 'timeout' : 'network')
+      throw new SupportError(controller.signal.aborted ? 'timeout' : 'network', 0, 'upstream')
     }
     finally { clearTimeout(timer) }
   }
@@ -109,22 +113,22 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
     },
     track(event) {
       validate(event.externalId)
-      validate(event.event)
-      validate(event.idempotencyKey)
+      validate(event.event, 200)
+      validate(event.idempotencyKey, 200)
       return request('/events', (value): value is { id: string, accepted: true } => record(value) && nonEmpty(value.id) && value.accepted === true, event, event.idempotencyKey)
     },
     conversations: {
       create(input) {
         validate(input.externalId)
-        validate(input.subject)
+        validate(input.subject, 200)
         validate(input.body, 20000)
-        validate(input.idempotencyKey)
+        validate(input.idempotencyKey, 200)
         return request('/conversations', (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation), input, input.idempotencyKey)
       },
       reply(id, input) {
         validate(id)
         validate(input.body, 20000)
-        validate(input.idempotencyKey)
+        validate(input.idempotencyKey, 200)
         if (!['public', 'internal'].includes(input.visibility)) throw new SupportError('validation')
         return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is { message: SupportMessage } => record(value) && message(value.message), input, input.idempotencyKey)
       },

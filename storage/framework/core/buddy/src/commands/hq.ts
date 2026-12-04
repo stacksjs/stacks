@@ -303,7 +303,11 @@ const syncDocs = defineCommand({
       const ok = await runSupportDocsSync(config, documents, options, { fetch: (input, init) => fetch(input, init), print: line => console.log(line) })
       process.exitCode = ok ? 0 : 1
     }
-    catch { console.error('Select one to twenty Markdown files inside this app, each up to 100 KB. No data was sent.'); process.exitCode = 1 }
+    catch (error) {
+      const detail = error instanceof Error && error.message ? ` (${error.message})` : ''
+      console.error(`Select one to twenty Markdown files inside this app, each up to 100 KB.${detail} No data was sent.`)
+      process.exitCode = 1
+    }
   },
 })
 

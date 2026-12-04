@@ -90,6 +90,7 @@ export const HQ_SERVICE_REGISTRY: Record<HqServiceName, HqServiceDefinition> = {
     defaultUrl: 'https://hq.support',
     urlEnv: 'SUPPORTHQ_URL',
     env: { key: 'SUPPORTHQ_KEY', readKey: 'SUPPORTHQ_READ_KEY', project: 'SUPPORTHQ_PROJECT_ID' },
+    extraEnv: ['SUPPORTHQ_ENABLED', 'SUPPORTHQ_MESSENGER', 'SUPPORTHQ_LOADER_URL'],
     verify: 'support',
     capabilities: ['ingest', 'read', 'usage'],
   },

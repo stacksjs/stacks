@@ -289,15 +289,19 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
       if (!readable(request, id))
         return json({ error: 'not found' }, 404)
       const status = url.searchParams.get('status')
-      const before = url.searchParams.get('before')
+      const cursor = url.searchParams.get('cursor') ?? url.searchParams.get('before')
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 100))
-      const matching = conversations
-        .filter(row => row.project === id && (!status || row.status === status) && (!before || row.updated_at < before))
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      const sorted = conversations
+        .filter(row => row.project === id && (!status || row.status === status))
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id.localeCompare(a.id))
+      const cursorIndex = cursor ? sorted.findIndex(row => row.id === cursor || row.updated_at === cursor) : -1
+      const matching = cursor
+        ? (cursorIndex >= 0 ? sorted.slice(cursorIndex + 1) : sorted.filter(row => row.updated_at < cursor))
+        : sorted
       const page = matching.slice(0, limit)
       return json({
         conversations: page.map(row => ({ id: row.id, subject: row.subject, status: row.status, customer_id: row.customer_id, updated_at: row.updated_at, unread_count: row.unread_count })),
-        nextCursor: matching.length > limit ? page[page.length - 1]!.updated_at : null,
+        nextCursor: matching.length > limit ? page[page.length - 1]!.id : null,
       })
     }
 
