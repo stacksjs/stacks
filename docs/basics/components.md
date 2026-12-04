@@ -43,46 +43,17 @@ const emit = defineEmits<{
 
 <template>
   <button
-    :class="['btn', `btn-${props.variant}`, `btn-${props.size}`]"
+    class="rounded-md font-medium cursor-pointer transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+    :class="[
+      props.variant === 'secondary' ? 'bg-gray-500 text-white' : props.variant === 'danger' ? 'bg-red-500 text-white' : 'bg-blue-500 text-white',
+      props.size === 'sm' ? 'px-2 py-1 text-sm' : props.size === 'lg' ? 'px-4 py-2 text-lg' : 'px-3 py-2 text-base',
+    ]"
     :disabled="props.disabled"
     @click="emit('click', $event)"
   >
     <slot />
   </button>
 </template>
-
-<style scoped>
-.btn {
-  border-radius: 0.375rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-primary {
-  background: #3b82f6;
-  color: white;
-}
-
-.btn-secondary {
-  background: #6b7280;
-  color: white;
-}
-
-.btn-danger {
-  background: #ef4444;
-  color: white;
-}
-
-.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.875rem; }
-.btn-md { padding: 0.5rem 1rem; font-size: 1rem; }
-.btn-lg { padding: 0.75rem 1.5rem; font-size: 1.125rem; }
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-</style>
 ```
 
 ### Using Components
@@ -258,7 +229,7 @@ const emit = defineEmits<{
 
 <!-- Usage -->
 <template>
-  <Input v-model="searchQuery" placeholder="Search..." />
+  <Input :model="searchQuery" placeholder="Search..." />
 </template>
 ```
 
@@ -334,11 +305,13 @@ const props = defineProps<Props>()
 
 <template>
   <ul class="data-list">
-    <li v-for="(item, index) in props.items" :key="index">
-      <slot :item="item" :index="index">
-        {{ item }}
-      </slot>
-    </li>
+    @foreach(props.items as item, index)
+      <li>
+        <slot :item="item" :index="index">
+          {{ item }}
+        </slot>
+      </li>
+    @endforeach
   </ul>
 </template>
 
@@ -364,18 +337,24 @@ const { data: posts, loading, error, refresh } = useFetch('/api/posts')
 </script>
 
 <template>
-  <div v-if="isAuthenticated">
-    <p>Welcome, {{ user.name }}</p>
-    <button @click="logout">Logout</button>
+  @if(isAuthenticated)
+    <div>
+      <p>Welcome, {{ user.name }}</p>
+      <button @click="logout">Logout</button>
 
-    <div v-if="loading">Loading posts...</div>
-    <div v-else-if="error">Error: {{ error.message }}</div>
-    <ul v-else>
-      <li v-for="post in posts" :key="post.id">
-        {{ post.title }}
-      </li>
-    </ul>
-  </div>
+      @if(loading)
+        <div>Loading posts...</div>
+      @elseif(error)
+        <div>Error: {{ error.message }}</div>
+      @else
+        <ul>
+          @foreach(posts as post)
+            <li>{{ post.title }}</li>
+          @endforeach
+        </ul>
+      @endif
+    </div>
+  @endif
 </template>
 ```
 
@@ -449,12 +428,15 @@ defineProps<{
 </script>
 
 <template>
-  <div v-if="loading">Loading...</div>
-  <ul v-else>
-    <li v-for="user in users" :key="user.id">
-      {{ user.name }}
-    </li>
-  </ul>
+  @if(loading)
+    <div>Loading...</div>
+  @else
+    <ul>
+      @foreach(users as user)
+        <li>{{ user.name }}</li>
+      @endforeach
+    </ul>
+  @endif
 </template>
 ```
 
@@ -525,56 +507,42 @@ const { activeTab } = inject('tabs')
     <Tab :index="2">Notifications</Tab>
   </TabList>
 
-  <TabPanels v-slot="{ activeTab }">
-    <div v-show="activeTab === 0">Profile content</div>
-    <div v-show="activeTab === 1">Settings content</div>
-    <div v-show="activeTab === 2">Notifications content</div>
+  <TabPanels>
+    <div :show="activeTab() === 0">Profile content</div>
+    <div :show="activeTab() === 1">Settings content</div>
+    <div :show="activeTab() === 2">Notifications content</div>
   </TabPanels>
 </Tabs>
 ```
 
 ## Styling Components
 
-### Scoped Styles
+### Utility Classes with ts-css
+
+Stacks uses **ts-css** utility classes directly in templates instead of component-scoped `<style>` blocks:
 
 ```html
 <template>
-  <div class="card">
-    <h2 class="title">{{ title }}</h2>
+  <div class="p-4 rounded-lg shadow-sm bg-white">
+    <h2 class="text-xl font-semibold mb-2">{{ title }}</h2>
   </div>
 </template>
-
-<style scoped>
-/* Only applies to this component */
-.card {
-  padding: 1rem;
-  border-radius: 0.5rem;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.title {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-</style>
 ```
 
-### CSS Variables
+### Theme Tokens & CSS Variables
 
-```html
-<style scoped>
-.btn {
-  --btn-bg: var(--color-primary, #3b82f6);
-  --btn-color: var(--color-white, #ffffff);
+Define reusable design tokens in `config/css.ts` and reference them via utility classes or CSS variables:
 
-  background: var(--btn-bg);
-  color: var(--btn-color);
+```ts
+// config/css.ts
+export default {
+  theme: {
+    colors: {
+      primary: '#3b82f6',
+      secondary: '#6b7280',
+    },
+  },
 }
-
-.btn-secondary {
-  --btn-bg: var(--color-gray-500, #6b7280);
-}
-</style>
 ```
 
 ### Dynamic Classes

@@ -48,7 +48,7 @@ Stacks uses [Pantry](https://pantry.dev) to provision Bun, Git, SQLite, and the 
 
 Pantry installs and pins Bun 1.4.4 for this Stacks workspace, then keeps the rest of the machine and project dependencies in sync. Features such as PostgreSQL, Redis, and cloud deployment add their requirements through the same Pantry manifest where possible, with feature-specific configuration documented alongside them.
 
-Stacks pins Pantry [`v0.11.50`](https://github.com/pantry-pm/pantry/tree/v0.11.50)
+Stacks pins Pantry [`v0.11.231`](https://github.com/pantry-pm/pantry/tree/v0.11.231)
 as an external toolchain contract. Resolution sources, lockfile and integrity
 rules, lifecycle trust, registry routes, authentication, storage, and failure
 modes are documented in the source-linked whitepaper references for the
@@ -370,7 +370,7 @@ Please see our [releases](https://github.com/stacksjs/stacks/releases) page for 
 
 ## Contributing
 
-Please see the [Contributing Guide](https://github.com/stacksjs/contributing) for details.
+Please see the [Contributing Guide](https://github.com/stacksjs/stacks/blob/main/.github/CONTRIBUTING.md) for details.
 
 ## Community
 

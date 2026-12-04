@@ -122,7 +122,7 @@ to that address. Without one, only an operator can reset the password.
 ```typescript
 mailboxes: [
   { email: 'pawel', recovery: 'pawel@outlook.de' },
-  { email: 'chris', recovery: 'chris@gmail.com', recoveryPolicy: 'managed' },
+  { email: 'chris', recovery: 'chris@example.com', recoveryPolicy: 'managed' },
 ]
 ```
 

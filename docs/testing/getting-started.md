@@ -1,10 +1,10 @@
 ---
 title: Testing Overview
-description: "Stacks provides a powerful, batteries-included testing framework built on besting. Write expressive tests with a familiar Jest/Vitest-like syntax while lev..."
+description: "Stacks provides a powerful, batteries-included testing framework built on Bun's native test runner (`bun:test`) and `@stacksjs/testing`."
 ---
 # Testing
 
-Stacks provides a powerful, batteries-included testing framework built on [besting](https://github.com/stacksjs/besting). Write expressive tests with a familiar Jest/Vitest-like syntax while leveraging Bun's native test runner for maximum performance.
+Stacks provides a powerful, batteries-included testing framework built on Bun's native test runner (`bun:test`) and `@stacksjs/testing`. Write expressive tests with a familiar Jest/Vitest-like syntax while leveraging Bun's native speed.
 
 ## Overview
 
@@ -204,5 +204,5 @@ QUEUE_DRIVER=sync
 
 ## Related Libraries
 
-- **[besting](https://github.com/stacksjs/besting)** - The underlying test framework
+- **[Bun Test Runner](https://bun.sh/docs/cli/test)** - The underlying `bun:test` runner powering `@stacksjs/testing`
 - **[ts-mocker](https://github.com/stacksjs/ts-mocker)** - Generate fake data for tests
