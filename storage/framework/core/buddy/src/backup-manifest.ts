@@ -76,9 +76,21 @@ const NEWLINE = 0x0A
 const BACKSLASH = 0x5C
 const QUOTE = 0x27
 
+/**
+ * A qualified Postgres name as pg_dump writes it: plain identifiers, and
+ * anything else double-quoted. Nothing else is a name, which matters because
+ * `db:restore-test` puts these names in the SQL that counts a restore.
+ */
+const POSTGRES_NAME = /^(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)(?:\.(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*))*/
+
+/** Is this a qualified Postgres name pg_dump could have written, and nothing more? */
+export function isPostgresTableName(name: string): boolean {
+  return POSTGRES_NAME.exec(name)?.[0] === name
+}
+
 /** A qualified Postgres name as pg_dump writes it, from the start of `text`. */
 function postgresName(text: string): string | null {
-  const match = /^(?:"(?:[^"]|"")*"|[^\s."(]+)(?:\.(?:"(?:[^"]|"")*"|[^\s."(]+))*/.exec(text)
+  const match = POSTGRES_NAME.exec(text)
   return match ? match[0] : null
 }
 
