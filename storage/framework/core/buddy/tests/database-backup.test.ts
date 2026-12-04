@@ -753,7 +753,7 @@ describe('an encrypted dump (stacksjs/stacks#3617)', () => {
     const dumps = join(dir, 'dumps')
     mkdirSync(dumps)
     const destination = join(dumps, backupFileName({ engine: 'sqlite', database: live }, new Date('2026-08-13T09:00:00.000Z'), { encrypted: true }))
-    await dumpSqlite(live, destination, key)
+    expect(await dumpSqlite(live, destination, key)).toEqual({ patients: 2 })
     expect(Bun.spawnSync(['ls', dumps]).stdout.toString().trim()).toBe('2026-08-13T09-00-00-000.sqlite.sqlite.enc')
     const stored = Buffer.from(await Bun.file(destination).bytes())
     expect(stored.includes(Buffer.from('Grace Hopper'))).toBe(false)
@@ -819,7 +819,10 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     return { code: child.exitCode ?? -1, out: `${stdout}${child.stderr.toString()}`, stdout }
   }
   function names(): string[] {
-    return existsSync(dumps) ? readdirSync(dumps).sort() : []
+    return existsSync(dumps) ? readdirSync(dumps).filter(isBackupFileName).sort() : []
+  }
+  function manifests(): string[] {
+    return existsSync(dumps) ? readdirSync(dumps).filter(entry => entry.endsWith('.json')).sort() : []
   }
   function patients(): unknown[] {
     const db = new Database(database, { readonly: true })
@@ -863,6 +866,11 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     expect(names()).toHaveLength(1)
     expect(names()[0]).toMatch(/\.sqlite\.sqlite\.enc$/)
     expect(readFileSync(join(dumps, names()[0]!)).includes(Buffer.from('Grace Hopper'))).toBe(false)
+    // Beside it, what it holds, readable without the key.
+    expect(manifests()).toEqual([`${names()[0]}.json`])
+    expect(JSON.parse(readFileSync(join(dumps, manifests()[0]!), 'utf8'))).toMatchObject({
+      file: names()[0], engine: 'sqlite', database: 'stacks.sqlite', encrypted: true, keyId: parseBackupKey(key).id, tables: { patients: 2 },
+    })
 
     const db = new Database(database)
     db.exec('DELETE FROM patients')
@@ -893,6 +901,12 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
       const allowed = run(['db:backup'], { DB_BACKUP_DIR: dumps, DB_BACKUP_KEY: key })
       expect(allowed.code, allowed.out).toBe(0)
       expect(names()).toHaveLength(before.length + 1)
+
+      // Pruning takes a dump's manifest with it.
+      const pruned = run(['db:backup', '--retain', '1'], { DB_BACKUP_DIR: dumps, DB_BACKUP_KEY: key })
+      expect(pruned.code, pruned.out).toBe(0)
+      expect(names()).toHaveLength(1)
+      expect(manifests()).toEqual([`${names()[0]}.json`])
     }
     finally {
       rmSync(join(project, 'config/compliance.ts'), { force: true })

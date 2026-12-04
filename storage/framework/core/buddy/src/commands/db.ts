@@ -1,12 +1,14 @@
 import type { CLI } from '@stacksjs/types'
 import type { BackupKey } from '../backup-encryption'
+import type { BackupManifest } from '../backup-manifest'
 import type { BackupDestination, BackupPolicy, BackupTarget } from '../database-backup'
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { confirmOrNull, intro, log, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
+import { buildBackupManifest, manifestPath, writeBackupManifest } from '../backup-manifest'
 import {
   backupFileName,
   backupObjectKey,
@@ -209,11 +211,13 @@ function sqliteFile(target: BackupTarget): string {
   return isAbsolute(target.database) ? target.database : resolve(process.cwd(), target.database)
 }
 
-/** Delete the oldest dumps until only `retain` remain. */
+/** Delete the oldest dumps, and their manifests, until only `retain` remain. */
 function prune(dir: string, retain: number): string[] {
   const removed = prunableBackups(existingBackups(dir), retain)
-  for (const name of removed)
+  for (const name of removed) {
     rmSync(join(dir, name), { force: true })
+    rmSync(manifestPath(join(dir, name)), { force: true })
+  }
   return removed
 }
 
@@ -276,21 +280,33 @@ export function db(buddy: CLI): void {
         const dir = await backupDir(options.out)
         mkdirSync(dir, { recursive: true })
 
-        const name = backupFileName(target, new Date(), { encrypted: Boolean(key) })
+        const createdAt = new Date()
+        const name = backupFileName(target, createdAt, { encrypted: Boolean(key) })
         const destination = join(dir, name)
 
         const command = dumpCommand(target)
+        let tables: Record<string, number> | undefined
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))
           await writeDump(command, destination, target.password, key ? { timeoutMs, encrypt: key } : { timeoutMs })
         }
         else {
-          await dumpSqlite(sqliteFile(target), destination, key ?? undefined)
+          tables = await dumpSqlite(sqliteFile(target), destination, key ?? undefined)
         }
 
-        const size = existsSync(destination) ? statSync(destination).size : 0
-        log.success(`Wrote ${destination} (${(size / 1024).toFixed(1)} KB${key ? `, encrypted with backup key ${key.id}` : ''})`)
+        // The manifest reads a server dump back to count its rows, so a dump
+        // that does not decrypt or inflate fails here, not at the restore.
+        let manifest: BackupManifest
+        try {
+          manifest = await buildBackupManifest({ dump: destination, target, createdAt, key, tables })
+        }
+        catch (error) {
+          throw new Error(`${destination} was written but does not read back: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        const manifestFile = await writeBackupManifest(destination, manifest)
+        const rows = Object.values(manifest.tables).reduce((sum, count) => sum + count, 0)
+        log.success(`Wrote ${destination} (${(manifest.bytes / 1024).toFixed(1)} KB, ${Object.keys(manifest.tables).length} tables, ${rows} rows${key ? `, encrypted with backup key ${key.id}` : ''})`)
 
         const removed = prune(dir, retain)
         if (removed.length)
@@ -304,7 +320,9 @@ export function db(buddy: CLI): void {
 
         if (offsite) {
           const uploaded = await uploadBackup(offsite, destination, name)
-          log.success(`Copied to ${uploaded}`)
+          // The manifest second, so one offsite always has its dump beside it.
+          await uploadBackup(offsite, manifestFile, basename(manifestFile))
+          log.success(`Copied to ${uploaded}, with its manifest`)
         }
         else {
           // Said on every dump rather than once in the docs: a file on the same

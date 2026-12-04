@@ -40,9 +40,11 @@
 
 import type { ComplianceProfile } from '@stacksjs/types'
 import type { BackupKey } from './backup-encryption'
+import type { TableCounts } from './backup-manifest'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { BackupEncryptor, decryptedChunks, decryptFile, ENCRYPTED_BACKUP_SUFFIX, encryptFile, isEncryptedBackup } from './backup-encryption'
+import { countSqliteRows } from './backup-manifest'
 
 /** Engines a dump can be taken of. */
 export type BackupEngine = 'sqlite' | 'postgres' | 'mysql'
@@ -762,7 +764,7 @@ export function prunableBackups(existing: string[], retain: number): string[] {
  *
  * It refuses to overwrite, so the destination is always a new file.
  */
-export async function dumpSqlite(source: string, destination: string, key?: BackupKey): Promise<void> {
+export async function dumpSqlite(source: string, destination: string, key?: BackupKey): Promise<TableCounts> {
   const { Database } = await import('bun:sqlite')
   const { existsSync, renameSync, rmSync } = await import('node:fs')
 
@@ -779,13 +781,16 @@ export async function dumpSqlite(source: string, destination: string, key?: Back
   finally {
     database.close()
   }
+  // Counted from the snapshot, so the counts are exactly what the dump holds.
+  const tables = await countSqliteRows(snapshot)
   if (!key)
-    return
+    return tables
 
   const partial = `${destination}.partial`
   try {
     await encryptFile(snapshot, partial, key)
     renameSync(partial, destination)
+    return tables
   }
   finally {
     rmSync(snapshot, { force: true })
