@@ -1,9 +1,10 @@
 import type { EnhancedRequest } from '@stacksjs/router'
 import { config } from '@stacksjs/config'
-import { clientAddress, createRateLimitMiddleware, Middleware, parseThrottleString, scaledLimit } from '@stacksjs/router'
+import { clientAddress, createRateLimitMiddleware, Middleware, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
 
 // Cache for rate limiters to avoid creating new instances for each request
 const limiterCache = new Map<string, ReturnType<typeof createRateLimitMiddleware>>()
+const invalidPatterns = new Set<string>()
 
 const RATE_LIMIT_HEADERS = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'] as const
 
@@ -133,6 +134,31 @@ function standardHeaders(headers: Headers): Record<string, string> {
   return out
 }
 
+type SharedStorage = NonNullable<Awaited<ReturnType<typeof sharedRateLimitStorage>>>
+
+/**
+ * Count one request in the shared store and answer as the in-process limiter
+ * does: a 204 carrying the `X-RateLimit-*` headers, or a 429 adding
+ * `Retry-After`. `key` names the limiter, its budget and the caller, so two
+ * limiters, or one limiter at two budgets, never share a counter.
+ *
+ * The store is `sharedRateLimitStorage()`: the configured Redis cache, with
+ * this process's memory standing in while Redis is unreachable. bun-router's
+ * limiter counts in this process alone, so behind several processes each one
+ * granted the whole budget again.
+ */
+async function sharedLimit(storage: SharedStorage, key: string, max: number, window: number): Promise<Response> {
+  const { count, resetTime } = await storage.increment(`throttle:${key}`, window)
+  const headers: Record<string, string> = {
+    'X-RateLimit-Limit': String(max),
+    'X-RateLimit-Remaining': String(Math.max(0, max - count)),
+    'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+  }
+  if (count <= max)
+    return new Response(null, { status: 204, headers })
+  return new Response(null, { status: 429, headers: { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((resetTime - Date.now()) / 1000))) } })
+}
+
 /**
  * Throttle Middleware
  *
@@ -181,38 +207,48 @@ export default new Middleware({
     // plan gets a bigger budget without any code change.
     const named = /^[a-z_][\w-]*$/i.test(params) ? namedLimiters()[params] : undefined
     let cacheName = params
+    // `config.security.rateLimit.scale` multiplies every application limit.
+    let budget: { max: number, window: number }
     if (named) {
       const { key, limit } = await resolveNamed(params, named, request)
       ;(request as unknown as Record<symbol, unknown>)[RESOLVED_KEY] = `${params}:${key}`
-      const max = scaledLimit(Math.floor(limit.max))
-      const window = windowMs(limit.per)
-      cacheName = `${params}:${max}:${window}`
-      if (!limiterCache.has(cacheName))
-        limiterCache.set(cacheName, createRateLimitMiddleware({ maxAttempts: max, windowMs: window, keyGenerator: throttleKey }, `throttle:${cacheName}`))
+      budget = { max: scaledLimit(Math.floor(limit.max)), window: windowMs(limit.per) }
+      cacheName = `${params}:${budget.max}:${budget.window}`
     }
-
-    // Get or create rate limiter for this pattern
-    let limiter = limiterCache.get(cacheName)
-    if (!limiter) {
+    else {
       try {
-        const config = parseThrottleString(params as Parameters<typeof parseThrottleString>[0])
-        // `config.security.rateLimit.scale` multiplies every application limit.
-        limiter = createRateLimitMiddleware({ ...config, maxAttempts: scaledLimit(config.maxAttempts), keyGenerator: throttleKey }, `throttle:${params}`)
-        limiterCache.set(params, limiter)
+        const parsed = parseThrottleString(params as Parameters<typeof parseThrottleString>[0])
+        budget = { max: scaledLimit(parsed.maxAttempts), window: parsed.windowMs }
       }
       catch (error) {
-        console.error(`[Throttle] Invalid throttle pattern: ${params}`, error)
+        if (!invalidPatterns.has(params)) {
+          invalidPatterns.add(params)
+          console.error(`[Throttle] Invalid throttle pattern: ${params}`, error)
+        }
         // Use default if pattern is invalid
-        const defaultConfig = parseThrottleString('60,1')
-        limiter = createRateLimitMiddleware({ ...defaultConfig, maxAttempts: scaledLimit(defaultConfig.maxAttempts), keyGenerator: throttleKey }, 'throttle:default')
-        limiterCache.set(params, limiter)
+        const fallback = parseThrottleString('60,1')
+        budget = { max: scaledLimit(fallback.maxAttempts), window: fallback.windowMs }
       }
     }
 
-    // The limiter stamps its X-RateLimit-* headers onto whatever `next()`
-    // answers, so hand it a placeholder and read them back. Passing `null`
-    // here meant a request that got through never learned its budget.
-    const result = await limiter(request as any, async () => new Response(null, { status: 204 }))
+    // With a Redis cache the budget is counted there, so it holds across
+    // every process and instance; otherwise in this process.
+    const shared = await sharedRateLimitStorage()
+    let result: Response | null
+    if (shared) {
+      result = await sharedLimit(shared, `${cacheName}:${budget.max}:${budget.window}:${throttleKey(request)}`, budget.max, budget.window)
+    }
+    else {
+      let limiter = limiterCache.get(cacheName)
+      if (!limiter) {
+        limiter = createRateLimitMiddleware({ maxAttempts: budget.max, windowMs: budget.window, keyGenerator: throttleKey }, `throttle:${cacheName}`)
+        limiterCache.set(cacheName, limiter)
+      }
+      // The limiter stamps its X-RateLimit-* headers onto whatever `next()`
+      // answers, so hand it a placeholder and read them back. Passing `null`
+      // here meant a request that got through never learned its budget.
+      result = await limiter(request as any, async () => new Response(null, { status: 204 }))
+    }
 
     // A 429 short-circuits the request
     if (result instanceof Response && result.status === 429) {
