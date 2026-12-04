@@ -87,6 +87,7 @@ if (process.platform !== 'win32') {
   chmodSync(join(outputDir, runtimeName), 0o755)
 }
 
+const trayOnly = process.env.STACKS_BUILD_TRAY === '1'
 writeFileSync(join(outputDir, 'desktop.json'), `${JSON.stringify({
   url: url ? url.toString().replace(/\/$/, '') : '',
   title: local?.appName ?? process.env.APP_NAME ?? 'Stacks',
@@ -95,7 +96,7 @@ writeFileSync(join(outputDir, 'desktop.json'), `${JSON.stringify({
   height: 900,
   darkMode: false,
   systemTray: true,
-  hideDockIcon: false,
+  hideDockIcon: trayOnly,
   releaseChannel,
   platform: process.platform,
   architecture: process.arch,

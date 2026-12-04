@@ -39,14 +39,15 @@ async function runDesktopBuild(target: DesktopBuildTarget, options: BuildOptions
 
 export function build(buddy: CLI): void {
   const descriptions = {
-    build: 'Build any of your libraries (packages) for production use',
+    build: 'Build your application, native apps, or packages for production',
     components: 'Build your component library',
-    webComponents: 'Build your framework agnostic web component library',
+    webComponents: 'Build your framework-agnostic web component library',
     elements: 'An alias to the -w flag',
     buddy: 'Build the Buddy binary',
     functions: 'Build your function library',
     libs: 'Build every package configured in config/library.ts',
-    desktop: 'Build the Desktop Application',
+    desktop: 'Build the desktop application',
+    tray: 'Build the system tray application',
     mobile: 'Build the native iOS and Android applications',
     android: 'Build the native Android application',
     ios: 'Build the native iOS application',
@@ -54,7 +55,7 @@ export function build(buddy: CLI): void {
     pages: 'Build your frontend',
     docs: 'Build your documentation',
     framework: 'Build Stacks framework',
-    cli: 'Automagically build the CLI',
+    cli: 'Build the Buddy CLI binary',
     server: 'Build the Stacks cloud server (Docker image)',
     frontendStatic: 'Build the prerendered marketing/public static site (storage/framework/frontend-dist)',
     select: 'What are you trying to build?',
@@ -70,6 +71,7 @@ export function build(buddy: CLI): void {
     .option('-f, --functions', descriptions.functions)
     .option('-l, --libs', descriptions.libs)
     .option('-k, --desktop', descriptions.desktop)
+    .option('-t, --tray', descriptions.tray)
     .option('-m, --mobile', descriptions.mobile)
     .option('--android', descriptions.android)
     .option('--ios', descriptions.ios)
@@ -106,6 +108,7 @@ export function build(buddy: CLI): void {
               { label: 'Functions', value: 'functions' },
               { label: 'All library packages', value: 'libs' },
               { label: 'Desktop application', value: 'desktop' },
+              { label: 'System tray application', value: 'tray' },
               { label: 'Mobile applications (iOS + Android)', value: 'mobile' },
               { label: 'Android application', value: 'android' },
               { label: 'iOS application', value: 'ios' },
@@ -123,6 +126,7 @@ export function build(buddy: CLI): void {
           if (selected.has('functions')) options.functions = true
           if (selected.has('libs')) options.libs = true
           if (selected.has('desktop')) options.desktop = true
+          if (selected.has('tray')) options.tray = true
           if (selected.has('mobile')) {
             options.mobile = true
             options.android = true
@@ -161,6 +165,10 @@ export function build(buddy: CLI): void {
         const target = defaultDesktop ?? await configuredDesktopAction() ?? { action: Action.BuildDesktop }
         succeeded = (await runDesktopBuild(target, options)) && succeeded
       }
+      if (options.tray) {
+        process.env.STACKS_BUILD_TRAY = '1'
+        succeeded = (await runBuildAction(Action.BuildDesktop, 'system tray application', options)) && succeeded
+      }
       if (options.android)
         succeeded = (await runBuildAction(Action.BuildAndroid, 'Android application', options)) && succeeded
       if (options.ios)
@@ -181,7 +189,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:components', 'Automagically build component libraries for production use & npm/CDN distribution')
+    .command('build:components', 'Build component libraries for production use and npm/CDN distribution')
     .alias('prod:components')
     .option('-c, --components', descriptions.components, { default: true })
     .option('-p, --project [project]', descriptions.project, { default: false })
@@ -220,7 +228,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:functions', 'Automagically build function library for npm/CDN distribution')
+    .command('build:functions', 'Build function library for npm/CDN distribution')
     .option('-f, --functions', descriptions.functions, { default: true })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
@@ -248,7 +256,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:web-components', 'Automagically build Web Component library for npm/CDN distribution')
+    .command('build:web-components', 'Build Web Component library for npm/CDN distribution')
     .alias('build:wc')
     .alias('prod:web-components')
     .alias('prod:wc')
@@ -277,7 +285,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:docs', 'Automagically build your documentation site.')
+    .command('build:docs', 'Build your documentation site')
     .alias('prod:docs')
     .alias('build:documentation')
     .alias('prod:documentation')
@@ -303,7 +311,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:core', 'Automagically build the Stacks core.')
+    .command('build:core', 'Build the Stacks core packages')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: BuildOptions) => {
@@ -331,16 +339,19 @@ export function build(buddy: CLI): void {
     .option('--import <folder>', 'Web view app: add targets built on another machine (their output folder, with its build.json) to this build, checked against their recorded hashes')
     .option('--identity <identity>', 'Web view app, macOS: the certificate to sign with (or DESKTOP_SIGNING_IDENTITY). A release needs a Developer ID Application certificate')
     .option('--native', 'Build the AppKit app (`macos`) when the config also declares a web view app', { default: false })
+    .option('--tray', 'Build as a menu-bar / system tray utility (hides dock icon)', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: BuildOptions & { target?: string, package?: boolean, native?: boolean, import?: string, identity?: string }) => {
+    .action(async (options: BuildOptions & { target?: string, package?: boolean, native?: boolean, tray?: boolean, import?: string, identity?: string }) => {
       log.debug('Running `buddy build:desktop` ...', options)
 
       const perf = await intro('buddy build:desktop')
+      if (options.tray)
+        process.env.STACKS_BUILD_TRAY = '1'
       // `webview` in config/desktop.ts is a web view window on a local agent, on
       // every platform; `macos` is the AppKit app (no web view); a project with
       // neither keeps the older Craft web-view build.
-      const target = await configuredDesktopAction(options.native) ?? { action: Action.BuildDesktop }
+      const target = options.tray ? { action: Action.BuildDesktop } : (await configuredDesktopAction(options.native) ?? { action: Action.BuildDesktop })
       if (target.action === Action.BuildDesktopWebview) {
         if (options.target) process.env.DESKTOP_TARGETS = options.target
         if (options.package) process.env.DESKTOP_PACKAGE = '1'
@@ -362,6 +373,33 @@ export function build(buddy: CLI): void {
 
       console.log('')
       await outro('Exited', { startTime: perf, useSeconds: true })
+      process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('build:tray', descriptions.tray)
+    .alias('build:system-tray')
+    .alias('prod:tray')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy build:tray')
+    .action(async (options: BuildOptions) => {
+      log.debug('Running `buddy build:tray` ...', options)
+
+      process.env.STACKS_BUILD_TRAY = '1'
+      const perf = await intro('buddy build:tray')
+      const result = await runAction(Action.BuildDesktop, options)
+
+      if (resultFailed(result)) {
+        await outro(
+          'While building the system tray application, there was an issue',
+          { startTime: perf, useSeconds: true },
+          result.error,
+        )
+        process.exit(ExitCode.FatalError)
+      }
+
+      await outro('System tray application built', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
 
@@ -461,7 +499,7 @@ export function build(buddy: CLI): void {
     })
 
   buddy
-    .command('build:stacks', 'Build the Stacks framework.')
+    .command('build:stacks', 'Build the Stacks framework')
     .option('-s, --stacks', descriptions.framework, { default: true })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
@@ -490,6 +528,7 @@ function hasNoOptions(options: BuildOptions) {
     && !options.functions
     && !options.libs
     && !options.desktop
+    && !options.tray
     && !options.mobile
     && !options.android
     && !options.ios
@@ -518,6 +557,10 @@ export function applyBuildTarget(target: string | undefined, options: BuildOptio
       break
     case 'desktop':
       options.desktop = true
+      break
+    case 'tray':
+    case 'system-tray':
+      options.tray = true
       break
     case 'mobile':
       options.mobile = true

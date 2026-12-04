@@ -13,6 +13,7 @@ import { ExitCode } from '@stacksjs/types'
 import { version } from '../../package.json'
 import { resultFailed } from '../result'
 import { devSchedulerEnabled, hasScheduledWork } from './dev-scheduler'
+import { runAndroidDev, runIosDev, runMobileDev, type MobileDevOptions } from './dev-mobile'
 
 /** Lines printed before the ready banner (`blank`, `stacks … starting…`, `blank`). */
 const DEV_BOOT_STARTING_LINE_COUNT = 3
@@ -154,6 +155,10 @@ export const interactiveDevChoices = [
   { value: 'api', title: 'Backend' },
   { value: 'dashboard', title: 'Dashboard' },
   { value: 'desktop', title: 'Desktop' },
+  { value: 'tray', title: 'System Tray' },
+  { value: 'ios', title: 'iOS' },
+  { value: 'android', title: 'Android' },
+  { value: 'mobile', title: 'Mobile (iOS + Android)' },
   { value: 'native', title: 'Native App' },
   { value: 'components', title: 'Components' },
   { value: 'docs', title: 'Documentation' },
@@ -433,17 +438,53 @@ export async function claimDevPorts(
   return { ports, shifts }
 }
 
+async function runDesktopDev(options: DevOptions & { native?: boolean }, perf: number): Promise<void> {
+  const { hasMacosDesktop, hasWebviewDesktop } = await import('@stacksjs/desktop-build')
+  // A web view app (`webview` in config/desktop.ts) runs from source: its
+  // agent serves the stx views live and opens a Craft window on itself.
+  if (!options.native && await hasWebviewDesktop(projectPath())) {
+    process.env.STACKS_DESKTOP_LAUNCH = '1'
+    const { runAction } = await import('@stacksjs/actions')
+    const { Action } = await import('@stacksjs/enums')
+    const result = await runAction(Action.BuildDesktopWebview, options)
+    if (resultFailed(result)) {
+      await outro('While running the desktop app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
+      process.exit(ExitCode.FatalError)
+    }
+    await outro('The desktop app was closed', { startTime: perf, useSeconds: true })
+    process.exit(ExitCode.Success)
+  }
+  // A native macOS app (config/desktop.ts) is built and opened; the server it
+  // talks to is the app's `url`, which the project runs with `buddy dev:api`.
+  if (await hasMacosDesktop(projectPath())) {
+    process.env.STACKS_DESKTOP_LAUNCH = '1'
+    const { runAction } = await import('@stacksjs/actions')
+    const { Action } = await import('@stacksjs/enums')
+    const result = await runAction(Action.BuildDesktopMacos, options)
+    if (resultFailed(result)) {
+      await outro('While building the native macOS app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
+      process.exit(ExitCode.FatalError)
+    }
+    await outro('Opened the native macOS app', { startTime: perf, useSeconds: true })
+    process.exit(ExitCode.Success)
+  }
+  await startDevelopmentServer({ ...options, native: true }, perf)
+}
+
 export function dev(buddy: CLI): void {
   const descriptions = {
     dev: 'Start development server',
     frontend: 'Start the frontend development server',
     components: 'Start the Components development server',
-    desktop: 'Start the Desktop App development server',
+    desktop: 'Start the desktop app development server',
     native: 'Start the app in a native Craft window',
     dashboard: 'Start the Dashboard development server',
     api: 'Start the local API development server',
     docs: 'Start the Documentation development server',
-    systemTray: 'Start the System Tray development server',
+    systemTray: 'Start the system tray development server',
+    ios: 'Start the iOS app in the Simulator with live reload',
+    android: 'Start the Android app on an emulator or device with live reload',
+    mobile: 'Start the iOS and Android development sessions with live reload',
     interactive: 'Get asked which development server to start',
     select: 'Which development server are you trying to start?',
     withLocalhost: 'Include the localhost URL in the output',
@@ -465,6 +506,10 @@ export function dev(buddy: CLI): void {
     .option('-n, --native', descriptions.native)
     .option('-o, --docs', descriptions.docs)
     .option('-s, --system-tray', descriptions.systemTray)
+    .option('-t, --tray', descriptions.systemTray)
+    .option('--ios', descriptions.ios)
+    .option('--android', descriptions.android)
+    .option('-m, --mobile', descriptions.mobile)
     .option('-i, --interactive', descriptions.interactive, { default: false })
     .option('-l, --with-localhost', descriptions.withLocalhost, { default: false })
     .option('--browser', descriptions.browser, { default: false })
@@ -485,14 +530,6 @@ export function dev(buddy: CLI): void {
 
       await checkFrameworkDefaults()
 
-      // log.info('Ensuring web server/s running...')
-
-      // // check if port 443 is open
-      // const result = await runCommand('lsof -i :443', { silent: true })
-
-      // if (resultFailed(result))
-      //   log.warn('While checking if port 443 is open, we noticed it may be in use')
-
       // Determine the target server from positional arg or flags
       const target = server
         || (options.frontend ? 'frontend' : undefined)
@@ -501,7 +538,10 @@ export function dev(buddy: CLI): void {
         || ((options).dashboard ? 'dashboard' : undefined)
         || (options.desktop ? 'desktop' : undefined)
         || (options.native ? 'native' : undefined)
-        || ((options).systemTray || (options)['system-tray'] ? 'system-tray' : undefined)
+        || (options.tray || (options).systemTray || (options)['system-tray'] ? 'tray' : undefined)
+        || (options.ios ? 'ios' : undefined)
+        || (options.android ? 'android' : undefined)
+        || (options.mobile ? 'mobile' : undefined)
         || (options.docs ? 'docs' : undefined)
 
       if (target) {
@@ -524,10 +564,20 @@ export function dev(buddy: CLI): void {
             await a.runDashboardDevServer(serverOptions)
             break
           case 'desktop':
-            await startDevelopmentServer({ ...serverOptions, native: true }, perf)
+            await runDesktopDev(serverOptions, perf)
             break
+          case 'tray':
           case 'system-tray':
             await a.runSystemTrayDevServer(serverOptions)
+            break
+          case 'ios':
+            await runIosDev(serverOptions)
+            break
+          case 'android':
+            await runAndroidDev(serverOptions)
+            break
+          case 'mobile':
+            await runMobileDev(serverOptions)
             break
           case 'docs':
             await a.runDocsDevServer(serverOptions)
@@ -554,7 +604,11 @@ export function dev(buddy: CLI): void {
           frontend: () => startStandaloneDevelopmentServer('frontend', options),
           api: () => startStandaloneDevelopmentServer('api', options),
           dashboard: () => a.runDashboardDevServer(options),
-          desktop: () => startDevelopmentServer({ ...options, native: true }, perf),
+          desktop: () => runDesktopDev(options, perf),
+          tray: () => a.runSystemTrayDevServer(options),
+          ios: () => runIosDev(options),
+          android: () => runAndroidDev(options),
+          mobile: () => runMobileDev(options),
           native: () => startDevelopmentServer({ ...options, native: true }, perf),
           components: () => a.runComponentsDevServer(options),
           docs: () => a.runDocsDevServer(options),
@@ -658,36 +712,7 @@ export function dev(buddy: CLI): void {
     .action(async (options: DevOptions & { native?: boolean }) => {
       await checkFrameworkDefaults()
       const perf = await intro('buddy dev:desktop')
-      const { hasMacosDesktop, hasWebviewDesktop } = await import('@stacksjs/desktop-build')
-      // A web view app (`webview` in config/desktop.ts) runs from source: its
-      // agent serves the stx views live and opens a Craft window on itself.
-      if (!options.native && await hasWebviewDesktop(projectPath())) {
-        process.env.STACKS_DESKTOP_LAUNCH = '1'
-        const { runAction } = await import('@stacksjs/actions')
-        const { Action } = await import('@stacksjs/enums')
-        const result = await runAction(Action.BuildDesktopWebview, options)
-        if (resultFailed(result)) {
-          await outro('While running the desktop app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
-          process.exit(ExitCode.FatalError)
-        }
-        await outro('The desktop app was closed', { startTime: perf, useSeconds: true })
-        process.exit(ExitCode.Success)
-      }
-      // A native macOS app (config/desktop.ts) is built and opened; the server it
-      // talks to is the app's `url`, which the project runs with `buddy dev:api`.
-      if (await hasMacosDesktop(projectPath())) {
-        process.env.STACKS_DESKTOP_LAUNCH = '1'
-        const { runAction } = await import('@stacksjs/actions')
-        const { Action } = await import('@stacksjs/enums')
-        const result = await runAction(Action.BuildDesktopMacos, options)
-        if (resultFailed(result)) {
-          await outro('While building the native macOS app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
-          process.exit(ExitCode.FatalError)
-        }
-        await outro('Opened the native macOS app', { startTime: perf, useSeconds: true })
-        process.exit(ExitCode.Success)
-      }
-      await startDevelopmentServer({ ...options, native: true }, perf)
+      await runDesktopDev(options, perf)
     })
 
   buddy
@@ -731,13 +756,64 @@ export function dev(buddy: CLI): void {
     })
 
   buddy
-    .command('dev:system-tray', descriptions.systemTray)
-    .alias('dev:tray')
+    .command('dev:tray', descriptions.systemTray)
+    .alias('dev:system-tray')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy dev:tray')
     .action(async (options: DevOptions) => {
       await checkFrameworkDefaults()
       await (await actions()).runSystemTrayDevServer(options)
+    })
+
+  buddy
+    .command('dev:ios', descriptions.ios)
+    .option('--device <name>', 'iOS Simulator device name (defaults to the booted or newest iPhone)')
+    .option('--url <url>', 'Dev server URL the iOS app loads (defaults to MOBILE_URL or http://localhost:<port>)')
+    .option('--xcode', 'Open the generated Xcode project instead of booting the Simulator', { default: false })
+    .option('--skip-build', 'Skip regenerating the Xcode project and only boot/launch the Simulator', { default: false })
+    .option('--no-server', 'Do not start the local Stacks dev server alongside the iOS build')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy dev:ios')
+    .example('buddy dev:ios --device "iPhone 16 Pro"')
+    .example('buddy dev:ios --xcode')
+    .action(async (options: MobileDevOptions) => {
+      await checkFrameworkDefaults()
+      await runIosDev(options)
+    })
+
+  buddy
+    .command('dev:android', descriptions.android)
+    .option('--device <serial>', 'Target Android emulator or device serial from `adb devices`')
+    .option('--url <url>', 'Dev server URL the Android app loads (defaults to MOBILE_URL or http://10.0.2.2:<port>)')
+    .option('--skip-build', 'Skip rebuilding the Gradle project and only install/launch the debug APK', { default: false })
+    .option('--no-server', 'Do not start the local Stacks dev server alongside the Android build')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy dev:android')
+    .example('buddy dev:android --device emulator-5554')
+    .action(async (options: MobileDevOptions) => {
+      await checkFrameworkDefaults()
+      await runAndroidDev(options)
+    })
+
+  buddy
+    .command('dev:mobile', descriptions.mobile)
+    .option('--ios', 'Run only the iOS development session', { default: false })
+    .option('--android', 'Run only the Android development session', { default: false })
+    .option('--device <name>', 'Target simulator name or Android device serial')
+    .option('--url <url>', 'Override the dev server URL the mobile app loads')
+    .option('--skip-build', 'Skip rebuilding native projects before launching', { default: false })
+    .option('--no-server', 'Do not start the local Stacks dev server alongside the mobile build')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy dev:mobile')
+    .example('buddy dev:mobile --ios')
+    .example('buddy dev:mobile --android')
+    .action(async (options: MobileDevOptions) => {
+      await checkFrameworkDefaults()
+      await runMobileDev(options)
     })
 
   onUnknownSubcommand(buddy, "dev")
