@@ -32,14 +32,18 @@
  *   old_values      TEXT,                   -- JSON, null on create
  *   new_values      TEXT,                   -- JSON, null on delete
  *   user_id         INTEGER,                -- nullable (CLI/cron audits have none)
- *   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+ *   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ *   chain_seq       BIGINT UNIQUE,          -- its place in the hash chain
+ *   chain_hash      VARCHAR(64)             -- SHA-256 over the previous hash and this row
  * );
  * CREATE INDEX idx_model_audits_lookup
  *   ON model_audits (auditable_type, auditable_id, created_at);
  * ```
  *
  * The migration that creates this table lives at
- * `storage/framework/core/database/src/custom/audits.ts`.
+ * `storage/framework/core/database/src/custom/audits.ts`, and
+ * `migrateAuditChains()` in `database/src/audit-chain.ts` adds the chain
+ * columns (stacksjs/stacks#3611).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -144,7 +148,9 @@ function diffAttrs(
 }
 
 /**
- * Insert a single audit row.
+ * Insert a single audit row, as the next link of the `model_audits` hash
+ * chain (stacksjs/stacks#3611), so `buddy audit:verify` shows whether it was
+ * later edited or deleted.
  *
  * **Error semantics** (stacksjs/stacks#1876 X-2):
  *   - Default: errors swallowed + logged. Auditing is best-effort.
@@ -167,8 +173,8 @@ async function writeAuditRow(payload: {
   user_id: number | string | null
 }, transactional = false): Promise<void> {
   try {
-    const { db } = await import('@stacksjs/database/runtime')
-    await db.insertInto(AUDITS_TABLE).values({
+    const { appendToAuditChain } = await import('@stacksjs/database/runtime')
+    await appendToAuditChain(AUDITS_TABLE, {
       auditable_type: payload.auditable_type,
       auditable_id: payload.auditable_id,
       event: payload.event,
@@ -176,7 +182,7 @@ async function writeAuditRow(payload: {
       new_values: payload.new_values ? JSON.stringify(payload.new_values) : null,
       user_id: payload.user_id,
       created_at: sqlDateTime(),
-    } as Record<string, unknown>).executeTakeFirst()
+    })
   }
   catch (err) {
     log.warn(`[orm] audit row write failed for ${payload.auditable_type}#${String(payload.auditable_id)} (${payload.event})`, { error: err })

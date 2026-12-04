@@ -1,19 +1,25 @@
 import type { ImpersonationSession, ImpersonationStore } from './impersonation'
-import { db, getDatabaseDialect, markContextWrote, sqlHelpers } from '@stacksjs/database/runtime'
+import { appendToAuditChain, db, getDatabaseDialect, markContextWrote, sqlHelpers } from '@stacksjs/database/runtime'
 import { config } from '@stacksjs/config'
 
 interface Connection {
   unsafe(statement: string, parameters?: unknown[]): Promise<unknown>
 }
 
-/** Record a platform operation before releasing protected data. Errors propagate. */
+/**
+ * Record a platform operation before releasing protected data. Errors propagate.
+ *
+ * `auth_privileged_audits` is a hash chain (stacksjs/stacks#3611): each row
+ * is appended as the next link, so `buddy audit:verify` shows an edit or a
+ * deletion.
+ */
 export async function recordPrivilegedAccess(actorId: number, action: string, subjectId: number | null = null): Promise<void> {
   if (!Number.isSafeInteger(actorId) || actorId <= 0 || !/^[a-z][a-z0-9.:-]{1,63}$/.test(action)
     || (subjectId !== null && (!Number.isSafeInteger(subjectId) || subjectId <= 0)))
     throw new TypeError('Invalid privileged access audit.')
-  const values = sqlHelpers(getDatabaseDialect()).params(crypto.randomUUID(), actorId, subjectId, action, Date.now(), '{}')
-  await db.unsafe(`INSERT INTO auth_privileged_audits (id, actor_id, subject_id, event, occurred_at, details)
-    VALUES (${values.sql})`, values.values).execute()
+  await appendToAuditChain('auth_privileged_audits', {
+    id: crypto.randomUUID(), session_id: null, actor_id: actorId, subject_id: subjectId, event: action, occurred_at: Date.now(), details: '{}',
+  })
   markContextWrote()
 }
 
@@ -48,10 +54,12 @@ export async function migrateEnabledImpersonationTables(): Promise<void> {
 /** Database transactions make session transitions and their audits inseparable. */
 export function createDatabaseImpersonationStore(): ImpersonationStore {
   const sql = () => sqlHelpers(getDatabaseDialect())
-  async function audit(tx: Connection, session: ImpersonationSession, event: string, now: number, details: unknown) {
-    const values = sql().params(crypto.randomUUID(), session.id, session.actorId, session.subjectId, event, now, JSON.stringify(details))
-    await tx.unsafe(`INSERT INTO auth_privileged_audits
-      (id, session_id, actor_id, subject_id, event, occurred_at, details) VALUES (${values.sql})`, values.values)
+  // Inside the caller's transaction (as a savepoint), so the session change
+  // and its chained audit row commit or roll back together.
+  async function audit(session: ImpersonationSession, event: string, now: number, details: unknown) {
+    await appendToAuditChain('auth_privileged_audits', {
+      id: crypto.randomUUID(), session_id: session.id, actor_id: session.actorId, subject_id: session.subjectId, event, occurred_at: now, details: JSON.stringify(details),
+    })
   }
   async function locked(tx: Connection, id: string): Promise<ImpersonationSession | null> {
     const helpers = sql()
@@ -68,7 +76,7 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
         await tx.unsafe(`INSERT INTO auth_impersonations
           (id, credential_hash, actor_id, actor_session_id, subject_id, reason, expires_at)
           VALUES (${values.sql})`, values.values)
-        await audit(tx, session, 'started', Date.now(), { reason: session.reason })
+        await audit(session, 'started', Date.now(), { reason: session.reason })
       })
       markContextWrote()
     },
@@ -83,7 +91,7 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
         const session = await locked(tx, id)
         const acceptedAt = Math.max(now, Date.now())
         if (!session || session.endedAt !== null || session.expiresAt <= acceptedAt) return false
-        await audit(tx, session, 'accessed', acceptedAt, access)
+        await audit(session, 'accessed', acceptedAt, access)
         return true
       })
       if (accepted) markContextWrote()
@@ -96,7 +104,7 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
         if (!session || session.actorId !== actorId || session.endedAt !== null) return
         const values = sql().params(now, id)
         await tx.unsafe(`UPDATE auth_impersonations SET ended_at = ${sql().param(1)} WHERE id = ${sql().param(2)}`, values.values)
-        await audit(tx, session, 'ended', now, {})
+        await audit(session, 'ended', now, {})
       })
       markContextWrote()
     },

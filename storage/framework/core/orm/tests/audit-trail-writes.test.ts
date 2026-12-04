@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureOrm, releaseOrm } from 'bun-query-builder'
-import { acquireDbConfigLock, migrateTraitTables } from '@stacksjs/database'
+import { acquireDbConfigLock, migrateAuditChains, migrateTraitTables, verifyAuditChain } from '@stacksjs/database'
 import { db, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database/runtime'
 import { defineModel } from '../src/define-model'
 
@@ -41,6 +41,7 @@ beforeAll(async () => {
   // What `buddy migrate` and refreshDatabase() both run.
   const migrated = await migrateTraitTables()
   expect(migrated).toEqual({ success: true })
+  expect((await migrateAuditChains()).success).toBe(true)
 
   await db.unsafe('CREATE TABLE at_projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT, updated_at TEXT)').execute()
   // The Activity model's table, which the generated migrations create in an app.
@@ -117,5 +118,20 @@ describe('instance writes', () => {
 
     const feed = (await activities()).filter(entry => entry.subject_id === Number(project.id))
     expect(feed.map(entry => entry.type)).toEqual(['atproject.created', 'atproject.deleted'])
+  })
+})
+
+describe('the model_audits hash chain (stacksjs/stacks#3611)', () => {
+  test('every audit row above is a link, and the chain verifies', async () => {
+    const written = (await db.unsafe('SELECT COUNT(*) AS n FROM model_audits').execute() as unknown as Array<{ n: number }>)[0]!.n
+    expect(written).toBeGreaterThan(0)
+    const report = await verifyAuditChain('model_audits')
+    expect(report).toMatchObject({ status: 'ok', checked: written, outside: 0, break: null })
+  })
+
+  test('an edited audit row is reported where it is', async () => {
+    const [row] = await db.unsafe('SELECT id, chain_seq FROM model_audits ORDER BY chain_seq LIMIT 1 OFFSET 1').execute() as unknown as Array<{ id: number, chain_seq: number }>
+    await db.unsafe('UPDATE model_audits SET user_id = 999 WHERE id = ?', [row!.id]).execute()
+    expect((await verifyAuditChain('model_audits')).break).toMatchObject({ seq: row!.chain_seq, id: String(row!.id), reason: 'edited' })
   })
 })
