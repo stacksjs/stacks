@@ -91,6 +91,8 @@ export interface Admission extends UsageEvaluation {
   meter: string
   /** Whether to keep the event. Equal to `allowed`, named for the call site. */
   accept: boolean
+  /** The periods the unit was counted in, when one was: what `release` gives it back from. */
+  counted?: { owner: string, periods: string[] }
 }
 
 export interface UsageCounter {
@@ -119,6 +121,16 @@ export interface UsageCounter {
    * `flush` hands them back.
    */
   admitShared: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName) => Promise<Admission>
+  /**
+   * Give back the unit an admission counted, for work that then did not
+   * happen: a request API admits before it runs, and a request that fails or
+   * turns out to cost nothing should not be billed. It is taken from the
+   * periods it was counted in, even after a period boundary, and with a shared
+   * store it is returned to this process's lease (or to the shared total once
+   * the lease is gone), so other processes may spend it. A refused admission,
+   * or one released already, gives back nothing.
+   */
+  release: (admission: Admission) => void
   /** Load the durable total so the first decisions after a restart are not made from zero. */
   prime: (owner: string | number, meter: string) => Promise<void>
   /** Fold buffered deltas into the store. Safe to call while `record` runs. */
@@ -291,7 +303,32 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const evaluation = evaluate(candidate, limit, policy, sequence)
 
     record(id, evaluation.allowed ? meter : droppedMeter(meter))
-    return { ...evaluation, used: evaluation.allowed ? candidate : candidate - 1, meter, accept: evaluation.allowed }
+    return {
+      ...evaluation,
+      used: evaluation.allowed ? candidate : candidate - 1,
+      meter,
+      accept: evaluation.allowed,
+      ...(evaluation.allowed ? { counted: { owner: id, periods: currentPeriods() } } : {}),
+    }
+  }
+
+  function release(admission: Admission): void {
+    const counted = admission.counted
+    if (!admission.accept || !counted)
+      return
+    // Once: a second call on the same admission finds nothing to give back.
+    delete admission.counted
+    for (const period of counted.periods)
+      bump(pending, keyOf({ owner: counted.owner, meter: admission.meter, period }), -1)
+    if (!shared)
+      return
+    const key: CounterKey = { owner: counted.owner, meter: admission.meter, period: counted.periods[0]! }
+    const lease = leases.get(keyOf(key))
+    if (lease) {
+      lease.remaining++
+      return
+    }
+    shared.incrBy(sharedKey(key), -1, sharedTtl()).catch(error => onError(error, key))
   }
 
   /* ---------------------------------------------------------------------- */
@@ -382,7 +419,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const used = lease.total - lease.remaining
     const evaluation = evaluate(used, limit, resolved)
     record(id, meter)
-    return { ...evaluation, allowed: true, used, meter, accept: true }
+    return { ...evaluation, allowed: true, used, meter, accept: true, counted: { owner: id, periods: currentPeriods() } }
   }
 
   /** Hand unspent leased units back, so they stop counting as used elsewhere. */
@@ -485,7 +522,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       exitFlushes().delete(flush)
   }
 
-  return { record, usageOf, admit, admitShared, prime, flush, read, stop }
+  return { record, usageOf, admit, admitShared, release, prime, flush, read, stop }
 }
 
 /** A `CounterStore` held in memory, for tests and for local development. */

@@ -64,6 +64,24 @@ UTC. Put `usageCountersMigrationSql({ dialect })` in a migration, or call
 `droppedMeter(meter)` (`errors.dropped`), so the reported usage is what was
 stored while the one-in-ten sequence still advances on every event received.
 
+### Admission (request APIs)
+
+A request API decides before the work runs and bills only work that happened.
+`admitShared(owner, meter, limit, 'hard-request')` counts the unit against
+totals every process shares (`sharedStore: redisAdmissionStore(redis)`), so N
+processes together never pass the limit. When the request then fails, or turns
+out to cost nothing, `release(admission)` gives the unit back, from the periods
+it was counted in, and other processes may spend it.
+
+```ts
+const admission = await counter.admitShared(team.id, 'requests', limits.requests, 'hard-request')
+if (!admission.accept)
+  return quotaExceededResponse(admission, { upgradeUrl })
+const response = await handle(request)
+if (response.status >= 400)
+  counter.release(admission)
+```
+
 ### Reservation (sends)
 
 `reserveUsage(store, meter, quantity)` and `releaseUsage(store, reservation)`

@@ -139,6 +139,55 @@ describe('periods', () => {
   })
 })
 
+describe('release', () => {
+  test('gives back the unit an admission counted, once, and nothing for a refused one', async () => {
+    const durable = createMemoryCounterStore()
+    const counter = createCounter({ store: durable, flushMs: 0, period: ['month', 'day'] })
+    const first = counter.admit('acct', 'requests', 2, 'hard-request')
+    const second = counter.admit('acct', 'requests', 2, 'hard-request')
+    const refused = counter.admit('acct', 'requests', 2, 'hard-request')
+    expect([first.accept, second.accept, refused.accept]).toEqual([true, true, false])
+
+    counter.release(second)
+    counter.release(second)
+    counter.release(refused)
+    expect(counter.usageOf('acct', 'requests')).toBe(1)
+    // The freed unit can be admitted again.
+    expect(counter.admit('acct', 'requests', 2, 'hard-request').accept).toBe(true)
+
+    await counter.flush()
+    const month = dayPeriod().slice(0, 7)
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: month })).toBe(2)
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: dayPeriod() })).toBe(2)
+  })
+
+  test('a unit released after the period rolled over leaves the new period alone', async () => {
+    const durable = createMemoryCounterStore()
+    let at = new Date('2026-11-30T23:59:59Z')
+    const counter = createCounter({ store: durable, flushMs: 0, now: () => at })
+    const admission = counter.admit('acct', 'requests', 10, 'hard-request')
+    at = new Date('2026-12-01T00:00:01Z')
+    counter.release(admission)
+    await counter.flush()
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: '2026-11' })).toBe(0)
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: '2026-12' })).toBe(0)
+  })
+
+  test('with a shared store, a released unit can be spent by another process', async () => {
+    const durable = createMemoryCounterStore()
+    const sharedStore = createMemoryAdmissionStore()
+    const a = createCounter({ store: durable, flushMs: 0, sharedStore, leaseSize: 1 })
+    const b = createCounter({ store: durable, flushMs: 0, sharedStore, leaseSize: 1 })
+    const held = await a.admitShared('acct', 'requests', 1, 'hard-request')
+    expect(held.accept).toBe(true)
+    expect((await b.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(false)
+    a.release(held)
+    // a's lease holds the unit until it flushes it back to the shared total.
+    await a.flush()
+    expect((await b.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(true)
+  })
+})
+
 describe('shared admission', () => {
   test('four processes sharing a store never admit past the limit together', async () => {
     const durable = createMemoryCounterStore()
