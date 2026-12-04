@@ -62,6 +62,7 @@ export function stagingPrefix(): string {
 }
 
 const REJECTED_DIR = '.rejected'
+const SCANNING_DIR = '.scanning'
 
 /** The final path a staged path promotes to. */
 export function finalPathFor(stagedPath: string): string {
@@ -69,8 +70,16 @@ export function finalPathFor(stagedPath: string): string {
   if (!stagedPath.startsWith(prefix))
     throw new Error(`[storage] '${stagedPath}' is not a staged upload (expected it under '${prefix}')`)
   const rest = stagedPath.slice(prefix.length)
-  if (!rest || rest.startsWith(`${REJECTED_DIR}/`) || rest.split('/').includes('..'))
+  if (
+    !rest
+    || rest.includes('\0')
+    || rest.includes('\\')
+    || rest.startsWith(`${REJECTED_DIR}/`)
+    || rest.startsWith(`${SCANNING_DIR}/`)
+    || rest.split(/[/\\]/).some(seg => seg === '.' || seg === '..')
+  ) {
     throw new Error(`[storage] '${stagedPath}' is not a staged upload`)
+  }
   return rest
 }
 
@@ -100,7 +109,8 @@ export async function stagedPresignedUploadPolicy(adapter: StorageAdapter, optio
     const direct = await adapter.presignedUploadPolicy(rest)
     return { ...direct, finalKey: original, pending: false }
   }
-  if (original.split('/').includes('..')) throw new Error('[storage] presigned policy keys must not contain `..`')
+  if (original.includes('\0') || original.includes('\\') || original.split(/[/\\]/).some(seg => seg === '.' || seg === '..'))
+    throw new Error('[storage] presigned policy keys must not contain `..` or backslashes')
   const prefix = stagingPrefix()
   const clean = original.replace(/^\/+/, '')
   const key = typeof rest.key === 'string' ? `${prefix}${clean}` : { startsWith: `${prefix}${clean}` }
@@ -124,12 +134,25 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
   if (typeof adapter.getStream !== 'function')
     throw new Error('[storage] confirmUpload needs a disk that supports getStream')
 
-  const result = await scan(await adapter.getStream(stagedPath))
+  // Move the staged upload to a private, unguessable key before scanning so a
+  // client with an unexpired presigned URL cannot swap clean bytes for malware
+  // between the scan and promotion (TOCTOU).
+  const lockedPath = `${stagingPrefix()}${SCANNING_DIR}/${crypto.randomUUID()}`
+  await adapter.moveFile(stagedPath, lockedPath)
+
+  let result: MalwareScanResult
+  try {
+    result = await scan(await adapter.getStream(lockedPath))
+  }
+  catch (error) {
+    await adapter.moveFile(lockedPath, stagedPath).catch(() => {})
+    throw error
+  }
 
   if (result.verdict === 'infected' || result.verdict === 'suspicious') {
     let quarantineId: string | undefined
     try {
-      const record = await quarantine(await adapter.getStream(stagedPath), result, {
+      const record = await quarantine(await adapter.getStream(lockedPath), result, {
         surface: 'storage',
         originalName: finalPath.split('/').pop(),
         intendedPath: `${context.disk ?? 'disk'}:${finalPath}`,
@@ -144,18 +167,19 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
       verdict: result.verdict,
       quarantineId,
     }))
-    await adapter.deleteFile(stagedPath)
+    await adapter.deleteFile(lockedPath)
     void Promise.resolve(log.warn(`[malware] refused staged upload ${stagedPath}: ${result.signature ?? result.verdict}`)).catch(() => {})
     return { status: 'rejected', scan: result, quarantineId }
   }
 
   if (!isClean(result, malwareConfig().failClosed)) {
-    // The scanner could not answer: leave it staged so a retry can scan it.
+    // The scanner could not answer: move it back to stagedPath so a retry can scan it.
+    await adapter.moveFile(lockedPath, stagedPath).catch(() => {})
     void Promise.resolve(log.error(`[malware] staged upload ${stagedPath} not scanned: ${result.error}`)).catch(() => {})
     return { status: 'pending', scan: result }
   }
 
-  await adapter.moveFile(stagedPath, finalPath)
+  await adapter.moveFile(lockedPath, finalPath)
   return { status: 'clean', path: finalPath, url: await adapter.publicUrl(finalPath), scan: result }
 }
 

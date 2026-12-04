@@ -139,24 +139,32 @@ export async function scanningPutStream(
 
   // If either side fails, the other must not wait on it forever.
   const aborter = new AbortController()
+  const onAbort = (): void => aborter.abort(putOptions.signal?.reason)
   if (putOptions.signal) {
     if (putOptions.signal.aborted) aborter.abort(putOptions.signal.reason)
-    else putOptions.signal.addEventListener('abort', () => aborter.abort(putOptions.signal?.reason), { once: true })
+    else putOptions.signal.addEventListener('abort', onAbort, { once: true })
   }
 
-  const write = adapter.putStream(staged, toDisk, { ...putOptions, signal: aborter.signal })
-    .catch(async (error: unknown) => {
-      await toDisk.cancel(error).catch(() => {})
-      throw error
+  let written: PromiseSettledResult<PutResult>
+  let result: PromiseSettledResult<MalwareScanResult>
+  try {
+    const write = adapter.putStream(staged, toDisk, { ...putOptions, signal: aborter.signal })
+      .catch(async (error: unknown) => {
+        await toDisk.cancel(error).catch(() => {})
+        throw error
+      })
+    const verdict = scan(toScanner, scanOptions)
+    // A scanner that gave up (unreachable, too large) while failing closed
+    // means the upload will be refused: stop writing it now.
+    void verdict.then((r) => {
+      if (r.verdict === 'error' && malwareConfig().failClosed) aborter.abort(new MalwareScanError(r, { surface: 'storage' }))
     })
-  const verdict = scan(toScanner, scanOptions)
-  // A scanner that gave up (unreachable, too large) while failing closed
-  // means the upload will be refused: stop writing it now.
-  void verdict.then((r) => {
-    if (r.verdict === 'error' && malwareConfig().failClosed) aborter.abort(new MalwareScanError(r, { surface: 'storage' }))
-  })
 
-  const [written, result] = await Promise.allSettled([write, verdict])
+    ;[written, result] = await Promise.allSettled([write, verdict])
+  }
+  finally {
+    putOptions.signal?.removeEventListener('abort', onAbort)
+  }
   const scanned: MalwareScanResult = result.status === 'fulfilled'
     ? result.value
     : { verdict: 'error', error: String(result.reason), driver: 'unknown', durationMs: 0 }

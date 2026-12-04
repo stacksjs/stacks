@@ -142,8 +142,14 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
   // ===========================================================================
 
   private blobName(path: string): string {
+    if (path.includes('\0') || path.includes('\\') || /[\x00-\x1F\x7F]/.test(path))
+      throw new Error(`[storage/azure] invalid blob path: ${JSON.stringify(path)}`)
     const clean = path.replace(/^\/+/, '')
-    return this.prefix ? `${this.prefix}/${clean}`.replace(/\/{2,}/g, '/') : clean
+    const segments = clean.split('/').filter(Boolean)
+    if (segments.some(seg => seg === '.' || seg === '..'))
+      throw new Error(`[storage/azure] path traversal is not allowed: ${path}`)
+    const normalized = segments.join('/')
+    return this.prefix ? (normalized ? `${this.prefix}/${normalized}` : this.prefix) : normalized
   }
 
   private stripPrefix(blob: string): string {
@@ -162,7 +168,11 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    */
   private blobUrl(blob?: string, query: Record<string, string> = {}): URL {
     const segments = blob ? blob.split('/').map(encodeURIComponent).join('/') : ''
+    const containerBase = new URL(`${this.endpoint}/${this.container}`)
+    const expectedRoot = containerBase.pathname.replace(/\/+$/, '')
     const url = new URL(`${this.endpoint}/${this.container}${segments ? `/${segments}` : ''}`)
+    if (url.pathname !== expectedRoot && !url.pathname.startsWith(`${expectedRoot}/`))
+      throw new Error(`[storage/azure] resolved URL escaped container root: ${url.pathname}`)
     for (const [name, value] of Object.entries(query))
       url.searchParams.set(name, value)
     return url
@@ -207,6 +217,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
       method,
       headers,
       body: options.body ? new Uint8Array(options.body) : undefined,
+      signal: AbortSignal.timeout(30_000),
     })
 
     const body = await response.arrayBuffer()
@@ -322,7 +333,11 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
         url.searchParams.set(name, value)
     }
 
-    const response = await fetch(url, { method: 'GET', headers, signal: options?.signal })
+    const timeoutSignal = AbortSignal.timeout(30_000)
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : timeoutSignal
+    const response = await fetch(url, { method: 'GET', headers, signal })
 
     if (!response.ok || !response.body)
       throw new Error(`[storage/azure] failed to open a stream for ${path}: ${response.status}`)
@@ -392,6 +407,10 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
       }
       await flush()
     }
+    catch (err) {
+      await reader.cancel(err).catch(() => {})
+      throw err
+    }
     finally {
       reader.releaseLock()
     }
@@ -454,6 +473,10 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    */
   async copyFile(from: string, to: string): Promise<void> {
     const source = this.blobUrl(this.blobName(from))
+    if (!this.accountKey && this.sasToken) {
+      for (const [name, value] of new URLSearchParams(this.sasToken))
+        source.searchParams.set(name, value)
+    }
     const response = await this.request('PUT', this.blobUrl(this.blobName(to)), {
       headers: { 'x-ms-copy-source': source.toString() },
       expect: [202],

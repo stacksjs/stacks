@@ -205,6 +205,8 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
     return count
   }
 
+  const completingBySession = new Map<string, Promise<void>>()
+
   return {
     async begin(input) {
       const size = Number(input.size)
@@ -268,33 +270,54 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
     async complete(id, owner) {
       const manifest = await load(id, owner)
       const finished = filePath(id)
-      if (!await Bun.file(finished).exists()) {
-        const have = await received(manifest)
-        if (have.length !== manifest.parts)
-          throw new UploadSessionError('incomplete', `${manifest.parts - have.length} of ${manifest.parts} parts have not arrived.`)
-        const joining = join(dirOf(id), `file.${randomBytes(6).toString('hex')}.tmp`)
-        try {
+      const active = completingBySession.get(id)
+      if (active)
+        await active
+
+      const run = async (): Promise<void> => {
+        if (!await Bun.file(finished).exists()) {
+          const have = await received(manifest)
+          if (have.length !== manifest.parts)
+            throw new UploadSessionError('incomplete', `${manifest.parts - have.length} of ${manifest.parts} parts have not arrived.`)
+          const joining = join(dirOf(id), `file.${randomBytes(6).toString('hex')}.tmp`)
           const writer = Bun.file(joining).writer()
-          let written = 0
-          for (let index = 0; index < manifest.parts; index++) {
-            // One part in memory at a time: the file may be far larger than this process should hold.
-            const part = new Uint8Array(await Bun.file(partPath(id, index)).arrayBuffer())
-            writer.write(part)
-            await writer.flush()
-            written += part.byteLength
+          let writerClosed = false
+          try {
+            let written = 0
+            for (let index = 0; index < manifest.parts; index++) {
+              // One part in memory at a time: the file may be far larger than this process should hold.
+              const part = new Uint8Array(await Bun.file(partPath(id, index)).arrayBuffer())
+              writer.write(part)
+              await writer.flush()
+              written += part.byteLength
+            }
+            await writer.end()
+            writerClosed = true
+            if (written !== manifest.size)
+              throw new UploadSessionError('incomplete', 'The parts do not add up to the file.')
+            await rename(joining, finished)
           }
-          await writer.end()
-          if (written !== manifest.size)
-            throw new UploadSessionError('incomplete', 'The parts do not add up to the file.')
-          await rename(joining, finished)
+          catch (error) {
+            if (!writerClosed)
+              await Promise.resolve(writer.end()).catch(() => {})
+            await rm(joining, { force: true })
+            throw error
+          }
+          for (let index = 0; index < manifest.parts; index++)
+            await rm(partPath(id, index), { force: true })
         }
-        catch (error) {
-          await rm(joining, { force: true })
-          throw error
-        }
-        for (let index = 0; index < manifest.parts; index++)
-          await rm(partPath(id, index), { force: true })
       }
+
+      const pending = run()
+      completingBySession.set(id, pending)
+      try {
+        await pending
+      }
+      finally {
+        if (completingBySession.get(id) === pending)
+          completingBySession.delete(id)
+      }
+
       return {
         ...await view(manifest),
         path: finished,

@@ -36,6 +36,10 @@ export interface S3PresignedPostInput {
   bucket: string
   /** AWS region (e.g. `'us-east-1'`). */
   region: string
+  /** Optional custom S3-compatible endpoint (e.g. R2, MinIO, Hetzner). */
+  endpoint?: string
+  /** Use path-style URLs (`endpoint/bucket/`) instead of virtual-host style. */
+  usePathStyleEndpoint?: boolean
   /** Caller-supplied or env-sourced credentials. */
   credentials: {
     accessKeyId: string
@@ -187,8 +191,24 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
   }
 
   // Custom caller fields. Each one becomes a strict-equality condition.
+  // Reserved policy/signing keys cannot be overridden by caller extras.
+  const RESERVED_POST_FIELDS = new Set([
+    'bucket',
+    'key',
+    'acl',
+    'content-type',
+    'policy',
+    'x-amz-credential',
+    'x-amz-algorithm',
+    'x-amz-date',
+    'x-amz-signature',
+    'x-amz-security-token',
+  ])
   if (input.fields) {
     for (const [k, v] of Object.entries(input.fields)) {
+      if (RESERVED_POST_FIELDS.has(k.toLowerCase())) {
+        throw new Error(`[storage/s3-post] custom field "${k}" cannot override a signed policy field`)
+      }
       conditions.push({ [k]: v })
     }
   }
@@ -210,6 +230,7 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
   const signature = createHmac('sha256', signingKey).update(policyBase64, 'utf8').digest('hex')
 
   const fields: Record<string, string> = {
+    ...(input.fields ?? {}),
     'key': typeof input.key === 'string' ? input.key : `${input.key.startsWith}\${filename}`,
     'acl': acl,
     'Content-Type': typeof input.contentType === 'string' ? input.contentType : input.contentType.startsWith,
@@ -219,11 +240,23 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
     'policy': policyBase64,
     'x-amz-signature': signature,
     ...(input.credentials.sessionToken ? { 'x-amz-security-token': input.credentials.sessionToken } : {}),
-    ...(input.fields ?? {}),
+  }
+
+  let url = `https://${input.bucket}.s3.${input.region}.amazonaws.com/`
+  if (input.endpoint) {
+    const rawEndpoint = /^https?:\/\//i.test(input.endpoint) ? input.endpoint : `https://${input.endpoint}`
+    const parsed = new URL(rawEndpoint)
+    if (input.usePathStyleEndpoint) {
+      const basePath = parsed.pathname.replace(/\/+$/, '')
+      url = `${parsed.origin}${basePath}/${encodeURIComponent(input.bucket)}/`
+    }
+    else {
+      url = `${parsed.protocol}//${input.bucket}.${parsed.host}/`
+    }
   }
 
   return {
-    url: `https://${input.bucket}.s3.${input.region}.amazonaws.com/`,
+    url,
     fields,
     key: typeof input.key === 'string' ? input.key : input.key.startsWith,
   }

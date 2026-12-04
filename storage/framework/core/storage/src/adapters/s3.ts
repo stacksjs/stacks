@@ -358,13 +358,19 @@ export class S3StorageAdapter implements StorageAdapter {
       throw new RangeError(`Invalid byte range ${start}-${end ?? ''} for ${path}`)
     const url = (await this.getClient()).generatePresignedGetUrl(this.bucket, this.prefixPath(path), 300)
     const response = await fetch(url, { headers: { range: `bytes=${start}-${end ?? ''}` }, signal: options?.signal })
-    if (response.status === 416)
+    if (response.status === 416) {
+      await response.body?.cancel().catch(() => {})
       return new ReadableStream<Uint8Array>({ start: controller => controller.close() })
-    if (!response.ok || !response.body)
+    }
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Failed to read ${path} (bytes ${start}-${end ?? ''}): HTTP ${response.status}`)
+    }
     // A store that ignores Range answers 200 with the whole object.
-    if (response.status === 200 && start > 0)
+    if (response.status === 200 && start > 0) {
+      await response.body.cancel().catch(() => {})
       throw new Error(`The storage provider ignored the byte range for ${path}.`)
+    }
     return response.body
   }
 
@@ -401,25 +407,42 @@ export class S3StorageAdapter implements StorageAdapter {
     const body = offset > 0 ? await this.getRange(path, offset, undefined, options) : await this.getStream(path, options)
     const out = createWriteStream(partFile, { flags: offset > 0 ? 'a' : 'w' })
     let bytes = offset
+    const reader = body.getReader()
     try {
-      const reader = body.getReader()
       for (;;) {
         const { value, done } = await reader.read()
         if (done)
           break
         hasher.update(value)
         bytes += value.byteLength
-        if (!out.write(value))
-          await new Promise<void>(resolve => out.once('drain', () => resolve()))
+        if (!out.write(value)) {
+          await new Promise<void>((resolve, reject) => {
+            const onDrain = (): void => { cleanup(); resolve() }
+            const onError = (err: Error): void => { cleanup(); reject(err) }
+            const onClose = (): void => { cleanup(); reject(new Error(`Write stream closed while downloading ${path}`)) }
+            const cleanup = (): void => {
+              out.off('drain', onDrain)
+              out.off('error', onError)
+              out.off('close', onClose)
+            }
+            out.once('drain', onDrain)
+            out.once('error', onError)
+            out.once('close', onClose)
+          })
+        }
       }
       await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())))
     }
     catch (error) {
+      await reader.cancel(error).catch(() => {})
       out.destroy()
       // A resumable download keeps what it has; anything else starts over.
       if (!options.resume)
         await rm(partFile, { force: true })
       throw error
+    }
+    finally {
+      try { reader.releaseLock() } catch { /* ignore */ }
     }
 
     const checksum = hasher.digest('hex')
@@ -577,6 +600,11 @@ export class S3StorageAdapter implements StorageAdapter {
       return { path, size: totalBytes, contentType, lastModified: Date.now(), ...(digest ? { checksum: digest } : {}) }
     }
     catch (err) {
+      // Cancel reader and wait for in-flight part uploads to settle before
+      // aborting the multipart upload so late parts cannot race the abort.
+      await reader.cancel(err).catch(() => {})
+      try { reader.releaseLock() } catch { /* ignore */ }
+      await Promise.allSettled(inflight)
       // Best-effort abort. The error from abortMultipartUpload is
       // swallowed because the original error is more useful to
       // the caller.
@@ -1035,6 +1063,8 @@ export class S3StorageAdapter implements StorageAdapter {
     return signS3PresignedPost({
       bucket: this.bucket,
       region: this.region,
+      endpoint: this.endpoint,
+      usePathStyleEndpoint: this.usePathStyleEndpoint,
       credentials,
       key: scopedKey,
       contentType: options.contentType,
