@@ -4,6 +4,8 @@ description: Stacks is the all-in-one TypeScript framework, five years in the ma
 date: 2026-06-12
 author: The Stacks Team
 authorBio: The team building Stacks, the all-in-one TypeScript framework whose only dependencies are TypeScript and Bun.
+image: /images/blog/introducing-stacks-cover.png
+imageAlt: Stacks all-in-one TypeScript and Bun framework architecture covering frontend, backend, tooling, and cloud deployment
 featured: true
 ---
 

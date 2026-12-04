@@ -4,6 +4,8 @@ description: After five years of building in private, the work now is to ship in
 date: 2026-06-12
 author: The Stacks Team
 authorBio: The team building Stacks, the all-in-one TypeScript framework whose only dependencies are TypeScript and Bun.
+image: /images/blog/the-road-to-v1-cover.png
+imageAlt: The Road to v1.0s climbing across the Stacks package catalog from 0.x to stable 1.0 releases
 poster: /assets/images/marketing-park-summit.svg
 featured: false
 ---
