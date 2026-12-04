@@ -28,6 +28,19 @@ export interface ComplianceDefaults {
    */
   auditRetentionDays: number
   /**
+   * Days `activities` rows, the `useActivityLog` feed of who changed what,
+   * are kept before the daily retention run deletes them. A profile keeps
+   * them as long as the audit trail they help reconstruct.
+   */
+  activityRetentionDays: number
+  /**
+   * Days `requests` rows (`server.captureRequests`) are kept before the daily
+   * retention run deletes them. They are the access log an auditor samples
+   * (SOC 2 CC7.2, HIPAA 164.312(b)), so a profile keeps them as long as the
+   * audit trail.
+   */
+  requestRetentionDays: number
+  /**
    * Every database dump is encrypted with the backup key, and `db:backup`
    * fails without one rather than write plaintext. SOC 2 CC6.1 and HIPAA
    * 164.312(a)(2)(iv) protect data at rest, and a dump is all of it.
@@ -49,9 +62,15 @@ export interface ComplianceDefaults {
   restoreTests: boolean
 }
 
+// 366 covers a leap year, so "at least one year" holds on any date.
+const ONE_YEAR = 366
+// Six years plus the two leap days they can contain.
+const SIX_YEARS = 6 * 365 + 2
+
 const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
-  // 366 covers a leap year, so "at least one year" holds on any date.
-  auditRetentionDays: 366,
+  auditRetentionDays: ONE_YEAR,
+  activityRetentionDays: ONE_YEAR,
+  requestRetentionDays: ONE_YEAR,
   encryptedBackups: true,
   offsiteBackups: true,
   scheduledBackups: true,
@@ -61,8 +80,9 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
   // Everything SOC 2 sets, then HIPAA's own values.
   ...SOC2,
-  // Six years plus the two leap days they can contain.
-  auditRetentionDays: 6 * 365 + 2,
+  auditRetentionDays: SIX_YEARS,
+  activityRetentionDays: SIX_YEARS,
+  requestRetentionDays: SIX_YEARS,
 })
 
 /** What each profile sets. `hipaa` always includes every key `soc2` has. */

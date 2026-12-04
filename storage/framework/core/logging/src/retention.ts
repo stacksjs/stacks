@@ -28,20 +28,32 @@ export function resolveRetentionDays(input: { env?: string, cfg?: unknown }): nu
   return fromEnv ?? whole(input.cfg) ?? DEFAULT_LOG_RETENTION_DAYS
 }
 
+/** The retention settings in `config/logging.ts` a compliance profile supplies a minimum for. */
+export type ProfileRetentionSetting = 'auditRetentionDays' | 'activityRetentionDays' | 'requestRetentionDays'
+
 /**
- * Days audit rows are kept (stacksjs/stacks#3611): `AUDIT_RETENTION_DAYS`,
- * then `config/logging.ts`'s `auditRetentionDays`, then the compliance
+ * Days rows are kept under one of the settings a compliance profile fills in:
+ * the environment variable (`env`), then `config/logging.ts` (`cfg`), then the
  * profile's minimum, then 0, which keeps every row. A value that is not a
  * whole number of days is ignored rather than obeyed. `profile` defaults to
  * the app's.
  */
-export async function resolveAuditRetentionDays(input: { env?: string, cfg?: unknown, profile?: ComplianceProfile }): Promise<number> {
+export async function resolveProfileRetentionDays(setting: ProfileRetentionSetting, input: { env?: string, cfg?: unknown, profile?: ComplianceProfile }): Promise<number> {
   const whole = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
   const fromEnv = input.env !== undefined && /^\d+$/.test(input.env.trim()) ? Number(input.env.trim()) : undefined
   // Imported here, not at the top: the logger loads before config does.
   const { complianceDefault } = await import('@stacksjs/config')
-  return complianceDefault('auditRetentionDays', fromEnv ?? whole(input.cfg), 0, input.profile)
+  return complianceDefault(setting, fromEnv ?? whole(input.cfg), 0, input.profile)
+}
+
+/**
+ * Days audit rows are kept (stacksjs/stacks#3611): `AUDIT_RETENTION_DAYS`,
+ * then `config/logging.ts`'s `auditRetentionDays`, then the compliance
+ * profile's minimum, then 0.
+ */
+export async function resolveAuditRetentionDays(input: { env?: string, cfg?: unknown, profile?: ComplianceProfile }): Promise<number> {
+  return await resolveProfileRetentionDays('auditRetentionDays', input)
 }
 
 /**

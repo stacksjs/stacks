@@ -211,6 +211,32 @@ export interface LoggingOptions {
   auditRetentionDays?: number
 
   /**
+   * **Activity Retention**
+   *
+   * Days an `activities` row (the `useActivityLog` feed) is kept before the
+   * daily `gdpr/prune` deletes it. `0` keeps every row.
+   * `ACTIVITY_RETENTION_DAYS` overrides it. Unset, it is 0, or the compliance
+   * profile's minimum: 366 days under `soc2`, 2192 under `hipaa`. A
+   * `retention` the app declares on its own `Activity` model wins over it.
+   *
+   * @default 0
+   */
+  activityRetentionDays?: number
+
+  /**
+   * **Request Retention**
+   *
+   * Days a `requests` row (written while `server.captureRequests` is on) is
+   * kept before the daily `gdpr/prune` deletes it. `0` keeps every row.
+   * `REQUEST_RETENTION_DAYS` overrides it. Unset, it is 0, or the compliance
+   * profile's minimum: 366 days under `soc2`, 2192 under `hipaa`. A
+   * `retention` the app declares on its own `Request` model wins over it.
+   *
+   * @default 0
+   */
+  requestRetentionDays?: number
+
+  /**
    * **LogHQ**
    *
    * Remote log delivery. Supplying an ingest key registers the transport in

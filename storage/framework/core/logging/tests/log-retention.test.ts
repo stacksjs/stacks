@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs, resolveAuditRetentionDays, resolveRetentionDays } from '../src/retention'
+import { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs, resolveAuditRetentionDays, resolveProfileRetentionDays, resolveRetentionDays } from '../src/retention'
 
 // stacksjs/stacks#3365. The logger writes one `stacks-YYYY-MM-DD.log` a day
 // and nothing ever deleted one: a project's storage/logs held 120 of them,
@@ -102,5 +102,28 @@ describe('audit retention', () => {
   test('a value that is not a whole number of days is ignored', async () => {
     expect(await resolveAuditRetentionDays({ env: 'a year', cfg: 1.5, profile: 'soc2' })).toBe(366)
     expect(await resolveAuditRetentionDays({ env: '-5', cfg: -1, profile: false })).toBe(0)
+  })
+})
+
+// stacksjs/stacks#3618. The activity feed and the request log had no
+// retention at all; a profile now keeps them as long as the audit trail.
+describe('activity and request retention', () => {
+  const settings = ['activityRetentionDays', 'requestRetentionDays'] as const
+
+  test('a profile supplies the same minimum as for audit rows, and nothing without one', async () => {
+    for (const setting of settings) {
+      expect(await resolveProfileRetentionDays(setting, { profile: false })).toBe(0)
+      expect(await resolveProfileRetentionDays(setting, { profile: 'soc2' })).toBe(366)
+      expect(await resolveProfileRetentionDays(setting, { profile: 'hipaa' })).toBe(6 * 365 + 2)
+    }
+  })
+
+  test('the environment, then config/logging.ts, win over the profile; 0 keeps every row', async () => {
+    for (const setting of settings) {
+      expect(await resolveProfileRetentionDays(setting, { env: '90', cfg: 400, profile: 'hipaa' })).toBe(90)
+      expect(await resolveProfileRetentionDays(setting, { cfg: 30, profile: 'soc2' })).toBe(30)
+      expect(await resolveProfileRetentionDays(setting, { env: ' 0 ', profile: 'hipaa' })).toBe(0)
+      expect(await resolveProfileRetentionDays(setting, { env: 'forever', cfg: -3, profile: 'soc2' })).toBe(366)
+    }
   })
 })
