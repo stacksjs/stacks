@@ -114,6 +114,10 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
   errors.push(...menuBarProblems(config, names))
   if (!names.length) errors.push('macos.nativeScreens must name at least one screen')
   if (names.length && !names.includes(config.initialScreen)) errors.push(`macos.initialScreen "${config.initialScreen}" is not one of the native screens (${names.join(', ')})`)
+  for (const [pattern, screen] of Object.entries(config.routes ?? {})) {
+    if (!pattern.startsWith('/')) errors.push(`macos.routes: "${pattern}" must start with "/"`)
+    if (!names.includes(screen)) errors.push(`macos.routes["${pattern}"] targets "${screen}", which is not one of the native screens (${names.join(', ')})`)
+  }
   for (const scheme of config.urlSchemes ?? []) if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) errors.push(`macos.urlSchemes: "${scheme}" is not a valid URL scheme`)
   if (config.updates) {
     errors.push(...desktopUpdatesProblems(config.updates, 'macos.updates', { decodeKeys: true }))
@@ -229,6 +233,7 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
     ...(config.agent ? {} : { apiUrl: config.url.replace(/\/+$/, '') }),
     title: config.appName,
     route: config.initialScreen,
+    ...(config.routes && Object.keys(config.routes).length ? { routes: { ...config.routes } } : {}),
     // The agent issues the session cookie at /native/session; a hosted API has no such endpoint.
     session: Boolean(config.agent),
     titlebarStyle: window.titlebarStyle ?? 'standard',

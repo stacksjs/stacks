@@ -331,6 +331,8 @@ export interface MacosDesktopConfig {
    * app opens by name (Settings).
    */
   nativeScreens: string[] | Record<string, string>
+  /** Optional URL path-to-screen map for in-window macOS navigation (e.g. `{ '/places/:slug': 'Place' }`). */
+  routes?: Record<string, string>
   /** Where named screens live. Default `resources/native`. */
   nativeScreensDir?: string
   /** The screen the main window opens. Default `Main`, else the first. */

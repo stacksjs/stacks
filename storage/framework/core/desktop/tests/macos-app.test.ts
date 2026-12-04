@@ -329,4 +329,33 @@ describe('development signing identity', () => {
     expect(parseDevelopmentIdentity('     0 valid identities found')).toBeUndefined()
     expect(findDevelopmentIdentity(() => { throw new Error('no security tool') })).toBeUndefined()
   })
+
+  test('validates and writes macos.routes into craft-app.json', () => {
+    const valid = resolveMacosDesktop({
+      appName: 'Tipami',
+      bundleId: 'org.tipami.app.desktop',
+      url: 'https://tipami.org',
+      nativeScreens: ['Home', 'Discover', 'Place'],
+      routes: { '/': 'Home', '/discover': 'Discover', '/places/:slug': 'Place' },
+      initialScreen: 'Home',
+    }, '1.0.0')
+    expect(validateMacosDesktop(valid)).toEqual([])
+    expect(JSON.parse(renderHostConfig(valid)).routes).toEqual({
+      '/': 'Home',
+      '/discover': 'Discover',
+      '/places/:slug': 'Place',
+    })
+
+    const invalid = resolveMacosDesktop({
+      appName: 'Tipami',
+      bundleId: 'org.tipami.app.desktop',
+      url: 'https://tipami.org',
+      nativeScreens: ['Home'],
+      routes: { 'discover': 'MissingScreen' },
+      initialScreen: 'Home',
+    }, '1.0.0')
+    const problems = validateMacosDesktop(invalid)
+    expect(problems.some(p => p.includes('must start with "/"'))).toBe(true)
+    expect(problems.some(p => p.includes('MissingScreen'))).toBe(true)
+  })
 })
