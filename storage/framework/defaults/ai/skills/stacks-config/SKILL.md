@@ -108,6 +108,19 @@ experiments and persisted user flags belong to the separate native
 `@stacksjs/feature-flags` package. Read its exports/config before using it;
 `feature()` is not an A/B allocation API.
 
+## Compliance profile
+
+`config/compliance.ts` sets `profile: false | 'soc2' | 'hipaa'` (default
+`false`, stacksjs/stacks#3599). A package reads any setting a profile can
+supply through `complianceDefault(key, explicit, fallback)` from
+`@stacksjs/config`: an explicit app setting wins (`false` and `0` included),
+an unset one takes the profile's value, and with no profile it returns
+`fallback`, today's behaviour. `'hipaa'` includes every key `'soc2'` sets.
+`complianceProfile()` throws on an unknown name instead of reading it as no
+profile, and `validateConfig` reports it. To add a setting, add the key to
+`ComplianceDefaults` and a value to both profiles in
+`core/config/src/compliance.ts`, then read it through `complianceDefault`.
+
 ## Native resource discovery
 
 Discovered packages can contribute routes, models, jobs, migrations, views and
