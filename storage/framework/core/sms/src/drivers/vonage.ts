@@ -42,6 +42,16 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       const results = await this.sendBulk(
         recipients.map(to => ({ ...message, to })),
       )
+      const failures = results.filter(r => !r.success)
+      if (failures.length > 0) {
+        return {
+          ...failures[0]!,
+          success: false,
+          error: failures.length === 1
+            ? failures[0]!.error
+            : `${failures.length} of ${results.length} recipients failed (first: ${failures[0]!.error ?? 'unknown error'})`,
+        }
+      }
       return results[0] ?? {
         success: false,
         to: recipients[0] ?? '',
@@ -120,6 +130,8 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: body.toString(),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
@@ -195,9 +207,33 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
-    const data = await response.json() as VonageMessagesResponse
+    const text = await response.text()
+    let data: VonageMessagesResponse = {} as VonageMessagesResponse
+    if (text) {
+      try {
+        data = JSON.parse(text) as VonageMessagesResponse
+      }
+      catch {
+        if (!response.ok) {
+          return {
+            success: false,
+            to,
+            error: response.statusText || `HTTP ${response.status}`,
+            provider: 'vonage',
+          }
+        }
+        return {
+          success: false,
+          to,
+          error: 'Vonage returned invalid JSON',
+          provider: 'vonage',
+        }
+      }
+    }
 
     if (!response.ok) {
       return {
@@ -242,6 +278,8 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
 
     const response = await fetch(`${MESSAGES_API_BASE}/${encodeURIComponent(messageId)}`, {
       headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {

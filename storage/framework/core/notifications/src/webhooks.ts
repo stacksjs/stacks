@@ -58,7 +58,7 @@ export interface WebhookEndpoint {
   createdAt: number
 }
 
-export type WebhookDeliveryStatus = 'pending' | 'succeeded' | 'failed'
+export type WebhookDeliveryStatus = 'pending' | 'delivering' | 'succeeded' | 'failed'
 
 /** One attempt to deliver one event to one endpoint. */
 export interface WebhookDelivery {
@@ -104,6 +104,10 @@ export interface WebhookStore {
   claimDelivery: (delivery: WebhookDelivery) => Promise<boolean>
   getDelivery: (id: string) => Promise<WebhookDelivery | null>
   updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
+  /** Atomically transition a pending attempt to delivering so two workers cannot double-deliver. */
+  claimPendingDelivery?: (id: string) => Promise<boolean>
+  /** Remove an unclaimed/un-enqueued attempt so retries are not silently suppressed. */
+  deleteDelivery?: (id: string) => Promise<void>
   /** An endpoint's attempts, newest first. */
   deliveriesOf: (endpointId: string, limit?: number) => Promise<WebhookDelivery[]>
   /** Whether a dispatch with this message id was already fanned out. */
@@ -137,6 +141,14 @@ export function memoryWebhookStore(): WebhookStore {
     },
     async getDelivery(id) { const found = deliveries.get(id); return found ? { ...found } : null },
     async updateDelivery(id, patch) { const found = deliveries.get(id); if (found) deliveries.set(id, { ...found, ...patch }) },
+    async claimPendingDelivery(id) {
+      const found = deliveries.get(id)
+      if (!found || found.status !== 'pending')
+        return false
+      deliveries.set(id, { ...found, status: 'delivering' })
+      return true
+    },
+    async deleteDelivery(id) { deliveries.delete(id) },
     async deliveriesOf(endpointId, limit = 100) { return [...deliveries.values()].filter(d => d.endpointId === endpointId).sort((a, b) => b.createdAt - a.createdAt || b.attempt - a.attempt).slice(0, limit).map(d => ({ ...d })) },
     async hasMessage(messageId) { return [...deliveries.values()].some(d => d.messageId === messageId) },
     async pruneDeliveries(before) {
@@ -301,6 +313,24 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async updateDelivery(id, patch) {
       await (await database()).updateTable(DELIVERIES).set(toDeliveryRow(patch)).where('id', '=', id).execute()
+    },
+    async claimPendingDelivery(id) {
+      const result = await (await database())
+        .updateTable(DELIVERIES)
+        .set({ status: 'delivering' })
+        .where('id', '=', id)
+        .where('status', '=', 'pending')
+        .executeTakeFirst()
+      const updated = Number(
+        (result as { numUpdatedRows?: unknown, affectedRows?: unknown, changes?: unknown } | undefined)?.numUpdatedRows
+        ?? (result as { affectedRows?: unknown } | undefined)?.affectedRows
+        ?? (result as { changes?: unknown } | undefined)?.changes
+        ?? 0,
+      )
+      return updated > 0
+    },
+    async deleteDelivery(id) {
+      await (await database()).deleteFrom(DELIVERIES).where('id', '=', id).execute()
     },
     async deliveriesOf(endpointId, limit = 100) {
       const rows = await (await database()).selectFrom(DELIVERIES).where('endpoint_id', '=', endpointId).selectAll().orderBy('created_at', 'desc').orderBy('attempt', 'desc').limit(limit).execute()
@@ -590,7 +620,14 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
   else {
     await store.insertDelivery(delivery)
   }
-  await enqueue(delivery.id, delaySeconds)
+  try {
+    await enqueue(delivery.id, delaySeconds)
+  }
+  catch (error) {
+    // Release the claimed row if enqueue failed so a caller retry can still fan out.
+    await store.deleteDelivery?.(delivery.id).catch(() => {})
+    throw error
+  }
   return delivery
 }
 
@@ -691,6 +728,8 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
     return { outcome: 'skipped', reason: 'The delivery no longer exists.' }
   if (delivery.status !== 'pending')
     return { outcome: 'skipped', reason: `The attempt already ${delivery.status}.` }
+  if (store.claimPendingDelivery && !await store.claimPendingDelivery(delivery.id))
+    return { outcome: 'skipped', reason: 'The attempt is already being delivered.' }
   const endpoint = await store.getEndpoint(delivery.endpointId)
   if (!endpoint || endpoint.status !== 'active') {
     await store.updateDelivery(delivery.id, { status: 'failed', responseExcerpt: endpoint ? 'Endpoint disabled.' : 'Endpoint deleted.', completedAt: now() })

@@ -196,12 +196,23 @@ export class AdyenDriver implements PaymentDriver {
       method,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(30_000),
     })
 
     if (response.status === 204)
       return undefined as T
     const text = await response.text()
-    const body = text ? JSON.parse(text) : undefined
+    let body: unknown
+    if (text) {
+      try {
+        body = JSON.parse(text)
+      }
+      catch {
+        if (!response.ok)
+          throw new PaymentProviderError('adyen', response.status, response.statusText || text.slice(0, 200), null)
+        throw new PaymentProviderError('adyen', response.status, 'Invalid JSON response from Adyen API', null)
+      }
+    }
     if (!response.ok) {
       const error = body as { message?: string, errorCode?: string } | undefined
       throw new PaymentProviderError('adyen', response.status, error?.message ?? response.statusText, error?.errorCode ?? null)
@@ -209,7 +220,7 @@ export class AdyenDriver implements PaymentDriver {
     return body as T
   }
 
-  /** Refuse a return URL off the application's origin. */
+  /** Refuse a return URL off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
     try {
@@ -218,6 +229,8 @@ export class AdyenDriver implements PaymentDriver {
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
+      throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl)
       return
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)

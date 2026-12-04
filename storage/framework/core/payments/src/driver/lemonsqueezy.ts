@@ -172,15 +172,26 @@ export class LemonSqueezyDriver implements PaymentDriver {
       method,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(30_000),
     })
 
     const text = await response.text()
-    const body = text ? JSON.parse(text) : {}
+    let body: Record<string, unknown> = {}
+    if (text) {
+      try {
+        body = JSON.parse(text) as Record<string, unknown>
+      }
+      catch {
+        if (!response.ok)
+          throw new PaymentProviderError('lemonsqueezy', response.status, response.statusText || text.slice(0, 200), null)
+        throw new PaymentProviderError('lemonsqueezy', response.status, 'Invalid JSON response from Lemon Squeezy API', null)
+      }
+    }
     if (!response.ok) {
       const error = (body as { errors?: Array<{ detail?: string, title?: string, code?: string }> }).errors?.[0]
       throw new PaymentProviderError('lemonsqueezy', response.status, error?.detail ?? error?.title ?? response.statusText, error?.code ?? null)
     }
-    return body
+    return body as { data: T, meta?: { page?: { lastPage?: number } } }
   }
 
   /** Every page of a list, a hundred at a time. */
@@ -198,7 +209,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
     return { data: { type: 'stores', id: String(this.config.storeId) } }
   }
 
-  /** Refuse a success page off the application's origin. */
+  /** Refuse a success page off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
     try {
@@ -207,6 +218,8 @@ export class LemonSqueezyDriver implements PaymentDriver {
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
+      throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl)
       return
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
@@ -214,10 +227,14 @@ export class LemonSqueezyDriver implements PaymentDriver {
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
   }
 
-  /** The store's currency, which every custom price is in. Read once. */
+  /** The store's currency, which every custom price is in. Read once (retrying after failure). */
   private currency(): Promise<string> {
     this.storeCurrency ??= this.request<Resource<{ currency: string }>>('GET', `/stores/${encodeURIComponent(this.config.storeId)}`)
       .then(result => result.data.attributes.currency.toLowerCase())
+      .catch((error) => {
+        this.storeCurrency = undefined
+        throw error
+      })
     return this.storeCurrency
   }
 

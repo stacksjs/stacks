@@ -1,7 +1,10 @@
 import type { UserModel } from '@stacksjs/orm'
 import type Stripe from 'stripe'
+import { services } from '@stacksjs/config'
+import { assertSameOriginUrl } from '../billable/checkout'
 import { stripe } from '../drivers/stripe'
 import { idempotencyFingerprint, stacksIdempotencyKey } from '../idempotency'
+import { isTestKey } from '../terminal'
 
 /**
  * A connected account's readiness, reduced to the questions a marketplace
@@ -141,6 +144,9 @@ export const manageConnectedAccount: ManageConnectedAccount = (() => {
     params: Partial<Stripe.AccountCreateParams> = {},
     options: CreateConnectedAccountOptions = {},
   ): Promise<Stripe.Response<Stripe.Account>> {
+    if (!isTestKey(services?.stripe?.secretKey))
+      throw new Error('[payments/connect] createTestConnectedAccount can only be called with a Stripe test key (sk_test_ / rk_test_).')
+
     const defaults: Stripe.AccountCreateParams = {
       ...connectedAccountDefaults(params),
       email: user.email ?? undefined,
@@ -168,6 +174,8 @@ export const manageConnectedAccount: ManageConnectedAccount = (() => {
 
     if (!options?.refreshUrl || !options?.returnUrl)
       throw new Error('[payments/connect] accountOnboardingLink requires refreshUrl and returnUrl')
+    assertSameOriginUrl(options.refreshUrl, 'refreshUrl')
+    assertSameOriginUrl(options.returnUrl, 'returnUrl')
 
     // No idempotency key. Account links are single-use and expire in minutes,
     // so a cached response would hand a merchant a dead link and strand them

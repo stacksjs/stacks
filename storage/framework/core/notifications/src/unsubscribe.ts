@@ -110,7 +110,8 @@ export interface UnsubscribeLinkOptions {
  * and the preferences page.
  */
 export function notificationUnsubscribeLinks(userId: number, options: UnsubscribeLinkOptions = {}): NotificationUnsubscribe {
-  const base = String(options.baseUrl || process.env.APP_URL || 'http://localhost').replace(/\/$/, '')
+  const rawBase = String(options.baseUrl || process.env.APP_URL || 'http://localhost').trim().replace(/\/+$/, '')
+  const base = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`
   const token = notificationUnsubscribeToken(userId, options.channel ?? 'email', options.category ?? 'marketing')
   const path = (value: string): string => value.startsWith('/') ? value : `/${value}`
   return {

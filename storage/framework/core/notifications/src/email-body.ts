@@ -137,7 +137,12 @@ function escapeHtml(s: string): string {
  * payload's `locale` (see {@link NotificationFrameLocale}); English without one.
  */
 export async function notificationEmailHtml(payload: NotificationEmailPayload): Promise<string> {
-  const unsubscribe = payload.unsubscribe?.url ? payload.unsubscribe : undefined
+  const safeActionUrl = payload.action?.url ? safeHeaderUrl(payload.action.url) : null
+  const safeUnsubscribeUrl = payload.unsubscribe?.url ? safeHeaderUrl(payload.unsubscribe.url) : null
+  const safePreferencesUrl = payload.unsubscribe?.preferencesUrl ? safeHeaderUrl(payload.unsubscribe.preferencesUrl) : null
+  const unsubscribe = safeUnsubscribeUrl
+    ? { ...payload.unsubscribe!, url: safeUnsubscribeUrl, preferencesUrl: safePreferencesUrl ?? undefined }
+    : undefined
   const strings = notificationFrameStrings(payload.locale, payload.strings)
   try {
     const { html } = await templateByName(payload.emailTemplate?.name || 'notification', {
@@ -152,7 +157,7 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
         copyrightNotice: strings.copyright,
         unsubscribeLabel: strings.unsubscribe,
         preferencesLabel: strings.preferences,
-        ...(payload.action?.url ? { actionUrl: payload.action.url, actionLabel: payload.action.label || strings.action } : {}),
+        ...(safeActionUrl ? { actionUrl: safeActionUrl, actionLabel: payload.action?.label || strings.action } : {}),
         ...(unsubscribe
           ? {
               unsubscribeUrl: unsubscribe.url,
@@ -168,7 +173,7 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
   catch {
     // The fallback below still carries the message.
   }
-  const action = payload.action?.url ? `<p><a href="${escapeHtml(payload.action.url)}">${escapeHtml(payload.action.label || payload.action.url)}</a></p>` : ''
+  const action = safeActionUrl ? `<p><a href="${escapeHtml(safeActionUrl)}">${escapeHtml(payload.action?.label || safeActionUrl)}</a></p>` : ''
   const footer = unsubscribe ? `<p>${escapeHtml(unsubscribe.notice || strings.unsubscribeNotice)} <a href="${escapeHtml(unsubscribe.url)}">${escapeHtml(strings.unsubscribe)}</a></p>` : ''
   return `<p>${escapeHtml(payload.body)}</p>${action}${footer}`
 }

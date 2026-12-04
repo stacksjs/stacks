@@ -80,7 +80,11 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
 
   constructor(config: TwilioConfig, verifyServiceSid?: string, transport: TwilioTransportOptions = {}) {
     this.config = { ...config }
-    this.fetcher = transport.fetch ?? ((input, init) => fetch(input, init)) as typeof fetch
+    this.fetcher = transport.fetch ?? ((input, init) => fetch(input, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+      ...init,
+    })) as typeof fetch
     this.maxRetries = transport.maxRetries ?? 3
     this.verifyServiceSid = verifyServiceSid
   }
@@ -95,6 +99,16 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       const results = await this.sendBulk(
         recipients.map(to => ({ ...message, to })),
       )
+      const failures = results.filter(r => !r.success)
+      if (failures.length > 0) {
+        return {
+          ...failures[0]!,
+          success: false,
+          error: failures.length === 1
+            ? failures[0]!.error
+            : `${failures.length} of ${results.length} recipients failed (first: ${failures[0]!.error ?? 'unknown error'})`,
+        }
+      }
       return results[0] ?? {
         success: false,
         to: recipients[0] ?? '',
@@ -164,7 +178,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
 
       const response = await fetchWithRetry(
         this.fetcher,
-        `${API_BASE}/Accounts/${this.config.accountSid}/Messages.json`,
+        `${API_BASE}/Accounts/${encodeURIComponent(this.config.accountSid)}/Messages.json`,
         {
           method: 'POST',
           headers: {
@@ -176,7 +190,33 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         this.maxRetries,
       )
 
-      const data = await response.json() as TwilioMessageResponse
+      const text = await response.text()
+      let data: TwilioMessageResponse = {} as TwilioMessageResponse
+      if (text) {
+        try {
+          data = JSON.parse(text) as TwilioMessageResponse
+        }
+        catch {
+          if (!response.ok) {
+            return {
+              success: false,
+              to,
+              error: response.statusText || `HTTP ${response.status}`,
+              provider: 'twilio',
+              outcome: response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected',
+              httpStatus: response.status,
+            }
+          }
+          return {
+            success: false,
+            to,
+            error: 'Twilio returned invalid JSON',
+            provider: 'twilio',
+            outcome: 'unknown',
+            httpStatus: response.status,
+          }
+        }
+      }
 
       if (!response.ok) {
         return {
@@ -294,7 +334,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
   async getReceipt(messageId: string): Promise<TwilioReceipt> {
     if (!/^SM[a-f0-9]{32}$/i.test(messageId) && !/^MM[a-f0-9]{32}$/i.test(messageId))
       throw new Error('Invalid Twilio message SID')
-    const response = await this.fetcher(`${API_BASE}/Accounts/${this.config.accountSid}/Messages/${messageId}.json`, {
+    const response = await this.fetcher(`${API_BASE}/Accounts/${encodeURIComponent(this.config.accountSid)}/Messages/${encodeURIComponent(messageId)}.json`, {
       headers: { Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}` },
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
@@ -345,7 +385,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
    */
   async getBalance(): Promise<{ balance: number, currency: string }> {
     const response = await this.fetcher(
-      `${API_BASE}/Accounts/${this.config.accountSid}/Balance.json`,
+      `${API_BASE}/Accounts/${encodeURIComponent(this.config.accountSid)}/Balance.json`,
       {
         headers: {
           Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}`,
@@ -395,7 +435,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       }
 
       const response = await this.fetcher(
-        `${VERIFY_API_BASE}/Services/${this.verifyServiceSid}/Verifications`,
+        `${VERIFY_API_BASE}/Services/${encodeURIComponent(this.verifyServiceSid)}/Verifications`,
         {
           method: 'POST',
           headers: {
@@ -449,7 +489,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       body.append('Code', request.code)
 
       const response = await this.fetcher(
-        `${VERIFY_API_BASE}/Services/${this.verifyServiceSid}/VerificationCheck`,
+        `${VERIFY_API_BASE}/Services/${encodeURIComponent(this.verifyServiceSid)}/VerificationCheck`,
         {
           method: 'POST',
           headers: {

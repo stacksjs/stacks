@@ -251,12 +251,23 @@ export class PaddleDriver implements PaymentDriver {
       method,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(30_000),
     })
 
     if (response.status === 204)
       return undefined as T
     const text = await response.text()
-    const body = text ? JSON.parse(text) : undefined
+    let body: unknown
+    if (text) {
+      try {
+        body = JSON.parse(text)
+      }
+      catch {
+        if (!response.ok)
+          throw new PaymentProviderError('paddle', response.status, response.statusText || text.slice(0, 200), null)
+        throw new PaymentProviderError('paddle', response.status, 'Invalid JSON response from Paddle API', null)
+      }
+    }
     if (!response.ok) {
       const error = (body as { error?: { code?: string, detail?: string } } | undefined)?.error
       throw new PaymentProviderError('paddle', response.status, error?.detail ?? response.statusText, error?.code ?? null)
@@ -264,7 +275,7 @@ export class PaddleDriver implements PaymentDriver {
     return (body as { data: T }).data
   }
 
-  /** Refuse a success page off the application's origin. */
+  /** Refuse a success page off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
     try {
@@ -273,6 +284,8 @@ export class PaddleDriver implements PaymentDriver {
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
+      throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl)
       return
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)

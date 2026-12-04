@@ -74,8 +74,11 @@ function signedUrl(request: Request, publicUrl?: string): string {
   if (publicUrl)
     return publicUrl
   const url = new URL(request.url, 'http://localhost')
-  const base = String(process.env.APP_URL || '').replace(/\/$/, '')
-  return base ? `${base}${url.pathname}${url.search}` : url.href
+  const rawBase = String(process.env.APP_URL || '').trim().replace(/\/+$/, '')
+  if (!rawBase)
+    return url.href
+  const base = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`
+  return `${base}${url.pathname}${url.search}`
 }
 
 /**

@@ -83,7 +83,11 @@ export const BroadcastNotificationDriver = {
         return { delivered: false, channel, event, reason: 'realtime server not running' }
       }
 
-      const isPrivate = options.private ?? (options.userId !== undefined)
+      const isPrivate = options.private !== undefined
+        ? options.private
+        : options.channel !== undefined
+          ? options.channel.startsWith('private-')
+          : options.userId !== undefined
       emit(channel, event, options.data, { private: isPrivate })
       log.info(`[notifications] broadcast to '${channel}' (${event})`)
       return { delivered: true, channel, event }

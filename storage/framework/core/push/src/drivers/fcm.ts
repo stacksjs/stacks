@@ -301,7 +301,7 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
 
   try {
     const accessToken = await getAccessToken(credentials)
-    const url = `${FCM_V1_URL}/${credentials.projectId}/messages:send`
+    const url = `${FCM_V1_URL}/${encodeURIComponent(credentials.projectId)}/messages:send`
 
     // One default for both platforms. An unset priority was `high` on Android
     // and APNs priority 5, Apple's power-saving delivery, on iOS.
@@ -442,7 +442,7 @@ export async function sendToTopic(
  */
 async function setTopicSubscription(credentials: FCMConfig, token: string, topic: string, subscribe: boolean): Promise<boolean> {
   const accessToken = await getAccessToken(credentials)
-  const base = `${FCM_V1_URL}/${credentials.projectId}/registrations/${encodeURIComponent(token)}/topicSubscriptions`
+  const base = `${FCM_V1_URL}/${encodeURIComponent(credentials.projectId!)}/registrations/${encodeURIComponent(token)}/topicSubscriptions`
 
   // The topic is a query parameter when subscribing and a path segment when
   // unsubscribing. That asymmetry is the API's, not a transcription slip.
@@ -450,16 +450,20 @@ async function setTopicSubscription(credentials: FCMConfig, token: string, topic
     ? `${base}?topic_name=${encodeURIComponent(topic)}`
     : `${base}/${encodeURIComponent(topic)}`
 
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+  }
+  if (subscribe)
+    headers['Content-Type'] = 'application/json'
+
   const response = await fetch(url, {
     method: subscribe ? 'POST' : 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: '{}',
+    headers,
+    ...(subscribe ? { body: '{}' } : {}),
     redirect: 'error',
     signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
   })
+  await response.body?.cancel().catch(() => {})
 
   // 409 on subscribe means the subscription already exists, which is the state
   // the caller asked for.
@@ -469,6 +473,21 @@ async function setTopicSubscription(credentials: FCMConfig, token: string, topic
   // Deliberately without the token: it identifies a device.
   log.error(`FCM topic ${subscribe ? 'subscribe' : 'unsubscribe'} failed for topic ${topic}: HTTP ${response.status}`)
   return false
+}
+
+async function mapTopicSubscriptions(credentials: FCMConfig, tokens: string[], topic: string, subscribe: boolean): Promise<boolean> {
+  const results: boolean[] = Array.from({ length: tokens.length })
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(MAX_MULTICAST_CONCURRENCY, tokens.length) }, async () => {
+    while (true) {
+      const index = cursor++
+      if (index >= tokens.length)
+        break
+      results[index] = await setTopicSubscription(credentials, tokens[index]!, topic, subscribe)
+    }
+  })
+  await Promise.all(workers)
+  return results.every(Boolean)
 }
 
 /**
@@ -488,9 +507,7 @@ async function requireServiceAccount(operation: string): Promise<FCMConfig> {
  */
 export async function subscribeToTopic(tokens: string[], topic: string): Promise<boolean> {
   const credentials = await requireServiceAccount('topic subscription')
-
-  const results = await Promise.all(tokens.map(token => setTopicSubscription(credentials, token, topic, true)))
-  return results.every(Boolean)
+  return mapTopicSubscriptions(credentials, tokens, topic, true)
 }
 
 /**
@@ -498,9 +515,7 @@ export async function subscribeToTopic(tokens: string[], topic: string): Promise
  */
 export async function unsubscribeFromTopic(tokens: string[], topic: string): Promise<boolean> {
   const credentials = await requireServiceAccount('topic unsubscription')
-
-  const results = await Promise.all(tokens.map(token => setTopicSubscription(credentials, token, topic, false)))
-  return results.every(Boolean)
+  return mapTopicSubscriptions(credentials, tokens, topic, false)
 }
 
 export { send as Send }
