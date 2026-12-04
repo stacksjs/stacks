@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Commerce
 
-Comprehensive e-commerce module with 21 sub-modules in the `commerce` namespace and 42 models.
+Comprehensive e-commerce module with 21 sub-modules in the `commerce` namespace and 41 models.
 
 ## Key Paths
 - Core package: `storage/framework/core/commerce/src/`
