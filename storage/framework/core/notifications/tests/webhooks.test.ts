@@ -10,6 +10,7 @@ import { InvalidWebhookSignature, verifySignedWebhook } from '@stacksjs/security
 import {
   configureWebhooks,
   createWebhookEndpoint,
+  deleteWebhookEndpoint,
   deliverWebhook,
   disableWebhookEndpoint,
   dispatchWebhook,
@@ -159,6 +160,19 @@ describe('retries and disabling', () => {
       offA()
       offB()
     }
+  })
+})
+
+describe('deleting an endpoint', () => {
+  test('removes it and its log, and an attempt already queued stops', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/deleted`, events: ['*'] })
+    await dispatchWebhook(team, 'batch.completed', {})
+    await deleteWebhookEndpoint(endpoint.id)
+    expect(await findWebhookEndpoint(endpoint.id)).toBeNull()
+    expect(await webhookDeliveries(endpoint.id)).toEqual([])
+    expect((await deliverWebhook(queued.shift()!.id)).outcome).toBe('skipped')
+    expect(received).toHaveLength(0)
+    await expect(deleteWebhookEndpoint(endpoint.id)).rejects.toThrow()
   })
 })
 

@@ -96,6 +96,17 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   expect(app).toEqual([{ provider: 'shopify', name: 'Commerce events' }])
 })
 
+test('deleting an endpoint removes it and its delivery log', async () => {
+  const store = databaseWebhookStore()
+  const id = crypto.randomUUID()
+  await store.insertEndpoint({ id, ownerType: 'team', ownerId: '8', url: 'https://example.com/gone', events: ['*'], secret: 'whsec_x', previousSecret: null, previousSecretExpiresAt: null, status: 'active', failureCount: 0, disabledAt: null, disabledReason: null, createdAt: 1 })
+  await store.insertDelivery({ id: crypto.randomUUID(), endpointId: id, event: 'batch.completed', messageId: 'msg_gone', payload: '{}', payloadHash: 'h', attempt: 1, status: 'pending', statusCode: null, durationMs: null, responseExcerpt: null, scheduledAt: 1, completedAt: null, createdAt: 1 })
+  await store.deleteEndpoint(id)
+  expect(await store.getEndpoint(id)).toBeNull()
+  expect(await store.deliveriesOf(id)).toEqual([])
+  expect(await store.hasMessage('msg_gone')).toBe(false)
+})
+
 test('the dashboard listing and the OutboundWebhookEndpoint model read the store\'s rows, never the secrets', async () => {
   const store = databaseWebhookStore()
   const id = crypto.randomUUID()

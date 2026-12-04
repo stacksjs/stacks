@@ -93,6 +93,8 @@ export interface WebhookStore {
   updateEndpoint: (id: string, patch: Partial<WebhookEndpoint>) => Promise<void>
   /** The owner's endpoints, active or not. */
   endpointsOf: (owner: WebhookOwner) => Promise<WebhookEndpoint[]>
+  /** Remove an endpoint and its delivery log. */
+  deleteEndpoint: (id: string) => Promise<void>
   insertDelivery: (delivery: WebhookDelivery) => Promise<void>
   getDelivery: (id: string) => Promise<WebhookDelivery | null>
   updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
@@ -113,6 +115,13 @@ export function memoryWebhookStore(): WebhookStore {
     async getEndpoint(id) { const found = endpoints.get(id); return found ? { ...found } : null },
     async updateEndpoint(id, patch) { const found = endpoints.get(id); if (found) endpoints.set(id, { ...found, ...patch }) },
     async endpointsOf(owner) { return [...endpoints.values()].filter(e => e.ownerType === owner.type && e.ownerId === String(owner.id)).map(e => ({ ...e })) },
+    async deleteEndpoint(id) {
+      endpoints.delete(id)
+      for (const [deliveryId, delivery] of deliveries) {
+        if (delivery.endpointId === id)
+          deliveries.delete(deliveryId)
+      }
+    },
     async insertDelivery(delivery) { deliveries.set(delivery.id, { ...delivery }) },
     async getDelivery(id) { const found = deliveries.get(id); return found ? { ...found } : null },
     async updateDelivery(id, patch) { const found = deliveries.get(id); if (found) deliveries.set(id, { ...found, ...patch }) },
@@ -250,6 +259,11 @@ export function databaseWebhookStore(): WebhookStore {
     async endpointsOf(owner) {
       const rows = await (await database()).selectFrom(ENDPOINTS).where('owner_type', '=', owner.type).where('owner_id', '=', String(owner.id)).selectAll().execute()
       return await Promise.all((rows as Array<Record<string, any>>).map(fromEndpointRow))
+    },
+    async deleteEndpoint(id) {
+      const db = await database()
+      await db.deleteFrom(DELIVERIES).where('endpoint_id', '=', id).execute()
+      await db.deleteFrom(ENDPOINTS).where('id', '=', id).execute()
     },
     async insertDelivery(delivery) {
       await (await database()).insertInto(DELIVERIES).values(toDeliveryRow(delivery)).execute()
@@ -454,6 +468,15 @@ export async function webhookEndpoints(owner: WebhookOwner): Promise<WebhookEndp
 /** One endpoint, or `null`. */
 export async function findWebhookEndpoint(endpointId: string): Promise<WebhookEndpoint | null> {
   return await current().store.getEndpoint(endpointId)
+}
+
+/**
+ * Remove an endpoint and its delivery log. Attempts already queued for it
+ * find it gone and stop.
+ */
+export async function deleteWebhookEndpoint(endpointId: string): Promise<void> {
+  await endpointOrThrow(endpointId)
+  await current().store.deleteEndpoint(endpointId)
 }
 
 /**

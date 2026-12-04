@@ -119,6 +119,7 @@ Set any of these in `notification.webhooks`, or at runtime with
 
 ```typescript
 import {
+  deleteWebhookEndpoint,
   disableWebhookEndpoint,
   enableWebhookEndpoint,
   redeliverWebhook,
@@ -137,11 +138,13 @@ await redeliverWebhook(log[0].id) // the same body, under the same message id
 const { secret } = await rotateWebhookSecret(endpoint.id, { overlapSeconds: 86_400 })
 await disableWebhookEndpoint(endpoint.id, 'Paused by the customer')
 await enableWebhookEndpoint(endpoint.id)
+await deleteWebhookEndpoint(endpoint.id) // the endpoint and its delivery log
 ```
 
 A new URL is checked like a registration. During a rotation's overlap, each
 delivery carries a `v1` signature for both secrets, so a receiver holding
-either one accepts it.
+either one accepts it. Deleting an endpoint removes its delivery log too, and
+an attempt already queued for it is skipped.
 
 These are the building blocks for your customer-facing routes: resolve the
 owner from the signed-in user (their team, say), and call them with it. Check
