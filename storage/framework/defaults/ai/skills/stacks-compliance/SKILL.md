@@ -60,6 +60,7 @@ setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
 | `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
 | `idle-timeout` | `auth.idleTimeout` | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
+| `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
 | `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
@@ -88,4 +89,4 @@ A setting a profile changes goes through `complianceDefault()` from
 The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
-covers the profile and the secure development settings.
+covers the profile, access reviews and the secure development settings.

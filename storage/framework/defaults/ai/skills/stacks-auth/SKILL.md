@@ -66,6 +66,8 @@ auth/src/
 ├── policy.ts              # BasePolicy class + discovery
 ├── authorizable.ts        # User authorization mixin
 ├── rbac.ts                # Full RBAC system
+├── access-review.ts       # accessReview(): every account, its grants, MFA, last sign-in
+├── last-login.ts          # recordSignIn(): stamps users.last_login_at
 ├── email-verification.ts  # Email verification flow
 └── session-auth.ts        # Session-based SPA auth
 ```
@@ -106,6 +108,13 @@ Never store or compare the raw secret:
 - `SessionAuth.refresh(sessionId, ttlMs?): Promise<boolean>`, rejects non-positive or non-finite TTLs without changing the session
 
 Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fingerprint checks, transactional logout and refresh, and timing-safe password comparison with a dummy bcrypt hash. Sessions survive process restarts and are shared by workers through the configured database.
+
+## Last sign-in and access reviews
+
+- A sign-in that issues a session stamps `users.last_login_at` through `recordSignIn(userId)` (`last-login.ts`), after the credential is issued and inside the sign-in's transaction. `Auth.loginUsingId` does it, so every shipped sign-in action does; `register()`, `Auth.login`, `requestUserTokenWithClient` and `SessionAuth.login` call it themselves. A token refresh does not.
+- `Auth.loginUsingId(id, { recordSignIn: false })` when someone acts as the user (the debugbar's "Sign in as").
+- The column comes from `ensureUsersAuthColumns`. Without it, `recordSignIn` returns `false` and logs once; sign-in still works.
+- `accessReview()` (`access-review.ts`) lists every account that can sign in: roles, direct permissions (`getUserDirectPermissions`, not role-derived), TOTP and passkey count, last sign-in. `buddy access:review [--json|--csv]` prints it. See `docs/compliance/access-reviews.md`.
 
 ## Durable database browser sessions
 

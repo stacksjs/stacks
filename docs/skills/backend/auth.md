@@ -22,6 +22,7 @@ source and retained evidence; driver limits are explicit.
 - Authorization Gates (gate.ts)
 - RBAC System (rbac.ts)
 - Session Auth (session-auth.ts)
+- Last sign-in and access reviews
 - Email Verification (email-verification.ts)
 - Password Reset (password/reset.ts)
 - Registration (register.ts)

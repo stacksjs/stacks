@@ -11,8 +11,9 @@ Use for SOC 2/HIPAA readiness - buddy compliance:check, its checks and criteria 
 Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
 source and retained evidence. Operators running the check should read
-[Compliance Check](/guide/buddy/compliance) and
-[Compliance Profile](/compliance/profile).
+[Compliance Check](/guide/buddy/compliance),
+[Compliance Profile](/compliance/profile) and
+[Access Reviews](/compliance/access-reviews).
 
 ## Inside the skill
 
