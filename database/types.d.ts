@@ -52,6 +52,7 @@ declare module '@stacksjs/database' {
       expires_at: string
       last_used_at: string
       revoked_at: string
+      suspended_at: string
     }
     auction_items: {
       // columns
