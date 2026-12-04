@@ -27,7 +27,7 @@
 import type { OutboundWebhookConfig, WebhookEventDefinition } from '@stacksjs/types'
 import { createHash, randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { assertPublicOutboundUrl, decrypt, encrypt, fetchPublicUrl, generateWebhookSecret, signWebhook } from '@stacksjs/security'
+import { assertPublicOutboundUrl, decrypt, encrypt, fetchPublicUrl, generateWebhookSecret, OutboundUrlError, signWebhook } from '@stacksjs/security'
 import type { OutboundUrlOptions } from '@stacksjs/security'
 
 /** Who an endpoint belongs to: a team, a user, an account. */
@@ -96,6 +96,12 @@ export interface WebhookStore {
   /** Remove an endpoint and its delivery log. */
   deleteEndpoint: (id: string) => Promise<void>
   insertDelivery: (delivery: WebhookDelivery) => Promise<void>
+  /**
+   * Insert an attempt unless one with its id exists, atomically: answers
+   * whether this call inserted it. What makes two dispatches with the same
+   * idempotency key, in one process or two, fan out once.
+   */
+  claimDelivery: (delivery: WebhookDelivery) => Promise<boolean>
   getDelivery: (id: string) => Promise<WebhookDelivery | null>
   updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
   /** An endpoint's attempts, newest first. */
@@ -123,6 +129,12 @@ export function memoryWebhookStore(): WebhookStore {
       }
     },
     async insertDelivery(delivery) { deliveries.set(delivery.id, { ...delivery }) },
+    async claimDelivery(delivery) {
+      if (deliveries.has(delivery.id))
+        return false
+      deliveries.set(delivery.id, { ...delivery })
+      return true
+    },
     async getDelivery(id) { const found = deliveries.get(id); return found ? { ...found } : null },
     async updateDelivery(id, patch) { const found = deliveries.get(id); if (found) deliveries.set(id, { ...found, ...patch }) },
     async deliveriesOf(endpointId, limit = 100) { return [...deliveries.values()].filter(d => d.endpointId === endpointId).sort((a, b) => b.createdAt - a.createdAt || b.attempt - a.attempt).slice(0, limit).map(d => ({ ...d })) },
@@ -268,6 +280,21 @@ export function databaseWebhookStore(): WebhookStore {
     async insertDelivery(delivery) {
       await (await database()).insertInto(DELIVERIES).values(toDeliveryRow(delivery)).execute()
     },
+    async claimDelivery(delivery) {
+      const db = await database()
+      try {
+        await db.insertInto(DELIVERIES).values(toDeliveryRow(delivery)).execute()
+        return true
+      }
+      catch (error) {
+        // The primary key refused it: another dispatch holds the claim. Any
+        // other failure leaves no row behind, and is thrown.
+        const held = await db.selectFrom(DELIVERIES).where('id', '=', delivery.id).select('id').executeTakeFirst()
+        if (held)
+          return false
+        throw error
+      }
+    },
     async getDelivery(id) {
       const row = await (await database()).selectFrom(DELIVERIES).where('id', '=', id).selectAll().executeTakeFirst()
       return row ? fromDeliveryRow(row) : null
@@ -411,6 +438,18 @@ function validateDispatchEvent(event: string): void {
   validateEvents([event])
 }
 
+/** A receiver URL that passes the public-HTTPS checks, or an `invalid` WebhookError saying why not. */
+async function publicUrl(url: string, outbound: OutboundUrlOptions): Promise<string> {
+  try {
+    return (await assertPublicOutboundUrl(url, outbound)).href
+  }
+  catch (error) {
+    if (error instanceof OutboundUrlError)
+      throw new WebhookError(`That URL cannot receive webhooks: ${error.message.replace(/\.$/, '')}.`, 'invalid')
+    throw error
+  }
+}
+
 /**
  * Register an endpoint for an owner. The URL must be public HTTPS (checked
  * now and again at every delivery). Answers the endpoint and its secret: show
@@ -418,7 +457,7 @@ function validateDispatchEvent(event: string): void {
  */
 export async function createWebhookEndpoint(owner: WebhookOwner, input: { url: string, events: readonly string[] }): Promise<{ endpoint: WebhookEndpoint, secret: string }> {
   const { store, outbound, now } = current()
-  const url = (await assertPublicOutboundUrl(input.url, outbound)).href
+  const url = await publicUrl(input.url, outbound)
   const secret = generateWebhookSecret()
   const endpoint: WebhookEndpoint = {
     id: randomUUID(),
@@ -488,7 +527,7 @@ export async function updateWebhookEndpoint(endpointId: string, input: { url?: s
   const endpoint = await endpointOrThrow(endpointId)
   const patch: Partial<WebhookEndpoint> = {}
   if (input.url !== undefined)
-    patch.url = (await assertPublicOutboundUrl(input.url, outbound)).href
+    patch.url = await publicUrl(input.url, outbound)
   if (input.events !== undefined)
     patch.events = validateEvents(input.events)
   if (Object.keys(patch).length > 0)
@@ -523,11 +562,13 @@ function subscribed(endpoint: WebhookEndpoint, event: string): boolean {
   return endpoint.status === 'active' && (endpoint.events.includes('*') || endpoint.events.includes(event))
 }
 
-async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number): Promise<WebhookDelivery> {
+async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number): Promise<WebhookDelivery>
+async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number, claimId: string): Promise<WebhookDelivery | null>
+async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number, claimId?: string): Promise<WebhookDelivery | null> {
   const { store, enqueue, now } = current()
   const at = now()
   const delivery: WebhookDelivery = {
-    id: randomUUID(),
+    id: claimId ?? randomUUID(),
     endpointId: endpoint.id,
     event: base.event,
     messageId: base.messageId,
@@ -542,9 +583,21 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
     completedAt: null,
     createdAt: at,
   }
-  await store.insertDelivery(delivery)
+  if (claimId) {
+    if (!await store.claimDelivery(delivery))
+      return null
+  }
+  else {
+    await store.insertDelivery(delivery)
+  }
   await enqueue(delivery.id, delaySeconds)
   return delivery
+}
+
+/** The first attempt's id for one idempotent dispatch to one endpoint: the same in every process. */
+function claimIdFor(messageId: string, endpointId: string): string {
+  const hex = createHash('sha256').update(`${messageId}:${endpointId}`).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${(8 + (Number.parseInt(hex[16]!, 16) & 3)).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 function envelope(event: string, messageId: string, payload: unknown, at: number): string {
@@ -583,7 +636,12 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
   if (Buffer.byteLength(body) > maxPayloadBytes)
     throw new WebhookError(`The ${event} payload is ${Buffer.byteLength(body)} bytes, over the ${maxPayloadBytes} byte limit. Send a reference the receiver can fetch instead.`, 'too-large')
   const base = { event, messageId, payload: body, payloadHash: createHash('sha256').update(body).digest('hex') }
-  return await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0)))
+  if (!options.idempotencyKey)
+    return await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0)))
+  // Claimed per endpoint under a fixed id, so a dispatch racing this one with
+  // the same key (the check above passed for both) queues nothing twice.
+  const claimed = await Promise.all(endpoints.map(endpoint => queueAttempt(endpoint, base, 1, 0, claimIdFor(messageId, endpoint.id))))
+  return claimed.filter((delivery): delivery is WebhookDelivery => delivery !== null)
 }
 
 /** Send a `webhook.test` event to one endpoint, whatever it subscribes to. */

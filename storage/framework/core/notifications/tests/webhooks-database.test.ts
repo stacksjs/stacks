@@ -96,6 +96,16 @@ test('endpoints and attempts round-trip, with the secret encrypted at rest', asy
   expect(app).toEqual([{ provider: 'shopify', name: 'Commerce events' }])
 })
 
+test('a claimed delivery id is inserted once', async () => {
+  const store = databaseWebhookStore()
+  const endpointId = crypto.randomUUID()
+  await store.insertEndpoint({ id: endpointId, ownerType: 'team', ownerId: '9', url: 'https://example.com/claim', events: ['*'], secret: 'whsec_x', previousSecret: null, previousSecretExpiresAt: null, status: 'active', failureCount: 0, disabledAt: null, disabledReason: null, createdAt: 1 })
+  const delivery = { id: crypto.randomUUID(), endpointId, event: 'batch.completed', messageId: 'msg_claim', payload: '{}', payloadHash: 'h', attempt: 1, status: 'pending' as const, statusCode: null, durationMs: null, responseExcerpt: null, scheduledAt: 1, completedAt: null, createdAt: 1 }
+  const claims = await Promise.all([store.claimDelivery(delivery), store.claimDelivery(delivery)])
+  expect(claims.filter(Boolean)).toHaveLength(1)
+  expect(await store.deliveriesOf(endpointId)).toHaveLength(1)
+})
+
 test('deleting an endpoint removes it and its delivery log', async () => {
   const store = databaseWebhookStore()
   const id = crypto.randomUUID()

@@ -96,6 +96,17 @@ describe('fan-out', () => {
     // The same idempotency key fans out once.
     expect(await dispatchWebhook(team, 'batch.completed', { batchId: 42 }, { idempotencyKey: 'batch:42' })).toEqual([])
   })
+
+  test('two dispatches racing with the same idempotency key fan out once', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/race`, events: ['*'] })
+    const [first, second] = await Promise.all([
+      dispatchWebhook(team, 'batch.completed', { batchId: 7 }, { idempotencyKey: 'batch:7' }),
+      dispatchWebhook(team, 'batch.completed', { batchId: 7 }, { idempotencyKey: 'batch:7' }),
+    ])
+    expect(first!.length + second!.length).toBe(1)
+    expect(queued).toHaveLength(1)
+    expect(await webhookDeliveries(endpoint.id)).toHaveLength(1)
+  })
 })
 
 describe('retries and disabling', () => {
@@ -249,9 +260,9 @@ describe('secrets, tests and redelivery', () => {
 describe('SSRF', () => {
   test('private and loopback addresses are refused, at registration and at delivery', async () => {
     configureWebhooks({ outbound: {} })
-    await expect(createWebhookEndpoint(team, { url: 'https://127.0.0.1/hook', events: ['*'] })).rejects.toThrow()
-    await expect(createWebhookEndpoint(team, { url: 'https://10.0.0.5/hook', events: ['*'] })).rejects.toThrow()
-    await expect(createWebhookEndpoint(team, { url: 'http://example.com/hook', events: ['*'] })).rejects.toThrow()
+    // Refused as invalid input, so a route can answer 422 rather than 500.
+    for (const url of ['https://127.0.0.1/hook', 'https://10.0.0.5/hook', 'http://example.com/hook'])
+      await expect(createWebhookEndpoint(team, { url, events: ['*'] })).rejects.toMatchObject({ name: 'WebhookError', code: 'invalid' })
 
     // Registered while allowed, refused once the guard is back on.
     configureWebhooks({ outbound: { allowPrivate: true, allowHttp: true } })

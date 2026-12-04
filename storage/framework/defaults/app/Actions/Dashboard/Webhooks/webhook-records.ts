@@ -2,7 +2,6 @@ import type { WebhookDelivery, WebhookEndpoint } from '@stacksjs/notifications/w
 import type { RequestInstance } from '@stacksjs/types'
 import { WebhookError } from '@stacksjs/notifications/webhooks'
 import { response } from '@stacksjs/router'
-import { OutboundUrlError } from '@stacksjs/security'
 import { dashboardOperationalError } from '../dashboard-response'
 import { dashboardRequestValue } from '../dashboard-request'
 
@@ -77,16 +76,15 @@ export function serializeWebhookDelivery(delivery: WebhookDelivery): Record<stri
   }
 }
 
-/** A `WebhookError` as the status it means; anything else is an operational failure. */
+/**
+ * A `WebhookError` as the status it means - a private, loopback or non-HTTPS
+ * URL is one, `invalid` - and anything else an operational failure.
+ */
 export function webhookErrorResponse(error: unknown, message: string, action: string): Response {
   if (error instanceof WebhookError) {
     const status = error.code === 'not-found' ? 404 : error.code === 'too-large' ? 413 : 422
     return response.json({ message: error.message }, status)
   }
-  // A private, loopback or non-HTTPS URL, or one that does not resolve: the
-  // request was wrong, not the server.
-  if (error instanceof OutboundUrlError)
-    return response.json({ message: `That URL cannot receive webhooks: ${error.message}.` }, 422)
   return dashboardOperationalError(error, message, action)
 }
 

@@ -66,7 +66,8 @@ await dispatchWebhook({ type: 'team', id: team.id }, 'batch.completed', { batchI
 
 Each subscribed, active endpoint gets a `DeliverWebhookJob` on the `webhooks`
 queue. With an `idempotencyKey`, sending the same event for the same owner
-again does nothing.
+again does nothing, even when two sends race in different processes: each
+endpoint's first attempt is claimed under an id derived from the key.
 
 The body is a JSON envelope:
 
@@ -143,7 +144,9 @@ await enableWebhookEndpoint(endpoint.id)
 await deleteWebhookEndpoint(endpoint.id) // the endpoint and its delivery log
 ```
 
-A new URL is checked like a registration. During a rotation's overlap, each
+A new URL is checked like a registration. A private, loopback or non-HTTPS URL
+is refused with a `WebhookError` whose `code` is `invalid`, so a route answers
+it with 422. During a rotation's overlap, each
 delivery carries a `v1` signature for both secrets, so a receiver holding
 either one accepts it. Deleting an endpoint removes its delivery log too, and
 an attempt already queued for it is skipped.
