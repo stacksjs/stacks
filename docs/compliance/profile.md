@@ -29,9 +29,11 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 
 | Setting | No profile | `soc2` | `hipaa` | Why |
 | --- | --- | --- | --- | --- |
-| Audit record retention | kept until you prune them | 366 days | 2,192 days (6 years) | SOC 2 auditors sample a year of evidence. HIPAA requires six years for security documentation (45 CFR 164.316(b)(2)). |
+| Audit record retention (`logging.auditRetentionDays`) | every row kept | 366 days | 2,192 days (6 years) | SOC 2 auditors sample a year of evidence. HIPAA requires six years for security documentation (45 CFR 164.316(b)(2)). |
 
-More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, automatic logoff, password policy, audit logging, encryption at rest, database TLS and backups.
+The audit retention is applied by a daily prune of the audit tables. See [Audit Logging](/compliance/audit-logging#retention).
+
+More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, automatic logoff, password policy, encryption at rest, database TLS and backups.
 
 ## See what is still missing
 

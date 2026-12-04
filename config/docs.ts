@@ -224,6 +224,7 @@ const config: BunPressOptions = {
             { text: 'Compliance Profile', link: '/compliance/profile' },
             { text: 'Compliance Check', link: '/guide/buddy/compliance' },
             { text: 'Access Reviews', link: '/compliance/access-reviews' },
+            { text: 'Audit Logging', link: '/compliance/audit-logging' },
             { text: 'Secure Development', link: '/compliance/secure-development' },
           ],
         },

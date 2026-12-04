@@ -33,8 +33,9 @@ Checked against SOC 2 (the profile in config/compliance.ts).
                             No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.
                             Fix: Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.
   pass    log-retention     Logs are kept long enough to audit [CC7.2]
+  pass    audit-retention   Audit records are kept long enough to audit [CC7.2]
 
-8 passed, 1 failed, 2 to check by hand
+9 passed, 1 failed, 2 to check by hand
 ```
 
 ## Which standard it checks against
@@ -90,6 +91,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `audit-trail` | Every loaded model with the `useAuth` trait (`User`, and CMS `Author` when the CMS is on) has `useAudit` or `useActivityLog`. | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `buddy db:backup` has an offsite destination: `DB_BACKUP_DESTINATION`, or `backups.destination` in `config/database.ts`. | A1.2 | 164.308(a)(7)(ii)(A) |
 | `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2, 2,192 days (6 years) for HIPAA. `0` keeps every file. Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `audit-retention` | Audit rows are kept at least as long as the standard asks, by the same minimums. `0` keeps every row. The value is the one the daily audit prune uses: `AUDIT_RETENTION_DAYS`, then `auditRetentionDays` in `config/logging.ts`, then the app's own profile. So a `--profile hipaa` run fails an app on the `soc2` profile that sets no retention of its own, since `soc2` keeps rows a year. See [Audit Logging](/compliance/audit-logging). | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 
 More checks arrive as the rest of the [compliance work](https://github.com/stacksjs/stacks/issues/3595) lands, each with its row here.
 
