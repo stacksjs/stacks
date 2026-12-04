@@ -42,8 +42,13 @@ export default defineModel({
       filterable: ['teamId', 'userId', 'role', 'status'],
     },
     useApi: {
+      // Read-only. Ownership scopes rows to the caller's team, not to what
+      // their role allows, so generated writes let any member - a viewer -
+      // make themselves owner, add an outsider or remove the owner. Changes go
+      // through `/api/teams/{id}/members/...`, which checks the requester
+      // manages the team (`Actions/Teams/team-access.ts`).
       uri: 'team-members',
-      routes: ['index', 'store', 'show', 'update', 'destroy'],
+      routes: ['index', 'show'],
       middleware: ['auth', 'team'],
     },
   },

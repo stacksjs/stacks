@@ -521,6 +521,16 @@ export interface AuthOptions {
     roles?: string[]
 
     /**
+     * The roles that manage the team's people through `/api/teams/{id}/...`:
+     * invite, resend and revoke invitations, change a member's role, remove a
+     * member. `owner` always does. Nobody can grant or take `owner` this way;
+     * that is an ownership transfer.
+     *
+     * @default ['owner', 'admin']
+     */
+    managers?: string[]
+
+    /**
      * How many seats a team has, or null for no limit. Consulted when someone
      * is invited and when an invitation is accepted; active members and
      * pending, unexpired invitations both take a seat. Typically read from the

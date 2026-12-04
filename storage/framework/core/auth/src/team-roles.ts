@@ -20,8 +20,12 @@ export type TeamSeatLimit = (teamId: number) => number | null | undefined | Prom
 /** `config.auth.teams`. */
 export interface TeamsConfig {
   roles?: readonly string[]
+  managers?: readonly string[]
   seatLimit?: TeamSeatLimit
 }
+
+/** The roles that manage a team's people when `config.auth.teams.managers` is not set. */
+export const DEFAULT_TEAM_MANAGER_ROLES: readonly string[] = ['owner', 'admin']
 
 /** `config.auth.teams`, or nothing set. */
 export function teamsConfig(): TeamsConfig {
@@ -52,3 +56,14 @@ export function teamRolePriority(): Record<string, number> {
   return Object.fromEntries(teamRoles().map((role, index) => [role, index]))
 }
 
+
+/**
+ * The roles that manage a team's people: invite, resend and revoke
+ * invitations, change a member's role and remove a member. `owner` always
+ * does; a configured name that is not a team role is ignored.
+ */
+export function teamManagerRoles(): string[] {
+  const configured = teamsConfig().managers ?? DEFAULT_TEAM_MANAGER_ROLES
+  const roles = teamRoles()
+  return [TEAM_OWNER_ROLE, ...new Set(configured.map(role => String(role).trim().toLowerCase()).filter(role => role !== TEAM_OWNER_ROLE && roles.includes(role)))]
+}

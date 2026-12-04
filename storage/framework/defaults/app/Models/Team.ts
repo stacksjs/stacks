@@ -27,8 +27,11 @@ export default defineModel({
     },
 
     useApi: {
+      // Read-only: membership scoping cannot tell a viewer from an owner, so
+      // a generated update or destroy let any member rename or delete the team,
+      // and a generated store made a team nobody owned.
       uri: 'teams',
-      routes: ['index', 'store', 'show', 'update', 'destroy'],
+      routes: ['index', 'show'],
       middleware: ['auth'],
     },
   },

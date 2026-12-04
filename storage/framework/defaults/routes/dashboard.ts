@@ -85,6 +85,18 @@ route.post('/api/teams/{id}/switch', 'Actions/Teams/SwitchTeamAction').middlewar
 // password confirmation). Neither lets the team end up without an owner.
 route.post('/api/teams/{id}/leave', 'Actions/Teams/LeaveTeamAction').middleware('auth').rateLimit(10, 'minute')
 route.post('/api/teams/{id}/transfer-ownership', 'Actions/Teams/TransferTeamOwnershipAction').middleware('auth').rateLimit(5, 'minute')
+// A team's own people, managed by its owners and admins
+// (`config.auth.teams.managers`): the members and pending invitations, inviting
+// by email, resending or revoking an invitation, changing a member's role and
+// removing a member. Each action checks that the requester manages the team in
+// `{id}`; nobody grants or takes `owner` here, which only a transfer does. The
+// TeamMember, TeamInvitation and Team model APIs are read-only for this reason.
+route.get('/api/teams/{id}/people', 'Actions/Teams/TeamPeopleAction').middleware('auth').rateLimit(60, 'minute')
+route.post('/api/teams/{id}/invitations', 'Actions/Teams/InviteTeamMemberAction').middleware('auth').rateLimit(20, 'minute')
+route.post('/api/teams/{id}/invitations/{invitationId}/resend', 'Actions/Teams/ResendTeamInvitationAction').middleware('auth').rateLimit(10, 'minute')
+route.delete('/api/teams/{id}/invitations/{invitationId}', 'Actions/Teams/RevokeTeamInvitationAction').middleware('auth').rateLimit(30, 'minute')
+route.patch('/api/teams/{id}/members/{memberId}', 'Actions/Teams/UpdateTeamMemberAction').middleware('auth').rateLimit(30, 'minute')
+route.delete('/api/teams/{id}/members/{memberId}', 'Actions/Teams/RemoveTeamMemberAction').middleware('auth').rateLimit(30, 'minute')
 
 // An external reviewer files feedback through a revocable link, without an
 // account: the only unauthenticated write the dashboard has. Outside every

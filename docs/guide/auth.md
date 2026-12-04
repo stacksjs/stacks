@@ -348,13 +348,21 @@ sharing does not extend to other processes or Workers.
 
 ## Teams
 
-Users belong to teams through `TeamMember` (a role and a status per membership) and join through `TeamInvitation`. The dashboard's team pages invite, resend, revoke, change roles and remove members. Accepting, leaving and transferring are API routes:
+Users belong to teams through `TeamMember` (a role and a status per membership) and join through `TeamInvitation`. A team's own owners and admins manage its people, and every member can accept, leave and (as owner) transfer, through these API routes:
 
 | Route | What it does |
 |---|---|
+| `GET /api/teams/{id}/people` | The team's members and pending invitations. Managers only |
+| `POST /api/teams/{id}/invitations` `{ email, role }` | Invite someone by email, within the seat limit. Managers only |
+| `POST /api/teams/{id}/invitations/{invitationId}/resend` | Send a pending invitation again. Managers only |
+| `DELETE /api/teams/{id}/invitations/{invitationId}` | Revoke a pending invitation. Managers only |
+| `PATCH /api/teams/{id}/members/{memberId}` `{ role?, status? }` | Change a member's role or suspend them. Managers only; never the owner |
+| `DELETE /api/teams/{id}/members/{memberId}` | Remove a member. Managers only; never the owner |
 | `POST /api/team-invitations/{token}/accept` | Join with an invitation sent to the signed-in user's email |
 | `POST /api/teams/{id}/leave` | Leave a team. The last owner cannot leave (409) |
 | `POST /api/teams/{id}/transfer-ownership` | Make another active member the owner. Needs the owner's re-authentication |
+
+The managers are `teams.managers` in `config/auth.ts`, `['owner', 'admin']` by default; `owner` always manages. Someone outside the team gets 404 and a member whose role does not manage it gets 403. Nobody grants or takes `owner` through these routes: that is a transfer. The `TeamMember`, `TeamInvitation` and `Team` model APIs (`/api/team-members`, `/api/team-invitations`, `/api/teams`) are read-only, because their row scoping knows which team a caller is in but not what their role allows. The dashboard's team pages, for the app's own administrators, use the same actions under `/api/dashboard/teams/...`.
 
 ### Roles
 
