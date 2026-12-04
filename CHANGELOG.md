@@ -1,5 +1,32 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.789...v0.75.790)
+
+## ✨ Features
+
+- **auth**: registration asks for agreement to configured terms ([4b3a3bc](https://github.com/stacksjs/stacks/commit/4b3a3bc)) _(by Chris Breuer)_
+- **config**: load config/compliance.ts, defaulting to no profile ([d84643d](https://github.com/stacksjs/stacks/commit/d84643d)) _(by glennmichael123)_ ([stacksjs/stacks#3599](https://github.com/stacksjs/stacks/issues/3599))
+- **config**: a compliance profile type and its resolver ([dc100d1](https://github.com/stacksjs/stacks/commit/dc100d1)) _(by glennmichael123)_ ([stacksjs/stacks#3599](https://github.com/stacksjs/stacks/issues/3599))
+- **ci**: the app template and our CI gate on security:scan, CodeQL and dependency review ([dd3ee91](https://github.com/stacksjs/stacks/commit/dd3ee91)) _(by glennmichael123)_ ([stacksjs/stacks#3628](https://github.com/stacksjs/stacks/issues/3628))
+
+## 🐛 Bug Fixes
+
+- **buddy**: docs:stories --only fails only for the stories it selected ([e43befa](https://github.com/stacksjs/stacks/commit/e43befa)) _(by glennmichael123)_ ([stacksjs/stacks#3631](https://github.com/stacksjs/stacks/issues/3631))
+
+## 📝 Documentation
+
+- regenerate the agent counts and native skills catalog ([539a4f2](https://github.com/stacksjs/stacks/commit/539a4f2)) _(by Chris Breuer)_
+- **compliance**: secure development checks and the GitHub settings behind them ([6876924](https://github.com/stacksjs/stacks/commit/6876924)) _(by glennmichael123)_ ([stacksjs/stacks#3628](https://github.com/stacksjs/stacks/issues/3628))
+
+## ✅ Tests
+
+- **config**: cover the compliance profile, and document it ([c403efa](https://github.com/stacksjs/stacks/commit/c403efa)) _(by glennmichael123)_ ([stacksjs/stacks#3599](https://github.com/stacksjs/stacks/issues/3599))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.788...v0.75.789)
 
 ## ✨ Features
