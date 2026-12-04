@@ -1,5 +1,34 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.768...v0.75.769)
+
+## ✨ Features
+
+- **ai,actions**: emit final realtime assistant transcripts and use invoked Bun for library packing ([abd0789](https://github.com/stacksjs/stacks/commit/abd0789)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **support,hq**: fix session auth status, cursor pagination, widget bridge and loader URL ([6ca19f0](https://github.com/stacksjs/stacks/commit/6ca19f0)) _(by Chris Breuer)_
+- **socials**: poll Threads media container readiness, bound Meta Graph timeouts, and harden Mastodon instance URLs ([e3f51f8](https://github.com/stacksjs/stacks/commit/e3f51f8)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **skills**: settle lint in the synced skill ports ([b651f8a](https://github.com/stacksjs/stacks/commit/b651f8a)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard**: read the button contract from the skill's components reference ([430563e](https://github.com/stacksjs/stacks/commit/430563e)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: require pickier 0.1.99 and sync pantry.lock ([2b23db3](https://github.com/stacksjs/stacks/commit/2b23db3)) _(by Chris Breuer)_
+- **deps**: sync bun.lock with the stripe ^23.2.0 range ([16f5e86](https://github.com/stacksjs/stacks/commit/16f5e86)) _(by Chris Breuer)_
+- **deps**: widen stripe dependency range to ^23.2.0 ([64f6e37](https://github.com/stacksjs/stacks/commit/64f6e37)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.767...v0.75.768)
 
 ## ✨ Features

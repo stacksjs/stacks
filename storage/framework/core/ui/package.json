@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/ui",
   "type": "module",
-  "version": "0.75.768",
+  "version": "0.75.769",
   "description": "The Stacks UI engine.",
   "author": "Chris Breuer",
   "contributors": [

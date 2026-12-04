@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/enums",
   "type": "module",
-  "version": "0.75.768",
+  "version": "0.75.769",
   "description": "Stacks enums.",
   "author": "Chris Breuer",
   "contributors": [

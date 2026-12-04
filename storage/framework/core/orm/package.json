@@ -2,7 +2,7 @@
   "name": "@stacksjs/orm",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.768",
+  "version": "0.75.769",
   "description": "The Stacks ORM integration",
   "author": "Chris Breuer",
   "contributors": [
