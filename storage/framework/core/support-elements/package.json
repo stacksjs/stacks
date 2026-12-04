@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/support-elements",
   "type": "module",
-  "version": "0.75.786",
+  "version": "0.75.787",
   "description": "Framework independent HQ.support messenger and support elements compiled from stx.",
   "author": "Chris Breuer <chris@stacksjs.com>",
   "license": "MIT",

@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.786...v0.75.787)
+
+## ✨ Features
+
+- **notifications**: notification.webhooks.onEndpointDisabled in config ([f8e0441](https://github.com/stacksjs/stacks/commit/f8e0441)) _(by Chris Breuer)_
+- **notifications**: onWebhookEndpointDisabled, to tell an owner their endpoint was switched off ([cb7412d](https://github.com/stacksjs/stacks/commit/cb7412d)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate the native skills catalog ([8660c40](https://github.com/stacksjs/stacks/commit/8660c40)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.785...v0.75.786)
 
 ## 🐛 Bug Fixes
