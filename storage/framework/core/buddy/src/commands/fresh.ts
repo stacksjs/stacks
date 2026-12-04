@@ -9,7 +9,7 @@ import { resultFailed } from '../result'
 
 export function fresh(buddy: CLI): void {
   const descriptions = {
-    fresh: 'Re-installs your npm dependencies',
+    fresh: 'Reinstall project dependencies cleanly',
     project: 'Target a specific project',
     force: 'Skip the confirmation prompt (required in CI/non-interactive shells)',
     verbose: 'Enable verbose output',

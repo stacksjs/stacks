@@ -7,7 +7,7 @@ import { resultFailed } from '../result'
 
 export function configure(buddy: CLI): void {
   const descriptions = {
-    configure: 'Configure options',
+    configure: 'Configure project and cloud provider settings',
     aws: 'Configure the AWS connection',
     project: 'Target a specific project',
     profile: 'The AWS profile to use',
@@ -27,7 +27,7 @@ export function configure(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      log.info('Not implemented yet. Please use the --aws flag to configure AWS.')
+      log.info('Specify a provider to configure (for example: `buddy configure --aws` or `buddy configure:aws`).')
       await log.flush()
       process.exit(ExitCode.Success)
     })
@@ -46,12 +46,12 @@ export function configure(buddy: CLI): void {
     // Behaviour is unchanged: `runConfigureAws` already reads the environment
     // first (`process.env.AWS_PROFILE ?? options?.profile`), so the default
     // never decided anything it decides now.
-    .option('--profile', descriptions.profile)
+    .option('--profile <profile>', descriptions.profile)
     .option('--verbose', descriptions.verbose, { default: false })
-    .option('--access-key-id', 'The AWS access key')
-    .option('--secret-access-key', 'The AWS secret access key')
-    .option('--region', 'The AWS region')
-    .option('--output', 'The AWS output format')
+    .option('--access-key-id <id>', 'The AWS access key')
+    .option('--secret-access-key <secret>', 'The AWS secret access key')
+    .option('--region <region>', 'The AWS region')
+    .option('--output <format>', 'The AWS output format')
     .option('--quiet', 'Suppress output')
     .action(async (options?: ConfigureOptions) => {
       log.debug('Running `buddy configure:aws` ...', options)
@@ -67,7 +67,7 @@ async function configureAws(options?: ConfigureOptions) {
 
   const awsAccessKeyId = options?.accessKeyId ?? process.env.AWS_ACCESS_KEY_ID
   const awsSecretAccessKey = options?.secretAccessKey ?? process.env.AWS_SECRET_ACCESS_KEY
-  const defaultRegion = 'us-east-1' // we only support `us-east-1` for now
+  const defaultRegion = options?.region ?? process.env.AWS_REGION ?? 'us-east-1'
   const defaultOutputFormat = options?.output ?? 'json'
 
   const profile = process.env.AWS_PROFILE ?? options?.profile
@@ -84,7 +84,7 @@ async function configureAws(options?: ConfigureOptions) {
   })
 
   if (resultFailed(result)) {
-    await outro('While running the cloud command, there was an issue', { startTime, useSeconds: true }, result.error)
+    await outro('While configuring AWS, there was an issue', { startTime, useSeconds: true }, result.error)
     process.exit(ExitCode.FatalError)
   }
 

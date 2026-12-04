@@ -28,12 +28,12 @@ function scopedTests(label: string, paths: string[] | undefined): string {
 
 export function test(buddy: CLI): void {
   const descriptions = {
-    command: 'Runs your test suite',
-    types: 'Typechecks your codebase',
-    coverage: 'Generates a test coverage report',
-    ui: 'Runs your test suite in the browser',
-    unit: 'Runs your unit tests',
-    feature: 'Runs your feature tests',
+    command: 'Run your test suite',
+    types: 'Typecheck your codebase',
+    coverage: 'Generate a test coverage report',
+    ui: 'Run your test suite in the browser',
+    unit: 'Run your unit tests',
+    feature: 'Run your feature tests',
     showReport: 'Show the test report',
     project: 'Target a specific project',
     verbose: 'Enable verbose output',
@@ -43,15 +43,38 @@ export function test(buddy: CLI): void {
     .command('test [...paths]', descriptions.command)
     .option('-f, --feature', descriptions.feature, { default: false })
     .option('-u, --unit', descriptions.unit, { default: false })
-    // .option('--ui', descriptions.ui, { default: false })
+    .option('--coverage', descriptions.coverage, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: true })
     .example('buddy test')
     .example('buddy test tests/unit/auth.test.ts')
+    .example('buddy test --coverage')
     .example('buddy test storage/framework/core/scheduler/tests')
-    .action(async (paths: string[] | undefined, options: TestingOptions) => {
+    .action(async (paths: string[] | undefined, options: TestingOptions & { coverage?: boolean }) => {
       const perf = await intro('buddy test')
-      const env = testPathEnv(paths)
+      const env = {
+        ...testPathEnv(paths),
+        ...(options.coverage ? { STACKS_TEST_COVERAGE: '1' } : {}),
+      }
+
+      if (options.coverage && !options.feature && !options.unit) {
+        const proc = Bun.spawn([process.execPath, 'test', '--coverage', ...(paths ?? [])], {
+          cwd: projectPath(),
+          stdout: 'inherit',
+          stderr: 'inherit',
+          stdin: 'inherit',
+        })
+        const exitCode = await proc.exited
+        if (exitCode !== 0) {
+          await outro('Tests with coverage failed', { startTime: perf, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
+        await outro(scopedTests('Finished running tests with coverage', paths), {
+          startTime: perf,
+          useSeconds: true,
+        })
+        process.exit(ExitCode.Success)
+      }
 
       if (options.feature && options.unit) {
         const result = await runAction(Action.Test, {
@@ -193,7 +216,7 @@ export function test(buddy: CLI): void {
     })
 
   buddy
-    .command('test:ui', descriptions.command)
+    .command('test:ui', descriptions.ui)
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: TestingOptions) => {
       const perf = await intro('buddy test:ui')
@@ -246,7 +269,7 @@ export function test(buddy: CLI): void {
     })
 
   buddy
-    .command('test:page-audit', 'Loads pages in headless Chrome and reports duplicate API requests, failed requests and console errors')
+    .command('test:page-audit', 'Audit pages in headless Chrome for duplicate API requests, failed requests, and console errors')
     .option('--url <urls>', 'Page URLs to audit, comma-separated (paths resolve against --base)')
     .option('--base [base]', 'Origin that paths in --url resolve against', { default: 'http://localhost:3000' })
     .option('--quiet-ms [ms]', 'How long the network must stay quiet before a page counts as loaded', { default: 1000 })

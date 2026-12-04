@@ -52,7 +52,7 @@ export function make(buddy: CLI): void {
     hqService: 'Scaffold the service side of an HQ app: adapter, routes, approve page, migration and contract test',
     policy: 'Create a new authorization policy',
     resource: 'Create a new API resource',
-    name: 'The name of the action',
+    name: 'Name of the resource to scaffold',
     queue: 'Make queue migration',
     queueTable: 'Create the queue jobs table migration',
     stack: 'Create a new stack',
@@ -63,7 +63,7 @@ export function make(buddy: CLI): void {
   }
 
   buddy
-    .command('make [make]', 'The make command')
+    .command('make [make]', 'Scaffold models, actions, components, migrations, jobs, and other app files')
     .option('-a, --action [action]', descriptions.action, { default: false })
     .option('-c, --component [component]', descriptions.component, { default: false })
     .option('-d, --database [database]', descriptions.database, { default: false })
@@ -749,7 +749,6 @@ export function make(buddy: CLI): void {
 
   buddy
     .command('make:view [name]', descriptions.page)
-    .alias('make:page [name]')
     .option('-n, --name [name]', descriptions.name, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })

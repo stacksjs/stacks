@@ -9,7 +9,7 @@ import { resultFailed } from '../result'
 
 export function clean(buddy: CLI): void {
   const descriptions = {
-    clean: 'Removes all node_modules & lock files',
+    clean: 'Remove node_modules and lock files',
     project: 'Target a specific project',
     force: 'Skip the confirmation prompt (required in CI/non-interactive shells)',
     verbose: 'Enable verbose output',

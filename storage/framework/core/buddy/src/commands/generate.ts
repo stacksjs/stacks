@@ -53,8 +53,7 @@ export async function runTypeGeneration(options: GeneratorOptions & { watch?: bo
 
 export function generate(buddy: CLI): void {
   const descriptions = {
-    command:
-      'Automagically build any of your libraries/packages for production use. Select any of the following packages',
+    command: 'Generate types, OpenAPI specs, migrations, IDE helpers, and project assets',
     types: 'Generate your TypeScript types',
     entries: 'Generate your function & Component Library Entry Points',
     webTypes: 'Generate web-types.json for IDEs',
@@ -136,7 +135,7 @@ export function generate(buddy: CLI): void {
   // can refresh the schema augmentation independently of the broader
   // type-gen pipeline (stacksjs/stacks#1923).
   buddy
-    .command('generate:db-types', 'Refresh database/types.d.ts for db.selectFrom autocomplete (stacksjs/stacks#1923)')
+    .command('generate:db-types', 'Refresh database/types.d.ts for db.selectFrom autocomplete')
     .option('--dry-run', 'Print the would-be file content without writing', { default: false })
     .option('--framework', 'Write the framework\'s own FrameworkSchema instead of the app\'s DatabaseSchema', { default: false })
     .option('--dialect <dialect>', 'Raw column dialect: sqlite, mysql, or postgres')
@@ -308,7 +307,7 @@ export function generate(buddy: CLI): void {
     })
 
   buddy
-    .command('generate:migrations', 'Generate Migrations')
+    .command('generate:migrations', 'Generate database migrations from model definitions')
     .option('--dialect <dialect>', 'Generate into this dialect\'s corpus instead of the connected one (sqlite, mysql, singlestore, vitess, postgres), or `all` for the connected dialect and every other one that keeps a corpus. No database of that dialect is needed')
     .action(async (options: GeneratorOptions & { dialect?: string }) => {
       log.debug('Running `buddy generate:migrations` ...', options)
@@ -371,7 +370,7 @@ export function generate(buddy: CLI): void {
     })
 
   buddy
-    .command('generate:review', 'Review Buddy’s generated changes and approve a local commit')
+    .command('generate:review', 'Review Buddy\'s generated changes and approve a local commit')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .action(async () => {
       const { reviewGeneratedCommit } = await import('../generation-approval')
@@ -395,7 +394,7 @@ export function generate(buddy: CLI): void {
     })
 
   buddy
-    .command('generate:core-symlink', 'Symlink `.framework` -> storage/framework. A shortcut for core developers.')
+    .command('generate:core-symlink', 'Symlink `.framework` to storage/framework for core development')
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:core-symlink` ...', options)
       await generateCoreSymlink()

@@ -41,16 +41,16 @@ const AWS_CONFIG_TIMEOUT_MS = getTimeoutMs('AWS_CONFIG_TIMEOUT_MS', 15 * 60_000)
 
 export function setup(buddy: CLI): void {
   const descriptions = {
-    setup: 'This command ensures your project is setup correctly',
-    ssl: 'Setup SSL certificates and hosts file for HTTPS development',
+    setup: 'Ensure your project is set up correctly',
+    ssl: 'Set up SSL certificates and hosts file for HTTPS development',
     ai: 'Set the project up for an AI coding agent (Claude Code, Codex, Cursor, Copilot, Gemini)',
     copy: 'Copy the agent files instead of symlinking them, so they can be edited per project',
     force: 'Overwrite files that already exist',
     ohMyZsh: 'Enable Oh My Zsh',
-    aws: 'Ensures AWS is connected to the project',
+    aws: 'Ensure AWS is connected to the project',
     project: 'Target a specific project',
     verbose: 'Enable verbose output',
-    domain: 'Custom domain to setup (defaults to APP_URL)',
+    domain: 'Custom domain to set up (defaults to APP_URL)',
     skipHosts: 'Skip adding domain to hosts file',
     skipTrust: 'Skip trusting the certificate',
     skipAws: 'Skip AWS configuration during setup',

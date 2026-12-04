@@ -917,7 +917,7 @@ export function cloud(buddy: CLI): void {
     optimizeCost: 'Remove certain resources that may be re-applied at a later time',
     cleanUp: 'Remove all resources that were retained during the cloud deletion',
     invalidateCache: 'Invalidate the CloudFront cache',
-    diff: 'Show the diff of the current, undeployed cloud changes ',
+    diff: 'Show the diff of the current, undeployed cloud changes',
     dashboard: 'Run the local Stacks Cloud management cockpit (servers, sites, deploys)',
     sites: 'List every server and what each one is hosting, across projects',
     targets: 'List deployed sites with what a remote session needs: host, SSH user and key, app path and env file',

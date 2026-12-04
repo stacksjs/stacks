@@ -8,7 +8,7 @@ import { resultFailed } from '../result'
 
 export function saas(buddy: CLI): void {
   const descriptions = {
-    stripe: 'Sets up stripe products in the dashboard',
+    stripe: 'Set up Stripe products in the dashboard',
     project: 'Target a specific project',
     verbose: 'Enable verbose output',
   }

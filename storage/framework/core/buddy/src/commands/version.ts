@@ -4,7 +4,7 @@ import { versionLine } from '../version-info'
 
 export function version(buddy: CLI): void {
   const descriptions = {
-    version: 'Retrieving Stacks build version',
+    version: 'Display the Stacks and Bun versions',
   }
 
   buddy.command('version', descriptions.version).action(async () => {

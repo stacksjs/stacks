@@ -153,6 +153,8 @@ export function list(buddy: CLI): void {
           return a[0].localeCompare(b[0])
         })
 
+        const nameWidth = Math.max(22, ...filteredCommands.map(cmd => canonicalCommandName(cmd).length + 2))
+
         for (const [group, cmds] of sortedGroups) {
           console.log(bold(`${group}:`))
 
@@ -160,7 +162,7 @@ export function list(buddy: CLI): void {
           cmds.sort((a, b) => canonicalCommandName(a).localeCompare(canonicalCommandName(b)))
 
           for (const cmd of cmds) {
-            const name = canonicalCommandName(cmd).padEnd(20)
+            const name = canonicalCommandName(cmd).padEnd(nameWidth)
             const desc = cmd.description || ''
             console.log(`  ${green(name)} ${dim(desc)}`)
           }
@@ -176,9 +178,10 @@ export function list(buddy: CLI): void {
 
         // Sort commands alphabetically
         filteredCommands.sort((a, b) => canonicalCommandName(a).localeCompare(canonicalCommandName(b)))
+        const nameWidth = Math.max(22, ...filteredCommands.map(cmd => canonicalCommandName(cmd).length + 2))
 
         for (const cmd of filteredCommands) {
-          const name = canonicalCommandName(cmd).padEnd(20)
+          const name = canonicalCommandName(cmd).padEnd(nameWidth)
           const desc = cmd.description || ''
           console.log(`  ${green(name)} ${dim(desc)}`)
         }

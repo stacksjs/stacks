@@ -104,8 +104,8 @@ async function refusePaths(command: string, paths: readonly string[], why: strin
 
 export function lint(buddy: CLI): void {
   const descriptions = {
-    lint: 'Automagically lints your project codebase',
-    lintFix: 'Automagically fixes all lint errors',
+    lint: 'Lint your project codebase',
+    lintFix: 'Fix lint errors in your project codebase',
     format: 'Format your project codebase',
     formatCheck: 'Check formatting without making changes',
     project: 'Target a specific project',

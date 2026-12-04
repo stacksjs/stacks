@@ -5,8 +5,8 @@ import { runTypeGeneration } from './generate'
 
 export function types(buddy: CLI): void {
   const descriptions = {
-    generate: 'Generate the types of & for your library/libraries',
-    fix: 'Fix the generated types of & for your library/libraries (not yet implemented)',
+    generate: 'Generate TypeScript types for your project and libraries',
+    fix: 'Regenerate stale project and database TypeScript declarations',
     project: 'Target a specific project',
     verbose: 'Enable verbose output',
   }
@@ -29,9 +29,11 @@ export function types(buddy: CLI): void {
 
   buddy
     .command('types:fix', descriptions.fix)
+    .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async () => {
-      // await fixTypes()
+    .action(async (options: CliOptions) => {
+      log.debug('Running `buddy types:fix` ...', options)
+      await runTypeGeneration(options)
     })
 
   onUnknownSubcommand(buddy, "types")

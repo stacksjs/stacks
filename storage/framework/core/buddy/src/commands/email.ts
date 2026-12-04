@@ -175,6 +175,7 @@ export function email(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('\n❌ Error checking verification:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -229,6 +230,7 @@ export function email(buddy: CLI): void {
           console.log('\n💡 Check MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD/MAIL_ENCRYPTION in your .env.')
         else if (getErrorMessage(error).includes('not verified'))
           console.log('\n💡 Tip: make sure your domain is verified in SES (`buddy email:verify`).')
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -320,6 +322,7 @@ export function email(buddy: CLI): void {
         }
         else {
           console.error('Error fetching logs:', getErrorMessage(error))
+          process.exit(1)
         }
       }
       process.exit(0)
@@ -370,6 +373,7 @@ export function email(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('Error checking status:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -439,12 +443,13 @@ export function email(buddy: CLI): void {
           }
         } catch (error: unknown) {
           console.error('Error fetching email:', getErrorMessage(error))
+          process.exit(1)
         }
         process.exit(0)
         return
       }
 
-      const resolvedMailbox = mailbox || `chris@${emailDomain}`
+      const resolvedMailbox = mailbox || emailConfig?.from?.address || process.env.MAIL_FROM_ADDRESS || `admin@${emailDomain}`
       const [localPart, domain] = resolvedMailbox.includes('@')
         ? resolvedMailbox.split('@')
         : [resolvedMailbox, emailDomain]
@@ -560,6 +565,7 @@ export function email(buddy: CLI): void {
         console.log(`\n   View raw email: buddy email:inbox ${resolvedMailbox} --raw <messageId>`)
       } catch (error: unknown) {
         console.error('Error reading inbox:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })

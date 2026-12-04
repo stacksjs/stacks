@@ -8,7 +8,7 @@ import { resultFailed } from '../result'
 
 export function route(buddy: CLI): void {
   const descriptions = {
-    route: 'Lists your routes',
+    route: 'List registered application routes',
     verbose: 'Enable verbose output',
   }
 
