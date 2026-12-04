@@ -89,6 +89,16 @@ export function usersPasswordChangedAtSql(sql: SqlHelpers): string {
 }
 
 /**
+ * Defensive ALTER guaranteeing `users.last_login_at`, stamped on every
+ * successful sign-in so an access review can show when each account was
+ * last used (stacksjs/stacks#3606). Same pure-builder + try/catch-swallow
+ * pattern as {@link usersPasswordChangedAtSql}.
+ */
+export function usersLastLoginAtSql(sql: SqlHelpers): string {
+  return `ALTER TABLE users ADD COLUMN last_login_at ${sql.nullableTimestamp}`
+}
+
+/**
  * Defensive ALTER guaranteeing `users.two_factor_secret` and
  * `users.two_factor_enabled` — storage/framework/core/auth/src/
  * authenticator.ts's TOTP helpers (generateTwoFactorSecret,
@@ -277,6 +287,7 @@ export async function ensureUsersAuthColumns(sql: SqlHelpers, options: { verbose
   const alters = [
     usersEmailVerifiedAtSql(sql),
     usersPasswordChangedAtSql(sql),
+    usersLastLoginAtSql(sql),
     ...usersTwoFactorColumnsSql(sql),
     usersStripeIdSql(),
   ]

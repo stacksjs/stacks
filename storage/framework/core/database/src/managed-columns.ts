@@ -3,7 +3,7 @@
  *
  * Some columns are added at runtime by the framework's guarantee-ALTERs
  * (`ensureUsersAuthColumns` for `users.two_factor_*` / `email_verified_at` /
- * `password_changed_at` / `stripe_id`, `ensureUuidColumns` for `uuid` on every
+ * `password_changed_at` / `last_login_at` / `stripe_id`, `ensureUuidColumns` for `uuid` on every
  * `useUuid` table) rather than declared in a model's `attributes`. The
  * model-first schema differ (bun-query-builder) builds each table's expected
  * column set from `attributes` only, so those columns look like "in the DB but
@@ -35,6 +35,7 @@ import type { MigrationOperation } from '@stacksjs/query-builder'
 export const USERS_GUARANTEED_COLUMNS: readonly string[] = [
   'email_verified_at',
   'password_changed_at',
+  'last_login_at',
   'two_factor_secret',
   'two_factor_enabled',
   'two_factor_last_used_step',

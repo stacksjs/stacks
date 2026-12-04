@@ -20,6 +20,7 @@ describe('framework-managed column guards (#2075)', () => {
   it('exposes the exact users columns the guarantee-ALTERs create', () => {
     expect([...USERS_GUARANTEED_COLUMNS].sort()).toEqual([
       'email_verified_at',
+      'last_login_at',
       'password_changed_at',
       'stripe_id',
       'two_factor_enabled',
