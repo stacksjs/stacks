@@ -2,7 +2,7 @@
   "name": "@stacksjs/tunnel",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.774",
+  "version": "0.75.775",
   "description": "Local development tunnel.",
   "author": "Chris Breuer",
   "contributors": [

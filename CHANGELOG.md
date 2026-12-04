@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.774...v0.75.775)
+
+## ✨ Features
+
+- **mobile**: capabilities for the frameworks craft-native 0.0.577 links on request ([4831703](https://github.com/stacksjs/stacks/commit/4831703)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **hq**: one shared signal listener flushes every counter, then exits ([af4be66](https://github.com/stacksjs/stacks/commit/af4be66)) _(by Chris Breuer)_
+- **hq**: a counter's SIGTERM flush no longer keeps the process alive ([5e2fcc6](https://github.com/stacksjs/stacks/commit/5e2fcc6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.773...v0.75.774)
 
 ## ✨ Features
