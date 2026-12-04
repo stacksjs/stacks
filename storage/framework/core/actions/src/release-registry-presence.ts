@@ -91,9 +91,43 @@ export interface BootstrapOptions {
   run?: CommandRunner
   /** Whether npm already has a session; asked with `npm whoami` by default. */
   signedIn?: () => boolean
+  /** A package's trusted publishers, or `unknown` when npm could not say; `npm trust list --json` by default. */
+  trustedPublishers?: (name: string) => TrustedPublisher[] | 'unknown'
 }
 
-export interface BootstrapStep { package: string, action: 'publish-placeholder' | 'trust', command: string[] }
+/** One entry of `npm trust list --json`. */
+export interface TrustedPublisher { id: string, type: string, file?: string, repository?: string, environment?: string }
+
+/**
+ * `already-trusted` is a trust step npm already has: the package trusts this
+ * repository's workflow, set up on npmjs.com or by an earlier run, so it is
+ * not asked again. npm refuses a second matching configuration with a 409.
+ */
+export interface BootstrapStep { package: string, action: 'publish-placeholder' | 'trust' | 'already-trusted', command: string[] }
+
+/** Parse `npm trust list --json`: nothing, one object, or an array of them. */
+export function parseTrustedPublishers(stdout: string): TrustedPublisher[] {
+  const text = stdout.trim()
+  if (!text) return []
+  const parsed = JSON.parse(text) as TrustedPublisher | TrustedPublisher[]
+  return (Array.isArray(parsed) ? parsed : [parsed]).filter(entry => entry && typeof entry.id === 'string')
+}
+
+const npmTrustedPublishers = (name: string): TrustedPublisher[] | 'unknown' => {
+  const listed = spawnSync('npm', ['trust', 'list', name, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  if (listed.status !== 0) return 'unknown'
+  try {
+    return parseTrustedPublishers(listed.stdout)
+  }
+  catch {
+    return 'unknown'
+  }
+}
+
+/** Whether a configuration is this repository's publishing workflow. */
+function trustsWorkflow(publisher: TrustedPublisher, repository: string, workflow: string): boolean {
+  return publisher.type === 'github' && publisher.repository?.toLowerCase() === repository.toLowerCase() && publisher.file === workflow && !publisher.environment
+}
 
 /** The placeholder that reserves a name until the Releaser publishes the real package. */
 export function placeholderManifest(pkg: RegistryPackage, repository: string): Record<string, unknown> {
@@ -124,6 +158,22 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
   if (!/^[\w.-]+\.ya?ml$/.test(options.workflow)) throw new Error(`Expected a workflow file name like release.yml, got "${options.workflow}"`)
   const steps = bootstrapSteps(options)
   if (options.dryRun || !steps.length) return steps
+  // A package that exists may already trust the workflow, or trust another
+  // one, which npm will not let a second GitHub configuration sit beside.
+  // Both are settled before anything is published or anyone is asked to sign in.
+  const listTrusted = options.trustedPublishers ?? npmTrustedPublishers
+  for (const pkg of options.packages.filter(pkg => pkg.exists)) {
+    const trusted = listTrusted(pkg.name)
+    if (trusted === 'unknown') continue
+    const step = steps.find(step => step.package === pkg.name && step.action === 'trust')!
+    if (trusted.some(publisher => trustsWorkflow(publisher, options.repository, options.workflow))) {
+      step.action = 'already-trusted'
+      continue
+    }
+    const other = trusted.find(publisher => publisher.type === 'github')
+    if (other)
+      throw new Error(`${pkg.name} already trusts ${other.repository ?? 'another repository'}/${other.file ?? 'a workflow'}${other.environment ? ` (environment ${other.environment})` : ''}, not ${options.repository}/${options.workflow}. Remove it with \`npm trust revoke ${pkg.name} --id=${other.id}\` if the release workflow should publish it instead, then run this again.`)
+  }
   const run = options.run ?? interactive
   const signedIn = options.signedIn ?? (() => spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status === 0)
   if (!signedIn() && run('npm', ['login', '--auth-type=web'], { cwd: process.cwd() }) !== 0)
@@ -133,7 +183,7 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
     try {
       writeFileSync(join(dir, 'package.json'), `${JSON.stringify(placeholderManifest(pkg, options.repository), null, 2)}\n`)
       writeFileSync(join(dir, 'README.md'), `Reserved for ${options.repository}. Real releases are published by its release workflow.\n`)
-      for (const step of steps.filter(step => step.package === pkg.name)) {
+      for (const step of steps.filter(step => step.package === pkg.name && step.action !== 'already-trusted')) {
         if (run(step.command[0]!, step.command.slice(1), { cwd: dir }) !== 0)
           throw new Error(`${step.command.join(' ')} failed for ${pkg.name}`)
       }

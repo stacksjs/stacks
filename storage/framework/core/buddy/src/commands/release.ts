@@ -803,7 +803,10 @@ export function release(buddy: CLI): void {
         const repository = options.repository ?? githubRepositoryFromRemote(git('remote', 'get-url', 'origin'))
         if (!repository) throw new Error('Could not read a GitHub repository from the origin remote; pass --repository owner/name')
         const steps = await bootstrapNpmPackages({ packages, repository, workflow: options.workflow, dryRun: options.dryRun })
-        for (const step of steps) log.info(`${options.dryRun ? 'Would run' : 'Ran'}: ${step.command.join(' ')}${step.action === 'publish-placeholder' ? ` (${step.package})` : ''}`)
+        for (const step of steps) {
+          if (step.action === 'already-trusted') log.info(`Already trusted: ${step.package} trusts ${repository}/${options.workflow}`)
+          else log.info(`${options.dryRun ? 'Would run' : 'Ran'}: ${step.command.join(' ')}${step.action === 'publish-placeholder' ? ` (${step.package})` : ''}`)
+        }
         await outro(options.dryRun
           ? `Dry run complete. ${packages.length} package(s) would be set up.`
           : `${packages.map(pkg => pkg.name).join(', ')} ${packages.length === 1 ? 'exists' : 'exist'} on npm and ${packages.length === 1 ? 'trusts' : 'trust'} ${repository}/${options.workflow}. Release again, or rerun the failed publish job.`, { startTime, useSeconds: true })

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote } from '../src/release-registry-presence'
+import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote, parseTrustedPublishers } from '../src/release-registry-presence'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -84,8 +84,59 @@ test('a dry run touches nothing, and a failed step stops before trusting', async
 
 test('a package already on npm is only trusted, never republished', async () => {
   const commands: string[] = []
-  await bootstrapNpmPackages({ packages: [{ ...maps, exists: true }], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 } })
+  await bootstrapNpmPackages({ packages: [{ ...maps, exists: true }], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, trustedPublishers: () => [], run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 } })
   expect(commands).toEqual(['npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes'])
+})
+
+// npm answers a second matching GitHub configuration with 409 Conflict: a
+// package an owner had already trusted on npmjs.com stopped the whole run.
+test('a package that already trusts the workflow is not asked again, and the rest still run', async () => {
+  const commands: string[] = []
+  const elements = { name: '@stacksjs/support-elements', dir: 'storage/framework/core/support-elements', exists: true }
+  const steps = await bootstrapNpmPackages({
+    packages: [maps, elements],
+    repository: 'stacksjs/stacks',
+    workflow: 'release.yml',
+    signedIn: () => true,
+    trustedPublishers: name => name === elements.name ? [{ id: 'da6b', type: 'github', file: 'release.yml', repository: 'StacksJS/stacks' }] : [],
+    run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 },
+  })
+  expect(steps.map(step => `${step.package} ${step.action}`)).toEqual([
+    '@stacksjs/maps publish-placeholder',
+    '@stacksjs/maps trust',
+    '@stacksjs/support-elements already-trusted',
+  ])
+  expect(commands).toEqual([
+    'npm publish --access public --tag bootstrap --auth-type=web',
+    'npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes',
+  ])
+})
+
+test('a package trusting another workflow is refused before anything runs, with the revoke command', async () => {
+  const commands: string[] = []
+  const elements = { name: '@stacksjs/support-elements', dir: 'storage/framework/core/support-elements', exists: true }
+  await expect(bootstrapNpmPackages({
+    packages: [maps, elements],
+    repository: 'stacksjs/stacks',
+    workflow: 'release.yml',
+    signedIn: () => true,
+    trustedPublishers: () => [{ id: 'da6b', type: 'github', file: 'publish.yml', repository: 'someone/fork' }],
+    run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 },
+  })).rejects.toThrow('npm trust revoke @stacksjs/support-elements --id=da6b')
+  expect(commands).toEqual([])
+})
+
+test('when npm cannot list a package\'s publishers the trust step still runs', async () => {
+  const commands: string[] = []
+  await bootstrapNpmPackages({ packages: [{ ...maps, exists: true }], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, trustedPublishers: () => 'unknown', run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 } })
+  expect(commands).toHaveLength(1)
+})
+
+test('npm trust list --json is nothing, one object or several', () => {
+  expect(parseTrustedPublishers('\n')).toEqual([])
+  const one = { id: '2cc1', type: 'github', file: 'release.yml', repository: 'stacksjs/stacks', permissions: ['createPackage'] }
+  expect(parseTrustedPublishers(`\n${JSON.stringify(one, null, 2)}\n`)).toEqual([one])
+  expect(parseTrustedPublishers(JSON.stringify([one, { ...one, id: 'b' }]))).toHaveLength(2)
 })
 
 test('the repository comes from an https or ssh GitHub remote', () => {
