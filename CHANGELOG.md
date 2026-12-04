@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.773...v0.75.774)
+
+## ✨ Features
+
+- **hq**: stores can ask the database which SQL dialect it speaks ([9e34546](https://github.com/stacksjs/stacks/commit/9e34546)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.772...v0.75.773)
 
 ## ✨ Features

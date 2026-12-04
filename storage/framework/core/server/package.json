@@ -2,7 +2,7 @@
   "name": "@stacksjs/server",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.773",
+  "version": "0.75.774",
   "description": "Local development and production-ready.",
   "author": "Chris Breuer",
   "contributors": [
