@@ -119,6 +119,18 @@
     "typecheck": "bun tsc --noEmit",
     "prepublishOnly": "bun run build"
   },
+  "peerDependencies": {
+    "@stacksjs/i18n": "workspace:*",
+    "@stacksjs/stx": "^0.2.983"
+  },
+  "peerDependenciesMeta": {
+    "@stacksjs/i18n": {
+      "optional": true
+    },
+    "@stacksjs/stx": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@stacksjs/i18n": "workspace:*",
     "@stacksjs/stx": "^0.2.983",
