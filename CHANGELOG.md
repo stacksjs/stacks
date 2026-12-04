@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.778...v0.75.779)
+
+## ✨ Features
+
+- **payments**: keep subscriptions in step with Stripe, and subscribe teams to plans ([9334d99](https://github.com/stacksjs/stacks/commit/9334d99)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **payments**: mount the payment webhook in apps that sell plans ([66fefd3](https://github.com/stacksjs/stacks/commit/66fefd3)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.777...v0.75.778)
 
 ## ✨ Features
