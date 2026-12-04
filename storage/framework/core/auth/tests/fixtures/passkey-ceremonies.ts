@@ -10,7 +10,7 @@ configureOrm({ database })
 const { ormReady } = await import('@stacksjs/orm')
 await ormReady
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
-const { beginPasskeyRegistration, finishPasskeyRegistration, beginPasskeyAuthentication, finishPasskeyAuthentication, listPasskeys, removePasskey } = await import('../../src/passkeys')
+const { beginPasskeyRegistration, finishPasskeyRegistration, beginPasskeyAuthentication, finishPasskeyAuthentication, listPasskeys, removePasskey, renamePasskey } = await import('../../src/passkeys')
 const { registrationCredentialToJSON, authenticationCredentialToJSON } = await import('@stacksjs/ts-auth')
 const party = { origin: 'https://example.com', name: 'Example' }
 const user = { id: 1, email: 'one@example.com' }
@@ -30,6 +30,13 @@ try {
   assert.equal(keys.length, 1)
   assert.equal(keys[0]!.last_used_at, null)
   assert.equal('cred_public_key' in keys[0]!, false)
+  // Unnamed passkeys are called after their kind; names are trimmed, capped, and only the owner's to change.
+  assert.match(keys[0]!.name, /^(Synced passkey|Passkey)$/)
+  assert.equal(await renamePasskey(1, keys[0]!.id, '  Work   laptop '), true)
+  assert.equal((await listPasskeys(1))[0]!.name, 'Work laptop')
+  assert.equal(await renamePasskey(2, keys[0]!.id, 'Stolen'), false)
+  await assert.rejects(renamePasskey(1, keys[0]!.id, 'x'.repeat(101)))
+  assert.equal((await listPasskeys(1))[0]!.name, 'Work laptop')
   const first = await beginPasskeyAuthentication(party)
   const second = await beginPasskeyAuthentication(party)
   assert.deepEqual(first.options.allowCredentials, [])
@@ -58,10 +65,11 @@ try {
   for (const extra of [await authenticator(), await authenticator()]) {
     const options = await beginPasskeyRegistration(user, party)
     extra.useChallenge(Buffer.from(options.options.challenge, 'base64url'))
-    await finishPasskeyRegistration(1, options.ceremony, registrationCredentialToJSON(extra.registration()), party)
+    await finishPasskeyRegistration(1, options.ceremony, registrationCredentialToJSON(extra.registration()), party, { name: 'Spare key' })
   }
   const pair = await listPasskeys(1)
   assert.equal(pair.length, 2)
+  assert.deepEqual(pair.map(key => key.name), ['Spare key', 'Spare key'])
   await Promise.allSettled(pair.map(key => removePasskey(1, key.id)))
   assert.equal((await listPasskeys(1)).length, 1)
   console.log('passkey ceremonies OK')

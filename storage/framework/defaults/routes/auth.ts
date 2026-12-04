@@ -154,4 +154,5 @@ route.post('/auth/passkeys/registration/options', 'Actions/Auth/PasskeyRegistrat
 route.post('/auth/passkeys/registration', 'Actions/Auth/PasskeyRegistrationAction').middleware('auth').rateLimit(5, 'minute')
 route.post('/auth/passkeys/confirmation/options', 'Actions/Auth/PasskeyConfirmationOptionsAction').middleware('auth').rateLimit(10, 'minute')
 route.get('/auth/passkeys', 'Actions/Auth/PasskeyIndexAction').middleware('auth')
+route.patch('/auth/passkeys/{id}', 'Actions/Auth/PasskeyUpdateAction').middleware('auth').rateLimit(20, 'minute')
 route.delete('/auth/passkeys/{id}', 'Actions/Auth/PasskeyDestroyAction').middleware('auth').rateLimit(10, 'minute')

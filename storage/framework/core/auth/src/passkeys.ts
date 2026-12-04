@@ -47,7 +47,21 @@ export async function beginPasskeyRegistration(user: { id: number, email?: strin
     authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' } })
   return { ceremony: await issue('registration', options.challenge, user.id, origin), options: registrationOptionsToJSON(options) }
 }
-export async function finishPasskeyRegistration(userId: number, token: unknown, credential: RegistrationCredentialJSON, party: PasskeyRelyingParty): Promise<void> {
+/** The longest passkey name kept, matching `passkeys.name`. */
+export const PASSKEY_NAME_MAX = 100
+
+/** A trimmed, single-line name, or null when none was given. Throws {@link PasskeyError} when it is too long. */
+export function normalizePasskeyName(value: unknown): string | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') throw new PasskeyError('A passkey name must be text.')
+  const name = value.replace(/\s+/g, ' ').trim()
+  if (!name) return null
+  if (name.length > PASSKEY_NAME_MAX) throw new PasskeyError(`A passkey name can be at most ${PASSKEY_NAME_MAX} characters.`)
+  return name
+}
+
+export async function finishPasskeyRegistration(userId: number, token: unknown, credential: RegistrationCredentialJSON, party: PasskeyRelyingParty, options: { name?: unknown } = {}): Promise<void> {
+  const name = normalizePasskeyName(options.name)
   const { origin, rpID } = relyingParty(party)
   const ceremony = await consume(token, 'registration', origin, userId)
   let verified
@@ -63,7 +77,7 @@ export async function finishPasskeyRegistration(userId: number, token: unknown, 
     webauthn_user_id: createHash('sha256').update(`stacks:passkey:${rpID}:${userId}`).digest('base64url'),
     counter: info.credential.counter, credential_type: info.credentialType, device_type: info.credentialDeviceType,
     backup_eligible: info.credentialDeviceType === 'multiDevice', backup_status: info.credentialBackedUp,
-    transports: JSON.stringify(transports || []), created_at: sqlDateTime(), last_used_at: null } as never).execute()
+    transports: JSON.stringify(transports || []), name, created_at: sqlDateTime(), last_used_at: null } as never).execute()
 }
 export async function beginPasskeyAuthentication(party: PasskeyRelyingParty): Promise<{ ceremony: string, options: AuthenticationOptionsJSON }> {
   const { origin, rpID } = relyingParty(party)
@@ -123,9 +137,21 @@ async function verifyAssertion(ceremony: Ceremony, credential: AuthenticationCre
   catch { throw new PasskeyError('Passkey could not be verified.') }
 }
 
-/** Only display-safe metadata leaves the server. */
-export async function listPasskeys(userId: number): Promise<{ id: string, device: string, created_at: unknown, last_used_at: unknown }[]> {
-  return (await getUserPasskeys(userId)).map(key => ({ id: key.id, device: key.device_type, created_at: key.created_at, last_used_at: key.last_used_at }))
+/** Only display-safe metadata leaves the server. An unnamed passkey is called after the kind it is. */
+export async function listPasskeys(userId: number): Promise<{ id: string, name: string, device: string, synced: boolean, created_at: unknown, last_used_at: unknown }[]> {
+  return (await getUserPasskeys(userId)).map(key => ({
+    id: key.id,
+    name: key.name || (key.device_type === 'multiDevice' ? 'Synced passkey' : 'Passkey'),
+    device: key.device_type,
+    synced: Boolean(key.backup_status),
+    created_at: key.created_at,
+    last_used_at: key.last_used_at,
+  }))
+}
+/** Rename one of `userId`'s passkeys. False when it is not theirs; a blank name clears it. */
+export async function renamePasskey(userId: number, credentialId: string, value: unknown): Promise<boolean> {
+  const name = normalizePasskeyName(value)
+  return mutationCount(await db.updateTable('passkeys').set({ name } as never).where('user_id', '=', userId).where('id', '=', credentialId).execute()) === 1
 }
 /** Serialize removals per account so two simultaneous deletes cannot remove the last way in. */
 export async function removePasskey(userId: number, credentialId: string, hasAlternativeSignIn?: (user: Record<string, unknown>) => boolean | Promise<boolean>): Promise<boolean> {

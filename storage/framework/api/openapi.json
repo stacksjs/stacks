@@ -24212,6 +24212,49 @@
             "cookieAuth": []
           }
         ]
+      },
+      "patch": {
+        "summary": "/auth/passkeys/{id}",
+        "operationId": "patch__auth_passkeys__id_",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/auth/refresh": {
@@ -26517,6 +26560,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -26524,7 +26570,14 @@
             "description": "Server error"
           }
         },
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/delivery/routes/{id}/start": {
@@ -26552,6 +26605,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -26559,7 +26615,14 @@
             "description": "Server error"
           }
         },
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/delivery/stops/{id}/complete": {
@@ -26587,6 +26650,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -26594,7 +26660,14 @@
             "description": "Server error"
           }
         },
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/delivery/stops/{id}/fail": {
@@ -26622,6 +26695,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -26629,7 +26705,14 @@
             "description": "Server error"
           }
         },
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/delivery/stops/{id}/start": {
@@ -26657,6 +26740,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -26664,7 +26750,14 @@
             "description": "Server error"
           }
         },
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/deployments/": {
@@ -30080,6 +30173,98 @@
           }
         },
         "security": []
+      }
+    },
+    "/two-factor": {
+      "get": {
+        "summary": "/two-factor",
+        "operationId": "get__two_factor",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/two-factor/recovery-codes": {
+      "post": {
+        "summary": "/two-factor/recovery-codes",
+        "operationId": "post__two_factor_recovery_codes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/verify-authentication": {

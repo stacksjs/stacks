@@ -501,7 +501,7 @@ On a page of your own, call it from the auth composable:
 const result = await useAuth().loginWithPasskey(remember)
 ```
 
-It answers the session, or the server's `{ error }`, and rejects with `NotAllowedError` when the person dismisses the browser's prompt. Passkeys are added from a signed-in page with `POST /auth/passkeys/registration/options`, `startRegistration()` from `@stacksjs/auth/passkeys-browser`, and `POST /auth/passkeys/registration`; `GET /auth/passkeys` lists them and `DELETE /auth/passkeys/{id}` removes one.
+It answers the session, or the server's `{ error }`, and rejects with `NotAllowedError` when the person dismisses the browser's prompt. Passkeys are added from a signed-in page with `POST /auth/passkeys/registration/options`, `startRegistration()` from `@stacksjs/auth/passkeys-browser`, and `POST /auth/passkeys/registration`, which takes an optional `name` ("Work laptop", up to 100 characters). `GET /auth/passkeys` lists them as `{ id, name, device, synced, created_at, last_used_at }`, calling an unnamed one "Passkey" or "Synced passkey". `PATCH /auth/passkeys/{id}` `{ name }` renames one, and `DELETE /auth/passkeys/{id}` removes one: the last passkey of an account goes only with its `password`.
 
 Every change to how an account signs in dispatches an event after it is stored, so a listener can email the account holder, who then hears of a change they did not make: `user:two-factor-enabled`, `user:two-factor-disabled`, `user:recovery-codes-regenerated`, `user:passkey-added` and `user:passkey-removed`, each with `{ id, email }`.
 

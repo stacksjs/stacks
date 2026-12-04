@@ -17,7 +17,7 @@ export default new Action({
       if (!await hasFullAccountAccess(request))
         return new Response(JSON.stringify({ error: 'A scoped token cannot enroll passkeys.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
       const body = request.all()
-      await finishPasskeyRegistration(Number(user.id), body.ceremony, body.credential, party)
+      await finishPasskeyRegistration(Number(user.id), body.ceremony, body.credential, party, { name: body.name })
       await logActivity({ type: 'account.passkey_added', description: 'Added a passkey', subject: { type: 'User', id: Number(user.id) } })
       dispatch('user:passkey-added', { id: Number(user.id), email: String(user.email) })
       return passkeyJSON({ ok: true })

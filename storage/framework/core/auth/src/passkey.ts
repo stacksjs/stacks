@@ -129,6 +129,7 @@ export interface PasskeyAttribute {
   backup_eligible: boolean
   backup_status: boolean
   transports?: string
+  name?: string | null
   created_at?: Date
   last_used_at: string | null
 }

@@ -271,6 +271,11 @@ export function passwordResetsExpiresAtSql(): string[] {
   ]
 }
 
+/** `passkeys.name`: what the account holder calls a passkey, shown on their security page. */
+export function passkeysNameSql(): string {
+  return `ALTER TABLE passkeys ADD COLUMN name VARCHAR(100)`
+}
+
 /**
  * Runs every `users` guarantee-column ALTER (email_verified_at,
  * password_changed_at, two_factor_secret, two_factor_enabled,
@@ -732,10 +737,20 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
         backup_eligible BOOLEAN NOT NULL DEFAULT ${sql.boolFalse},
         backup_status BOOLEAN NOT NULL DEFAULT ${sql.boolFalse},
         transports TEXT,
+        name VARCHAR(100),
         created_at ${datetime} DEFAULT ${utcNow},
         last_used_at ${nullableTimestamp}
       )
     `).execute()
+
+    // The label the account holder gave it ("Work laptop"), added after the
+    // table first shipped, so existing installs gain it here.
+    try {
+      await db.unsafe(passkeysNameSql()).execute()
+    }
+    catch {
+      // Column already exists
+    }
 
     try {
       await db.unsafe(indexSqlForDialect(`CREATE INDEX IF NOT EXISTS idx_passkeys_user_id ON passkeys(user_id)`, dbDriver)).execute()

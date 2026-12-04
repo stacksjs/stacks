@@ -4302,6 +4302,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * PATCH /auth/passkeys/{id}
+   */
+  patchAuthPasskeysId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/auth/passkeys/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * POST /auth/refresh
    */
   postAuthRefresh(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -5377,6 +5384,20 @@ export function createClient(config: ClientConfig) {
    */
   getSitemapXml(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/sitemap.xml", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /two-factor
+   */
+  getTwoFactor(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/two-factor", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /two-factor/recovery-codes
+   */
+  postTwoFactorRecoveryCodes(input: { body: { "code": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/two-factor/recovery-codes", input ?? {}, [], {"required":true,"content":["application/json"]}, "application/json", [], options)
   },
 
   /**
