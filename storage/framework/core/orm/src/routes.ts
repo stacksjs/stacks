@@ -19,12 +19,12 @@
 
 import process from 'node:process'
 import type { DbWriteResult } from '@stacksjs/database/runtime'
-import { dialectCapabilities, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, dialectCapabilities, sqlDateTime } from '@stacksjs/database/runtime'
 import type { EnhancedRequest } from '@stacksjs/router'
 import { parseBearerToken, route } from '@stacksjs/router'
 import { projectPath, storagePath } from '@stacksjs/path'
 import type { QueryBuilderOptions } from '@stacksjs/query-builder'
-import { createQueryBuilder, config as queryBuilderConfig, setConfig } from '@stacksjs/query-builder'
+import { config as queryBuilderConfig, setConfig } from '@stacksjs/query-builder'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging/runtime'
 import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
@@ -32,6 +32,7 @@ import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
+import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
 
 /**
  * The query handle, as these auto-generated routes have to use it.
@@ -125,7 +126,33 @@ const models = registry.models
  * @see {@link DynamicQuery} for why this cast is the honest one.
  */
 function dynamicDb(): DynamicDb {
-  return createQueryBuilder() as unknown as DynamicDb
+  return db as unknown as DynamicDb
+}
+
+function shouldExposeErrorDetail(): boolean {
+  if (process.env.APP_DEBUG === 'true')
+    return true
+  return process.env.APP_ENV !== 'production' && process.env.NODE_ENV !== 'production'
+}
+
+function serverErrorResponse(message: string, err: unknown): Response {
+  log.error(`[orm] ${message}`, err)
+  const body: Record<string, unknown> = { error: message }
+  if (shouldExposeErrorDetail())
+    body.detail = String(err)
+  return jsonResponse(body, 500)
+}
+
+function encryptedKeysForModel(model: any): string[] {
+  const attrs = collectEncryptedAttributes(model)
+  if (!attrs.length)
+    return []
+  const keys = new Set<string>()
+  for (const attr of attrs) {
+    keys.add(attr)
+    keys.add(toSnakeCase(attr))
+  }
+  return [...keys]
 }
 
 /**
@@ -219,6 +246,7 @@ async function applyIncludes(
   model: any,
   includeParam: string,
   modelsRegistry: Record<string, any>,
+  req: EnhancedRequest,
 ): Promise<any[]> {
   if (!rows.length) return rows
   const requested = includeParam.split(',').map(s => s.trim()).filter(Boolean)
@@ -234,14 +262,43 @@ async function applyIncludes(
   for (const m of hasOne) allowed.set(toSnakeCase(m), { kind: 'hasOne', modelName: m })
   for (const m of hasMany) allowed.set(pluralize(toSnakeCase(m)), { kind: 'hasMany', modelName: m })
 
+  let cachedAuthedUser: any | undefined
+  const getAuthedUser = async () => {
+    if (cachedAuthedUser === undefined)
+      cachedAuthedUser = await authedUserFromRequest(req)
+    return cachedAuthedUser
+  }
+
   for (const include of requested) {
     const meta = allowed.get(include)
     if (!meta) continue // silently drop unknown includes — same shape as filter handling
     const related = modelsRegistry[meta.modelName]
     if (!related) continue
+
+    // Enforce related model policy + ownership so ?include= cannot bypass
+    // authorization or leak cross-tenant rows.
+    const refused = await policyRefusal(meta.modelName, 'viewAny', req)
+    if (refused) {
+      for (const r of rows) r[include] = meta.kind === 'hasMany' ? [] : null
+      continue
+    }
+
+    const relRowScoped = effectiveOwnershipConfig(related) !== null
+    const relOwn = relRowScoped
+      ? await resolveOwnership(related, await getAuthedUser(), req)
+      : { enforced: false, value: null as unknown, field: '', bypass: false }
+    if (relOwn.enforced && !relOwn.bypass && (relOwn.value == null || (Array.isArray(relOwn.value) && relOwn.value.length === 0))) {
+      for (const r of rows) r[include] = meta.kind === 'hasMany' ? [] : null
+      continue
+    }
+
     const relatedTable = related.table || pluralize(toSnakeCase(meta.modelName))
     const relatedHidden = getHiddenFields(related)
-    const relatedAttrs = (id: any) => stripHidden(applyReadCasts(id, related), relatedHidden)
+    const relatedEncrypted = encryptedKeysForModel(related)
+    const relatedAttrs = async (row: any) => {
+      const decrypted = relatedEncrypted.length ? await decryptRowForRead(row, relatedEncrypted) : row
+      return stripHidden(applyReadCasts(decrypted, related), relatedHidden)
+    }
 
     if (meta.kind === 'belongsTo') {
       const fkOnParent = meta.foreignKey ?? `${toSnakeCase(meta.modelName)}_id`
@@ -253,9 +310,14 @@ async function applyIncludes(
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn('id', ids)
       if (related.traits?.useSoftDeletes)
         relQuery = relQuery.whereNull('deleted_at')
+      if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
+        relQuery = Array.isArray(relOwn.value)
+          ? relQuery.where(relOwn.field, 'in', relOwn.value)
+          : relQuery.where(relOwn.field, '=', relOwn.value)
+      }
       const childRows = await relQuery.get()
       const byId = new Map<string, any>()
-      for (const cr of childRows ?? []) byId.set(String(cr.id), relatedAttrs(cr))
+      for (const cr of childRows ?? []) byId.set(String(cr.id), await relatedAttrs(cr))
       for (const r of rows) r[include] = byId.get(String(r[fkOnParent])) ?? null
     }
     else if (meta.kind === 'hasOne') {
@@ -270,12 +332,17 @@ async function applyIncludes(
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
       if (related.traits?.useSoftDeletes)
         relQuery = relQuery.whereNull('deleted_at')
+      if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
+        relQuery = Array.isArray(relOwn.value)
+          ? relQuery.where(relOwn.field, 'in', relOwn.value)
+          : relQuery.where(relOwn.field, '=', relOwn.value)
+      }
       const childRows = await relQuery.get()
       const byParent = new Map<string, any>()
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         if (!byParent.has(key))
-          byParent.set(key, relatedAttrs(cr))
+          byParent.set(key, await relatedAttrs(cr))
       }
       for (const r of rows) r[include] = byParent.get(String(r.id)) ?? null
     }
@@ -291,12 +358,17 @@ async function applyIncludes(
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
       if (related.traits?.useSoftDeletes)
         relQuery = relQuery.whereNull('deleted_at')
+      if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
+        relQuery = Array.isArray(relOwn.value)
+          ? relQuery.where(relOwn.field, 'in', relOwn.value)
+          : relQuery.where(relOwn.field, '=', relOwn.value)
+      }
       const childRows = await relQuery.get()
       const grouped = new Map<string, any[]>()
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         const arr = grouped.get(key) ?? []
-        arr.push(relatedAttrs(cr))
+        arr.push(await relatedAttrs(cr))
         grouped.set(key, arr)
       }
       for (const r of rows) r[include] = grouped.get(String(r.id)) ?? []
@@ -890,11 +962,15 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const rawResults = (await query.limit(perPage + 1).offset(offset).get()) || []
         const hasMore = rawResults.length > perPage
         const pageRows = hasMore ? rawResults.slice(0, perPage) : rawResults
-        let records = pageRows.map((r: any) => stripHidden(applyReadCasts(r, model), hiddenFields))
+        const modelEncryptedKeys = encryptedKeysForModel(model)
+        let records = await Promise.all(pageRows.map(async (r: any) => {
+          const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(r, modelEncryptedKeys) : r
+          return stripHidden(applyReadCasts(decrypted, model), hiddenFields)
+        }))
 
         const includeParam = url.searchParams.get('include')
         if (includeParam)
-          records = await applyIncludes(records, model, includeParam, models)
+          records = await applyIncludes(records, model, includeParam, models, req)
 
         // Total count is opt-in via ?with_count=true. Skipping it by default
         // turns the index from "two queries every request" into "one", which
@@ -962,7 +1038,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
-        return jsonResponse({ error: `Failed to fetch ${uri}`, detail: String(err) }, 500)
+        return serverErrorResponse(`Failed to fetch ${uri}`, err)
       }
     }), indexMiddleware)
   }
@@ -1010,13 +1086,15 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const refusedView = await policyRefusal(modelName, 'view', req, result)
         if (refusedView) return refusedView
 
-        let payload: any = stripHidden(applyReadCasts(result, model), hiddenFields)
+        const modelEncryptedKeys = encryptedKeysForModel(model)
+        const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(result, modelEncryptedKeys) : result
+        let payload: any = stripHidden(applyReadCasts(decryptedResult, model), hiddenFields)
 
         // ?include=user,host_profile,car_photos hydrates declared relations.
         // Hidden fields are recursively stripped from each loaded relation.
         const includeParam = url.searchParams.get('include')
         if (includeParam) {
-          const [withRel] = await applyIncludes([payload], model, includeParam, models)
+          const [withRel] = await applyIncludes([payload], model, includeParam, models, req)
           payload = withRel
         }
 
@@ -1050,7 +1128,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
-        return jsonResponse({ error: `Failed to fetch ${modelName}`, detail: String(err) }, 500)
+        return serverErrorResponse(`Failed to fetch ${modelName}`, err)
       }
     }), showMiddleware)
   }
@@ -1124,23 +1202,43 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         //    spellings — migration drivers snake_case attribute names into
         //    columns, so a camelCase fillable like `discountType` would
         //    otherwise target a nonexistent column and 500 the INSERT.
+        const modelEncryptedKeys = encryptedKeysForModel(model)
         const hookedData = await applyDefinedSetters(data, model)
-        const writeData = toSnakeCaseKeys(applySetCasts(hookedData, model))
+        const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
+        const writeData = modelEncryptedKeys.length
+          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys)
+          : rawWriteData
 
-        const result = await dynamicDb().insertInto(table).values(writeData).execute()
-
-        // Try to return the full record with database-assigned ID
-        let created = writeData
-        try {
-          const lastId = result?.lastInsertRowid ?? result?.insertId ?? result
-          if (lastId) {
-            const fetched = await dynamicDb().selectFrom(table).where({ id: lastId }).executeTakeFirst()
-            if (fetched) created = fetched
+        const insertBuilder = dynamicDb().insertInto(table).values(writeData) as DynamicQuery & { returningAll?: () => DynamicQuery }
+        let created: Record<string, unknown> = writeData
+        const canReturning = typeof insertBuilder.returningAll === 'function' && dialectCapabilities(queryBuilderConfig.dialect).wire !== 'mysql'
+        if (canReturning) {
+          const returned = await insertBuilder.returningAll!().executeTakeFirst()
+          if (returned)
+            created = returned
+        }
+        else {
+          const result = await insertBuilder.execute()
+          // Only read back by explicit insert ID — never fall back to raw `result`
+          // (on Postgres `execute()` returns affected row count `1`, which would fetch row #1!).
+          const rawId = result?.lastInsertRowid ?? result?.insertId
+          const lastId = (typeof rawId === 'number' || typeof rawId === 'bigint' || typeof rawId === 'string') && String(rawId) !== '0'
+            ? rawId
+            : null
+          if (lastId != null) {
+            try {
+              const fetched = await dynamicDb().selectFrom(table).where({ id: lastId }).executeTakeFirst()
+              if (fetched)
+                created = fetched
+            }
+            catch {
+              // Fall back to returning the input data
+            }
           }
-        } catch {
-          // Fall back to returning the input data
         }
 
+        if (modelEncryptedKeys.length)
+          created = await decryptRowForRead(created, modelEncryptedKeys)
         return jsonResponse({ data: stripHidden(applyReadCasts(created, model), hiddenFields) }, 201)
       }
       catch (err) {
@@ -1224,8 +1322,12 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Same hook+cast pass as the create path — and crucially the set-hooks
         // must run too, otherwise `PATCH /api/users/{id}` with a password
         // field would store plaintext. Key mapping runs LAST (see store path).
+        const modelEncryptedKeys = encryptedKeysForModel(model)
         const hookedData = await applyDefinedSetters(data, model)
-        const writeData = toSnakeCaseKeys(applySetCasts(hookedData, model))
+        const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
+        const writeData = modelEncryptedKeys.length
+          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys)
+          : rawWriteData
 
         await dynamicDb().updateTable(table).set(writeData).where({ id }).execute()
 
@@ -1238,6 +1340,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           // Fall back to merging known existing + diff
         }
 
+        if (modelEncryptedKeys.length)
+          updated = await decryptRowForRead(updated, modelEncryptedKeys)
         return jsonResponse({ data: stripHidden(applyReadCasts(updated, model), hiddenFields) })
       }
       catch (err) {
@@ -1306,7 +1410,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
-        return jsonResponse({ error: `Failed to delete ${modelName}`, detail: String(err) }, 500)
+        return serverErrorResponse(`Failed to delete ${modelName}`, err)
       }
     }), abilities.destroy)
   }
@@ -1420,7 +1524,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
-        return jsonResponse({ error: `Failed to bulk delete ${uri}`, detail: String(err) }, 500)
+        return serverErrorResponse(`Failed to bulk delete ${uri}`, err)
       }
     // Bulk delete is a destroy: one request, many rows, same ability.
     }), abilities.destroy)

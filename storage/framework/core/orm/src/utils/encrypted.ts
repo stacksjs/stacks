@@ -111,8 +111,22 @@ export function _clearEncryptedKeyCache(): void {
  * isEncrypted('plain string')    // → false
  * ```
  */
+const AUTH_TAG_LEN = 16
+const BASE64_PART = /^[A-Za-z0-9+/]*={0,2}$/
+
 export function isEncrypted(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith(PREFIX)
+  if (typeof value !== 'string' || !value.startsWith(PREFIX))
+    return false
+  const parts = value.split(':')
+  if (parts.length !== 4)
+    return false
+  const [, ivB64, tagB64, ctB64] = parts
+  if (!ivB64 || !tagB64 || ctB64 === undefined)
+    return false
+  if (!BASE64_PART.test(ivB64) || !BASE64_PART.test(tagB64) || !BASE64_PART.test(ctB64))
+    return false
+  return Buffer.from(ivB64, 'base64').length === IV_LEN
+    && Buffer.from(tagB64, 'base64').length === AUTH_TAG_LEN
 }
 
 /**
@@ -217,6 +231,10 @@ function decryptEnvelope(value: string, key: Buffer | null): unknown {
     }
     const iv = Buffer.from(ivB64, 'base64')
     const tag = Buffer.from(tagB64, 'base64')
+    if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) {
+      log.warn('[orm] encrypted attribute: invalid IV or auth tag length, returning null')
+      return null
+    }
     const ct = Buffer.from(ctB64, 'base64')
     const decipher = createDecipheriv(ALGO, key, iv)
     decipher.setAuthTag(tag)

@@ -59,9 +59,13 @@ export function mapWriteError(
   if (isUniqueViolation(err))
     return { status: 409, body: { error: `${modelName} already exists` } }
 
+  const exposeDetail = process.env.APP_DEBUG === 'true'
+    || (process.env.APP_ENV !== 'production' && process.env.NODE_ENV !== 'production')
   return {
     status: 500,
-    body: { error: `Failed to ${op} ${modelName}`, detail: String(err) },
+    body: exposeDetail
+      ? { error: `Failed to ${op} ${modelName}`, detail: String(err) }
+      : { error: `Failed to ${op} ${modelName}` },
   }
 }
 

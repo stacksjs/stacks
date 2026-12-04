@@ -1,5 +1,5 @@
 import { log } from '@stacksjs/cli'
-import { db, mutationCount } from '@stacksjs/database/runtime'
+import { db, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
 
 export interface PrunableOptions {
   olderThanDays?: number
@@ -30,7 +30,7 @@ export async function prunable(tableName: string, options: PrunableOptions = {})
 
     const result = await db
       .deleteFrom(tableName)
-      .where(column, '<', cutoffDate.toISOString())
+      .where(column, '<', sqlDateTime(cutoffDate))
       .execute()
 
     const count = mutationCount(result)

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { assertSqlIdentifier, db } from '@stacksjs/database/runtime'
+import { assertSqlIdentifier, db, sqlDateTime } from '@stacksjs/database/runtime'
 import { withLockedRow, type LockedRowOptions, type RowScope } from './locked-row'
 
 export type RowTokenAction = 'read' | 'enable' | 'rotate' | 'disable'
@@ -43,7 +43,7 @@ export async function rowToken(options: RowTokenOptions): Promise<string | null>
     const token = action === 'disable' ? null : action === 'enable' && current ? current : randomBytes(32).toString('hex')
     if (token !== current) {
       const values: Record<string, unknown> = { [column]: token }
-      if (timestamp) values[timestamp] = new Date().toISOString()
+      if (timestamp) values[timestamp] = sqlDateTime()
       let update = tx.updateTable(table).set(values)
       for (const [key, value] of Object.entries(scope)) update = value === null ? update.whereNull(key) : update.where(key, '=', value)
       await update.execute()

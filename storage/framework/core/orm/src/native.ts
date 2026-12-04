@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, isAbsolute } from 'node:path'
 import { buildMigrationPlan, configureOrm, generateDiffOperations, setConfig } from '@stacksjs/query-builder'
 import type { MigrationPlan } from '@stacksjs/query-builder'
-import { apiBasePath, filterFillable, getWritableFields, mapWriteError, resolveIndexPageArgs } from './auto-crud'
+import { apiBasePath, dropHiddenInputs, filterFillable, getWritableFields, mapWriteError, resolveIndexPageArgs } from './auto-crud'
 import { MODEL_DEFINITION, toAttrs } from './define-model'
 import type { StacksModelDefinition } from './define-model'
 
@@ -146,7 +146,8 @@ export function createNativeModelApi(options: {
         : request.method === 'POST' && id === undefined ? 'store'
           : ['PATCH', 'PUT'].includes(request.method) && id !== undefined ? 'update'
             : request.method === 'DELETE' && id !== undefined ? 'destroy' : undefined
-      if (!ability || !api.routes?.includes(ability)) return json({ error: 'Method not allowed' }, 405)
+      const enabledRoutes = api.routes ?? ['index', 'show', 'store', 'update', 'destroy']
+      if (!ability || !enabledRoutes.includes(ability)) return json({ error: 'Method not allowed' }, 405)
       if (!await options.authorize(request, name, ability)) return json({ error: 'Forbidden' }, 403)
       try {
         if (ability === 'index') {
@@ -160,8 +161,12 @@ export function createNativeModelApi(options: {
         try { body = await request.json() }
         catch { return json({ error: 'Invalid JSON' }, 400) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Expected an object' }, 422)
+        const hiddenFields = Object.entries(definition.attributes ?? {})
+          .filter(([, attr]: [string, any]) => attr?.hidden === true)
+          .map(([attrName]) => attrName)
+        const safeBody = dropHiddenInputs(body as Record<string, unknown>, hiddenFields)
         const fields = getWritableFields({ attributes: definition.attributes, belongsTo: Object.values(definition.belongsTo ?? {}) })
-        const data = filterFillable(body as Record<string, unknown>, fields)
+        const data = filterFillable(safeBody, fields)
         const row = ability === 'store' ? await model.create(data) : await model.update(id!, data)
         return json({ data: toAttrs(row) }, ability === 'store' ? 201 : 200)
       }

@@ -11,6 +11,7 @@ import type {
 import { randomUUID } from 'node:crypto'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { transaction } from '../transaction'
+import { decryptValue, isEncrypted } from '../utils/encrypted'
 import { assertGdprPlan, GDPR_SUBJECT_MODEL, resolveGdprPlan } from './plan'
 
 /**
@@ -229,7 +230,9 @@ async function matchRows(
   return rows
 }
 
-function exportable(value: unknown): unknown {
+async function exportable(value: unknown): Promise<unknown> {
+  if (typeof value === 'string' && isEncrypted(value))
+    return decryptValue(value)
   if (typeof value === 'bigint')
     return Number.isSafeInteger(Number(value)) ? Number(value) : value.toString()
   if (value instanceof Date)
@@ -237,15 +240,15 @@ function exportable(value: unknown): unknown {
   return value
 }
 
-function project(model: GdprModelPlan, row: Row): Row {
+async function project(model: GdprModelPlan, row: Row): Promise<Row> {
   const out: Row = {}
   for (const column of model.exportColumns) {
     if (column in row)
-      out[column] = exportable(row[column])
+      out[column] = await exportable(row[column])
   }
   for (const field of model.personal) {
     if (field.export && field.column in row)
-      out[field.column] = exportable(row[field.column])
+      out[field.column] = await exportable(row[field.column])
   }
   return out
 }
@@ -399,7 +402,7 @@ export async function exportSubjectData(reference: number | string, options: Gdp
     const rows = await matchRows(db, plans, model, subject, memo)
     if (!rows.length)
       continue
-    data[model.model] = rows.map(row => project(model, row))
+    data[model.model] = await Promise.all(rows.map(row => project(model, row)))
     processing[model.model] = { purpose: model.purpose, basis: model.basis, retentionDays: model.retention?.days ?? null }
   }
 

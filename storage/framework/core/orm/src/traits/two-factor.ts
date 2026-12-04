@@ -57,15 +57,18 @@ export function createTwoFactorMethods() {
         return false
       }
 
-      // Replay guard: reject a code that was already consumed in its window.
+      // Replay guard: atomically claim the code for its validity window so
+      // concurrent requests cannot pass a has()-then-set() TOCTOU race.
       try {
         const { cache } = await import('@stacksjs/cache')
         const replayKey = `2fa:used:${identity}:${code}`
-        if (await cache.has(replayKey)) {
+        const claimed = typeof (cache as any).add === 'function'
+          ? await (cache as any).add(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)
+          : (!(await cache.has(replayKey)) && (await cache.set(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS), true))
+        if (!claimed) {
           await RateLimiter.recordFailedAttempt(rlKey)
           return false
         }
-        await cache.set(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)
       }
       catch {
         // Cache unavailable — fail open on replay only (see method docs).
