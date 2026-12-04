@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { disconnectOAuthGrant, resolveOAuthProviderConfig } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { oauthPositiveId } from './oauth-request'
 import { hasFullAccountAccess } from './token-request'
@@ -29,6 +30,8 @@ export default new Action({
     const disconnected = await disconnectOAuthGrant('users', id, grantId)
     if (!disconnected)
       return response.notFound('OAuth connection not found')
+
+    await logActivity({ type: 'account.oauth_app_disconnected', description: 'Disconnected an application', subject: { type: 'User', id: Number(user.id) }, properties: { grant_id: grantId } })
 
     return response.json({
       message: 'OAuth application disconnected successfully',

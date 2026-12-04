@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, disableTwoFactor } from '@stacksjs/auth'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { hasFullAccountAccess } from './token-request'
@@ -40,6 +41,7 @@ export default new Action({
     if (!confirmed)
       return response.unauthorized('Incorrect password')
 
+    await logActivity({ type: 'account.two_factor_disabled', description: 'Turned off two-factor authentication', subject: { type: 'User', id: Number(user.id) } })
     return response.json({ enabled: false })
   },
 })

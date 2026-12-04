@@ -4,6 +4,7 @@ import { clearActiveTeamCookie, getActiveTeamPreference } from '@stacksjs/auth'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { db } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { syncTeamMemberCount } from '../Dashboard/Teams/team-member-count'
 import { changedRows, parsePositiveId } from '../Dashboard/Teams/team-records'
@@ -76,6 +77,14 @@ export default new Action({
 
     if (result)
       return result
+
+    await logActivity({
+      type: 'team.member_left',
+      description: 'Left the team',
+      subject: { type: 'Team', id: teamId },
+      teamId,
+      properties: { user_id: userId },
+    })
 
     const headers: Record<string, string> = getActiveTeamPreference(request as any) === teamId
       ? { 'Set-Cookie': clearActiveTeamCookie() }

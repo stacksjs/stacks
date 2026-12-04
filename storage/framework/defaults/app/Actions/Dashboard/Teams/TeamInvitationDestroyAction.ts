@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { teamOperationalError } from '../../Teams/team-response'
 import {
@@ -29,7 +30,7 @@ export default new Action({
         .selectFrom('team_invitations')
         .where('id', '=', invitationId)
         .where('team_id', '=', teamId)
-        .select(['id', 'status', 'token_hash'])
+        .select(['id', 'status', 'token_hash', 'email', 'role'])
         .executeTakeFirst()
     }
     catch (error) {
@@ -61,6 +62,13 @@ export default new Action({
       return teamOperationalError(error, 'Invitation could not be revoked.', 'TeamInvitationDestroyAction.update', 500)
     }
 
+    await logActivity({
+      type: 'team.invitation_revoked',
+      description: `Revoked the invitation for ${String(invitation.email)}`,
+      subject: { type: 'TeamInvitation', id: invitationId },
+      teamId,
+      properties: { email: invitation.email, role: invitation.role },
+    })
     return response.noContent()
   },
 })

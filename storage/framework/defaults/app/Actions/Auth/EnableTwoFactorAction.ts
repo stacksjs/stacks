@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { confirmTwoFactorSetup } from '@stacksjs/auth'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { hasFullAccountAccess } from './token-request'
@@ -31,6 +32,7 @@ export default new Action({
     if (!result.enabled)
       return response.json({ error: result.reason === 'missing' ? 'Setup expired. Start setup again.' : result.reason === 'already_enabled' ? 'Two-factor authentication is already enabled.' : 'Invalid code. Check your authenticator app and try again.' }, { status: 422, headers: { 'Cache-Control': 'private, no-store' } })
 
+    await logActivity({ type: 'account.two_factor_enabled', description: 'Turned on two-factor authentication', subject: { type: 'User', id: Number(user.id) } })
     return response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
   },
 })

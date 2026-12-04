@@ -6,6 +6,7 @@ import { finishPasskeyConfirmation, PasskeyError } from '@stacksjs/auth'
 import type { AuthenticationCredentialJSON } from '@stacksjs/ts-auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { db } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { passkeyParty } from '../Auth/passkey-config'
 import { changedRows, parsePositiveId, sqlTimestamp } from '../Dashboard/Teams/team-records'
@@ -93,7 +94,18 @@ export default new Action({
       return teamOperationalError(error, 'The team could not be transferred.', 'TransferTeamOwnershipAction', 500)
     }
 
-    return result ?? { transferred: true, teamId, ownerId: targetUserId, previousOwnerRole: PREVIOUS_OWNER_ROLE }
+    if (result)
+      return result
+
+    await logActivity({
+      type: 'team.ownership_transferred',
+      description: 'Transferred ownership of the team',
+      subject: { type: 'Team', id: teamId },
+      teamId,
+      properties: { from_user_id: requesterId, to_user_id: targetUserId },
+      changes: { owner: { from: requesterId, to: targetUserId } },
+    })
+    return { transferred: true, teamId, ownerId: targetUserId, previousOwnerRole: PREVIOUS_OWNER_ROLE }
   },
 })
 

@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { TeamStateConflictError, teamOperationalError } from '../../Teams/team-response'
 import { syncTeamMemberCount } from './team-member-count'
@@ -19,6 +20,7 @@ export default new Action({
       return response.json({ message: 'Invalid team or member id.' }, 400)
 
     let result: Response | null
+    let removed: { userId: number, role: string } | null = null
     try {
       result = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
@@ -26,12 +28,13 @@ export default new Action({
           .selectFrom('team_members')
           .where('id', '=', memberId)
           .where('team_id', '=', teamId)
-          .select(['id', 'role'])
+          .select(['id', 'user_id', 'role'])
           .executeTakeFirst()
         if (!member)
           return response.json({ message: 'Team member not found.' }, 404)
         if (member.role === 'owner')
           return response.json({ message: 'Transfer team ownership before removing the owner.' }, 409)
+        removed = { userId: Number(member.user_id), role: String(member.role) }
 
         const deleted = await trx
           .deleteFrom('team_members')
@@ -55,6 +58,16 @@ export default new Action({
     if (result)
       return result
 
+    if (removed) {
+      const { userId, role } = removed as { userId: number, role: string }
+      await logActivity({
+        type: 'team.member_removed',
+        description: `Removed a ${role} from the team`,
+        subject: { type: 'TeamMember', id: memberId },
+        teamId,
+        properties: { user_id: userId, role },
+      })
+    }
     return response.noContent()
   },
 })

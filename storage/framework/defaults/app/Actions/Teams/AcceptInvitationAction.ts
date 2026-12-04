@@ -4,6 +4,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
 import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
 import { db } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import {
   changedRows,
@@ -134,6 +135,16 @@ export default new Action({
 
     if (!accepted)
       return response.json({ message: 'This invitation is no longer available.' }, 409)
+
+    if (!accepted.alreadyMember) {
+      await logActivity({
+        type: 'team.member_joined',
+        description: `Joined the team as ${String(invitation.role)}`,
+        subject: { type: 'TeamInvitation', id: Number(invitation.id) },
+        teamId,
+        properties: { user_id: userId, role: invitation.role },
+      })
+    }
 
     return {
       accepted: true,

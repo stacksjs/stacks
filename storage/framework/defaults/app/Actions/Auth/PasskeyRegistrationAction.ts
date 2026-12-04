@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { finishPasskeyRegistration } from '@stacksjs/auth'
+import { logActivity } from '@stacksjs/orm'
 import { passkeyParty, passkeyFailure, passkeyJSON } from './passkey-config'
 import { hasFullAccountAccess } from './token-request'
 
@@ -16,6 +17,7 @@ export default new Action({
         return new Response(JSON.stringify({ error: 'A scoped token cannot enroll passkeys.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
       const body = request.all()
       await finishPasskeyRegistration(Number(user.id), body.ceremony, body.credential, party)
+      await logActivity({ type: 'account.passkey_added', description: 'Added a passkey', subject: { type: 'User', id: Number(user.id) } })
       return passkeyJSON({ ok: true })
     }
     catch (error) { return passkeyFailure(error) }

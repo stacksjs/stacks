@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
 import { db } from '@stacksjs/database/runtime'
-import { isUniqueViolation } from '@stacksjs/orm'
+import { isUniqueViolation, logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { TeamStateConflictError, teamOperationalError } from '../../Teams/team-response'
 import { deliverTeamInvitation } from './team-invitation-delivery'
@@ -149,6 +149,14 @@ export default new Action({
 
     if (created instanceof Response)
       return created
+
+    await logActivity({
+      type: 'team.member_invited',
+      description: `Invited ${email} as ${role}`,
+      subject: { type: 'TeamInvitation', id: created.id },
+      teamId,
+      properties: { email, role },
+    })
 
     try {
       await deliverTeamInvitation({

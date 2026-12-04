@@ -408,6 +408,22 @@ teams: {
 
 It is checked when someone is invited and again when the invitation is accepted. Active members and pending, unexpired invitations each take a seat, and a full team answers 402 with the current usage. `teamSeatUsage(teamId)` and `assertTeamSeatAvailable(teamId)` expose the same count.
 
+### The activity feed
+
+Each change to a team's people is filed in the `activities` feed with the team's `team_id` (see [Activity Feed](../basics/models.md#activity-feed)):
+
+| Type | When |
+|---|---|
+| `team.member_invited` | Someone is invited (with the email and role) |
+| `team.invitation_revoked` | A pending invitation is revoked |
+| `team.member_joined` | An invitation is accepted |
+| `team.member_updated` | A role or status changes, with `changes` |
+| `team.member_removed` | A manager removes a member |
+| `team.member_left` | A member leaves |
+| `team.ownership_transferred` | The owner hands the team over |
+
+The account's own security changes are filed without a team, in the person's own feed: `account.two_factor_enabled`, `account.two_factor_disabled`, `account.passkey_added`, `account.passkey_removed` and `account.oauth_app_disconnected`. Refusals file nothing, and no row carries a token, its hash or a password.
+
 ## Passkeys and two-factor authentication
 
 Enable passkeys on the user model with `useAuth: { usePasskey: true }`. The package exports WebAuthn registration and authentication helpers plus TOTP secret, URI, token, and verification functions.

@@ -80,7 +80,15 @@ beforeAll(async () => {
   await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (${TEAM}, 'Maps', 3)`).execute()
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
+  // The Activity model's table, where each change to the team's people is filed.
+  await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, team_id INTEGER, request_id TEXT, changes TEXT, created_at TEXT, updated_at TEXT)').execute()
 })
+
+/** The team's feed rows written since `after`, oldest first. */
+async function feed(after = 0): Promise<Array<{ id: number, type: string, team_id: number, properties: string | null, changes: string | null }>> {
+  return await db.unsafe(`SELECT id, type, team_id, properties, changes FROM activities WHERE team_id = ${TEAM} AND id > ${after} ORDER BY id`).execute() as unknown as Array<{ id: number, type: string, team_id: number, properties: string | null, changes: string | null }>
+}
+const lastFeedId = async () => ((await db.unsafe('SELECT MAX(id) AS id FROM activities').execute() as unknown as Array<{ id: number | null }>)[0]?.id ?? 0)
 
 beforeEach(async () => {
   seats = null
@@ -283,5 +291,33 @@ describe('managing the team\'s people', () => {
       const { default: model } = await import(`../../Models/${name}`) as { default: { traits?: { useApi?: { routes?: string[] } } } }
       expect(model.traits?.useApi?.routes).toEqual(['index', 'show'])
     }
+  })
+
+  test('files each change to the team\'s people in the team\'s feed, and nothing for a refusal', async () => {
+    const start = await lastFeedId()
+    await UpdateTeamMemberAction.handle(on(OWNER, { id: TEAM, memberId: await memberId(DEV) }, { role: 'admin' }))
+    await UpdateTeamMemberAction.handle(on(VIEWER, { id: TEAM, memberId: await memberId(DEV) }, { role: 'viewer' }))
+    await RemoveTeamMemberAction.handle(on(OWNER, { id: TEAM, memberId: await memberId(VIEWER) }))
+    await db.unsafe(`INSERT INTO team_invitations (team_id, email, role, status, token_hash, expires_at) VALUES (${TEAM}, 'b@example.com', 'viewer', 'pending', 'hash-b', '2999-01-01 00:00:00')`).execute()
+    const [invitation] = await db.unsafe('SELECT id FROM team_invitations WHERE email = \'b@example.com\'').execute() as unknown as Array<{ id: number }>
+    await RevokeTeamInvitationAction.handle(on(OWNER, { id: TEAM, invitationId: invitation!.id }))
+
+    const rows = await feed(start)
+    expect(rows.map(row => row.type)).toEqual(['team.member_updated', 'team.member_removed', 'team.invitation_revoked'])
+    expect(JSON.parse(rows[0]!.changes!)).toEqual({ role: { from: 'developer', to: 'admin' } })
+    expect(JSON.parse(rows[1]!.properties!)).toEqual({ user_id: VIEWER, role: 'viewer' })
+    expect(JSON.parse(rows[2]!.properties!)).toEqual({ email: 'b@example.com', role: 'viewer' })
+    expect(rows.map(row => `${row.properties} ${row.changes}`).join(' ')).not.toContain('hash')
+  })
+
+  test('files an ownership transfer and a member leaving', async () => {
+    const start = await lastFeedId()
+    const transferred = await TransferTeamOwnershipAction.handle(request(OWNER, TEAM, { user_id: DEV, password: 'correct horse battery' }))
+    expect(transferred).toMatchObject({ transferred: true })
+    await LeaveTeamAction.handle(request(VIEWER, TEAM))
+
+    const rows = await feed(start)
+    expect(rows.map(row => row.type)).toEqual(['team.ownership_transferred', 'team.member_left'])
+    expect(JSON.parse(rows[0]!.changes!)).toEqual({ owner: { from: OWNER, to: DEV } })
   })
 })

@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { teamOperationalError } from '../../Teams/team-response'
 import { syncTeamMemberCount } from './team-member-count'
@@ -24,8 +25,10 @@ export default new Action({
       return response.json({ message: 'Invalid team or member id.' }, 400)
 
     const input = request.all()
+    // What the member was, for the feed row written once the change commits.
+    let before: { userId: number, role: string, status: string } | null = null
     try {
-      return await db.transaction(async (rawTrx) => {
+      const outcome = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
         /*
          * Lock the member for the rest of this transaction, then decide.
@@ -58,7 +61,7 @@ export default new Action({
           .selectFrom('team_members')
           .where('id', '=', memberId)
           .where('team_id', '=', teamId)
-          .select(['id', 'role', 'status'])
+          .select(['id', 'user_id', 'role', 'status'])
         if (!sqlHelpers(getDatabaseDialect()).isSqlite)
           lookup = lookup.lockForUpdate()
         const member = await lookup.executeTakeFirst()
@@ -85,8 +88,28 @@ export default new Action({
           .execute()
 
         await syncTeamMemberCount(teamId, trx)
+        before = { userId: Number(member.user_id), role: String(member.role), status: String(member.status) }
         return { member: { id: memberId, role, status } }
       })
+      if (!(outcome instanceof Response) && before) {
+        const was = before as { userId: number, role: string, status: string }
+        const changes: Record<string, { from: unknown, to: unknown }> = {}
+        if (was.role !== outcome.member.role)
+          changes.role = { from: was.role, to: outcome.member.role }
+        if (was.status !== outcome.member.status)
+          changes.status = { from: was.status, to: outcome.member.status }
+        if (Object.keys(changes).length > 0) {
+          await logActivity({
+            type: 'team.member_updated',
+            description: changes.role ? `Changed a member's role to ${outcome.member.role}` : `Set a member ${outcome.member.status}`,
+            subject: { type: 'TeamMember', id: memberId },
+            teamId,
+            properties: { user_id: was.userId },
+            changes,
+          })
+        }
+      }
+      return outcome
     }
     catch (error) {
       return teamOperationalError(error, 'The team member could not be updated.', 'TeamMemberUpdateAction', 500)
