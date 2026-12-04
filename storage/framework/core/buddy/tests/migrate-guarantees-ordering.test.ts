@@ -68,6 +68,20 @@ describe('buddy migrate guarantee-table ordering (stacksjs/stacks#1952)', () => 
     expect(failureExit).toBeGreaterThan(notificationCall)
   })
 
+  it('migrate and migrate:fresh set up the audit hash chains after the tables they chain (stacksjs/stacks#3611)', () => {
+    // model_audits comes from the trait tables and auth_privileged_audits
+    // from the impersonation tables: a chain set up before its table exists
+    // is skipped until the next migrate.
+    for (const section of [migrateSection, freshSection]) {
+      const chains = section.indexOf('await migrateAuditChains')
+      expect(chains).toBeGreaterThan(section.indexOf('await migrateTraitTables'))
+      expect(chains).toBeGreaterThan(section.indexOf('await migrateEnabledImpersonationTables'))
+    }
+    const freshChains = freshAction.indexOf('await migrateAuditChains')
+    expect(freshChains).toBeGreaterThan(freshAction.indexOf('await migrateTraitTables'))
+    expect(freshAction.indexOf("log.error('runDatabaseMigration failed')")).toBeGreaterThan(freshChains)
+  })
+
   it('migrate: runs migrateTraitTables after model migrations and before the failure exit', () => {
     // commentables/taggables/categorizables have no model, so the model
     // migration batch never creates them — but an app model that legitimately

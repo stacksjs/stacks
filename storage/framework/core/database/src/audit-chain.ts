@@ -382,9 +382,8 @@ export async function migrateAuditChains(options: { verbose?: boolean, batchSize
     return { success: true, chains }
   }
   catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    log.error(`Failed to set up the audit hash chains: ${message}`)
-    return { success: false, error: message, chains }
+    // The caller reports it, as for the other framework guarantees.
+    return { success: false, error: error instanceof Error ? error.message : String(error), chains }
   }
 }
 

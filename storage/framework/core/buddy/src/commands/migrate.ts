@@ -1048,7 +1048,7 @@ export function migrate(buddy: CLI): void {
       let traitMigrationError: string | undefined
       if (options.auth !== false) {
         try {
-          const { ensureUtcDatetimeColumns, ensureUtcTimestampDefaults, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
+          const { ensureUtcDatetimeColumns, ensureUtcTimestampDefaults, migrateAuditChains, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
           const notifResult = await migrateNotificationTables({ verbose: options.verbose })
           if (!notifResult.success) {
             log.error(`Failed to migrate notification tables: ${notifResult.error}`)
@@ -1067,6 +1067,12 @@ export function migrate(buddy: CLI): void {
             traitMigrationError = traitResult.error || 'Polymorphic trait table migration failed'
             log.error(`Failed to migrate polymorphic trait tables: ${traitMigrationError}`)
           }
+
+          // Audit tables are hash chains (stacksjs/stacks#3611). After the
+          // trait and impersonation tables, which hold the rows it chains.
+          const chainResult = await migrateAuditChains({ verbose: options.verbose })
+          if (!chainResult.success)
+            log.error(`Failed to set up the audit hash chains: ${chainResult.error}`)
 
           // MySQL TIMESTAMP columns convert through the session timezone;
           // repair any left over from before the tables declared DATETIME.
@@ -1335,7 +1341,7 @@ export function migrate(buddy: CLI): void {
         // every time. Errors still surface via log.error below.
         log.debug('Migrating auth tables...')
         try {
-          const { migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
+          const { migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
           const authResult = await migrateAuthTables({ verbose: options.verbose })
 
           if (!authResult.success) {
@@ -1370,6 +1376,11 @@ export function migrate(buddy: CLI): void {
             traitMigrationError = traitResult.error || 'Polymorphic trait table migration failed'
             log.error(`Failed to migrate polymorphic trait tables: ${traitMigrationError}`)
           }
+
+          // Audit hash chains (stacksjs/stacks#3611), as `buddy migrate` does.
+          const chainResult = await migrateAuditChains({ verbose: options.verbose })
+          if (!chainResult.success)
+            log.error(`Failed to set up the audit hash chains: ${chainResult.error}`)
         }
         catch (error) {
           traitMigrationError = error instanceof Error ? error.message : String(error)

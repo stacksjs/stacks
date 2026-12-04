@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { ensureUtcDatetimeColumns, generateMigrations, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables, resetDatabase, runDatabaseMigration } from '@stacksjs/database'
+import { ensureUtcDatetimeColumns, generateMigrations, migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables, resetDatabase, runDatabaseMigration } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 
 // The parent carries --no-auth across the action subprocess explicitly.
@@ -72,6 +72,11 @@ if (rbacResult && !rbacResult.success)
 const traitResult = includeAuth ? await migrateTraitTables() : undefined
 if (traitResult && !traitResult.success)
   log.error(`Failed to migrate polymorphic trait tables: ${traitResult.error}`)
+
+// Audit tables are hash chains (stacksjs/stacks#3611), once they exist.
+const chainResult = includeAuth ? await migrateAuditChains() : undefined
+if (chainResult && !chainResult.success)
+  log.error(`Failed to set up the audit hash chains: ${chainResult.error}`)
 
 const datetimeResult = await ensureUtcDatetimeColumns()
 if (!datetimeResult.success)
