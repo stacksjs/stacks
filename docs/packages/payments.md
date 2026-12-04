@@ -203,6 +203,8 @@ await reportOverageSlice({
 })
 ```
 
+The third argument takes `{ report }`, a function with `reportUsage`'s signature, to send the meter event some other way (a test double, for one). Concurrent runs that report the same slice both record it in the ledger without error.
+
 `onInvoice({ upcoming, finalized })` and `meteredInvoiceLines(event, meteredPriceIds)` read the metered lines off invoice webhooks. In Stripe test mode: run `buddy stripe:setup`, subscribe a test customer to the plan's prices, report usage, and preview the upcoming invoice in the dashboard. Paddle, Lemon Squeezy and Adyen do not bill on usage here; every usage call refuses with a `PaymentUnsupportedError` naming the driver.
 
 ## Configure Stripe

@@ -179,6 +179,19 @@ describe('reportOverageSlice()', () => {
   })
 })
 
+describe('reportOverageSlice() with its own reporter', () => {
+  it('sends the slice through the reporter it is given', async () => {
+    const sent: Array<{ customer: unknown, meter: string, quantity: number, identifier?: string }> = []
+    const report = async (customer: unknown, meter: string, quantity: number, options: { idempotencyKey?: string }) => {
+      sent.push({ customer, meter, quantity, identifier: options.idempotencyKey })
+    }
+    const slice = { customer: 'cus_2', meter: 'api_requests', limit: 10, usedBefore: 5, usedThrough: 25, slice: '2026-12-03', sliceEnd: new Date('2026-12-04T00:00:00Z') }
+    expect(await usage.reportOverageSlice(slice, usage.memoryUsageReportLedger(), { report })).toEqual({ reported: 15, skipped: false })
+    expect(sent).toEqual([{ customer: 'cus_2', meter: 'api_requests', quantity: 15, identifier: expect.any(String) }])
+    expect([...account.events.values()].some(event => event.payload.stripe_customer_id === 'cus_2')).toBe(false)
+  })
+})
+
 describe('other drivers', () => {
   it('refuse usage billing with a typed error naming the driver', async () => {
     const live = actualConfig.config as unknown as { payment?: { driver?: string } }

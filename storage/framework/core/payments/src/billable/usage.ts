@@ -128,7 +128,15 @@ export function databaseUsageReportLedger(): UsageReportLedger {
     },
     async add(id, quantity) {
       await ensure()
-      await (db as any).insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
+      // Two runs that reported the same slice concurrently both record it; the
+      // meter event's identifier already made the second report a no-op.
+      try {
+        await (db as any).insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
+      }
+      catch (error) {
+        if (!(await (db as any).selectFrom(LEDGER_TABLE).where('id', '=', id).select(['id']).executeTakeFirst()))
+          throw error
+      }
     },
   }
 }
@@ -156,6 +164,14 @@ export function overageWithin(limit: number | null, usedBefore: number, usedThro
   return Math.max(0, usedThrough - limit) - Math.max(0, usedBefore - limit)
 }
 
+/** Sends a meter event: `reportUsage`, unless a caller supplies its own (a test double, another account). */
+export type UsageReporter = (customer: UsageCustomer, meter: string, quantity: number, options: ReportUsageOptions) => Promise<unknown>
+
+export interface ReportOverageSliceOptions {
+  /** @default reportUsage */
+  report?: UsageReporter
+}
+
 /**
  * Report one slice of a period's overage, once. The template for a scheduled
  * job: for each customer, read the period's usage at the start and the end of
@@ -164,13 +180,13 @@ export function overageWithin(limit: number | null, usedBefore: number, usedThro
  * likes; the meter event's identifier is the slice too, so a crash between the
  * report and the ledger write is not billed twice either.
  */
-export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger()): Promise<{ reported: number, skipped: boolean }> {
+export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
   const id = stacksIdempotencyKey('overage', customerId(slice.customer), slice.meter, slice.slice)
   if (await ledger.has(id))
     return { reported: 0, skipped: true }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
   if (quantity > 0)
-    await reportUsage(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
+    await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
   await ledger.add(id, quantity)
   return { reported: quantity, skipped: false }
 }
