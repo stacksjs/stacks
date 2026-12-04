@@ -143,3 +143,19 @@ describe('effectiveOwnershipConfig', () => {
     expect(effectiveOwnershipConfig({ attributes: { user_id: {} } })?.field).toBe('user_id')
   })
 })
+
+describe('the Activity model', () => {
+  /**
+   * A feed row carries `team_id` (MapsHQ #85), which would otherwise scope the
+   * generated routes to the whole team and show every member the others' rows
+   * and addresses. They stay a person's own activity.
+   */
+  it('scopes its generated routes to the caller\'s own rows, not their team\'s', async () => {
+    const { default: Activity } = await import('../../../defaults/app/Models/Activity')
+    const definition = (Activity as any).getDefinition?.() ?? (Activity as any)._definition ?? Activity
+    expect(teamOwnershipField(definition)).toBe('team_id')
+    const config = effectiveOwnershipConfig(definition)
+    expect(config.field).toBe('user_id')
+    expect(await config.resolve({ id: 5 }, {})).toBe(5)
+  })
+})

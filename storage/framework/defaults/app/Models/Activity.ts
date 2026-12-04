@@ -1,4 +1,4 @@
-import { defineModel } from '@stacksjs/orm'
+import { defineModel, selfOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
 export default defineModel({
@@ -6,6 +6,12 @@ export default defineModel({
   table: 'activities',
   primaryKey: 'id',
   autoIncrement: true,
+
+  // The generated routes show a person their own activity. A row's `team_id`
+  // would otherwise scope them to the whole team, handing every member the
+  // other members' addresses; a team's feed is read through an action that
+  // checks the reader's role.
+  ownership: selfOwnership('user_id'),
 
   traits: {
     gdpr: { erasure: 'anonymize', basis: 'legitimate_interests', purpose: 'Activity feed' },

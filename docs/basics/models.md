@@ -250,6 +250,10 @@ Each row also carries:
 | `request_id` | The router's id for the request that wrote it (`X-Request-Id`), to find it in the logs |
 | `changes` | On an update, each logged attribute that changed, as `{ "name": { "from": "a", "to": "b" } }` |
 
+The `Activity` model's generated routes (`GET /api/activities`) show a person
+their own rows only. Read a team's feed through an action that checks the
+reader's role and filters on `team_id`.
+
 For something that is not a plain model write (a key shown once, ownership
 handed over, a plan changed by a webhook), file the row yourself:
 
