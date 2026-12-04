@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
 // re-running, changing a price, and previewing are all covered without touching
 // Stripe.
 
-interface FakeProduct { id: string, name: string, active: boolean }
+interface FakeProduct { id: string, name: string, active: boolean, tax_code?: string | null }
 interface FakePrice {
   id: string
   product: string
@@ -35,8 +35,14 @@ const stripe = {
     },
     async create(params: any) {
       writes.products.push(params)
-      const product: FakeProduct = { id: `prod_${account.products.length + 1}`, name: params.name, active: true }
+      const product: FakeProduct = { id: `prod_${account.products.length + 1}`, name: params.name, active: true, tax_code: params.tax_code ?? null }
       account.products.push(product)
+      return product
+    },
+    async update(id: string, params: any) {
+      writes.products.push({ id, ...params })
+      const product = account.products.find(p => p.id === id)!
+      Object.assign(product, params)
       return product
     },
   },
@@ -127,6 +133,24 @@ beforeEach(() => {
 })
 
 describe('createStripeProduct', () => {
+  it('sets the plan\'s tax code on its product, and keeps it in step', async () => {
+    const plan = plans[0] as (typeof plans)[0] & { taxCode?: string }
+    plan.taxCode = 'txcd_10103001'
+    try {
+      await createStripeProduct()
+      expect(writes.products[0]).toMatchObject({ name: 'Test Hobby', tax_code: 'txcd_10103001' })
+      writes.products = []
+      expect((await createStripeProduct()).value.actions[0]).toMatchObject({ verb: 'reuse' })
+      expect(writes.products).toEqual([])
+      plan.taxCode = 'txcd_10000000'
+      expect((await createStripeProduct()).value.actions[0]).toEqual({ kind: 'product', verb: 'update', target: 'Test Hobby', detail: 'tax code txcd_10000000' })
+      expect(writes.products).toEqual([{ id: 'prod_1', tax_code: 'txcd_10000000' }])
+    }
+    finally {
+      delete plan.taxCode
+    }
+  })
+
   it('provisions a clean account', async () => {
     const result = await createStripeProduct()
     expect(result.isErr).toBeFalsy()

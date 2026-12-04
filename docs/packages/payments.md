@@ -131,7 +131,7 @@ A refund event's `amount` is that one refund, never a running total. Each `(prov
 
 ## Plans, limits and features
 
-Each plan in `config/saas.ts` can carry what it allows: `limits` (meter name to allowance per period, `null` for unlimited), `features`, `trialDays`, and `overage` for meters billed past their limit. The plan marked `free: true` is what an account without a subscription is on, and `buddy stripe:setup` skips it.
+Each plan in `config/saas.ts` can carry what it allows: `limits` (meter name to allowance per period, `null` for unlimited), `features`, `trialDays`, and `overage` for meters billed past their limit. The plan marked `free: true` is what an account without a subscription is on, and `buddy stripe:setup` skips it. A plan's `taxCode` (a Stripe product tax code such as `txcd_10103001`, software as a service for business use) is set on its product, so Stripe Tax applies the right rate; `buddy stripe:setup` creates the product with it and updates an existing product whose code differs.
 
 ```ts
 plans: [

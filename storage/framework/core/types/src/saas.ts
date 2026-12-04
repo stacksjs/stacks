@@ -17,6 +17,12 @@ export interface SaasOption {
     overage?: Record<string, { meter: string, priceKey: string }>
     productName: string
     description: string
+    /**
+     * The Stripe Tax product tax code: what kind of thing is sold, which decides
+     * the rate per jurisdiction (`txcd_10103001` is software as a service for
+     * business use). Without one the account's default applies.
+     */
+    taxCode?: string
     pricing: {
       key: string
       /**

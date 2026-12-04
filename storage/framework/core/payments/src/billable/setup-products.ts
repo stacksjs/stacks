@@ -176,7 +176,14 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
       const existingProduct = await findProductByName(plan.productName)
       let productId = existingProduct?.id
 
-      if (existingProduct) {
+      const taxCodeOf = (product: Stripe.Product): string | null => typeof product.tax_code === 'string' ? product.tax_code : product.tax_code?.id ?? null
+      if (existingProduct && plan.taxCode && taxCodeOf(existingProduct) !== plan.taxCode) {
+        // The tax category is the one product field Stripe Tax reads; keep it in step.
+        actions.push({ kind: 'product', verb: 'update', target: plan.productName, detail: `tax code ${plan.taxCode}` })
+        if (!dryRun)
+          await stripe.products.update(existingProduct.id, { tax_code: plan.taxCode })
+      }
+      else if (existingProduct) {
         actions.push({ kind: 'product', verb: 'reuse', target: plan.productName, detail: existingProduct.id })
       }
       else {
@@ -186,6 +193,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
             name: plan.productName,
             description: plan.description,
             metadata: plan.metadata,
+            ...(plan.taxCode ? { tax_code: plan.taxCode } : {}),
           })
           productId = product.id
         }
