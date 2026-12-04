@@ -38,6 +38,12 @@ function hostOf(url: string): string | undefined {
   catch { return undefined }
 }
 
+/** A daily backup, with two hours for a slow dump or a late check. */
+const BACKUP_MAX_AGE_HOURS = 26
+
+/** A monthly restore test, with a day to spare for the longest month. */
+const RESTORE_TEST_MAX_AGE_DAYS = 32
+
 function minutes(ms: number): string {
   const value = Math.round(ms / 60_000)
   return value === 1 ? '1 minute' : `${value} minutes`
@@ -186,6 +192,57 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (backup.invalid) return fail(`The backup destination cannot be used: ${backup.invalid}`, fix)
       if (!backup.destination) return fail('No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.', fix)
       return pass(`\`buddy db:backup\` copies each dump to ${backup.destination}.`)
+    },
+  },
+  {
+    id: 'backup-encryption',
+    title: 'Database dumps are encrypted before they are written',
+    soc2: ['CC6.1', 'CC6.7'],
+    hipaa: ['164.312(a)(2)(iv)', '164.312(e)(2)(ii)'],
+    run: ({ backup }) => {
+      const fix = 'Make a key with `buddy db:backup-key`, keep a copy somewhere other than the backups, and set it as DB_BACKUP_KEY wherever backups are taken.'
+      if (backup.keyInvalid) return fail(`The backup key cannot be used: ${backup.keyInvalid}`, fix)
+      if (!backup.key) return fail('No backup key is set, so a dump is written, and copied offsite, as plaintext.', fix)
+      return pass(`Each dump is encrypted with backup key ${backup.key.id} before it is written or copied offsite.`)
+    },
+  },
+  {
+    id: 'backup-recent',
+    title: 'A database backup was taken in the last day',
+    soc2: ['A1.2'],
+    hipaa: ['164.308(a)(7)(ii)(A)'],
+    run: ({ backup }) => {
+      const last = backup.last
+      if (!last) {
+        return manual(
+          `No dump with a manifest is in ${backup.dir}.`,
+          'Run this check on the server that takes the backups, or confirm the newest copy at the offsite destination. A compliance profile schedules `buddy db:backup` daily.',
+        )
+      }
+      const what = `${last.file}, ${last.tables} tables and ${last.rows} rows${last.encrypted ? ', encrypted' : ''}`
+      if (last.ageHours > BACKUP_MAX_AGE_HOURS) {
+        return fail(
+          `The newest dump is ${Math.floor(last.ageHours / 24)} days and ${Math.round(last.ageHours % 24)} hours old: ${what}.`,
+          'Check that the scheduler runs on this server, and take one now with `buddy db:backup`.',
+        )
+      }
+      return pass(`The newest dump was taken ${Math.round(last.ageHours)} hours ago: ${what}.`)
+    },
+  },
+  {
+    id: 'restore-test',
+    title: 'A backup was restored and checked in the last month',
+    soc2: ['A1.3'],
+    hipaa: ['164.308(a)(7)(ii)(D)'],
+    run: ({ backup }) => {
+      const test = backup.lastRestoreTest
+      const fix = 'Run `buddy db:restore-test` on the server that keeps the backups. A compliance profile schedules it monthly.'
+      if (!test) return manual(`No restore-test receipt is in ${backup.dir}/receipts.`, fix)
+      if (!test.passed)
+        return fail(`The last restore test, ${test.ageDays} days ago, failed: ${test.problems[0] ?? 'see its receipt'}`, `Read receipts/${test.file}, fix what it names, and run \`buddy db:restore-test\` again.`)
+      if (test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
+        return fail(`The last restore test passed ${test.ageDays} days ago, more than a month.`, fix)
+      return pass(`The last restore test, ${test.ageDays} days ago, restored a backup into a scratch database and matched every table's row count.`)
     },
   },
   {

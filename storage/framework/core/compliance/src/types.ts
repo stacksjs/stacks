@@ -54,6 +54,16 @@ export interface ComplianceInputs {
     destination: string | null
     /** Why the destination cannot be used, when it cannot. */
     invalid?: string
+    /** The backup key's id, which names it without revealing it, or null when none is set. */
+    key: { id: string } | null
+    /** Why the backup key cannot be used, when it cannot. */
+    keyInvalid?: string
+    /** Where dumps are kept on this machine. */
+    dir: string
+    /** The newest dump there with a manifest, and how old it is. */
+    last: { file: string, createdAt: string, ageHours: number, encrypted: boolean, tables: number, rows: number } | null
+    /** The newest restore-test receipt there, and how old it is. */
+    lastRestoreTest: { file: string, testedAt: string, ageDays: number, passed: boolean, problems: string[] } | null
   }
   /** Days of daily log files kept; 0 keeps every file. */
   logRetentionDays: number

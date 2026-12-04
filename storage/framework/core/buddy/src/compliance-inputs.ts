@@ -9,8 +9,8 @@
  * registry the API routes load.
  */
 import type { ComplianceInputs } from '@stacksjs/compliance'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import process from 'node:process'
 
 type Loose = Record<string, any>
@@ -37,15 +37,75 @@ function database(config: Loose): ComplianceInputs['database'] {
   return { driver, host: typeof connection.host === 'string' ? connection.host : undefined, url: typeof url === 'string' ? url : undefined, ssl }
 }
 
-async function backup(config: Loose): Promise<ComplianceInputs['backup']> {
-  const { resolveBackupDestination } = await import('./database-backup')
+async function backup(config: Loose, root: string, now: Date): Promise<ComplianceInputs['backup']> {
+  const { isBackupFileName, resolveBackupDestination, resolveBackupDir } = await import('./database-backup')
+  const { resolveBackupKey } = await import('./backup-encryption')
+  const { newestTestableDump, RECEIPTS_DIR } = await import('./restore-test')
+  const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
   const configured = process.env.DB_BACKUP_DESTINATION ?? config.database?.backups?.destination
+  let destination: Pick<ComplianceInputs['backup'], 'destination' | 'invalid'>
   try {
-    return { destination: resolveBackupDestination(config.database, process.env) ? String(configured).trim() : null }
+    destination = { destination: resolveBackupDestination(config.database, process.env) ? String(configured).trim() : null }
   }
   catch (error) {
-    return { destination: String(configured).trim(), invalid: error instanceof Error ? error.message : String(error) }
+    destination = { destination: String(configured).trim(), invalid: message(error) }
   }
+
+  let key: Pick<ComplianceInputs['backup'], 'key' | 'keyInvalid'>
+  try {
+    const resolved = resolveBackupKey(config.database, process.env)
+    key = { key: resolved ? { id: resolved.id } : null }
+  }
+  catch (error) {
+    key = { key: null, keyInvalid: message(error) }
+  }
+
+  const configuredDir = resolveBackupDir(config.database, process.env)
+  const dir = isAbsolute(configuredDir) ? configuredDir : join(root, configuredDir)
+  const entries = (path: string): string[] => existsSync(path) ? readdirSync(path) : []
+
+  let last: ComplianceInputs['backup']['last'] = null
+  try {
+    const found = await newestTestableDump(dir, entries(dir).filter(isBackupFileName))
+    if (found) {
+      const { manifest } = found
+      last = {
+        file: manifest.file,
+        createdAt: manifest.createdAt,
+        ageHours: Math.round((now.getTime() - Date.parse(manifest.createdAt)) / 360_000) / 10,
+        encrypted: manifest.encrypted,
+        tables: Object.keys(manifest.tables).length,
+        rows: Object.values(manifest.tables).reduce((sum, count) => sum + count, 0),
+      }
+    }
+  }
+  catch {
+    // A manifest this version cannot read is no evidence of a backup.
+  }
+
+  let lastRestoreTest: ComplianceInputs['backup']['lastRestoreTest'] = null
+  const receipts = join(dir, RECEIPTS_DIR)
+  for (const file of entries(receipts).filter(entry => entry.endsWith('.json')).sort().reverse()) {
+    try {
+      const receipt = JSON.parse(readFileSync(join(receipts, file), 'utf8')) as { testedAt?: unknown, passed?: unknown, problems?: unknown }
+      if (typeof receipt.testedAt !== 'string' || typeof receipt.passed !== 'boolean')
+        continue
+      lastRestoreTest = {
+        file,
+        testedAt: receipt.testedAt,
+        ageDays: Math.floor((now.getTime() - Date.parse(receipt.testedAt)) / 86_400_000),
+        passed: receipt.passed,
+        problems: Array.isArray(receipt.problems) ? receipt.problems.map(String) : [],
+      }
+      break
+    }
+    catch {
+      // Not a receipt: the next newest may be.
+    }
+  }
+
+  return { ...destination, ...key, dir, last, lastRestoreTest }
 }
 
 /** Every loaded model with `useAuth`, the way the ORM decides what loads. */
@@ -100,7 +160,7 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     database: database(settings),
     auth: { idleTimeoutMs: Number(settings.auth?.idleTimeout ?? 0) || 0 },
     identityModels: await identityModels(root),
-    backup: await backup(settings),
+    backup: await backup(settings, root, new Date()),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
     // What the daily audit prune uses: the app's profile, not a --profile override.
     auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays }),

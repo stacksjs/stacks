@@ -16,7 +16,13 @@ function clean(): ComplianceInputs {
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
     auth: { idleTimeoutMs: 15 * 60_000 },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
-    backup: { destination: 's3://backups/db' },
+    backup: {
+      destination: 's3://backups/db',
+      key: { id: '0123456789abcdef' },
+      dir: '/var/www/app-shared/backups',
+      last: { file: '2030-01-04T02-30-00-000.postgres.sql.gz.enc', createdAt: '2030-01-04T02:30:00.000Z', ageHours: 3, encrypted: true, tables: 12, rows: 3400 },
+      lastRestoreTest: { file: '2030-01-01T05-00-00-000.json', testedAt: '2030-01-01T05:00:00.000Z', ageDays: 3, passed: true, problems: [] },
+    },
     logRetentionDays: 400,
     auditRetentionDays: 366,
     committedEnv: [{ file: '.env.production', plaintext: [] }],
@@ -33,7 +39,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -44,7 +50,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa', 'access-review'])
-    expect(report.summary).toEqual({ pass: 10, fail: 0, manual: 2 })
+    expect(report.summary).toEqual({ pass: 13, fail: 0, manual: 2 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -159,10 +165,41 @@ describe('each check', () => {
 
   it('backups: fails without an offsite destination or with one it cannot use', () => {
     const inputs = clean()
-    inputs.backup = { destination: null }
+    inputs.backup = { ...inputs.backup, destination: null }
     expect(statusOf(inputs, 'backups').status).toBe('fail')
-    inputs.backup = { destination: './backups', invalid: 'Backup destination must be `s3://bucket/prefix` or `disk://name/prefix`' }
+    inputs.backup = { ...inputs.backup, destination: './backups', invalid: 'Backup destination must be `s3://bucket/prefix` or `disk://name/prefix`' }
     expect(statusOf(inputs, 'backups').detail).toContain('s3://bucket/prefix')
+  })
+
+  it('backup-encryption: fails without a usable backup key (stacksjs/stacks#3617)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'backup-encryption').detail).toContain('backup key 0123456789abcdef')
+    inputs.backup = { ...inputs.backup, key: null }
+    expect(statusOf(inputs, 'backup-encryption')).toMatchObject({ status: 'fail', fix: expect.stringContaining('buddy db:backup-key') })
+    inputs.backup = { ...inputs.backup, keyInvalid: 'DB_BACKUP_KEY must be `base64:` followed by 32 random bytes in base64.' }
+    expect(statusOf(inputs, 'backup-encryption').detail).toContain('cannot be used: DB_BACKUP_KEY must be')
+  })
+
+  it('backup-recent: a dump from the last day passes, an older one fails, none is for a person to check', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'backup-recent').detail).toBe('The newest dump was taken 3 hours ago: 2030-01-04T02-30-00-000.postgres.sql.gz.enc, 12 tables and 3400 rows, encrypted.')
+    inputs.backup = { ...inputs.backup, last: { ...inputs.backup.last!, ageHours: 26 } }
+    expect(statusOf(inputs, 'backup-recent').status).toBe('pass')
+    inputs.backup = { ...inputs.backup, last: { ...inputs.backup.last!, ageHours: 50 } }
+    expect(statusOf(inputs, 'backup-recent')).toMatchObject({ status: 'fail', detail: expect.stringContaining('2 days and 2 hours old') })
+    inputs.backup = { ...inputs.backup, last: null }
+    expect(statusOf(inputs, 'backup-recent')).toMatchObject({ status: 'manual', detail: 'No dump with a manifest is in /var/www/app-shared/backups.' })
+  })
+
+  it('restore-test: a passing test from the last month passes; a failed or stale one fails', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'restore-test').status).toBe('pass')
+    inputs.backup = { ...inputs.backup, lastRestoreTest: { ...inputs.backup.lastRestoreTest!, passed: false, problems: ['patients: 5 rows in the backup, 2 after the restore.'] } }
+    expect(statusOf(inputs, 'restore-test')).toMatchObject({ status: 'fail', detail: 'The last restore test, 3 days ago, failed: patients: 5 rows in the backup, 2 after the restore.' })
+    inputs.backup = { ...inputs.backup, lastRestoreTest: { ...inputs.backup.lastRestoreTest!, passed: true, ageDays: 40 } }
+    expect(statusOf(inputs, 'restore-test').status).toBe('fail')
+    inputs.backup = { ...inputs.backup, lastRestoreTest: null }
+    expect(statusOf(inputs, 'restore-test').status).toBe('manual')
   })
 
   it('log-retention: holds the standard\'s minimum, and 0 keeps everything', () => {
@@ -192,7 +229,7 @@ describe('each check', () => {
 describe('the text report', () => {
   it('says which standard it checked and why, and leads failures with the fix', () => {
     const inputs = clean()
-    inputs.backup = { destination: null }
+    inputs.backup = { ...inputs.backup, destination: null }
     const text = formatComplianceReport(runComplianceChecks(inputs, { profile: 'soc2', configured: false }))
     expect(text).toContain('SOC 2')
     expect(text).toContain('config/compliance.ts sets no profile')
@@ -201,7 +238,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('9 passed, 1 failed, 2 to check by hand')
+    expect(text).toContain('12 passed, 1 failed, 2 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })

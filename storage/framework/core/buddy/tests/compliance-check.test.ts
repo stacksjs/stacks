@@ -17,6 +17,7 @@ import process from 'node:process'
 const root = resolve(import.meta.dir, '../../../../..')
 const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
 const KEY = `base64:${'k'.repeat(44)}`
+const BACKUP_KEY = `base64:${'b'.repeat(43)}=`
 const made: string[] = []
 
 /** A project that passes every check, with `files` written over it. */
@@ -34,7 +35,7 @@ function project(files: Record<string, string> = {}): string {
     'config/app.ts': `export default { name: 'Fixture', key: '${KEY}', url: 'https://app.example.com' }\n`,
     'config/compliance.ts': `export default { profile: 'soc2' }\n`,
     'config/auth.ts': 'export default { idleTimeout: 15 * 60_000 }\n',
-    'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db' }, connections: { sqlite: { database: 'database/stacks.sqlite' } } }\n`,
+    'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db', key: '${BACKUP_KEY}' }, connections: { sqlite: { database: 'database/stacks.sqlite' } } }\n`,
     'config/logging.ts': 'export default { retentionDays: 400 }\n',
     'app/Models/User.ts': `export default { name: 'User', table: 'users', traits: { useAuth: true, useAudit: true } }\n`,
     '.env.production': 'APP_NAME=Fixture\nMAIL_PASSWORD=encrypted:BDb7t4fZ0bKk1d0aZXhhbXBsZQ==\n',
@@ -96,7 +97,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -126,10 +127,33 @@ describe('buddy compliance:check', () => {
       'config/logging.ts': 'export default { retentionDays: 14 }\n',
     }), ['--json'], { LOG_RETENTION_DAYS: '0' })
     const result = report(run)
-    expect([run.code, failed(run)]).toEqual([1, ['env-encrypted', 'database-tls', 'audit-trail', 'backups']])
+    expect([run.code, failed(run)]).toEqual([1, ['env-encrypted', 'database-tls', 'audit-trail', 'backups', 'backup-encryption']])
     expect(result.checks.find(check => check.id === 'env-encrypted')?.detail).toContain('MAIL_PASSWORD')
     expect(run.stdout).not.toContain('hunter2-fixture')
     expect(result.checks.find(check => check.id === 'log-retention')?.status).toBe('pass')
+  }, 60_000)
+
+  it('reports the newest dump and restore test in the backups directory (stacksjs/stacks#3617)', () => {
+    const now = Date.now()
+    const dumps = join(clean, 'shared-backups')
+    const file = '2030-01-04T02-30-00-000.sqlite.sqlite.enc'
+    mkdirSync(join(dumps, 'receipts'), { recursive: true })
+    writeFileSync(join(dumps, file), 'ciphertext')
+    writeFileSync(join(dumps, `${file}.json`), JSON.stringify({
+      version: 1, file, engine: 'sqlite', database: 'stacks.sqlite', createdAt: new Date(now - 2 * 3_600_000).toISOString(),
+      bytes: 10, sha256: 'a'.repeat(64), encrypted: true, keyId: '0123456789abcdef', tables: { patients: 2, visits: 5 },
+    }))
+    writeFileSync(join(dumps, 'receipts', '2030-01-01T05-00-00-000.json'), JSON.stringify({ testedAt: new Date(now - 40 * 86_400_000).toISOString(), passed: true, problems: [] }))
+    writeFileSync(join(dumps, 'receipts', '2030-01-02T05-00-00-000.json'), JSON.stringify({ testedAt: new Date(now - 3 * 86_400_000).toISOString(), passed: false, problems: ['patients: 5 rows in the backup, 2 after the restore.'] }))
+
+    const run = check(clean, ['--json'], { DB_BACKUP_DIR: dumps })
+    const result = report(run)
+    expect([run.code, failed(run)]).toEqual([1, ['restore-test']])
+    expect(result.checks.find(check => check.id === 'backup-recent')).toMatchObject({ status: 'pass', detail: `The newest dump was taken 2 hours ago: ${file}, 2 tables and 7 rows, encrypted.` })
+    expect(result.checks.find(check => check.id === 'restore-test')?.detail).toBe('The last restore test, 3 days ago, failed: patients: 5 rows in the backup, 2 after the restore.')
+    expect(result.checks.find(check => check.id === 'backup-encryption')?.status).toBe('pass')
+    // Without a dump here, a person checks it where the backups are.
+    expect(report(check(clean, ['--json'])).checks.find(check => check.id === 'backup-recent')?.status).toBe('manual')
   }, 60_000)
 
   it('holds the project to --profile, and says what config sets', () => {
