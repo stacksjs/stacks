@@ -40,9 +40,9 @@ declare const more: BlogCard[]
 
     <aside class="post-aside" aria-label="About this post">
       <div class="aside-card">
-        <span class="aside-kicker">Pre-release</span>
-        <p>Stacks is not out yet. Want to know the day it is?</p>
-        <a class="button primary" href="#subscribe">Join the launch list</a>
+        <span class="aside-kicker">Road to 1.0</span>
+        <p>Get release notes and new engineering posts as they ship.</p>
+        <a class="button primary" href="#subscribe">Subscribe</a>
       </div>
       <div class="aside-share">
         <span class="aside-label">Share</span>
@@ -57,9 +57,9 @@ declare const more: BlogCard[]
 
   <section class="post-signup" id="subscribe" aria-labelledby="signup-heading">
     <div class="post-signup-copy">
-      <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Launch list</span>
-      <h2 id="signup-heading" class="signup-title">Get Stacks the day it opens up.</h2>
-      <p class="signup-copy">We are finishing the framework, the docs and the deploy path now. Leave your email for early access and one note when it ships.</p>
+      <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Release notes</span>
+      <h2 id="signup-heading" class="signup-title">Follow the road to 1.0.</h2>
+      <p class="signup-copy">Leave your email for new release notes, guides, and milestones as Stacks moves toward 1.0.</p>
     </div>
     @include('blog-subscribe')
   </section>

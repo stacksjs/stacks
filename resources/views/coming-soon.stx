@@ -271,6 +271,7 @@ const siteDescription = 'Stacks is the all-in-one TypeScript framework for web a
 
       @media (prefers-reduced-motion: reduce) {
         .scene { animation: none; }
+      }
 
       @media (max-width: 640px) {
         .title { max-width: none; }

@@ -870,6 +870,12 @@
   font-size: 0.85rem;
 }
 
+.builds-target-commands {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: end;
+}
+
 .builds-target code {
   padding: 0.3rem 0.6rem;
   border-radius: 8px;
@@ -878,6 +884,14 @@
   font-size: 0.74rem;
   white-space: nowrap;
   background: var(--term-bg);
+}
+
+.builds-target code.builds-target-build {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.68rem;
+  background: transparent;
 }
 
 /* ── Long tail ──────────────────────────────────────────────────── */
@@ -1699,9 +1713,11 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .builds-target code {
+  .builds-target-commands {
     grid-column: 2;
-    justify-self: start;
+    grid-auto-flow: column;
+    justify-content: start;
+    justify-items: start;
   }
 
   .builds-targets::before {

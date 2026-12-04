@@ -47,14 +47,14 @@ const subscribeReturn = '/blog#subscribe'
             <span class="kicker">The Stacks blog</span>
             <h1 id="blog-heading" class="blog-hero-title">Notes from the road <span>to 1.0.</span></h1>
             <p class="blog-hero-lede">
-              Stacks is not out yet. This is where we write down what we are building, why we made the calls we made, and when you will be able to try it.
+              Engineering notes, architecture decisions, and release dispatches from the road to Stacks 1.0.
             </p>
           </div>
 
           <div class="signup-card" id="subscribe">
-            <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Launch list</span>
-            <h2 class="signup-title">Be first in line.</h2>
-            <p class="signup-copy">Join the list and we will tell you the day Stacks opens up, with early access before the public release.</p>
+            <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Release notes</span>
+            <h2 class="signup-title">Follow the build.</h2>
+            <p class="signup-copy">Get new posts, framework releases, and milestones on the road to 1.0 in your inbox.</p>
             @include('blog-subscribe')
           </div>
         </section>

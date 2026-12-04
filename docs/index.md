@@ -36,7 +36,7 @@ features:
     details: "Products, orders, customers, coupons, payments, shipping, tax, and gift cards, as models you already know how to query."
   - title: "Dashboard"
     icon: 📊
-    details: "A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 300-plus components."
+    details: "A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 380-plus components."
   - title: "Storage"
     icon: 🗂️
     details: "Local, S3, signed URLs, uploads, visibility, and file utilities."

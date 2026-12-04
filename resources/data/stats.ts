@@ -23,30 +23,30 @@ export interface Stat {
 
 export const stats: Stat[] = [
   {
-    value: '100+',
+    value: '115+',
     label: 'built-in models, from users to orders to campaigns',
-    floor: 100,
+    floor: 115,
     countIn: 'storage/framework/defaults/app/Models',
     match: '.ts',
   },
   {
-    value: '650+',
+    value: '800+',
     label: 'ready-made actions you can call, override, or route to',
-    floor: 650,
+    floor: 800,
     countIn: 'storage/framework/defaults/app/Actions',
     match: '.ts',
   },
   {
-    value: '110+',
+    value: '220+',
     label: 'agent skills, one for each subsystem',
-    floor: 110,
+    floor: 220,
     countIn: 'storage/framework/defaults/ai/skills',
     match: 'SKILL.md',
   },
   {
-    value: '50+',
+    value: '55+',
     label: 'typed config files, every one optional',
-    floor: 50,
+    floor: 55,
     countIn: 'config',
     match: '.ts',
   },

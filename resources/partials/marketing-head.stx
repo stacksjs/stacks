@@ -47,7 +47,7 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
 <meta property="og:image" content="https://stacksjs.com/images/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="600">
-<meta property="og:image:alt" content="Stacks - develop modern apps, clouds, and framework-agnostic libraries, faster.">
+<meta property="og:image:alt" content="Stacks - the all-in-one TypeScript framework for web, desktop, mobile, and cloud.">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@stacksjs">

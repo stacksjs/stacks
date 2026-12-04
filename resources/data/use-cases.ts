@@ -119,7 +119,7 @@ export default defineModel({
     page: {
       kicker: 'Products',
       headline: 'A storefront where the cart and the admin share one schema.',
-      lede: 'The commerce package is not a plugin bolted to the side of the framework. It is 35-plus models with the same defineModel() shape as everything else, which is why a product page, the checkout, the fulfilment screen, and the nightly report all read the same rows without an integration layer between them.',
+      lede: 'The commerce package is not a plugin bolted to the side of the framework. It is 40-plus models with the same defineModel() shape as everything else, which is why a product page, the checkout, the fulfilment screen, and the nightly report all read the same rows without an integration layer between them.',
       challenges: [
         { title: 'Money is unforgiving', text: 'Totals, discounts, tax, and refunds have to agree across the storefront, the receipt, the payment provider, and the ledger.' },
         { title: 'Checkout is a state machine', text: 'Stock reservation, payment intents, webhook confirmation, and failure recovery all have to survive a browser closing mid-flow.' },
@@ -643,7 +643,7 @@ export default {
       ],
       capabilities: [
         { title: 'Model views', text: 'List, filter, create, edit, and delete screens generated from model definitions, overridable per model.' },
-        { title: 'Component library', text: 'Tables, forms, charts, kanban boards, toasts, and 300-plus components already themed.' },
+        { title: 'Component library', text: 'Tables, forms, charts, kanban boards, toasts, and 380-plus components already themed.' },
         { title: 'Role-aware', text: 'The same RBAC and gates as the app decide who sees which screen and which action.' },
         { title: 'Operations built in', text: 'Queues, failed jobs, deployments, captured mail, and logs are dashboard pages rather than SSH sessions.' },
         { title: 'Domain rules respected', text: 'Writes go through your actions and validation, so an admin edit cannot produce a state your app rejects.' },
@@ -934,7 +934,7 @@ export default new Action({
         { title: 'Library builds', text: 'buddy build handles bundling and declaration emit for framework-agnostic packages, not just applications.' },
         { title: 'One linter', text: 'pickier formats and lints the whole repository, and buddy lint:fix is the same command in every project.' },
         { title: 'Docs included', text: 'The docs build turns markdown into a themed site with search, deployable beside the package.' },
-        { title: 'Tests with Bun', text: 'buddy test runs unit and feature suites, and buddy typecheck runs the native TypeScript compiler in seconds.' },
+        { title: 'Tests with Bun', text: 'buddy test runs unit and feature suites, and buddy typecheck verifies types across your app, config, and routes.' },
         { title: 'Commit and changelog conventions', text: 'Conventional commits, git hooks, and generated changelogs come from config, not from a copied script.' },
         { title: 'Dependency hygiene', text: 'buddy-bot proposes updates on a schedule, so a quiet library does not silently rot.' },
       ],
