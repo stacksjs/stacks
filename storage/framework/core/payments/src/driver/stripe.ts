@@ -302,7 +302,7 @@ export class StripeDriver implements PaymentDriver {
     const customer = await this.ops.customer(payer)
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = request.lines.map((line) => {
       if ('price' in line)
-        return { price: line.price, quantity: line.quantity }
+        return line.quantity === undefined ? { price: line.price } : { price: line.price, quantity: line.quantity }
       if (!request.currency)
         throw new TypeError('A checkout line priced with unitAmount needs the checkout\'s currency.')
       return {
@@ -314,7 +314,13 @@ export class StripeDriver implements PaymentDriver {
     // A session's metadata stays on the session. The payment or subscription
     // it creates carries its own, which is what their later webhooks read, so
     // the reference and metadata are copied there too.
-    const carried = { ...request.metadata, ...(request.reference ? { reference: request.reference } : {}) }
+    if (request.owner && request.mode !== 'subscription')
+      throw new TypeError('owner applies to a subscription checkout.')
+    const carried = {
+      ...request.metadata,
+      ...(request.reference ? { reference: request.reference } : {}),
+      ...(request.owner ? { owner_type: request.owner.type.toLowerCase(), owner_id: String(request.owner.id) } : {}),
+    }
     const hasCarried = Object.keys(carried).length > 0
 
     const session = await this.ops.createCheckout(payer, {
@@ -332,6 +338,10 @@ export class StripeDriver implements PaymentDriver {
       ...(hasCarried && request.mode === 'setup' ? { setup_intent_data: { metadata: carried } } : {}),
       ...(request.allowPromotionCodes ? { allow_promotion_codes: true } : {}),
       ...(request.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+      ...(request.taxIdCollection ? { tax_id_collection: { enabled: true } } : {}),
+      // Tax needs the payer's address, and a tax id its legal name: Stripe
+      // keeps what is entered on the existing customer only when asked.
+      ...(request.automaticTax || request.taxIdCollection ? { customer_update: { address: 'auto', name: 'auto' } } : {}),
       ...(request.paymentMethods?.length ? { allowed_payment_method_types: [...request.paymentMethods] as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] } : {}),
     }, request.idempotencyKey)
 

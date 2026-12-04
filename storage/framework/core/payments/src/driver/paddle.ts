@@ -428,7 +428,7 @@ export class PaddleDriver implements PaymentDriver {
 
     const items = request.lines.map((line) => {
       if ('price' in line)
-        return { price_id: line.price, quantity: line.quantity }
+        return { price_id: line.price, quantity: line.quantity ?? 1 }
       if (request.mode === 'subscription')
         throw new TypeError('A Paddle subscription checkout needs catalog prices (pri_...) with a billing cycle: a line priced here has none.')
       if (!request.currency)

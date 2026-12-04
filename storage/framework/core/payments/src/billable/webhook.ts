@@ -8,8 +8,16 @@ import type Stripe from 'stripe'
 import type { WebhookEventStore } from './webhook-events'
 import { log } from '@stacksjs/logging'
 import { stripe } from '../drivers/stripe'
+import { config } from '@stacksjs/config'
 import { invalidateEntitlements } from '../entitlements'
+import { SUBSCRIPTION_SYNC_EVENTS, subscriptionIdOfEvent, syncStripeSubscription } from './subscription-sync'
 import { webhookEventStore } from './webhook-events'
+
+/** Whether webhooks keep the `subscriptions` table in step (`config.saas.syncSubscriptions`, default on). */
+function syncsSubscriptions(event: Stripe.Event): boolean {
+  const saas = (config as { saas?: { syncSubscriptions?: boolean } }).saas
+  return saas?.syncSubscriptions !== false && SUBSCRIPTION_SYNC_EVENTS.includes(event.type) && subscriptionIdOfEvent(event) !== null
+}
 
 export type WebhookEventType =
   | 'payment_intent.succeeded'
@@ -165,7 +173,7 @@ const inFlight = new Map<string, Promise<HandleWebhookEventResult>>()
 export async function handleWebhookEvent(event: Stripe.Event, options: HandleWebhookEventOptions = {}): Promise<HandleWebhookEventResult> {
   const eventHandlers = handlers.get(event.type) || []
 
-  if (eventHandlers.length === 0) {
+  if (eventHandlers.length === 0 && !syncsSubscriptions(event)) {
     return { handled: false, eventType: event.type }
   }
 
@@ -211,6 +219,16 @@ async function runHandlers(event: Stripe.Event, eventHandlers: WebhookHandler[])
   // have too (stacksjs/stacks#3561).
   if (event.type.startsWith('customer.subscription.'))
     invalidateEntitlements()
+
+  // The subscription's row first, so the app's handlers read the state Stripe holds now.
+  if (syncsSubscriptions(event)) {
+    try {
+      await syncStripeSubscription(subscriptionIdOfEvent(event)!)
+    }
+    catch (error) {
+      errors.push(`subscription sync: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   for (const handler of eventHandlers) {
     try {

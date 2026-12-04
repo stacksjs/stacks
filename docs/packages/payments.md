@@ -162,6 +162,31 @@ route.post('/v1/webhooks', 'Actions/CreateWebhookAction').middleware(['api', 'fe
 
 Plans are validated the first time they are read: duplicate plan or price keys, more than one free plan, a limit that is not a whole number, or overage on a meter the plan does not limit fails with a `SaasConfigError` naming the plan. Existing apps can add `key`s to their plans (a plan without one is keyed by its product name in snake case) and then limits and features, without touching their prices.
 
+## Subscribing teams and changing plans
+
+`planCheckout(payer, pricingKey, options)` starts a hosted Checkout for a `config/saas.ts` plan: its licensed price (the pricing key the customer picked) plus the plan's metered prices of the same interval, so usage reported to the plan's meters is billed at that plan's rates. `owner: { type: 'team', id }` makes the subscription entitle the team rather than the paying user; `automaticTax` and `taxIdCollection` turn on Stripe Tax and VAT id entry (the customer's address and name are kept on the customer).
+
+```ts
+import { planCheckout } from '@stacksjs/payments'
+
+const session = await planCheckout(user, 'pro_monthly', {
+  owner: { type: 'team', id: team.id },
+  successUrl: `${appUrl}/billing?checkout=done`,
+  cancelUrl: `${appUrl}/billing`,
+  automaticTax: true,
+  taxIdCollection: true,
+  idempotencyKey: request.headers.get('Idempotency-Key') ?? undefined,
+})
+```
+
+`changePlan(providerId, pricingKey, { at })` moves a subscription to another plan. `at: 'now'` (the default) swaps every price at once with prorations, keeping the subscription items of the licensed price and of each meter, and writes the row. `at: 'period_end'` schedules the swap for the end of the current period through a Stripe subscription schedule, so a downgrading customer keeps what they paid for. `pendingPlanChange(providerId)` reports a scheduled change and `cancelPendingPlanChange(providerId)` takes it back. `manageSubscription.cancelAtPeriodEnd` and `resume` stop and restart renewal, and `manageBillingPortal.createSession(customerId)` opens the customer portal.
+
+### Keeping subscriptions in step
+
+Every subscription, checkout and invoice webhook writes the subscription's current state to its row in `subscriptions` (`syncStripeSubscription`), creating the row for a checkout. The state is read from Stripe, not from the event, so late or reordered deliveries never move a row backwards. The row's `user_id` is the user whose `stripe_id` is the customer, `owner_type`/`owner_id` come from the subscription's metadata (set by `owner`), and `plan` is the lookup key of its licensed price. Entitlements of the owner and the payer are invalidated.
+
+The framework's `POST /webhooks/payments` route runs this for Stripe, along with the handlers registered with `onSubscription`, `onInvoice`, `onCheckout` and `onWebhookEvent`; a failing handler answers 500 so Stripe retries. Subscribe the endpoint to `customer.subscription.*`, `checkout.session.completed`, `invoice.paid` and `invoice.payment_failed`. `onSubscriptionSynced(handler)` runs after each sync that created or changed a row (with the previous status and plan), for emails or app events. Schedule `reconcileStripeSubscriptions()` daily: it re-reads every live row from Stripe and adopts subscriptions created in the last three days that have no row, repairing whatever a missed delivery left stale. Set `config.saas.syncSubscriptions: false` if the app writes subscription rows itself.
+
 ## Usage-based billing
 
 On the Stripe driver, a price can bill what was used: give a `pricing` entry a `meter` (the billing meter's event name), per unit or in graduated `tiers`, and `buddy stripe:setup` creates the meter and the metered price.

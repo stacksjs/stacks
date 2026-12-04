@@ -306,7 +306,9 @@ export class LemonSqueezyDriver implements PaymentDriver {
     // automaticTax needs no handling: as merchant of record, Lemon Squeezy always calculates the tax.
     this.assertReturnUrl(request.successUrl, 'successUrl')
 
-    const line = request.lines[0]!
+    const first = request.lines[0]!
+    // A price line without a quantity is metered; Lemon Squeezy bills a variant, one of it.
+    const line = { ...first, quantity: first.quantity ?? 1 }
     if (!Number.isInteger(line.quantity) || line.quantity < 1)
       throw new TypeError(`A checkout line's quantity must be a positive whole number, got ${line.quantity}`)
 

@@ -174,6 +174,28 @@ describe('receivePaymentWebhook', () => {
     expect(await response.json()).toEqual({ ok: false, reason: 'invalid-signature' })
   })
 
+  it('hands Stripe\'s billing events to the payments package\'s handlers, and fails the delivery when one fails', async () => {
+    const { onWebhookEvent } = await import('@stacksjs/payments')
+    const seen: string[] = []
+    let fail = false
+    onWebhookEvent('invoice.finalized', (stripeEvent) => {
+      if (fail)
+        throw new Error('mailer is down')
+      seen.push(stripeEvent.id)
+    })
+    const raw = (id: string) => ({ id, type: 'invoice.finalized', data: { object: { id: 'in_1' } } })
+    const response = await receivePaymentWebhook(delivery(), driverThat(() => [event({ id: 'evt_inv_1', type: 'unknown', providerType: 'invoice.finalized', raw: raw('evt_inv_1') })]))
+    expect(response.status).toBe(202)
+    expect(seen).toEqual(['evt_inv_1'])
+
+    fail = true
+    await expect(receivePaymentWebhook(delivery(), driverThat(() => [event({ id: 'evt_inv_2', type: 'unknown', providerType: 'invoice.finalized', raw: raw('evt_inv_2') })]))).rejects.toThrow('mailer is down')
+    // Other providers' events are not Stripe events.
+    fail = false
+    await receivePaymentWebhook(delivery(), driverThat(() => [event({ provider: 'adyen', id: 'psp_1', type: 'unknown', raw: raw('evt_inv_3') })]))
+    expect(seen).toEqual(['evt_inv_1'])
+  })
+
   it('lets any other failure through, so the provider retries', async () => {
     await expect(receivePaymentWebhook(delivery(), driverThat(() => {
       throw new Error('database is locked')

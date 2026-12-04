@@ -64,6 +64,15 @@ export interface SaasOption {
    */
   pastDueEntitles?: boolean
   /**
+   * Keep the `subscriptions` table in step with Stripe from webhooks: every
+   * subscription, checkout and invoice event writes the subscription's current
+   * state to its row, creating it for a checkout (`syncStripeSubscription`).
+   * Turn off only if the app writes subscription rows itself.
+   *
+   * @default true
+   */
+  syncSubscriptions?: boolean
+  /**
    * The meters a `UsageEvent` may record (stacksjs/stacks#3581). When unset,
    * the framework's five messaging meters (`contacts`, `email_sends`,
    * `sms_segments`, `ai_generations`, `storage_bytes`) plus every meter a plan

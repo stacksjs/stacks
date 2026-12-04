@@ -357,7 +357,7 @@ export async function handleCommercePaymentEvent(event: PaymentEvent): Promise<b
  * `driver` defaults to the configured one; tests pass their own.
  */
 export async function receivePaymentWebhook(request: Request, driver?: PaymentDriver): Promise<Response> {
-  const { paymentDriver, WebhookNotConfiguredError, WebhookSignatureError } = await import('@stacksjs/payments')
+  const { handleWebhookEvent, paymentDriver, WebhookNotConfiguredError, WebhookSignatureError } = await import('@stacksjs/payments')
   const payments = driver ?? paymentDriver()
 
   let events: PaymentEvent[]
@@ -377,6 +377,15 @@ export async function receivePaymentWebhook(request: Request, driver?: PaymentDr
     // A license purchase is recognised by its reference, so every other
     // event passes through untouched (see `licensing/service.ts`).
     await handleLicensePaymentEvent(event)
+    // Stripe's billing events - subscriptions, checkouts, invoices - keep the
+    // `subscriptions` table in step and reach the app's `onSubscription`,
+    // `onInvoice` and `onCheckout` handlers. A handler that failed answers
+    // 500, so Stripe retries the delivery.
+    if (event.provider === 'stripe' && event.raw && typeof event.raw === 'object') {
+      const billing = await handleWebhookEvent(event.raw as Parameters<typeof handleWebhookEvent>[0])
+      if (billing.errors?.length)
+        throw new Error(`[payments/webhook] ${billing.eventType} failed: ${billing.errors.join('; ')}`)
+    }
   }
   return payments.acknowledgeWebhook()
 }

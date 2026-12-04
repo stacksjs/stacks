@@ -361,6 +361,29 @@ describe('the Stripe driver', () => {
     expect(plain.calls.find(([name]) => name === 'createCheckout')![1][1]).toMatchObject({ subscription_data: { trial_period_days: 7 } })
   })
 
+  it('starts a team-owned subscription checkout with metered lines, tax and tax ids', async () => {
+    const { driver, calls } = stripeDriver()
+    await driver.checkout(payer, {
+      mode: 'subscription',
+      lines: [{ price: 'price_pro', quantity: 1 }, { price: 'price_overage' }],
+      successUrl: 'https://app.test/welcome',
+      owner: { type: 'Team', id: 7 },
+      automaticTax: true,
+      taxIdCollection: true,
+    })
+    const params = calls.find(([name]) => name === 'createCheckout')![1][1] as Record<string, unknown>
+    expect(params).toMatchObject({
+      line_items: [{ price: 'price_pro', quantity: 1 }, { price: 'price_overage' }],
+      subscription_data: { metadata: { owner_type: 'team', owner_id: '7' } },
+      automatic_tax: { enabled: true },
+      tax_id_collection: { enabled: true },
+      customer_update: { address: 'auto', name: 'auto' },
+    })
+    // A metered line carries no quantity: Stripe refuses one.
+    expect((params.line_items as Array<Record<string, unknown>>)[1]).not.toHaveProperty('quantity')
+    await expect(driver.checkout(payer, { mode: 'payment', lines: [{ price: 'price_pro', quantity: 1 }], successUrl: 'https://app.test/x', owner: { type: 'team', id: 7 } })).rejects.toThrow('owner applies to a subscription checkout')
+  })
+
   it('refuses a trial on anything but a subscription, or one that is not whole days', async () => {
     const { driver } = stripeDriver()
     const base = { lines: [{ price: 'price_pro', quantity: 1 }], successUrl: 'https://app.test/welcome' }
@@ -392,6 +415,8 @@ describe('the Stripe driver', () => {
       subscription_data: { metadata: { user_id: '7' } },
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
+      // Stripe Tax needs the payer's address; the existing customer keeps what is entered.
+      customer_update: { address: 'auto', name: 'auto' },
     })
   })
 

@@ -105,7 +105,8 @@ export interface RefundResult {
 /** A line on a checkout: priced here, or a price the provider's catalog holds. */
 export type CheckoutLine =
   | { name: string, unitAmount: number, quantity: number }
-  | { price: string, quantity: number }
+  /** `quantity` is left out for a metered price: usage sets what is billed. */
+  | { price: string, quantity?: number }
 
 export interface CheckoutRequest {
   /** `payment` takes money now, `subscription` starts one, `setup` stores a payment method. */
@@ -131,6 +132,14 @@ export interface CheckoutRequest {
   allowPromotionCodes?: boolean
   /** Have the provider calculate tax. Stripe only (Stripe Tax). */
   automaticTax?: boolean
+  /** Let a business payer enter its tax id (VAT and equivalents). Stripe only. */
+  taxIdCollection?: boolean
+  /**
+   * What a `subscription` checkout entitles when that is not the payer: a team,
+   * a project. Stored on the subscription as `metadata.owner_type` and
+   * `metadata.owner_id`, which the subscription sync writes to its row.
+   */
+  owner?: { type: string, id: string | number }
   /**
    * The payment methods the payer may choose from, in Stripe's names
    * (`card`, `sepa_debit`, `bacs_debit`...; see `paymentMethodsFor` in
