@@ -158,7 +158,7 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
  */
 function messagesRequest(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<ClaudeDriverConfig> },
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<AnthropicDriverConfig> },
 ): Record<string, unknown> {
   const config = { ...getConfig(), ...options.driverConfig }
   const {
@@ -212,7 +212,7 @@ function messagesRequest(
   return body
 }
 
-function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<ClaudeDriverConfig> } = {}): Promise<Response> {
+function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<AnthropicDriverConfig> } = {}): Promise<Response> {
   const config = { ...getConfig(), ...options.driverConfig }
   return fetchWithRetry(`${BASE_URL}/messages`, {
     method: 'POST',
@@ -232,7 +232,7 @@ function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletio
  */
 export async function chat(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<ClaudeDriverConfig> } = {},
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<AnthropicDriverConfig> } = {},
 ): Promise<AIResult> {
   // Track wall-clock duration for usage reporters (#1878 A-6).
   const startedAt = Date.now()

@@ -277,6 +277,10 @@ export class SMTPDriver extends BaseEmailDriver {
 
       const sendCommand = (cmd: string, sensitive = false): Promise<string> => {
         return new Promise((res, rej) => {
+          if (!socket) {
+            rej(new Error('SMTP socket is not connected'))
+            return
+          }
           commandQueue.push({ cmd: sensitive ? '[redacted authentication]' : cmd, resolve: res, reject: rej })
           log.debug(`[SMTP] Client: ${sensitive ? '[redacted authentication]' : cmd}`)
           socket.write(`${cmd}\r\n`)
@@ -386,6 +390,8 @@ export class SMTPDriver extends BaseEmailDriver {
           // Send email content (no response expected until final .)
           const normalized = content.replace(/\r\n|\r|\n/g, '\r\n')
           const stuffed = normalized.replace(/(^|\r\n)\./g, '$1..')
+          if (!socket)
+            throw new Error('SMTP socket is not connected')
           socket.write(`${stuffed}\r\n.\r\n`)
           await new Promise<string>((res, rej) => {
             commandQueue.push({ cmd: 'DATA_END', resolve: res, reject: rej })
@@ -399,18 +405,18 @@ export class SMTPDriver extends BaseEmailDriver {
           completed = true
           const messageId = `${Date.now()}.${Math.random().toString(36).substring(2)}@${smtpConfig.host}`
           try {
-            socket.write('QUIT\r\n')
+            socket?.write('QUIT\r\n')
           }
           catch {}
-          socket.end()
+          socket?.end()
           resolve(messageId)
         }
         catch (error) {
           if (completed) {
-            socket.end()
+            socket?.end()
             return
           }
-          socket.end()
+          socket?.end()
           reject(error)
         }
       }
@@ -438,19 +444,20 @@ export class SMTPDriver extends BaseEmailDriver {
         })
       }
 
-      socket.on('data', handleData)
-      socket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
-      socket.on('timeout', () => {
-        socket.destroy(new Error(`SMTP socket timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
+      const initialSocket = socket
+      initialSocket.on('data', handleData)
+      initialSocket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
+      initialSocket.on('timeout', () => {
+        initialSocket.destroy(new Error(`SMTP socket timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
       })
-      socket.on('error', (error) => {
+      initialSocket.on('error', (error) => {
         // A reset/close after the message was accepted is expected — ignore it.
         if (completed)
           return
         log.error(`[SMTP] Connection error to ${smtpConfig.host}:${smtpConfig.port}:`, error)
         reject(error)
       })
-      socket.on('close', (hadError) => {
+      initialSocket.on('close', (hadError) => {
         log.debug(`[SMTP] Connection closed (hadError: ${hadError})`)
         if (completed)
           return
