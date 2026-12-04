@@ -6,7 +6,16 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { decryptValue, encryptValue, generateKeypair, publicKeyMatchesPrivateKey } from './crypto'
+import { isEncryptedValue } from './encrypted-value'
 import { parse } from './parser'
+
+function escapeEnvDoubleQuoted(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+}
 
 export interface EncryptOptions {
   file?: string
@@ -148,8 +157,8 @@ function encryptedEnvContent(envContent: string, publicKey: string, publicKeyNam
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith(`'`) && value.endsWith(`'`)))
       value = value.slice(1, -1)
     const selected = inEncryptScope(key, options)
-    if (selected && !value.startsWith('encrypted:')) value = encryptValue(value, publicKey)
-    encryptedLines.push(`${key}="${value}"`)
+    if (selected && !isEncryptedValue(value)) value = encryptValue(value, publicKey)
+    encryptedLines.push(`${key}="${escapeEnvDoubleQuoted(value)}"`)
   }
   return encryptedLines.join('\n')
 }
@@ -416,23 +425,27 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
     return { success: false, error: `File not found: ${envPath}` }
   }
 
-  if (!existsSync(keysPath)) {
+  if (options.keysFile && !existsSync(keysPath)) {
     return { success: false, error: `Keys file not found: ${keysPath}` }
   }
 
   try {
-    // Load private key
-    const keysContent = readFileSync(keysPath, 'utf-8')
-    const { parsed: keys } = parse(keysContent)
-
-    // Extract environment name from file path (basename only)
+    // Load private key from .env.keys or environment variables
     const envFileName = options.file || '.env'
     const baseName = envFileName.split('/').pop() || ''
     const env = baseName.replace(/^\.env\./, '').replace(/^\.env$/, '').toUpperCase()
     const privateKeyName = env ? `DOTENV_PRIVATE_KEY_${env}` : 'DOTENV_PRIVATE_KEY'
-    const privateKey = keys[privateKeyName]
+
+    const keys = existsSync(keysPath) ? parse(readFileSync(keysPath, 'utf-8')).parsed : {}
+    const privateKey = keys[privateKeyName] || resolveEnvPrivateKey({
+      file: options.file,
+      keysFile: options.keysFile,
+      cwd,
+    })
 
     if (!privateKey) {
+      if (!existsSync(keysPath))
+        return { success: false, error: `Keys file not found: ${keysPath}` }
       return { success: false, error: `Private key not found: ${privateKeyName}` }
     }
 
@@ -441,8 +454,9 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
     // candidates available so `env:rotate` can migrate that mixed file into
     // one current keypair without ever writing its plaintext to disk.
     const privateKeys = [privateKey]
-    if (privateKeyName !== 'DOTENV_PRIVATE_KEY' && keys.DOTENV_PRIVATE_KEY && keys.DOTENV_PRIVATE_KEY !== privateKey)
-      privateKeys.push(keys.DOTENV_PRIVATE_KEY)
+    const fallbackKey = keys.DOTENV_PRIVATE_KEY || process.env.DOTENV_PRIVATE_KEY
+    if (privateKeyName !== 'DOTENV_PRIVATE_KEY' && fallbackKey && fallbackKey !== privateKey)
+      privateKeys.push(fallbackKey)
 
     // Load and decrypt .env file
     const envContent = readFileSync(envPath, 'utf-8')
@@ -479,19 +493,20 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
         value = value.slice(1, -1)
       }
 
-      // Check if key should be decrypted
-      let shouldDecrypt = value.startsWith('encrypted:')
+      // Check if key should be decrypted (supports both encrypted: and enc: prefixes)
+      let shouldDecrypt = isEncryptedValue(value)
 
       if (options.key && !key.includes(options.key)) {
         shouldDecrypt = false
       }
 
       if (shouldDecrypt) {
+        const normalized = value.startsWith('enc:') ? `encrypted:${value.slice(4)}` : value
         let decrypted: string | undefined
         let lastError: unknown
         for (const candidate of privateKeys) {
           try {
-            decrypted = decryptValue(value, candidate)
+            decrypted = decryptValue(normalized, candidate)
             break
           }
           catch (error) {
@@ -503,7 +518,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
         value = decrypted
       }
 
-      decryptedLines.push(`${key}="${value}"`)
+      decryptedLines.push(`${key}="${escapeEnvDoubleQuoted(value)}"`)
     }
 
     const output = decryptedLines.join('\n')
@@ -674,19 +689,20 @@ export function setEnv(
     }
 
     // Second pass: update or add key
+    const serializedValue = `${key}="${escapeEnvDoubleQuoted(finalValue)}"`
     for (let i = 0; i < lines.length; i++) {
       const lineEntry = lines[i]
       if (lineEntry === undefined) continue
       const line = lineEntry.trim()
       if (line.startsWith(`${key}=`)) {
-        lines[i] = `${key}="${finalValue}"`
+        lines[i] = serializedValue
         found = true
         break
       }
     }
 
     if (!found) {
-      lines.push(`${key}="${finalValue}"`)
+      lines.push(serializedValue)
     }
 
     const output = lines.join('\n')

@@ -121,9 +121,11 @@ export function writeEnv(key: EnvKey, value: string, options?: { path: string })
   // Find the line with the variable we want to update
   const index = lines.findIndex(line => line.startsWith(`${key}=`))
 
-  // Quote value if it contains spaces, quotes, or special characters
+  // Quote value if it contains spaces, quotes, newlines, or special characters
   const needsQuoting = /[\s"'#$\\]/.test(value)
-  const quotedValue = needsQuoting ? `"${value.replace(/"/g, '\\"')}"` : value
+  const quotedValue = needsQuoting
+    ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`
+    : value
 
   // If the variable exists, update it
   if (index !== -1)

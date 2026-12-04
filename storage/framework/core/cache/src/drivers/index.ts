@@ -766,21 +766,40 @@ export function cacheFromConfig(
   settings: CacheSettings | undefined = (config as { cache?: CacheSettings }).cache,
   namespaces: RedisNamespaceSettings = config as RedisNamespaceSettings,
 ): CacheDriver {
-  const shared = { prefix: settings?.prefix, stdTTL: settings?.ttl }
   switch (settings?.driver) {
     case 'redis': {
+      const own = settings.drivers?.redis
+      const prefix = settings.prefix ?? own?.prefix
       // An app keeps its own config/cache.ts, so one made before the shipped
       // prefix changed still has `stacks`: say so once rather than flush its
       // queue in silence.
-      const inside = redisNamespacesInside(settings.prefix, namespaces)
+      const inside = redisNamespacesInside(prefix, namespaces)
       if (inside.length > 0 && !warnedAboutNamespaces) {
         warnedAboutNamespaces = true
-        console.warn(`[cache] The Redis cache prefix '${settings.prefix ?? ''}' contains ${inside.join(', ')}. On a shared Redis, cache.flush() deletes those keys too. Set a prefix of its own in config/cache.ts, such as 'stacks:cache'.`)
+        console.warn(`[cache] The Redis cache prefix '${prefix ?? ''}' contains ${inside.join(', ')}. On a shared Redis, cache.flush() deletes those keys too. Set a prefix of its own in config/cache.ts, such as 'stacks:cache'.`)
       }
-      return createRedisCache({ ...settings.drivers?.redis, ...shared })
+      return createRedisCache({
+        ...own,
+        prefix,
+        stdTTL: settings.ttl ?? own?.stdTTL,
+      })
     }
-    case 'singlestore': return createSingleStoreCache({ ...settings.drivers?.singlestore, ...shared })
-    case 'sqlite': return createSqliteCache({ ...settings.drivers?.sqlite, ...shared })
+    case 'singlestore': {
+      const own = settings.drivers?.singlestore
+      return createSingleStoreCache({
+        ...own,
+        prefix: settings.prefix ?? own?.prefix,
+        stdTTL: settings.ttl ?? own?.stdTTL,
+      })
+    }
+    case 'sqlite': {
+      const own = settings.drivers?.sqlite
+      return createSqliteCache({
+        ...own,
+        prefix: settings.prefix ?? own?.prefix,
+        stdTTL: settings.ttl ?? own?.stdTTL,
+      })
+    }
     case 'lru': {
       const own = settings.drivers?.lru
       return createLruCache({

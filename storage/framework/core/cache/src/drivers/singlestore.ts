@@ -95,9 +95,11 @@ export class SingleStoreCacheStore extends EventEmitter {
     this.prefix = options.prefix ?? ''
     this.stdTTL = options.stdTTL ?? 0
 
-    const auth = password ? `${username}:${encodeURIComponent(password)}` : username
+    const user = encodeURIComponent(username)
+    const auth = password ? `${user}:${encodeURIComponent(password)}` : user
+    const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
     const query = ssl ? '?ssl=true' : ''
-    this.sql = new SQL(`mysql://${auth}@${host}:${port}/${database}${query}`)
+    this.sql = new SQL(`mysql://${auth}@${authority}:${port}/${encodeURIComponent(database)}${query}`)
   }
 
   /** Lazily create the cache table on first use (idempotent). */
@@ -218,11 +220,16 @@ export class SingleStoreCacheStore extends EventEmitter {
 
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     await this.ensureReady()
+    if (ttl !== undefined && ttl < 0) {
+      await this.del(key)
+      return true
+    }
+    const serialized = value === undefined ? 'null' : JSON.stringify(value)
     const expiresAt = this.expiryFor(ttl)
     await this.sql.unsafe(
       `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
       + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
-      [this.k(key), JSON.stringify(value), expiresAt],
+      [this.k(key), serialized, expiresAt],
     )
     return true
   }
@@ -374,6 +381,17 @@ export class SingleStoreCacheStore extends EventEmitter {
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
     await this.ensureReady()
     const now = this.nowMs()
+    // Reject non-integer live values before casting so MySQL/SingleStore
+    // does not silently coerce "hello" or "{}" to 0.
+    const existing = await this.sql.unsafe(
+      `SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`,
+      [this.k(key)],
+    ) as Array<{ value: string, expires_at: number | null }>
+    const current = existing[0]
+    if (current && (current.expires_at == null || current.expires_at > now)) {
+      if (!/^-?\d+$/.test(current.value.trim()) || !Number.isSafeInteger(Number(current.value)))
+        throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
+    }
     const expired = `(expires_at IS NOT NULL AND expires_at <= ${Number(now)})`
     await this.sql.unsafe(
       `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`

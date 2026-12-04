@@ -389,7 +389,7 @@ export function normalizeError(err: unknown, depth = 0): NormalizedError {
     // `JSON.stringify` would erase them to `{}` (stacksjs/stacks#1956).
     // This is the path `log.error(msg, contextObject)` and the
     // `log.struct` error-level emits land on.
-    return { name: 'Error', message: JSON.stringify(normalizeContextValue(err)) }
+    return { name: 'Error', message: safeJsonStringify(normalizeContextValue(err)) }
   }
   catch {
     return { name: 'Error', message: String(err) }
@@ -844,10 +844,11 @@ export function formatMessage(...args: unknown[]): string {
       return String(arg)
     }).join(' ')
 
-  // Prepend request ID if available
-  const ctx = logContextStorage.getStore()
-  if (ctx?.requestId) {
-    return `[${ctx.requestId}] ${base}`
+  // Prepend request ID / trace ID if available
+  const ctx = getLogContext()
+  const correlationId = ctx?.requestId ?? (typeof ctx?.trace_id === 'string' ? ctx.trace_id : undefined)
+  if (correlationId) {
+    return `[${correlationId}] ${base}`
   }
 
   return base
@@ -1067,7 +1068,7 @@ export const log: Log = {
     const mergedCtx = { ...getLogContext(), ...context }
     if (Object.keys(mergedCtx).length > 0) {
       try {
-        line = `${line} ${JSON.stringify(normalizeContext(mergedCtx))}`
+        line = `${line} ${safeJsonStringify(normalizeContext(mergedCtx))}`
       }
       catch {
         // Non-serializable context — skip rather than throw on the error path.
@@ -1324,7 +1325,7 @@ function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields:
   const ctx = getLogContext()
   const payload = {
     event,
-    traceId: ctx?.requestId,
+    traceId: ctx?.requestId ?? (typeof ctx?.trace_id === 'string' ? ctx.trace_id : undefined),
     ...fields,
   }
   // The underlying logger handles the dev vs prod formatting; we just

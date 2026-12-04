@@ -66,16 +66,22 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
       continue
     }
     let value = match[2].trim()
+    let isSingleQuoted = false
+    let wasDecrypted = false
 
     // Handle quoted values
-    if ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith(`'`) && value.endsWith(`'`))) {
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
       value = value.slice(1, -1)
-
-      // Handle multiline values
-      if (value.includes('\\n')) {
-        value = value.replace(/\\n/g, '\n')
-      }
+        .replace(/\\([\\nrt"])/g, (_m, ch: string) => {
+          if (ch === 'n') return '\n'
+          if (ch === 'r') return '\r'
+          if (ch === 't') return '\t'
+          return ch
+        })
+    }
+    else if (value.startsWith(`'`) && value.endsWith(`'`) && value.length >= 2) {
+      isSingleQuoted = true
+      value = value.slice(1, -1)
     }
 
     // Handle encrypted values. Both prefixes are accepted:
@@ -98,6 +104,7 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
           ? `encrypted:${value.slice(4)}`
           : value
         value = decryptValue(normalized, options.privateKey)
+        wasDecrypted = true
       }
       catch (error) {
         errors.push(`Failed to decrypt ${key}: ${error instanceof Error ? error.message : 'Unknown error'}`)
@@ -106,11 +113,14 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
       }
     }
 
-    // Handle variable expansion ${VAR}
-    value = expandVariables(value, { ...processEnv, ...parsed })
-
-    // Handle command substitution $(command)
-    value = expandCommands(value)
+    // Never expand variables or commands inside decrypted secrets or
+    // single-quoted literals (preserves `$2b$...` hashes and arbitrary tokens).
+    // Run command substitution before variable expansion so expanded variable
+    // values cannot trigger second-order command execution.
+    if (!wasDecrypted && !isSingleQuoted) {
+      value = expandCommands(value)
+      value = expandVariables(value, { ...processEnv, ...parsed })
+    }
 
     parsed[key] = value
   }
@@ -285,6 +295,13 @@ function expandCommands(value: string): string {
 
       if (!executable || !ALLOWED_ENV_COMMANDS.has(executable)) {
         console.warn(`[env] Blocked command substitution for disallowed command: ${executable}`)
+        return ''
+      }
+
+      // GNU date's -f / --file flag reads arbitrary files and echoes their
+      // lines in stderr; block file-reading flags before spawning.
+      if (executable === 'date' && parts.slice(1).some(arg => arg === '-f' || arg.startsWith('-f') || arg === '--file' || arg.startsWith('--file='))) {
+        console.warn('[env] Blocked command substitution with file-reading flag for date')
         return ''
       }
 

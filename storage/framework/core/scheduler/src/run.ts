@@ -104,7 +104,7 @@ async function runSchedulerInstance(): Promise<void> {
     const scheduleInstance = await import(schedulerFile)
 
     if (typeof scheduleInstance.default === 'function') {
-      scheduleInstance.default()
+      await scheduleInstance.default()
     }
     else {
       console.warn(`Scheduler file ${schedulerFile} does not export a default function`)

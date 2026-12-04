@@ -101,6 +101,7 @@ export type SchedulableActionName = keyof SchedulableActions extends never
 
 export class Schedule implements UntimedSchedule {
   private static jobs = new Map<string, ScheduledJob>()
+  private static allJobs = new Set<ScheduledJob>()
   // Dedupe registry: normalized job name + cron pattern → the timer already
   // started for it, so scheduling the same job on the same cadence twice (a
   // Job's `rate` auto-scheduled by the runner + an explicit Scheduler.ts entry)
@@ -799,14 +800,13 @@ export class Schedule implements UntimedSchedule {
    */
   private async oneServerDb(warn: boolean): Promise<{ dialect: Dialect | null, adminDb: { unsafe: (sql: string) => Promise<unknown> } | null }> {
     try {
-      const { db } = await import('@stacksjs/database/runtime')
+      const { db, dialectCapabilities, resolvedDatabaseDriver } = await import('@stacksjs/database/runtime')
       // The Stacks db proxy exposes a Bun.SQL-compatible `unsafe`
       // method — same shape `migration-lock.ts` uses.
       const adminDb = db as unknown as { unsafe: (sql: string) => Promise<unknown> }
-      // Inspect env to determine dialect (no driver-detect API on
-      // the db proxy itself).
-      const driver = (await import('@stacksjs/env')).env.DB_CONNECTION || 'sqlite'
-      const dialect = driver === 'postgres' || driver === 'mysql' || driver === 'sqlite' ? driver : null
+      const driver = resolvedDatabaseDriver()
+      const wire = dialectCapabilities(driver).wire
+      const dialect: Dialect | null = wire === 'postgres' || wire === 'mysql' || wire === 'sqlite' ? wire : null
       return { dialect, adminDb }
     }
     catch (err) {
@@ -1112,47 +1112,46 @@ export class Schedule implements UntimedSchedule {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return
       }
+      // Reserve the in-flight slot BEFORE awaiting claimSlot so concurrent
+      // ticks cannot race past activeRuns / maxRuns while awaiting the DB.
+      activeRuns++
       if (slot !== undefined) {
         let claimed: boolean
         try {
           claimed = await this.claimSlot(taskName, slot)
         }
         catch (error) {
+          activeRuns--
           reportFailure(error)
           throw error
         }
         if (!claimed) {
+          activeRuns--
           log.info(`[scheduler] task ${taskName} slot ${new Date(slot).toISOString()} skipped: another server claimed it (onOneServer)`)
           return
         }
       }
-      runCount++
-      activeRuns++
-      lastStartedAt = now
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
       Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
       let failure: unknown
+      let skippedByLock = false
       try {
-        const result = body()
-        // Handle promise-returning tasks: a rejection from an async task
-        // would otherwise become an unhandled rejection (the synchronous
-        // try/catch above can't see it). Now those route through the
-        // configured `.catch` handler just like sync errors do.
-        //
-        // Limitation (stacksjs/stacks#1877 S-4): this only catches the
-        // returned Promise's own rejection. A callback that detaches
-        // an INNER promise (fire-and-forget fetch, dangling .then
-        // chain) can still throw asynchronously after we've moved on
-        // — there's no general way to capture those from outside the
-        // callback. Apps that rely on the .catch handler firing for
-        // every error MUST `await` every inner promise; we can't fix
-        // that boundary, only document it.
+        let result = body()
         if (result && typeof (result as Promise<unknown>).then === 'function')
-          await (result as Promise<unknown>)
+          result = await (result as Promise<unknown>)
+        if (result === SKIPPED_BY_LOCK) {
+          skippedByLock = true
+        }
+        else {
+          runCount++
+          lastStartedAt = now
+        }
       }
       catch (error) {
+        runCount++
+        lastStartedAt = now
         failure = error
         reportFailure(error)
         throw error
@@ -1160,13 +1159,15 @@ export class Schedule implements UntimedSchedule {
       finally {
         activeRuns--
         const finished = Date.now()
-        Schedule.recordRun(taskName, {
-          startedAt: new Date(now).toISOString(),
-          finishedAt: new Date(finished).toISOString(),
-          durationMs: finished - now,
-          status: failure === undefined ? 'success' : 'failed',
-          error: failure === undefined ? undefined : String(failure instanceof Error ? failure.message : failure).slice(0, 500),
-        })
+        if (!skippedByLock) {
+          Schedule.recordRun(taskName, {
+            startedAt: new Date(now).toISOString(),
+            finishedAt: new Date(finished).toISOString(),
+            durationMs: finished - now,
+            status: failure === undefined ? 'success' : 'failed',
+            error: failure === undefined ? undefined : String(failure instanceof Error ? failure.message : failure).slice(0, 500),
+          })
+        }
         Schedule.inFlight.delete(tracked)
         settle()
       }
@@ -1242,6 +1243,7 @@ export class Schedule implements UntimedSchedule {
       scheduleNext()
     }
 
+    Schedule.allJobs.add(job)
     if (this.options.name) {
       Schedule.jobs.set(this.options.name, job)
       Schedule.inProcessRuns.set(this.options.name, () => runTask(taskHere))
@@ -1411,11 +1413,15 @@ export class Schedule implements UntimedSchedule {
   static async gracefulShutdown(options: { timeoutMs?: number } = {}): Promise<{ unfinished: string[] }> {
     log.info('Gracefully shutting down scheduled jobs...')
 
+    for (const job of Schedule.allJobs) {
+      job.stop()
+    }
     for (const [name, job] of Schedule.jobs) {
       log.debug(`Stopping job: ${name}`)
       job.stop()
     }
 
+    Schedule.allJobs.clear()
     Schedule.jobs.clear()
     Schedule.inProcessRuns.clear()
     Schedule.scheduledKeys.clear()
