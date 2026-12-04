@@ -110,7 +110,7 @@ describe('commerce module', () => {
     expect(mod.commerce.carts).toBe(mod.carts)
   })
 
-  test('commerce namespace contains all 37 submodules', async () => {
+  test('commerce namespace contains all 40 submodules', async () => {
     const mod = await import('../src/index')
     const keys = Object.keys(mod.commerce)
     expect(keys).toContain('arrival')
@@ -136,6 +136,7 @@ describe('commerce module', () => {
     expect(keys).toContain('marketplace')
     expect(keys).toContain('menuImport')
     expect(keys).toContain('modifiers')
+    expect(keys).toContain('multiCart')
     expect(keys).toContain('orders')
     expect(keys).toContain('payments')
     expect(keys).toContain('products')
@@ -144,12 +145,14 @@ describe('commerce module', () => {
     expect(keys).toContain('receipts')
     expect(keys).toContain('register')
     expect(keys).toContain('releases')
+    expect(keys).toContain('reservations')
     expect(keys).toContain('restaurant')
     expect(keys).toContain('shippings')
     expect(keys).toContain('splits')
+    expect(keys).toContain('surplus')
     expect(keys).toContain('tax')
     expect(keys).toContain('upsells')
     expect(keys).toContain('waitlists')
-    expect(keys.length).toBe(37)
+    expect(keys.length).toBe(40)
   })
 })

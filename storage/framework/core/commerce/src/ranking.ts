@@ -25,6 +25,57 @@ export interface DiscoveryRankingCandidate {
   hasActivePromo?: boolean
   previousOrderCount?: number
   followedTasterCount?: number
+  /** Whether the listing earned the configurable "Recommended by locals" trust seal. */
+  localsRecommended?: boolean
+  /** 0..1 score expressing how closely the listing matches the viewer's saved cuisine preferences. */
+  tasteMatchScore?: number
+}
+
+export interface LocalsSealPolicy {
+  /** Minimum 5-star reviews required to earn the seal directly (default 3). */
+  minFiveStarReviews?: number
+  /** Alternative high-average threshold (default 4.6). */
+  minRatingAverage?: number
+  /** Minimum total reviews required alongside minRatingAverage (default 5). */
+  minRatingCount?: number
+  /** When true, only verified/local 5-star reviews count toward minFiveStarReviews. */
+  requireVerifiedOrLocal?: boolean
+}
+
+export interface LocalsSealInput {
+  fiveStarReviews: number
+  verifiedFiveStarReviews?: number
+  ratingAverage: number
+  ratingCount: number
+}
+
+export interface LocalsSealResult {
+  qualified: boolean
+  qualifyingFiveStarCount: number
+  reason: 'five_star_volume' | 'high_rating_average' | 'not_yet'
+}
+
+/**
+ * Evaluate whether a listing qualifies for the "Recommended by locals" trust seal.
+ */
+export function evaluateLocalsSeal(
+  input: LocalsSealInput,
+  policy: LocalsSealPolicy = {},
+): LocalsSealResult {
+  const minFiveStars = Math.max(1, Math.trunc(policy.minFiveStarReviews ?? 3))
+  const minAvg = Math.max(1, Math.min(5, Number(policy.minRatingAverage ?? 4.6)))
+  const minCount = Math.max(1, Math.trunc(policy.minRatingCount ?? 5))
+  const count = policy.requireVerifiedOrLocal
+    ? Math.max(0, Math.trunc(input.verifiedFiveStarReviews ?? 0))
+    : Math.max(0, Math.trunc(input.fiveStarReviews ?? 0))
+
+  if (count >= minFiveStars)
+    return { qualified: true, qualifyingFiveStarCount: count, reason: 'five_star_volume' }
+
+  if (!policy.requireVerifiedOrLocal && Number(input.ratingAverage ?? 0) >= minAvg && Math.trunc(input.ratingCount ?? 0) >= minCount)
+    return { qualified: true, qualifyingFiveStarCount: count, reason: 'high_rating_average' }
+
+  return { qualified: false, qualifyingFiveStarCount: count, reason: 'not_yet' }
 }
 
 export interface DiscoveryRankingWeights {
@@ -123,8 +174,10 @@ export function scoreDiscoveryCandidate(
   const promoBoost = candidate.hasActivePromo ? 3 : 0
   const repeatBoost = Math.min(8, Math.max(0, candidate.previousOrderCount ?? 0) * 2.5)
   const socialBoost = Math.min(9, Math.max(0, candidate.followedTasterCount ?? 0) * 3)
+  const localsBoost = candidate.localsRecommended ? 4 : 0
+  const tasteBoost = Math.max(0, Math.min(1, Number(candidate.tasteMatchScore ?? 0))) * 5
 
-  return Math.round((ratingScore + verifiedBoost + proximityScore + openScore + partnerScore + promoBoost + repeatBoost + socialBoost - etaPenalty) * 100) / 100
+  return Math.round((ratingScore + verifiedBoost + proximityScore + openScore + partnerScore + promoBoost + repeatBoost + socialBoost + localsBoost + tasteBoost - etaPenalty) * 100) / 100
 }
 
 /**
