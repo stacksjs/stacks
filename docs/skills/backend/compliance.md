@@ -12,8 +12,9 @@ Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
 source and retained evidence. Operators running the check should read
 [Compliance Check](/guide/buddy/compliance),
-[Compliance Profile](/compliance/profile) and
-[Access Reviews](/compliance/access-reviews).
+[Compliance Profile](/compliance/profile),
+[Access Reviews](/compliance/access-reviews) and
+[Audit Logging](/compliance/audit-logging).
 
 ## Inside the skill
 

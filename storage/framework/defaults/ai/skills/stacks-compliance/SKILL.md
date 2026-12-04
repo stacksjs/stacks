@@ -45,7 +45,8 @@ with no secret values: `app.key` is read for its shape and never printed, and
 committed env files carry key names. Buddy gathers the inputs in
 `core/buddy/src/compliance-inputs.ts`, each from the code that acts on the
 setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
-(logging), `resolveBackupDestination` (db:backup), `plaintextSecrets` with
+(logging), `resolveAuditRetentionDays` (the daily audit prune),
+`resolveBackupDestination` (db:backup), `plaintextSecrets` with
 `trackedEnvFiles` (env:check's rule), and the ORM model registry filtered by
 `frameworkModelFeature` (models a disabled feature never loads are skipped).
 
@@ -64,6 +65,7 @@ setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
 | `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `audit-retention` | audit prune retention (env, `logging.auditRetentionDays`, the app's profile) vs the same minimum; 0 passes | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
@@ -89,4 +91,5 @@ A setting a profile changes goes through `complianceDefault()` from
 The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
-covers the profile, access reviews and the secure development settings.
+covers the profile, access reviews, audit logging (the hash-chained audit
+tables and `buddy audit-log:*`) and the secure development settings.

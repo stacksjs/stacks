@@ -34,6 +34,7 @@ database/src/
 ├── query-parser.ts    # Query parsing utilities
 ├── query-logger.ts    # Query logging/monitoring
 ├── auth-tables.ts     # Auth-related table migrations (OAuth, passkeys)
+├── audit-chain.ts     # Audit tables as hash chains: append, verify, export, prune
 ├── custom/            # Custom migrations (jobs.ts, errors.ts)
 ├── drivers/           # sqlite.ts, mysql.ts, postgres.ts, dynamodb.ts
 │   └── defaults/      # Default migration helpers (traits.ts, passwords.ts)
@@ -476,3 +477,30 @@ columns atomically. It returns null when busy, or a lease with `renew()`,
 Keep network work outside `commit`; commit locks and revalidates the token before
 writing one bounded batch. An expired worker cannot commit or release a successor.
 A lease's unique owner scope must include the resource binding where applicable.
+
+## Audit hash chains
+
+`model_audits` (`useAudit`) and `auth_privileged_audits` (support access,
+`recordPrivilegedAccess`) are hash chains (stacksjs/stacks#3611). Each row
+carries `chain_seq` and `chain_hash`: SHA-256 of the previous hash, the chain,
+the position and the row's values as stored. `audit_chains` holds each chain's
+head and, after a prune, its anchor. Source: core/database/src/audit-chain.ts.
+
+- Write audit rows with `appendToAuditChain(table, values)`, never a plain
+  insert: it locks the head, inserts, reads the row back, hashes it and moves
+  the head, inside the caller's transaction (a savepoint when nested). A plain
+  insert lands outside the chain and verification reports it.
+- `migrateAuditChains()` creates `audit_chains`, adds the columns and chains
+  rows written before it, oldest first. `buddy migrate`, `migrate:fresh`,
+  `deploy` and test database setup call it after the trait tables.
+- `verifyAuditChain(table)` / `verifyAuditChains()` report `ok`, `broken`,
+  `absent`, `unchained` or `starting`, the first break (`missing`, `edited`,
+  `head`) and rows `outside` the chain.
+- `exportAuditChain(table, { from, to })` yields `{ chain, seq, prev, hash, row }`
+  lines; `verifyAuditChainExport(lines)` checks them without a database.
+- `pruneAuditChains({ retentionDays })` deletes from the start of each chain,
+  verifying as it goes, stops in front of a row that does not verify, and moves
+  the anchor. 0 prunes nothing.
+- `activities` is deliberately not chained: GDPR erasure anonymizes it.
+- CLI: `buddy audit-log:verify [--file]`, `audit-log:export`, `audit-log:prune`.
+  Docs: `docs/compliance/audit-logging.md`.

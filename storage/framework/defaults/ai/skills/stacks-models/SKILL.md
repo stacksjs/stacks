@@ -123,7 +123,7 @@ model defines; `encryptedColumns(table)` lists a table's encrypted columns.
 | `useSearch` (alias `searchable`) | Search-engine indexing: `{ displayable, searchable, sortable, filterable }` |
 | `useSocials` | OAuth identities, e.g. `['github']` |
 | `useActivityLog` | Writes an `activities` feed row per change: `{ logOnly }` / `{ include }` / `{ exclude }` pick the attributes |
-| `useAudit` | Writes a `model_audits` row per change with an old/new diff |
+| `useAudit` | Writes a `model_audits` row per change with an old/new diff, as the next link of a hash chain (`buddy audit-log:verify`) |
 | `observe` | Emits `{model}:created` / `:updated` / `:deleted` events |
 | `billable` | Stripe methods (`checkout()`, `activeSubscription()`, ...) |
 | `taggable` / `categorizable` / `commentable` / `likeable` | Pivot tables and their relation methods |
