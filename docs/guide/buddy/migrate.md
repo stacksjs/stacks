@@ -28,8 +28,14 @@ buddy migrate:fresh [options]
 | Option | Description |
 |--------|-------------|
 | `-d, --diff` | Show the SQL that would be run without executing |
+| `--dry-run` / `--pretend` | Preview pending migrations without mutating the database |
+| `-a, --auth` / `--no-auth` | Include or skip auth tables (`oauth_clients`, `oauth_access_tokens`, etc.; enabled by default) |
+| `-f, --force` | Allow potentially destructive migrations without prompting |
+| `--create-database` | Create the target database if it does not exist |
+| `--from-db` | Diff against the live database schema instead of the snapshot |
+| `--no-rename` | Emit drop/add instead of column rename detection |
+| `--no-generate` | Run existing migration files without generating new SQL from models |
 | `-p, --project [project]` | Target a specific project |
-| `-a, --auth` | Also migrate auth tables (oauth_clients, oauth_access_tokens, etc.) |
 | `--strict` | Exit non-zero when the database has drifted from its migrations or models, or a migration was written by hand (for CI) |
 | `--verbose` | Enable verbose output |
 

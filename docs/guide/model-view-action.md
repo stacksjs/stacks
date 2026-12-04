@@ -68,37 +68,44 @@ class UserController {
 Actions extract business logic into dedicated, testable classes:
 
 ```typescript
-// MVA - Thin Controller
-class UserController {
-  async register(request: Request) {
-    const data = await request.validate(RegisterUserRequest)
-    const user = await RegisterUserAction.run(data)
-    return this.json(user, 201)
-  }
-}
+// routes/api.ts
+import { route } from '@stacksjs/router'
 
-// Dedicated Action
-class RegisterUserAction extends Action {
-  async handle(data: RegisterUserData) {
-    // Check for existing user
-    if (await User.findByEmail(data.email)) {
-      throw new UserAlreadyExistsError()
-    }
+route.post('/register', 'Actions/Auth/RegisterUserAction')
 
-    // Create user with hashed password
+// app/Actions/Auth/RegisterUserAction.ts
+import type { RequestInstance } from '@stacksjs/types'
+import { Action } from '@stacksjs/actions'
+import { response } from '@stacksjs/router'
+import { schema } from '@stacksjs/validation'
+
+export default new Action({
+  name: 'RegisterUserAction',
+  method: 'POST',
+
+  validations: {
+    name: { rule: schema.string().min(2).max(255) },
+    email: { rule: schema.string().email() },
+    password: { rule: schema.string().min(8) },
+  },
+
+  async handle(request: RequestInstance) {
+    const email = request.get('email')
+
+    if (await User.where('email', email).first())
+      return response.conflict({ error: 'A user with this email already exists.' })
+
     const user = await User.create({
-      ...data,
-      password: await hash(data.password),
+      name: request.get('name'),
+      email,
+      password: await Bun.password.hash(request.get('password')),
     })
 
-    // Dispatch follow-up actions
-    await CreateUserSettingsAction.run(user)
-    await SendWelcomeEmailAction.run(user)
-    await LogUserRegistrationAction.run(user)
+    await dispatch('user:registered', { user })
 
-    return user
-  }
-}
+    return response.created({ user })
+  },
+})
 ```
 
 ## Models

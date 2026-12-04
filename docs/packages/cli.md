@@ -224,7 +224,7 @@ const answers = await prompt.group({
   }),
   features: () => prompts.multiselect({
     message: 'Features:',
-    options: ['typescript', 'eslint', 'prettier']
+    options: ['typescript', 'pickier']
   }),
 }, {
   onCancel: () => {
@@ -453,7 +453,7 @@ await tasks([
 import { runCommand, exec } from '@stacksjs/cli'
 
 // Run a command and get result
-const result = await runCommand('npm install')
+const result = await runCommand('bun install')
 
 if (result.isOk) {
   console.log('Success:', result.value)
@@ -473,7 +473,7 @@ const output = await exec('ls -la', {
 ```typescript
 import { exec } from '@stacksjs/cli'
 
-const proc = exec('npm run build', {
+const proc = exec('buddy build', {
   stdout: 'pipe',
   stderr: 'pipe'
 })

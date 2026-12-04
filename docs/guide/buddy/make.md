@@ -10,21 +10,26 @@ The `make` commands generate boilerplate code and scaffold new files for your St
 
 ```bash
 buddy make:action       # Create a new action
+buddy make:api-key      # Mint an application API key
+buddy make:auth         # Scaffold authentication routes, views, and actions
+buddy make:certificate  # Create a new SSL certificate
 buddy make:command      # Create a new CLI command
 buddy make:component    # Create a new component
-buddy make:model        # Create a new model
+buddy make:database     # Print database setup guidance
+buddy make:factory      # Create a new model factory
+buddy make:function     # Create a new function
+buddy make:hq-service   # Scaffold an HQ companion service
+buddy make:job          # Create a new job
+buddy make:lang         # Create a new language file
+buddy make:mail         # Create a new mailable class and template
+buddy make:middleware   # Create a new route middleware
 buddy make:migration    # Create a new migration
+buddy make:model        # Create a new model
 buddy make:notification # Create a new notification
 buddy make:policy       # Create a new authorization policy
 buddy make:resource     # Create a new API resource
-buddy make:job          # Create a new job
-buddy make:factory      # Create a new factory
-buddy make:database     # Print database setup guidance
-buddy make:lang         # Create a new language file
 buddy make:stack        # Create a new stack project
 buddy make:view         # Create a new page/view
-buddy make:function     # Create a new function
-buddy make:certificate  # Create a new SSL certificate
 ```
 
 ## Create Component
@@ -111,7 +116,10 @@ Creates a new action file. Actions are reusable pieces of business logic.
 
 | Option | Alias | Description |
 |--------|-------|-------------|
-| `--name` | `-n` | The name of the action |
+| `--name` | `-n` | Name of the action |
+| `--with-validation` | | Include a typed `validations` block |
+| `--with-auth` | | Require an authenticated user |
+| `--dry-run` | | Print the generated action without writing to disk |
 | `--project` | `-p` | Target a specific project |
 | `--verbose` | | Enable verbose output |
 

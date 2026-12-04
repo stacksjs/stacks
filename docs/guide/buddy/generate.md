@@ -145,6 +145,18 @@ buddy generate:openapi-spec
 buddy generate:openapi
 ```
 
+### Auto-Imports, Database Types & Diagrams
+
+Additional project generators keep types, manifests, and visual diagrams synchronized with your codebase:
+
+```bash
+buddy generate:auto-imports   # Regenerate browser/server auto-import manifests and runtime inventory
+buddy generate:db-types       # Generate database/types.d.ts from models and migrations
+buddy generate:erd-diagram    # Generate an entity-relationship diagram from your models
+buddy generate:project        # Generate a project manifest and scaffolding metadata
+buddy generate:review         # Review pending generated files and approve or reject them
+```
+
 ### Core Symlink
 
 Generate symlink to core framework (for developers):

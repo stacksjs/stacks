@@ -268,8 +268,8 @@ export default function (cli: CLI) {
       // Multiple selection
       const features = await multiselect('Select features:', [
         { name: 'TypeScript', value: 'ts', checked: true },
-        { name: 'ESLint', value: 'eslint', checked: true },
-        { name: 'Prettier', value: 'prettier' },
+        { name: 'Pickier', value: 'pickier', checked: true },
+        { name: 'Prettier', value: 'pickier' },
       ])
 
       console.log({ name, proceed, framework, features })

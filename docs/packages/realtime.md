@@ -9,17 +9,7 @@ A powerful and flexible realtime communication library for TypeScript that provi
 ## Installation
 
 ```bash
-# Using bun
 bun add @stacksjs/realtime
-
-# Using npm
-npm install @stacksjs/realtime
-
-# Using yarn
-yarn add @stacksjs/realtime
-
-# Using pnpm
-pnpm add @stacksjs/realtime
 ```
 
 ## Basic Usage

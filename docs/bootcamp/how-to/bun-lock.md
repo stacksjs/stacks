@@ -483,7 +483,7 @@ dir = "~/.bun/install/cache"
 ```json
 {
   "scripts": {
-    "preinstall": "npx only-allow bun",
+    "preinstall": "bunx only-allow bun",
     "postinstall": "bun run prepare"
   }
 }

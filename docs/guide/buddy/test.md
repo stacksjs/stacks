@@ -20,7 +20,7 @@ buddy test:feature
 ## Command Syntax
 
 ```bash
-buddy test [options]
+buddy test [...paths] [options]
 buddy test:unit [options]
 buddy test:feature [options]
 buddy test:ui [options]
@@ -34,6 +34,7 @@ buddy test:page-audit --url <urls> [options]
 |--------|-------------|
 | `-f, --feature` | Run feature tests |
 | `-u, --unit` | Run unit tests |
+| `--coverage` | Collect code coverage report |
 | `-p, --project [project]` | Target a specific project |
 | `--verbose` | Enable verbose output |
 

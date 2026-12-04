@@ -22,25 +22,9 @@ A modern, accessible stepper component for STX applications.
 
 ## Install
 
-::: code-group
-
-```sh [npm]
-npm install @stacksjs/stepper
+```bash
+bun add @stacksjs/components
 ```
-
-```sh [bun]
-bun install @stacksjs/stepper
-```
-
-```sh [pnpm]
-pnpm add @stacksjs/stepper
-```
-
-```sh [yarn]
-yarn add @stacksjs/stepper
-```
-
-:::
 <br>
 
 ## Basic Usage
@@ -50,7 +34,7 @@ Here's a basic example of how to use the stepper component:
 ```html
 <script>
 import { ref } from '@stacksjs/stx'
-import { Stepper } from '@stacksjs/stepper'
+import { Stepper } from '@stacksjs/components'
 
 const currentStep = ref(0)
 const steps = [
@@ -87,7 +71,7 @@ Here's a more complete example with form integration and navigation:
 ```html
 <script>
 import { ref, computed } from '@stacksjs/stx'
-import { Stepper } from '@stacksjs/stepper'
+import { Stepper } from '@stacksjs/components'
 
 const currentStep = ref(0)
 const stepperRef = ref()

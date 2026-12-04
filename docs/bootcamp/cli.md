@@ -268,7 +268,7 @@ import { multiselect } from '@stacksjs/cli'
 
 const features = await multiselect('Select features to enable:', [
   { name: 'TypeScript', value: 'typescript', checked: true },
-  { name: 'ESLint', value: 'eslint', checked: true },
+  { name: 'Pickier', value: 'pickier', checked: true },
   { name: 'Testing', value: 'testing' },
   { name: 'Docker', value: 'docker' },
 ])

@@ -22,29 +22,9 @@ A modern, accessible popover component for STX applications.
 
 ## Install
 
-::: code-group
-
-```sh [npm]
-npm install @stacksjs/components
+```bash
+bun add @stacksjs/components
 ```
-
-```sh [bun]
-bun install @stacksjs/components
-# bun add @stacksjs/components
-# bun i @stacksjs/components
-```
-
-```sh [pnpm]
-pnpm add @stacksjs/components
-# pnpm i @stacksjs/components
-```
-
-```sh [yarn]
-yarn add @stacksjs/components
-# yarn i -d @stacksjs/components
-```
-
-:::
 <br>
 
 ## Usage

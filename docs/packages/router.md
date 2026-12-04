@@ -120,22 +120,30 @@ Create actions in `app/Actions/`:
 
 ```typescript
 // app/Actions/CreateUserAction.ts
-export default {
+import type { RequestInstance } from '@stacksjs/types'
+import { Action } from '@stacksjs/actions'
+import { response } from '@stacksjs/router'
+import { schema } from '@stacksjs/validation'
+
+export default new Action({
+  name: 'CreateUserAction',
+  method: 'POST',
+
   // Optional validations
   validations: {
-    name: { rule: v.string().min(2), message: 'Name is required' },
-    email: { rule: v.string().email(), message: 'Valid email required' }
+    name: { rule: schema.string().min(2), message: 'Name is required' },
+    email: { rule: schema.string().email(), message: 'Valid email required' },
   },
 
-  async handle(req: EnhancedRequest) {
+  async handle(req: RequestInstance) {
     const name = req.get('name')
     const email = req.get('email')
 
     // Create user logic...
 
-    return Response.json({ success: true })
-  }
-}
+    return response.created({ name, email })
+  },
+})
 ```
 
 ## Controllers

@@ -77,7 +77,7 @@ Schedule shell commands:
 
 ```typescript
 // Run a shell command
-schedule.command('npm run build').daily()
+schedule.command('./buddy build').daily()
 
 // Run database backup
 schedule.command('pg_dump mydb > backup.sql').dailyAt('03:00')
