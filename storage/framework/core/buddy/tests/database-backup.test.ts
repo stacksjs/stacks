@@ -886,6 +886,34 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     expect(patients()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
   }, 120_000)
 
+  it('restore-tests the newest dump, writes a receipt, and fails when the counts differ', () => {
+    const tested = run(['db:restore-test'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
+    expect(tested.code, tested.out).toBe(0)
+    expect(tested.stdout).toContain(`Restore test passed: ${names().at(-1)}`)
+    const receipts = readdirSync(join(dumps, 'receipts'))
+    expect(receipts).toHaveLength(1)
+    expect(JSON.parse(readFileSync(join(dumps, 'receipts', receipts[0]!), 'utf8'))).toMatchObject({ passed: true, tables: { patients: { backup: 2, restored: 2 } } })
+    expect(existsSync(join(dumps, 'stacks.sqlite_restore_test'))).toBe(false)
+
+    // A manifest that recorded another count is a failed test, with a receipt that says so.
+    const manifest = join(dumps, `${names().at(-1)}.json`)
+    const original = readFileSync(manifest, 'utf8')
+    writeFileSync(manifest, original.replace('"patients": 2', '"patients": 5'))
+    try {
+      const failed = run(['db:restore-test', '--json'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
+      expect(failed.code).toBe(1)
+      expect(JSON.parse(failed.stdout)).toMatchObject({ passed: false, problems: ['patients: 5 rows in the backup, 2 after the restore.'] })
+      expect(readdirSync(join(dumps, 'receipts'))).toHaveLength(2)
+    }
+    finally {
+      writeFileSync(manifest, original)
+    }
+
+    const keyless = run(['db:restore-test'], { DB_BACKUP_DIR: dumps })
+    expect(keyless.code).toBe(1)
+    expect(keyless.out).toContain('is encrypted. Set DB_BACKUP_KEY')
+  }, 120_000)
+
   it('under a profile, refuses to write a dump without a key, or without an offsite copy in production', () => {
     writeFileSync(join(project, 'config/compliance.ts'), `export default { profile: 'soc2' }\n`)
     try {

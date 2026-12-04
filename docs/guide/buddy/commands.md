@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **396 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **397 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -30,7 +30,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `core` | 1 |
 | `daemon` | 5 |
 | `dashboard` | 2 |
-| `db` | 4 |
+| `db` | 5 |
 | `deploy` | 2 |
 | `desktop` | 3 |
 | `dev` | 11 |
@@ -1452,6 +1452,26 @@ Examples:
 ```bash
 buddy db:restore
 buddy db:restore 2026-08-13T09-00-00-000.sqlite.sqlite --force
+```
+
+### `db:restore-test`
+
+Restore the newest dump into a scratch database and check its row counts
+
+- Usage: `$ buddy db:restore-test`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
+| `--json` | Print the receipt as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:restore-test
 ```
 
 ### `deploy`

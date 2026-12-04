@@ -9,6 +9,7 @@ import { confirmOrNull, intro, log, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
 import { buildBackupManifest, manifestPath, writeBackupManifest } from '../backup-manifest'
+import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratchDatabaseName, writeReceipt } from '../restore-test'
 import {
   backupFileName,
   backupObjectKey,
@@ -451,6 +452,49 @@ export function db(buddy: CLI): void {
       }
 
       process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('db:restore-test', 'Restore the newest dump into a scratch database and check its row counts')
+    .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
+    .option('--json', 'Print the receipt as JSON', { default: false })
+    .example('buddy db:restore-test')
+    .action(async (options: { out?: string, json?: boolean }) => {
+      let passed = false
+      try {
+        const target = await backupTarget()
+        if (!target)
+          throw new Error('No restorable database is configured.')
+
+        const dir = await backupDir(options.out)
+        const found = await newestTestableDump(dir, existingBackups(dir))
+        if (!found)
+          throw new Error(`No dump in ${dir} has a manifest yet. Take one with \`buddy db:backup\`.`)
+
+        const key = isEncryptedBackup(found.file) ? await backupKey() : null
+        const configured = (await loadedDatabaseConfig() as { backups?: { restoreTestDatabase?: unknown } } | null)?.backups?.restoreTestDatabase
+        const receipt = await runRestoreTest({ target, file: found.file, manifest: found.manifest, key, scratch: scratchDatabaseName(target, configured) })
+        const written = await writeReceipt(dir, receipt)
+
+        // Evidence that is only on the box goes with the box, so the receipt
+        // follows the dumps offsite.
+        const offsite = await backupDestination()
+        const uploaded = offsite ? await uploadBackup(offsite, written, `${RECEIPTS_DIR}/${basename(written)}`) : null
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
+        }
+        else {
+          process.stdout.write(formatReceipt(receipt))
+          process.stdout.write(`Receipt: ${written}${uploaded ? `, copied to ${uploaded}` : ''}\n`)
+        }
+        passed = receipt.passed
+      }
+      catch (error) {
+        await log.error('The restore test could not run:', error)
+      }
+      await log.flush()
+      process.exit(passed ? ExitCode.Success : ExitCode.FatalError)
     })
 
   buddy
