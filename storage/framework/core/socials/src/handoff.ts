@@ -67,6 +67,8 @@ export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] =
     const url = new URL(redirectTo)
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
       return false
+    if (url.username || url.password)
+      return false
 
     return allowedHosts.includes(url.host)
   }

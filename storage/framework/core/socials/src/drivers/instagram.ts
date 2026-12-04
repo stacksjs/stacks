@@ -269,7 +269,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     const accessToken = identity.accessToken
     const create = async (fields: Record<string, string>): Promise<string> => {
       const container = await this.graph<{ id?: string }>(
-        `/${igUserId}/media`,
+        `/${encodeURIComponent(igUserId)}/media`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -306,7 +306,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
 
     // 3) Publish the container.
     const published = await this.graph<{ id?: string }>(
-      `/${igUserId}/media_publish`,
+      `/${encodeURIComponent(igUserId)}/media_publish`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -320,7 +320,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     }
 
     const permalink = await this.graph<{ permalink?: string }>(
-      `/${published.id}?fields=permalink`,
+      `/${encodeURIComponent(published.id)}?fields=permalink`,
       { method: 'GET' },
       accessToken,
     ).catch(() => undefined)
@@ -363,7 +363,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     let pause = 1000
     for (;;) {
       const container = await this.graph<{ status_code?: string, status?: string }>(
-        `/${containerId}?fields=status_code,status`,
+        `/${encodeURIComponent(containerId)}?fields=status_code,status`,
         { method: 'GET' },
         accessToken,
       )
@@ -471,6 +471,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     if (token) headers.set('authorization', `Bearer ${token}`)
 
     const response = await fetch(this.graphUrl(path), {
+      redirect: 'error',
       ...init,
       headers,
       signal: init.signal ?? AbortSignal.timeout(30_000),

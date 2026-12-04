@@ -138,6 +138,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
         redirect_uri: input.redirectUrl,
         code: input.code,
       }).toString(),
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     })
 
@@ -242,7 +243,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     const accessToken = identity.accessToken
     const create = async (fields: Record<string, string>): Promise<string> => {
       const container = await this.graph<{ id?: string }>(
-        `/${threadsUserId}/threads`,
+        `/${encodeURIComponent(threadsUserId)}/threads`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -285,7 +286,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
 
     // 3) Publish the container.
     const published = await this.graph<{ id?: string }>(
-      `/${threadsUserId}/threads_publish`,
+      `/${encodeURIComponent(threadsUserId)}/threads_publish`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -299,7 +300,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     }
 
     const permalink = await this.graph<{ permalink?: string }>(
-      `/${published.id}?fields=permalink`,
+      `/${encodeURIComponent(published.id)}?fields=permalink`,
       { method: 'GET' },
       accessToken,
     ).catch(() => undefined)
@@ -324,7 +325,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     let pause = 1000
     for (;;) {
       const container = await this.graph<{ status?: string, error_message?: string }>(
-        `/${containerId}?fields=status,error_message`,
+        `/${encodeURIComponent(containerId)}?fields=status,error_message`,
         { method: 'GET' },
         accessToken,
       )
@@ -387,6 +388,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     })
     const text = await response.text()
@@ -456,6 +458,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     if (token) headers.set('authorization', `Bearer ${token}`)
 
     const response = await fetch(`${this.graphBase}/${this.graphVersion}${path}`, {
+      redirect: 'error',
       ...init,
       headers,
       signal: init.signal ?? AbortSignal.timeout(30_000),

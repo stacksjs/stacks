@@ -85,7 +85,10 @@ export function clearSigningKeyCache(): void {
 }
 
 async function fetchSigningKeys(jwksUrl: string, now: number): Promise<SigningKey[]> {
-  const response = await fetch(jwksUrl)
+  const response = await fetch(jwksUrl, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  })
   if (!response.ok)
     throw new Error(`id_token verification failed: could not fetch signing keys from ${jwksUrl} (HTTP ${response.status})`)
 
@@ -124,7 +127,10 @@ async function resolveSigningKey(jwksUrl: string, kid: string, now: number): Pro
 
 function decodeSegment(segment: string, what: string): Record<string, unknown> {
   try {
-    return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as Record<string, unknown>
+    const parsed: unknown = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'))
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      throw new Error('not an object')
+    return parsed as Record<string, unknown>
   }
   catch {
     throw new Error(`id_token verification failed: ${what} is not valid JSON`)

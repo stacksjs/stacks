@@ -103,16 +103,19 @@ export class TwitterProvider extends AbstractProvider implements ProviderInterfa
       .withHeaders({
         Authorization: `Bearer ${token}`,
       })
-      .get<TwitterUser>(`${this.apiUrl}/2/users/me?user.fields=profile_image_url`)
+      .get<TwitterUser | { data?: TwitterUser }>(`${this.apiUrl}/2/users/me?user.fields=profile_image_url`)
+
+    const body = response.data as (TwitterUser & { data?: TwitterUser })
+    const user: TwitterUser = body && typeof body === 'object' && 'data' in body && body.data ? body.data : body
 
     return {
-      id: response.data.id,
-      nickname: response.data.username,
-      name: response.data.name,
-      email: response.data.email ?? null,
-      avatar: response.data.profile_image_url ?? null,
+      id: user.id,
+      nickname: user.username,
+      name: user.name,
+      email: user.email ?? null,
+      avatar: user.profile_image_url ?? null,
       token,
-      raw: response.data,
+      raw: user,
     }
   }
 
@@ -534,6 +537,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     const response = await fetch(`${this.apiBase}/2/tweets/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: { authorization: `Bearer ${identity.accessToken}` },
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     })
 
@@ -556,7 +560,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' }
     // Confidential clients authenticate the token endpoint with HTTP Basic;
     // public (PKCE-only) clients send just the client_id in the body.
-    if (clientSecret) headers.authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`
+    if (clientSecret) headers.authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64')}`
 
     const payload = await this.request<{
       access_token?: string
@@ -578,7 +582,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
   }
 
   protected async request<T>(url: string, init: RequestInit): Promise<T> {
-    const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
+    const response = await fetch(url, { redirect: 'error', ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
     const text = await response.text()
 
     if (!response.ok) {

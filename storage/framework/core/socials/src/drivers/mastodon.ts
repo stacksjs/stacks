@@ -324,7 +324,14 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     while (!attachment.url) {
       if (signal.aborted)
         throw new MastodonApiError('Mastodon took too long to process the attachment.', 503, '')
-      attachment = await this.request<MastodonMediaAttachment>(statusUrl, { headers, signal, redirect: 'error' })
+      try {
+        attachment = await this.request<MastodonMediaAttachment>(statusUrl, { headers, signal, redirect: 'error' })
+      }
+      catch (error) {
+        if (signal.aborted)
+          throw new MastodonApiError('Mastodon took too long to process the attachment.', 503, '')
+        throw error
+      }
       if (!attachment.url) await Bun.sleep(1000)
     }
     if (attachment.id !== uploaded.id || typeof attachment.url !== 'string' || (attachment.type !== 'video' && attachment.type !== 'gifv'))

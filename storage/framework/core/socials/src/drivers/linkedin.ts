@@ -12,6 +12,7 @@ import type {
   TimelineQuery,
   TimelineResult,
 } from '../types'
+import { outboundUrlProblem } from '@stacksjs/security'
 import { apiFailure, SocialApiError } from '../errors'
 import { fetchPostImage, rejectPostVideo, resolvePostImage } from '../media'
 import { createS256Proof } from '../pkce'
@@ -325,10 +326,18 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       throw new LinkedInApiError('LinkedIn did not return an image upload URL.', 400, JSON.stringify(initialized))
     }
 
+    const parsedUpload = URL.parse(uploadUrl)
+    const apiOrigin = URL.parse(this.apiBase)?.origin
+    const sameOriginAsApi = Boolean(parsedUpload && apiOrigin && parsedUpload.origin === apiOrigin)
+    if (!parsedUpload || parsedUpload.username || parsedUpload.password || (!sameOriginAsApi && outboundUrlProblem(uploadUrl))) {
+      throw new LinkedInApiError('LinkedIn returned an unsafe image upload URL.', 502, JSON.stringify(initialized))
+    }
+
     const upload = await fetch(uploadUrl, {
       method: 'PUT',
       headers: { 'authorization': `Bearer ${accessToken}`, 'content-type': mimeType || 'image/jpeg' },
       body: new Uint8Array(bytes),
+      redirect: 'error',
       signal: AbortSignal.timeout(60_000),
     })
 
@@ -414,6 +423,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         'x-restli-protocol-version': RESTLI_PROTOCOL_VERSION,
       },
       body: JSON.stringify(record),
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     })
 
@@ -699,6 +709,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         'linkedin-version': this.apiVersion,
         'x-restli-protocol-version': RESTLI_PROTOCOL_VERSION,
       },
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     })
 
@@ -710,7 +721,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
   }
 
   protected async request<T>(url: string, init: RequestInit): Promise<T> {
-    const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
+    const response = await fetch(url, { redirect: 'error', ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
     const text = await response.text()
 
     if (!response.ok) {

@@ -92,13 +92,16 @@ export function readCallback(url: string, expectedState: string): CallbackReadin
   if (parsed.pathname !== AUTHORIZE_PATH)
     return { ok: false, reason: 'not-the-callback', message: `Ignoring a request for ${parsed.pathname}.` }
 
+  const state = parsed.searchParams.get('state') ?? ''
+  if (state && (!expectedState || state !== expectedState))
+    return { ok: false, reason: 'state-mismatch', message: 'The redirect carried the wrong state, so it did not come from this run.' }
+
   const error = parsed.searchParams.get('error')
   if (error) {
     const description = parsed.searchParams.get('error_description')
     return { ok: false, reason: 'declined', message: description ? `${error}: ${description}` : error }
   }
 
-  const state = parsed.searchParams.get('state') ?? ''
   if (!expectedState || state !== expectedState)
     return { ok: false, reason: 'state-mismatch', message: 'The redirect carried the wrong state, so it did not come from this run.' }
 
@@ -124,6 +127,8 @@ export function envLines(
   const lines: string[] = []
   for (const [field, value] of Object.entries(values)) {
     if (!value) continue
+    if (/[\r\n]/.test(value))
+      throw new SocialIdentityError(`Refusing to format ${field}: value contains a newline.`)
     lines.push(`${envName(identity, platform, field)}=${value}`)
   }
   return lines

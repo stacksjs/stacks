@@ -15,7 +15,7 @@ import type {
   TimelineQuery,
   TimelineResult,
 } from '../types'
-import { fetchPublicUrl } from '@stacksjs/security'
+import { fetchPublicUrl, outboundUrlProblem } from '@stacksjs/security'
 import { readImageDimensions, validatePostVideo } from '../media'
 import { exceedsLimit } from '../text'
 import { apiFailure, SocialApiError } from '../errors'
@@ -90,6 +90,7 @@ function pdsEndpoint(document: BlueskyDidDocument | undefined, did: string): str
     (entry?.id === '#atproto_pds' || entry?.id === `${did}#atproto_pds`) && entry.type === 'AtprotoPersonalDataServer')
   const endpoint = typeof pds?.serviceEndpoint === 'string' ? URL.parse(pds.serviceEndpoint) : null
   if (!endpoint || endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return undefined
+  if (outboundUrlProblem(endpoint.href)) return undefined
   return endpoint.href.replace(/\/+$/, '')
 }
 
@@ -269,7 +270,7 @@ export async function resolveBlueskyService(
 
     const document = await fetchJson(documentUrl) as BlueskyDidDocument
     const claimedHandle = document?.alsoKnownAs?.find(alias => typeof alias === 'string' && alias.startsWith('at://'))
-    if (handle !== undefined && claimedHandle !== `at://${handle}`) return undefined
+    if (handle !== undefined && typeof claimedHandle === 'string' ? claimedHandle.toLowerCase() !== `at://${handle}` : handle !== undefined) return undefined
     return pdsEndpoint(document, did)
   }
   catch {
@@ -285,6 +286,19 @@ export interface BlueskyPostReference {
 const BLUESKY_DID = /^did:[a-z]+:[A-Za-z0-9._:%-]+$/
 const RECORD_KEY = /^[A-Za-z0-9._:~-]{1,512}$/
 const CID = /^[A-Za-z0-9]{1,256}$/
+
+function isHandleHost(value: string): boolean {
+  const parts = value.split('.')
+  return parts.length >= 2
+    && parts.every(part => /^[A-Za-z0-9-]+$/.test(part))
+    && /^[A-Za-z]+$/.test(parts[parts.length - 1]!)
+}
+
+function isSelfLabelName(label: string): boolean {
+  if (label.length > 128) return false
+  const body = label.startsWith('!') ? label.slice(1) : label
+  return body.split('-').every(part => /^[a-z]+$/.test(part))
+}
 
 function postParts(address: string): { repo: string, rkey: string } {
   let repo: string | undefined
@@ -306,14 +320,14 @@ function postParts(address: string): { repo: string, rkey: string } {
       catch {}
     }
   }
-  if (!repo || (!BLUESKY_DID.test(repo) && !/^(?:[A-Za-z0-9-]+\.)+[A-Za-z]+$/.test(repo))
+  if (!repo || (!BLUESKY_DID.test(repo) && !isHandleHost(repo))
     || !rkey || !RECORD_KEY.test(rkey) || rkey === '.' || rkey === '..')
     throw new Error('Choose a valid Bluesky post link.')
   return { repo, rkey }
 }
 
 function selfLabelValues(labels: readonly string[]) {
-  if (!Array.isArray(labels) || labels.some(label => typeof label !== 'string' || label.length > 128 || !/^!?[a-z]+(?:-[a-z]+)*$/.test(label)))
+  if (!Array.isArray(labels) || labels.some(label => typeof label !== 'string' || !isSelfLabelName(label)))
     throw new Error('Bluesky content labels must be lowercase label names.')
   const values = [...new Set(labels)].map(val => ({ val }))
   if (values.length > 10) throw new Error('Bluesky supports up to 10 self-labels per post.')
@@ -413,8 +427,15 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       const home = await resolveBlueskyService(identifier, { entryway: this.service })
       if (!home || home === this.service)
         throw error
+      const previous = this.service
       this.service = home
-      return await attempt()
+      try {
+        return await attempt()
+      }
+      catch (retryError) {
+        this.service = previous
+        throw retryError
+      }
     }
   }
 
@@ -765,7 +786,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     if (job.error === 'unconfirmed_email')
       throw new Error('Verify your Bluesky account email before uploading video.')
     if (!response.ok && !(response.status === 409 && job.error === 'already_exists'))
-      throw new SocialApiError('bluesky', ...apiFailure('Bluesky video service', response, responseBody))
+      throw new BlueskyApiError(...apiFailure('Bluesky video service', response, responseBody))
     if (job.did !== session.did || typeof job.jobId !== 'string' || !job.jobId || job.jobId.length > 200)
       throw new Error('Bluesky did not return a video processing job for this account.')
 
@@ -782,11 +803,19 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
         return blob
       }
       if (job.state === 'JOB_STATE_FAILED')
-        throw new SocialApiError('bluesky', job.message || 'Bluesky could not process the video.', 422, JSON.stringify({ message: job.message, error: job.failureCode }))
+        throw new BlueskyApiError(job.message || 'Bluesky could not process the video.', 422, JSON.stringify({ message: job.message, error: job.failureCode }))
       if (signal.aborted)
         throw new BlueskyApiError('Bluesky took too long to process the attachment.', 503, '')
 
-      const status = await this.request<{ jobStatus?: BlueskyVideoJob }>(statusUrl, { signal })
+      let status: { jobStatus?: BlueskyVideoJob }
+      try {
+        status = await this.request<{ jobStatus?: BlueskyVideoJob }>(statusUrl, { signal })
+      }
+      catch (error) {
+        if (signal.aborted)
+          throw new BlueskyApiError('Bluesky took too long to process the attachment.', 503, '')
+        throw error
+      }
       if (status.jobStatus?.jobId !== job.jobId || status.jobStatus?.did !== session.did)
         throw new Error('Bluesky returned a different video processing job.')
       job = status.jobStatus

@@ -58,6 +58,7 @@ function untilMoment(value: string, now: number): number | undefined {
   if (!trimmed) return undefined
   if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
     const number = Number(trimmed)
+    if (!Number.isFinite(number)) return undefined
     // A Unix time in seconds (X, Bluesky) rather than a number of seconds to wait.
     return number > 1e9 ? Math.max(0, Math.round(number * 1000 - now)) : Math.round(number * 1000)
   }
