@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,12 +25,14 @@ const {
   eraseSubject,
   exportSubjectData,
   GdprDeclarationError,
+  gdprRetentionDefaults,
   GdprSubjectNotFoundError,
   pruneRetainedData,
   renderProcessingRegister,
   resolveGdprPlan,
 } = await import('../src/gdpr')
 const { loadModelRegistry } = await import('../src/model-registry')
+const { config } = await import('@stacksjs/config')
 
 async function forceConfig(): Promise<void> {
   const release = await acquireDbConfigLock()
@@ -551,6 +553,110 @@ describe('retention', () => {
       expect(await rows('visits')).toEqual(before)
     }
     finally { await db.unsafe('DROP TRIGGER reject_retention_audit').execute() }
+  })
+})
+
+// stacksjs/stacks#3618. The activity feed and the request log declared no
+// retention, so they grew forever. They are now kept for
+// logging.activityRetentionDays and logging.requestRetentionDays, which a
+// compliance profile fills in, and pruned with every declared policy.
+describe('retention defaults for the framework\'s log tables', () => {
+  const now = new Date('2026-06-01T12:00:00.000Z')
+  const SETTINGS = ['ACTIVITY_RETENTION_DAYS', 'REQUEST_RETENTION_DAYS'] as const
+  const savedEnv = Object.fromEntries(SETTINGS.map(name => [name, process.env[name]]))
+  const savedProfile = config.compliance.profile
+  let logModels: Record<string, any> = {}
+
+  beforeAll(async () => {
+    // The built-in declarations themselves, so a change to either model shows here.
+    const defaults = await loadModelRegistry({
+      defaultsRoot: join(import.meta.dir, '../../../defaults/app/Models'),
+      userRoot: join(tmpdir(), 'stacks-gdpr-no-user-models'),
+    })
+    logModels = { User: models.User, Activity: defaults.Activity, Request: defaults.Request }
+    await db.unsafe(`CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, user_id INTEGER, description TEXT, ip_address TEXT, created_at TEXT, updated_at TEXT)`).execute()
+    await db.unsafe(`CREATE TABLE requests (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, path TEXT, ip_address TEXT, user_agent TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)`).execute()
+  })
+
+  beforeEach(async () => {
+    for (const name of SETTINGS)
+      delete process.env[name]
+    const q = db as any
+    await q.deleteFrom('activities').execute()
+    await q.deleteFrom('requests').execute()
+    // 367 and 364 days before `now`: either side of a year's retention.
+    await q.insertInto('activities').values({ user_id: 1, description: 'old', ip_address: '10.0.0.1', created_at: '2025-05-30 12:00:00' }).execute()
+    await q.insertInto('activities').values({ user_id: 1, description: 'recent', ip_address: '10.0.0.2', created_at: '2025-06-02 12:00:00' }).execute()
+    await q.insertInto('requests').values({ path: '/old', ip_address: '10.0.0.3', created_at: '2025-05-30 12:00:00' }).execute()
+    await q.insertInto('requests').values({ path: '/recent', ip_address: '10.0.0.4', created_at: '2025-06-02T12:00:00.000' }).execute()
+  })
+
+  afterEach(() => {
+    config.compliance.profile = savedProfile
+    for (const name of SETTINGS) {
+      if (savedEnv[name] === undefined)
+        delete process.env[name]
+      else
+        process.env[name] = savedEnv[name]
+    }
+  })
+
+  const kept = async () => ({
+    activities: (await rows('activities')).map(row => row.description),
+    requests: (await rows('requests')).map(row => row.path),
+  })
+
+  test('under soc2, rows past a year are pruned from both tables and newer rows are kept', async () => {
+    config.compliance.profile = 'soc2'
+    expect(await gdprRetentionDefaults()).toEqual({ Activity: 366, Request: 366 })
+
+    const result = await pruneRetainedData({ models: logModels, now })
+
+    expect(await kept()).toEqual({ activities: ['recent'], requests: ['/recent'] })
+    expect(result.changes.find(change => change.model === 'Activity')).toMatchObject({ action: 'delete', changed: 1 })
+    expect(result.changes.find(change => change.model === 'Request')).toMatchObject({ action: 'delete', changed: 1 })
+    expect((await rows('gdpr_requests')).map(row => row.type)).toEqual(['retention'])
+  })
+
+  test('under hipaa, the same rows are inside six years and kept', async () => {
+    config.compliance.profile = 'hipaa'
+    expect(await gdprRetentionDefaults()).toEqual({ Activity: 6 * 365 + 2, Request: 6 * 365 + 2 })
+
+    await pruneRetainedData({ models: logModels, now })
+
+    expect(await kept()).toEqual({ activities: ['old', 'recent'], requests: ['/old', '/recent'] })
+  })
+
+  test('without a profile or a setting, every row is kept, as before', async () => {
+    config.compliance.profile = false
+    expect(await gdprRetentionDefaults()).toEqual({ Activity: 0, Request: 0 })
+
+    const result = await pruneRetainedData({ models: logModels, now })
+
+    expect(result.changes).toEqual([])
+    expect(await kept()).toEqual({ activities: ['old', 'recent'], requests: ['/old', '/recent'] })
+    expect(await rows('gdpr_requests')).toHaveLength(0)
+  })
+
+  test('a setting wins over the profile, and a model\'s own retention wins over both', async () => {
+    config.compliance.profile = 'hipaa'
+    process.env.REQUEST_RETENTION_DAYS = '30'
+    expect(await gdprRetentionDefaults()).toEqual({ Activity: 6 * 365 + 2, Request: 30 })
+
+    const activity = logModels.Activity
+    const declared = { ...logModels, Activity: { ...activity, traits: { ...activity.traits, gdpr: { ...activity.traits.gdpr, retention: { days: 1000 } } } } }
+    const plan = resolveGdprPlan(declared, { retentionDefaults: { Activity: 30, Request: 0 } })
+    expect(plan.models.find(model => model.model === 'Activity')!.retention).toEqual({ days: 1000, column: 'created_at', action: 'delete' })
+    expect(plan.models.find(model => model.model === 'Request')!.retention).toBeNull()
+    // Not a whole number of days: ignored, like any retention setting.
+    expect(resolveGdprPlan(logModels, { retentionDefaults: { Request: 1.5 } }).models.find(model => model.model === 'Request')!.retention).toBeNull()
+  })
+
+  test('an access export states how long the subject\'s activity is kept', async () => {
+    const exported = await exportSubjectData(1, { models: logModels, retentionDefaults: { Activity: 366 } })
+
+    expect(exported.data.Activity).toHaveLength(2)
+    expect(exported.processing.Activity).toMatchObject({ basis: 'legitimate_interests', retentionDays: 366 })
   })
 })
 

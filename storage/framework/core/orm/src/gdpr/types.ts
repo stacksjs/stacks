@@ -108,6 +108,17 @@ export interface GdprDeclarationProblem {
   message: string
 }
 
+/** How a plan is resolved from the model declarations. */
+export interface GdprPlanOptions {
+  /**
+   * Days to keep a model's rows when it declares no `retention` of its own,
+   * by model name; 0 keeps every row. Retention fills it in for the
+   * framework's log tables from `config/logging.ts` and the compliance
+   * profile: see `gdprRetentionDefaults()` (stacksjs/stacks#3618).
+   */
+  retentionDefaults?: Readonly<Record<string, number>>
+}
+
 export interface GdprPlan {
   /** Models that declare personal data, a `gdpr` trait, or both. */
   models: GdprModelPlan[]

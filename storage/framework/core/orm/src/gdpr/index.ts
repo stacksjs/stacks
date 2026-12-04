@@ -8,6 +8,7 @@ export {
   eraseSubject,
   exportSubjectData,
   GDPR_AUDIT_TABLE,
+  gdprRetentionDefaults,
   GdprSubjectNotFoundError,
   gdprTableExists,
   personalColumns,

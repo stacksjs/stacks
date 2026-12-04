@@ -7,6 +7,7 @@ import type {
   GdprModels,
   GdprPersonalField,
   GdprPlan,
+  GdprPlanOptions,
   GdprRetentionAction,
   GdprSubjectLink,
   GdprTraitOptions,
@@ -151,7 +152,7 @@ function anonymizedValue(attribute: AttributeShape, options: PersonalAttributeOp
   return { problem: `is a NOT NULL ${type} column with no safe placeholder; declare personal: { anonymize: <value> }` }
 }
 
-export function resolveGdprPlan(models: GdprModels): GdprPlan {
+export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {}): GdprPlan {
   const plans = new Map<string, GdprModelPlan>()
   // The parent each `via` subject names, kept beside the plans rather than on them.
   const viaOf = new Map<string, string>()
@@ -242,6 +243,12 @@ export function resolveGdprPlan(models: GdprModels): GdprPlan {
         problem(name, `retention.action must be one of ${[...RETENTION_ACTIONS].join(', ')}, got '${String(action)}'`)
       else
         retention = { days: policy.days, column: policy.column ?? 'created_at', action }
+    }
+    else {
+      // A default for a model that declares nothing: the framework's log tables.
+      const days = options.retentionDefaults?.[name] ?? 0
+      if (Number.isInteger(days) && days > 0)
+        retention = { days, column: 'created_at', action: 'delete' }
     }
 
     if (gdpr?.basis !== undefined && !LAWFUL_BASES.has(gdpr.basis))

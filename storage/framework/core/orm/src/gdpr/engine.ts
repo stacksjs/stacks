@@ -5,10 +5,12 @@ import type {
   GdprModelPlan,
   GdprModels,
   GdprPlan,
+  GdprPlanOptions,
   GdprPruneResult,
   GdprSubjectIdentity,
 } from './types'
 import { randomUUID } from 'node:crypto'
+import process from 'node:process'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { transaction } from '../transaction'
 import { decryptValue, isEncrypted } from '../utils/encrypted'
@@ -41,6 +43,13 @@ export interface GdprRunOptions {
   models?: GdprModels
   /** Who asked, recorded in the audit row: `cli`, `api:user:5`, `scheduler`. */
   actor?: string
+  /**
+   * Days to keep each named model's rows when it declares no retention of its
+   * own, for retention and for the periods an access export states. Defaults
+   * to `gdprRetentionDefaults()`: the framework's log tables, from
+   * `config/logging.ts` and the compliance profile.
+   */
+  retentionDefaults?: GdprPlanOptions['retentionDefaults']
 }
 
 export interface GdprEraseOptions extends GdprRunOptions {
@@ -72,11 +81,29 @@ export class GdprSubjectNotFoundError extends Error {
   }
 }
 
-async function loadPlan(models?: GdprModels): Promise<GdprPlan> {
+async function loadPlan(models?: GdprModels, options: GdprPlanOptions = {}): Promise<GdprPlan> {
   if (models)
-    return assertGdprPlan(resolveGdprPlan(models))
+    return assertGdprPlan(resolveGdprPlan(models, options))
   const { loadGdprModels } = await import('./models')
-  return assertGdprPlan(resolveGdprPlan(await loadGdprModels()))
+  return assertGdprPlan(resolveGdprPlan(await loadGdprModels(), options))
+}
+
+/**
+ * The retention the framework gives its own log tables when their models
+ * declare none (stacksjs/stacks#3618): the activity feed for
+ * `logging.activityRetentionDays` and the request log for
+ * `logging.requestRetentionDays`, each overridden by its environment variable
+ * and, when unset, filled in by the compliance profile (a year under `soc2`,
+ * six under `hipaa`). Without a profile both are 0, which keeps every row.
+ */
+export async function gdprRetentionDefaults(): Promise<Record<string, number>> {
+  const { config } = await import('@stacksjs/config')
+  const { resolveProfileRetentionDays } = await import('@stacksjs/logging/retention')
+  const logging = config.logging as { activityRetentionDays?: unknown, requestRetentionDays?: unknown } | undefined
+  return {
+    Activity: await resolveProfileRetentionDays('activityRetentionDays', { env: process.env.ACTIVITY_RETENTION_DAYS, cfg: logging?.activityRetentionDays }),
+    Request: await resolveProfileRetentionDays('requestRetentionDays', { env: process.env.REQUEST_RETENTION_DAYS, cfg: logging?.requestRetentionDays }),
+  }
 }
 
 /**
@@ -380,7 +407,7 @@ async function existingTables(models: GdprModelPlan[]): Promise<{ present: GdprM
  * Article 15 answer owes the subject as well. Records an `access` audit row.
  */
 export async function exportSubjectData(reference: number | string, options: GdprRunOptions = {}): Promise<GdprExport> {
-  const plan = await loadPlan(options.models)
+  const plan = await loadPlan(options.models, { retentionDefaults: options.retentionDefaults ?? await gdprRetentionDefaults() })
   const subject = await findSubject(plan, reference, db)
   if (!subject)
     throw new GdprSubjectNotFoundError(reference)
@@ -551,7 +578,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
   if (options.batchSize !== undefined && (!Number.isSafeInteger(options.batchSize) || options.batchSize < 1 || options.batchSize > 10000))
     throw new RangeError('Retention batchSize must be an integer from 1 to 10000')
   const next: Record<string, string | number> = {}
-  const plan = await loadPlan(options.models)
+  const plan = await loadPlan(options.models, { retentionDefaults: options.retentionDefaults ?? await gdprRetentionDefaults() })
   const policies = plan.models.filter(model => model.retention)
   if (!policies.length)
     return { dryRun, cutoffs: {}, changes: [], skipped: [], ...(options.batchSize === undefined ? {} : { next }) }
