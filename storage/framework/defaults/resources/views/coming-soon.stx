@@ -5,7 +5,10 @@ import { config } from '@stacksjs/config'
 // that turned coming-soon mode on rather than the framework.
 const appName = config.app.name || ''
 const description = config.app.description || ''
+const pageTitle = appName ? `${appName} — Coming Soon` : 'Coming Soon'
 </script>
+
+@title(pageTitle)
 
 <main>
   <ComingSoon appName="{{ appName }}" description="{{ description }}" />

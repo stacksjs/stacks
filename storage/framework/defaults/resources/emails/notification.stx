@@ -8,7 +8,7 @@
 // it came and links to Unsubscribe in the footer instead of "do not reply".
 // Every fixed word of the frame comes in as a prop, so a `locale` passed to
 // notify() makes the whole email that language.
-const appName = props.appName || 'Stacks'
+const appName = props.appName || process.env.APP_NAME || 'Our App'
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || appName
 const paragraphs = Array.isArray(props.paragraphs) ? props.paragraphs : []

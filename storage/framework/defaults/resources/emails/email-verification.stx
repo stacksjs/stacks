@@ -3,7 +3,7 @@
 // confirms ownership of the address. Uses bundled
 // <EmailLayout>/<EmailButton>/<EmailDivider>/<EmailLink>
 // components (stacksjs/stacks#1901).
-const appName = props.appName || 'Stacks'
+const appName = props.appName || process.env.APP_NAME || 'Our App'
 const verificationUrl = props.verificationUrl || '#'
 const expiryMinutes = props.expiryMinutes || 60
 const userName = props.userName || 'there'

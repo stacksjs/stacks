@@ -3,53 +3,56 @@
 // error pages use, so an app that opts into this layout matches them. Pass
 // `backgroundImage` to swap it for anything else.
 const backgroundImage = props.backgroundImage || '/svgs/403.svg'
-const appName = props.appName || 'Your App'
-const supportEmail = props.supportEmail || 'support@example.com'
+const appName = props.appName || process.env.APP_NAME || ''
+const supportEmail = props.supportEmail || ''
 </script>
 
-<div class="flex flex-col lg:flex-row min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+<main class="flex flex-col lg:flex-row min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-neutral-950 dark:to-neutral-900">
   <!-- Left side content -->
   <div class="flex items-center justify-center p-8 w-full lg:w-1/2">
     <div class="max-w-xl w-full">
-      <div class="flex items-center justify-between mb-16">
-        <div class="flex items-center space-x-2">
-          <h1 class="font-bold text-slate-900 text-xl">{{ appName }}</h1>
-        </div>
+      @if(appName)
+      <div class="flex items-center justify-between mb-12">
+        <p class="font-semibold text-slate-900 text-lg dark:text-white">{{ appName }}</p>
       </div>
+      @endif
 
-      <div class="">
-        <h2 class="mb-4 font-bold text-6xl text-slate-900">
-          Access Denied
-        </h2>
-        <p class="mb-8 font-bold text-8xl">
+      <div>
+        <p class="mb-4 font-extrabold text-6xl text-slate-900 tracking-tight sm:text-8xl dark:text-white" aria-hidden="true">
           403
         </p>
-        <p class="mb-8 text-slate-600 text-xl">
+        <div class="my-6 h-1 w-14 bg-[#a22a50] dark:bg-[#f0a07e] rounded-full"></div>
+        <h1 class="mb-4 font-bold text-3xl text-slate-900 sm:text-4xl dark:text-white">
+          Access Denied
+        </h1>
+        <p class="mb-8 text-slate-600 text-lg dark:text-neutral-300">
           Sorry, you don't have permission to access this page.
         </p>
 
         <a
           href="/"
-          class="inline-flex items-center justify-center px-6 py-3 text-white bg-slate-500 hover:bg-slate-600 rounded-lg duration-200 transition-colors"
+          class="inline-flex items-center justify-center px-6 py-3 font-medium text-white dark:text-neutral-900 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-neutral-200 rounded-lg duration-200 transition-colors"
         >
-          <i class="mr-2 h-5 w-5 i-hugeicons-home-03"></i>
+          <i class="mr-2 h-5 w-5 i-hugeicons-home-03" aria-hidden="true"></i>
           Back to Home
         </a>
       </div>
 
-      <div class="mt-16 pt-8 border-slate-200 border-t">
-        <p class="text-slate-600">
+      @if(supportEmail)
+      <div class="mt-16 pt-8 border-slate-200 border-t dark:border-neutral-800">
+        <p class="text-slate-600 dark:text-neutral-400">
           Need help? Contact us at
-          <a href="mailto:{{ supportEmail }}" class="text-slate-500 hover:text-slate-600">
+          <a href="mailto:{{ supportEmail }}" class="font-medium text-slate-900 underline underline-offset-4 hover:text-slate-700 dark:text-white dark:hover:text-neutral-300">
             {{ supportEmail }}
           </a>
         </p>
       </div>
+      @endif
     </div>
   </div>
 
   <!-- Right side illustration -->
-  <div class="overflow-hidden relative h-64 w-full sm:h-80 lg:h-auto lg:w-1/2">
+  <div class="overflow-hidden relative h-64 w-full sm:h-80 lg:h-auto lg:w-1/2 bg-neutral-200 dark:bg-neutral-800">
     <img class="absolute inset-0 object-cover h-full w-full" src="{{ backgroundImage }}" alt="">
   </div>
-</div>
+</main>

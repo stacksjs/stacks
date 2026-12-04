@@ -1,38 +1,92 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Server Error</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f4;
-            margin: 0;
-            padding: 20px;
-        }
-        .error-container {
-            background-color: #ffefef;
-            border: 1px solid #ff4d4d;
-            color: #d8000c;
-            padding: 20px;
-            border-radius: 5px;
-        }
-        .error-title {
-            font-size: 24px;
-            font-weight: bold;
-            margin-bottom: 10px;
-        }
-        .error-message {
-            font-size: 18px;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>500 - Server Error</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #fafafa;
+      color: #171717;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1.5rem;
+    }
+    main {
+      width: 100%;
+      max-width: 44rem;
+      background: #ffffff;
+      border: 1px solid #e5e5e5;
+      border-radius: 12px;
+      padding: 2rem;
+    }
+    .status {
+      font-size: 0.875rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #a22a50;
+      margin: 0 0 0.5rem;
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin: 0 0 0.75rem;
+    }
+    .error-message {
+      font-size: 1rem;
+      line-height: 1.6;
+      color: #525252;
+      margin: 0 0 1.25rem;
+    }
+    pre.stack-trace {
+      margin: 0 0 1.5rem;
+      padding: 1rem;
+      border-radius: 8px;
+      background: #f5f5f5;
+      border: 1px solid #e5e5e5;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    pre.stack-trace:empty { display: none; }
+    a.home-link {
+      display: inline-block;
+      padding: 0.625rem 1.125rem;
+      border-radius: 8px;
+      border: 1px solid #d4d4d4;
+      color: inherit;
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    a.home-link:hover { background: #f5f5f5; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0a0a0a; color: #fafafa; }
+      main { background: #171717; border-color: #262626; }
+      .status { color: #f0a07e; }
+      .error-message { color: #a3a3a3; }
+      pre.stack-trace { background: #0a0a0a; border-color: #262626; color: #e5e5e5; }
+      a.home-link { border-color: #404040; }
+      a.home-link:hover { background: #262626; }
+    }
+  </style>
 </head>
 <body>
-    <div class="error-container">
-        <div class="error-title">An Error Occurred</div>
-        <p class="error-message">{{ERROR_MESSAGE}}</p>
-        <p class="error-message">{{STACK_TRACE}}</p>
-    </div>
+  <main>
+    <p class="status">500 · Server Error</p>
+    <h1>An Error Occurred</h1>
+    <p class="error-message">{{ERROR_MESSAGE}}</p>
+    <pre class="stack-trace">{{STACK_TRACE}}</pre>
+    <a class="home-link" href="/">Back to home</a>
+  </main>
 </body>
 </html>

@@ -12,7 +12,7 @@
 
 @title('Page not found')
 
-<div class="flex flex-col md:flex-row min-h-screen bg-neutral-50 dark:bg-neutral-900">
+<main class="flex flex-col md:flex-row min-h-screen bg-neutral-50 dark:bg-neutral-900">
   <div class="overflow-hidden md:order-2 h-56 sm:h-72 md:h-auto md:w-1/2 bg-neutral-200 dark:bg-neutral-800">
     <img src="/svgs/404.svg" alt="" class="object-cover h-full w-full">
   </div>
@@ -20,8 +20,8 @@
   <section class="flex md:order-1 flex-1 flex-col items-start justify-center md:flex-none px-8 py-12 md:px-16 md:w-1/2">
     <div class="font-extrabold text-6xl text-neutral-950 tracking-tight md:text-8xl dark:text-white">404</div>
 
-    <!-- Accent bar matching the framework primary palette -->
-    <div class="my-6 h-1 w-14 bg-[#1747c9] dark:bg-[#7ea3ff] rounded-full"></div>
+    <!-- Accent bar matching the framework production error page -->
+    <div class="my-6 h-1 w-14 bg-[#a22a50] dark:bg-[#f0a07e] rounded-full"></div>
 
     <h1 class="mb-2 font-semibold text-2xl text-neutral-950 dark:text-white">Page not found</h1>
 
@@ -36,4 +36,4 @@
       Back to home
     </a>
   </section>
-</div>
+</main>

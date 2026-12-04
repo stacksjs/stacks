@@ -4,7 +4,7 @@
 //   - the purchase email, sent once when a purchase becomes a license.
 //   - `variant: 'resend'`, sent when someone asks for the keys bought with an
 //     address: every key still good for it, and no word on any other.
-const appName = props.appName || 'Stacks'
+const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
 const accent = props.accent || '#3451b2'
 const resend = props.variant === 'resend'

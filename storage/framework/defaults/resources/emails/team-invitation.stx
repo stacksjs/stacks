@@ -1,10 +1,10 @@
 <script server>
-const appName = props.appName || 'Stacks'
+const appName = props.appName || process.env.APP_NAME || 'Our App'
 const teamName = props.teamName || 'a team'
 const role = props.role || 'member'
 const invitationUrl = props.invitationUrl || '#'
 const expiresInDays = props.expiresInDays || 7
-const primaryColor = props.primaryColor || '#2563eb'
+const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || `You are invited to join ${teamName}`
 const year = props.year || new Date().getFullYear()
 </script>
