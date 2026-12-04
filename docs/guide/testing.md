@@ -382,13 +382,14 @@ const origin = 'https://app.test' // auth.passkeys.origin, or APP_URL's
 const device = await virtualAuthenticator({ origin })
 const headers = { Origin: origin }
 
-const begun = await (await actingAs(user).post('/auth/passkeys/registration/options', {}, { headers })).json()
-await actingAs(user).post('/auth/passkeys/registration', { ceremony: begun.ceremony, credential: device.register(begun.options) }, { headers })
+const me = actingAs(user).withHeaders(headers)
+const begun = await (await me.post('/auth/passkeys/registration/options', {})).json()
+await me.post('/auth/passkeys/registration', { ceremony: begun.ceremony, credential: device.register(begun.options) })
 
 const challenge = await (await http.post('/auth/passkeys/authentication/options', { headers })).json()
 const signedIn = await http.post('/auth/passkeys/authentication', {
-  headers: { ...headers, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ ceremony: challenge.ceremony, credential: device.authenticate(challenge.options) }),
+  headers,
+  body: { ceremony: challenge.ceremony, credential: device.authenticate(challenge.options) },
 })
 ```
 
