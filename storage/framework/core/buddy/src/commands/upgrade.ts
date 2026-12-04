@@ -17,7 +17,7 @@ export function upgrade(buddy: CLI): void {
     from: 'Sync from a local stacks checkout (e.g. ~/Code/stacks). Skips GitHub.',
     noPostinstall: 'Skip dependency installation and post-sync hooks (auto-imports, database types, migrations, AI setup)',
     verbose: 'Enable verbose output',
-    dependencies: 'Upgrade your dependencies (pantry.yaml & package.json)',
+    dependencies: 'Upgrade your dependencies (deps.yaml & package.json)',
     bun: 'Upgrade Bun to the latest version',
     shell: 'Upgrade the shell integration (currently only supports Oh My Zsh)',
     binary: 'Upgrade the `stacks` binary to the latest version',
@@ -195,7 +195,7 @@ export function upgrade(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy upgrade:binary')
     .action(async (options: UpgradeOptions) => {
-      if (process.getuid && process.getuid() !== 0) {
+      if (!options.dryRun && process.getuid && process.getuid() !== 0) {
         log.warn('To upgrade the binary, you need to run this command with sudo, or as root.')
         await log.flush()
         process.exit(ExitCode.FatalError)

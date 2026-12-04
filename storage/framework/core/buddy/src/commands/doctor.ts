@@ -19,6 +19,7 @@ export interface HealthCheck {
 
 export interface ProductionEnvInput {
   readonly APP_ENV?: string
+  readonly DEBUG?: string
   readonly APP_DEBUG?: string
   readonly APP_KEY?: string
   readonly APP_URL?: string
@@ -56,20 +57,24 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
     })
   }
 
-  // 2. APP_DEBUG disabled
-  const debugVal = (env.APP_DEBUG ?? '').trim().toLowerCase()
-  if (debugVal === 'true' || debugVal === '1' || debugVal === 'yes') {
+  // 2. DEBUG / APP_DEBUG disabled (Stacks .env uses DEBUG; APP_DEBUG also accepted)
+  const isDebugTruthy = (value?: string) => {
+    const normalized = (value ?? '').trim().toLowerCase()
+    return normalized === 'true' || normalized === '1' || normalized === 'yes'
+  }
+  if (isDebugTruthy(env.DEBUG) || isDebugTruthy(env.APP_DEBUG)) {
+    const enabledKey = isDebugTruthy(env.DEBUG) ? 'DEBUG' : 'APP_DEBUG'
     checks.push({
       name: 'Production APP_DEBUG',
       status: 'fail',
-      message: 'APP_DEBUG is enabled; disable it (`APP_DEBUG=false`) to prevent leaking stack traces and secrets.',
+      message: `${enabledKey} is enabled; disable it (\`${enabledKey}=false\`) to prevent leaking stack traces and secrets.`,
     })
   }
   else {
     checks.push({
       name: 'Production APP_DEBUG',
       status: 'pass',
-      message: 'APP_DEBUG is disabled',
+      message: 'DEBUG is disabled',
     })
   }
 
@@ -270,6 +275,7 @@ export function doctor(buddy: CLI): void {
       if (options?.production) {
         checks.push(...evaluateProductionReadiness({
           APP_ENV: process.env.APP_ENV,
+          DEBUG: process.env.DEBUG,
           APP_DEBUG: process.env.APP_DEBUG,
           APP_KEY: process.env.APP_KEY,
           APP_URL: process.env.APP_URL,
@@ -783,9 +789,12 @@ export function doctor(buddy: CLI): void {
             })
       }
 
-      // AWS credentials — check the env vars even without making a real call
+      // AWS credentials — only warn when the project uses AWS (cloud / SES / S3)
       const hasAwsCreds = Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY)
       const hasAwsRole = Boolean(process.env.AWS_PROFILE) || Boolean(process.env.AWS_ROLE_ARN)
+      const usesAws = (process.env.CLOUD_DRIVER || process.env.CLOUD_PROVIDER || '').toLowerCase() === 'aws'
+        || (process.env.MAIL_MAILER || '').toLowerCase() === 'ses'
+        || (process.env.FILESYSTEM_DRIVER || '').toLowerCase() === 's3'
       if (hasAwsCreds || hasAwsRole) {
         checks.push({
           name: 'AWS credentials',
@@ -793,11 +802,18 @@ export function doctor(buddy: CLI): void {
           message: hasAwsCreds ? 'Static keys in env' : 'IAM role configured',
         })
       }
-      else {
+      else if (usesAws) {
         checks.push({
           name: 'AWS credentials',
           status: 'warn',
           message: 'Not configured (cloud / SES / S3 commands will fail)',
+        })
+      }
+      else {
+        checks.push({
+          name: 'AWS credentials',
+          status: 'pass',
+          message: 'Not required (no AWS cloud, SES, or S3 driver active)',
         })
       }
 
@@ -1158,6 +1174,7 @@ export function doctor(buddy: CLI): void {
       }
 
       log.info('')
+      await log.flush()
     })
 
   onUnknownSubcommand(buddy, "doctor")

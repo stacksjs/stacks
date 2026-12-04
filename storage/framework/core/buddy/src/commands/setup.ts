@@ -587,7 +587,7 @@ function detectDbPackage(cwd: string): DatabasePackage | undefined {
  * dependencies (e.g. DB_CONNECTION), then writes deps.yaml so pantry install
  * picks up the correct packages. Returns whether it wrote the file.
  */
-export async function optimizePantryDeps(cwd: string = p.projectPath()): Promise<boolean> {
+export async function optimizePantryDeps(cwd: string = p.projectPath(), options?: { preferYaml?: boolean }): Promise<boolean> {
   const depsConfigPath = join(cwd, 'config', 'deps.ts')
 
   if (!existsSync(depsConfigPath)) {
@@ -723,7 +723,7 @@ export async function optimizePantryDeps(cwd: string = p.projectPath()): Promise
 
   const depsYmlPath = join(cwd, 'deps.yml')
   const depsYamlPath = join(cwd, 'deps.yaml')
-  const useYml = existsSync(depsYmlPath) && !existsSync(depsYamlPath)
+  const useYml = !options?.preferYaml && existsSync(depsYmlPath) && !existsSync(depsYamlPath)
   const targetPath = useYml ? depsYmlPath : depsYamlPath
   writeFileSync(targetPath, `${lines.join('\n')}\n`)
 

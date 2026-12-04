@@ -4416,7 +4416,7 @@ Create a new Stacks project
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the project | value, optional | `false` |
+| `-n`, `--name` | The name of the project | value, optional | - |
 | `-m`, `--minimal` | Skip optional feature bundles (cms, commerce, dashboard, marketing, monitoring, realtime, queue) - bare-bones API/SPA starter that can re-add them later via `./buddy <feature>:install`. | boolean, optional | `false` |
 | `--native` | Create a minimal offline Craft desktop app | boolean, optional | `false` |
 | `--desktop` | Also make it a native Mac app: stx screens drawn by AppKit, with the API running inside the app (config/desktop.ts, macos.agent) | boolean, optional | `false` |
@@ -6714,7 +6714,7 @@ buddy upgrade:bun
 
 ### `upgrade:dependencies`
 
-Upgrade your dependencies (pantry.yaml & package.json)
+Upgrade your dependencies (deps.yaml & package.json)
 
 - Usage: `$ buddy upgrade:dependencies`
 - Namespace: `upgrade`

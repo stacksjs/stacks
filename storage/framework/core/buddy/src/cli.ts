@@ -332,7 +332,8 @@ async function runCli(): Promise<void> {
     // action gets (globals, then listeners, then gates). Only when one of them
     // is the command being run - `buddy lint` has no use for the app's listeners.
     const appCommandNames = new Set(commands().slice(before).flatMap(command => [command.name ?? '', ...(command.aliasNames ?? [])]))
-    if (appCommandNames.has(requestedCommand)) {
+    const isHelpInvocation = args.includes('--help') || args.includes('-h')
+    if (appCommandNames.has(requestedCommand) && !isHelpInvocation) {
       const { injectGlobalAutoImports } = await import('@stacksjs/server')
       await injectGlobalAutoImports()
     }

@@ -45,7 +45,7 @@ export function create(buddy: CLI): void {
   buddy
     .command('new [name]', descriptions.command)
     .alias('create')
-    .option('-n, --name [name]', descriptions.name, { default: false })
+    .option('-n, --name [name]', descriptions.name)
     .option('-m, --minimal', descriptions.minimal, { default: false })
     .option('--native', 'Create a minimal offline Craft desktop app', { default: false })
     .option('--desktop', 'Also make it a native Mac app: stx screens drawn by AppKit, with the API running inside the app (config/desktop.ts, macos.agent)', { default: false })
@@ -61,21 +61,32 @@ export function create(buddy: CLI): void {
 
       const startTime = await intro('buddy new')
 
-      name = name ?? options.name
-      const path = resolve(process.cwd(), name ?? '.')
+      const target = resolveNewProjectTarget(name, options.name)
+      const projectName = target.name
+      const path = target.path
 
-      if (options.adopt && !options.native)
-        throw new Error('--adopt requires --native')
-      if (options.desktop && options.native)
-        throw new Error('--desktop makes a Stacks app with a native Mac app; --native makes a standalone Craft app. Choose one.')
+      if (options.adopt && !options.native) {
+        await log.error('--adopt requires --native')
+        process.exit(ExitCode.FatalError)
+      }
+      if (options.desktop && options.native) {
+        await log.error('--desktop makes a Stacks app with a native Mac app; --native makes a standalone Craft app. Choose one.')
+        process.exit(ExitCode.FatalError)
+      }
       if (options.native) {
         const { scaffoldNativeProject } = await import('../native-project')
         const { version } = await import('../../package.json')
         const { latest } = await fetchPublishedVersions('@stacksjs/stx')
-        if (!latest) throw new Error('The registry has no published stx version.')
+        if (!latest) {
+          await log.error('The registry has no published stx version.')
+          process.exit(ExitCode.FatalError)
+        }
         scaffoldNativeProject(path, { adopt: options.adopt, buddyVersion: version, stxVersion: latest })
         const installed = await runCommand(['bun', 'install'], { cwd: path })
-        if (resultFailed(installed)) throw installed.error
+        if (resultFailed(installed)) {
+          await log.error(installed.error)
+          process.exit(ExitCode.FatalError)
+        }
         log.success(`Native app ready at ${path}. Run ./buddy dev to launch.`)
         await log.flush()
         return
@@ -92,7 +103,7 @@ export function create(buddy: CLI): void {
 
       await onlineCheck()
 
-      const result = await download(name, path, options)
+      const result = await download(path, options)
 
       if (resultFailed(result)) {
         await log.error(result.error)
@@ -163,7 +174,7 @@ export function create(buddy: CLI): void {
         // that and how to finish, and still fail: a script or CI job running
         // `buddy new` must not read an incomplete environment as success.
         log.warn(`The app is scaffolded at ${path}, but Pantry could not install its system dependencies: ${missingSystemDependencies}`)
-        log.warn(`Finish with: ${cyan(`cd ${name ?? '.'} && pantry install`)}`)
+        log.warn(`Finish with: ${cyan(projectName ? `cd ${projectName} && pantry install` : 'pantry install')}`)
         log.warn(`Its JavaScript packages were installed with ${cyan('bun install')} instead, so everything else is ready.`)
         await log.flush()
         process.exit(ExitCode.FatalError)
@@ -175,7 +186,9 @@ export function create(buddy: CLI): void {
       }
 
       log.info(bold('Welcome to the Stacks Framework! ⚛️'))
-      log.info(`Get started: ${cyan(`cd ${name}`)} and then ${cyan('./buddy dev')}`)
+      log.info(projectName
+        ? `Get started: ${cyan(`cd ${projectName}`)} and then ${cyan('./buddy dev')}`
+        : `Get started: ${cyan('./buddy dev')}`)
       log.info(`Run ${cyan('./buddy doctor')} anytime to check your setup`)
       for (const step of providerNextSteps(provider))
         log.info(step)
@@ -197,6 +210,21 @@ export function create(buddy: CLI): void {
  * Anything else still hard-fails — overwriting a real project is never what
  * `buddy new` was asked to do.
  */
+export function resolveNewProjectTarget(
+  positionalName: unknown,
+  optionName: unknown,
+  cwd: string = process.cwd(),
+): { name?: string, path: string } {
+  const pick = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+
+  const name = pick(positionalName) ?? pick(optionName)
+  return {
+    name,
+    path: resolve(cwd, name ?? '.'),
+  }
+}
+
 export function scaffoldTargetOccupants(path: string): string[] {
   if (!isFolder(path))
     return []
@@ -304,7 +332,7 @@ export function templateSpec(ref: string | null): string {
   return ref ? `gh:stacksjs/stacks#${ref}` : 'gh:stacksjs/stacks'
 }
 
-async function download(name: string, path: string, options: NewOptions) {
+async function download(path: string, options: NewOptions) {
   log.info('Setting up your stack.')
 
   const ref = await templateRef(fetchPublishedVersions, options.ref)
@@ -312,7 +340,7 @@ async function download(name: string, path: string, options: NewOptions) {
   try {
     const { downloadTemplate } = await import('@stacksjs/gitit')
     try {
-      await downloadTemplate(templateSpec(ref), { dir: name, force: true })
+      await downloadTemplate(templateSpec(ref), { dir: path, force: true })
     }
     catch (error) {
       // The registry named a version whose tag is not on GitHub - a publish
@@ -323,7 +351,7 @@ async function download(name: string, path: string, options: NewOptions) {
       if (!ref || options.ref !== undefined) throw error
       log.warn(`No ${ref} tag to scaffold from (${error instanceof Error ? error.message : String(error)}).`)
       log.info('Falling back to the default branch. If this app does not typecheck, that gap is why.')
-      await downloadTemplate(templateSpec(null), { dir: name, force: true })
+      await downloadTemplate(templateSpec(null), { dir: path, force: true })
     }
     log.success(`Successfully scaffolded your project at ${cyan(path)}`)
     return { isErr: false as const }
@@ -784,9 +812,9 @@ async function unvendorCore(path: string, options: NewOptions, withBun: boolean)
  * development until someone ran `buddy setup`. `buddy setup` regenerates the
  * same file from the same config, so they stay one source.
  */
-async function generatePantryDeps(path: string) {
+export async function generatePantryDeps(path: string) {
   try {
-    if (await optimizePantryDeps(path))
+    if (await optimizePantryDeps(path, { preferYaml: true }) && existsSync(resolve(path, 'deps.yaml')))
       rmSync(resolve(path, 'deps.yml'), { force: true })
   }
   catch (error) {

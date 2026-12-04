@@ -41,6 +41,8 @@ const commandRegistry: Record<string, CommandLoader> = {
   'webhooks:prune': { path: './commands/webhooks.ts', load: () => import('./commands/webhooks.ts'), exportName: 'webhooks' },
   'api-key:revoke': { path: './commands/auth.ts', load: () => import('./commands/auth.ts'), exportName: 'auth' },
   'build': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
+  'prod': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
+  'images:generate': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
   'cd': { path: './commands/cd.ts', load: () => import('./commands/cd.ts'), exportName: 'cd' },
   // Machine-level: buddy in the background, and a project's dashboard from anywhere.
   'daemon': { path: './commands/daemon.ts', load: () => import('./commands/daemon.ts'), exportName: 'daemon' },
@@ -102,6 +104,10 @@ const commandRegistry: Record<string, CommandLoader> = {
   // db.ts also registers the list and restore halves.
   'db:backups': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:restore': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  // migrate/fresh/seed aliases under the db: prefix
+  'db:migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
+  'db:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
+  'db:seed': { path: './commands/seed.ts', load: () => import('./commands/seed.ts'), exportName: 'seed' },
 
   // The uploaded-files half of backups (stacksjs/stacks#269); `db:*` above is
   // the data half. Deliberately separate artifacts: a dump and the uploads it
@@ -241,6 +247,8 @@ const commandRegistry: Record<string, CommandLoader> = {
   'setup:ssl': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
   'setup:ios': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
   'setup:oh-my-zsh': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
+  'upgrade:oh-my-zsh': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
+  'ssl:setup': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
   'ai:setup': { path: './commands/setup.ts', load: () => import('./commands/setup.ts'), exportName: 'setup' },
   'share': { path: './commands/share.ts', load: () => import('./commands/share.ts'), exportName: 'share' },
   // simulator.ts registers both, and neither is useful without the other.
@@ -252,8 +260,10 @@ const commandRegistry: Record<string, CommandLoader> = {
   'test': { path: './commands/test.ts', load: () => import('./commands/test.ts'), exportName: 'test' },
   'tinker': { path: './commands/tinker.ts', load: () => import('./commands/tinker.ts'), exportName: 'tinker' },
   'types': { path: './commands/types.ts', load: () => import('./commands/types.ts'), exportName: 'types' },
+  'typecheck': { path: './commands/test.ts', load: () => import('./commands/test.ts'), exportName: 'test' },
   'undeploy': { path: './commands/cloud.ts', load: () => import('./commands/cloud.ts'), exportName: 'cloud' }, // Alias for cloud:remove
   'upgrade': { path: './commands/upgrade.ts', load: () => import('./commands/upgrade.ts'), exportName: 'upgrade' },
+  'update': { path: './commands/upgrade.ts', load: () => import('./commands/upgrade.ts'), exportName: 'upgrade' },
   'version': { path: './commands/version.ts', load: () => import('./commands/version.ts'), exportName: 'version' },
 
   // Docs freshness (framework-repo tooling; registrar in commands/docs.ts,
@@ -414,7 +424,7 @@ export function getCommandNames(): string[] {
  */
 export function getCommandsToLoad(args: string[]): string[] {
   const requestedCommand = args[0]
-  const isVersionFlag = requestedCommand === '--version' || requestedCommand === '-v'
+  const isVersionFlag = requestedCommand === '--version' || requestedCommand === '-V'
   const isHelpFlag = requestedCommand === '--help' || requestedCommand === '-h'
   const isHelpWord = requestedCommand === 'help'
 

@@ -67,6 +67,13 @@ const APP_KEY_OPTIONAL_COMMANDS = [
   'make',
   'key:generate',
   'scaffold:crud',
+  'telemetry',
+  'security',
+  'audit',
+  'outdated',
+  'ports',
+  'route',
+  'version',
 ]
 
 export function isSdkOnlySupportInstall(args: readonly string[]): boolean {

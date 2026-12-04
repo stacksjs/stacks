@@ -92,10 +92,13 @@ describe('buddy doctor --production readiness evaluator edge cases', () => {
     }
   })
 
-  test('fails when APP_DEBUG is enabled in any truthy form', () => {
+  test('fails when APP_DEBUG or DEBUG is enabled in any truthy form', () => {
     for (const truthy of ['true', 'TRUE', '1', 'yes']) {
       const results = evaluateProductionReadiness({ ...validProd, APP_DEBUG: truthy })
       expect(results.find(r => r.name === 'Production APP_DEBUG')?.status).toBe('fail')
+
+      const nativeDebugResults = evaluateProductionReadiness({ ...validProd, APP_DEBUG: 'false', DEBUG: truthy })
+      expect(nativeDebugResults.find(r => r.name === 'Production APP_DEBUG')?.status).toBe('fail')
     }
   })
 
