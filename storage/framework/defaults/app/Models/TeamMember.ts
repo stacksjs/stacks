@@ -92,6 +92,9 @@ export default defineModel({
   },
 
   dashboard: {
+    // Operators manage memberships here; the generated API, which a team's own
+    // members call, is read-only (see useApi above).
+    writes: ['store', 'update', 'destroy'],
     columns: ['user', 'team', 'role', 'status', 'createdAt'],
     enabled: false,
   },

@@ -78,6 +78,9 @@ export default defineModel({
   },
 
   dashboard: {
+    // Operators manage teams here; the generated API, which a team's own
+    // members call, is read-only (see useApi above).
+    writes: ['store', 'update', 'destroy'],
     columns: ['name', 'memberCount', 'status', 'createdAt'],
     // The row of numbers above the list: teams, active ones, members.
     regions: { listTop: 'DataStatCards' },

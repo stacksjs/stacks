@@ -13,14 +13,18 @@ describe('team management contract', () => {
 
     expect(member).toContain("table: 'team_members'")
     expect(member).toContain("uri: 'team-members'")
-    expect(member).toContain("routes: ['index', 'store', 'show', 'update', 'destroy']")
+    // A team's own members read through the generated API; changes go through
+    // the team routes that check the caller's role. Operators keep the writes.
+    expect(member).toContain("routes: ['index', 'show']")
+    expect(member).toContain("writes: ['store', 'update', 'destroy']")
     expect(member).toContain("middleware: ['auth', 'team']")
     expect(member).toContain("columns: ['team_id', 'user_id']")
     expect(member).toContain('unique: true')
 
     expect(invitation).toContain("table: 'team_invitations'")
     expect(invitation).toContain("uri: 'team-invitations'")
-    expect(invitation).toContain("routes: ['index', 'show', 'destroy']")
+    expect(invitation).toContain("routes: ['index', 'show']")
+    expect(invitation).toContain("writes: ['destroy']")
     expect(invitation).toContain("middleware: ['auth', 'team']")
     expect(invitation).toContain('tokenHash:')
     expect(invitation).toContain('hidden: true')

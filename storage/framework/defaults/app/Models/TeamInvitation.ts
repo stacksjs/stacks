@@ -160,6 +160,9 @@ export default defineModel({
   },
 
   dashboard: {
+    // Operators manage invitations here; the generated API, which a team's own
+    // members call, is read-only (see useApi above).
+    writes: ['destroy'],
     columns: ['email', 'team', 'role', 'status', 'deliveryStatus', 'expiresAt'],
     enabled: false,
   },
