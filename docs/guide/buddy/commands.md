@@ -3280,7 +3280,7 @@ buddy gdpr:export ada@example.com --out ada.json
 
 ### `gdpr:prune`
 
-Apply every model's retention policy (the daily PruneRetainedDataJob does the same)
+Apply every model's retention policy now (the scheduler runs it daily at 03:30)
 
 - Usage: `$ buddy gdpr:prune`
 - Namespace: `gdpr`

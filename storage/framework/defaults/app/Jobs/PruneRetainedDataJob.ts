@@ -1,7 +1,7 @@
 import { log } from '@stacksjs/logging'
 
 /**
- * Apply every model's declared retention policy, daily (stacksjs/stacks#365).
+ * Apply every model's declared retention policy (stacksjs/stacks#365).
  *
  * A model opts in with `traits.gdpr.retention`:
  *
@@ -9,13 +9,19 @@ import { log } from '@stacksjs/logging'
  * traits: { gdpr: { retention: { days: 90, action: 'delete' } } }
  * ```
  *
- * Nothing is pruned for a model that declares no policy, so this job is a
- * no-op until one does. `buddy gdpr:prune --dry-run` shows what it would do.
- * Each run that changes something writes a `retention` row to `gdpr_requests`.
+ * The activity feed and the request log are kept for
+ * `logging.activityRetentionDays` and `logging.requestRetentionDays`, which a
+ * compliance profile fills in (stacksjs/stacks#3618). Nothing is pruned for a
+ * model with no retention. `buddy gdpr:prune --dry-run` shows what a run would
+ * do. Each run that changes something writes a `retention` row to
+ * `gdpr_requests`.
+ *
+ * The framework already runs this daily at 03:30, as the `gdpr/prune` action,
+ * so the job carries no schedule of its own: dispatch it for a run on a
+ * queue. Scheduling it in app/Scheduler.ts replaces the framework's run.
  */
 export default class PruneRetainedDataJob {
   public static config = {
-    schedule: '30 3 * * *', // Daily at 03:30, clear of the midnight prune jobs
     withoutOverlapping: true,
     timeout: 15 * 60,
     retries: 3,

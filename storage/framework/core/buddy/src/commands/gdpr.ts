@@ -59,8 +59,10 @@ function registerPath(format: string, out?: string): string {
 }
 
 async function renderRegister(format: string): Promise<string> {
-  const { buildProcessingRegister, loadGdprModels, renderProcessingRegister, resolveGdprPlan } = await import('@stacksjs/orm')
-  const plan = resolveGdprPlan(await loadGdprModels())
+  const { buildProcessingRegister, gdprRetentionDefaults, loadGdprModels, renderProcessingRegister, resolveGdprPlan } = await import('@stacksjs/orm')
+  // With the retention the activity feed and request log are given, so the
+  // register states what the daily prune applies.
+  const plan = resolveGdprPlan(await loadGdprModels(), { retentionDefaults: await gdprRetentionDefaults() })
   if (plan.problems.length)
     await fail(`GDPR declarations cannot be honoured:\n${plan.problems.map(p => `  - ${p.model}: ${p.message}`).join('\n')}`)
   return renderProcessingRegister(buildProcessingRegister(plan), format === 'json' ? 'json' : 'markdown')
@@ -156,7 +158,7 @@ export function gdpr(buddy: CLI): void {
     })
 
   buddy
-    .command('gdpr:prune', 'Apply every model\'s retention policy (the daily PruneRetainedDataJob does the same)')
+    .command('gdpr:prune', 'Apply every model\'s retention policy now (the scheduler runs it daily at 03:30)')
     .option('--dry-run', 'Print what would be pruned, and change nothing', { default: false })
     .action(async (options: { dryRun?: boolean }) => {
       const { pruneRetainedData } = await import('@stacksjs/orm')
