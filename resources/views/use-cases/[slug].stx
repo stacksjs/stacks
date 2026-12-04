@@ -176,6 +176,25 @@ const related = useCase
               @endforeach
             </div>
           </section>
+
+          <section class="section site-shell" aria-labelledby="start-heading">
+            <div class="rise signup-panel">
+              <div class="section-head" style="margin-bottom: 0">
+                <h2 id="start-heading" class="section-title">Start building with Stacks.</h2>
+                <p class="section-copy">Everything on this page arrives in one install — no plugins or tiers required.</p>
+              </div>
+              <div class="signup-actions">
+                <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
+                  <span>panx buddy new my-app</span>
+                  <span class="copy-state" aria-hidden="true">
+                    <i class="i-hugeicons-copy-01 copy-icon"></i>
+                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                  </span>
+                </button>
+                <a class="button primary" href="{{ useCase.page.docs }}" data-no-router>Read the docs</a>
+              </div>
+            </div>
+          </section>
         @else
           <section class="page-hero page-hero--solo site-shell">
             <div class="not-found-panel">

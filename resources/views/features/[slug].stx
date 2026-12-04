@@ -150,6 +150,25 @@ const related = feature
               @endforeach
             </div>
           </section>
+
+          <section class="section site-shell" aria-labelledby="start-heading">
+            <div class="rise signup-panel">
+              <div class="section-head" style="margin-bottom: 0">
+                <h2 id="start-heading" class="section-title">Try {{ feature.title }} in a fresh app.</h2>
+                <p class="section-copy">One command scaffolds the project, database, and dev servers together.</p>
+              </div>
+              <div class="signup-actions">
+                <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
+                  <span>panx buddy new my-app</span>
+                  <span class="copy-state" aria-hidden="true">
+                    <i class="i-hugeicons-copy-01 copy-icon"></i>
+                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                  </span>
+                </button>
+                <a class="button primary" href="{{ feature.page.docs }}" data-no-router>Read the docs</a>
+              </div>
+            </div>
+          </section>
         @else
           <section class="page-hero page-hero--solo site-shell">
             <div class="not-found-panel">

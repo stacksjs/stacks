@@ -46,7 +46,9 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
 @endif
 <title>{{ pageTitle }}</title>
 
-<link rel="canonical" href="https://stacksjs.com{{ canonicalPath }}">
+@if (!isNoindex)
+  <link rel="canonical" href="https://stacksjs.com{{ canonicalPath }}">
+@endif
 <link rel="alternate" type="application/rss+xml" title="The Stacks Blog" href="/blog/feed.xml">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
@@ -58,7 +60,9 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
   injection, which would otherwise stamp placeholder "stx Project" tags. --}}
 <meta property="og:type" content="{{ resolvedOgType }}">
 <meta property="og:site_name" content="Stacks">
-<meta property="og:url" content="https://stacksjs.com{{ canonicalPath }}">
+@if (!isNoindex)
+  <meta property="og:url" content="https://stacksjs.com{{ canonicalPath }}">
+@endif
 <meta property="og:title" content="{{ pageTitle }}">
 <meta property="og:description" content="{{ pageDescription }}">
 <meta property="og:image" content="{{ resolvedOgImage }}">

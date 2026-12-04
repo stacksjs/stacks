@@ -91,6 +91,8 @@ export interface Comparison {
     ourStrengths: ComparisonPoint[]
     rows: ComparisonRow[]
     migration: ComparisonPoint[]
+    /** Optional Buddy CLI commands that automate part of the migration. */
+    migrationCommands?: string[]
     verdict: { pickThem: string, pickStacks: string }
     /** Slugs of other comparisons. */
     related: string[]
@@ -1050,6 +1052,9 @@ export const comparisons: Comparison[] = [
         { title: 'Blade becomes STX', text: 'The directives are deliberately familiar, so templates convert more easily than any other framework on this page.' },
         { title: 'Do it service by service', text: 'A Stacks API beside an existing Laravel application, sharing a database, is a workable intermediate step.' },
       ],
+      migrationCommands: [
+        'buddy migrate:project ./app --from laravel --source ../old',
+      ],
       verdict: {
         pickThem: 'Your team writes PHP and wants to keep writing it, and you are happy assembling Laravel\'s first-party and community packages into the stack you need. Laravel is a fine framework for that.',
         pickStacks: 'Your team already writes TypeScript for the front end and you would rather not maintain two languages, two toolchains, and a serialisation boundary between them, or pay a deploy platform on top of the servers that hold your data, and a service per upgrade to keep it current.',
@@ -1110,9 +1115,13 @@ export const comparisons: Comparison[] = [
         updatesRow('bin/rails app:update, interactive; new apps come with Dependabot configured'),
       ],
       migration: [
+        { title: 'Start with migrate:project', text: 'buddy migrate:project --from rails translates Active Record models and migrations into defineModel() files and SQL, and writes a report of the controllers, routes, and views left to port by hand.' },
         { title: 'Active Record models become defineModel()', text: 'Associations, validations, callbacks, and scopes have direct counterparts as relationships, attribute rules, and traits.' },
         { title: 'Controllers become actions', text: 'A controller action is a Stacks action; strong parameters become model-declared validation.' },
         { title: 'Jobs move nearly unchanged', text: 'Active Job classes and Stacks jobs have the same shape, including retries and queues.' },
+      ],
+      migrationCommands: [
+        'buddy migrate:project ./app --from rails --source ../old',
       ],
       verdict: {
         pickThem: 'Your team writes Ruby and wants to keep writing it, with Hotwire for interactivity and Kamal deploying to your own servers.',

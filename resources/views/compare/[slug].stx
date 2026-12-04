@@ -132,7 +132,7 @@ const checkedOn = checked
           <section class="section site-shell" aria-labelledby="wins-heading">
             <div class="section-head">
               <h2 id="wins-heading" class="section-title">Where each one wins.</h2>
-              <p class="section-copy">Same amount of room on both sides, on purpose.</p>
+              <p class="section-copy">{{ comparison.page.theirStrengths.length >= 3 ? 'Same amount of room on both sides, on purpose.' : 'Where each one makes its case.' }}</p>
             </div>
 
             <div class="versus-grid">
@@ -210,6 +210,20 @@ const checkedOn = checked
                 </article>
               @endforeach
             </div>
+
+            @if (comparison.page.migrationCommands && comparison.page.migrationCommands.length)
+              <div class="command-strip migration-commands rise">
+                @foreach (comparison.page.migrationCommands as command)
+                  <button type="button" class="command-line copy-trigger" data-copy="{{ command }}" aria-label="Copy command: {{ command }}">
+                    <span>{{ command }}</span>
+                    <span class="copy-state" aria-hidden="true">
+                      <i class="i-hugeicons-copy-01 copy-icon"></i>
+                      <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                    </span>
+                  </button>
+                @endforeach
+              </div>
+            @endif
           </section>
 
           <section class="section site-shell" aria-labelledby="verdict-heading">
@@ -261,6 +275,25 @@ const checkedOn = checked
                   <p>{{ other.blurb }}</p>
                 </a>
               @endforeach
+            </div>
+          </section>
+
+          <section class="section site-shell" aria-labelledby="start-heading">
+            <div class="rise signup-panel">
+              <div class="section-head" style="margin-bottom: 0">
+                <h2 id="start-heading" class="section-title">Try Stacks for yourself.</h2>
+                <p class="section-copy">One install gives you the API, views, ORM, auth, queues, mail, dashboard, and deploy CLI.</p>
+              </div>
+              <div class="signup-actions">
+                <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
+                  <span>panx buddy new my-app</span>
+                  <span class="copy-state" aria-hidden="true">
+                    <i class="i-hugeicons-copy-01 copy-icon"></i>
+                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                  </span>
+                </button>
+                <a class="button primary" href="/docs" data-no-router>Read the docs</a>
+              </div>
             </div>
           </section>
         @else

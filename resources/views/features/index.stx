@@ -5,11 +5,13 @@
  * lands on a touch device, which has no hover to open a panel with.
  */
 import { featureGroups, features, featuresInGroup } from '../../data/features'
+import { breadcrumbJsonLd } from '../../data/schema'
 
 
 const pageTitle = 'Features - Stacks'
 const pageDescription = 'Routing, views, models, auth, CMS, commerce, AI, native apps, storage, realtime, search, testing, cloud deploys, environment setup, and automated updates. Every layer of a Stacks app, first-party and typed against the others.'
 const canonicalPath = '/features'
+const jsonLd = breadcrumbJsonLd([{ name: 'Features', path: '/features' }])
 
 const megaGroups = featureGroups.map(group => ({
   ...group,
@@ -63,11 +65,17 @@ const megaGroups = featureGroups.map(group => ({
           <div class="rise signup-panel">
             <div class="section-head" style="margin-bottom: 0">
               <h2 id="start-heading" class="section-title">One install, then pick a layer.</h2>
-              <p class="section-copy">buddy new gets you the whole list above. Nothing here is added later.</p>
+              <p class="section-copy"><code>panx buddy new my-app</code> gets you the whole list above. Nothing here is added later.</p>
             </div>
-            <div class="hero-actions">
+            <div class="signup-actions">
+              <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
+                <span>panx buddy new my-app</span>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="i-hugeicons-copy-01 copy-icon"></i>
+                  <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                </span>
+              </button>
               <a class="button primary" href="/docs" data-no-router>Read the docs</a>
-              <a class="button" href="https://github.com/stacksjs/stacks">Source on GitHub</a>
             </div>
           </div>
         </section>

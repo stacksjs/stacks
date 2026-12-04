@@ -9,6 +9,18 @@
 
 const site = 'https://stacksjs.com'
 
+export const organizationSchema = {
+  '@type': 'Organization',
+  '@id': `${site}/#org`,
+  'name': 'Stacks',
+  'url': `${site}/`,
+  'logo': `${site}/images/logos/logo.png`,
+  'sameAs': [
+    'https://github.com/stacksjs/stacks',
+    'https://bsky.app/profile/stacksjs.com',
+  ],
+} as const
+
 export interface Crumb {
   name: string
   /** Site-relative, as the page's canonical path is. */

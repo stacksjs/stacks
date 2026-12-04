@@ -762,6 +762,17 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   width: min(430px, 100%);
 }
 
+.signup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.migration-commands {
+  margin-top: 1.5rem;
+}
+
 input[type="email"] {
   width: 100%;
   min-height: 46px;
