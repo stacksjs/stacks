@@ -1,5 +1,80 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.791...v0.75.792)
+
+## ✨ Features
+
+- **forms**: stop signup spam that the honeypot let through ([10414f4](https://github.com/stacksjs/stacks/commit/10414f4)) _(by Chris Breuer)_
+- **commerce**: add modifier progress, cart line summary, reservation query handoff, and upcoming booking helpers ([83dd765](https://github.com/stacksjs/stacks/commit/83dd765)) _(by Chris Breuer)_
+- **commerce**: add dine-out reservations, multi-cart, popular presets, and cross-sell primitives ([ebbcf9a](https://github.com/stacksjs/stacks/commit/ebbcf9a)) _(by Chris Breuer)_
+- **site**: add closing install CTAs, hub JSON-LD, noindex canonical guard, and migration commands ([538fe94](https://github.com/stacksjs/stacks/commit/538fe94)) _(by Chris Breuer)_
+- **compliance**: report the backup key, the last backup and the last restore test ([14fdaf9](https://github.com/stacksjs/stacks/commit/14fdaf9)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **deploy**: share the backups directory, and refuse a release that cannot back up ([2438e2c](https://github.com/stacksjs/stacks/commit/2438e2c)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **scheduler**: back up daily and restore-test monthly under the profile ([443b1e1](https://github.com/stacksjs/stacks/commit/443b1e1)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: buddy db:restore-test, with a dated receipt ([7214ccc](https://github.com/stacksjs/stacks/commit/7214ccc)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: restore a dump into a scratch database and check its counts ([0a42d6c](https://github.com/stacksjs/stacks/commit/0a42d6c)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: db:backup writes each dump's manifest beside it ([1046785](https://github.com/stacksjs/stacks/commit/1046785)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: a manifest of what each database dump holds ([ba07548](https://github.com/stacksjs/stacks/commit/ba07548)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: db:backup encrypts with the backup key the profile requires ([72c5abe](https://github.com/stacksjs/stacks/commit/72c5abe)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **config**: backup settings a compliance profile turns on ([5c15778](https://github.com/stacksjs/stacks/commit/5c15778)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **buddy**: encrypt database dumps with a backup key ([5e00985](https://github.com/stacksjs/stacks/commit/5e00985)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **site**: wire blog artwork, click-to-copy CLI controls, a11y, SEO, and CSS fixes ([2b43977](https://github.com/stacksjs/stacks/commit/2b43977)) _(by Chris Breuer)_
+- **site**: update launch copy, 5-target dev commands, and marketing stats ([c411d2e](https://github.com/stacksjs/stacks/commit/c411d2e)) _(by Chris Breuer)_
+- **buddy**: add dev and build parity for tray, ios, android, and mobile ([c4274b1](https://github.com/stacksjs/stacks/commit/c4274b1)) _(by Chris Breuer)_
+- **blog**: add 16:9 editorial cover artwork for Stacks blog posts ([65e12c7](https://github.com/stacksjs/stacks/commit/65e12c7)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **commerce**: add the surplus, locals-seal and merchant-referral sources the index exports ([f35d2f4](https://github.com/stacksjs/stacks/commit/f35d2f4)) _(by Chris Breuer)_
+- **testing,scaffold,config**: fix testing import/MySQL guard, scaffold lint, and env/config mismatches ([7da58d9](https://github.com/stacksjs/stacks/commit/7da58d9)) _(by Chris Breuer)_
+- **ai,cloud**: fix AI symlink escape, stream cleanup, and AWS/SMTP/IMAP safety ([4ff70ac](https://github.com/stacksjs/stacks/commit/4ff70ac)) _(by Chris Breuer)_
+- **payments,notifications,sms,push**: harden checkout URLs, webhooks, timeouts, and delivery ([283ee86](https://github.com/stacksjs/stacks/commit/283ee86)) _(by Chris Breuer)_
+- **cms,realtime,search**: fix blog traversal/XSS, published_at, realtime auth, and search drivers ([c1b3fe3](https://github.com/stacksjs/stacks/commit/c1b3fe3)) _(by Chris Breuer)_
+- **security**: bound request bodies, harden router redirects, validation, middleware, and SSRF ([6a8654b](https://github.com/stacksjs/stacks/commit/6a8654b)) _(by Chris Breuer)_
+- **auth**: fix bcrypt 72-byte secrets, timing oracles, lockouts, and OAuth/RBAC/Gate bugs ([90feda5](https://github.com/stacksjs/stacks/commit/90feda5)) _(by Chris Breuer)_
+- **core**: fix cache prefix merge, env secret expansion, scheduler locks, and logging ([040a46d](https://github.com/stacksjs/stacks/commit/040a46d)) _(by Chris Breuer)_
+- **database**: fix DB_SSL boolean check, read-only SQL scanner, migrations, query logger, and DynamoDB ([88654dd](https://github.com/stacksjs/stacks/commit/88654dd)) _(by Chris Breuer)_
+- **orm**: harden Auto-CRUD encryption, includes auth, Postgres inserts, 2FA, and dates ([6d0ad4d](https://github.com/stacksjs/stacks/commit/6d0ad4d)) _(by Chris Breuer)_
+- **site**: fix useWebSocket snippet, copy-pill contrast, blog CSS, coming-soon runtime, and a11y ([4947ff7](https://github.com/stacksjs/stacks/commit/4947ff7)) _(by Chris Breuer)_
+- **defaults**: clean default starter view, email branding, and error/maintenance page a11y ([66e087c](https://github.com/stacksjs/stacks/commit/66e087c)) _(by Chris Breuer)_
+- **buddy**: derive mail infra names from app config and fix mail command exit codes ([835a177](https://github.com/stacksjs/stacks/commit/835a177)) _(by Chris Breuer)_
+- **runtime**: fix server shutdown/proxy headers, Redis TLS/ACL, ETag streaming, and error handling ([8994d46](https://github.com/stacksjs/stacks/commit/8994d46)) _(by Chris Breuer)_
+- **security**: harden CDN auth caching, unsubscribe HMAC, storage traversal, and auth lockouts ([5274aab](https://github.com/stacksjs/stacks/commit/5274aab)) _(by Chris Breuer)_
+- **buddy**: fix completion, build flags, env:set, migrate, user, dns, domains, and preview ([a6b3220](https://github.com/stacksjs/stacks/commit/a6b3220)) _(by Chris Breuer)_
+- **site**: fix use-case commands, code snippets, docs deep links, and copy ([c216dd7](https://github.com/stacksjs/stacks/commit/c216dd7)) _(by Chris Breuer)_
+- **config**: clean scaffold defaults, .env.example, and default templates ([dc115c9](https://github.com/stacksjs/stacks/commit/dc115c9)) _(by Chris Breuer)_
+- **buddy**: fix telemetry persistence, audit alias, exit codes, and email defaults ([49e1e56](https://github.com/stacksjs/stacks/commit/49e1e56)) _(by Chris Breuer)_
+- **buddy**: fix buddy new crash, deps.yml deletion, and doctor/about/upgrade bugs ([6e949a4](https://github.com/stacksjs/stacks/commit/6e949a4)) _(by Chris Breuer)_
+- **buddy**: fix CLI option handling, exit codes, and command descriptions ([7758b85](https://github.com/stacksjs/stacks/commit/7758b85)) _(by Chris Breuer)_
+- **release**: bootstrap-npm skips a package that already trusts the workflow ([7f2c7eb](https://github.com/stacksjs/stacks/commit/7f2c7eb)) _(by Chris Breuer)_
+
+## ♻️ Code Refactoring
+
+- **buddy**: enforce max one colon across all CLI commands ([611d975](https://github.com/stacksjs/stacks/commit/611d975)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- regenerate the native skills catalog ([46d519e](https://github.com/stacksjs/stacks/commit/46d519e)) _(by Chris Breuer)_
+- update CONTRIBUTING, Pantry pin, testing/email/components docs, and export-size workflow ([7a9d97d](https://github.com/stacksjs/stacks/commit/7a9d97d)) _(by Chris Breuer)_
+- **skills**: backups in the database, compliance and scheduler skills ([5554ca8](https://github.com/stacksjs/stacks/commit/5554ca8)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **compliance**: the profile's backup settings and the three backup checks ([15f311a](https://github.com/stacksjs/stacks/commit/15f311a)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- **backups**: encrypt, copy offsite and restore-test database dumps ([07ee8ae](https://github.com/stacksjs/stacks/commit/07ee8ae)) _(by glennmichael123)_ ([stacksjs/stacks#3617](https://github.com/stacksjs/stacks/issues/3617))
+- modernize component guides and update Buddy and package docs ([2e40c80](https://github.com/stacksjs/stacks/commit/2e40c80)) _(by Chris Breuer)_
+- fill empty component guides and surface orphaned docs in sidebar ([58f724f](https://github.com/stacksjs/stacks/commit/58f724f)) _(by Chris Breuer)_
+- restore truncated basics pages and fix corrupted globs, APIs, and Buddy guides ([256f23f](https://github.com/stacksjs/stacks/commit/256f23f)) _(by Chris Breuer)_
+- **skills**: move database audit chains into a reference ([2d7f875](https://github.com/stacksjs/stacks/commit/2d7f875)) _(by Chris)_
+- update Buddy CLI, platform, and getting-started guides for launch ([68091fc](https://github.com/stacksjs/stacks/commit/68091fc)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **alias**: regenerate the workspace aliases for @stacksjs/compliance ([465b3dd](https://github.com/stacksjs/stacks/commit/465b3dd)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.790...v0.75.791)
 
 ## ✨ Features
