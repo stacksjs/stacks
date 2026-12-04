@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.785...v0.75.786)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: keep operators' team, member and invitation writes ([172db54](https://github.com/stacksjs/stacks/commit/172db54)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.784...v0.75.785)
 
 ## 🐛 Bug Fixes
