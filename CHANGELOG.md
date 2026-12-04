@@ -1,5 +1,68 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.790...v0.75.791)
+
+## ✨ Features
+
+- **desktop**: validate and serialize macos.routes into craft-app.json ([9f917ff](https://github.com/stacksjs/stacks/commit/9f917ff)) _(by Chris Breuer)_
+- **mobile**: use configured Iconify icons on Android ([c9c8b09](https://github.com/stacksjs/stacks/commit/c9c8b09)) _(by Chris)_
+- **compliance**: check that audit rows are kept long enough ([3e1214b](https://github.com/stacksjs/stacks/commit/3e1214b)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **buddy**: audit-log:verify, audit-log:export and audit-log:prune ([5c8eaf7](https://github.com/stacksjs/stacks/commit/5c8eaf7)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **scheduler**: prune audit rows daily while a retention is set ([6a4bc01](https://github.com/stacksjs/stacks/commit/6a4bc01)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **logging**: an audit retention that follows the compliance profile ([66db5ed](https://github.com/stacksjs/stacks/commit/66db5ed)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- model and support-access audit rows join their hash chains ([9eaf3c2](https://github.com/stacksjs/stacks/commit/9eaf3c2)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **testing**: test databases set up the audit hash chains ([fb6ad47](https://github.com/stacksjs/stacks/commit/fb6ad47)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **deploy**: deploy sets up the audit hash chains, and a reset drops them ([19899cc](https://github.com/stacksjs/stacks/commit/19899cc)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **buddy**: migrate and migrate:fresh set up the audit hash chains ([efadeb9](https://github.com/stacksjs/stacks/commit/efadeb9)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **database**: keep audit tables as hash chains ([c1d6171](https://github.com/stacksjs/stacks/commit/c1d6171)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **compliance**: add a manual access-review check ([35c5fd7](https://github.com/stacksjs/stacks/commit/35c5fd7)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **buddy**: access:review prints the access review as a table, JSON or CSV ([8f9d309](https://github.com/stacksjs/stacks/commit/8f9d309)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **auth**: accessReview() lists every account and its access ([c14722f](https://github.com/stacksjs/stacks/commit/c14722f)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606), [#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: count registration and session sign-ins as sign-ins ([698b391](https://github.com/stacksjs/stacks/commit/698b391)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **auth**: record users.last_login_at when a sign-in issues a session ([b847692](https://github.com/stacksjs/stacks/commit/b847692)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **database**: guarantee users.last_login_at ([fceaef9](https://github.com/stacksjs/stacks/commit/fceaef9)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **buddy**: compliance:check reports the app against SOC 2 or HIPAA ([4d9d347](https://github.com/stacksjs/stacks/commit/4d9d347)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **compliance**: the SOC 2 and HIPAA check catalog ([7e861f6](https://github.com/stacksjs/stacks/commit/7e861f6)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+
+## 🐛 Bug Fixes
+
+- **actions**: a library release waits for the Security scan job too ([a201cce](https://github.com/stacksjs/stacks/commit/a201cce)) _(by Chris Breuer)_
+- **auth**: keep the dashboard register route a thin mount with its own legal links ([f7b1b5b](https://github.com/stacksjs/stacks/commit/f7b1b5b)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: cover the audit hash chains ([b35185c](https://github.com/stacksjs/stacks/commit/b35185c)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **compliance**: document the hash-chained audit log ([9c2368a](https://github.com/stacksjs/stacks/commit/9c2368a)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **skills**: cover last sign-in and access reviews ([f2c70f4](https://github.com/stacksjs/stacks/commit/f2c70f4)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **compliance**: document access reviews ([0801518](https://github.com/stacksjs/stacks/commit/0801518)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- regenerate the agent counts and native skills catalog ([e5ab77f](https://github.com/stacksjs/stacks/commit/e5ab77f)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **compliance**: add the stacks-compliance skill ([f876790](https://github.com/stacksjs/stacks/commit/f876790)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **compliance**: document compliance:check ([d9604b8](https://github.com/stacksjs/stacks/commit/d9604b8)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+
+## ✅ Tests
+
+- **buddy**: run the audit-log commands against a seeded chain ([2c518c1](https://github.com/stacksjs/stacks/commit/2c518c1)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **buddy**: give the release-waiting test the time its Git fixture needs on Windows ([c7ecba3](https://github.com/stacksjs/stacks/commit/c7ecba3)) _(by Chris Breuer)_
+- **auth**: run the discoverable passkey sign-in action end to end ([e45d739](https://github.com/stacksjs/stacks/commit/e45d739)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+- **auth**: assert last_login_at on every sign-in path ([185f4ce](https://github.com/stacksjs/stacks/commit/185f4ce)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+
+## 👷 Build System
+
+- **compliance**: map the package in the framework tsconfigs ([9345109](https://github.com/stacksjs/stacks/commit/9345109)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **compliance**: register the package in the core workspace and lockfiles ([f306458](https://github.com/stacksjs/stacks/commit/f306458)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **compliance**: make @stacksjs/compliance a workspace package ([90e9db6](https://github.com/stacksjs/stacks/commit/90e9db6)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+
+## 🔧 Chores
+
+- name buddy audit-log:verify in the audit chain comments ([4b3abb7](https://github.com/stacksjs/stacks/commit/4b3abb7)) _(by glennmichael123)_ ([stacksjs/stacks#3611](https://github.com/stacksjs/stacks/issues/3611))
+- **orm**: type users.last_login_at and regenerate the schema types ([b0a99d7](https://github.com/stacksjs/stacks/commit/b0a99d7)) _(by glennmichael123)_ ([stacksjs/stacks#3606](https://github.com/stacksjs/stacks/issues/3606))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.789...v0.75.790)
 
 ## ✨ Features
