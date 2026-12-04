@@ -113,6 +113,13 @@ const CAPABILITY_KEYS = {
   pdfViewer: 'enablePDFViewer',
   augmentedReality: 'enableAR',
   machineLearning: 'enableMLKit',
+  // Frameworks craft-native 0.0.577 links only when asked (it linked them
+  // unconditionally before, so an older Craft needs no floor for these).
+  appReview: 'enableAppReview',
+  maps: 'enableMaps',
+  media: 'enableMedia',
+  metal: 'enableMetal',
+  widgets: 'enableWidgets',
 } as const satisfies Partial<Record<keyof MobileCapabilities, `enable${string}`>>
 
 export { CAPABILITY_KEYS as IOS_CAPABILITY_KEYS }

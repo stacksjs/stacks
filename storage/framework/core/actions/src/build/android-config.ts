@@ -76,6 +76,17 @@ const CAPABILITY_KEYS = {
   healthServices: 'enableHealthServices',
   wallet: 'enableWallet',
   videoExport: 'enableVideoExport',
+  // Libraries craft-native 0.0.577 includes only when asked (it included them
+  // unconditionally before, so an older Craft needs no floor for these).
+  inAppPurchase: 'enableInAppPurchase',
+  fileDownload: 'enableFileDownload',
+  qrScanner: 'enableQRScanner',
+  machineLearning: 'enableMLKit',
+  appReview: 'enableAppReview',
+  maps: 'enableMaps',
+  browser: 'enableBrowser',
+  sounds: 'enableSounds',
+  textToSpeech: 'enableTextToSpeech',
 } as const satisfies Partial<Record<keyof MobileCapabilities, `enable${string}`>>
 
 export { CAPABILITY_KEYS as ANDROID_CAPABILITY_KEYS }

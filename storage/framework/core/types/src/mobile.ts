@@ -112,6 +112,35 @@ export interface MobileCapabilities {
   pdfViewer?: boolean
   augmentedReality?: boolean
   machineLearning?: boolean
+  /**
+   * Ask for a store rating in the app (StoreKit's review prompt on iOS,
+   * Play In-App Review on Android). From craft-native 0.0.577 the frameworks
+   * are linked only for an app that asks.
+   */
+  appReview?: boolean
+  /**
+   * Native maps in native screens: MapKit on iOS, the configured map provider
+   * on Android (`mapProvider`). iOS links MapKit for this or `geolocation`.
+   */
+  maps?: boolean
+  /**
+   * iOS: native audio and video playback (AVFoundation, AVKit). Also linked
+   * for `audioRecording`, `videoRecording` and `backgroundAudio`.
+   */
+  media?: boolean
+  /** iOS: GPU rendering with Metal, for native screens that draw their own graphics. */
+  metal?: boolean
+  /** iOS: home-screen widgets (WidgetKit). Also linked for `liveActivities`. */
+  widgets?: boolean
+  /**
+   * Android: open web pages in an in-app browser (Custom Tabs). Always on for
+   * a native-renderer app and one with `appLinks`.
+   */
+  browser?: boolean
+  /** Android: play short native sounds (`sounds` from @stacksjs/mobile). Also on for `audioRecording`. */
+  sounds?: boolean
+  /** Android: speak text aloud (TextToSpeech). */
+  textToSpeech?: boolean
 }
 
 export interface MobilePrivacyDataType {
