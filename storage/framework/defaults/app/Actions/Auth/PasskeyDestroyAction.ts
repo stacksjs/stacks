@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { verifyHash } from '@stacksjs/security'
 import { PasskeyError, removePasskey } from '@stacksjs/auth'
+import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
 import { passkeyParty, passkeyFailure, passkeyJSON } from './passkey-config'
 import { hasFullAccountAccess } from './token-request'
@@ -38,6 +39,7 @@ export default new Action({
         if (!removed)
           return new Response(null, { status: 404 })
         await logActivity({ type: 'account.passkey_removed', description: 'Removed a passkey', subject: { type: 'User', id: Number(user.id) } })
+        dispatch('user:passkey-removed', { id: Number(user.id), email: String(user.email) })
         return passkeyJSON({ ok: true })
       })
     }

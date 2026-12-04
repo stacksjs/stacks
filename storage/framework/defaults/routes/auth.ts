@@ -105,6 +105,9 @@ route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretA
 route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middleware('auth').rateLimit(10, 'minute')
 route.post('/disable-two-factor', 'Actions/Auth/DisableTwoFactorAction').middleware('auth').rateLimit(10, 'minute')
 route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').rateLimit(10, 'minute')
+// Status for a settings page, and new recovery codes behind a fresh factor.
+route.get('/two-factor', 'Actions/Auth/TwoFactorStatusAction').middleware('auth')
+route.post('/two-factor/recovery-codes', 'Actions/Auth/RegenerateTwoFactorRecoveryCodesAction').middleware('auth').rateLimit(5, 'minute')
 
 route.group({ prefix: '/auth' }, () => {
   route.post('/refresh', 'Actions/Auth/RefreshTokenAction').rateLimit(10, 'minute')

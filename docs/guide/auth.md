@@ -474,4 +474,17 @@ Two-factor secrets are encrypted at rest with `APP_KEY`, so set one before anyon
 
 If you read or write the column yourself, use `openTwoFactorSecret(stored)` and `sealTwoFactorSecret(secret)` from `@stacksjs/auth` rather than the raw value.
 
+### Routes for a security settings page
+
+| Route | What it does |
+|---|---|
+| `POST /generate-two-factor-secret` | Starts setup: a secret, its `otpauth://` URI and a QR code |
+| `POST /enable-two-factor` `{ code }` | Confirms setup and answers ten recovery codes, shown once |
+| `GET /two-factor` | `{ enabled, recovery_codes_remaining }`, never the codes |
+| `POST /two-factor/recovery-codes` `{ code }` | Ten new recovery codes, behind a current authenticator code or an unused recovery code |
+| `POST /disable-two-factor` `{ password }` | Turns it off after the password is confirmed |
+| `POST /verify-two-factor-login` `{ challenge_token, code }` | The second sign-in step; takes an authenticator code or a recovery code, which works once |
+
+Every change to how an account signs in dispatches an event after it is stored, so a listener can email the account holder, who then hears of a change they did not make: `user:two-factor-enabled`, `user:two-factor-disabled`, `user:recovery-codes-regenerated`, `user:passkey-added` and `user:passkey-removed`, each with `{ id, email }`.
+
 Never log tokens, passkey challenges, reset tokens, or two-factor secrets.

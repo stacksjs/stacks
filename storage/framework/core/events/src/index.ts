@@ -561,6 +561,17 @@ export interface UserPasswordEvent {
 }
 
 /**
+ * A change to how an account signs in: two-factor turned on or off, recovery
+ * codes regenerated, a passkey added or removed. Dispatched after the change
+ * is stored, so a listener can tell the account holder by email, which is how
+ * they learn of a change they did not make.
+ */
+export interface UserSecurityEvent {
+  id: number | string
+  email: string
+}
+
+/**
  * What an application declares about its own events.
  *
  * Model events are the bulk of them and their payloads are the model rows,
@@ -598,6 +609,11 @@ export interface AuthEvents {
   'user:logged-out': UserLoggedOutEvent
   'user:password-reset': UserPasswordEvent
   'user:password-changed': UserPasswordEvent
+  'user:two-factor-enabled': UserSecurityEvent
+  'user:two-factor-disabled': UserSecurityEvent
+  'user:recovery-codes-regenerated': UserSecurityEvent
+  'user:passkey-added': UserSecurityEvent
+  'user:passkey-removed': UserSecurityEvent
 }
 
 /**
