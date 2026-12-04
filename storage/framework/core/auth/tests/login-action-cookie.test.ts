@@ -554,3 +554,100 @@ describe('POST /logout serves browser and API clients (#2795)', () => {
     finally { config.auth.browserSession = originalPolicy }
   })
 })
+
+describe('every sign-in action records users.last_login_at (#3606)', () => {
+  // An access review reads this to find accounts nobody uses any more, so a
+  // sign-in stamps it and a refresh, a refusal or a replay does not.
+  async function lastLoginAt(email: string): Promise<number | null> {
+    const row = await db.selectFrom('users').select(['last_login_at']).where('email', '=', email).executeTakeFirst() as { last_login_at?: unknown } | undefined
+    return parseSqlDateTime(row?.last_login_at ?? null)?.getTime() ?? null
+  }
+
+  async function clearStamps(): Promise<void> {
+    await db.updateTable('users').set({ last_login_at: null } as never).execute()
+  }
+
+  test('POST /login: a correct password stamps it, a wrong one does not', async () => {
+    await clearStamps()
+    const signedIn = new Date('2030-03-04T05:06:07.000Z')
+    setSystemTime(signedIn)
+    try {
+      expect((await LoginAction.handle(loginRequest(EMAIL, 'not-the-password')) as Response).status).toBe(401)
+      expect(await lastLoginAt(EMAIL)).toBeNull()
+
+      expect((await LoginAction.handle(loginRequest(EMAIL, PASSWORD)) as Response).status).toBe(200)
+      expect(await lastLoginAt(EMAIL)).toBe(signedIn.getTime())
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
+  test('POST /auth/refresh renews a session without counting as a sign-in', async () => {
+    const originalPolicy = config.auth.browserSession
+    config.auth.browserSession = { baselineLifetime: 2 * 60 * 1000, rememberedLifetime: 2 * 60 * 1000, withRefreshToken: true }
+    await clearStamps()
+    const signedIn = new Date('2030-03-04T05:06:07.000Z')
+    setSystemTime(signedIn)
+    try {
+      const login = await LoginAction.handle(loginRequest(EMAIL, PASSWORD)) as Response
+      const { refresh_token } = await login.json() as { refresh_token: string }
+
+      setSystemTime(new Date(signedIn.getTime() + 60_000))
+      expect((await RefreshTokenAction.handle(refreshRequest(refresh_token)) as Response).status).toBe(200)
+      expect(await lastLoginAt(EMAIL)).toBe(signedIn.getTime())
+    }
+    finally {
+      setSystemTime()
+      config.auth.browserSession = originalPolicy
+    }
+  })
+
+  test('POST /register signs the new account in, so it is its first sign-in', async () => {
+    const registered = new Date('2030-03-04T05:06:07.000Z')
+    setSystemTime(registered)
+    try {
+      expect((await RegisterAction.handle(registrationRequest('first-sign-in@example.com')) as Response).status).toBe(200)
+      expect(await lastLoginAt('first-sign-in@example.com')).toBe(registered.getTime())
+    }
+    finally {
+      setSystemTime()
+    }
+  })
+
+  test('POST /auth/magic-link/consume stamps it; a replayed link does not', async () => {
+    const originalMagicLink = config.auth.magicLink
+    config.auth.magicLink = { ...originalMagicLink, enabled: true }
+    await clearStamps()
+    const signedIn = new Date('2030-03-04T05:06:07.000Z')
+    setSystemTime(signedIn)
+    try {
+      const user = await db.selectFrom('users').select(['id', 'email']).where('email', '=', EMAIL).executeTakeFirstOrThrow()
+      const raw = 'magic-link-last-login-proof'
+      const now = sqlDateTime(new Date())
+      await db.insertInto('magic_link_tokens').values({
+        email: String(user.email),
+        user_id: Number(user.id),
+        token: createHash('sha256').update(raw).digest('hex'),
+        expires_at: sqlDateTime(new Date(Date.now() + 5 * 60 * 1000)),
+        consumed_at: null,
+        redirect_to: '/dashboard',
+        site_id: null,
+        created_at: now,
+        updated_at: now,
+      }).execute()
+      const request = { get: (key: string) => key === 'token' ? raw : undefined } as any
+
+      expect((await MagicLinkConsumeAction.handle(request) as Response).status).toBe(200)
+      expect(await lastLoginAt(EMAIL)).toBe(signedIn.getTime())
+
+      await clearStamps()
+      expect((await MagicLinkConsumeAction.handle(request) as Response).status).toBe(401)
+      expect(await lastLoginAt(EMAIL)).toBeNull()
+    }
+    finally {
+      setSystemTime()
+      config.auth.magicLink = originalMagicLink
+    }
+  })
+})

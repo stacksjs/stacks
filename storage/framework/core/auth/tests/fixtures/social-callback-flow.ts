@@ -129,6 +129,10 @@ try {
   // 4. Another browser holding the code cannot redeem it.
   const stolen = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code } })) as Response
   assert.equal(stolen.status, 401)
+  // The callback created the account and the stolen code bought nothing, so
+  // there is no sign-in yet for an access review to see (stacksjs/stacks#3606).
+  const beforeRedeem = await db.selectFrom('users').select(['last_login_at']).where('email', '=', 'octo@example.com').executeTakeFirstOrThrow() as { last_login_at: unknown }
+  assert.equal(beforeRedeem.last_login_at, null, 'a provider callback without a redeemed handoff is not a sign-in')
 
   // 5. The browser that holds the binding cookie can, once.
   const redeemed = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code }, cookie: browser })) as Response
@@ -139,6 +143,7 @@ try {
   assert.ok(redeemed.headers.getSetCookie().some(header => /HttpOnly/.test(header) && !header.startsWith('stacks_oauth_')), 'auth cookie set')
   const user = await db.selectFrom('users').selectAll().where('email', '=', 'octo@example.com').executeTakeFirstOrThrow()
   assert.ok(user.email_verified_at, 'a provider-verified sign-up starts verified')
+  assert.ok(user.last_login_at, 'the redeemed handoff records the sign-in')
 
   const again = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code }, cookie: browser })) as Response
   assert.equal(again.status, 401)

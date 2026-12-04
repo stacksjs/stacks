@@ -72,6 +72,12 @@ const request = {
   get: (key: string) => key === 'email' ? loginEmail : undefined,
 } as any
 
+// users.last_login_at feeds access reviews (stacksjs/stacks#3606).
+async function lastLoginAt(): Promise<Date | null> {
+  const row = await db.primary.selectFrom('users').where('id', '=', user.id).select(['last_login_at']).executeTakeFirst() as { last_login_at?: unknown } | undefined
+  return parseSqlDateTime(row?.last_login_at ?? null)
+}
+
 async function accessTokenCount(): Promise<number> {
   const rows = await db.primary.selectFrom('oauth_access_tokens').select('id').execute()
   return rows.length
@@ -123,6 +129,9 @@ try {
   assert.equal(await accessTokenCount(), 1)
   assert.equal((await db.primary.selectFrom('oauth_refresh_tokens').select('id').execute()).length, 0)
   assert.equal((await db.primary.selectFrom('webauthn_challenges').select('id').execute()).length, 0)
+  assert.equal((await lastLoginAt())?.getTime(), issuedAt.getTime(), 'a passkey sign-in records users.last_login_at')
+  // Cleared so a refused attempt below that stamped anyway would show.
+  await db.updateTable('users').set({ last_login_at: null } as never).where('id', '=', user.id).execute()
 
   const replay = await VerifyAuthenticationAction.handle(request) as Response
   assert.equal(replay.status, 401)
@@ -143,6 +152,7 @@ try {
   assert.equal(rejected.status, 401)
   assert.equal(rejected.headers.get('Set-Cookie'), null)
   assert.equal(await accessTokenCount(), 1)
+  assert.equal(await lastLoginAt(), null, 'a replayed, cloned or unverified passkey is not a sign-in')
 
   console.log('passkey login action OK')
 }

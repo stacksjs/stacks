@@ -38,6 +38,10 @@ const LoginAction = (await import('../../../../defaults/app/Actions/Auth/LoginAc
 setAmbientRequestContext(true)
 const failures: string[] = []
 const email = 'login-race@example.invalid'
+// users.last_login_at feeds access reviews (stacksjs/stacks#3606): a sign-in
+// that issued a credential stamps it, and nothing else does.
+const lastLoginAt = async (id = 1): Promise<unknown> =>
+  (await db.primary.selectFrom('users').where('id', '=', id).select(['last_login_at']).executeTakeFirst() as { last_login_at?: unknown } | undefined)?.last_login_at ?? null
 try {
   await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email VARCHAR(255), password TEXT, password_changed_at TIMESTAMP NULL, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
   await db.unsafe('CREATE TABLE sessions (id VARCHAR(255) PRIMARY KEY, user_id INTEGER, payload TEXT, expires_at TIMESTAMP, last_activity INTEGER, ip_address TEXT, user_agent TEXT)').execute()
@@ -95,6 +99,8 @@ try {
         }
         else if ('sessionId' in result) assert(await SessionAuth.check(result.sessionId))
         else assert(await findToken(result.token))
+        if (mode === 'action-2fa') assert.equal(await lastLoginAt(), null, 'a two-factor challenge is not a sign-in yet')
+        else assert(parseSqlDateTime(await lastLoginAt()), `${mode} must record the sign-in in users.last_login_at`)
       }
       else {
         if (mode === 'session') await assert.rejects(login)
@@ -104,6 +110,7 @@ try {
         assert.equal((await db.primary.selectFrom('oauth_access_tokens').selectAll().execute()).length, 0)
         assert.equal((await db.primary.selectFrom('oauth_refresh_tokens').selectAll().execute()).length, 0)
         assert.equal((await db.primary.selectFrom('two_factor_challenges').selectAll().execute()).length, 0)
+        assert.equal(await lastLoginAt(), null, 'a refused sign-in must not be recorded')
       }
       assert(changed, 'the competing operation must run after password verification')
     }
@@ -131,6 +138,7 @@ try {
       }), /synthetic credential rollback/)
       for (const table of ['sessions', 'oauth_access_tokens', 'oauth_refresh_tokens'])
         assert.equal((await db.primary.selectFrom(table).selectAll().execute()).length, 0, `${table} must roll back`)
+      assert.equal(await lastLoginAt(), null, 'a rolled-back sign-in must not be recorded')
     }
     catch (error) { failures.push(`${mode} rollback: ${String(error)}`) }
   }
@@ -188,6 +196,7 @@ try {
     await db.unsafe("CREATE TRIGGER reject_direct_login BEFORE INSERT ON oauth_refresh_tokens FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture direct login denied'").execute()
   else
     await db.unsafe("CREATE TRIGGER reject_direct_login BEFORE INSERT ON oauth_refresh_tokens BEGIN SELECT RAISE(ABORT, 'fixture direct login denied'); END").execute()
+  await db.updateTable('users').set({ last_login_at: null } as never).execute()
   try {
     const { User } = await import('@stacksjs/orm')
     const previous = await User.find(2)
@@ -200,6 +209,7 @@ try {
             await assert.rejects(mode === 'direct' ? Auth.loginUsingId(1)
               : Auth.requestToken({ email, password: 'old-synthetic-password' }, client.client.id, client.plainTextSecret), /fixture direct login denied/)
             assert((await Auth.user()) === initial, 'failed issuance must preserve the previous request principal')
+            assert.equal(await lastLoginAt(), null, 'a sign-in whose credential failed to issue must not be recorded')
           })
         }
         catch (error) { failures.push(`failed ${mode}/previous=${Boolean(initial)}: ${error}`) }
@@ -215,7 +225,16 @@ try {
     const result = await Auth.loginUsingId(1)
     assert(result)
     assert.equal(await Auth.user(), result.user, 'successful issuance establishes the new principal')
+    assert(parseSqlDateTime(await lastLoginAt()), 'loginUsingId must record the sign-in')
   })
+  try {
+    // The debugbar's "Sign in as" opts out: a developer acting as the user is
+    // not the user signing in.
+    await db.updateTable('users').set({ last_login_at: null } as never).where('id', '=', 1).execute()
+    assert(await Auth.loginUsingId(1, { recordSignIn: false }))
+    assert.equal(await lastLoginAt(), null, 'recordSignIn: false must leave last_login_at alone')
+  }
+  catch (error) { failures.push(`direct login without recording: ${error}`) }
   try {
     let rolledBackToken = ''
     await assert.rejects(async () => db.transaction(async () => {
@@ -228,6 +247,8 @@ try {
       assert.equal(Object.hasOwn(result.user.toJSON(), 'password'), false, 'hidden attributes stay hidden')
       assert.equal(typeof result.user.save, 'function', 'the result remains a model instance')
       rolledBackToken = result.token
+      // Stamped on the held transaction, or this read could not see it.
+      assert(parseSqlDateTime(await lastLoginAt(99)), 'the stamp must join the sign-in transaction')
       throw new Error('rollback transaction-local principal')
     }), /rollback transaction-local principal/)
     assert.equal(await findToken(rolledBackToken), null)

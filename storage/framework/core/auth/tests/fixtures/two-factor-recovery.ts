@@ -75,6 +75,12 @@ async function verify(challenge: string, code?: string): Promise<Response> {
   const submitted = code ?? await generateTwoFactorToken(secret)
   return VerifyAction.handle({ get: (key: string) => key === 'challenge_token' ? challenge : submitted } as never) as Promise<Response>
 }
+// users.last_login_at feeds access reviews (stacksjs/stacks#3606). The
+// password step only opens a challenge; the sign-in is the verified code.
+async function lastLoginAt(id: number): Promise<unknown> {
+  const row = await db.primary.selectFrom('users').where('id', '=', id).select(['last_login_at']).executeTakeFirst() as { last_login_at?: unknown } | undefined
+  return row?.last_login_at ?? null
+}
 const failures: string[] = []
 async function check(name: string, run: () => Promise<void>) {
   try { await setup(); await run(); console.log(`PASS ${name}`) }
@@ -88,13 +94,17 @@ try {
     const bystander = await createTwoFactorChallenge(2)
     assert.equal((await passwordResets(email(1)).resetPassword(resetToken, newPassword)).success, true)
     assert.equal((await verify(stale)).status, 401, 'a challenge issued before recovery must not mint a session afterward')
+    assert.equal(await lastLoginAt(1), null, 'a refused second factor is not a sign-in')
     assert.equal((await verify(bystander)).status, 200, 'another account remains unaffected')
+    assert.notEqual(await lastLoginAt(2), null, 'a verified second factor records the sign-in')
     const login = await LoginAction.handle({ get: (key: string) => key === 'email' ? email(1) : newPassword } as never) as Response
     assert.equal(login.status, 200)
     const challenge = await login.json() as { challenge_token: string, requires_two_factor: boolean }
     assert.equal(challenge.requires_two_factor, true)
+    assert.equal(await lastLoginAt(1), null, 'the password step alone is not a sign-in')
     const result = await verify(challenge.challenge_token)
     assert.equal(result.status, 200)
+    assert.notEqual(await lastLoginAt(1), null, 'the completed two-factor sign-in is recorded')
     assert(result.headers.get('Set-Cookie'))
     const pack = await result.json() as { access_token: string }
     assert(await findToken(pack.access_token))
