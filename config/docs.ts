@@ -217,6 +217,13 @@ const config: BunPressOptions = {
           ],
         },
         {
+          text: 'Security & Compliance',
+          collapsed: true,
+          items: [
+            { text: 'Secure Development', link: '/compliance/secure-development' },
+          ],
+        },
+        {
           text: 'Project',
           collapsed: true,
           items: [
