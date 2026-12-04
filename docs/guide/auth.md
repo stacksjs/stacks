@@ -357,7 +357,8 @@ export default defineListener({
 })
 ```
 
-Without `terms` the form asks for nothing. Sign-ups through a social provider
+Without `terms` the checkbox links the dashboard's own `/terms` and `/privacy`
+pages and the server checks nothing. Sign-ups through a social provider
 do not pass through the form, so an app that must hold every account to its
 terms also asks for them after sign-in.
 

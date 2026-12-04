@@ -496,13 +496,13 @@ export interface AuthOptions {
      * agreed to and when. A form rendered before `version` changed is refused
      * too, so nobody agrees to terms they were not shown.
      *
-     * Unset, the form asks for nothing: there is no page to link to, and a
-     * checkbox pointing at one that does not exist agrees to nothing.
+     * Unset, the checkbox links the dashboard's own `/terms` and `/privacy`
+     * pages and nothing is checked on the server.
      */
     terms?: {
       /** Where the terms of service are read, such as `/legal/terms`. */
       url: string
-      /** Where the privacy policy is read, linked beside the terms. */
+      /** Where the privacy policy is read, linked beside the terms. Unset, that link goes to `url`. */
       privacyUrl?: string
       /** The version of the terms in force, such as a date: `2026-11-01`. */
       version: string
