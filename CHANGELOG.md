@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.772...v0.75.773)
+
+## ✨ Features
+
+- **auth**: suspend and reinstate API keys ([11afdf8](https://github.com/stacksjs/stacks/commit/11afdf8)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **router**: throttle budgets hold across processes with a Redis cache ([1c650c9](https://github.com/stacksjs/stacks/commit/1c650c9)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate declarations and native skill catalog for key suspension ([b823ccf](https://github.com/stacksjs/stacks/commit/b823ccf)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.771...v0.75.772)
 
 ## 🐛 Bug Fixes
