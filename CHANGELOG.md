@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.769...v0.75.770)
+
+## 🐛 Bug Fixes
+
+- **env**: declare SUPPORTHQ_LOADER_URL ([3a22efb](https://github.com/stacksjs/stacks/commit/3a22efb)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.768...v0.75.769)
 
 ## ✨ Features
