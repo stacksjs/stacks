@@ -211,7 +211,7 @@ Parameters are stored on `request._middlewareParams[middlewareName]` and parsed 
 | `team` | Team | 3 | Ensures user belongs to a team (parameterized: `team:teamId`) |
 | `verified` | EnsureEmailIsVerified | 4 | Verifies email is confirmed |
 | `throttle` | Throttle | - | Rate limiting (parameterized: `throttle:60,1` or `throttle:100,5m`) |
-| `honeypot` | Honeypot | 2 | Refuses a submission whose hidden `_hp` field is filled or whose `_renderedMs` is under `config.forms.spam.minSubmitSeconds`; passes requests that send neither |
+| `honeypot` | Honeypot | 2 | Refuses a submission whose hidden `_hp` field is filled, whose `_renderedMs` is under `config.forms.spam.minSubmitSeconds`, or whose name field holds a link; passes requests that send neither field unless parameterized `honeypot:strict` |
 | `env:local` | EnvLocal | - | Only allows local environment |
 | `env:development` / `env:dev` | EnvDevelopment | - | Only allows development |
 | `env:staging` | EnvStaging | - | Only allows staging |

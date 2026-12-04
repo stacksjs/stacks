@@ -20,13 +20,13 @@ afterEach(() => {
   ;(config as { forms?: unknown }).forms = originalForms
 })
 
-function request(body: Record<string, unknown>): any {
-  return { all: () => ({ ...body }), get: (key: string) => body[key] }
+function request(body: Record<string, unknown>, params?: string): any {
+  return { all: () => ({ ...body }), get: (key: string) => body[key], ...(params ? { _middlewareParams: { honeypot: params } } : {}) }
 }
 
-async function statusOf(body: Record<string, unknown>): Promise<number> {
+async function statusOf(body: Record<string, unknown>, params?: string): Promise<number> {
   try {
-    await Honeypot.handle(request(body))
+    await Honeypot.handle(request(body, params))
     return 200
   }
   catch (error) {
@@ -68,6 +68,34 @@ describe('the honeypot middleware', () => {
       status = Number((error as { status?: number, statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode)
     }
     expect(status).toBe(422)
+  })
+})
+
+describe('signup spam', () => {
+  const linkName = '💰Rekor 70.000 TL bonus! https://bit.ly/4gqgm1l 💰'
+
+  test('refuses a link in the name, with or without the honeypot fields', async () => {
+    expect(await statusOf({ name: linkName, email: 'victim@example.com' })).toBe(422)
+    expect(await statusOf({ first_name: 'Visit www.spam.example', _hp: '', _renderedMs: 14_000 })).toBe(422)
+  })
+
+  test('says what is wrong with the name', async () => {
+    try {
+      await Honeypot.handle(request({ name: linkName }))
+      throw new Error('expected a refusal')
+    }
+    catch (error) {
+      expect(String((error as Error).message)).toContain('A name can’t contain a link')
+    }
+  })
+
+  test('honeypot:strict refuses a submission that skipped the page', async () => {
+    expect(await statusOf({ name: 'Ada Lovelace', email: 'ada@example.com' }, 'strict')).toBe(422)
+    expect(await statusOf({ name: 'Ada Lovelace', _hp: '', _renderedMs: 14_000 }, 'strict')).toBe(200)
+  })
+
+  test('plain honeypot still lets API clients through', async () => {
+    expect(await statusOf({ name: 'Ada Lovelace', email: 'ada@example.com' })).toBe(200)
   })
 })
 

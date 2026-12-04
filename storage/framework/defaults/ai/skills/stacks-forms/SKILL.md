@@ -30,16 +30,21 @@ reads. Supply the site identity from trusted request context. A null site id is
 the single-site/global context, not a tenant identity from a client.
 
 Public endpoints that are not persisted forms (a lead or contact form an app
-stores itself) use `checkSubmissionSpam({ honeypot, renderedAtMs }, policy)`
+stores itself) use `checkSubmissionSpam({ honeypot, renderedAtMs, names }, policy)`
 from `@stacksjs/forms/spam`: `honeypot` (answer as if it worked, store nothing),
-`too_fast` (under `minSubmitSeconds`, default 3) or null. submitForm uses the
+`too_fast` (under `minSubmitSeconds`, default 3), `link_in_name` (a URL, `www.`,
+domain-with-path or shortener in a name field; `rejectLinksInNames`, default
+on), `missing_fields` (only with `requireFields`) or null. submitForm uses the
 same check with `config.forms.spam`. No CAPTCHA, no third-party script; still
 rate-limit per address or IP.
 
 The same check is a route middleware: `.middleware('honeypot')` reads `_hp`
 and `_renderedMs` from the body, answers 422 for a filled trap and 429 for a
-form sent too fast, and passes a request that sends neither (so API clients
-keep working). `createHoneypot()` from `functions/honeypot` supplies the two
+form sent too fast, 422 for a link in a name field (`name`, `first_name`,
+`username`...), and passes a request that sends neither field (so API clients
+keep working). `.middleware('honeypot:strict')` refuses that last case too:
+use it on a web signup or contact route only its own page posts to, because
+scripted signup spam posts straight at the endpoint and skips the page. `createHoneypot()` from `functions/honeypot` supplies the two
 fields on the form side: feed its `set()` from a hidden input and spread its
 `fields()` into the submission. `POST /register` carries it by default, and
 `components/Dashboard/Auth/Register.stx` is the worked example.

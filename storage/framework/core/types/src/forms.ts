@@ -23,6 +23,8 @@ export interface FormsOptions {
     honeypot?: boolean
     /** Reject submissions arriving faster than a human could type. @default 3 */
     minSubmitSeconds?: number
+    /** Reject a link (URL, `www.`, domain with a path, shortener) in a name field. @default true */
+    rejectLinksInNames?: boolean
   }
 }
 
