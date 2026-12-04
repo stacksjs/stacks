@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.784...v0.75.785)
+
+## 🐛 Bug Fixes
+
+- **database**: bring the activity feed's new columns to existing apps on migrate ([f33469d](https://github.com/stacksjs/stacks/commit/f33469d)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.783...v0.75.784)
 
 ## ✨ Features
