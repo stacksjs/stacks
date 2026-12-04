@@ -102,10 +102,10 @@ export default defineModel({
       },
       commands: [
         'buddy new my-saas',
-        'buddy migrate --auth',
+        'buddy migrate',
         'buddy dev',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/get-started',
       related: ['multi-tenant-platforms', 'internal-tools', 'startups'],
     },
   },
@@ -138,18 +138,22 @@ export default defineModel({
       code: {
         file: 'app/Actions/Checkout.ts',
         code: `import { Action } from '@stacksjs/actions'
-import { commerce } from '@stacksjs/commerce'
+import { response } from '@stacksjs/router'
 
 export default new Action({
   name: 'Checkout',
   handle: async (request) => {
-    const cart = await commerce.carts.find(
-      request.get('cart_id'),
-    )
+    const cart = await Cart.find(request.get('cart_id'))
+    if (!cart)
+      return response.notFound({ error: 'Cart not found' })
 
-    const order = await commerce.orders.createFrom(cart)
+    const order = await Order.create({
+      customer_id: cart.customer_id,
+      total_amount: cart.total,
+      status: 'pending',
+    })
 
-    return await commerce.payments.charge(order)
+    return response.created({ order })
   },
 })`,
       },
@@ -158,7 +162,7 @@ export default new Action({
         'buddy seed',
         'buddy dev',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/commerce',
       related: ['marketplaces', 'content-sites', 'internal-tools'],
     },
   },
@@ -190,7 +194,7 @@ export default new Action({
       stack: ['commerce', 'auth', 'queues-and-mail', 'realtime-and-search'],
       code: {
         file: 'app/Jobs/PayoutSellers.ts',
-        code: `import { Every } from '@stacksjs/scheduler'
+        code: `import { Every } from '@stacksjs/types'
 
 export default {
   name: 'PayoutSellers',
@@ -211,7 +215,7 @@ export default {
         'buddy generate:migrations',
         'buddy queue:work',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/commerce',
       related: ['ecommerce', 'multi-tenant-platforms', 'background-jobs'],
     },
   },
@@ -266,7 +270,7 @@ export default defineModel({
         'buddy migrate',
         'buddy dev',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/cms',
       related: ['marketing-sites', 'documentation', 'agencies'],
     },
   },
@@ -314,11 +318,11 @@ const pageTitle = 'Stacks'
 </main>`,
       },
       commands: [
-        'buddy make:page pricing',
-        'buddy dev frontend',
+        'buddy make:view pricing',
+        'buddy dev:views',
         'buddy deploy',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/stx',
       related: ['content-sites', 'documentation', 'agencies'],
     },
   },
@@ -368,11 +372,11 @@ const pageTitle = 'Stacks'
 }`,
       },
       commands: [
-        'buddy dev docs',
+        'buddy dev:docs',
         'buddy generate:openapi',
-        'buddy build docs',
+        'buddy build:docs',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/buddy/build',
       related: ['open-source-libraries', 'apis', 'marketing-sites'],
     },
   },
@@ -417,11 +421,11 @@ const pageTitle = 'Stacks'
 }`,
       },
       commands: [
-        'buddy build mobile',
-        'buddy dev desktop',
-        'buddy deploy',
+        'buddy dev:desktop',
+        'buddy dev:ios',
+        'buddy build:android',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/mobile',
       related: ['apis', 'realtime', 'saas'],
     },
   },
@@ -466,9 +470,9 @@ route.group({ prefix: '/v1', middleware: ['auth'] }, () => {
       commands: [
         'buddy make:action Project/IndexAction',
         'buddy generate:openapi',
-        'buddy test --feature',
+        'buddy test:feature',
       ],
-      docs: '/docs',
+      docs: '/docs/basics/routing',
       related: ['mobile-and-desktop', 'documentation', 'background-jobs'],
     },
   },
@@ -503,12 +507,11 @@ route.group({ prefix: '/v1', middleware: ['auth'] }, () => {
         code: `import { broadcast } from '@stacksjs/realtime'
 
 export default async function (order) {
-  await broadcast
-    .private('team.' + order.team_id)
-    .emit('order:updated', {
-      id: order.id,
-      status: order.status,
-    })
+  await broadcast('order:updated', {
+    channel: 'team.' + order.team_id,
+    id: order.id,
+    status: order.status,
+  })
 }`,
       },
       commands: [
@@ -516,7 +519,7 @@ export default async function (order) {
         'buddy dev',
         'buddy queue:work',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/realtime',
       related: ['internal-tools', 'apis', 'mobile-and-desktop'],
     },
   },
@@ -567,7 +570,7 @@ export default async function (order) {
         'buddy queue:work --queue=integrations',
         'buddy queue:failed',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/queue',
       related: ['apis', 'realtime', 'enterprise'],
     },
   },
@@ -599,7 +602,7 @@ export default async function (order) {
       stack: ['ai', 'queues-and-mail', 'realtime-and-search', 'application-core'],
       code: {
         file: 'app/Jobs/SummariseTicket.ts',
-        code: `import { ai } from '@stacksjs/ai'
+        code: `import { summarize } from '@stacksjs/ai'
 
 export default {
   name: 'SummariseTicket',
@@ -609,7 +612,7 @@ export default {
   async handle({ ticketId }) {
     const ticket = await Ticket.find(ticketId)
 
-    ticket.summary = await ai.summarize(ticket.body)
+    ticket.summary = await summarize(ticket.body)
 
     await ticket.save()
   },
@@ -620,7 +623,7 @@ export default {
         'buddy queue:work --queue=ai',
         'buddy dev',
       ],
-      docs: '/docs',
+      docs: '/docs/packages/ai',
       related: ['background-jobs', 'apis', 'internal-tools'],
     },
   },
@@ -634,7 +637,7 @@ export default {
     page: {
       kicker: 'Workloads',
       headline: 'The admin panel reads your models, so it exists before you build it.',
-      lede: 'Internal tools are the software a company runs on and the software nobody is given time to build. The Stacks dashboard ships with model views, search, role-aware access, queue and deployment monitoring, and 150 or so components, so an operations screen is a page rather than a project.',
+      lede: 'Internal tools are the software a company runs on and the software nobody is given time to build. The Stacks dashboard ships with model views, search, role-aware access, queue and deployment monitoring, and 380-plus components, so an operations screen is a page rather than a project.',
       challenges: [
         { title: 'Nobody funds the back office', text: 'Support, finance, and operations end up in the database console because the admin never gets prioritised.' },
         { title: 'Access has to be real', text: 'An internal tool is a full-privilege surface, so roles, gates, and an audit trail are mandatory, not nice to have.' },
@@ -653,21 +656,25 @@ export default {
       code: {
         file: 'config/dashboard.ts',
         code: `export default {
-  path: '/admin',
+  enabled: true,
 
-  models: ['User', 'Team', 'Order', 'Subscription'],
+  access: {
+    '/dashboard/commerce': ['admin', 'superadmin'],
+    '/cms': ['admin', 'editor'],
+  },
 
-  widgets: ['revenue', 'signups', 'queue-health'],
-
-  auth: { middleware: ['auth', 'role:admin'] },
+  sections: {
+    analytics: { enabled: true },
+    data: { users: { enabled: true }, allModels: { enabled: true } },
+  },
 }`,
       },
       commands: [
-        'buddy dev dashboard',
+        'buddy dev:dashboard',
         'buddy make:model Ticket',
         'buddy migrate',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/dashboard',
       related: ['saas', 'ecommerce', 'enterprise'],
     },
   },
@@ -712,11 +719,11 @@ export default new Middleware({
 })`,
       },
       commands: [
-        'buddy make middleware ResolveTenant',
+        'buddy make:middleware ResolveTenant',
         'buddy domains:add customer.example',
         'buddy deploy',
       ],
-      docs: '/docs',
+      docs: '/docs/basics/middleware',
       related: ['saas', 'marketplaces', 'enterprise'],
     },
   },
@@ -749,21 +756,21 @@ export default new Middleware({
       stack: ['application-core', 'auth', 'testing', 'cloud-deploys'],
       code: {
         file: 'terminal',
-        code: `bun create stacks my-app
+        code: `panx buddy new my-app
 
 cd my-app
-buddy migrate --auth
+buddy migrate
 buddy dev
 
 // then, when it is time
 buddy deploy`,
       },
       commands: [
-        'bun create stacks my-app',
+        'panx buddy new my-app',
         'buddy dev',
         'buddy deploy',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/get-started',
       related: ['saas', 'solo-developers', 'internal-tools'],
     },
   },
@@ -796,24 +803,23 @@ buddy deploy`,
       code: {
         file: 'config/cloud.ts',
         code: `export default {
-  driver: 'aws',
+  project: { name: 'client-project' },
 
-  sites: {
-    main: {
-      domain: 'client.com',
-      subdomains: ['docs', 'api'],
-      cdn: true,
-      tls: true,
+  infrastructure: {
+    type: 'server',
+    driver: 'hetzner',
+    compute: {
+      server: { size: 'cax21', location: 'ash' },
     },
   },
 }`,
       },
       commands: [
-        'bun create stacks client-project',
+        'panx buddy new client-project',
         'buddy deploy',
         'buddy upgrade:dependencies',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/cloud/deployment',
       related: ['marketing-sites', 'content-sites', 'startups'],
     },
   },
@@ -845,21 +851,22 @@ buddy deploy`,
       stack: ['auth', 'cloud-deploys', 'testing', 'application-core'],
       code: {
         file: 'app/Gates.ts',
-        code: `import { gate } from '@stacksjs/auth'
+        code: `import { defineGates } from '@stacksjs/auth'
 
-gate.define('order.refund', (user, order) => {
-  return user.hasRole('finance')
-    && order.team_id === user.team_id
-})
-
-gate.define('report.export', user => user.hasRole('analyst'))`,
+export default defineGates({
+  gates: {
+    'order.refund': (user, order) =>
+      user.hasRole('finance') && order.team_id === user.team_id,
+    'report.export': user => user.hasRole('analyst'),
+  },
+})`,
       },
       commands: [
         'buddy env:encrypt',
-        'buddy migrate --diff',
+        'buddy migrate --dry-run',
         'buddy test',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/auth',
       related: ['multi-tenant-platforms', 'internal-tools', 'background-jobs'],
     },
   },
@@ -909,7 +916,7 @@ export default new Action({
         'buddy dev',
         'buddy deploy',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/intro',
       related: ['startups', 'marketing-sites', 'open-source-libraries'],
     },
   },
@@ -959,7 +966,7 @@ export default new Action({
         'buddy test',
         'buddy lint:fix',
       ],
-      docs: '/docs',
+      docs: '/docs/guide/buddy/build',
       related: ['documentation', 'solo-developers', 'agencies'],
     },
   },

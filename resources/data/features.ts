@@ -658,12 +658,12 @@ export default defineEvents({
 
 // resources/views/orders.stx, inside <script client>
 //
-//   import { useChannel } from '@stacksjs/stx/composables'
-//   const channel = useChannel(\`orders.\${orderId}\`)
 //   const status = state('processing')
+//   const { onMessage } = useWebSocket(\`/ws/orders/\${orderId}\`)
 //
-//   channel.on('order:updated', (payload) => {
-//     status.set(payload.status)
+//   onMessage((payload) => {
+//     if (payload.event === 'order:updated')
+//       status.set(payload.status)
 //   })`,
       },
       commands: [
