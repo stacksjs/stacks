@@ -78,6 +78,8 @@ export interface FrameworkEnv {
   SUPPORTHQ_PROJECT_ID: string | undefined
   SUPPORTHQ_ENABLED: boolean | undefined
   SUPPORTHQ_MESSENGER: boolean | undefined
+  // Where the messenger script loads from; defaults to `${SUPPORTHQ_URL}/support.js`.
+  SUPPORTHQ_LOADER_URL: string | undefined
   // The geocoding driver config/maps.ts uses (stacksjs/stacks#3564).
   MAPS_DRIVER: 'mapshq' | 'nominatim' | 'photon' | undefined
   MAPSHQ_API_URL: string | undefined

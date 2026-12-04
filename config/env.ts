@@ -141,6 +141,7 @@ const envSchema = defineEnv({
   },
   SUPPORTHQ_ENABLED: { validation: schema.boolean(), default: false },
   SUPPORTHQ_MESSENGER: { validation: schema.boolean(), default: false },
+  SUPPORTHQ_LOADER_URL: { validation: schema.string(), default: '' },
 
   COMMSHQ_URL: {
     validation: schema.string(),
