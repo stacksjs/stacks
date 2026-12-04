@@ -2,7 +2,7 @@
   "name": "@stacksjs/chat",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.776",
+  "version": "0.75.777",
   "description": "Easily interact with chat APIs.",
   "author": "Chris Breuer",
   "contributors": [

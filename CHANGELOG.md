@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.776...v0.75.777)
+
+## ✨ Features
+
+- **router**: resetThrottle forgets the throttle's limits and counts ([00dd325](https://github.com/stacksjs/stacks/commit/00dd325)) _(by Chris Breuer)_
+- **hq**: counters list the units they have not stored yet ([0e2553a](https://github.com/stacksjs/stacks/commit/0e2553a)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.775...v0.75.776)
 
 ## ✨ Features
