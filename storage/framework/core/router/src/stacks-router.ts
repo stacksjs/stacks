@@ -3327,12 +3327,13 @@ function formPage(req: Request): string | null {
     if (host !== page.host)
       return null
     const origin = req.headers.get('origin')
-    if (origin && origin !== 'null' && origin !== page.origin)
+    if (origin && origin !== page.origin)
       return null
   }
-  if (page.pathname.startsWith('//'))
+  const target = `${page.pathname}${page.search}`
+  if (!isLocalPagePath(target))
     return null
-  return `${page.pathname}${page.search}`
+  return target
 }
 
 /**
@@ -3995,7 +3996,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
       ;(errors ??= Object.create(null))[field] = messages
     }
-    return errors ? validationRefusal(req, errors) : undefined
+    return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
   }
 
   if (typeof action.authorize !== 'function' && typeof action.before !== 'function' && asyncValidationEntries.length === 0) {
@@ -4242,7 +4243,40 @@ function validateActionInputSync(
 }
 
 export async function validateActionInput(req: EnhancedRequest, validations: ActionValidations): Promise<ValidationResult> {
-  return validateActionInputSync(req, validations)
+  const syncResult = validateActionInputSync(req, validations)
+  if (!syncResult.valid)
+    return syncResult
+
+  const asyncEntries = Object.entries(validations).filter(([, validation]) =>
+    typeof (validation.rule as { validateAsync?: unknown })?.validateAsync === 'function',
+  )
+  if (asyncEntries.length === 0)
+    return syncResult
+
+  const compiledEntries = compileActionValidationEntries(validations)
+  const input = getRequestInput(req, compiledEntries, true, req.url.includes('?'))
+  let errors: Record<string, string[]> | undefined
+  for (const [field, validation] of asyncEntries) {
+    const rule = validation.rule as unknown as { validateAsync: (value: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
+    let result: { valid: boolean, errors?: Array<{ message: string }> }
+    try {
+      result = await rule.validateAsync(input[field])
+    }
+    catch {
+      result = { valid: false, errors: [{ message: `${field} validation failed` }] }
+    }
+    if (result.valid) continue
+    const { decorate } = createValidationFieldLabel(field)
+    const messages = typeof validation.message === 'string'
+      ? [validation.message]
+      : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
+    ;(errors ??= Object.create(null))[field] = messages
+  }
+  if (errors) {
+    delete (req as EnhancedRequest & { _validatedInput?: Record<string, unknown> })._validatedInput
+    return { valid: false, errors }
+  }
+  return syncResult
 }
 
 function modelValidationRules(model: any): ActionValidations | undefined {
@@ -4402,14 +4436,16 @@ function getRequestInput(
 
       const validatorName = (validation.rule as { name?: string })?.name
       if (validatorName === 'number') {
-        // `Number.isFinite()` guard so malformed inputs (`"abc"`,
-        // `"NaN"`, `"Infinity"`) stay as strings — the validator then
-        // emits its natural "Must be a number" error rather than us
-        // swallowing the bad value as 0.
-        const n = Number(value)
-        if (Number.isFinite(n)) {
-          input[field] = n
-          coerced = true
+        // Require a finite decimal literal so empty/whitespace strings (`""`,
+        // `"   "`) and malformed inputs (`"abc"`, `"NaN"`, `"Infinity"`) stay
+        // as strings instead of silently coercing to `0` via `Number("")`.
+        const trimmed = value.trim()
+        if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+          const n = Number(trimmed)
+          if (Number.isFinite(n)) {
+            input[field] = n
+            coerced = true
+          }
         }
       }
       else if (validatorName === 'boolean') {
@@ -5572,6 +5608,60 @@ function addFormValue(body: Record<string, unknown>, key: string, value: unknown
     body[key] = [body[key], value]
 }
 
+const DEFAULT_MAX_TEXT_BODY_BYTES = 10 * 1024 * 1024 // 10 MiB
+
+async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT_BODY_BYTES): Promise<string> {
+  const declaredLength = request.headers.get('content-length')
+  if (declaredLength) {
+    const parsedLength = Number(declaredLength)
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+      throw new HttpError(413, 'Payload Too Large')
+    }
+  }
+
+  const stream = request.body
+  if (!stream || typeof stream.getReader !== 'function') {
+    const raw = await request.text()
+    if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
+      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+      throw new HttpError(413, 'Payload Too Large')
+    }
+    return raw
+  }
+
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+        throw new HttpError(413, 'Payload Too Large')
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+
+  if (chunks.length === 0) return ''
+  if (chunks.length === 1) return new TextDecoder().decode(chunks[0])
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(merged)
+}
+
 /**
  * Parse request body and attach to request object
  */
@@ -5597,10 +5687,10 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
       // the middleware chain returns a proper "Invalid JSON body"
       // response. Empty body is still allowed (Content-Length: 0 →
       // empty string → no parse attempt). See stacksjs/stacks#1859 H-5.
-      // Read directly instead of awaiting a one-line async helper. Keep the
-      // exact bytes so rawBody() remains suitable for webhook signatures, and
-      // so the replacement body readers can serve the consumed request.
-      const raw = await (req as unknown as Request).text()
+      // Read directly with a byte cap so unbounded bodies cannot OOM the
+      // process. Keep the exact bytes so rawBody() remains suitable for
+      // webhook signatures and replacement body readers.
+      const raw = await readBoundedTextBody(req as unknown as Request)
       ;req._rawBody = raw
       ;req._rawBodyContentType = contentType
       if (raw.length === 0) {
@@ -5619,7 +5709,7 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
       }
     }
     else if (mediaType.includes('application/x-www-form-urlencoded')) {
-      const text = await req.clone().text()
+      const text = await readBoundedTextBody(req.clone())
       const params = new URLSearchParams(text)
       const formBody = Object.create(null) as NonNullable<EnhancedRequest['formBody']>
       params.forEach((value, key) => {
@@ -6165,9 +6255,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         // fallback so literal percent signs and encoded-looking filenames
         // retain the same path that was signed.
         const params = (req as Request & { params?: Record<string, string> }).params
-        const rawPath = params?.path
-          ? params.path
-          : decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
+        let rawPath: string
+        if (params?.path) {
+          rawPath = params.path
+        }
+        else {
+          try {
+            rawPath = decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
+          }
+          catch {
+            return new Response('Bad Request', { status: 400 })
+          }
+        }
 
         if (!token || typeof rawPath !== 'string' || rawPath.length === 0) {
           return new Response('Forbidden', { status: 403 })

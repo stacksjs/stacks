@@ -5,7 +5,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'] as const)
 
 export type SameOriginDecision
   = | { readonly allowed: true, readonly reason: 'safe-method' | 'bearer-auth' | 'same-origin' | 'no-browser-origin' }
-    | { readonly allowed: false, readonly reason: 'cross-site-fetch-metadata' | 'null-origin' | 'origin-mismatch' | 'referer-mismatch' | 'malformed-origin' }
+    | { readonly allowed: false, readonly reason: 'cross-site-fetch-metadata' | 'null-origin' | 'origin-mismatch' | 'referer-mismatch' | 'malformed-origin' | 'missing-origin' }
 
 function normalizeHost(raw: string): string {
   const lower = raw.trim().toLowerCase()
@@ -28,35 +28,43 @@ function normalizeHost(raw: string): string {
   return lower
 }
 
-function trustedConfiguredHosts(): ReadonlySet<string> {
-  const hosts = new Set<string>()
+function normalizedOrigin(url: URL): string {
+  return `${url.protocol}//${normalizeHost(url.host)}`
+}
+
+function trustedConfiguredOrigins(): ReadonlySet<string> {
+  const origins = new Set<string>()
   for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL]) {
     if (!raw)
       continue
     try {
       const parsed = new URL(raw.trim())
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
-        hosts.add(normalizeHost(parsed.host))
+        origins.add(normalizedOrigin(parsed))
     }
     catch {
       // Ignore malformed env URLs
     }
   }
-  return hosts
+  return origins
 }
 
-function requestAllowedHosts(request: Request): ReadonlySet<string> {
-  const allowed = new Set<string>(trustedConfiguredHosts())
-  const hostHeader = request.headers.get('host')
-  if (hostHeader)
-    allowed.add(normalizeHost(hostHeader))
+function requestAllowedOrigins(request: Request): ReadonlySet<string> {
+  const allowed = new Set<string>(trustedConfiguredOrigins())
+  let requestProtocol: 'http:' | 'https:' = 'https:'
   try {
     const url = new URL(request.url)
-    allowed.add(normalizeHost(url.host))
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      requestProtocol = url.protocol
+      allowed.add(normalizedOrigin(url))
+    }
   }
   catch {
     // Request URL may be relative in unit harnesses
   }
+  const hostHeader = request.headers.get('host')
+  if (hostHeader)
+    allowed.add(`${requestProtocol}//${normalizeHost(hostHeader)}`)
   return allowed
 }
 
@@ -81,7 +89,7 @@ export function evaluateSameOriginRequest(request: Request): SameOriginDecision 
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
     return { allowed: false, reason: 'cross-site-fetch-metadata' }
 
-  const allowedHosts = requestAllowedHosts(request)
+  const allowedOrigins = requestAllowedOrigins(request)
 
   const originHeader = request.headers.get('origin')?.trim()
   if (originHeader !== undefined) {
@@ -96,7 +104,7 @@ export function evaluateSameOriginRequest(request: Request): SameOriginDecision 
     }
     if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:')
       return { allowed: false, reason: 'malformed-origin' }
-    if (!allowedHosts.has(normalizeHost(parsedOrigin.host)))
+    if (!allowedOrigins.has(normalizedOrigin(parsedOrigin)))
       return { allowed: false, reason: 'origin-mismatch' }
     return { allowed: true, reason: 'same-origin' }
   }
@@ -110,10 +118,15 @@ export function evaluateSameOriginRequest(request: Request): SameOriginDecision 
     catch {
       return { allowed: false, reason: 'referer-mismatch' }
     }
-    if (!allowedHosts.has(normalizeHost(parsedReferer.host)))
+    if (parsedReferer.protocol !== 'http:' && parsedReferer.protocol !== 'https:')
+      return { allowed: false, reason: 'referer-mismatch' }
+    if (!allowedOrigins.has(normalizedOrigin(parsedReferer)))
       return { allowed: false, reason: 'referer-mismatch' }
     return { allowed: true, reason: 'same-origin' }
   }
+
+  if (!fetchSite && request.headers.get('cookie')?.trim())
+    return { allowed: false, reason: 'missing-origin' }
 
   return { allowed: true, reason: 'no-browser-origin' }
 }

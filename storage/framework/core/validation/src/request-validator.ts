@@ -75,19 +75,45 @@ export async function validate<T = Record<string, unknown>>(request: RequestLike
   }
 
   // Run async validation rules (such as FileValidator.mime() / .clean()) that
-  // require inspecting bytes or calling scanners asynchronously.
+  // require inspecting bytes or calling scanners asynchronously, including
+  // nested object shapes and array elements.
+  const arrayElementSymbol = Symbol.for('stacks.validation.arrayElement')
   const asyncErrors: Record<string, { message: string }[]> = Object.create(null)
-  for (const [field, rule] of Object.entries(ruleObject)) {
-    const validateAsync = (rule as { validateAsync?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> }> }).validateAsync
-    if (typeof validateAsync !== 'function')
-      continue
-    const value = (result.value as Record<string, unknown> | undefined)?.[field] ?? input[field]
-    if (value === undefined || value === null)
-      continue
-    const asyncResult = await validateAsync.call(rule, value)
-    if (!asyncResult.valid) {
-      asyncErrors[field] = asyncResult.errors
+  const runAsyncRule = async (fieldPath: string, rule: unknown, value: unknown): Promise<void> => {
+    if (value === undefined || value === null || !rule || typeof rule !== 'object')
+      return
+
+    const validateAsync = (rule as { validateAsync?: (val: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }).validateAsync
+    if (typeof validateAsync === 'function') {
+      const asyncResult = await validateAsync.call(rule, value)
+      if (!asyncResult.valid) {
+        asyncErrors[fieldPath] = asyncResult.errors ?? [{ message: 'is invalid' }]
+      }
+      return
     }
+
+    const getShape = (rule as { getShape?: () => Record<string, unknown> }).getShape
+    if (typeof getShape === 'function' && typeof value === 'object' && !Array.isArray(value)) {
+      const shape = getShape.call(rule)
+      if (shape && typeof shape === 'object') {
+        for (const [childKey, childRule] of Object.entries(shape)) {
+          await runAsyncRule(`${fieldPath}.${childKey}`, childRule, (value as Record<string, unknown>)[childKey])
+        }
+      }
+      return
+    }
+
+    const elementRule = (rule as Record<symbol, unknown>)[arrayElementSymbol]
+    if (elementRule && Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        await runAsyncRule(`${fieldPath}.${i}`, elementRule, value[i])
+      }
+    }
+  }
+
+  for (const [field, rule] of Object.entries(ruleObject)) {
+    const value = (result.value as Record<string, unknown> | undefined)?.[field] ?? input[field]
+    await runAsyncRule(field, rule, value)
   }
   if (Object.keys(asyncErrors).length > 0) {
     applyFieldMessages(asyncErrors, ruleObject, messages, input)

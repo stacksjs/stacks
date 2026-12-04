@@ -87,7 +87,7 @@ export function isInteger(v: unknown): boolean {
 }
 
 export function isFloat(v: unknown): boolean {
-  return isNumber(v) && !Number.isInteger(v)
+  return isNumber(v) && Number.isFinite(v) && !Number.isInteger(v)
 }
 
 export function isPositive(v: unknown): boolean {
@@ -103,7 +103,7 @@ export function isEven(v: unknown): boolean {
 }
 
 export function isOdd(v: unknown): boolean {
-  return isNumber(v) && v % 2 !== 0
+  return isNumber(v) && Number.isInteger(v) && v % 2 !== 0
 }
 
 export function isEvenOrOdd(v: unknown): 'even' | 'odd' {

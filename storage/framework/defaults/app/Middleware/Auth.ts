@@ -11,11 +11,11 @@ import { Middleware, parseBearerToken } from '@stacksjs/router'
  * token-authenticated and exempt - and authentication then fell back to the
  * session cookie, a cookie-authenticated request with CSRF skipped.
  */
-function bearerToken(request: any): string | null {
+function authorizationHeader(request: any): string | null {
   const header
     = (typeof request.header === 'function' && request.header('authorization'))
       || request.headers?.get?.('authorization')
-  return parseBearerToken(typeof header === 'string' ? header : null)
+  return typeof header === 'string' ? header : null
 }
 
 async function stampTokenUser(request: any, token: string): Promise<void> {
@@ -33,8 +33,11 @@ export default new Middleware({
   priority: 1,
 
   async handle(request) {
-    const token = bearerToken(request)
-    if (token) {
+    const authHeader = authorizationHeader(request)
+    if (authHeader && /^\s*bearer\b/i.test(authHeader)) {
+      const token = parseBearerToken(authHeader)
+      if (!token)
+        throw new HttpError(401, 'Unauthorized. Invalid bearer token.')
       await stampTokenUser(request, token)
       return
     }

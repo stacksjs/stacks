@@ -6,13 +6,13 @@ export default new Middleware({
   name: 'EnvNotStaging',
   priority: 1,
   async handle() {
-    const currentEnv = config.app.env || 'local'
+    const currentEnv = (config.app.env ?? '').trim().toLowerCase()
 
-    // Block access in staging environment (allow all others)
-    if (currentEnv === 'staging') {
+    // Fail closed when environment is unset or staging
+    if (!currentEnv || currentEnv === 'staging') {
       throw new HttpError(
         403,
-        `Access denied. This route is not available in staging environment. Current environment: ${currentEnv}`,
+        'Access denied. This route is not available in staging environment.',
       )
     }
   },

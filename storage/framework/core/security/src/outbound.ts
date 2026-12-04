@@ -109,6 +109,7 @@ function privateIpv6(address: string): boolean {
     return privateIpv4(`${g[1]! >> 8}.${g[1]! & 255}.${g[2]! >> 8}.${g[2]! & 255}`) // 6to4
   return (g[0]! & 0xFE00) === 0xFC00 // unique local fc00::/7
     || (g[0]! & 0xFFC0) === 0xFE80 // link-local fe80::/10
+    || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
     || (g[0]! & 0xFF00) === 0xFF00 // multicast
     || (g[0] === 0x2001 && g[1] === 0x0DB8) // documentation
     || (g[0] === 0x2001 && g[1]! < 0x0200) // Teredo and other IETF assignments

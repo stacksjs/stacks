@@ -213,9 +213,9 @@ function allowedRequestHeaders(requested: string | null, cfg: ResolvedCorsConfig
   const wanted = (requested ?? '').split(',').map(header => header.trim()).filter(Boolean)
   if (wanted.length === 0)
     return cfg.allowedHeaders.filter(header => header !== '*')
-  if (cfg.allowedHeaders.includes('*'))
+  if (!cfg.credentials && cfg.allowedHeaders.includes('*'))
     return wanted
-  const allowed = new Set(cfg.allowedHeaders.map(header => header.toLowerCase()))
+  const allowed = new Set(cfg.allowedHeaders.filter(header => header !== '*').map(header => header.toLowerCase()))
   return wanted.filter(header => allowed.has(header.toLowerCase()))
 }
 

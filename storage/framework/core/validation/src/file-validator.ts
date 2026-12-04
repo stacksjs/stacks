@@ -113,7 +113,20 @@ function sameMime(detected: string, allowed: string): boolean {
 }
 
 /** Types the sniffer always recognises, so bytes it cannot place are not one of them. */
-const SNIFFABLE = new Set(['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'])
+const SNIFFABLE = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'application/pdf',
+  'application/zip',
+  'video/mp4',
+  'video/webm',
+  'audio/wav',
+])
 
 /**
  * Mimetype list used by `.image()`. Intentionally limited to formats
@@ -234,9 +247,13 @@ export class FileValidator {
       const { detectMimeFromMagicBytes } = await loadModule<typeof import('@stacksjs/storage/mime-verify')>(MIME_VERIFY_MODULE)
       const detected = detectMimeFromMagicBytes(bytes)
       if (detected === null) {
-        // Nothing recognisable. Refuse when every allowed type is one the
-        // sniffer knows, since a real file of that type would have matched.
-        return normalized.every(m => SNIFFABLE.has(m)) ? `does not look like ${allowed.join(' or ')}` : null
+        // Nothing recognisable. Refuse if the file's claimed MIME is one the
+        // sniffer recognises (e.g. plain text claiming image/png alongside
+        // text/plain in the allow-list) or if every allowed type is sniffable.
+        const claimed = mimetypeOf(file)?.toLowerCase()
+        if ((claimed && SNIFFABLE.has(claimed)) || normalized.every(m => SNIFFABLE.has(m)))
+          return `does not look like ${claimed && SNIFFABLE.has(claimed) ? claimed : allowed.join(' or ')}`
+        return null
       }
       return normalized.some(m => sameMime(detected, m)) ? null : `is ${detected}, not ${allowed.join(' or ')}`
     }, 'mime')
