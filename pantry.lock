@@ -54,6 +54,7 @@
         "@stacksjs/cms": "0.75.790",
         "@stacksjs/collections": "0.75.790",
         "@stacksjs/commerce": "0.75.790",
+        "@stacksjs/compliance": "0.75.790",
         "@stacksjs/composables": "0.75.790",
         "@stacksjs/config": "0.75.790",
         "@stacksjs/cron": "0.75.790",
@@ -382,6 +383,7 @@
         "@stacksjs/cms": "0.75.790",
         "@stacksjs/collections": "0.75.790",
         "@stacksjs/commerce": "0.75.790",
+        "@stacksjs/compliance": "0.75.790",
         "@stacksjs/config": "0.75.790",
         "@stacksjs/database": "0.75.790",
         "@stacksjs/debugbar": "0.75.790",
@@ -591,6 +593,17 @@
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/validation": "workspace:*",
         "ts-spreadsheets": "^0.2.6"
+      },
+      "devDependencies": {
+        "better-dx": "^0.2.42"
+      }
+    },
+    "storage/framework/core/compliance": {
+      "name": "@stacksjs/compliance",
+      "version": "0.75.790",
+      "dependencies": {
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/types": "workspace:*"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"

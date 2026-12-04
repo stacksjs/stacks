@@ -44,6 +44,7 @@
         "@stacksjs/cms": "0.75.790",
         "@stacksjs/collections": "0.75.790",
         "@stacksjs/commerce": "0.75.790",
+        "@stacksjs/compliance": "0.75.790",
         "@stacksjs/composables": "0.75.790",
         "@stacksjs/config": "0.75.790",
         "@stacksjs/cron": "0.75.790",
@@ -391,6 +392,7 @@
         "@stacksjs/cms": "0.75.790",
         "@stacksjs/collections": "0.75.790",
         "@stacksjs/commerce": "0.75.790",
+        "@stacksjs/compliance": "0.75.790",
         "@stacksjs/config": "0.75.790",
         "@stacksjs/database": "0.75.790",
         "@stacksjs/debugbar": "0.75.790",
@@ -600,6 +602,17 @@
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/validation": "workspace:*",
         "ts-spreadsheets": "^0.2.6",
+      },
+      "devDependencies": {
+        "better-dx": "^0.2.42",
+      },
+    },
+    "storage/framework/core/compliance": {
+      "name": "@stacksjs/compliance",
+      "version": "0.75.790",
+      "dependencies": {
+        "@stacksjs/config": "workspace:*",
+        "@stacksjs/types": "workspace:*",
       },
       "devDependencies": {
         "better-dx": "^0.2.42",
@@ -1837,6 +1850,8 @@
     "@stacksjs/collections": ["@stacksjs/collections@workspace:storage/framework/core/collections"],
 
     "@stacksjs/commerce": ["@stacksjs/commerce@workspace:storage/framework/core/commerce"],
+
+    "@stacksjs/compliance": ["@stacksjs/compliance@workspace:storage/framework/core/compliance"],
 
     "@stacksjs/components": ["@stacksjs/components@0.2.983", "", { "dependencies": { "@iconify-json/f7": "^1.2.2", "@stacksjs/stx": "0.2.983", "@stacksjs/ts-css": "^0.3.11", "bun-plugin-stx": "0.2.983", "ts-syntax-highlighter": "^0.2.20", "ts-video-player": "^0.1.11" } }, "sha512-q8QWPwvyHM4dQAzUrxlevzTMwQVOkAzCTgS2peooA6jUZCE0cg91P88o6c5cw3hazf9jmvtz+Gi3VM0PwkJALQ=="],
 
