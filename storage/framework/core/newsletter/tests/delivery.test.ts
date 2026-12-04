@@ -7,6 +7,15 @@ describe('channel-neutral delivery primitives', () => {
     expect(allocateDeliveryVariant('contact-42', variants)).toEqual(allocateDeliveryVariant('contact-42', variants))
   })
 
+  test('splits fractional allocations summing to 1 and validates all allocations upfront', () => {
+    const fractional = [{ id: 'a', allocation: 0.5 }, { id: 'b', allocation: 0.5 }]
+    const picked = new Set(Array.from({ length: 40 }, (_, i) => allocateDeliveryVariant(`user-${i}`, fractional).id))
+    expect(picked.size).toBe(2)
+
+    expect(() => allocateDeliveryVariant('user-1', [{ id: 'a', allocation: 10 }, { id: 'b', allocation: -5 }]))
+      .toThrow('non-negative')
+  })
+
   test('builds a stable recipient delivery key', () => {
     expect(deliveryIdempotencyKey({ teamId: 2, campaignId: 9, channel: 'sms', recipient: ' +15551234567 ' }))
       .toBe('delivery:2:9:sms:+15551234567:once')

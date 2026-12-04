@@ -92,13 +92,13 @@ function pathParamRejection(value: string, options: SanitizePathParamOptions): P
   if (CONTROL_CHARS.test(value)) {
     return 'control-char'
   }
-  if (value.startsWith('/') || /^[A-Z]:[\\/]/i.test(value)) {
+  if (value.startsWith('/') || value.startsWith('\\') || /^[A-Z]:/i.test(value)) {
     return 'absolute-path'
   }
   // `..` as a segment OR `..` adjacent to a separator. Plain `..foo`
   // is fine (a filename starting with two dots). Same logic for both
   // POSIX and Windows separators.
-  if (/(^|[\\/])\.\.([\\/]|$)/.test(value)) {
+  if (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) {
     return 'traversal'
   }
   if (!options.allowSlashes && /[\\/]/.test(value)) {

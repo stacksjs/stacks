@@ -134,4 +134,11 @@ describe('signed links behind a proxy', () => {
     expect(verifySignedUrl(`${signed}&signature=deadbeef`)).toEqual({ valid: false, reason: 'invalid-signature' })
     expect(verifySignedUrl(`${signed}&expires=9999999999`)).toEqual({ valid: false, reason: 'invalid-signature' })
   })
+
+  test('rejects protocol-relative URLs and non-finite expiry on signUrl, and fails closed on malformed URLs in verifySignedUrl', () => {
+    expect(() => signUrl('//evil.example/steal')).toThrow('protocol-relative')
+    expect(() => signUrl('/ok', { ttl: Number.NaN })).toThrow('finite')
+    expect(() => signUrl('/ok', { expiresAt: Number.POSITIVE_INFINITY })).toThrow('finite')
+    expect(verifySignedUrl('http://[::1')).toEqual({ valid: false, reason: 'invalid-signature' })
+  })
 })

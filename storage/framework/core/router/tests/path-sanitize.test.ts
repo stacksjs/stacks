@@ -78,6 +78,8 @@ describe('sanitizePathParam', () => {
     ['/\0', 'null-byte'],
     ['/\n', 'control-char'],
     ['/../file', 'absolute-path'],
+    ['\\\\server\\share\\file', 'absolute-path', { allowSlashes: true }],
+    ['C:foo.txt', 'absolute-path'],
     ['C:\\..\\file', 'absolute-path'],
     ['c:/file', 'absolute-path'],
     ['..', 'traversal'],

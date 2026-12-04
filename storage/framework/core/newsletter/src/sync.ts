@@ -78,7 +78,13 @@ export function syncDecision(email: string, state: SyncContactState): SyncDecisi
   if (state.listStatus === 'unsubscribed')
     return 'skip-unsubscribed'
 
-  return state.listStatus === 'subscribed' ? 'existing' : 'add'
+  if (state.listStatus === 'bounced')
+    return 'skip-suppressed'
+
+  if (state.listStatus === 'subscribed' || state.listStatus === 'pending')
+    return 'existing'
+
+  return 'add'
 }
 
 export async function syncListSubscribers(

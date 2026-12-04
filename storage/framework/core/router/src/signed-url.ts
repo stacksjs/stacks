@@ -133,6 +133,8 @@ export interface SignedUrlOptions {
  */
 export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   const secret = getSigningSecret()
+  if (input.startsWith('//'))
+    throw new Error('[router] signUrl: protocol-relative URLs are not allowed.')
   const url = /^https?:\/\//i.test(input)
     ? new URL(input)
     : new URL(input.startsWith('/') ? input : `/${input}`, configuredAppOrigin() ?? 'https://localhost')
@@ -144,9 +146,13 @@ export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   }
 
   if (options.ttl !== undefined) {
-    url.searchParams.set(EXPIRES_PARAM, String(Math.floor(Date.now() / 1000) + options.ttl))
+    if (!Number.isFinite(options.ttl))
+      throw new Error('[router] signUrl: `ttl` must be a finite number.')
+    url.searchParams.set(EXPIRES_PARAM, String(Math.floor(Date.now() / 1000) + Math.floor(options.ttl)))
   }
   else if (options.expiresAt !== undefined) {
+    if (!Number.isFinite(options.expiresAt))
+      throw new Error('[router] signUrl: `expiresAt` must be a finite number.')
     url.searchParams.set(EXPIRES_PARAM, String(Math.floor(options.expiresAt)))
   }
 
@@ -214,7 +220,13 @@ export type SignedUrlVerifyResult =
  * code per failure mode.
  */
 export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
-  const url = typeof input === 'string' ? new URL(input, configuredAppOrigin() ?? 'https://localhost') : input
+  let url: URL
+  try {
+    url = typeof input === 'string' ? new URL(input, configuredAppOrigin() ?? 'https://localhost') : input
+  }
+  catch {
+    return { valid: false, reason: 'invalid-signature' }
+  }
   const signatures = url.searchParams.getAll(SIGNATURE_PARAM)
   if (signatures.length === 0 || !signatures[0]) return { valid: false, reason: 'missing-signature' }
   if (signatures.length > 1) return { valid: false, reason: 'invalid-signature' }

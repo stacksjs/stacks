@@ -52,6 +52,11 @@ describe('syncDecision', () => {
     expect(syncDecision('parent@', clean)).toBe('skip-invalid')
   })
 
+  test('keeps pending contacts as existing and skips bounced contacts without reviving them', () => {
+    expect(syncDecision('pending@school.test', { ...clean, listStatus: 'pending' })).toBe('existing')
+    expect(syncDecision('bounced@school.test', { ...clean, listStatus: 'bounced' })).toBe('skip-suppressed')
+  })
+
   test('an invalid address is rejected before anything else is considered', () => {
     expect(syncDecision('nonsense', { duplicate: true, suppressed: true, listStatus: 'unsubscribed' }))
       .toBe('skip-invalid')
@@ -65,5 +70,7 @@ describe('looksLikeEmail', () => {
     expect(looksLikeEmail('a@')).toBe(false)
     expect(looksLikeEmail('@b.test')).toBe(false)
     expect(looksLikeEmail('ab.test')).toBe(false)
+    expect(looksLikeEmail('a\\b@c.test')).toBe(false)
+    expect(looksLikeEmail('a\x00@c.test')).toBe(false)
   })
 })

@@ -52,7 +52,7 @@ export interface VerifyWebhookOptions {
  */
 function hexToBuffer(hex: string): Buffer {
   // Validate hex chars before decoding so we can fail loudly on garbage.
-  if (!/^[0-9a-f]*$/i.test(hex) || hex.length % 2 !== 0)
+  if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0)
     throw new InvalidWebhookSignature('Signature is not valid hex', 'malformed')
   return Buffer.from(hex, 'hex')
 }
@@ -101,7 +101,7 @@ function parseTimestampedSignature(header: string, label: string): { timestamp: 
     const key = part.slice(0, idx).trim()
     const value = part.slice(idx + 1).trim()
     if (key === 't')
-      timestamp = Number.parseInt(value, 10)
+      timestamp = /^\d+$/.test(value) ? Number.parseInt(value, 10) : Number.NaN
     else if (key === 'v1')
       signatures.push(value)
   }
@@ -138,9 +138,12 @@ function verifyTimestampedSignature(
   if (Math.abs(nowSec - timestamp) > tolerance)
     throw new InvalidWebhookSignature(`${label.name} timestamp is outside tolerance window`, 'expired')
 
-  const bodyStr = typeof body === 'string' ? body : body.toString('utf8')
   // The signed payload is `${timestamp}.${payload}` — exact concatenation matters.
-  const expected = hmac(secret, `${timestamp}.${bodyStr}`, 'sha256')
+  // Keep raw bytes intact when `body` is a Buffer so non-UTF-8 payloads are not mangled.
+  const signedPayload = typeof body === 'string'
+    ? `${timestamp}.${body}`
+    : Buffer.concat([Buffer.from(`${timestamp}.`, 'utf8'), body])
+  const expected = hmac(secret, signedPayload, 'sha256')
 
   for (const sig of signatures) {
     let candidate: Buffer
@@ -244,8 +247,10 @@ export function signWebhook(
   const timestamp = options.timestamp ?? Math.floor(Date.now() / 1000)
   if (!Number.isInteger(timestamp) || timestamp < 0)
     throw new InvalidWebhookSignature('Webhook timestamp must be whole unix seconds', 'malformed')
-  const bodyStr = typeof body === 'string' ? body : body.toString('utf8')
-  const signatures = secrets.map(value => hmac(value, `${timestamp}.${bodyStr}`, 'sha256').toString('hex'))
+  const signedPayload = typeof body === 'string'
+    ? `${timestamp}.${body}`
+    : Buffer.concat([Buffer.from(`${timestamp}.`, 'utf8'), body])
+  const signatures = secrets.map(value => hmac(value, signedPayload, 'sha256').toString('hex'))
   return { timestamp, signatures, header: [`t=${timestamp}`, ...signatures.map(sig => `v1=${sig}`)].join(',') }
 }
 

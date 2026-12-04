@@ -27,15 +27,20 @@ export function allocateDeliveryVariant(recipientKey: string, variants: Delivery
   if (variants.length === 0)
     throw new Error('At least one delivery variant is required')
 
-  const total = variants.reduce((sum, variant) => sum + variant.allocation, 0)
-  if (total <= 0)
-    throw new Error('Delivery variant allocation must be greater than zero')
-
-  const bucket = stableHash(recipientKey) % total
-  let cursor = 0
+  let total = 0
   for (const variant of variants) {
     if (!Number.isFinite(variant.allocation) || variant.allocation < 0)
       throw new Error('Delivery variant allocation must be a non-negative number')
+    total += variant.allocation
+  }
+  if (total <= 0)
+    throw new Error('Delivery variant allocation must be greater than zero')
+
+  // Scale uniformly into [0, total) so fractional weights (e.g. 0.5 + 0.5)
+  // split accurately rather than collapsing under integer `% total`.
+  const bucket = (stableHash(recipientKey) / 0x100000000) * total
+  let cursor = 0
+  for (const variant of variants) {
     cursor += variant.allocation
     if (bucket < cursor)
       return variant

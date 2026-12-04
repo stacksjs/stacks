@@ -33,6 +33,9 @@ export function emailAddress(value: unknown): string | null {
   const email = normalizeEmail(value)
   if (email.length > 254)
     return null
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1F\x7F\\]/.test(email))
+    return null
 
   return /^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]{2,}$/.test(email) ? email : null
 }
@@ -88,9 +91,30 @@ async function listMemberships(subscriberIds: number[], listId: number): Promise
  * stands for the person.
  */
 export async function listStatusForEmail(email: string, listId: number): Promise<string | null> {
-  const memberships = await listMemberships(await subscriberIdsForEmail(email), listId)
+  const subscriberIds = await subscriberIdsForEmail(email)
+  if (!subscriberIds.length)
+    return null
+
+  const memberships = await listMemberships(subscriberIds, listId)
   if (memberships.some(row => row.status === 'unsubscribed'))
     return 'unsubscribed'
+  if (memberships.some(row => row.status === 'bounced'))
+    return 'bounced'
+
+  // Respect a global opt-out on the subscribers row even when no pivot exists
+  // yet for this list, so bulk sync never resurrects globally unsubscribed contacts.
+  if (!memberships.length) {
+    for (const subscriberId of subscriberIds) {
+      const row = await db
+        .selectFrom('subscribers')
+        .select(['status'])
+        .where('id', '=', subscriberId)
+        .executeTakeFirst() as { status?: string } | undefined
+      if (row?.status === 'unsubscribed' || row?.status === 'bounced')
+        return row.status
+    }
+  }
+
   return memberships.find(row => row.status === 'subscribed')?.status ?? memberships[0]?.status ?? null
 }
 

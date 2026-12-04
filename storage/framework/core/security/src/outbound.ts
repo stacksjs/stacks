@@ -156,7 +156,7 @@ export function outboundUrlProblem(url: string, options: OutboundUrlOptions = {}
     return { reason: 'credentials', message: 'The URL must not contain a username or password' }
   if (options.allowPrivate)
     return null
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '')
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
   if (!host)
     return { reason: 'invalid', message: 'Not a valid URL' }
   if (isIP(host.split('%')[0]!)) {
