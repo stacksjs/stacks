@@ -77,7 +77,7 @@
     "@stacksjs/ts-validation": "^0.5.7",
     "bun-query-builder": "^0.6.7",
     "meilisearch": "^0.62.0",
-    "stripe": "23.0.0"
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@stacksjs/validation": "workspace:*",

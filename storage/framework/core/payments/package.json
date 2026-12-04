@@ -66,7 +66,7 @@
     "@stacksjs/logging": "workspace:*",
     "@stacksjs/orm": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "stripe": "23.0.0"
+    "stripe": "^23.2.0"
   },
   "peerDependencies": {
     "@stripe/stripe-js": "^10.0.0"
