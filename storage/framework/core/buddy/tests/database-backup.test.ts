@@ -41,6 +41,7 @@ import {
   withoutPassword,
   writeDump,
 } from '../src/database-backup'
+import { generateBackupKey, parseBackupKey } from '../src/backup-encryption'
 
 let dir: string
 
@@ -669,5 +670,100 @@ describe('resolveBackupDestination', () => {
     // Silently ignoring it would leave the dump on one disk while the app
     // believes otherwise, which is the failure mode, not a lenient default.
     expect(() => resolveBackupDestination({ backups: { destination: '/mnt/x' } }, {})).toThrow()
+  })
+})
+
+describe('an encrypted dump (stacksjs/stacks#3617)', () => {
+  const key = parseBackupKey(generateBackupKey())
+  const sql = 'INSERT INTO patients (name) VALUES (\'Ada Lovelace\');\n'.repeat(3000)
+  const name = backupFileName({ engine: 'postgres', database: 'app' }, new Date('2026-08-13T09:00:00.000Z'), { encrypted: true })
+
+  it('is named as encrypted, and still counts as a compressed dump', () => {
+    expect(name).toBe('2026-08-13T09-00-00-000.postgres.sql.gz.enc')
+    expect(isBackupFileName(name)).toBe(true)
+    expect(isCompressedBackup(name)).toBe(true)
+    expect(isBackupFileName('2026-08-13T09-00-00-000.sqlite.sqlite.enc')).toBe(true)
+    expect(prunableBackups(['2026-08-12T09-00-00-000.postgres.sql.gz', name], 1)).toEqual(['2026-08-12T09-00-00-000.postgres.sql.gz'])
+  })
+
+  it('is ciphertext on disk, and restores byte for byte with the key', async () => {
+    const destination = join(dir, name)
+    const source = join(dir, 'source.sql')
+    writeFileSync(source, sql)
+    await writeDump(tool(`cat '${source}'`), destination, undefined, { encrypt: key })
+
+    const written = Buffer.from(await Bun.file(destination).bytes())
+    expect(written.subarray(0, 8).toString('latin1')).toBe('STKBKUP1')
+    expect(written.includes(Buffer.from('Ada Lovelace'))).toBe(false)
+    expect(existsSync(`${destination}.partial`)).toBe(false)
+
+    const restored = join(dir, 'restored.sql')
+    await readDump(tool(`cat > '${restored}'`), destination, undefined, { key })
+    expect(await Bun.file(restored).text()).toBe(sql)
+  })
+
+  it('takes a dump far larger than any frame and puts every byte back', async () => {
+    const row = 'INSERT INTO events VALUES (424242, \'c0ffee\');'.padEnd(127, ' ')
+    const produce = `yes "${row}" | head -n ${16 * 8192}`
+    const destination = join(dir, name)
+    const sum = join(dir, 'restored.cksum')
+    await writeDump(tool(produce), destination, undefined, { encrypt: key })
+    await readDump(tool(`cksum > '${sum}'`), destination, undefined, { key })
+    expect(await Bun.file(sum).text()).toBe(new TextDecoder().decode(Bun.spawnSync(['sh', '-c', `${produce} | cksum`]).stdout))
+  }, 60_000)
+
+  it('writes an empty dump as a complete encrypted file', async () => {
+    const destination = join(dir, name)
+    await writeDump(tool('true'), destination, undefined, { encrypt: key })
+    const restored = join(dir, 'restored.sql')
+    await readDump(tool(`cat > '${restored}'`), destination, undefined, { key })
+    expect(await Bun.file(restored).text()).toBe('')
+  })
+
+  it('is never written through the kernel pipe, which cannot encrypt', async () => {
+    await expect(writeDump(tool('true'), join(dir, name), undefined, { encrypt: key, via: 'pipe' })).rejects.toThrow('written in-process')
+  })
+
+  it('refuses to restore without its key, with another key, or once changed, before the tool starts', async () => {
+    const destination = join(dir, name)
+    await writeDump(tool(`printf '%s' "${'x'.repeat(200_000)}"`), destination, undefined, { encrypt: key })
+    const started = join(dir, 'tool-started')
+    const restore = tool(`touch '${started}'; cat > /dev/null`)
+
+    await expect(readDump(restore, destination)).rejects.toThrow('is encrypted. Set DB_BACKUP_KEY')
+    await expect(readDump(restore, destination, undefined, { key: parseBackupKey(generateBackupKey()) })).rejects.toThrow('another backup key')
+    const bytes = Buffer.from(await Bun.file(destination).bytes())
+    bytes[bytes.length - 40] = bytes[bytes.length - 40]! ^ 1
+    writeFileSync(destination, bytes)
+    await expect(readDump(restore, destination, undefined, { key })).rejects.toThrow('does not authenticate')
+    expect(existsSync(started)).toBe(false)
+  })
+
+  it('keeps no plaintext SQLite snapshot, and restores the rows with the key', async () => {
+    const live = join(dir, 'app.sqlite')
+    const db = new Database(live)
+    db.exec('CREATE TABLE patients (id INTEGER PRIMARY KEY, name TEXT)')
+    db.exec(`INSERT INTO patients (name) VALUES ('Ada Lovelace'), ('Grace Hopper')`)
+    db.close()
+
+    const dumps = join(dir, 'dumps')
+    mkdirSync(dumps)
+    const destination = join(dumps, backupFileName({ engine: 'sqlite', database: live }, new Date('2026-08-13T09:00:00.000Z'), { encrypted: true }))
+    await dumpSqlite(live, destination, key)
+    expect(Bun.spawnSync(['ls', dumps]).stdout.toString().trim()).toBe('2026-08-13T09-00-00-000.sqlite.sqlite.enc')
+    const stored = Buffer.from(await Bun.file(destination).bytes())
+    expect(stored.includes(Buffer.from('Grace Hopper'))).toBe(false)
+    await expect(dumpSqlite(live, destination, key)).rejects.toThrow('already exists')
+
+    // Without the key, or with another, the live database stays as it is.
+    await expect(restoreSqlite(destination, live, 1)).rejects.toThrow('is encrypted')
+    await expect(restoreSqlite(destination, live, 2, parseBackupKey(generateBackupKey()))).rejects.toThrow('another backup key')
+    expect(Bun.spawnSync(['ls', dir]).stdout.toString().split('\n').filter(entry => entry.startsWith('app.sqlite'))).toEqual(['app.sqlite'])
+
+    const target = join(dir, 'restored.sqlite')
+    expect(await restoreSqlite(destination, target, 3, key)).toBeNull()
+    const restored = new Database(target, { readonly: true })
+    expect(restored.query('SELECT name FROM patients ORDER BY id').all()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
+    restored.close()
   })
 })

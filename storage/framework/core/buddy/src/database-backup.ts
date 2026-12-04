@@ -38,8 +38,10 @@
  * database it owns. No superuser, so no copy of that rule to drift.
  */
 
+import type { BackupKey } from './backup-encryption'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
+import { BackupEncryptor, decryptedChunks, decryptFile, ENCRYPTED_BACKUP_SUFFIX, encryptFile, isEncryptedBackup } from './backup-encryption'
 
 /** Engines a dump can be taken of. */
 export type BackupEngine = 'sqlite' | 'postgres' | 'mysql'
@@ -137,14 +139,15 @@ export function resolveBackupTarget(databaseConfig: unknown): BackupTarget | nul
  * {@link prunableBackups} and "restore the newest" a string sort rather than a
  * stat of every file.
  */
-export function backupFileName(target: BackupTarget, at: Date): string {
+export function backupFileName(target: BackupTarget, at: Date, options: { encrypted?: boolean } = {}): string {
   const stamp = at.toISOString().replace(/[:.]/g, '-').replace('Z', '')
   // A server dump is SQL text, which gzip shrinks five to ten times, and
   // retention keeps several of them beside the live database: seven
   // uncompressed dumps of a 15 GB database filled a box (#3079). A SQLite
   // dump stays a database file, so it opens as one and restores by copying.
   const extension = target.engine === 'sqlite' ? 'sqlite' : 'sql.gz'
-  return `${stamp}.${target.engine}.${extension}`
+  // An encrypted dump says so in its name, so a restore knows it needs the key.
+  return `${stamp}.${target.engine}.${extension}${options.encrypted ? ENCRYPTED_BACKUP_SUFFIX : ''}`
 }
 
 /**
@@ -154,12 +157,12 @@ export function backupFileName(target: BackupTarget, at: Date): string {
  * keep counting toward retention and stay restorable.
  */
 export function isBackupFileName(name: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T[\d-]+\.(?:sqlite|postgres|mysql)\.(?:sqlite|sql|sql\.gz)$/.test(name)
+  return /^\d{4}-\d{2}-\d{2}T[\d-]+\.(?:sqlite|postgres|mysql)\.(?:sqlite|sql|sql\.gz)(?:\.enc)?$/.test(name)
 }
 
-/** Is this dump gzipped, so it has to be inflated on its way back in? */
+/** Is this dump gzipped, under any encryption, so it has to be inflated on its way back in? */
 export function isCompressedBackup(name: string): boolean {
-  return name.endsWith('.gz')
+  return name.replace(/\.enc$/, '').endsWith('.gz')
 }
 
 /**
@@ -270,6 +273,12 @@ export interface DumpStreamOptions {
    * set it to hold each path to the same contract.
    */
   via?: 'pipe' | 'process'
+  /**
+   * Encrypt the dump with this backup key as it is written (stacksjs/stacks#3617).
+   * An encrypted dump is always written in-process: the kernel pipe has no step
+   * that encrypts, and the dump must never reach the disk as plaintext.
+   */
+  encrypt?: BackupKey
 }
 
 const BASH = 'bash'
@@ -368,13 +377,15 @@ export async function writeDump(
 
   const partial = `${destination}.partial`
   const timeoutMs = options.timeoutMs ?? DEFAULT_DUMP_TIMEOUT_SECONDS * 1000
-  const piped = options.via ? options.via === 'pipe' : canPipe()
+  if (options.encrypt && options.via === 'pipe')
+    throw new Error('An encrypted dump is written in-process; the kernel pipe cannot encrypt it.')
+  const piped = !options.encrypt && (options.via ? options.via === 'pipe' : canPipe())
 
   try {
     if (piped)
       await pipeDump(command, partial, timeoutMs, password)
     else
-      await compressDump(command, partial, timeoutMs, password)
+      await compressDump(command, partial, timeoutMs, password, options.encrypt)
     renameSync(partial, destination)
   }
   finally {
@@ -438,12 +449,19 @@ async function pipeDump(command: DumpCommand, partial: string, timeoutMs: number
  * versions. Each batch is its own gzip member. A file of several members is a
  * valid gzip file, and gzip, zlib and {@link readDump} all read it as one.
  */
-async function compressDump(command: DumpCommand, partial: string, timeoutMs: number, password?: string): Promise<void> {
+async function compressDump(command: DumpCommand, partial: string, timeoutMs: number, password?: string, key?: BackupKey): Promise<void> {
   const { closeSync, openSync, writeSync } = await import('node:fs')
 
   // Opened before the tool starts, so a directory that cannot be written
   // fails here rather than leaving a dump running with nowhere to go.
-  const fd = openSync(partial, 'w')
+  const fd = openSync(partial, 'w', 0o600)
+  const writeAll = (bytes: Uint8Array): void => {
+    for (let offset = 0; offset < bytes.length;)
+      offset += writeSync(fd, bytes, offset)
+  }
+  // Each gzip member is encrypted before it is written, so only ciphertext
+  // reaches the disk.
+  const encryptor = key ? new BackupEncryptor(key) : undefined
 
   const proc = Bun.spawn([command.bin, ...command.args], {
     env: { ...process.env, ...command.env },
@@ -463,10 +481,11 @@ async function compressDump(command: DumpCommand, partial: string, timeoutMs: nu
 
   let failure: unknown
   try {
+    if (encryptor)
+      writeAll(encryptor.header())
     const flush = (batch: Uint8Array[]): void => {
       const packed = Bun.gzipSync(Buffer.concat(batch))
-      for (let offset = 0; offset < packed.length;)
-        offset += writeSync(fd, packed, offset)
+      writeAll(encryptor ? encryptor.write(packed) : packed)
     }
 
     const reader = proc.stdout.getReader()
@@ -493,6 +512,8 @@ async function compressDump(command: DumpCommand, partial: string, timeoutMs: nu
     // An empty dump is still written as a gzip file, never as zero bytes.
     if (batched > 0 || members === 0)
       flush(batch)
+    if (encryptor)
+      writeAll(encryptor.end())
   }
   catch (error) {
     failure = error
@@ -531,8 +552,15 @@ export async function readDump(
   command: DumpCommand,
   source: string,
   password?: string,
-  options: Pick<DumpStreamOptions, 'via'> = {},
+  options: Pick<DumpStreamOptions, 'via'> & { key?: BackupKey } = {},
 ): Promise<void> {
+  if (isEncryptedBackup(source)) {
+    if (!options.key)
+      throw new Error(`${source} is encrypted. Set DB_BACKUP_KEY to the backup key it was made with.`)
+    await decryptRestore(command, source, options.key, password)
+    return
+  }
+
   if (!isCompressedBackup(source)) {
     const proc = Bun.spawn([command.bin, ...command.args], {
       env: { ...process.env, ...command.env },
@@ -628,6 +656,84 @@ async function inflateRestore(command: DumpCommand, source: string, password?: s
 }
 
 /**
+ * {@link readDump} for an encrypted dump: decrypted a frame at a time,
+ * inflated, and fed to the tool, so neither the plaintext nor the inflated
+ * dump is ever on disk or whole in memory. `pipeline` waits for the tool to
+ * take each chunk before the next frame is read.
+ *
+ * A frame that does not authenticate is reported as itself, even when the
+ * tool exits 0: the tool has seen everything before that frame and nothing
+ * after, and a restore that stopped there must not report success.
+ */
+async function decryptRestore(command: DumpCommand, source: string, key: BackupKey, password?: string): Promise<void> {
+  const { Readable } = await import('node:stream')
+  const { pipeline } = await import('node:stream/promises')
+  const { createGunzip } = await import('node:zlib')
+
+  // Every frame is checked before the tool starts, so a wrong key or a
+  // changed file is reported with the database untouched, rather than after
+  // the tool has applied the frames before it.
+  // eslint-disable-next-line no-unused-vars
+  for await (const _ of decryptedChunks(source, key)) { /* authenticate only */ }
+
+  const proc = Bun.spawn([command.bin, ...command.args], {
+    env: { ...process.env, ...command.env },
+    stdin: 'pipe',
+    stdout: 'ignore',
+    stderr: 'pipe',
+  })
+  const stderrText = new Response(proc.stderr).text()
+
+  let decryptFailure: unknown
+  let writing = false
+  async function* frames(): AsyncGenerator<Buffer> {
+    try {
+      yield* decryptedChunks(source, key)
+    }
+    catch (error) {
+      decryptFailure = error
+      throw error
+    }
+  }
+
+  let failure: unknown
+  try {
+    await pipeline(
+      Readable.from(frames()),
+      ...(isCompressedBackup(source) ? [createGunzip()] : []),
+      async (chunks: AsyncIterable<Uint8Array>) => {
+        for await (const chunk of chunks) {
+          writing = true
+          await proc.stdin.write(chunk)
+          await proc.stdin.flush()
+          writing = false
+        }
+      },
+    )
+  }
+  catch (error) {
+    failure = error
+  }
+
+  try {
+    await proc.stdin.end()
+  }
+  catch {
+    // The tool has gone; its exit code and stderr say why.
+  }
+
+  const [code, stderr] = await Promise.all([proc.exited, stderrText])
+  if (decryptFailure !== undefined)
+    throw decryptFailure
+  if (code !== 0)
+    throw toolError(command, stderr, code, password)
+  // As in inflateRestore: a failed write to a tool that exited 0 means it
+  // stopped reading. Anything else failed while inflating.
+  if (failure !== undefined && !writing)
+    throw gzipError(failure instanceof Error ? failure.message : String(failure), 'unknown', password)
+}
+
+/**
  * Which dumps to delete to keep the `retain` newest.
  *
  * Takes the file list rather than reading the directory so the policy is
@@ -655,15 +761,34 @@ export function prunableBackups(existing: string[], retain: number): string[] {
  *
  * It refuses to overwrite, so the destination is always a new file.
  */
-export async function dumpSqlite(source: string, destination: string): Promise<void> {
+export async function dumpSqlite(source: string, destination: string, key?: BackupKey): Promise<void> {
   const { Database } = await import('bun:sqlite')
+  const { existsSync, renameSync, rmSync } = await import('node:fs')
 
+  // Encrypted: the snapshot is taken beside the destination, encrypted into
+  // it, and removed. It is a copy of the live file on the same disk, and it
+  // exists only while it is encrypted.
+  if (key && existsSync(destination))
+    throw new Error(`${destination} already exists.`)
+  const snapshot = key ? `${destination}.plain.partial` : destination
   const database = new Database(source, { readonly: true })
   try {
-    database.exec(`VACUUM INTO '${destination.replace(/'/g, '\'\'')}'`)
+    database.exec(`VACUUM INTO '${snapshot.replace(/'/g, '\'\'')}'`)
   }
   finally {
     database.close()
+  }
+  if (!key)
+    return
+
+  const partial = `${destination}.partial`
+  try {
+    await encryptFile(snapshot, partial, key)
+    renameSync(partial, destination)
+  }
+  finally {
+    rmSync(snapshot, { force: true })
+    rmSync(partial, { force: true })
   }
 }
 
@@ -674,8 +799,18 @@ export async function dumpSqlite(source: string, destination: string): Promise<v
  * worst possible moment, so the file being replaced is kept rather than
  * truncated. Returns where it was kept, or `null` if there was nothing there.
  */
-export async function restoreSqlite(source: string, live: string, stamp: number): Promise<string | null> {
+export async function restoreSqlite(source: string, live: string, stamp: number, key?: BackupKey): Promise<string | null> {
   const { existsSync, renameSync } = await import('node:fs')
+
+  // An encrypted dump is decrypted in full before the live file is touched,
+  // so a wrong key or a damaged file leaves the database where it was.
+  let restored = source
+  if (isEncryptedBackup(source)) {
+    if (!key)
+      throw new Error(`${source} is encrypted. Set DB_BACKUP_KEY to the backup key it was made with.`)
+    restored = `${live}.restoring-${stamp}`
+    await decryptFile(source, restored, key)
+  }
 
   let displaced: string | null = null
   if (existsSync(live)) {
@@ -683,7 +818,10 @@ export async function restoreSqlite(source: string, live: string, stamp: number)
     renameSync(live, displaced)
   }
 
-  await Bun.write(live, Bun.file(source))
+  if (restored === source)
+    await Bun.write(live, Bun.file(source))
+  else
+    renameSync(restored, live)
   return displaced
 }
 
