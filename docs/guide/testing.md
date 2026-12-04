@@ -371,6 +371,29 @@ describe('Profile API', () => {
 })
 ```
 
+### Passkeys
+
+`virtualAuthenticator()` from `@stacksjs/testing` is a software passkey: it answers the options the passkey routes hand out with real keys and real signatures, so a test can enrol a passkey and sign in with it through the same verification a browser's would pass.
+
+```ts
+import { actingAs, http, virtualAuthenticator } from '@stacksjs/testing'
+
+const origin = 'https://app.test' // auth.passkeys.origin, or APP_URL's
+const device = await virtualAuthenticator({ origin })
+const headers = { Origin: origin }
+
+const begun = await (await actingAs(user).post('/auth/passkeys/registration/options', {}, { headers })).json()
+await actingAs(user).post('/auth/passkeys/registration', { ceremony: begun.ceremony, credential: device.register(begun.options) }, { headers })
+
+const challenge = await (await http.post('/auth/passkeys/authentication/options', { headers })).json()
+const signedIn = await http.post('/auth/passkeys/authentication', {
+  headers: { ...headers, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ ceremony: challenge.ceremony, credential: device.authenticate(challenge.options) }),
+})
+```
+
+Each assertion is user-present and user-verified and counts up, like a hardware key. A device made for another origin is refused, which is how to test that.
+
 ## Mocking
 
 ### Function Mocks
