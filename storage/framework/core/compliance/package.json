@@ -1,0 +1,55 @@
+{
+  "name": "@stacksjs/compliance",
+  "type": "module",
+  "sideEffects": false,
+  "version": "0.75.790",
+  "description": "SOC 2 and HIPAA checks for Stacks apps: what an auditor would flag, mapped to the criteria it supports.",
+  "author": "Chris Breuer",
+  "contributors": [
+    "Chris Breuer <chris@stacksjs.com>"
+  ],
+  "license": "MIT",
+  "funding": "https://github.com/sponsors/chrisbbreuer",
+  "homepage": "https://github.com/stacksjs/stacks/tree/main/storage/framework/core/compliance#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stacksjs/stacks.git",
+    "directory": "storage/framework/core/compliance"
+  },
+  "bugs": {
+    "url": "https://github.com/stacksjs/stacks/issues"
+  },
+  "keywords": [
+    "compliance",
+    "soc2",
+    "hipaa",
+    "audit",
+    "stacks"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test ./tests",
+    "typecheck": "bun tsc --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "@stacksjs/config": "workspace:*",
+    "@stacksjs/types": "workspace:*"
+  },
+  "devDependencies": {
+    "better-dx": "^0.2.42"
+  }
+}
