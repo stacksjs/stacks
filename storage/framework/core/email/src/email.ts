@@ -356,7 +356,7 @@ export class Mail {
         { ...logExtra, reason },
       )
     }
-    await this.send(message)
+    await this.sendOrFail(message)
   }
 }
 

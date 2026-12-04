@@ -240,8 +240,10 @@ export async function proxyToBackend(req: Request, backendBase: string, stripPre
     const forwardedFor = fwd.get('x-forwarded-for')
     fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
   }
-  fwd.set('x-forwarded-host', incoming.host)
-  fwd.set('x-forwarded-proto', incoming.protocol.replace(':', ''))
+  if (!fwd.has('x-forwarded-host'))
+    fwd.set('x-forwarded-host', incoming.host)
+  if (!fwd.has('x-forwarded-proto'))
+    fwd.set('x-forwarded-proto', incoming.protocol.replace(':', ''))
 
   const body = req.method === 'GET' || req.method === 'HEAD'
     ? undefined

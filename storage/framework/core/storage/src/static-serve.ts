@@ -167,12 +167,22 @@ function pickCacheControl(filePath: string, options: ServeFileOptions): string {
   return `public, max-age=${maxAge}, must-revalidate`
 }
 
+const STREAMING_ETAG_LIMIT = 16 * 1024 * 1024
+
 async function computeEtag(filePath: string, version: string, file: ReturnType<typeof Bun.file>): Promise<string> {
   const cached = etagCache.get(filePath)
   if (cached && cached.version === version) return cached.etag
 
-  const buf = await file.arrayBuffer()
-  const etag = createHash('sha256').update(new Uint8Array(buf)).digest('hex').slice(0, 16)
+  let etag: string
+  if (file.size > STREAMING_ETAG_LIMIT) {
+    etag = createHash('sha256').update(`${filePath}:${version}`).digest('hex').slice(0, 16)
+  }
+  else {
+    const hash = createHash('sha256')
+    for await (const chunk of file.stream())
+      hash.update(chunk)
+    etag = hash.digest('hex').slice(0, 16)
+  }
 
   // FIFO eviction — drop the oldest insertion when full. Map iteration
   // order is insertion order in JS so `keys().next()` gives us the

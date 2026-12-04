@@ -57,10 +57,10 @@ function getJsonHeaders(extra?: Record<string, string>): Headers {
   return getErrorHeaders('application/json', extra)
 }
 
-function getJsonHeadersFull(): Headers {
+function getJsonHeadersFull(extra?: Record<string, string>): Headers {
   // Same rationale as `getJsonHeaders` — defer CORS to the post-response
   // wrapper rather than emit policy-inconsistent headers from here.
-  return getJsonHeaders()
+  return getJsonHeaders(extra)
 }
 
 /**
@@ -68,7 +68,7 @@ function getJsonHeadersFull(): Headers {
  */
 function getErrorHandlerConfig(): ErrorPageConfig {
   return {
-    appName: 'Stacks',
+    appName: process.env.APP_NAME || 'Stacks',
     theme: 'auto',
     showEnvironment: true,
     showQueries: true,
@@ -252,7 +252,7 @@ export async function createErrorResponse(
     const handler = createErrorHandler(getErrorHandlerConfig())
 
     // Set framework info
-    handler.setFramework('Stacks', '0.70.0')
+    handler.setFramework('Stacks', process.env.STACKS_VERSION || '')
 
     // Set request context with body
     const requestBody = getRequestBody(request)
@@ -305,6 +305,8 @@ export async function createErrorResponse(
       // Staging used to receive the dev payload here, which leaked
       // details on shared infra (stacksjs/stacks#1859 H-10).
       const details: Record<string, unknown> = { handler: options?.handlerPath }
+      if ((error as { details?: unknown }).details !== undefined)
+        details.errorDetails = (error as { details?: unknown }).details
       if (isDebugAllowed()) {
         details.stack = error.stack?.split('\n').slice(0, 10)
         details.queries = getRecentQueries().slice(-10)
@@ -316,7 +318,7 @@ export async function createErrorResponse(
           status,
           details,
         }),
-        { status, headers: getJsonHeadersFull() },
+        { status, headers: getJsonHeadersFull(errorHeaders) },
       )
     }
 
@@ -331,6 +333,7 @@ export async function createErrorResponse(
     return new Response(html, {
       status,
       headers: getErrorHeaders('text/html; charset=utf-8', {
+        ...errorHeaders,
         'Access-Control-Allow-Origin': corsOrigin,
       }),
     })
@@ -421,7 +424,15 @@ export async function createMiddlewareErrorResponse(
     return await createErrorResponse(error, request, { status })
   }
 
-  // Production 5xx
+  // Production 5xx: JSON for API clients, branded HTML page for browser navigations
+  if (!isApiRequest(request)) {
+    const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
+    return new Response(renderProductionErrorPage(status), {
+      status,
+      headers: getErrorHeaders('text/html; charset=utf-8'),
+    })
+  }
+
   return new Response(
     buildErrorJson({
       error: 'Internal Server Error',

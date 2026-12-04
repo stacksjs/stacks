@@ -118,12 +118,18 @@ export class RedisQueue<T = any> {
    * is forced to a non-negative integer.
    */
   private buildRedisUrl(redis: NonNullable<RedisConnectionConfig['redis']>): string {
+    const scheme = (redis as { tls?: unknown }).tls ? 'rediss' : 'redis'
     const host = redis.host || 'localhost'
     const port = redis.port || 6379
-    const passwordSegment = redis.password ? `:${encodeURIComponent(redis.password)}@` : ''
+    const username = (redis as { username?: string }).username
+    const authSegment = username
+      ? `${encodeURIComponent(username)}:${encodeURIComponent(redis.password ?? '')}@`
+      : redis.password
+        ? `:${encodeURIComponent(redis.password)}@`
+        : ''
     const db = Number.isFinite(redis.db) && (redis.db as number) >= 0 ? redis.db : 0
 
-    return `redis://${passwordSegment}${host}:${port}/${db}`
+    return `${scheme}://${authSegment}${host}:${port}/${db}`
   }
 
   /**

@@ -48,11 +48,12 @@ function installWorkerCrashHandlers(): void {
   workerCrashHandlersInstalled = true
 
   process.on('unhandledRejection', (reason, _promise) => {
-    log.error(`Unhandled Rejection: ${reason}`)
+    const detail = reason instanceof Error ? (reason.stack || reason.message) : String(reason)
+    log.error(`Unhandled Rejection: ${detail}`)
   })
 
   process.on('uncaughtException', (error) => {
-    log.error(`Uncaught Exception: ${error.message}`)
+    log.error(`Uncaught Exception: ${error.stack || error.message}`)
   })
 }
 
@@ -686,6 +687,7 @@ async function processJob(job: any): Promise<void> {
       if (await isBatchCancelled(batchId)) {
         log.info(`[Queue] Skipping job ${jobId} - batch ${batchId} has been cancelled`)
         await deleteJob(jobId, job.reserved_at)
+        await releaseProcessedLock()
         activeJobCount--
         tracker.markIdle(workerId)
         return

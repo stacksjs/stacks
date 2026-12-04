@@ -105,7 +105,7 @@ appRouteRegistry()
 
     console.log('[START] Calling serve()...')
     try {
-      serve({
+      const server = await serve({
         port: config.server.port,
         // `hostname`, which is what Bun's serve options declare. This passed
         // `host`, a key nothing reads, so `config.server.host` was discarded
@@ -113,7 +113,23 @@ appRouteRegistry()
         // on the options object is what kept that quiet.
         hostname: config.server.host,
       })
-      console.log('[START] serve() called successfully')
+      console.log('[START] serve() started successfully')
+
+      let shuttingDown = false
+      const shutdown = (signal: string) => {
+        if (shuttingDown)
+          return
+        shuttingDown = true
+        console.log(`[START] Received ${signal}, shutting down gracefully...`)
+        try {
+          if (server && typeof (server as { stop?: () => void }).stop === 'function')
+            (server as { stop: () => void }).stop()
+        }
+        catch {}
+        process.exit(0)
+      }
+      process.on('SIGTERM', () => shutdown('SIGTERM'))
+      process.on('SIGINT', () => shutdown('SIGINT'))
     } catch (error) {
       console.error('[START] ERROR calling serve():', error)
       process.exit(1)

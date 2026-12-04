@@ -22,7 +22,8 @@ export class MailgunDriver extends BaseEmailDriver {
     if (!this.apiKey || !this.domain || !this.endpoint) {
       this.apiKey = config.services.mailgun?.apiKey ?? ''
       this.domain = config.services.mailgun?.domain ?? ''
-      this.endpoint = config.services.mailgun?.endpoint ?? 'api.mailgun.net'
+      const rawEndpoint = config.services.mailgun?.endpoint ?? 'api.mailgun.net'
+      this.endpoint = rawEndpoint.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || 'api.mailgun.net'
     }
     return {
       apiKey: this.apiKey,

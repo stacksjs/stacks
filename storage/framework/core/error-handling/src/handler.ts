@@ -46,7 +46,12 @@ export class ErrorHandler {
       errorMessage = err
     }
     else {
-      errorMessage = JSON.stringify(err)
+      try {
+        errorMessage = JSON.stringify(err) ?? String(err)
+      }
+      catch {
+        errorMessage = String(err)
+      }
     }
 
     // An Error that already says the right thing is passed through as-is.
@@ -107,16 +112,17 @@ export class ErrorHandler {
       errorString = err
     }
     else {
-      errorString = JSON.stringify(err)
+      try {
+        errorString = JSON.stringify(err) ?? String(err)
+      }
+      catch {
+        errorString = String(err)
+      }
     }
 
     console.error(errorString)
 
-    if (
-      errorString.includes('bunx --bun cdk destroy')
-      || errorString === `Failed to execute command: ${italic('bunx --bun eslint . --fix')}`
-      || errorString === `Failed to execute command: ${italic('bun storage/framework/core/actions/src/lint/fix.ts')}`
-    ) {
+    if (errorString.includes('bunx --bun cdk destroy')) {
       if (!this.isTestEnvironment) {
         // eslint-disable-next-line no-console
         console.log(
