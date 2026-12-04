@@ -203,6 +203,23 @@ describe('release', () => {
   })
 })
 
+describe('buffered', () => {
+  test('lists what is counted and not yet stored, by owner prefix', async () => {
+    const durable = createMemoryCounterStore()
+    const counter = createCounter({ store: durable, flushMs: 0, period: 'day' })
+    counter.record('7:1:10', 'geocode_requests', 2)
+    counter.record('7:2:11', 'reverse_requests')
+    counter.record('70:1:12', 'geocode_requests')
+    const day = dayPeriod()
+    expect(counter.buffered('7:').sort((a, b) => a.owner.localeCompare(b.owner))).toEqual([
+      { owner: '7:1:10', meter: 'geocode_requests', period: day, delta: 2 },
+      { owner: '7:2:11', meter: 'reverse_requests', period: day, delta: 1 },
+    ])
+    await counter.flush()
+    expect(counter.buffered()).toEqual([])
+  })
+})
+
 describe('reset', () => {
   test('forgets buffered units, known totals and leases', async () => {
     const durable = createMemoryCounterStore()

@@ -142,6 +142,13 @@ export interface UsageCounter {
   /** The durable total plus anything buffered, for surfaces that may pay for a query. */
   read: (owner: string | number, meter: string, period?: string) => Promise<number>
   /**
+   * Units counted in this process and not yet in the store (buffered, or
+   * being written), one entry per owner, meter and period, optionally only
+   * owners starting with `ownerPrefix`. Add them to stored rows read straight
+   * from the database to report what `read` would, without a query per key.
+   */
+  buffered: (ownerPrefix?: string) => CounterDelta[]
+  /**
    * Forget everything this process holds: buffered units, known totals,
    * leases and priming. Does not flush, and leased units are not handed back.
    * For tests that empty the store underneath a long-lived counter.
@@ -533,6 +540,21 @@ export function createCounter(options: CounterOptions): UsageCounter {
       exitFlushes().delete(flush)
   }
 
+  function buffered(ownerPrefix = ''): CounterDelta[] {
+    const totals = new Map<string, number>()
+    for (const map of [pending, inFlight]) {
+      for (const [id, delta] of map)
+        totals.set(id, (totals.get(id) ?? 0) + delta)
+    }
+    const out: CounterDelta[] = []
+    for (const [id, delta] of totals) {
+      const key = parseKey(id)
+      if (delta !== 0 && key.owner.startsWith(ownerPrefix))
+        out.push({ ...key, delta })
+    }
+    return out
+  }
+
   function reset(): void {
     pending.clear()
     inFlight.clear()
@@ -541,7 +563,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     sharedPrimed.clear()
   }
 
-  return { record, usageOf, admit, admitShared, release, prime, flush, read, reset, stop }
+  return { record, usageOf, admit, admitShared, release, prime, flush, read, buffered, reset, stop }
 }
 
 /** A `CounterStore` held in memory, for tests and for local development. */

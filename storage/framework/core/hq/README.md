@@ -82,6 +82,10 @@ if (response.status >= 400)
   counter.release(admission)
 ```
 
+`counter.buffered(ownerPrefix?)` lists the units counted in this process and not
+yet stored. A report that reads stored rows straight from the database adds
+them, so it matches `read` without a query per owner.
+
 Tests that empty the store under a long-lived counter call `counter.reset()`
 afterwards: it forgets buffered units, known totals and leases without writing.
 
