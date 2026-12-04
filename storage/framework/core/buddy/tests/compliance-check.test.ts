@@ -1,0 +1,148 @@
+/**
+ * `buddy compliance:check` run for real in a scratch project
+ * (stacksjs/stacks#3600): the command gathers its inputs from that project's
+ * config, models, committed env files and env, and exits non-zero on a
+ * failed check so a deploy can gate on it.
+ *
+ * The rules themselves are pinned one by one in
+ * `core/compliance/tests/checks.test.ts`; this file proves the gathering, the
+ * exit code and the `--json` shape.
+ */
+import { afterAll, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import process from 'node:process'
+
+const root = resolve(import.meta.dir, '../../../../..')
+const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
+const KEY = `base64:${'k'.repeat(44)}`
+const made: string[] = []
+
+/** A project that passes every check, with `files` written over it. */
+function project(files: Record<string, string> = {}): string {
+  const directory = mkdtempSync(join(tmpdir(), 'buddy-compliance-'))
+  made.push(directory)
+  mkdirSync(join(directory, 'storage/framework/core'), { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(directory, 'node_modules'), 'dir')
+  symlinkSync(join(root, 'storage/framework/core/buddy'), join(directory, 'storage/framework/core/buddy'), 'dir')
+
+  const all: Record<string, string> = {
+    'package.json': '{"name":"compliance-fixture","private":true}',
+    'bunfig.toml': 'preload = []\n',
+    '.gitignore': 'node_modules\nstorage/framework/core/buddy\n',
+    'config/app.ts': `export default { name: 'Fixture', key: '${KEY}', url: 'https://app.example.com' }\n`,
+    'config/compliance.ts': `export default { profile: 'soc2' }\n`,
+    'config/auth.ts': 'export default { idleTimeout: 15 * 60_000 }\n',
+    'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db' }, connections: { sqlite: { database: 'database/stacks.sqlite' } } }\n`,
+    'config/logging.ts': 'export default { retentionDays: 400 }\n',
+    'app/Models/User.ts': `export default { name: 'User', table: 'users', traits: { useAuth: true, useAudit: true } }\n`,
+    '.env.production': 'APP_NAME=Fixture\nMAIL_PASSWORD=encrypted:BDb7t4fZ0bKk1d0aZXhhbXBsZQ==\n',
+    ...files,
+  }
+  for (const [file, body] of Object.entries(all)) {
+    mkdirSync(dirname(join(directory, file)), { recursive: true })
+    writeFileSync(join(directory, file), body)
+  }
+
+  // Tracked, not committed: `git ls-files` reads the index, and a commit
+  // would need an identity this machine may not have.
+  for (const args of [['init', '-q'], ['add', '-A']]) {
+    const git = Bun.spawnSync(['git', ...args], { cwd: directory, stdout: 'pipe', stderr: 'pipe' })
+    if (git.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${git.stderr.toString()}`)
+  }
+  return directory
+}
+
+interface Run { code: number, stdout: string, stderr: string }
+
+/**
+ * The CLI in `directory`, with an env holding nothing but what a shell needs:
+ * this test process carries the repository's `.env`, and a `DB_SSL` or
+ * `LOG_RETENTION_DAYS` from there would decide checks this file means to.
+ */
+function check(directory: string, args: string[], env: Record<string, string> = {}): Run {
+  const child = Bun.spawnSync([process.execPath, '--no-env-file', CLI, 'compliance:check', ...args], {
+    cwd: directory,
+    // APP_KEY because the CLI generates one at startup when the env has none.
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), APP_KEY: KEY, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  return { code: child.exitCode ?? -1, stdout: child.stdout.toString(), stderr: child.stderr.toString() }
+}
+
+function report(run: Run) {
+  try {
+    return JSON.parse(run.stdout) as { version: number, profile: string, configured: unknown, generatedAt: string, summary: Record<string, number>, checks: Array<{ id: string, status: string, detail: string, fix: string | null, soc2: string[], hipaa: string[] }> }
+  }
+  catch {
+    throw new Error(`not JSON (exit ${run.code}):\n${run.stdout}\n${run.stderr}`)
+  }
+}
+
+const failed = (run: Run) => report(run).checks.filter(check => check.status === 'fail').map(check => check.id)
+
+afterAll(() => {
+  for (const directory of made) rmSync(directory, { recursive: true, force: true })
+})
+
+describe('buddy compliance:check', () => {
+  const clean = project()
+
+  it('passes a project that meets its profile, and prints only JSON with --json', () => {
+    const run = check(clean, ['--json'])
+    const result = report(run)
+    expect([run.code, failed(run)]).toEqual([0, []])
+    expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
+    expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'audit-trail', 'backups', 'log-retention'])
+    for (const check of result.checks)
+      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
+    expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
+    expect(run.stdout).not.toContain(KEY)
+  }, 60_000)
+
+  it('fails a known gap by id, and exits non-zero', () => {
+    const run = check(project({ 'config/logging.ts': 'export default { retentionDays: 14 }\n' }), ['--json'])
+    expect([run.code, failed(run)]).toEqual([1, ['log-retention']])
+  }, 60_000)
+
+  it('reads the env, models and committed files it reports on', () => {
+    const run = check(project({
+      'config/database.ts': `export default { default: 'postgres', connections: { postgres: { host: 'db.example.com' } } }\n`,
+      'app/Models/User.ts': `export default { name: 'User', table: 'users', traits: { useAuth: true } }\n`,
+      '.env.production': 'APP_NAME=Fixture\nMAIL_PASSWORD=hunter2-fixture\n',
+      // Short in config, overridden by LOG_RETENTION_DAYS below.
+      'config/logging.ts': 'export default { retentionDays: 14 }\n',
+    }), ['--json'], { LOG_RETENTION_DAYS: '0' })
+    const result = report(run)
+    expect([run.code, failed(run)]).toEqual([1, ['env-encrypted', 'database-tls', 'audit-trail', 'backups']])
+    expect(result.checks.find(check => check.id === 'env-encrypted')?.detail).toContain('MAIL_PASSWORD')
+    expect(run.stdout).not.toContain('hunter2-fixture')
+    expect(result.checks.find(check => check.id === 'log-retention')?.status).toBe('pass')
+  }, 60_000)
+
+  it('holds the project to --profile, and says what config sets', () => {
+    const run = check(clean, ['--profile', 'hipaa', '--json'], { DB_BACKUP_DESTINATION: 's3://env-backups/db' })
+    const result = report(run)
+    expect([run.code, result.profile, result.configured, failed(run)]).toEqual([1, 'hipaa', 'soc2', ['log-retention']])
+    expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://env-backups/db')
+  }, 60_000)
+
+  it('prints a readable report with the fix, and refuses a profile it does not know', () => {
+    const text = check(project({ 'config/auth.ts': 'export default {}\n' }), [])
+    expect(text.code).toBe(1)
+    expect(text.stdout).toMatch(/FAIL\s+idle-timeout/)
+    expect(text.stdout).toContain('Fix: Set `idleTimeout` in config/auth.ts')
+
+    const unknown = check(clean, ['--profile', 'pci'])
+    expect(unknown.code).toBe(9)
+    expect(unknown.stdout + unknown.stderr).toContain('--profile must be soc2 or hipaa')
+
+    // A misspelled configured profile is never read as "no profile".
+    const misspelled = check(project({ 'config/compliance.ts': `export default { profile: 'HIPAA' }\n` }), ['--json'])
+    expect(misspelled.code).toBe(9)
+    expect(misspelled.stdout + misspelled.stderr).toContain("compliance.profile must be false, 'soc2' or 'hipaa'")
+  }, 60_000)
+})

@@ -169,6 +169,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'package': { path: './commands/package.ts', load: () => import('./commands/package.ts'), exportName: 'packageCommands' },
   'phone': { path: './commands/phone.ts', load: () => import('./commands/phone.ts'), exportName: 'phone' },
   'ports': { path: './commands/ports.ts', load: () => import('./commands/ports.ts'), exportName: 'ports' },
+  'compliance:check': { path: './commands/compliance.ts', load: () => import('./commands/compliance.ts'), exportName: 'compliance' },
   'security:scan': { path: './commands/security.ts', load: () => import('./commands/security.ts'), exportName: 'security' },
   'audit': { path: './commands/security.ts', load: () => import('./commands/security.ts'), exportName: 'security' },
   'server:flash': { path: './commands/server.ts', load: () => import('./commands/server.ts'), exportName: 'server' },
