@@ -153,6 +153,51 @@ function parseKey(id: string): CounterKey {
   return { owner, meter, period }
 }
 
+/**
+ * The flushes to run on SIGTERM and SIGINT, for every counter in the process,
+ * behind ONE listener per signal (on globalThis, so two copies of this
+ * package share it).
+ *
+ * Listening for a signal replaces the runtime's default, which is to exit.
+ * So once every flush settles, the listener looks at who else is listening:
+ * nobody, and it takes itself off and re-raises the signal, so the process
+ * ends as it would have; somebody (a server draining its requests), and
+ * ending the process is theirs to do. With one listener per counter instead,
+ * two counters each saw the other and waited for it, and SIGTERM ended
+ * nothing.
+ */
+const EXIT_FLUSHES_KEY = Symbol.for('@stacksjs/hq:exit-flushes')
+const SIGNALS = ['SIGTERM', 'SIGINT'] as const
+
+function exitFlushes(): Set<() => Promise<void>> {
+  const global = globalThis as Record<symbol, unknown>
+  const existing = global[EXIT_FLUSHES_KEY] as Set<() => Promise<void>> | undefined
+  if (existing)
+    return existing
+  const flushes = new Set<() => Promise<void>>()
+  global[EXIT_FLUSHES_KEY] = flushes
+  const onSignal = (signal: NodeJS.Signals): void => {
+    void Promise.allSettled([...flushes].map(flush => flush())).then(() => {
+      if (process.listenerCount(signal) > 1)
+        return
+      for (const name of SIGNALS) {
+        try {
+          process.off(name, onSignal)
+        }
+        catch { /* see below */ }
+      }
+      process.kill(process.pid, signal)
+    })
+  }
+  for (const signal of SIGNALS) {
+    try {
+      process.on(signal, onSignal)
+    }
+    catch { /* not every runtime allows signal handlers */ }
+  }
+  return flushes
+}
+
 export function createCounter(options: CounterOptions): UsageCounter {
   const { store } = options
   const now = options.now ?? (() => new Date())
@@ -418,21 +463,6 @@ export function createCounter(options: CounterOptions): UsageCounter {
   }
 
   let timer: ReturnType<typeof setInterval> | undefined
-  // Listening for a signal replaces the runtime's default, which is to exit.
-  // So once the flush settles, a handler that finds itself the only listener
-  // left takes itself off and re-raises the signal, and the process ends as
-  // it would have. When something else listens too (a server draining its
-  // requests), ending the process is that listener's call.
-  const onSignal = (signal: NodeJS.Signals): void => {
-    void flush().finally(() => {
-      if (process.listenerCount(signal) > 1)
-        return
-      process.off(signal, onSignal)
-      process.kill(process.pid, signal)
-    })
-  }
-  const signals = ['SIGTERM', 'SIGINT'] as const
-
   if (flushMs > 0) {
     timer = setInterval(() => {
       void flush()
@@ -442,29 +472,17 @@ export function createCounter(options: CounterOptions): UsageCounter {
       (timer as { unref: () => void }).unref()
   }
   const exitHooks = options.flushOnExit ?? flushMs > 0
-  if (exitHooks) {
-    // A clean shutdown should not lose the last window. Best effort: if the
-    // write cannot finish before the process goes, the loss is one interval.
-    for (const signal of signals) {
-      try {
-        process.on(signal, onSignal)
-      }
-      catch { /* not every runtime allows signal handlers */ }
-    }
-  }
+  // A clean shutdown should not lose the last window. Best effort: if the
+  // write cannot finish before the process goes, the loss is one interval.
+  if (exitHooks)
+    exitFlushes().add(flush)
 
   function stop(): void {
     if (timer !== undefined)
       clearInterval(timer)
     timer = undefined
-    if (exitHooks) {
-      for (const signal of signals) {
-        try {
-          process.off(signal, onSignal)
-        }
-        catch { /* see above */ }
-      }
-    }
+    if (exitHooks)
+      exitFlushes().delete(flush)
   }
 
   return { record, usageOf, admit, admitShared, prime, flush, read, stop }

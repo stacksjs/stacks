@@ -277,6 +277,13 @@ describe('exit hooks', () => {
     expect(result.signal).toBe('SIGTERM')
   })
 
+  test('with two counters, SIGTERM flushes both and still ends the process', async () => {
+    const result = await run({ TWO_COUNTERS: '1' })
+    expect(result.output).toContain('FLUSHED 7/requests=3')
+    expect(result.output).toContain('FLUSHED 8/sessions=2')
+    expect(result.signal).toBe('SIGTERM')
+  })
+
   test('leaves ending the process to another SIGTERM listener when there is one', async () => {
     const result = await run({ EXTRA_LISTENER: '1' })
     expect(result.output).toContain('FLUSHED 7/requests=3')
