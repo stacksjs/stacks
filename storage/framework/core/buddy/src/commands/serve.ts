@@ -63,25 +63,39 @@ export function preview(buddy: CLI): void {
 
       if (!existsSync(root)) {
         await log.error(`No \`${root}\` directory to preview. Run \`buddy build\` first, or pass the directory to serve.`)
+        await log.flush()
         process.exit(ExitCode.FatalError)
       }
+
+      const { resolve, sep } = await import('node:path')
+      const resolvedRoot = resolve(root)
 
       Bun.serve({
         port,
         async fetch(req) {
           const url = new URL(req.url)
-          let pathname = url.pathname
+          let pathname: string
+          try {
+            pathname = decodeURIComponent(url.pathname)
+          }
+          catch {
+            return new Response('Bad Request', { status: 400 })
+          }
 
           if (pathname === '/' || pathname === '')
             pathname = '/index.html'
           else if (!pathname.includes('.'))
             pathname = `${pathname.replace(/\/$/, '')}.html`
 
-          const file = Bun.file(join(root, pathname))
+          const candidate = resolve(resolvedRoot, pathname.replace(/^\/+/, ''))
+          if (candidate !== resolvedRoot && !candidate.startsWith(`${resolvedRoot}${sep}`))
+            return new Response('Forbidden', { status: 403 })
+
+          const file = Bun.file(candidate)
           if (await file.exists())
             return new Response(file)
 
-          const notFound = Bun.file(join(root, '404.html'))
+          const notFound = Bun.file(join(resolvedRoot, '404.html'))
           if (await notFound.exists())
             return new Response(notFound, { status: 404 })
 

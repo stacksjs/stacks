@@ -2395,7 +2395,7 @@ Examples:
 ```bash
 buddy env:decrypt
 buddy env:decrypt --file .env.production
-buddy env:decrypt -k "SECRET_*"
+buddy env:decrypt "SECRET_*"
 ```
 
 ### `env:encrypt`
@@ -2419,7 +2419,7 @@ Examples:
 ```bash
 buddy env:encrypt
 buddy env:encrypt --file .env.production
-buddy env:encrypt -k "SECRET_*"
+buddy env:encrypt "SECRET_*"
 ```
 
 ### `env:get`
@@ -2434,6 +2434,7 @@ Get an environment variable
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-f`, `--file` | The environment file to use | value, optional | `""` |
+| `--fk`, `--file-keys` | The path to the file containing the keys | value, optional | `""` |
 | `--format` | The format to output the result (json, shell, eval) | value, optional | `"json"` |
 | `-a`, `--all` | Get all environment variables | boolean, optional | `false` |
 | `-t`, `--pretty` | Pretty print the result | boolean, optional | `false` |
@@ -4958,7 +4959,7 @@ Manually pause a queue (circuit-breaker)
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--queue` | Queue name to pause | value, optional | `false` |
+| `-q`, `--queue` | Queue name to pause | value, optional | `false` |
 | `--for` | Pause duration in seconds (default 300) | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4987,7 +4988,7 @@ Resume a paused queue (circuit-breaker)
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--queue` | Queue name to resume | value, optional | `false` |
+| `-q`, `--queue` | Queue name to resume | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `queue:retry`
@@ -6773,7 +6774,7 @@ Create a user account (optionally an admin)
 Examples:
 
 ```bash
-buddy user:add chris@example.com --role admin
+buddy user:add admin@example.com --role admin
 buddy user:add owner@example.com --update --without-two-factor
 buddy user:add support@example.com --name Support --password s3cret
 ```

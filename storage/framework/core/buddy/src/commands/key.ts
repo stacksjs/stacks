@@ -25,6 +25,7 @@ export function key(buddy: CLI): void {
 
       if (resultFailed(result)) {
         await log.error('Failed to set random application key.', result.error)
+        await log.flush()
         process.exit(ExitCode.FatalError)
       }
 

@@ -624,7 +624,7 @@ export function dev(buddy: CLI): void {
         await startDevelopmentServer(options, perf)
       }
 
-      outro('Exited', { startTime: perf, useSeconds: true })
+      await outro('Exited', { startTime: perf, useSeconds: true })
       process.exit(process.exitCode ?? ExitCode.Success)
     })
 

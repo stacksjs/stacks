@@ -1425,6 +1425,7 @@ export function migrate(buddy: CLI): void {
       // `migrate:fresh` truncates the database, so passing `fresh: true`
       // to the seeder here lifts the protected-model guard
       // (stacksjs/stacks#1852) — there are no live tokens to invalidate.
+      let seedFailed = false
       if (options.seed) {
         log.info('Running database seeders...')
         try {
@@ -1435,11 +1436,12 @@ export function migrate(buddy: CLI): void {
 
           const failures = seedResult.failed + applicationSeedResult.failed
           if (failures > 0) {
+            seedFailed = true
             // Model failures are named by seed() itself, which always reports them.
             log.warn(`Seeding completed with ${failures} failure(s)`)
             for (const r of applicationSeedResult.results) {
               if (!r.success)
-                log.error(`  - ${r.seeder}: ${r.error}`)
+                await log.error(`  - ${r.seeder}: ${r.error}`)
             }
           }
           else {
@@ -1447,13 +1449,14 @@ export function migrate(buddy: CLI): void {
           }
         }
         catch (error) {
-          log.error('Failed to run seeders:', error)
+          seedFailed = true
+          await log.error('Failed to run seeders:', error)
         }
       }
 
       const parts: string[] = []
       if (options.auth !== false) parts.push('auth tables')
-      if (options.seed) parts.push('seeded')
+      if (options.seed && !seedFailed) parts.push('seeded')
       const suffix = parts.length > 0 ? ` & ${parts.join(' & ')}` : ''
 
       // Surface the applied count when the marker file is available
@@ -1466,6 +1469,16 @@ export function migrate(buddy: CLI): void {
         : marker.appliedCount === 0
           ? ' (0 applied - no migration files found?)'
           : ` (${marker.appliedCount} migration${marker.appliedCount === 1 ? '' : 's'} applied)`
+
+      if (seedFailed) {
+        await outro(`Migrations completed${countPhrase}, but seeding failed`, {
+          startTime: perf,
+          useSeconds: true,
+          type: 'error',
+        })
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
 
       await outro(`All tables dropped successfully & migrated successfully${countPhrase}${suffix}`, {
         startTime: perf,
@@ -1724,7 +1737,7 @@ ${outOfScopeKept.slice(0, OUT_OF_SCOPE_SHOWN).map(f => `      ${f}`).join('\n')}
     Nothing in scope regenerates these, so removing them would leave the app
     with no definition for those tables at all. If they belong to framework
     models your app relies on without declaring (users, jobs, payments, ...),
-    either publish them with \`buddy publish model <Name>\` or set
+    either publish them with \`buddy publish:model <Name>\` or
     re-run with --only-existing-tables to rebuild just these tables in the
     target dialect. database.models.includeFrameworkDefaults also works, but it
     adopts the framework's ENTIRE schema: every framework model becomes a

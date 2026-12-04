@@ -107,9 +107,11 @@ export function maintenance(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Failed to check coming soon status:', error)
+        await log.flush()
         process.exit(ExitCode.FatalError)
       }
 
+      await log.flush()
       process.exit(ExitCode.Success)
     })
 
@@ -225,9 +227,11 @@ export function maintenance(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Failed to check site-mode status:', error)
+        await log.flush()
         process.exit(ExitCode.FatalError)
       }
 
+      await log.flush()
       process.exit(ExitCode.Success)
     })
 }

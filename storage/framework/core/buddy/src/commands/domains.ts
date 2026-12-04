@@ -153,10 +153,7 @@ export function domains(buddy: CLI): void {
       let message = `Great! ${italic(domain)} was added to your account.`
       message += `\n\nAnd your APP_URL has been set to ${italic(domain)}.
       \nPlease note, this change has not been deployed yet.
-      \nThe next time you run ${bgCyan(italic(bold(' buddy deploy ')))}, your app will deploy to ${italic(domain)}.
-      \n${italic(
-        'You may need to deploy 2-3 times for the changes to take effect. Issue tracked here: https://github.com/stacksjs/stacks/issues/685',
-      )}`
+      \nThe next time you run ${bgCyan(italic(bold(' buddy deploy ')))}, your app will deploy to ${italic(domain)}.`
 
       await outro(message, { startTime, useSeconds: true, type: 'info' })
       process.exit(ExitCode.Success)
@@ -180,7 +177,7 @@ export function domains(buddy: CLI): void {
 
       if (resultFailed(result)) {
         await outro(
-          'While running the `buddy deploy`, there was an issue',
+          'While running the `buddy domains:add`, there was an issue',
           { startTime, useSeconds: true },
           result.error,
         )

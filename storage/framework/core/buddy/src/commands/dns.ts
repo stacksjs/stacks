@@ -128,6 +128,11 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { verbose?: boolean }) => {
       const target = bareDomain(domain)
+      if (!target) {
+        await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
       log.debug(`Running \`buddy dns:pull ${target}\` ...`, options)
 
       const records = await resolveLiveRecords(target)
@@ -145,6 +150,11 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { verbose?: boolean }) => {
       const target = bareDomain(domain)
+      if (!target) {
+        await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
       log.debug(`Running \`buddy dns:diff ${target}\` ...`, options)
 
       const dnsConfig = await loadProjectDnsConfig(config.dns)
@@ -168,15 +178,20 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { dryRun?: boolean, verbose?: boolean }) => {
       const target = bareDomain(domain)
+      if (!target) {
+        await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
       log.debug(`Running \`buddy dns:sync ${target}\` ...`, options)
 
       const dnsConfig = await loadProjectDnsConfig(config.dns)
       const result = await syncDnsConfig(target, dnsConfig, { dryRun: options.dryRun })
 
       if (!result.provider && !options.dryRun) {
-        log.warn(`No DNS provider credentials found (e.g. PORKBUN_API_KEY / PORKBUN_SECRET_KEY) - nothing was synced. ${result.plan.create.length} record(s) would be created.`)
+        await log.error(`No DNS provider credentials found (e.g. PORKBUN_API_KEY / PORKBUN_SECRET_KEY) - nothing was synced. ${result.plan.create.length} record(s) would be created.`)
         await log.flush()
-        process.exit(ExitCode.Success)
+        process.exit(ExitCode.FatalError)
       }
 
       // Print the outcome per record, not the plan: this used to say "created"

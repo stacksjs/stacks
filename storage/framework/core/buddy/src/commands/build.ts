@@ -86,7 +86,11 @@ export function build(buddy: CLI): void {
     .action(async (server: string | undefined, options: BuildOptions) => {
       log.debug('Running `buddy build` ...', options)
 
-      applyBuildTarget(server, options)
+      if (!applyBuildTarget(server, options)) {
+        await log.error(`Unknown build target "${server}". Run \`buddy build --help\` to see available targets.`)
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
 
       if (options.mobile) {
         options.android = true
@@ -148,6 +152,11 @@ export function build(buddy: CLI): void {
           log.info('No build target specified, defaulting to the frontend (views). See `buddy build --help` for all targets.')
         }
       }
+
+      if (options.elements)
+        options.webComponents = true
+      if (options.pages)
+        options.views = true
 
       let succeeded = true
 
@@ -533,6 +542,7 @@ function hasNoOptions(options: BuildOptions) {
     && !options.android
     && !options.ios
     && !options.views
+    && !options.pages
     && !options.docs
     && !options.stacks
     && !options.buddy
@@ -540,55 +550,63 @@ function hasNoOptions(options: BuildOptions) {
   )
 }
 
-export function applyBuildTarget(target: string | undefined, options: BuildOptions): void {
+export function applyBuildTarget(target: string | undefined, options: BuildOptions): boolean {
+  if (!target)
+    return true
+
   switch (target) {
     case 'components':
       options.components = true
-      break
+      return true
     case 'web-components':
+    case 'elements':
       options.webComponents = true
-      break
+      return true
     case 'functions':
       options.functions = true
-      break
+      return true
     case 'libs':
     case 'libraries':
       options.libs = true
-      break
+      return true
     case 'desktop':
       options.desktop = true
-      break
+      return true
     case 'tray':
     case 'system-tray':
       options.tray = true
-      break
+      return true
     case 'mobile':
       options.mobile = true
       options.android = true
       options.ios = true
-      break
+      return true
     case 'android':
       options.android = true
-      break
+      return true
     case 'ios':
       options.ios = true
-      break
+      return true
     case 'views':
+    case 'pages':
+    case 'frontend':
       options.views = true
-      break
+      return true
     case 'docs':
       options.docs = true
-      break
+      return true
     case 'buddy':
     case 'cli':
       options.buddy = true
-      break
+      return true
     case 'stacks':
       options.stacks = true
-      break
+      return true
     case 'server':
       options.server = true
-      break
+      return true
+    default:
+      return false
   }
 }
 
@@ -600,7 +618,8 @@ async function runBuildAction(action: Action, target: string, options?: BuildOpt
   const result = await runAction(action, options)
 
   if (resultFailed(result)) {
-    log.error(`Failed to build ${target}.`, result.error)
+    await log.error(`Failed to build ${target}.`, result.error)
+    await log.flush()
     return false
   }
 

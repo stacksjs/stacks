@@ -58,6 +58,7 @@ export function env(buddy: CLI): void {
   buddy
     .command('env:get [key]', descriptions.get)
     .option('-f, --file [file]', descriptions.file, { default: '' })
+    .option('-fk, --file-keys [fileKeys]', descriptions.fileKeys, { default: '' })
     .option('--format [format]', descriptions.format, { default: 'json' })
     .option('-a, --all', descriptions.all, { default: false })
     .option('-t, --pretty', descriptions.pretty, { default: false })
@@ -114,12 +115,25 @@ export function env(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
+      // Support both `buddy env:set KEY value` and `buddy env:set KEY=value`
+      let resolvedKey = key
+      let inputValue = value
+      if (inputValue === undefined && !options.stdin && key.includes('=')) {
+        const eqIndex = key.indexOf('=')
+        resolvedKey = key.slice(0, eqIndex)
+        inputValue = key.slice(eqIndex + 1)
+      }
+
+      if (!resolvedKey) {
+        console.error('A key is required. Pass an empty value to clear it: `buddy env:set KEY \'\'`')
+        process.exit(ExitCode.FatalError)
+      }
+
       if (options.stdin && value !== undefined) {
         console.error('Choose a value argument or --stdin, not both.')
         process.exit(ExitCode.FatalError)
       }
 
-      let inputValue = value
       if (options.stdin) {
         if (process.stdin.isTTY) {
           console.error('--stdin needs a pipe or file redirection; no value was written.')
@@ -135,12 +149,12 @@ export function env(buddy: CLI): void {
       }
 
       if (inputValue === undefined) {
-        console.error(`No value given for ${key}. Pass one, or an empty string to clear it: \`buddy env:set ${key} ''\``)
+        console.error(`No value given for ${resolvedKey}. Pass one, or an empty string to clear it: \`buddy env:set ${resolvedKey} ''\``)
         process.exit(ExitCode.FatalError)
       }
 
       log.debug('Running `buddy env:set` ...', { file: options.file, stdin: options.stdin, plain: options.plain })
-      const result = setEnv(key, inputValue, {
+      const result = setEnv(resolvedKey, inputValue, {
         file: resolveEnvFile(options.file, options.env),
         keysFile: options.fileKeys,
         plain: options.plain,
@@ -164,7 +178,7 @@ export function env(buddy: CLI): void {
     .option('-ek, --exclude-key [excludeKey]', descriptions.excludeKey, { default: '' })
     .example('buddy env:encrypt')
     .example('buddy env:encrypt --file .env.production')
-    .example('buddy env:encrypt -k "SECRET_*"')
+    .example('buddy env:encrypt "SECRET_*"')
     .action(async (key: string, options: EnvOptions) => {
       log.debug('Running `buddy env:encrypt` ...', options)
 
@@ -193,7 +207,7 @@ export function env(buddy: CLI): void {
     .option('-o, --stdout', descriptions.stdout, { default: false })
     .example('buddy env:decrypt')
     .example('buddy env:decrypt --file .env.production')
-    .example('buddy env:decrypt -k "SECRET_*"')
+    .example('buddy env:decrypt "SECRET_*"')
     .action(async (key: string, options: EnvOptions) => {
       log.debug('Running `buddy env:decrypt` ...', options)
 

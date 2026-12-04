@@ -112,6 +112,12 @@ export function queue(buddy: CLI): void {
     .action(async (id: string | undefined, options: CliQueueOptions) => {
       log.debug('Running `buddy queue:retry` ...', options)
 
+      if (!id && !options.all) {
+        await log.error('Pass a failed job ID (`buddy queue:retry <id>`) or `--all` to retry all failed jobs.')
+        await log.flush()
+        process.exit(ExitCode.InvalidArgument)
+      }
+
       const perf = await intro('buddy queue:retry')
       const result = await runAction(Action.QueueRetry, { ...options, id })
 
@@ -354,7 +360,7 @@ export function queue(buddy: CLI): void {
 
   buddy
     .command('queue:pause', 'Manually pause a queue (circuit-breaker)')
-    .option('--queue [name]', 'Queue name to pause', { default: false })
+    .option('-q, --queue [name]', 'Queue name to pause', { default: false })
     .option('--for [seconds]', 'Pause duration in seconds (default 300)', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: CliQueueOptions) => {
@@ -371,7 +377,7 @@ export function queue(buddy: CLI): void {
 
   buddy
     .command('queue:resume', 'Resume a paused queue (circuit-breaker)')
-    .option('--queue [name]', 'Queue name to resume', { default: false })
+    .option('-q, --queue [name]', 'Queue name to resume', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: CliQueueOptions) => {
       log.debug('Running `buddy queue:resume` ...', options)

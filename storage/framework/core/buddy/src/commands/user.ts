@@ -174,7 +174,7 @@ export function user(buddy: CLI): void {
     .option('--role <role>', 'Role to assign, e.g. admin. Seeds the default roles if the table is empty.')
     .option('--update', 'If the account already exists, reset its password and ensure the role', { default: false })
     .option('--without-two-factor', 'Also turn off two-factor sign-in, for an owner who lost the authenticator and the recovery codes', { default: false })
-    .example('buddy user:add chris@example.com --role admin')
+    .example('buddy user:add admin@example.com --role admin')
     .example('buddy user:add owner@example.com --update --without-two-factor')
     .example('buddy user:add support@example.com --name Support --password s3cret')
     .action(async (email: string, options: { name?: string, password?: string, role?: string, update?: boolean, withoutTwoFactor?: boolean }) => {
@@ -233,6 +233,7 @@ export function user(buddy: CLI): void {
         }
       }
 
+      let roleFailed = false
       if (options.role) {
         const { createBqbRbacStore, Rbac, seedDefaultRoles } = await import('@stacksjs/auth')
 
@@ -251,7 +252,8 @@ export function user(buddy: CLI): void {
           log.success(`Assigned the ${options.role} role`)
         }
         catch (error) {
-          log.error(`Could not assign the ${options.role} role: ${error instanceof Error ? error.message : String(error)}`)
+          roleFailed = true
+          await log.error(`Could not assign the ${options.role} role: ${error instanceof Error ? error.message : String(error)}`)
           log.info('The account exists; assign the role once the roles tables are migrated.')
         }
       }
@@ -264,7 +266,7 @@ export function user(buddy: CLI): void {
       }
 
       await log.flush()
-      process.exit(ExitCode.Success)
+      process.exit(roleFailed ? ExitCode.FatalError : ExitCode.Success)
     })
 
   buddy

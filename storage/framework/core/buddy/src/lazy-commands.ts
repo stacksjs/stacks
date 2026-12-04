@@ -439,10 +439,9 @@ export function getCommandsToLoad(args: string[]): string[] {
   // Extract base command (before ':')
   const baseCommand = requestedCommand.split(':')[0]!
 
-  // Special case: 'list' command needs all commands to display them
-  if (baseCommand === 'list') {
-    // Load list first, then other commands
-    return ['list', ...Object.keys(commandRegistry).filter(k => k !== 'list')]
+  // Special case: 'list' and 'completion' need every registered command
+  if (baseCommand === 'list' || baseCommand === 'completion') {
+    return [baseCommand, ...Object.keys(commandRegistry).filter(k => k !== baseCommand)]
   }
 
   // Check the exact full command name first. Colon commands can live in a

@@ -35,17 +35,32 @@ export function completion(buddy: CLI): void {
       // but the import surface in @stacksjs/types narrows to the
       // shape we actually consume.
       const commands = buddy.commands || []
-      const commandNames = commands.map((cmd: { name?: string }) => cmd.name).filter((name): name is string => Boolean(name))
+      const seen = new Set<string>()
+      const entries: Array<{ name: string, description: string }> = []
+      for (const cmd of commands as Array<{ name?: string, namespace?: string, description?: string }>) {
+        if (!cmd.name || cmd.name.includes('*'))
+          continue
+        const fullName = cmd.namespace ? `${cmd.namespace}:${cmd.name}` : cmd.name
+        if (seen.has(fullName))
+          continue
+        seen.add(fullName)
+        entries.push({
+          name: fullName,
+          description: (cmd.description || `${fullName} command`).replace(/\s+/g, ' ').trim(),
+        })
+      }
+      entries.sort((a, b) => a.name.localeCompare(b.name))
+      const commandNames = entries.map(entry => entry.name)
 
       switch (targetShell) {
         case 'bash':
           console.log(generateBashCompletion(commandNames))
           break
         case 'zsh':
-          console.log(generateZshCompletion(commandNames))
+          console.log(generateZshCompletion(entries))
           break
         case 'fish':
-          console.log(generateFishCompletion(commandNames))
+          console.log(generateFishCompletion(entries))
           break
         default:
           console.error(`Unknown shell: ${targetShell}`)
@@ -94,8 +109,11 @@ complete -F _buddy_completion buddy
 `
 }
 
-function generateZshCompletion(commands: string[]): string {
-  const commandList = commands.map(cmd => `    '${cmd}:${cmd} command'`).join('\n')
+function generateZshCompletion(commands: Array<{ name: string, description: string }>): string {
+  const escapeZsh = (value: string) => value.replace(/'/g, '\'"\'"\'')
+  const commandList = commands
+    .map(({ name, description }) => `    '${escapeZsh(name.replace(/:/g, '\\:'))}:${escapeZsh(description)}'`)
+    .join('\n')
 
   return `#compdef buddy
 
@@ -145,9 +163,10 @@ _buddy "$@"
 `
 }
 
-function generateFishCompletion(commands: string[]): string {
-  const commandCompletions = commands.map(cmd =>
-    `complete -c buddy -n "__fish_use_subcommand" -a "${cmd}" -d "${cmd} command"`
+function generateFishCompletion(commands: Array<{ name: string, description: string }>): string {
+  const escapeFish = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  const commandCompletions = commands.map(({ name, description }) =>
+    `complete -c buddy -n "__fish_use_subcommand" -a "${escapeFish(name)}" -d "${escapeFish(description)}"`
   ).join('\n')
 
   return `# buddy completion for fish
