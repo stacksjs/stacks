@@ -62,10 +62,11 @@ export default new Action({
           scopes: result.accessToken.scopes,
           expires_at: result.accessToken.expiresAt?.toISOString() || null,
         },
-      })
+      }, { headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' } })
     }
-    catch (error: any) {
-      return response.serverError(error.message || 'Failed to create token')
+    catch (error: unknown) {
+      console.error('[CreateTokenAction] failed to create token:', error)
+      return response.serverError('Failed to create token')
     }
   },
 })

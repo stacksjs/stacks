@@ -36,17 +36,17 @@ route.get('/robots.txt', () => {
 // from `resources/emails/_previews/<slug>.ts`. Production deployments
 // short-circuit to 404 so even an accidental route registration in
 // prod can't leak the preview surface.
-function isProduction(): boolean {
-  const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
-  return env === 'production'
-}
-
 function notFound(): Response {
   return new Response('Not Found', { status: 404 })
 }
 
+async function isMailPreviewAllowed(): Promise<boolean> {
+  const { isLocalDeployment } = await import('@stacksjs/env')
+  return isLocalDeployment()
+}
+
 route.get('/_stacks/mail/preview', async () => {
-  if (isProduction()) return notFound()
+  if (!(await isMailPreviewAllowed())) return notFound()
   const { discoverMailables, renderIndexHtml } = await import('@stacksjs/email')
   return new Response(renderIndexHtml(discoverMailables()), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -54,7 +54,7 @@ route.get('/_stacks/mail/preview', async () => {
 }).skipCsrf()
 
 route.get('/_stacks/mail/preview/{name}', async (req: any) => {
-  if (isProduction()) return notFound()
+  if (!(await isMailPreviewAllowed())) return notFound()
   const { discoverMailables, renderMailablePreview, renderPreviewHtml } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')
   const mailable = discoverMailables().find(m => m.slug === slug)
@@ -74,14 +74,17 @@ route.get('/_stacks/mail/preview/{name}', async (req: any) => {
 // email body itself. Returning text/html lets the browser style it
 // natively without our outer stylesheet leaking in.
 route.get('/_stacks/mail/preview/{name}/raw', async (req: any) => {
-  if (isProduction()) return notFound()
+  if (!(await isMailPreviewAllowed())) return notFound()
   const { discoverMailables, renderMailablePreview } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')
   const mailable = discoverMailables().find(m => m.slug === slug)
   if (!mailable) return notFound()
   const preview = await renderMailablePreview(mailable)
   return new Response(preview.html || '<!DOCTYPE html><html><body><p style="font-family:sans-serif;color:#6b7280;padding:40px;text-align:center">No HTML body — try the Text tab.</p></body></html>', {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': 'sandbox',
+    },
   })
 }).skipCsrf()
 

@@ -66,7 +66,8 @@ export default new Job({
     if (list.status !== 'active')
       throw new Error(`[SendCampaign] EmailList ${campaign.email_list_id} is not active`)
 
-    await campaign.update({ status: 'sending' })
+    if (campaign.status !== 'sending')
+      await campaign.update({ status: 'sending' })
 
     const appName = config.app.name || 'Stacks'
     const fromAddress = {
@@ -80,11 +81,12 @@ export default new Job({
 
     let sent = 0
     let failed = 0
-    let offset = 0
+    let lastPivotId = 0
 
-    // Walk active pivots in chunks. We never load the full list into
-    // memory — large lists (100k+) would OOM the worker, and we want
-    // crash safety: if the worker dies mid-send we can resume from the
+    // Walk active pivots in chunks using keyset pagination on id so mid-send
+    // unsubscribes never shift offsets and skip subscribers. We never load the
+    // full list into memory — large lists (100k+) would OOM the worker, and we
+    // want crash safety: if the worker dies mid-send we can resume from the
     // first subscriber without a CampaignSend row for this campaign.
     while (true) {
       const currentCampaign = await (Campaign as any).find(campaign.id)
@@ -96,8 +98,9 @@ export default new Job({
       const pivots = await (EmailListSubscriber as any)
         .where('email_list_id', campaign.email_list_id)
         .where('status', 'subscribed')
+        .where('id', '>', lastPivotId)
+        .orderBy('id', 'asc')
         .limit(chunkSize)
-        .offset(offset)
         .get()
 
       if (!pivots || pivots.length === 0)
@@ -200,7 +203,10 @@ export default new Job({
         }
       }
 
-      offset += pivots.length
+      const nextCursor = Number(pivots[pivots.length - 1]?.id ?? 0)
+      if (!Number.isFinite(nextCursor) || nextCursor <= lastPivotId)
+        break
+      lastPivotId = nextCursor
     }
 
     const completedCampaign = await (Campaign as any).find(campaign.id)
@@ -209,10 +215,23 @@ export default new Job({
       return { sent, failed, stopped: true }
     }
 
+    let totalSentCount = sent
+    try {
+      const sentRows = await (CampaignSend as any)
+        .where('campaign_id', campaign.id)
+        .where('status', 'sent')
+        .get()
+      if (Array.isArray(sentRows))
+        totalSentCount = Math.max(sent, sentRows.length)
+    }
+    catch {
+      totalSentCount = sent
+    }
+
     await completedCampaign.update({
       status: 'sent',
       sent_at: new Date().toISOString(),
-      sent_count: sent,
+      sent_count: totalSentCount,
     })
 
     log.debug(`[SendCampaign] campaign=${campaign.id} sent=${sent} failed=${failed}`)

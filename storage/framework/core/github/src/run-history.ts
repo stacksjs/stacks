@@ -98,7 +98,7 @@ export async function fetchWorkflowRuns(
   if (options.branch) params.set('branch', options.branch)
   if (options.event) params.set('event', options.event)
 
-  const res = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs?${params.toString()}`)
+  const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?${params.toString()}`)
   if (!res.ok) return []
 
   const data = await res.json() as {
@@ -153,7 +153,7 @@ export async function fetchRunJobs(
   name: string,
   runId: number,
 ): Promise<WorkflowJob[]> {
-  const res = await ghFetch(`${GITHUB_API}/repos/${owner}/${name}/actions/runs/${runId}/jobs?per_page=100`)
+  const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?per_page=100`)
   if (!res.ok) return []
 
   const data = await res.json() as {

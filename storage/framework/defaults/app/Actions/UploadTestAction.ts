@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { isLocalDeployment } from '@stacksjs/env'
+import { response } from '@stacksjs/router'
 
 const SAFE_TEST_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'csv'])
 const MAX_UPLOAD_TEST_BYTES = 10 * 1024 * 1024
@@ -16,7 +17,7 @@ export default new Action({
 
   async handle(request?: Request) {
     if (!isLocalDeployment()) {
-      return { success: false, message: 'Upload test endpoint is only available in local development.' }
+      return response.json({ success: false, message: 'Upload test endpoint is only available in local development.' }, 404)
     }
 
     if (!request) {
@@ -73,7 +74,7 @@ export default new Action({
         success: false,
         message: refused === 'MALWARE_DETECTED' || refused === 'MALWARE_SCAN_FAILED'
           ? (error as Error).message
-          : error instanceof Error ? error.message : 'Upload failed',
+          : 'Upload failed',
       }
     }
   },

@@ -19,19 +19,21 @@ export default new Action({
   method: 'POST',
   async handle(request: RequestInstance) {
     const body = request.all()
-    const credential = body.res as AuthenticationCredential
+    const credential = body?.res as AuthenticationCredential | undefined
+    if (!credential || typeof credential.id !== 'string' || credential.id.length === 0)
+      return response.error('Invalid passkey credential', 422)
 
     const email = request.get('email') ?? ''
 
     const user = await findAuthUserByEmail(email)
 
     if (!user)
-      return response.notFound('User not found')
+      return response.unauthorized('Authentication failed')
 
     const userPasskey = await getUserPasskey(user.id as number, credential.id)
 
     if (!userPasskey)
-      return response.notFound('Passkey not found')
+      return response.unauthorized('Authentication failed')
 
     // Read + delete the server-stored challenge for this user. The
     // previous flow trusted `body.challenge` from the client, which
@@ -113,7 +115,13 @@ export default new Action({
           email: session.user?.email,
           name: session.user?.name,
         },
-      }, { headers: { 'Set-Cookie': authCookieForBrowserSession(session.token, session.expiresIn) } })
+      }, {
+        headers: {
+          'Set-Cookie': authCookieForBrowserSession(session.token, session.expiresIn),
+          'Cache-Control': 'private, no-store',
+          'Pragma': 'no-cache',
+        },
+      })
     }
     catch (error) {
       console.error('Authentication verification failed:', error)

@@ -1,4 +1,5 @@
-// No imports needed - everything is auto-imported!
+import { Action } from '@stacksjs/actions/runtime'
+import { response } from '@stacksjs/router'
 
 export default new Action({
   name: 'ResendVerificationAction',

@@ -22,7 +22,10 @@ export default new Action({
     try {
       const { endpoint, secret } = await createWebhookEndpoint(owner, { url, events })
       // The only time the secret leaves the server: the receiver needs it to verify signatures.
-      return response.json({ endpoint: serializeWebhookEndpoint(endpoint), secret }, 201)
+      return response.json({ endpoint: serializeWebhookEndpoint(endpoint), secret }, {
+        status: 201,
+        headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' },
+      })
     }
     catch (error) {
       return webhookErrorResponse(error, 'The webhook endpoint could not be created.', 'WebhookEndpointStoreAction')

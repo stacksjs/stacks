@@ -2,8 +2,9 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { S3BackupDestinationAdapter } from '@stacksjs/ts-cloud'
+import { requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent } from './control-plane'
-import { recoveryRuntime, safeRecoveryDestination } from './recovery-runtime'
+import { recoveryEnvironment, recoveryRuntime, safeRecoveryDestination } from './recovery-runtime'
 
 export default new Action({
   name: 'RecoveryDestinationTestAction',
@@ -11,9 +12,14 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const runtime = recoveryRuntime()
+    const { controlPlane } = recoveryEnvironment()
     const destination = runtime.store.getDestination(String(request.getParam('id') || ''))
-    if (!destination)
+    if (!destination || destination.projectId !== controlPlane.project.id)
       return response.json({ message: 'Recovery destination not found.' }, 404)
     if (destination.provider === 'aws_backup')
       return response.json({ message: 'AWS Backup destinations are verified by creating a provider recovery point.' }, 409)
@@ -26,9 +32,10 @@ export default new Action({
     }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      console.error('[dashboard/operations] RecoveryDestinationTestAction failed:', message)
       runtime.store.recordDestinationTest(destination.id, { ok: false, error: message })
       await appendOperatorEvent(request, 'backup.destination_tested', { destinationId: destination.id, ok: false })
-      return response.json({ message }, 502)
+      return response.json({ message: 'Recovery destination connectivity test failed.' }, 502)
     }
   },
 })

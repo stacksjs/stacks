@@ -95,6 +95,12 @@ export default new Action({
         email: user?.email,
         name: user?.name,
       },
-    }, { headers: { 'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn) } })
+    }, {
+      headers: {
+        'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),
+        'Cache-Control': 'private, no-store',
+        'Pragma': 'no-cache',
+      },
+    })
   },
 })

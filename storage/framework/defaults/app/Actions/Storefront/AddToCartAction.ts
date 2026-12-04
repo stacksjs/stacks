@@ -61,7 +61,7 @@ export default new Action({
     // once and re-signed on the next write below.
     let token = readCartCookie(request, CART_COOKIE)
     let cart = token
-      ? await (db as any).selectFrom('carts').where('session_token', '=', token).selectAll().executeTakeFirst()
+      ? await (db as any).selectFrom('carts').where('session_token', '=', token).where('status', '=', 'active').selectAll().executeTakeFirst()
       : null
 
     if (!cart) {

@@ -88,7 +88,8 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   authenticatedGuard(route.get('/billing', 'Actions/Dashboard/Settings/BillingShowAction'))
 
   guard(route.get('/analytics/web', 'Actions/Dashboard/Analytics/WebAnalyticsAction'))
-  guard(route.get('/analytics/sales', 'Actions/Dashboard/Analytics/SalesAnalyticsAction'))
+  if (feature('commerce'))
+    guard(route.get('/analytics/sales', 'Actions/Dashboard/Analytics/SalesAnalyticsAction'))
   guard(route.get('/analytics/marketing', 'Actions/Dashboard/Analytics/MarketingAnalyticsAction'))
   // Avoid tracker-shaped URLs here. Content blockers commonly reject paths
   // containing `/analytics/events` before the request reaches the dashboard.
@@ -504,9 +505,10 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     // Abandoned carts: the audience a shop already has, and the campaign that
     // goes after it. The campaign it writes is an ordinary Campaign row, so it
     // shows up on /marketing/campaigns and sends through the same pipeline.
-    if (feature('commerce'))
+    if (feature('commerce')) {
       guard(route.get('/marketing/abandoned-carts', 'Actions/Dashboard/Marketing/AbandonedCartIndexAction'))
-    guard(route.post('/marketing/abandoned-carts/campaign', 'Actions/Dashboard/Marketing/AbandonedCartCampaignAction'))
+      guard(route.post('/marketing/abandoned-carts/campaign', 'Actions/Dashboard/Marketing/AbandonedCartCampaignAction'))
+    }
     guard(route.get('/marketing/social-posts', 'Actions/Dashboard/Marketing/SocialPostIndexAction'))
     guard(route.post('/marketing/social-posts', 'Actions/Dashboard/Marketing/SocialPostStoreAction'))
     guard(route.patch('/marketing/social-posts/{id}', 'Actions/Dashboard/Marketing/SocialPostUpdateAction'))

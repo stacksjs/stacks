@@ -64,11 +64,9 @@ export default new Action({
       .where('id', '=', orderId)
       .selectAll()
       .executeTakeFirst()
-    if (!order)
-      return response.json({ success: false, message: 'Order not found.' }, { status: 404 })
 
     let ownsOrder = false
-    if (order.customer_id) {
+    if (order?.customer_id) {
       const customer = await (db as any)
         .selectFrom('customers')
         .where('id', '=', order.customer_id)
@@ -77,7 +75,7 @@ export default new Action({
       if (customer && String(customer.email || '').toLowerCase() === email)
         ownsOrder = true
     }
-    if (!ownsOrder) {
+    if (order && !ownsOrder) {
       const cookieToken = readCartCookie(request, CART_COOKIE)
       if (cookieToken) {
         const cart = await (db as any)
@@ -85,11 +83,14 @@ export default new Action({
           .where('session_token', '=', cookieToken)
           .selectAll()
           .executeTakeFirst()
-        if (cart && cart.email && String(cart.email).toLowerCase() === email)
+        const cartMatchesOrder = cart
+          && cart.status === 'converted'
+          && order.idempotency_key === `storefront-cart-${cart.id}`
+        if (cartMatchesOrder && cart.email && String(cart.email).toLowerCase() === email)
           ownsOrder = true
       }
     }
-    if (!ownsOrder)
+    if (!order || !ownsOrder)
       return response.json({ success: false, message: 'We could not match you to that order.' }, { status: 403 })
 
     // Resolve the product row by slug. Reviews use `product_id` as a
@@ -102,6 +103,17 @@ export default new Action({
       .executeTakeFirst()
     if (!product)
       return response.json({ success: false, message: 'Unknown product.' }, { status: 422 })
+
+    // Verify the product was actually purchased on this order before
+    // recording an `is_verified_purchase: true` review.
+    const purchasedLine = await (db as any)
+      .selectFrom('order_items')
+      .where('order_id', '=', orderId)
+      .where('product_id', '=', product.id)
+      .select(['id'])
+      .executeTakeFirst()
+    if (!purchasedLine)
+      return response.json({ success: false, message: 'That product was not part of this order.' }, { status: 403 })
 
     // Block duplicates per (order, product) pair so a curious shopper
     // can't refresh-spam the form and clobber the moderation queue.

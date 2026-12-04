@@ -43,7 +43,7 @@ interface EmailConfigShape {
   webhooks?: {
     mailgun?: { signingKey?: string }
     postmark?: { username?: string, password?: string, ipAllowlist?: ReadonlyArray<string> }
-    ses?: { autoConfirmSubscriptions?: boolean }
+    ses?: { autoConfirmSubscriptions?: boolean, expectedTopicArn?: string }
     sendgrid?: { publicKeyPem?: string }
   }
   newsletter?: { signup?: boolean }
@@ -121,8 +121,13 @@ route.post('/webhooks/email/postmark', async (req) => {
 
 route.post('/webhooks/email/ses', async (req) => {
   const cfg = emailConfig().webhooks?.ses ?? {}
+  const expectedTopicArn = cfg.expectedTopicArn ?? process.env.SES_SNS_TOPIC_ARN ?? ''
+  if (!expectedTopicArn) {
+    return Response.json({ ok: false, reason: 'missing-config' }, { status: 401 })
+  }
   const rawBody = await req.text()
   const result = await handleSesWebhook(rawBody, {
+    expectedTopicArn,
     autoConfirmSubscriptions: cfg.autoConfirmSubscriptions,
   })
   return Response.json(result.body, { status: result.status })

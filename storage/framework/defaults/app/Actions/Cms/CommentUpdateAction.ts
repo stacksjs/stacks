@@ -1,19 +1,20 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { hasAnyRole } from '@stacksjs/auth'
 import { comments } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+
+const ALLOWED_STATUSES = new Set(['pending', 'approved', 'spam', 'trash'])
 
 export default new Action({
   name: 'Comment Update',
   description: 'Comment Update ORM Action',
   method: 'PATCH',
   async handle(request: RequestInstance) {
-    /*
-     * PATCH, so these are NOT required: a partial update sends the fields it
-     * means to change. The messages used to say "X is required", which fires on
-     * a type failure and never on absence - a message describing a rule the
-     * block does not have.
-     */
+    const user = await request.user()
+    if (!user?.id)
+      return response.json({ error: 'Authentication required' }, 401)
+
     await request.validate({
       title: {
         rule: schema.string(),
@@ -29,14 +30,36 @@ export default new Action({
       },
     })
     const id = Number(request.getParam('id'))
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return response.json({ error: 'Invalid comment ID' }, 400)
 
-    const data = {
-      title: request.get('title'),
-      body: request.get('body'),
-      status: request.get('status'),
+    const existing = await comments.fetchById(id)
+    if (!existing)
+      return response.json({ error: 'Comment not found' }, 404)
+
+    const isModerator = await hasAnyRole(user, ['admin', 'superadmin', 'super-admin', 'owner', 'moderator', 'editor'])
+    const ownerId = (existing as Record<string, unknown>).user_id
+    if (!isModerator && Number(ownerId) !== Number(user.id))
+      return response.json({ error: 'Forbidden' }, 403)
+
+    // Only include fields explicitly present in the PATCH payload so omitted
+    // columns are never overwritten with undefined. Restrict `status` changes
+    // to moderators so authors cannot self-approve pending comments.
+    const data: Record<string, unknown> = {}
+    const title = request.get('title')
+    if (title !== undefined) data.title = title
+    const body = request.get('body')
+    if (body !== undefined) data.body = body
+    const status = request.get('status')
+    if (status !== undefined) {
+      if (!isModerator)
+        return response.json({ error: 'Only moderators can change comment status.' }, 403)
+      if (typeof status !== 'string' || !ALLOWED_STATUSES.has(status))
+        return response.json({ error: 'Invalid comment status.' }, 422)
+      data.status = status
     }
 
-    const model = await comments.update(id, data)
+    const model = await comments.update(id, data as any)
 
     return response.json(model)
   },

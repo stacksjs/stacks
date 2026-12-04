@@ -171,10 +171,10 @@ route.get('/robots.txt', 'Actions/RobotsAction')
 // framework routes, so the unauthenticated copy wins.
 // Prefixed so `access` can name it; `/ai/ask` and `/ai/summary` as before.
 route.group({ prefix: '/ai', middleware: guarded('/ai') }, () => {
-  route.post('/ask', 'Actions/AI/AskAction')
-  route.post('/summary', 'Actions/AI/SummaryAction')
+  route.post('/ask', 'Actions/AI/AskAction').rateLimit(20, 'minute')
+  route.post('/summary', 'Actions/AI/SummaryAction').rateLimit(20, 'minute')
   // Ghost-text completions for editors: `{ before, after?, kind?, context? }` -> `{ completion }`.
-  route.post('/complete', 'Actions/AI/CompleteAction')
+  route.post('/complete', 'Actions/AI/CompleteAction').rateLimit(60, 'minute')
 })
 
 // ============================================================================
@@ -627,7 +627,7 @@ route.group({ prefix: '/infrastructure', middleware: guarded('/infrastructure') 
   route.get('/cloud', 'Actions/Dashboard/Cloud/CloudIndexAction')
 })
 
-route.get('/api/serverless', 'Actions/Dashboard/Cloud/ServerlessIndexAction').middleware('auth')
+route.get('/api/serverless', 'Actions/Dashboard/Cloud/ServerlessIndexAction').middleware(guarded('/infrastructure'))
 
 // ============================================================================
 // Dashboard Views — Commerce

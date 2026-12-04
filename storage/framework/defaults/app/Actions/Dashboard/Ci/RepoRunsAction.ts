@@ -35,14 +35,16 @@ export default new Action({
 
     const owner = request.getParam('owner').trim()
     const repo = request.getParam('name').trim()
-    if (!owner || !repo) {
-      return response.json({ message: 'Both owner and name route parameters are required.' }, 400)
+    const validSegment = /^[A-Za-z0-9._-]+$/
+    if (!owner || !repo || !validSegment.test(owner) || !validSegment.test(repo) || owner === '.' || owner === '..' || repo === '.' || repo === '..') {
+      return response.json({ message: 'Valid owner and name route parameters are required.' }, 400)
     }
 
     // Scope check: only fetch runs for orgs the user explicitly
-    // configured. Stops the endpoint from being a generic GH proxy.
+    // configured. Fail closed when ci.orgs is empty so the endpoint
+    // never becomes an open GitHub proxy using the server's token.
     const allowedOrgs = ci.orgs ?? []
-    if (allowedOrgs.length > 0 && !allowedOrgs.includes(owner)) {
+    if (!allowedOrgs.includes(owner)) {
       return response.json({ message: 'This organization is not configured for CI tracking.' }, 403)
     }
 

@@ -27,7 +27,7 @@ interface SyncSearchIndexPayload {
   index: string
   op: 'upsert' | 'delete'
   doc?: Record<string, unknown>
-  id?: number
+  id?: number | string
   schema?: SearchCollectionSchema
 }
 
@@ -60,7 +60,7 @@ export default new Job({
       if (payload.id == null) {
         throw new Error('[SyncSearchIndex] delete requires payload.id')
       }
-      await engine.deleteDocument(payload.index, Number(payload.id))
+      await engine.deleteDocument(payload.index, payload.id as any)
       log.debug(`[SyncSearchIndex] deleted ${payload.id} from ${payload.index}`)
       return { ok: true, op: 'delete', index: payload.index, id: payload.id }
     }

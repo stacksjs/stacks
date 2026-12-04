@@ -31,15 +31,16 @@ export default new Action({
     const owner = request.getParam('owner').trim()
     const repo = request.getParam('name').trim()
     const runId = Number(request.getParam('runId'))
-    if (!owner || !repo) {
-      return response.json({ message: 'Both owner and name route parameters are required.' }, 400)
+    const validSegment = /^[A-Za-z0-9._-]+$/
+    if (!owner || !repo || !validSegment.test(owner) || !validSegment.test(repo) || owner === '.' || owner === '..' || repo === '.' || repo === '..') {
+      return response.json({ message: 'Valid owner and name route parameters are required.' }, 400)
     }
     if (!Number.isFinite(runId) || runId <= 0) {
       return response.json({ message: 'The run ID must be a positive integer.' }, 400)
     }
 
     const allowedOrgs = ci.orgs ?? []
-    if (allowedOrgs.length > 0 && !allowedOrgs.includes(owner)) {
+    if (!allowedOrgs.includes(owner)) {
       return response.json({ message: 'This organization is not configured for CI tracking.' }, 403)
     }
 

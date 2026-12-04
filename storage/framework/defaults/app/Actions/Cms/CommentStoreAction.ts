@@ -3,6 +3,8 @@ import { comments } from '@stacksjs/cms'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 
+const ALLOWED_COMMENTABLE_TYPES = new Set(['posts', 'pages', 'products', 'post', 'page', 'product'])
+
 export default new Action({
   name: 'Comment Store',
   description: 'Comment Store ORM Action',
@@ -27,12 +29,19 @@ export default new Action({
       },
     })
 
+    const rawType = String(request.get<string>('commentables_type') ?? '').trim().toLowerCase()
+    const rawTargetId = Number(request.get<number>('commentables_id'))
+    if (rawType && !ALLOWED_COMMENTABLE_TYPES.has(rawType))
+      return response.json({ error: 'Unsupported comment target type.' }, 422)
+    if (request.get('commentables_id') !== undefined && (!Number.isSafeInteger(rawTargetId) || rawTargetId <= 0))
+      return response.json({ error: 'Invalid comment target ID.' }, 422)
+
     const data = {
       title: request.get('title'),
       body: request.get('body'),
       status: 'pending',
-      commentables_id: request.get<number>('commentables_id'),
-      commentables_type: request.get<string>('commentables_type'),
+      commentables_id: Number.isSafeInteger(rawTargetId) && rawTargetId > 0 ? rawTargetId : undefined,
+      commentables_type: rawType || undefined,
       user_id: Number(user.id),
     }
 

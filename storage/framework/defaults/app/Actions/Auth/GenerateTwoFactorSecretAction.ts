@@ -28,6 +28,8 @@ export default new Action({
     // two-factor.ts's doc comment for why.
     await stashPendingTwoFactorSecret(user.id as number, secret)
 
-    return response.json({ secret, uri, qr })
+    return response.json({ secret, uri, qr }, {
+      headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' },
+    })
   },
 })

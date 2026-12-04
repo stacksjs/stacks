@@ -170,11 +170,14 @@ export default new Action({
         delivery_address: fullAddress,
         tracking_token: trackingToken,
       } as never,
-      items: items.map((item: any) => ({
-        productId: Number(products.get(item.product_sku).id),
-        quantity: Number(item.quantity),
-        price: Math.round(Number(item.unit_price)),
-      })),
+      items: items.map((item: any) => {
+        const product = products.get(item.product_sku)
+        return {
+          productId: Number(product.id),
+          quantity: Number(item.quantity),
+          price: Math.round(Number(product.price)),
+        }
+      }),
       inventory: mergeInventory(inventory),
       idempotencyKey: `storefront-cart-${cart.id}`,
     })
@@ -224,11 +227,16 @@ export default new Action({
       to: cart.email,
       orderId: order.id,
       customerName: cart.shipping_name || customer.name,
-      items: items.map((row: any) => ({
-        name: row.product_name,
-        qty: Number(row.quantity),
-        lineTotal: Number(row.total_price || 0),
-      })),
+      items: items.map((row: any) => {
+        const product = products.get(row.product_sku)
+        const qty = Number(row.quantity)
+        const catalogPrice = Math.round(Number(product.price))
+        return {
+          name: row.product_name,
+          qty,
+          lineTotal: qty * catalogPrice,
+        }
+      }),
       currency,
       subtotal: priced.subtotal,
       discount: priced.discount,

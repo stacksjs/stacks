@@ -33,7 +33,13 @@ export default new Action({
         refresh_token: result.refreshToken,
         token_type: 'Bearer',
         expires_in: result.expiresIn,
-      }, { headers: { 'Set-Cookie': authCookieForBrowserSession(result.plainTextToken, result.expiresIn) } })
+      }, {
+        headers: {
+          'Set-Cookie': authCookieForBrowserSession(result.plainTextToken, result.expiresIn),
+          'Cache-Control': 'private, no-store',
+          'Pragma': 'no-cache',
+        },
+      })
     }
     catch (error: any) {
       return response.unauthorized(error.message || 'Invalid or expired refresh token')

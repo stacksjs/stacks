@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import type { BackupDestinationProvider } from '@stacksjs/ts-cloud'
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent } from './control-plane'
 import { positiveNumber, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime, safeRecoveryDestination } from './recovery-runtime'
@@ -13,6 +14,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const input = request.all() as Record<string, unknown>
     const name = stringValue(input.name)
     const provider = stringValue(input.provider) as BackupDestinationProvider
@@ -29,7 +34,7 @@ export default new Action({
 
     const runtime = recoveryRuntime()
     const { controlPlane } = recoveryEnvironment()
-    const secretRoot = `secret://data-services/backups/${controlPlane.project.id}/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+    const secretRoot = `secret://data-services/backups/${controlPlane.project.id}/${randomUUID()}`
     const credentials = input.credentials && typeof input.credentials === 'object'
       ? input.credentials as Record<string, unknown>
       : undefined
@@ -63,7 +68,7 @@ export default new Action({
         name,
         provider,
         endpoint: stringValue(input.endpoint) || undefined,
-        endpointPolicy: input.allowPrivate === true ? 'allow_private' : 'public_https',
+        endpointPolicy: 'public_https',
         bucket: bucket || undefined,
         prefix: stringValue(input.prefix),
         region: stringValue(input.region) || undefined,

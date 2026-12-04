@@ -1,6 +1,8 @@
-import { createLocaleSwitchResponse } from '@stacksjs/i18n'
 import { existsSync } from 'node:fs'
+import { Action } from '@stacksjs/actions/runtime'
+import { createLocaleSwitchResponse } from '@stacksjs/i18n'
 import { siteConfigPath } from '@stacksjs/path'
+import { response } from '@stacksjs/router'
 
 async function loadSiteI18n(): Promise<{ locales: string[], defaultLocale: string } | null> {
   const sitePath = siteConfigPath()

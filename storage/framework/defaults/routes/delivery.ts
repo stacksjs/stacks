@@ -15,10 +15,12 @@ import { route } from '@stacksjs/router'
  * ping mean anything.
  */
 
-route.post('/delivery/pings', 'Actions/Commerce/Shipping/CourierPingStoreAction')
+route.group({ middleware: 'auth' }, () => {
+  route.post('/delivery/pings', 'Actions/Commerce/Shipping/CourierPingStoreAction').rateLimit(60, 'minute')
 
-route.post('/delivery/routes/{id}/start', 'Actions/Commerce/Shipping/DeliveryRouteStartAction')
+  route.post('/delivery/routes/{id}/start', 'Actions/Commerce/Shipping/DeliveryRouteStartAction').rateLimit(30, 'minute')
 
-route.post('/delivery/stops/{id}/start', 'Actions/Commerce/Shipping/DeliveryStopStartAction')
-route.post('/delivery/stops/{id}/complete', 'Actions/Commerce/Shipping/DeliveryStopCompleteAction')
-route.post('/delivery/stops/{id}/fail', 'Actions/Commerce/Shipping/DeliveryStopFailAction')
+  route.post('/delivery/stops/{id}/start', 'Actions/Commerce/Shipping/DeliveryStopStartAction').rateLimit(30, 'minute')
+  route.post('/delivery/stops/{id}/complete', 'Actions/Commerce/Shipping/DeliveryStopCompleteAction').rateLimit(30, 'minute')
+  route.post('/delivery/stops/{id}/fail', 'Actions/Commerce/Shipping/DeliveryStopFailAction').rateLimit(30, 'minute')
+})

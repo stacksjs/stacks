@@ -21,7 +21,7 @@ export async function requireDashboardAdmin(request: RequestInstance): Promise<R
   if (!user)
     return response.json({ message: 'Authentication required.' }, 401)
 
-  if (!hasAnyRole(user, ['admin', 'superadmin', 'super-admin', 'owner']))
+  if (!(await hasAnyRole(user, ['admin', 'superadmin', 'super-admin', 'owner'])))
     return response.json({ message: 'Administrator role required.' }, 403)
 
   return null

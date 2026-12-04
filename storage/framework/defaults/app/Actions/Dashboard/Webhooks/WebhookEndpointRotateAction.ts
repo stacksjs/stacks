@@ -21,7 +21,9 @@ export default new Action({
 
     try {
       const { secret, previousSecretExpiresAt } = await rotateWebhookSecret(id, { overlapSeconds })
-      return response.json({ secret, previous_secret_expires_at: previousSecretExpiresAt })
+      return response.json({ secret, previous_secret_expires_at: previousSecretExpiresAt }, {
+        headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' },
+      })
     }
     catch (error) {
       return webhookErrorResponse(error, 'The webhook secret could not be rotated.', 'WebhookEndpointRotateAction')

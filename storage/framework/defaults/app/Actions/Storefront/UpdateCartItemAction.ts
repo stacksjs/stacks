@@ -40,6 +40,7 @@ export default new Action({
     const cart = await (db as any)
       .selectFrom('carts')
       .where('session_token', '=', token)
+      .where('status', '=', 'active')
       .selectAll()
       .executeTakeFirst()
 
