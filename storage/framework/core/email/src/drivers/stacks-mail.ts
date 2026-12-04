@@ -131,6 +131,13 @@ export class StacksMailDriver extends BaseEmailDriver {
         return this.handleError(new Error('STACKS_MAIL_API_URL is not configured for stacks-mail driver.'), message)
       }
 
+      if (message.attachments && message.attachments.length > 0) {
+        return this.handleError(
+          new Error('Stacks Mail Server HTTP API does not support attachments yet. Send via SMTP (unset STACKS_MAIL_API_URL or use the smtp driver).'),
+          message,
+        )
+      }
+
       let html = message.html
       let text = message.text
       if (message.template && (!html || !text)) {

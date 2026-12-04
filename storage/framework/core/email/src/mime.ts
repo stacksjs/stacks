@@ -75,9 +75,13 @@ const PROTECTED_MIME_HEADERS = new Set([
   'to',
   'cc',
   'bcc',
+  'reply-to',
   'subject',
   'mime-version',
   'date',
+  'message-id',
+  'return-path',
+  'dkim-signature',
   'content-type',
   'content-transfer-encoding',
 ])
@@ -144,6 +148,55 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   return lines.join('\r\n')
 }
 
+function needsQuotedPrintable(content: string): boolean {
+  for (let i = 0; i < content.length; i++) {
+    const code = content.charCodeAt(i)
+    if (code > 127 || (code < 32 && code !== 9 && code !== 10 && code !== 13))
+      return true
+  }
+  for (const line of content.split(/\r?\n/)) {
+    if (line.length > 998)
+      return true
+  }
+  return false
+}
+
+function encodeQuotedPrintable(content: string): string {
+  const normalized = content.replace(/\r\n|\r|\n/g, '\n')
+  const rawLines = normalized.split('\n')
+  const outLines: string[] = []
+
+  for (const rawLine of rawLines) {
+    const bytes = Buffer.from(rawLine, 'utf-8')
+    let line = ''
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i]!
+      const isLast = i === bytes.length - 1
+      const needsHex = b === 61 // '='
+        || b < 32 && b !== 9
+        || b > 126
+        || (isLast && (b === 32 || b === 9))
+      const token = needsHex ? `=${b.toString(16).toUpperCase().padStart(2, '0')}` : String.fromCharCode(b)
+      if (line.length + token.length > 75) {
+        outLines.push(`${line}=`)
+        line = token
+      }
+      else {
+        line += token
+      }
+    }
+    outLines.push(line)
+  }
+
+  return outLines.join('\r\n')
+}
+
+function encodeBodyPart(content: string): { encoding: '7bit' | 'quoted-printable', body: string } {
+  if (!needsQuotedPrintable(content))
+    return { encoding: '7bit', body: content }
+  return { encoding: 'quoted-printable', body: encodeQuotedPrintable(content) }
+}
+
 /**
  * Emit the text/html body portion as either a single-part or a
  * multipart/alternative envelope.
@@ -155,33 +208,37 @@ function pushBodyParts(
   const { text, html, altBoundary } = options
 
   if (html && text) {
+    const encodedText = encodeBodyPart(text)
+    const encodedHtml = encodeBodyPart(html)
     lines.push(`Content-Type: multipart/alternative; boundary="${altBoundary}"`)
     lines.push('')
     lines.push(`--${altBoundary}`)
     lines.push('Content-Type: text/plain; charset=UTF-8')
-    lines.push('Content-Transfer-Encoding: 7bit')
+    lines.push(`Content-Transfer-Encoding: ${encodedText.encoding}`)
     lines.push('')
-    lines.push(text)
+    lines.push(encodedText.body)
     lines.push('')
     lines.push(`--${altBoundary}`)
     lines.push('Content-Type: text/html; charset=UTF-8')
-    lines.push('Content-Transfer-Encoding: 7bit')
+    lines.push(`Content-Transfer-Encoding: ${encodedHtml.encoding}`)
     lines.push('')
-    lines.push(html)
+    lines.push(encodedHtml.body)
     lines.push('')
     lines.push(`--${altBoundary}--`)
   }
   else if (html) {
+    const encodedHtml = encodeBodyPart(html)
     lines.push('Content-Type: text/html; charset=UTF-8')
-    lines.push('Content-Transfer-Encoding: 7bit')
+    lines.push(`Content-Transfer-Encoding: ${encodedHtml.encoding}`)
     lines.push('')
-    lines.push(html)
+    lines.push(encodedHtml.body)
   }
   else if (text) {
+    const encodedText = encodeBodyPart(text)
     lines.push('Content-Type: text/plain; charset=UTF-8')
-    lines.push('Content-Transfer-Encoding: 7bit')
+    lines.push(`Content-Transfer-Encoding: ${encodedText.encoding}`)
     lines.push('')
-    lines.push(text)
+    lines.push(encodedText.body)
   }
   else {
     lines.push('Content-Type: text/plain; charset=UTF-8')

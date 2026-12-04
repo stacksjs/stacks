@@ -235,10 +235,7 @@ export class EmailSDK {
     })
   }
 
-  /**
-   * Get inbox emails for a mailbox
-   */
-  async getInbox(mailbox: string, options?: { limit?: number; offset?: number }): Promise<InboxEmail[]> {
+  private async loadFullInbox(mailbox: string): Promise<InboxEmail[]> {
     try {
       const mailboxPath = inboxMailboxPath(mailbox, this.domain)
       const s3 = await this.storage()
@@ -251,13 +248,7 @@ export class EmailSDK {
       const parsed = JSON.parse(result) as unknown
       if (!Array.isArray(parsed))
         throw new TypeError('Inbox index must be a JSON array.')
-      const inbox = parsed.map((entry, index) => normalizeInboxEntry(entry, index, mailboxPath))
-
-      // Apply pagination
-      const offset = Math.max(0, Math.trunc(Number(options?.offset) || 0))
-      const limit = Math.min(1000, Math.max(1, Math.trunc(Number(options?.limit) || 50)))
-
-      return inbox.slice(offset, offset + limit)
+      return parsed.map((entry, index) => normalizeInboxEntry(entry, index, mailboxPath))
     }
     catch (error: unknown) {
       if (getErrorMessage(error).includes('NoSuchKey') || getErrorMessage(error).includes('404')) {
@@ -268,10 +259,23 @@ export class EmailSDK {
   }
 
   /**
+   * Get inbox emails for a mailbox
+   */
+  async getInbox(mailbox: string, options?: { limit?: number; offset?: number }): Promise<InboxEmail[]> {
+    const inbox = await this.loadFullInbox(mailbox)
+
+    // Apply pagination
+    const offset = Math.max(0, Math.trunc(Number(options?.offset) || 0))
+    const limit = Math.min(1000, Math.max(1, Math.trunc(Number(options?.limit) || 50)))
+
+    return inbox.slice(offset, offset + limit)
+  }
+
+  /**
    * Get aggregate inbox statistics for a mailbox
    */
   async getInboxStats(mailbox: string): Promise<InboxStats> {
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    const inbox = await this.loadFullInbox(mailbox)
     const unread = inbox.filter(e => !e.read).length
     return {
       total: inbox.length,
@@ -299,8 +303,8 @@ export class EmailSDK {
     attachments: InboxAttachment[]
   } | null> {
     try {
-      // First get the inbox to find the email path
-      const inbox = await this.getInbox(mailbox, { limit: 1000 })
+      // First get the full inbox to find the email path
+      const inbox = await this.loadFullInbox(mailbox)
       const email = inbox.find(e => e.messageId === messageId)
 
       if (!email) {
@@ -364,7 +368,7 @@ export class EmailSDK {
    * List the downloadable attachments stored for an inbox email.
    */
   async getAttachments(mailbox: string, messageId: string): Promise<InboxAttachment[] | null> {
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    const inbox = await this.loadFullInbox(mailbox)
     const email = inbox.find(entry => entry.messageId === messageId)
 
     if (!email)
@@ -383,7 +387,7 @@ export class EmailSDK {
     body: Uint8Array
     contentType: string
   } | null> {
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    const inbox = await this.loadFullInbox(mailbox)
     const email = inbox.find(entry => entry.messageId === messageId)
 
     if (!email)
@@ -396,13 +400,25 @@ export class EmailSDK {
       return null
 
     // Refuse before reading the bytes when SES or our scan marked the message
-    // or this attachment infected (stacksjs/stacks#3331).
+    // or this attachment infected (stacksjs/stacks#3331). Fail closed if the
+    // metadata verdict cannot be read or parsed.
     let metadata: Record<string, unknown> | null = null
     try {
       const raw = await s3.getObject(this.bucket, `${email.path}/metadata.json`)
-      metadata = raw ? JSON.parse(raw) as Record<string, unknown> : null
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+          throw new InboxAttachmentRefusedError('Attachment safety metadata is invalid.')
+        metadata = parsed as Record<string, unknown>
+      }
     }
-    catch {}
+    catch (error: unknown) {
+      if (error instanceof InboxAttachmentRefusedError)
+        throw error
+      const msg = getErrorMessage(error)
+      if (!msg.includes('NoSuchKey') && !msg.includes('404'))
+        throw new InboxAttachmentRefusedError('Attachment safety metadata could not be verified.')
+    }
     if (inboxAttachmentBlocked(metadata, attachment.name))
       throw new InboxAttachmentRefusedError()
 
@@ -423,7 +439,7 @@ export class EmailSDK {
    * Search emails
    */
   async search(mailbox: string, options: EmailSearchOptions): Promise<InboxEmail[]> {
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    const inbox = await this.loadFullInbox(mailbox)
 
     let results = inbox
 
@@ -463,8 +479,8 @@ export class EmailSDK {
     const mailboxPath = inboxMailboxPath(mailbox, this.domain)
     const s3 = await this.storage()
 
-    // Get inbox and find the email
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    // Get full unpaginated inbox so writing the index back never truncates mailboxes >1000 items.
+    const inbox = await this.loadFullInbox(mailbox)
     const emailIndex = inbox.findIndex(e => e.messageId === messageId)
 
     if (emailIndex === -1) {
@@ -549,7 +565,7 @@ export class EmailSDK {
     const mailboxPath = inboxMailboxPath(mailbox, this.domain)
     const s3 = await this.storage()
 
-    const inbox = await this.getInbox(mailbox, { limit: 1000 })
+    const inbox = await this.loadFullInbox(mailbox)
     const emailIndex = inbox.findIndex(e => e.messageId === messageId)
 
     if (emailIndex === -1) {
@@ -596,11 +612,19 @@ export class EmailSDK {
   }
 
   private renderTemplate(template: string, data: Record<string, any>): string {
+    const escapeHtml = (input: string): string => input
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+
     let result = template
     for (const [key, value] of Object.entries(data)) {
       // Escape special regex characters in the key to prevent regex injection
       const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      result = result.replace(new RegExp(`{{\\s*${escapedKey}\\s*}}`, 'g'), String(value))
+      const safeValue = escapeHtml(String(value ?? ''))
+      result = result.replace(new RegExp(`{{\\s*${escapedKey}\\s*}}`, 'g'), () => safeValue)
     }
     return result
   }

@@ -84,12 +84,12 @@ function canonicalHeader(raw: string): string {
   return `${name}:${value}`
 }
 
-/** Relaxed body canonicalisation (RFC 6376 3.4.4). An empty body is a single CRLF. */
+/** Relaxed body canonicalisation (RFC 6376 3.4.4). An empty body is empty (0 bytes). */
 function canonicalBody(body: string): string {
   const lines = body.split('\r\n').map(line => line.replace(/[ \t]+/g, ' ').replace(/ +$/, ''))
   while (lines.length > 0 && lines[lines.length - 1] === '')
     lines.pop()
-  return lines.length === 0 ? '\r\n' : `${lines.join('\r\n')}\r\n`
+  return lines.length === 0 ? '' : `${lines.join('\r\n')}\r\n`
 }
 
 function bodyHash(body: string): string {
@@ -193,14 +193,38 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
 
   const domain = tags.get('d')
   const selector = tags.get('s')
+  const version = tags.get('v')
+  if (version !== '1')
+    return { ok: false, reason: 'unsupported DKIM version', domain, selector }
+
+  const algorithm = (tags.get('a') ?? '').toLowerCase()
+  if (algorithm !== 'rsa-sha256')
+    return { ok: false, reason: 'unsupported DKIM algorithm', domain, selector }
+
+  const canon = (tags.get('c') ?? 'simple/simple').toLowerCase()
+  if (canon !== 'relaxed/relaxed')
+    return { ok: false, reason: 'unsupported DKIM canonicalization', domain, selector }
+
+  const expiryRaw = tags.get('x')
+  if (expiryRaw !== undefined) {
+    const expiry = Number(expiryRaw)
+    if (!Number.isFinite(expiry) || Math.floor(Date.now() / 1000) > expiry)
+      return { ok: false, reason: 'signature has expired', domain, selector }
+  }
+
   const signature = (tags.get('b') ?? '').replace(/\s+/g, '')
+  if (!signature)
+    return { ok: false, reason: 'missing signature value', domain, selector }
   if (tags.get('bh') !== bodyHash(message.body))
     return { ok: false, reason: 'the body was changed', domain, selector }
 
   const names = (tags.get('h') ?? '').split(':').map(name => name.trim().toLowerCase()).filter(Boolean)
+  if (!names.includes('from'))
+    return { ok: false, reason: 'From header is not signed', domain, selector }
+
   const others = message.headers.filter(header => header !== field)
   // The signature field itself, with the value of `b=` taken out.
-  const emptied = field.raw.replace(/([;\s]b=)[^;]*/, '$1')
+  const emptied = field.raw.replace(/(^|[:;\s])(b=)[^;]*/, '$1$2')
   const signed = `${pick(others, names).map(header => `${header}\r\n`).join('')}${canonicalHeader(emptied)}`
 
   const ok = createVerify('RSA-SHA256').update(signed).verify(publicKey, signature, 'base64')

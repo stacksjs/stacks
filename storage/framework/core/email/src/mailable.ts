@@ -335,14 +335,15 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
    */
   attach(path: string, name?: string): this {
     // Bun.file is sync-friendly but reading bytes is async — defer the read
-    // to send time by stashing a placeholder + resolving in `send()`. We
-    // store the path under `content` and re-shape during dispatch.
-    this._attachments.push({
+    // to send time by stashing an out-of-band path entry in `pendingFileAttachments`
+    // so arbitrary `attachData()` strings can never trigger a local file read.
+    const placeholder: EmailAttachment = {
       filename: name || basename(path),
-      // Marker — replaced with the real bytes in `materializeAttachments`.
-      content: `__file__:${path}`,
+      content: new Uint8Array(0),
       encoding: 'binary',
-    })
+    }
+    pendingFileAttachments.set(placeholder, path)
+    this._attachments.push(placeholder)
     return this
   }
 
@@ -451,10 +452,12 @@ function basename(p: string): string {
   return idx === -1 ? p : p.slice(idx + 1)
 }
 
+const pendingFileAttachments = new WeakMap<EmailAttachment, string>()
+
 async function materializeAttachments(atts: EmailAttachment[]): Promise<EmailAttachment[]> {
   return Promise.all(atts.map(async (att) => {
-    if (typeof att.content === 'string' && att.content.startsWith('__file__:')) {
-      const filePath = att.content.slice('__file__:'.length)
+    const filePath = pendingFileAttachments.get(att)
+    if (filePath !== undefined) {
       const file = Bun.file(filePath)
       const buf = new Uint8Array(await file.arrayBuffer())
       return {

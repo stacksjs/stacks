@@ -117,7 +117,7 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
     const styleTag = `<style>\n${leftover.join('\n')}\n</style>`
     // Inject before `</head>` if present; otherwise prepend.
     working = /<\/head>/i.test(working)
-      ? working.replace(/<\/head>/i, `${styleTag}\n</head>`)
+      ? working.replace(/<\/head>/i, () => `${styleTag}\n</head>`)
       : `${styleTag}\n${working}`
   }
 
@@ -237,8 +237,10 @@ function applyRule(html: string, selector: string, decls: Array<{ prop: string, 
   // Match every opening tag (greedy on attrs but bounded by `>`).
   const tagRe = new RegExp(`<(${tagPattern})\\b([^>]*?)(/?)>`, 'gi')
 
+  const escapeAttr = (value: string): string => value.replace(/"/g, '&quot;')
+
   const newDeclString = decls
-    .map(d => `${d.prop}:${d.value}${important && !/!important\b/i.test(d.value) ? ' !important' : ''};`)
+    .map(d => `${d.prop}:${escapeAttr(d.value)}${important && !/!important\b/i.test(d.value) ? ' !important' : ''};`)
     .join('')
 
   return html.replace(tagRe, (match, _tagName: string, attrs: string) => {
@@ -306,15 +308,15 @@ function elementMatches(attrs: string, classes: string[], ids: string[]): boolea
 function mergeStyleAttr(originalTag: string, attrs: string, newDeclString: string): string {
   const styleMatch = attrs.match(/\bstyle\s*=\s*["']([^"']*)["']/i)
   if (styleMatch) {
-    const existing = styleMatch[1]!.trim()
+    const existing = styleMatch[1]!.trim().replace(/"/g, '&quot;')
     const merged = `${newDeclString}${existing}${existing.endsWith(';') || existing === '' ? '' : ';'}`
-    const replaced = attrs.replace(styleMatch[0], `style="${merged}"`)
-    return originalTag.replace(attrs, replaced)
+    const replaced = attrs.replace(styleMatch[0], () => `style="${merged}"`)
+    return originalTag.replace(attrs, () => replaced)
   }
   // No style attribute yet — append one. Keep the trailing `;` so
   // future merges via cascade don't need to re-stitch the boundary.
   const extra = ` style="${newDeclString}"`
-  return originalTag.replace(/(\s*\/?)>$/, `${extra}$1>`)
+  return originalTag.replace(/(\s*\/?)>$/, (_match, end: string) => `${extra}${end}>`)
 }
 
 /**

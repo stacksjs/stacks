@@ -272,7 +272,15 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   try { snsMessage = JSON.parse(rawBody) }
   catch { return badRequest('invalid-json') }
 
-  const expectedTopicArn = config.expectedTopicArn ?? (process.env.SES_SNS_TOPIC_ARN || undefined)
+  const rawExpected = config.expectedTopicArn ?? (process.env.SES_SNS_TOPIC_ARN || undefined)
+  const expectedTopicArn = Array.isArray(rawExpected)
+    ? rawExpected.map(t => t.trim()).filter(Boolean)
+    : typeof rawExpected === 'string' && rawExpected.trim().length > 0
+      ? rawExpected.trim()
+      : undefined
+  if (!expectedTopicArn || (Array.isArray(expectedTopicArn) && expectedTopicArn.length === 0))
+    return unauthorized('missing-config')
+
   const v = await verifySesSnsSignature({
     message: snsMessage,
     certUrlHostAllowlist: config.certUrlHostAllowlist,

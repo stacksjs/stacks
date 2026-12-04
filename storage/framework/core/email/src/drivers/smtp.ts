@@ -275,9 +275,11 @@ export class SMTPDriver extends BaseEmailDriver {
         }
       }
 
+      let closed = false
+
       const sendCommand = (cmd: string, sensitive = false): Promise<string> => {
         return new Promise((res, rej) => {
-          if (!socket) {
+          if (!socket || closed) {
             rej(new Error('SMTP socket is not connected'))
             return
           }
@@ -305,12 +307,14 @@ export class SMTPDriver extends BaseEmailDriver {
         }
       }
 
+      let greetingPromise: Promise<string> | null = null
+
       const runSmtpSession = async () => {
         try {
-          // Wait for greeting
-          await new Promise<string>((res, rej) => {
+          // Wait for greeting (queued before attaching 'data' listener)
+          await (greetingPromise ?? new Promise<string>((res, rej) => {
             commandQueue.push({ cmd: 'GREETING', resolve: res, reject: rej })
-          })
+          }))
 
           // Send EHLO
           const _ehloResponse = await sendCommand(`EHLO ${config.email.domain || 'localhost'}`)
@@ -319,9 +323,20 @@ export class SMTPDriver extends BaseEmailDriver {
           if (smtpConfig.encryption === 'starttls' && !(socket instanceof tls.TLSSocket)) {
             await sendCommand('STARTTLS')
 
-            // Remove old data handler from plain socket before TLS upgrade
+            // RFC 3207 / STARTTLS response-injection defense: abort if any
+            // plaintext bytes remained buffered after the 220 STARTTLS reply.
+            if (buffer.length > 0) {
+              throw new Error('Unexpected trailing plaintext data received after STARTTLS')
+            }
+
+            // Detach all plain-socket handlers before TLS upgrade so old
+            // timeout/error/close listeners cannot fire on the wrapped socket.
             const plainSocket = socket as net.Socket
+            plainSocket.setTimeout(0)
             plainSocket.removeAllListeners('data')
+            plainSocket.removeAllListeners('error')
+            plainSocket.removeAllListeners('close')
+            plainSocket.removeAllListeners('timeout')
 
             // Upgrade to TLS
             socket = await new Promise<tls.TLSSocket>((res, rej) => {
@@ -353,6 +368,7 @@ export class SMTPDriver extends BaseEmailDriver {
               })
               tlsSocket.on('data', handleData)
               tlsSocket.on('close', (hadError: any) => {
+                closed = true
                 log.debug(`[SMTP] TLS socket closed (hadError: ${hadError})`)
                 if (completed)
                   return
@@ -444,6 +460,14 @@ export class SMTPDriver extends BaseEmailDriver {
         })
       }
 
+      // Register the GREETING waiter before attaching 'data' so an immediate
+      // server banner arriving before the connect callback is never dropped.
+      greetingPromise = new Promise<string>((res, rej) => {
+        commandQueue.push({ cmd: 'GREETING', resolve: res, reject: rej })
+      })
+      // Avoid unhandled rejection if the connection fails before runSmtpSession awaits it.
+      greetingPromise.catch(() => {})
+
       const initialSocket = socket
       initialSocket.on('data', handleData)
       initialSocket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
@@ -458,6 +482,7 @@ export class SMTPDriver extends BaseEmailDriver {
         reject(error)
       })
       initialSocket.on('close', (hadError) => {
+        closed = true
         log.debug(`[SMTP] Connection closed (hadError: ${hadError})`)
         if (completed)
           return

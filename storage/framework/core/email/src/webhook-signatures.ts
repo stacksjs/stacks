@@ -253,7 +253,11 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
   if (!msg || !msg.Signature || !msg.SigningCertURL) return { ok: false, reason: 'missing-signature' }
 
   if (input.expectedTopicArn !== undefined) {
-    const allowedTopics = Array.isArray(input.expectedTopicArn) ? input.expectedTopicArn : [input.expectedTopicArn]
+    const allowedTopics = (Array.isArray(input.expectedTopicArn) ? input.expectedTopicArn : [input.expectedTopicArn])
+      .map(t => t.trim())
+      .filter(Boolean)
+    if (allowedTopics.length === 0)
+      return { ok: false, reason: 'missing-config' }
     if (!msg.TopicArn || !allowedTopics.includes(msg.TopicArn))
       return { ok: false, reason: 'bad-signature' }
   }
