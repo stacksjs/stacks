@@ -199,8 +199,6 @@ Views handle the presentation layer - rendering HTML, components, or JSON respon
 ```html
 <!-- resources/views/users/profile.stx -->
 <script server>
-import { defineProps } from 'stx'
-
 const { user } = defineProps<{ user: { name: string, email: string } }>()
 </script>
 

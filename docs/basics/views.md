@@ -18,12 +18,12 @@ Create `resources/views/welcome.stx`:
 const pageTitle = 'Welcome to Stacks'
 </script>
 
-<script>
-const count = ref(0)
-const doubled = computed(() => count.value * 2)
+<script client>
+const count = state(0)
+const doubled = derived(() => count() * 2)
 
 function increment() {
-  count.value++
+  count.update(value => value + 1)
 }
 </script>
 
@@ -32,17 +32,17 @@ function increment() {
     <h1 class="font-semibold text-4xl">
       {{ pageTitle }}
     </h1>
-    <button class="mt-8 px-4 py-2 text-white bg-blue-600 rounded" @click="increment">
-      Count: {{ count }}
+    <button type="button" class="mt-8 px-4 py-2 text-white bg-blue-600 rounded" @click="increment()">
+      Count: <span @text="count()">0</span>
     </button>
     <p class="mt-2 text-neutral-600">
-      Doubled: {{ doubled }}
+      Doubled: <span @text="doubled()">0</span>
     </p>
   </main>
 </template>
 ```
 
-Browser auto-imports make `ref`, `computed`, `watch`, and the supported composables available inside STX scripts. Do not use direct `document` or `window` access. Keep client behavior in signals, composables, directives, and component methods.
+Browser auto-imports make `state`, `derived`, `effect`, `onMount`, `navigate`, and the supported composables available inside `<script client>` blocks (Vue-compatible aliases like `ref` and `computed` are also available, though `state` / `derived` / `effect` are preferred in new code). Do not use direct `document` or `window` access. Keep client behavior in signals, composables, directives, and component methods.
 
 ## Rendering data
 
@@ -114,7 +114,7 @@ Components live in `resources/components/` and are auto-resolved by name. A comp
 Declare typed props inside the component:
 
 ```html
-<script>
+<script server>
 interface Props {
   user: {
     name: string
@@ -123,14 +123,14 @@ interface Props {
   compact?: boolean
 }
 
-const props = defineProps<Props>()
+const { user, compact = false } = defineProps<Props>()
 </script>
 
 <template>
   <article class="p-4 border border-neutral-200 rounded-lg">
-    <h2 class="font-semibold">{{ props.user.name }}</h2>
-    @unless(props.compact)
-      <p class="text-neutral-600">{{ props.user.email }}</p>
+    <h2 class="font-semibold">{{ user.name }}</h2>
+    @unless(compact)
+      <p class="text-neutral-600">{{ user.email }}</p>
     @endunless
   </article>
 </template>
@@ -141,22 +141,20 @@ const props = defineProps<Props>()
 Bind component methods with event directives:
 
 ```html
-<script>
-const open = ref(false)
+<script client>
+const open = state(false)
 
 function toggle() {
-  open.value = !open.value
+  open.update(value => !value)
 }
 </script>
 
 <template>
-  <button @click="toggle">
-    {{ open ? 'Hide details' : 'Show details' }}
+  <button type="button" @click="toggle()">
+    <span @text="open() ? 'Hide details' : 'Show details'">Show details</span>
   </button>
 
-  @if(open)
-    <p>Additional details</p>
-  @endif
+  <p @show="open()">Additional details</p>
 </template>
 ```
 
@@ -210,16 +208,16 @@ Pass values to a partial when it needs local context:
 
 ## Styling
 
-Use ts-css utilities in templates. Component styles can be scoped when custom CSS is necessary:
+Use ts-css utility classes directly in templates, with custom `<style>` rules only when a layout or CSS feature (such as container queries) needs them:
 
 ```html
 <template>
-  <div class="profile-card">
+  <div class="p-6 border border-neutral-200 rounded-xl profile-card">
     <slot />
   </div>
 </template>
 
-<style scoped>
+<style>
 .profile-card {
   container-type: inline-size;
 }

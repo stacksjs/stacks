@@ -35,26 +35,13 @@ const greeting = `Hello, ${name}!`
 const currentTime = new Date().toLocaleTimeString()
 </script>
 
-<div class="greeting-card">
+<div class="p-4 bg-gray-50 rounded-lg">
   <h1>{{ greeting }}</h1>
 
   @if(showTime)
-    <p class="time">Current time: {{ currentTime }}</p>
+    <p class="text-gray-500 text-sm">Current time: {{ currentTime }}</p>
   @endif
 </div>
-
-<style scoped>
-.greeting-card {
-  padding: 1rem;
-  border-radius: 0.5rem;
-  background: #f8f9fa;
-}
-
-.time {
-  color: #6c757d;
-  font-size: 0.875rem;
-}
-</style>
 ```
 
 ### Using Props
@@ -90,11 +77,11 @@ function getClassName() {
 </script>
 
 @if(!href)
-  <button class="{{ }} getClassName()">
+  <button type="button" class="{{ getClassName() }}">
     <slot />
   </button>
 @else
-  <a href="{{ href }}" class="{{ }} getClassName()">
+  <a href="{{ href }}" class="{{ getClassName() }}">
     <slot />
   </a>
 @endif
@@ -236,25 +223,25 @@ Stacks supports icon classes using the `i-` prefix:
 
 ### Local Component State
 
-For simple state within a component, use the script section:
+For simple interactive state within a component, declare a signal in `<script client>`:
 
 ```html
-<script server>
-let count = 0
+<script client>
+const count = state(0)
 
 function increment() {
-  count++
+  count.update(value => value + 1)
 }
 
 function decrement() {
-  count--
+  count.update(value => value - 1)
 }
 </script>
 
-<div class="counter">
-  <button onclick="decrement()">-</button>
-  <span>{{ count }}</span>
-  <button onclick="increment()">+</button>
+<div class="flex gap-3 items-center">
+  <button type="button" @click="decrement()">-</button>
+  <span @text="count()">0</span>
+  <button type="button" @click="increment()">+</button>
 </div>
 ```
 
@@ -449,25 +436,24 @@ Let us build a simple task manager to demonstrate all concepts:
 ```html
 <!-- resources/components/TaskItem.stx -->
 <script server>
-const task = props.task
-const onToggle = props.onToggle
-const onDelete = props.onDelete
+const { task } = defineProps<{
+  task: { id: number, title: string, completed: boolean }
+}>()
 </script>
 
 <li class="flex gap-3 items-center p-3 bg-white rounded-lg shadow-sm">
   <input
     type="checkbox"
     checked="{{ task.completed }}"
-    onchange="onToggle(task.id)"
     class="h-5 w-5 border-gray-300 rounded"
   />
 
-  <span class="flex-1 text-gray-400' : ? 'line-through 'text-gray-900' {{ }} task.completed">
+  <span class="flex-1 {{ task.completed ? 'line-through text-gray-400' : 'text-gray-900' }}">
     {{ task.title }}
   </span>
 
   <button
-    onclick="onDelete(task.id)"
+    type="button"
     class="text-red-500 hover:text-red-700"
   >
     <i class="h-5 w-5 i-hugeicons-outline-trash"></i>

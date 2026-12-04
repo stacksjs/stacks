@@ -25,26 +25,26 @@ plugins = ["bun-plugin-stx"]
 ## Component API
 
 ```html
-<script>
-const count = ref(0)
-const doubled = computed(() => count.value * 2)
+<script client>
+const count = state(0)
+const doubled = derived(() => count() * 2)
 
 function increment() {
-  count.value++
+  count.update(value => value + 1)
 }
 </script>
 
 <template>
-  <button @click="increment">
-    {{ count }} / {{ doubled }}
+  <button type="button" class="px-4 py-2 text-white bg-blue-600 rounded" @click="increment()">
+    <span @text="`${count()} / ${doubled()}`">0 / 0</span>
   </button>
 </template>
 ```
 
-Stacks injects the browser auto-import surface into templates. Standalone TypeScript modules can import the same APIs directly:
+Stacks injects the browser auto-import surface (`state`, `derived`, `effect`, composables) into `<script client>` blocks. Standalone TypeScript modules import the same APIs explicitly:
 
 ```ts
-import { computed, ref, watch } from '@stacksjs/stx'
+import { derived, effect, state } from '@stacksjs/stx'
 ```
 
 ## Server rendering

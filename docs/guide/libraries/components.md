@@ -93,85 +93,49 @@ components/
 Use STX SFCs with TypeScript:
 
 ```html
-<!-- components/Card/Card.stx -->
-<template>
-  <div :class="cardClasses">
-    <header v-if="$slots.header || title" class="card-header">
-      <slot name="header">
-        <h3 class="card-title">{{ title }}</h3>
-      </slot>
-    </header>
-
-    <div class="card-body">
-      <slot />
-    </div>
-
-    <footer v-if="$slots.footer" class="card-footer">
-      <slot name="footer" />
-    </footer>
-  </div>
-</template>
-
-<script>
-import { computed } from '@stacksjs/stx'
-
+<!-- resources/components/Card/Card.stx -->
+<script server>
 export interface CardProps {
   title?: string
   variant?: 'default' | 'outlined' | 'elevated'
   padding?: 'none' | 'sm' | 'md' | 'lg'
 }
 
-const props = withDefaults(defineProps<CardProps>(), {
-  variant: 'default',
-  padding: 'md',
-})
+const { title = '', variant = 'default', padding = 'md' } = defineProps<CardProps>()
 
-const cardClasses = computed(() => [
-  'card',
-  `card--${props.variant}`,
-  `card--padding-${props.padding}`,
-])
+const variantClass: Record<string, string> = {
+  default: 'border border-neutral-200',
+  outlined: 'border-2 border-blue-500',
+  elevated: 'shadow-md',
+}
+
+const paddingClass: Record<string, string> = {
+  none: 'p-0',
+  sm: 'p-2',
+  md: 'p-4',
+  lg: 'p-6',
+}
 </script>
 
-<style scoped>
-.card {
-  border-radius: 0.5rem;
-  background: white;
-}
+<template>
+  <div class="bg-white rounded-lg {{ variantClass[variant] }}">
+    @if(title)
+      <header class="p-4 border-b border-neutral-200">
+        <slot name="header">
+          <h3 class="m-0 font-semibold text-lg">{{ title }}</h3>
+        </slot>
+      </header>
+    @endif
 
-.card--default {
-  border: 1px solid #e5e7eb;
-}
+    <div class="{{ paddingClass[padding] }}">
+      <slot />
+    </div>
 
-.card--outlined {
-  border: 2px solid #3b82f6;
-}
-
-.card--elevated {
-  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-}
-
-.card--padding-none .card-body { padding: 0; }
-.card--padding-sm .card-body { padding: 0.5rem; }
-.card--padding-md .card-body { padding: 1rem; }
-.card--padding-lg .card-body { padding: 1.5rem; }
-
-.card-header {
-  padding: 1rem;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.card-title {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.card-footer {
-  padding: 1rem;
-  border-top: 1px solid #e5e7eb;
-}
-</style>
+    <footer class="p-4 border-t border-neutral-200">
+      <slot name="footer" />
+    </footer>
+  </div>
+</template>
 ```
 
 ## Props Design
@@ -190,13 +154,13 @@ export interface ButtonProps {
   fullWidth?: boolean
 }
 
-const props = withDefaults(defineProps<ButtonProps>(), {
-  variant: 'primary',
-  size: 'md',
-  disabled: false,
-  loading: false,
-  fullWidth: false,
-})
+const {
+  variant = 'primary',
+  size = 'md',
+  disabled = false,
+  loading = false,
+  fullWidth = false,
+} = defineProps<ButtonProps>()
 ```
 
 ### Prop Validation
@@ -204,257 +168,189 @@ const props = withDefaults(defineProps<ButtonProps>(), {
 Add runtime validation for complex props:
 
 ```html
-<script>
-import { computed, warn } from '@stacksjs/stx'
-
+<script server>
 export interface InputProps {
   type?: 'text' | 'email' | 'password' | 'number' | 'tel'
-  modelValue?: string | number
+  value?: string | number
   min?: number
   max?: number
 }
 
-const props = withDefaults(defineProps<InputProps>(), {
-  type: 'text',
-})
+const { type = 'text', min, max } = defineProps<InputProps>()
 
-// Validate props
-if (props.type === 'number') {
-  if (props.min !== undefined && props.max !== undefined && props.min > props.max) {
-    warn('Input: min cannot be greater than max')
-  }
+if (type === 'number' && min !== undefined && max !== undefined && min > max) {
+  console.warn('Input: min cannot be greater than max')
 }
 </script>
 ```
 
 ## Events
 
-### Typed Events
+### Client Signals & Two-Way Binding
 
-Define event types explicitly:
-
-```html
-<script>
-const emit = defineEmits<{
-  click: [event: MouseEvent]
-  change: [value: string]
-  submit: [data: FormData]
-  'update:modelValue': [value: string]
-}>()
-
-function handleClick(event: MouseEvent) {
-  if (!props.disabled) {
-    emit('click', event)
-  }
-}
-</script>
-```
-
-### v-model Support
-
-Support two-way binding:
+Use `<script client>` signals and `@model` / `@input` directives for interactive inputs:
 
 ```html
-<!-- components/Input.stx -->
-<template>
-  <input
-    :value="modelValue"
-    :type="type"
-    :placeholder="placeholder"
-    @input="handleInput"
-    @focus="emit('focus', $event)"
-    @blur="emit('blur', $event)"
-  />
-</template>
-
-<script>
+<!-- resources/components/Input.stx -->
+<script server>
 export interface InputProps {
-  modelValue?: string
+  name: string
   type?: string
   placeholder?: string
+  initialValue?: string
 }
 
-const props = withDefaults(defineProps<InputProps>(), {
-  modelValue: '',
-  type: 'text',
-})
-
-const emit = defineEmits<{
-  'update:modelValue': [value: string]
-  focus: [event: FocusEvent]
-  blur: [event: FocusEvent]
-}>()
-
-function handleInput(event: Event) {
-  const target = event.target as HTMLInputElement
-  emit('update:modelValue', target.value)
-}
+const { name, type = 'text', placeholder = '', initialValue = '' } = defineProps<InputProps>()
 </script>
+
+<script client>
+const value = state('')
+</script>
+
+<template>
+  <input
+    name="{{ name }}"
+    type="{{ type }}"
+    placeholder="{{ placeholder }}"
+    value="{{ initialValue }}"
+    class="px-3 py-2 border border-neutral-300 rounded-md"
+    @model="value"
+  />
+</template>
 ```
 
 ## Slots
 
 ### Named Slots
 
-Provide flexibility with slots:
+Provide flexibility with slots and client `@show`:
 
 ```html
-<!-- components/Modal.stx -->
-<template>
-  <Teleport to="body">
-    <div v-if="modelValue" class="modal-overlay" @click.self="close">
-      <div class="modal" :class="`modal--${size}`">
-        <header class="modal-header">
-          <slot name="header">
-            <h2>{{ title }}</h2>
-          </slot>
-          <button v-if="closable" class="modal-close" @click="close">
-            &times;
-          </button>
-        </header>
-
-        <div class="modal-body">
-          <slot />
-        </div>
-
-        <footer v-if="$slots.footer" class="modal-footer">
-          <slot name="footer" :close="close" />
-        </footer>
-      </div>
-    </div>
-  </Teleport>
-</template>
-
-<script>
+<!-- resources/components/Modal.stx -->
+<script server>
 export interface ModalProps {
-  modelValue: boolean
   title?: string
   size?: 'sm' | 'md' | 'lg' | 'full'
   closable?: boolean
 }
 
-const props = withDefaults(defineProps<ModalProps>(), {
-  size: 'md',
-  closable: true,
-})
-
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
-}>()
-
-function close() {
-  emit('update:modelValue', false)
+const { title = '', size = 'md', closable = true } = defineProps<ModalProps>()
+const sizeClasses: Record<string, string> = {
+  sm: 'max-w-sm',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  full: 'max-w-full',
 }
 </script>
+
+<script client>
+const open = state(false)
+
+function close() {
+  open.set(false)
+}
+</script>
+
+<template>
+  <div @show="open()" class="fixed inset-0 flex items-center justify-center bg-black/50" @click.self="close()">
+    <div class="w-full bg-white rounded-xl shadow-xl {{ sizeClasses[size] }}" role="dialog" aria-modal="true">
+      <header class="flex items-center justify-between p-4 border-b border-neutral-200">
+        <slot name="header">
+          <h2 class="font-semibold text-lg">{{ title }}</h2>
+        </slot>
+        @if(closable)
+          <button type="button" class="text-neutral-500 hover:text-neutral-800" aria-label="Close" @click="close()">
+            &times;
+          </button>
+        @endif
+      </header>
+
+      <div class="p-4">
+        <slot />
+      </div>
+
+      <footer class="p-4 border-t border-neutral-200">
+        <slot name="footer" />
+      </footer>
+    </div>
+  </div>
+</template>
 ```
 
-### Scoped Slots
-
-Pass data to slot content:
+### Data Table with Blade-Style Loops
 
 ```html
-<!-- components/DataTable.stx -->
-<template>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th v-for="column in columns" :key="column.key">
-          <slot :name="`header-${column.key}`" :column="column">
-            {{ column.label }}
-          </slot>
-        </th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="(row, index) in data" :key="row.id || index">
-        <td v-for="column in columns" :key="column.key">
-          <slot :name="`cell-${column.key}`" :row="row" :value="row[column.key]">
-            {{ row[column.key] }}
-          </slot>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-</template>
-
-<script>
+<!-- resources/components/DataTable.stx -->
+<script server>
 export interface Column {
   key: string
   label: string
 }
 
-export interface DataTableProps<T> {
+export interface DataTableProps<T extends Record<string, unknown>> {
   columns: Column[]
   data: T[]
 }
 
-defineProps<DataTableProps<T>>()
+const { columns, data } = defineProps<DataTableProps<Record<string, unknown>>>()
 </script>
+
+<template>
+  <table class="w-full border-collapse">
+    <thead>
+      <tr class="border-b border-neutral-200 text-left">
+        @foreach(columns as column)
+          <th class="px-4 py-2 font-medium text-neutral-600">{{ column.label }}</th>
+        @endforeach
+      </tr>
+    </thead>
+    <tbody>
+      @foreach(data as row)
+        <tr class="border-b border-neutral-100">
+          @foreach(columns as column)
+            <td class="px-4 py-2">{{ row[column.key] }}</td>
+          @endforeach
+        </tr>
+      @endforeach
+    </tbody>
+  </table>
+</template>
 ```
 
 ## Composables
 
-### Extracting Logic
+### Using Built-in STX Composables
 
-Move reusable logic to composables:
-
-```typescript
-// composables/useClickOutside.ts
-import { onMounted, onUnmounted, type Ref } from '@stacksjs/stx'
-
-export function useClickOutside(
-  elementRef: Ref<HTMLElement | null>,
-  callback: () => void
-) {
-  function handler(event: MouseEvent) {
-    if (elementRef.value && !elementRef.value.contains(event.target as Node)) {
-      callback()
-    }
-  }
-
-  onMounted(() => {
-    document.addEventListener('click', handler)
-  })
-
-  onUnmounted(() => {
-    document.removeEventListener('click', handler)
-  })
-}
-```
-
-### Using in Components
+STX ships composables such as `useClickOutside`, `useEventListener`, `useToggle`, and `useDebounce` as browser auto-imports in `<script client>` blocks:
 
 ```html
-<!-- components/Dropdown.stx -->
+<!-- resources/components/Dropdown.stx -->
+<script client>
+const dropdownEl = useRef<HTMLElement | null>(null)
+const isOpen = state(false)
+
+function toggle() {
+  isOpen.update(value => !value)
+}
+
+function close() {
+  isOpen.set(false)
+}
+
+useClickOutside(dropdownEl, close)
+</script>
+
 <template>
-  <div ref="dropdownRef" class="dropdown">
-    <button @click="toggle">
+  <div class="relative inline-block">
+    <button type="button" class="px-3 py-2 border border-neutral-300 rounded-md" @click="toggle()">
       <slot name="trigger">Toggle</slot>
     </button>
 
-    <div v-if="isOpen" class="dropdown-menu">
+    <div @show="isOpen()" class="absolute mt-2 p-2 bg-white border border-neutral-200 rounded-md shadow-lg">
       <slot />
     </div>
   </div>
 </template>
-
-<script>
-import { ref } from '@stacksjs/stx'
-import { useClickOutside } from '../composables/useClickOutside'
-
-const dropdownRef = ref<HTMLElement | null>(null)
-const isOpen = ref(false)
-
-function toggle() {
-  isOpen.value = !isOpen.value
-}
-
-function close() {
-  isOpen.value = false
-}
-
-useClickOutside(dropdownRef, close)
-</script>
 ```
 
 ## Styling
@@ -480,44 +376,38 @@ Use CSS custom properties for theming:
 </style>
 ```
 
-### Tailwind Support
+### ts-css Utility Support
 
-Optionally support Tailwind:
+Compose variants directly with ts-css utility classes:
 
 ```html
-<template>
-  <button
-    :class="[
-      'inline-flex items-center justify-center rounded-md font-medium',
-      'transition-colors focus-visible:outline-none focus-visible:ring-2',
-      variantClasses,
-      sizeClasses,
-    ]"
-  >
-    <slot />
-  </button>
-</template>
-
-<script>
-import { computed } from '@stacksjs/stx'
-
-const props = defineProps<{
+<script server>
+const { variant = 'primary', size = 'md' } = defineProps<{
   variant?: 'primary' | 'secondary' | 'outline'
   size?: 'sm' | 'md' | 'lg'
 }>()
 
-const variantClasses = computed(() => ({
+const variantClasses = {
   primary: 'bg-blue-500 text-white hover:bg-blue-600',
   secondary: 'bg-gray-500 text-white hover:bg-gray-600',
   outline: 'border-2 border-blue-500 text-blue-500 hover:bg-blue-50',
-})[props.variant || 'primary'])
+}[variant]
 
-const sizeClasses = computed(() => ({
+const sizeClasses = {
   sm: 'px-3 py-1.5 text-sm',
   md: 'px-4 py-2 text-base',
   lg: 'px-6 py-3 text-lg',
-})[props.size || 'md'])
+}[size]
 </script>
+
+<template>
+  <button
+    type="button"
+    class="inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 {{ variantClasses }} {{ sizeClasses }}"
+  >
+    <slot />
+  </button>
+</template>
 ```
 
 ## Accessibility
@@ -527,27 +417,42 @@ const sizeClasses = computed(() => ({
 Include proper accessibility:
 
 ```html
-<!-- components/Alert.stx -->
+<!-- resources/components/Alert.stx -->
+<script server>
+const { variant = 'info', icon = '', dismissible = false } = defineProps<{
+  variant?: 'info' | 'warning' | 'error'
+  icon?: string
+  dismissible?: boolean
+}>()
+</script>
+
+<script client>
+const visible = state(true)
+</script>
+
 <template>
   <div
-    :class="['alert', `alert--${variant}`]"
+    @show="visible()"
+    class="flex gap-3 items-center p-4 rounded-lg"
     role="alert"
-    :aria-live="variant === 'error' ? 'assertive' : 'polite'"
+    aria-live="{{ variant === 'error' ? 'assertive' : 'polite' }}"
   >
-    <span class="alert-icon" aria-hidden="true">
+    <span aria-hidden="true">
       <slot name="icon">{{ icon }}</slot>
     </span>
-    <div class="alert-content">
+    <div class="flex-1">
       <slot />
     </div>
-    <button
-      v-if="dismissible"
-      class="alert-dismiss"
-      aria-label="Dismiss alert"
-      @click="emit('dismiss')"
-    >
-      &times;
-    </button>
+    @if(dismissible)
+      <button
+        type="button"
+        class="text-current opacity-70 hover:opacity-100"
+        aria-label="Dismiss alert"
+        @click="visible.set(false)"
+      >
+        &times;
+      </button>
+    @endif
   </div>
 </template>
 ```

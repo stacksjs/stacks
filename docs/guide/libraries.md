@@ -49,52 +49,32 @@ my-library/
 ### Creating Components
 
 ```html
-<!-- components/Button.stx -->
-<template>
-  <button
-    :class="['btn', `btn-${variant}`, { 'btn-loading': loading }]"
-    :disabled="disabled || loading"
-    @click="handleClick"
-  >
-    <slot />
-  </button>
-</template>
-
-<script>
+<!-- resources/components/Button.stx -->
+<script server>
 export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'danger'
   loading?: boolean
   disabled?: boolean
 }
 
-const props = withDefaults(defineProps<ButtonProps>(), {
-  variant: 'primary',
-  loading: false,
-  disabled: false,
-})
+const { variant = 'primary', loading = false, disabled = false } = defineProps<ButtonProps>()
 
-const emit = defineEmits<{
-  click: [event: MouseEvent]
-}>()
-
-function handleClick(event: MouseEvent) {
-  if (!props.loading && !props.disabled) {
-    emit('click', event)
-  }
+const variantClasses: Record<string, string> = {
+  primary: 'bg-blue-600 text-white hover:bg-blue-700',
+  secondary: 'bg-neutral-600 text-white hover:bg-neutral-700',
+  danger: 'bg-red-600 text-white hover:bg-red-700',
 }
 </script>
 
-<style scoped>
-.btn {
-  padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
-  cursor: pointer;
-}
-.btn-primary { background: #3b82f6; color: white; }
-.btn-secondary { background: #6b7280; color: white; }
-.btn-danger { background: #ef4444; color: white; }
-.btn-loading { opacity: 0.7; cursor: wait; }
-</style>
+<template>
+  <button
+    type="button"
+    class="px-4 py-2 rounded cursor-pointer {{ variantClasses[variant] }} {{ loading ? 'opacity-70 cursor-wait' : '' }}"
+    disabled="{{ disabled || loading }}"
+  >
+    <slot />
+  </button>
+</template>
 ```
 
 ### Exporting Components
@@ -115,24 +95,23 @@ export type { ModalProps } from './components/Modal.stx'
 ### Creating Functions
 
 ```typescript
-// functions/useCounter.ts
-import { ref, computed } from '@stacksjs/stx'
+// resources/functions/useCounter.ts
+import { derived, state } from '@stacksjs/stx'
 
 export function useCounter(initial = 0) {
-  const count = ref(initial)
-
-  const double = computed(() => count.value * 2)
+  const count = state(initial)
+  const double = derived(() => count() * 2)
 
   function increment() {
-    count.value++
+    count.update(value => value + 1)
   }
 
   function decrement() {
-    count.value--
+    count.update(value => value - 1)
   }
 
   function reset() {
-    count.value = initial
+    count.set(initial)
   }
 
   return {
@@ -184,33 +163,30 @@ export type { FormatDateOptions } from './formatDate'
 ### Build Configuration
 
 ```typescript
-// library.config.ts
-export default defineLibraryConfig({
+// config/library.ts
+import type { LibraryConfig } from '@stacksjs/types'
+
+export default {
   name: 'my-library',
+  owner: '@acme',
+  repository: 'acme/my-library',
+  license: 'MIT',
+  author: 'Your Name',
+  contributors: [],
 
-  // Entry points
-  entries: {
-    '.': './index.ts',
-    './components': './components/index.ts',
-    './functions': './functions/index.ts',
-  },
-
-  // Output formats
-  formats: ['esm', 'cjs', 'iife'],
-
-  // External dependencies
-  external: ['@stacksjs/stx', 'react'],
-
-  // Global name for IIFE
-  globalName: 'MyLibrary',
-
-  // Bundle options
-  bundle: {
-    minify: true,
-    sourcemap: true,
-    dts: true,
-  },
-})
+  packages: [
+    {
+      name: '@acme/components',
+      kind: 'components',
+      include: ['components/**'],
+    },
+    {
+      name: '@acme/functions',
+      kind: 'functions',
+      include: ['functions/**'],
+    },
+  ],
+} satisfies LibraryConfig
 ```
 
 ### Package.json Setup

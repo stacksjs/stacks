@@ -133,7 +133,7 @@ async function updateCartTotals(cartId: number): Promise<void> {
     .get()
 
   const subtotal = items.reduce((sum, item) => {
-    return sum + (item.unit_price _ item.quantity)
+    return sum + (item.unit_price * item.quantity)
   }, 0)
 
   // Apply discounts if any
@@ -146,7 +146,7 @@ async function updateCartTotals(cartId: number): Promise<void> {
 
   // Calculate tax
   const taxRate = 0.0825 // 8.25% - adjust based on location
-  const tax = (subtotal - discount) _ taxRate
+  const tax = Math.round((subtotal - discount) * taxRate)
 
   const total = subtotal - discount + tax
 
@@ -201,98 +201,43 @@ async function applyCoupon(
 ### Cart Summary Component
 
 ```html
-<!-- components/CartSummary.stx -->
-<template>
-  <div class="cart-summary">
-    <h2>Order Summary</h2>
-
-    <div class="cart-items">
-      <div v-for="item in cartItems" :key="item.id" class="cart-item">
-        <img :src="item.product.image" :alt="item.product.name" />
-        <div class="item-details">
-          <h3>{{ item.product.name }}</h3>
-          <p class="price">${{ formatPrice(item.unit_price) }}</p>
-        </div>
-        <div class="quantity-controls">
-          <button @click="decreaseQuantity(item)">-</button>
-          <span>{{ item.quantity }}</span>
-          <button @click="increaseQuantity(item)">+</button>
-        </div>
-        <button class="remove-btn" @click="removeItem(item)">
-          Remove
-        </button>
-      </div>
-    </div>
-
-    <div class="cart-totals">
-      <div class="total-row">
-        <span>Subtotal</span>
-        <span>${{ formatPrice(cart.subtotal) }}</span>
-      </div>
-      <div v-if="cart.discount > 0" class="discount total-row">
-        <span>Discount</span>
-        <span>-${{ formatPrice(cart.discount) }}</span>
-      </div>
-      <div class="total-row">
-        <span>Tax</span>
-        <span>${{ formatPrice(cart.tax) }}</span>
-      </div>
-      <div class="total total-row">
-        <span>Total</span>
-        <span>${{ formatPrice(cart.total) }}</span>
-      </div>
-    </div>
-
-    <div class="coupon-form">
-      <input
-        v-model="couponCode"
-        type="text"
-        placeholder="Enter coupon code"
-      />
-      <button @click="applyCoupon">Apply</button>
-    </div>
-
-    <button class="checkout-btn" @click="proceedToCheckout">
-      Proceed to Checkout
-    </button>
-  </div>
-</template>
-
-<script>
-import { ref, onMounted } from '@stacksjs/stx'
-
-const cart = ref({})
-const cartItems = ref([])
-const couponCode = ref('')
+<!-- resources/components/CartSummary.stx -->
+<script client>
+const cart = state({ subtotal: 0, discount: 0, tax: 0, total: 0 })
+const cartItems = state<Array<{ id: number, quantity: number, unit_price: number, product: { name: string, image: string } }>>([])
+const couponCode = state('')
 
 async function loadCart() {
   const response = await fetch('/api/cart')
   const data = await response.json()
-  cart.value = data.cart
-  cartItems.value = data.items
+  cart.set(data.cart)
+  cartItems.set(data.items)
 }
 
-async function increaseQuantity(item) {
+async function increaseQuantity(item: { id: number, quantity: number }) {
   await fetch(`/api/cart/items/${item.id}`, {
     method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ quantity: item.quantity + 1 }),
   })
   await loadCart()
 }
 
-async function decreaseQuantity(item) {
+async function decreaseQuantity(item: { id: number, quantity: number }) {
   if (item.quantity <= 1) {
     await removeItem(item)
-  } else {
+  }
+  else {
     await fetch(`/api/cart/items/${item.id}`, {
       method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ quantity: item.quantity - 1 }),
     })
     await loadCart()
   }
 }
 
-async function removeItem(item) {
+async function removeItem(item: { id: number }) {
   await fetch(`/api/cart/items/${item.id}`, { method: 'DELETE' })
   await loadCart()
 }
@@ -300,157 +245,123 @@ async function removeItem(item) {
 async function applyCoupon() {
   await fetch('/api/cart/coupon', {
     method: 'POST',
-    body: JSON.stringify({ code: couponCode.value }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: couponCode() }),
   })
   await loadCart()
 }
 
 function proceedToCheckout() {
-  window.location.href = '/checkout'
+  navigate('/checkout')
 }
 
-function formatPrice(cents) {
+function formatPrice(cents: number) {
   return (cents / 100).toFixed(2)
 }
 
-onMounted(loadCart)
+onMount(loadCart)
 </script>
+
+<template>
+  <div class="space-y-6 p-6 bg-white border border-neutral-200 rounded-xl">
+    <h2 class="font-semibold text-xl">Order Summary</h2>
+
+    <div class="space-y-4">
+      @for(item of cartItems())
+        <div class="flex gap-4 items-center justify-between">
+          <img src="{{ item.product.image }}" alt="{{ item.product.name }}" class="h-14 w-14 rounded object-cover" />
+          <div class="flex-1">
+            <h3 class="font-medium">{{ item.product.name }}</h3>
+            <p class="text-neutral-600 text-sm">${{ formatPrice(item.unit_price) }}</p>
+          </div>
+          <div class="flex gap-2 items-center">
+            <button type="button" class="px-2 py-1 border rounded" @click="decreaseQuantity(item)">-</button>
+            <span>{{ item.quantity }}</span>
+            <button type="button" class="px-2 py-1 border rounded" @click="increaseQuantity(item)">+</button>
+          </div>
+          <button type="button" class="text-red-600 text-sm" @click="removeItem(item)">
+            Remove
+          </button>
+        </div>
+      @endfor
+    </div>
+
+    <div class="space-y-2 pt-4 border-t border-neutral-200 text-sm">
+      <div class="flex justify-between">
+        <span>Subtotal</span>
+        <span @text="`$${formatPrice(cart().subtotal)}`">$0.00</span>
+      </div>
+      <div @show="cart().discount > 0" class="flex justify-between text-emerald-700">
+        <span>Discount</span>
+        <span @text="`-$${formatPrice(cart().discount)}`">-$0.00</span>
+      </div>
+      <div class="flex justify-between">
+        <span>Tax</span>
+        <span @text="`$${formatPrice(cart().tax)}`">$0.00</span>
+      </div>
+      <div class="flex justify-between pt-2 border-t font-semibold text-base">
+        <span>Total</span>
+        <span @text="`$${formatPrice(cart().total)}`">$0.00</span>
+      </div>
+    </div>
+
+    <div class="flex gap-2">
+      <input
+        type="text"
+        placeholder="Enter coupon code"
+        class="flex-1 px-3 py-2 border border-neutral-300 rounded-md"
+        @model="couponCode"
+      />
+      <button type="button" class="px-4 py-2 border border-neutral-300 rounded-md" @click="applyCoupon()">Apply</button>
+    </div>
+
+    <button type="button" class="w-full px-4 py-2.5 text-white bg-blue-600 hover:bg-blue-700 rounded-md font-medium" @click="proceedToCheckout()">
+      Proceed to Checkout
+    </button>
+  </div>
+</template>
 ```
 
 ### Checkout Form Component
 
 ```html
-<!-- components/CheckoutForm.stx -->
-<template>
-  <form @submit.prevent="submitCheckout" class="checkout-form">
-    <!-- Contact Information -->
-    <section class="checkout-section">
-      <h2>Contact Information</h2>
-      <div class="form-group">
-        <label for="email">Email</label>
-        <input
-          id="email"
-          v-model="form.email"
-          type="email"
-          required
-        />
-      </div>
-    </section>
+<!-- resources/components/CheckoutForm.stx -->
+<script server>
+const states = [
+  { code: 'CA', name: 'California' },
+  { code: 'NY', name: 'New York' },
+  { code: 'TX', name: 'Texas' },
+]
+</script>
 
-    <!-- Shipping Address -->
-    <section class="checkout-section">
-      <h2>Shipping Address</h2>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="firstName">First Name</label>
-          <input id="firstName" v-model="form.firstName" required />
-        </div>
-        <div class="form-group">
-          <label for="lastName">Last Name</label>
-          <input id="lastName" v-model="form.lastName" required />
-        </div>
-      </div>
-      <div class="form-group">
-        <label for="address">Address</label>
-        <input id="address" v-model="form.address" required />
-      </div>
-      <div class="form-group">
-        <label for="apartment">Apartment, suite, etc. (optional)</label>
-        <input id="apartment" v-model="form.apartment" />
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="city">City</label>
-          <input id="city" v-model="form.city" required />
-        </div>
-        <div class="form-group">
-          <label for="state">State</label>
-          <select id="state" v-model="form.state" required>
-            <option value="">Select state</option>
-            <option v-for="state in states" :key="state.code" :value="state.code">
-              {{ state.name }}
-            </option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="zipCode">ZIP Code</label>
-          <input id="zipCode" v-model="form.zipCode" required />
-        </div>
-      </div>
-    </section>
-
-    <!-- Payment -->
-    <section class="checkout-section">
-      <h2>Payment</h2>
-      <div id="card-element" ref="cardElement"></div>
-      <div v-if="cardError" class="error-message">{{ cardError }}</div>
-    </section>
-
-    <!-- Order Summary -->
-    <section class="order-summary checkout-section">
-      <h2>Order Summary</h2>
-      <div class="summary-items">
-        <div v-for="item in cartItems" :key="item.id" class="summary-item">
-          <span>{{ item.product.name }} x {{ item.quantity }}</span>
-          <span>${{ formatPrice(item.unit_price * item.quantity) }}</span>
-        </div>
-      </div>
-      <div class="summary-totals">
-        <div class="summary-row">
-          <span>Subtotal</span>
-          <span>${{ formatPrice(cart.subtotal) }}</span>
-        </div>
-        <div class="summary-row">
-          <span>Shipping</span>
-          <span>${{ formatPrice(shippingCost) }}</span>
-        </div>
-        <div class="summary-row">
-          <span>Tax</span>
-          <span>${{ formatPrice(cart.tax) }}</span>
-        </div>
-        <div class="summary-row total">
-          <span>Total</span>
-          <span>${{ formatPrice(cart.total + shippingCost) }}</span>
-        </div>
-      </div>
-    </section>
-
-    <button type="submit" :disabled="processing" class="submit-btn">
-      {{ processing ? 'Processing...' : `Pay $${formatPrice(cart.total + shippingCost)}` }}
-    </button>
-  </form>
-</template>
-
-<script>
-import { ref, onMounted } from '@stacksjs/stx'
+<script client>
 import { loadStripe } from '@stripe/stripe-js'
 
-const stripe = ref(null)
-const elements = ref(null)
-const cardElement = ref(null)
-const cardError = ref('')
-const processing = ref(false)
+const stripe = state<any>(null)
+const cardElement = state<any>(null)
+const cardError = state('')
+const processing = state(false)
 
-const form = ref({
-  email: '',
-  firstName: '',
-  lastName: '',
-  address: '',
-  apartment: '',
-  city: '',
-  state: '',
-  zipCode: '',
-})
+const email = state('')
+const firstName = state('')
+const lastName = state('')
+const address = state('')
+const apartment = state('')
+const city = state('')
+const stateCode = state('')
+const zipCode = state('')
 
-const cart = ref({})
-const cartItems = ref([])
-const shippingCost = ref(0)
+const cart = state<{ id?: number, subtotal: number, tax: number, total: number }>({ subtotal: 0, tax: 0, total: 0 })
+const cartItems = state<Array<{ id: number, quantity: number, unit_price: number, product: { name: string } }>>([])
+const shippingCost = state(0)
 
 async function initStripe() {
-  stripe.value = await loadStripe(stripePublishableKey)
-  elements.value = stripe.value.elements()
+  const instance = await loadStripe(stripePublishableKey)
+  if (!instance) return
+  stripe.set(instance)
 
-  const card = elements.value.create('card', {
+  const elements = instance.elements()
+  const card = elements.create('card', {
     style: {
       base: {
         fontSize: '16px',
@@ -464,77 +375,142 @@ async function initStripe() {
   })
 
   card.mount('#card-element')
-  card.on('change', (event) => {
-    cardError.value = event.error ? event.error.message : ''
+  card.on('change', (event: { error?: { message: string } }) => {
+    cardError.set(event.error ? event.error.message : '')
   })
 
-  cardElement.value = card
+  cardElement.set(card)
 }
 
 async function submitCheckout() {
-  if (processing.value) return
-  processing.value = true
+  if (processing()) return
+  processing.set(true)
 
   try {
-    // Create payment intent
     const response = await fetch('/api/checkout/create-payment-intent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        cart_id: cart.value.id,
+        cart_id: cart().id,
         shipping: {
-          name: `${form.value.firstName} ${form.value.lastName}`,
+          name: `${firstName()} ${lastName()}`,
           address: {
-            line1: form.value.address,
-            line2: form.value.apartment,
-            city: form.value.city,
-            state: form.value.state,
-            postal_code: form.value.zipCode,
+            line1: address(),
+            line2: apartment(),
+            city: city(),
+            state: stateCode(),
+            postal_code: zipCode(),
             country: 'US',
           },
         },
-        email: form.value.email,
+        email: email(),
       }),
     })
 
     const { clientSecret, orderId } = await response.json()
 
-    // Confirm payment
-    const { error, paymentIntent } = await stripe.value.confirmCardPayment(
+    const { error, paymentIntent } = await stripe().confirmCardPayment(
       clientSecret,
       {
         payment_method: {
-          card: cardElement.value,
+          card: cardElement(),
           billing_details: {
-            name: `${form.value.firstName} ${form.value.lastName}`,
-            email: form.value.email,
+            name: `${firstName()} ${lastName()}`,
+            email: email(),
           },
         },
-      }
+      },
     )
 
     if (error) {
-      cardError.value = error.message
-    } else if (paymentIntent.status === 'succeeded') {
-      // Redirect to success page
-      window.location.href = `/order/success?order_id=${orderId}`
+      cardError.set(error.message)
     }
-  } catch (error) {
-    cardError.value = 'An error occurred. Please try again.'
-  } finally {
-    processing.value = false
+    else if (paymentIntent.status === 'succeeded') {
+      navigate(`/order/success?order_id=${encodeURIComponent(String(orderId))}`)
+    }
+  }
+  catch {
+    cardError.set('An error occurred. Please try again.')
+  }
+  finally {
+    processing.set(false)
   }
 }
 
-function formatPrice(cents) {
+function formatPrice(cents: number) {
   return (cents / 100).toFixed(2)
 }
 
-onMounted(async () => {
+onMount(async () => {
   await initStripe()
-  // Load cart data...
 })
 </script>
+
+<template>
+  <form @submit.prevent="submitCheckout()" class="space-y-6">
+    <!-- Contact Information -->
+    <section class="space-y-3">
+      <h2 class="font-semibold text-lg">Contact Information</h2>
+      <div>
+        <label for="email" class="block text-sm font-medium">Email</label>
+        <input id="email" type="email" required class="w-full px-3 py-2 border rounded-md" @model="email" />
+      </div>
+    </section>
+
+    <!-- Shipping Address -->
+    <section class="space-y-3">
+      <h2 class="font-semibold text-lg">Shipping Address</h2>
+      <div class="grid gap-3 grid-cols-2">
+        <div>
+          <label for="firstName" class="block text-sm font-medium">First Name</label>
+          <input id="firstName" required class="w-full px-3 py-2 border rounded-md" @model="firstName" />
+        </div>
+        <div>
+          <label for="lastName" class="block text-sm font-medium">Last Name</label>
+          <input id="lastName" required class="w-full px-3 py-2 border rounded-md" @model="lastName" />
+        </div>
+      </div>
+      <div>
+        <label for="address" class="block text-sm font-medium">Address</label>
+        <input id="address" required class="w-full px-3 py-2 border rounded-md" @model="address" />
+      </div>
+      <div>
+        <label for="apartment" class="block text-sm font-medium">Apartment, suite, etc. (optional)</label>
+        <input id="apartment" class="w-full px-3 py-2 border rounded-md" @model="apartment" />
+      </div>
+      <div class="grid gap-3 grid-cols-3">
+        <div>
+          <label for="city" class="block text-sm font-medium">City</label>
+          <input id="city" required class="w-full px-3 py-2 border rounded-md" @model="city" />
+        </div>
+        <div>
+          <label for="state" class="block text-sm font-medium">State</label>
+          <select id="state" required class="w-full px-3 py-2 border rounded-md" @model="stateCode">
+            <option value="">Select state</option>
+            @foreach(states as st)
+              <option value="{{ st.code }}">{{ st.name }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div>
+          <label for="zipCode" class="block text-sm font-medium">ZIP Code</label>
+          <input id="zipCode" required class="w-full px-3 py-2 border rounded-md" @model="zipCode" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Payment -->
+    <section class="space-y-3">
+      <h2 class="font-semibold text-lg">Payment</h2>
+      <div id="card-element" class="p-3 border rounded-md"></div>
+      <div @show="cardError()" class="text-red-600 text-sm" @text="cardError()"></div>
+    </section>
+
+    <button type="submit" class="w-full px-4 py-2.5 text-white bg-blue-600 hover:bg-blue-700 rounded-md font-medium">
+      <span @text="processing() ? 'Processing...' : `Pay $${formatPrice(cart().total + shippingCost())}`">Pay</span>
+    </button>
+  </form>
+</template>
 ```
 
 ## Checkout Session API
@@ -665,7 +641,7 @@ const response = await fetch('/api/checkout/session', {
   }),
 })
 const { url } = await response.json()
-window.location.href = url
+navigate(url)
 ```
 
 ## Error Handling

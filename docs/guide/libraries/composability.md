@@ -28,7 +28,7 @@ Break complex components into composable pieces:
 />
 
 <!-- Use composable compound components -->
-<Modal v-model="isOpen">
+<Modal>
   <ModalHeader>
     <ModalTitle>Confirm</ModalTitle>
     <ModalClose />
@@ -37,8 +37,8 @@ Break complex components into composable pieces:
     Are you sure you want to proceed?
   </ModalBody>
   <ModalFooter>
-    <Button variant="ghost" @click="handleCancel">No</Button>
-    <Button variant="primary" @click="handleConfirm">Yes</Button>
+    <Button variant="ghost" @click="handleCancel()">No</Button>
+    <Button variant="primary" @click="handleConfirm()">Yes</Button>
   </ModalFooter>
 </Modal>
 ```
@@ -46,69 +46,55 @@ Break complex components into composable pieces:
 ### Implementation
 
 ```html
-<!-- components/Modal/Modal.stx -->
-<template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div v-if="modelValue" class="modal-overlay" @click.self="close">
-        <div class="modal" role="dialog" aria-modal="true">
-          <slot />
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
-</template>
-
-<script>
-import { provide, readonly, ref } from '@stacksjs/stx'
-
-const props = defineProps<{
-  modelValue: boolean
-}>()
-
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
-}>()
-
-const isOpen = ref(props.modelValue)
+<!-- resources/components/Modal/Modal.stx -->
+<script client>
+const isOpen = state(false)
 
 function close() {
-  emit('update:modelValue', false)
+  isOpen.set(false)
 }
 
 // Provide context to child components
 provide('modal', {
-  isOpen: readonly(isOpen),
+  isOpen,
   close,
 })
 </script>
+
+<template>
+  <div @show="isOpen()" class="fixed inset-0 flex items-center justify-center bg-black/50" @click.self="close()">
+    <div class="bg-white rounded-xl shadow-xl" role="dialog" aria-modal="true">
+      <slot />
+    </div>
+  </div>
+</template>
 ```
 
 ```html
-<!-- components/Modal/ModalHeader.stx -->
+<!-- resources/components/Modal/ModalHeader.stx -->
 <template>
-  <header class="modal-header">
+  <header class="flex items-center justify-between p-4 border-b border-neutral-200">
     <slot />
   </header>
 </template>
 
-<!-- components/Modal/ModalTitle.stx -->
+<!-- resources/components/Modal/ModalTitle.stx -->
 <template>
-  <h2 class="modal-title">
+  <h2 class="font-semibold text-lg">
     <slot />
   </h2>
 </template>
 
-<!-- components/Modal/ModalClose.stx -->
+<!-- resources/components/Modal/ModalClose.stx -->
+<script client>
+const modal = useStore('modal')
+</script>
+
 <template>
-  <button class="modal-close" aria-label="Close" @click="modal.close">
+  <button type="button" class="text-neutral-500 hover:text-neutral-800" aria-label="Close" @click="modal.close()">
     &times;
   </button>
 </template>
-
-<script>
-const modal = inject('modal')
-</script>
 ```
 
 ## Composable Functions
@@ -211,56 +197,66 @@ await processUser(userData)
 Create small hooks that combine:
 
 ```typescript
-// Primitive hooks
+// Primitive composables using STX signals
+import { derived, state, type Signal } from '@stacksjs/stx'
+
 function useBoolean(initial = false) {
-  const value = ref(initial)
-  const setTrue = () => value.value = true
-  const setFalse = () => value.value = false
-  const toggle = () => value.value = !value.value
+  const value = state(initial)
+  const setTrue = () => value.set(true)
+  const setFalse = () => value.set(false)
+  const toggle = () => value.update(current => !current)
   return { value, setTrue, setFalse, toggle }
 }
 
 function useArray<T>(initial: T[] = []) {
-  const array = ref(initial) as Ref<T[]>
-  const push = (item: T) => array.value.push(item)
-  const remove = (index: number) => array.value.splice(index, 1)
-  const clear = () => array.value = []
+  const array = state<T[]>(initial)
+  const push = (item: T) => array.update(items => [...items, item])
+  const remove = (index: number) => array.update(items => items.filter((_, i) => i !== index))
+  const clear = () => array.set([])
   return { array, push, remove, clear }
 }
 
 function useMap<K, V>(initial?: Map<K, V>) {
-  const map = ref(new Map(initial)) as Ref<Map<K, V>>
-  const set = (key: K, value: V) => map.value.set(key, value)
-  const remove = (key: K) => map.value.delete(key)
+  const map = state(new Map<K, V>(initial))
+  const set = (key: K, value: V) => map.update((prev) => {
+    const next = new Map(prev)
+    next.set(key, value)
+    return next
+  })
+  const remove = (key: K) => map.update((prev) => {
+    const next = new Map(prev)
+    next.delete(key)
+    return next
+  })
   return { map, set, remove }
 }
 ```
 
 ### Composed Hooks
 
-Build complex hooks from primitives:
+Build complex composables from primitives:
 
 ```typescript
 // Composed from primitives
-function useSelection<T>(items: Ref<T[]>) {
-  const { value: selectedIndex, set: setIndex } = useNumber(-1)
+function useSelection<T>(items: Signal<T[]>) {
+  const selectedIndex = state(-1)
   const { value: isOpen, setTrue: open, setFalse: close } = useBoolean()
 
-  const selectedItem = computed(() =>
-    selectedIndex.value >= 0 ? items.value[selectedIndex.value] : null
+  const selectedItem = derived(() =>
+    selectedIndex() >= 0 ? items()[selectedIndex()] : null
   )
 
   function select(index: number) {
-    setIndex(index)
+    selectedIndex.set(index)
     close()
   }
 
   function next() {
-    setIndex(Math.min(selectedIndex.value + 1, items.value.length - 1))
+    selectedIndex.update(i => Math.min(i + 1, items().length - 1))
   }
 
   function previous() {
-    setIndex(Math.max(selectedIndex.value - 1, 0))
+    selectedIndex.update(i => Math.max(i - 1, 0))
   }
 
   return {
@@ -276,78 +272,42 @@ function useSelection<T>(items: Ref<T[]>) {
 }
 ```
 
-## Slot-Based Composition
+## Reactive Composition
 
-### Renderless Components
+### Mouse Tracking with `useMouse`
 
-Components that provide logic without UI:
+Use STX's built-in reactive composables instead of wiring global listeners by hand:
 
 ```html
-<!-- components/Renderless/MouseTracker.stx -->
-<script>
-import { ref, onMounted, onUnmounted } from '@stacksjs/stx'
-
-const x = ref(0)
-const y = ref(0)
-
-function update(event: MouseEvent) {
-  x.value = event.pageX
-  y.value = event.pageY
-}
-
-onMounted(() => window.addEventListener('mousemove', update))
-onUnmounted(() => window.removeEventListener('mousemove', update))
+<!-- resources/components/CursorIndicator.stx -->
+<script client>
+const { x, y } = useMouse()
 </script>
 
 <template>
-  <slot :x="x" :y="y" />
+  <div class="fixed pointer-events-none text-xs font-mono">
+    <span @text="`${x()}, ${y()}`">0, 0</span>
+  </div>
 </template>
 ```
 
-### Usage
+### Data Loading with `useQuery`
 
 ```html
+<!-- resources/components/UserProfile.stx -->
+<script client>
+const { data, loading, error, refetch } = useQuery('/api/me')
+</script>
+
 <template>
-  <MouseTracker v-slot="{ x, y }">
-    <div class="cursor-indicator" :style="{ left: `${x}px`, top: `${y}px` }">
-      {{ x }}, {{ y }}
+  <div>
+    <p @show="loading()">Loading...</p>
+    <p @show="error()" class="text-red-600" @text="error()?.message"></p>
+    <div @show="data()">
+      <h2 @text="data()?.name"></h2>
+      <button type="button" @click="refetch()">Refresh</button>
     </div>
-  </MouseTracker>
-</template>
-```
-
-### Data Provider Pattern
-
-```html
-<!-- components/Renderless/DataProvider.stx -->
-<script>
-import { ref, onMounted } from '@stacksjs/stx'
-
-const props = defineProps<{
-  fetch: () => Promise<T>
-}>()
-
-const data = ref<T | null>(null)
-const loading = ref(true)
-const error = ref<Error | null>(null)
-
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    data.value = await props.fetch()
-  } catch (e) {
-    error.value = e instanceof Error ? e : new Error(String(e))
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
-</script>
-
-<template>
-  <slot :data="data" :loading="loading" :error="error" :reload="load" />
+  </div>
 </template>
 ```
 
@@ -366,9 +326,9 @@ interface TableOptions<T> {
   filterable?: boolean
   paginated?: boolean
   pageSize?: number
-  // Slots as functions
-  renderCell?: (value: any, row: T, column: Column<T>) => VNode
-  renderHeader?: (column: Column<T>) => VNode
+  // Render callbacks
+  renderCell?: (value: unknown, row: T, column: Column<T>) => string
+  renderHeader?: (column: Column<T>) => string
 }
 
 function useTable<T>(options: TableOptions<T>) {

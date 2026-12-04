@@ -10,7 +10,7 @@ This guide walks you through creating, developing, and publishing your first Sta
 
 Before creating a library, ensure you have:
 
-- [Bun](https://bun.sh) v1.0 or higher
+- [Bun](https://bun.sh) v1.3.0 or higher
 - A Stacks project (or start fresh with a library)
 
 ## Creating a Library
@@ -51,7 +51,8 @@ my-library/
 │   └── index.md
 ├── tests/                # Test files
 │   └── .gitkeep
-├── library.config.ts     # Library configuration
+├── config/
+│   └── library.ts        # Library configuration
 ├── package.json          # Package metadata
 ├── tsconfig.json         # TypeScript config
 └── README.md
@@ -62,68 +63,31 @@ my-library/
 Create a simple button component:
 
 ```html
-<!-- components/Button.stx -->
-<template>
-  <button
-    :class="['stacks-button', `stacks-button--${variant}`]"
-    :disabled="disabled"
-    @click="emit('click', $event)"
-  >
-    <slot />
-  </button>
-</template>
-
-<script>
+<!-- resources/components/Button.stx -->
+<script server>
 export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'outline'
   disabled?: boolean
 }
 
-const props = withDefaults(defineProps<ButtonProps>(), {
-  variant: 'primary',
-  disabled: false,
-})
+const { variant = 'primary', disabled = false } = defineProps<ButtonProps>()
 
-const emit = defineEmits<{
-  click: [event: MouseEvent]
-}>()
+const variantClasses: Record<string, string> = {
+  primary: 'bg-blue-600 text-white hover:bg-blue-700',
+  secondary: 'bg-neutral-600 text-white hover:bg-neutral-700',
+  outline: 'bg-transparent border-2 border-blue-600 text-blue-600 hover:bg-blue-50',
+}
 </script>
 
-<style scoped>
-.stacks-button {
-  padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
-  border: none;
-  cursor: pointer;
-  font-size: 1rem;
-  transition: all 0.2s;
-}
-
-.stacks-button--primary {
-  background-color: #3b82f6;
-  color: white;
-}
-
-.stacks-button--primary:hover {
-  background-color: #2563eb;
-}
-
-.stacks-button--secondary {
-  background-color: #6b7280;
-  color: white;
-}
-
-.stacks-button--outline {
-  background-color: transparent;
-  border: 2px solid #3b82f6;
-  color: #3b82f6;
-}
-
-.stacks-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-</style>
+<template>
+  <button
+    type="button"
+    class="px-4 py-2 rounded text-base transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed {{ variantClasses[variant] }}"
+    disabled="{{ disabled }}"
+  >
+    <slot />
+  </button>
+</template>
 ```
 
 ## Your First Function
@@ -131,29 +95,29 @@ const emit = defineEmits<{
 Create a utility function:
 
 ```typescript
-// functions/useToggle.ts
-import { ref, type Ref } from '@stacksjs/stx'
+// resources/functions/useToggle.ts
+import { state, type Signal } from '@stacksjs/stx'
 
 export interface UseToggleReturn {
-  value: Ref<boolean>
+  value: Signal<boolean>
   toggle: () => void
   setTrue: () => void
   setFalse: () => void
 }
 
 export function useToggle(initial = false): UseToggleReturn {
-  const value = ref(initial)
+  const value = state(initial)
 
   function toggle() {
-    value.value = !value.value
+    value.update(current => !current)
   }
 
   function setTrue() {
-    value.value = true
+    value.set(true)
   }
 
   function setFalse() {
-    value.value = false
+    value.set(false)
   }
 
   return {
@@ -296,33 +260,30 @@ dist/
 ### Library Config
 
 ```typescript
-// library.config.ts
-export default defineLibraryConfig({
+// config/library.ts
+import type { LibraryConfig } from '@stacksjs/types'
+
+export default {
   name: 'my-library',
+  owner: '@acme',
+  repository: 'acme/my-library',
+  license: 'MIT',
+  author: 'Your Name',
+  contributors: [],
 
-  // Entry points
-  entries: {
-    '.': './index.ts',
-    './components': './components/index.ts',
-    './functions': './functions/index.ts',
-  },
-
-  // Build options
-  build: {
-    formats: ['esm', 'cjs'],
-    minify: true,
-    sourcemap: true,
-  },
-
-  // External dependencies (not bundled)
-  external: ['@stacksjs/stx'],
-
-  // Documentation
-  docs: {
-    enabled: true,
-    title: 'My Library',
-  },
-})
+  packages: [
+    {
+      name: '@acme/components',
+      kind: 'components',
+      include: ['components/**'],
+    },
+    {
+      name: '@acme/functions',
+      kind: 'functions',
+      include: ['functions/**'],
+    },
+  ],
+} satisfies LibraryConfig
 ```
 
 ### Package.json

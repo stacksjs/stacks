@@ -254,8 +254,6 @@ Build your UI with stx components:
 ```html
 <!-- resources/components/InputGroup.stx -->
 <script server>
-import { defineProps, withDefaults } from 'stx'
-
 interface InputGroupProps {
   id: string
   label: string
@@ -263,10 +261,7 @@ interface InputGroupProps {
   placeholder?: string
 }
 
-const { id, label, type, placeholder } = withDefaults(
-  defineProps<InputGroupProps>(),
-  { type: 'text', placeholder: '' },
-)
+const { id, label, type = 'text', placeholder = '' } = defineProps<InputGroupProps>()
 </script>
 
 <template>
