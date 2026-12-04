@@ -1,5 +1,26 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.770...v0.75.771)
+
+## 🐛 Bug Fixes
+
+- **email**: single-pass template rendering, path containment, MIME/header guards, and plain-text preservation ([a188953](https://github.com/stacksjs/stacks/commit/a188953)) _(by Chris Breuer)_
+- **socials**: harden Bluesky PDS & LinkedIn upload SSRF, error precedence, video errors, and OAuth edge cases ([c2d7c73](https://github.com/stacksjs/stacks/commit/c2d7c73)) _(by Chris Breuer)_
+- **core**: harden chat, email, ai, database, hq, payments and security packages ([0c89585](https://github.com/stacksjs/stacks/commit/0c89585)) _(by Chris Breuer)_
+- **socials**: annotate MastodonPublishingDriver.characterLimit as number for dts emission ([1baa0f2](https://github.com/stacksjs/stacks/commit/1baa0f2)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **skills**: fit cross-agent 16k prompt budget, cap all SKILL.md at 500 lines, and ship full Codex/Claude metadata ([860279a](https://github.com/stacksjs/stacks/commit/860279a)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: refresh native skill catalog references ([1255262](https://github.com/stacksjs/stacks/commit/1255262)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.769...v0.75.770)
 
 ## 🐛 Bug Fixes
