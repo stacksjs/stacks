@@ -4,6 +4,40 @@ description: "Ship the same STX application as a native iOS and Android app with
 ---
 # Mobile Apps
 
+A Stacks application becomes a native iOS and Android app without a second
+codebase. [Craft](https://github.com/home-lang/craft) wraps the same STX views,
+routes and API in a native shell, and Stacks supplies two things on top of it:
+
+- **The Native components** (`<NativeAppShell>`, `<NativeNavBar>`,
+  `<NativeSheet>` and the rest), which behave like UIKit's controls: the same
+  type, motion, gestures and haptics.
+- **`@stacksjs/mobile`**, a typed runtime for everything the shell can do
+  natively, from haptics and dialogs to StoreKit, each with a web fallback so
+  a page calls it unconditionally.
+
+## Development and Builds
+
+Develop live in the iOS Simulator or Android Emulator against your local dev
+server, then compile production projects from the same `config/mobile.ts`:
+
+```bash
+# Development (starts local server, compiles shell, launches Simulator / Emulator)
+buddy dev:ios        # boot iOS Simulator and launch against http://localhost:3000
+buddy dev:android    # build debug APK, adb reverse, and launch on emulator/device
+buddy dev:mobile     # run both configured mobile targets
+
+# Production builds
+buddy build:ios      # generate and compile the Xcode project
+buddy build:android  # generate and compile the Gradle project (--bundle for .aab)
+buddy build:mobile   # build both
+```
+
+Run `buddy setup:ios` once on macOS to install the pinned `xcodegen` toolchain
+through Pantry, and `buddy simulator:doctor` whenever Xcode or an iOS runtime
+needs checking. Pass `--device "<name>"`, `--url <url>`, `--xcode`, or
+`--skip-build` to `buddy dev:ios` and `buddy dev:android` to customize your
+local loop.
+
 ## TestFlight versioning
 
 Keep an unreleased app on its intended marketing version, such as `1.0.0`.
@@ -42,23 +76,6 @@ own. See [uploading without Xcode Cloud](./buddy/build.md#uploading-without-xcod
 Use `--bump patch`, `minor`, `major`, or an explicit stable version only when
 deliberately changing the marketing version. Semantic prerelease identifiers
 and build metadata belong to package versions, not the iOS marketing field.
-
-A Stacks application becomes an iOS and Android app without a second
-codebase. [Craft](https://github.com/stacksjs/craft) wraps the same STX views,
-routes and API in a native shell, and Stacks supplies two things on top of it:
-
-- **The Native components** (`<NativeAppShell>`, `<NativeNavBar>`,
-  `<NativeSheet>` and the rest), which behave like UIKit's controls: the same
-  type, motion, gestures and haptics.
-- **`@stacksjs/mobile`**, a typed runtime for everything the shell can do
-  natively, from haptics and dialogs to StoreKit, each with a web fallback so
-  a page calls it unconditionally.
-
-```bash
-buddy build:ios      # generate and compile the Xcode project
-buddy build:android  # generate the Gradle project
-buddy build:mobile   # both
-```
 
 ## Configuration
 

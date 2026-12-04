@@ -39,22 +39,22 @@ hand a session off. [Flow](/skills/craft/flow) is the router over them, and
 
 [Native capabilities](/skills/platform/native) maps all current core packages
 to their skill and source entrypoint. Its generated driver reference states
-support evidence and limitations. CI runs `docs:native-skills:check` so a new
+support evidence and limitations. CI runs `buddy docs:native-skills --check` so a new
 package cannot silently lack guidance.
 
 ## Sections
 
 | Section | What is in it |
 |---|---|
-| [Engineering craft](/skills/craft) | How the work happens: planning, building, debugging, reviewing, handing off, and editing prose. 34 skills. |
-| [Marketing](/skills/marketing) | Positioning, channels, conversion, retention, and measurement. 51 skills. |
+| [Engineering craft](/skills/craft) | How the work happens: planning, building, debugging, reviewing, handing off, and editing prose. 38 skills. |
+| [Marketing](/skills/marketing) | Positioning, channels, conversion, retention, and measurement. 54 skills. |
 | [Productivity and writing](/skills/productivity) | Writing, learning, workflow design, and coordination. 8 skills. |
 | [Data layer](/skills/data) | Models, the ORM, queries, migrations, seeding and search. 8 skills. |
-| [Backend and API](/skills/backend) | Routes, actions, auth, jobs, events, caching and storage. 23 skills. |
-| [Messaging](/skills/messaging) | Email, SMS, push, chat, notifications and calendars. 8 skills. |
+| [Backend and API](/skills/backend) | Routes, actions, auth, jobs, events, caching and storage. 24 skills. |
+| [Messaging](/skills/messaging) | Email, SMS, push, chat, notifications and calendars. 9 skills. |
 | [Frontend](/skills/frontend) | stx templates, ts-css, composables, desktop and mobile. 9 skills. |
 | [Design](/skills/design) | Premium UI work, aesthetic presets, image-first pipelines and diagrams. 12 skills. |
-| [Domain packages](/skills/domain) | Commerce, payments, CMS, dashboard and i18n. 8 skills. |
+| [Domain packages](/skills/domain) | Commerce, payments, CMS, dashboard and i18n. 15 skills. |
 | [Toolchain](/skills/toolchain) | The buddy CLI, building, serving, deploying, testing and linting. 21 skills. |
 | [Platform](/skills/platform) | Config, env, dependencies, auto-imports, paths and types. 13 skills. |
 | [Utilities](/skills/utilities) | Strings, arrays, collections, objects, dates and slugs. 10 skills. |

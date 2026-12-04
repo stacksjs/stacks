@@ -8,39 +8,28 @@ Stacks enables you to build multiple types of applications from a single codebas
 
 ## Overview
 
-Stacks app types:
+One Stacks codebase targets five application surfaces — plus CLIs and reusable libraries — with matching development and production commands for every target:
 
-- **Web Apps** - SPA, SSR, or static sites
-- **Desktop Apps** - Native apps with Craft
-- **Mobile Apps** - iOS and Android with Craft
-- **CLI Apps** - Command-line tools
-- **Libraries** - Reusable packages
+| Surface | Dev command | Production build | Config |
+|---------|-------------|------------------|--------|
+| **Web** | `buddy dev` | `buddy build` | `config/app.ts` |
+| **Desktop** (macOS, Windows, Linux) | `buddy dev:desktop` | `buddy build:desktop` | `config/desktop.ts` |
+| **System tray** (menu bar / taskbar) | `buddy dev:tray` | `buddy build:tray` | `config/desktop.ts` |
+| **iOS** | `buddy dev:ios` | `buddy build:ios` | `config/mobile.ts` |
+| **Android** | `buddy dev:android` | `buddy build:android` | `config/mobile.ts` |
 
 ## Web Applications
 
-### Single Page Applications (SPA)
+Stacks serves server-rendered STX views with fine-grained hydration, hot module replacement, and an integrated API server:
 
 ```bash
-# Create SPA
+# Create a new project
 panx buddy new my-app
 
-# Development server
+# Development server (frontend, API, docs, and dashboard)
 buddy dev
 
 # Build for production
-buddy build
-```
-
-### Server-Side Rendering (SSR)
-
-```bash
-# Create SSR app
-panx buddy new my-app
-
-# Development
-buddy dev
-
-# Build
 buddy build
 ```
 
@@ -48,135 +37,103 @@ buddy build
 
 ```typescript
 // config/app.ts
-export default defineAppConfig({
-  type: 'web',
+import type { AppConfig } from '@stacksjs/types'
 
-  ssr: {
-    enabled: true,
-    streaming: true,
-  },
-
-  build: {
-    target: 'esnext',
-    minify: true,
-    sourcemap: true,
-  },
-
-  server: {
-    port: 3000,
-    host: 'localhost',
-  },
-})
+export default {
+  name: 'My App',
+  url: 'my-app.localhost',
+  env: 'local',
+  debug: true,
+  appPath: '/app',
+  devLaunch: 'browser', // or 'native' to open in Craft on `buddy dev`
+} satisfies AppConfig
 ```
 
 ## Desktop Applications
 
 ### Craft Integration
 
-Stacks uses the first-party Craft runtime for native desktop apps. Craft opens the same stx application URL served through rpx and tlsx, so desktop and browser clients share routes, actions, authentication, and UI.
+Stacks uses the first-party [Craft](https://github.com/home-lang/craft) runtime for native desktop apps on macOS, Windows, and Linux. Craft hosts your STX views in a native window — or draws native AppKit screens on macOS — while sharing the same routes, actions, authentication, and TypeScript types.
 
 ```bash
-# Create desktop app
-panx buddy new my-app
-
-# Development mode
+# Development mode (hot reload in a native Craft window)
 buddy dev:desktop
 
-# Build
-buddy build:desktop
+# Production builds
+buddy build:desktop                     # build for this machine
+buddy build:desktop --target all        # cross-compile macOS, Windows, and Linux agents
+buddy build:dmg                         # package as a macOS .app inside a .dmg
+buddy release:desktop                   # sign, notarize, and publish with signed auto-updates
 ```
 
 ### A native Mac app with its own API
 
-A local-first app (a browser, an inbox, a notes app) can run its API inside the app instead of on a server. Its screens are stx drawn by Craft's AppKit host, with no web view, and its routes run on 127.0.0.1 in the same app:
+A local-first app (a browser, an inbox, a notes app) can run its API inside the app instead of on a server. Its screens are STX drawn by Craft's AppKit host, with no web view, and its routes run on `127.0.0.1` in the same app:
 
 ```bash
 buddy new my-browser --desktop      # add --minimal for the bare skeleton
 cd my-browser
-bun run dev:desktop                 # build the screens, start the agent, open the window
-bun run build:desktop               # a signed .app in storage/framework/desktop/macos
+buddy dev:desktop                   # build the screens, start the agent, open the window
+buddy build:desktop                 # a signed .app in storage/framework/desktop/macos
 ```
 
-That writes `config/desktop.ts` with `macos.agent: true`, one screen in `resources/native/Main.stx`, and the agent's own routes in `app/Desktop/Agent.ts`. The agent also serves everything in `routes/`, and only the app's own window can call it: it hands that window an HttpOnly session cookie at `/native/session`, new on every launch, and refuses any request without it or with a Host header that is not its own. `macos.webkit`, `macos.defaultBrowser`, `macos.permissions` and `macos.dockMenu` cover what a browser needs; see the `stacks-desktop` skill for each. `macos.menuBarOnly`, `macos.statusItems` and `macos.globalShortcuts` make a menu-bar app: a status item with a menu or a popover screen, and system-wide shortcuts.
+That writes `config/desktop.ts` with `macos.agent: true`, one screen in `resources/native/Main.stx`, and the agent's own routes in `app/Desktop/Agent.ts`. The agent also serves everything in `routes/`, and only the app's own window can call it: it hands that window an `HttpOnly` session cookie at `/native/session`, new on every launch, and refuses any request without it or with a `Host` header that is not its own. `macos.webkit`, `macos.defaultBrowser`, `macos.permissions` and `macos.dockMenu` cover what a browser needs; see [Desktop](/packages/desktop) and the `stacks-desktop` skill for each.
 
 ### Desktop Configuration
 
 ```typescript
 // config/desktop.ts
-export default defineDesktopConfig({
-  productName: 'My App',
-  identifier: 'com.mycompany.myapp',
-  version: '1.0.0',
+import type { DesktopConfig } from '@stacksjs/types'
 
-  windows: {
-    width: 1200,
-    height: 800,
-    resizable: true,
-    title: 'My Desktop App',
+export default {
+  webview: {
+    appName: 'My App',
+    appId: 'com.mycompany.myapp',
+    window: { width: 1280, height: 800 },
+    agent: { entry: 'app/Desktop/Agent.ts', views: 'resources/desktop' },
+    updates: {
+      feedUrl: 'https://example.com/api/updates',
+      publicKeys: { main: 'ed25519-public:...' },
+    },
   },
-
-  bundle: {
-    icon: 'public/icon.png',
-    category: 'Productivity',
-  },
-
-  security: {
-    csp: "default-src 'self'",
-  },
-})
+} satisfies DesktopConfig
 ```
+
+### System Tray & Menu Bar Apps
+
+Build a menu-bar or taskbar utility from the same STX views with dedicated dev and build commands:
+
+```bash
+# Start the system tray dev server in a Craft popover window
+buddy dev:tray
+
+# Build a menu-bar / system tray bundle (hides dock icon)
+buddy build:tray
+```
+
+Native macOS AppKit apps can also configure `macos.menuBarOnly`, `macos.statusItems`, and `macos.globalShortcuts` in `config/desktop.ts` for native status items, popovers, and system-wide shortcuts.
 
 ### Native APIs
 
-Craft exposes native APIs through its typed bridge. Put bridge access in a TypeScript function or composable and call that function from stx. The bridge covers windows, files, notifications, clipboard, processes, shortcuts, tray menus, and updates.
-
-### Menu Bar
-
-```typescript
-// config/desktop.ts
-export default defineDesktopConfig({
-  menu: {
-    items: [
-      {
-        label: 'File',
-        submenu: [
-          { label: 'New', accelerator: 'CmdOrCtrl+N', action: 'new' },
-          { label: 'Open', accelerator: 'CmdOrCtrl+O', action: 'open' },
-          { label: 'Save', accelerator: 'CmdOrCtrl+S', action: 'save' },
-          { type: 'separator' },
-          { label: 'Quit', accelerator: 'CmdOrCtrl+Q', action: 'quit' },
-        ],
-      },
-      {
-        label: 'Edit',
-        submenu: [
-          { label: 'Undo', accelerator: 'CmdOrCtrl+Z', action: 'undo' },
-          { label: 'Redo', accelerator: 'CmdOrCtrl+Shift+Z', action: 'redo' },
-          { type: 'separator' },
-          { label: 'Cut', accelerator: 'CmdOrCtrl+X', action: 'cut' },
-          { label: 'Copy', accelerator: 'CmdOrCtrl+C', action: 'copy' },
-          { label: 'Paste', accelerator: 'CmdOrCtrl+V', action: 'paste' },
-        ],
-      },
-    ],
-  },
-})
-```
+Craft exposes native APIs through its typed bridge (`useCraft()`, `useWindowControls()`, `useAppControls()`). Put bridge access in a TypeScript function or composable and call that function from STX. The bridge covers windows, files, notifications, clipboard, processes, shortcuts, tray menus, and signed updates.
 
 ## Mobile Applications
 
-Stacks builds native iOS and Android apps from the same STX application with
-Craft: the views, routes and API stay the ones the web app uses, the Native
-components behave like UIKit's controls, and `@stacksjs/mobile` reaches the
-phone's native features with a web fallback for each.
+Stacks builds native iOS and Android apps from the same STX views and TypeScript types with Craft. Develop live in the iOS Simulator or Android Emulator, then generate signed Xcode and Gradle builds from `config/mobile.ts`:
 
 ```bash
+# Development with live reload
+buddy dev:ios
+buddy dev:android
+buddy dev:mobile
+
+# Production builds
 buddy build:ios
 buddy build:android
+buddy build:mobile
 ```
 
-See [Mobile Apps](/guide/mobile) for configuration, the components and the
-runtime API.
+See [Mobile Apps](/guide/mobile) for `config/mobile.ts`, native components, and the `@stacksjs/mobile` runtime API.
 
 ## CLI Applications
 
@@ -186,10 +143,10 @@ runtime API.
 # Create CLI app
 panx buddy new my-cli
 
-# Run CLI
-bun run cli
+# List and run custom commands in app/Commands/
+buddy list
 
-# Build distributable
+# Build standalone CLI binary
 buddy build:cli
 ```
 
@@ -197,29 +154,14 @@ buddy build:cli
 
 ```typescript
 // config/cli.ts
-export default defineCliConfig({
-  name: 'my-cli',
-  version: '1.0.0',
-  description: 'My awesome CLI tool',
+import type { CliConfig } from '@stacksjs/types'
 
-  commands: [
-    {
-      name: 'init',
-      description: 'Initialize a new project',
-      options: [
-        { name: '--template', description: 'Project template' },
-        { name: '--force', description: 'Overwrite existing files' },
-      ],
-    },
-    {
-      name: 'build',
-      description: 'Build the project',
-      options: [
-        { name: '--watch', description: 'Watch for changes' },
-      ],
-    },
-  ],
-})
+export default {
+  name: 'my-cli',
+  command: 'my-cli',
+  description: 'My CLI tool',
+  default: 'help',
+} satisfies CliConfig
 ```
 
 ### Command Implementation

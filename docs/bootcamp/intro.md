@@ -10,7 +10,7 @@ Welcome to the Stacks Bootcamp. This comprehensive series of tutorials will guid
 
 By the end of this bootcamp, you will have learned how to:
 
-- **Build a Frontend** - Create reactive web applications using STX components, Headwind CSS utility classes, and file-based routing
+- **Build a Frontend** - Create reactive web applications using STX components, ts-css utility classes, and file-based routing
 - **Build an API** - Develop RESTful APIs with routes, actions, controllers, validation, and authentication
 - **Build Documentation** - Set up and customize STX documentation sites using BunPress
 - **Build a CLI** - Create interactive command-line tools with commands, options, and prompts

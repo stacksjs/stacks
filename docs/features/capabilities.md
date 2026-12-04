@@ -20,7 +20,7 @@ is a driver you cannot select.
 - **unsupported** - Cannot be selected; configuring it fails loudly.
 
 > **How current is this?** This table is generated from `capabilityRegistry`
-> in `@stacksjs/config`, and `docs:capabilities:check` fails CI when the two
+> in `@stacksjs/config`, and `docs:capabilities --check` fails CI when the two
 > disagree - so it is verified at every commit, not as of some date.
 >
 > The claims themselves are checked by `capabilities.test.ts`: every cited

@@ -1,8 +1,9 @@
 # Desktop
 
 Stacks builds desktop apps through [Craft](https://github.com/home-lang/craft), a native
-runtime that hosts your existing views in a platform window. `buddy dev desktop` runs one
-locally; `buddy build desktop` packages it.
+runtime that hosts your existing views in a platform window. `buddy dev:desktop` runs one
+locally and `buddy build:desktop` packages it; for a menu-bar / system tray utility, use
+`buddy dev:tray` and `buddy build:tray`.
 
 ## Standalone native applications
 
@@ -12,10 +13,10 @@ Use `buddy build` for a development bundle, `buddy package` for a development di
 
 Enable `native.macos.appStore` in `pantry.json` and provide `app-store.config.ts` or JSON for Apple publishing:
 
-- `buddy desktop:apple:package` qualifies and signs a Store package.
-- `buddy desktop:apple:publish --build-number 12` signs, uploads, waits for Apple processing, attaches the build, and prepares the listing.
-- `buddy desktop:apple:publish --validate-only` validates a signed package without uploading it.
-- `buddy desktop:apple:submit --build-number 12 --submit-for-review` submits the build already uploaded by CI.
+- `buddy desktop:apple package` qualifies and signs a Store package.
+- `buddy desktop:apple publish --build-number 12` signs, uploads, waits for Apple processing, attaches the build, and prepares the listing.
+- `buddy desktop:apple publish --validate-only` validates a signed package without uploading it.
+- `buddy desktop:apple submit --build-number 12 --submit-for-review` submits the build already uploaded by CI.
 
 Review contact details can stay in encrypted `APP_STORE_REVIEW_CONTACT`, with public review instructions in `reviewNotes`. Keep certificates, profiles, API credentials and private environment keys out of source control. Every operation uses the same `ts-pantry/native` pipeline, including its signed bundle qualification and delivery receipts. Apple processing and review remain external gates; an upload does not establish approval.
 
@@ -59,8 +60,10 @@ hands its arguments to the first and exits.
 | Command | What it does |
 |---|---|
 | `buddy dev:desktop` | Runs the app from source, with the views rendered live by stx |
+| `buddy dev:tray` | Runs a menu-bar / system tray utility from source |
 | `buddy build:desktop` | Builds this machine's target. `--target linux-x64,win32-x64` or `all` cross-compiles the agents; `--package` makes the installers this operating system can make |
-| `buddy desktop:update:keypair` | Prints the Ed25519 keypair that signs update manifests |
+| `buddy build:tray` | Builds the app as a menu-bar / system tray utility (hides dock icon) |
+| `buddy desktop:keygen` | Prints the Ed25519 keypair that signs update manifests |
 | `buddy release:desktop` | Signs and notarizes (macOS), signs (Windows, with a certificate), writes a signed manifest per platform and architecture, and publishes through `@stacksjs/storage`. Also releases a native `macos` app, below |
 
 Bun cross-compiles the agent for every target from any machine. Installers are made on their own
@@ -120,7 +123,7 @@ export default {
 `macos.updates` takes the same keys as `webview.updates`: `feedUrl`, `publicKeys`, and optionally
 `channel`, `checkEveryHours`, `disk`, `prefix` and `artifactBaseUrl`.
 
-| | Direct download (`buddy release:desktop`) | Mac App Store (`buddy desktop:apple:publish`) |
+| | Direct download (`buddy release:desktop`) | Mac App Store (`buddy desktop:apple publish`) |
 |---|---|---|
 | Signed with | A Developer ID Application certificate, under the hardened runtime, and notarized | Mac App Distribution, with the provisioning profile |
 | App Sandbox | Off, always | On |
@@ -134,7 +137,7 @@ development build (`buddy build:desktop`) carries the `updates` settings too, an
 itself while it is signed ad hoc.
 
 ```bash
-buddy desktop:update:keypair
+buddy desktop:keygen
 # public half  -> macos.updates.publicKeys in config/desktop.ts
 # private half -> DESKTOP_UPDATE_PRIVATE_KEY (a password manager or a CI secret)
 
@@ -190,12 +193,9 @@ launched and exercised on macOS arm64; the Windows and Linux agents are cross-co
 not been run on those systems by the framework's own checks. The `stacks-desktop` skill has the
 full contract and the traps.
 
-## Support status
+## Legacy framework desktop driver support status
 
-**Every desktop target is experimental.** Craft output is useful for development and for
-sharing a build with people who already trust you. It is not yet something to hand to the
-public: nothing is code-signed, nothing is notarized, and an unsigned app is one Gatekeeper
-or SmartScreen dialog away from looking like malware to the person you sent it to.
+**Every target in the legacy framework desktop driver matrix below is experimental.** For signed, notarized macOS releases and Mac App Store distribution, use the `webview` or native `macos` paths documented above (`buddy release:desktop` and `buddy desktop:apple publish`). The legacy driver output is useful for development and internal sharing, but is not code-signed or notarized by default.
 
 The framework enforces that rather than trusting a README.
 `assertDesktopReleaseChannel('stable')` throws for every row below, so a release pipeline
@@ -273,7 +273,7 @@ widen most of it, and the notes say how.
 
 There are two packaging paths, and they grant different things.
 
-| | `buddy build:dmg` (direct download) | `buddy desktop:apple:package` (Mac App Store) |
+| | `buddy build:dmg` (direct download) | `buddy desktop:apple package` (Mac App Store) |
 |---|---|---|
 | App Sandbox | Off. When `DESKTOP_SIGNING_IDENTITY` is set, every executable is signed with the entitlements from `app/Desktop/Entitlements.plist` when supplied. | On. The bundle gets `com.apple.security.app-sandbox` and `com.apple.security.network.client`. |
 | Craft runtime | Signed with the launcher's entitlements when a signing identity is set. | Custom launchers use Craft's App Store runtime as the main executable. The bundled helper is signed with `com.apple.security.app-sandbox` and `com.apple.security.inherit`. |
@@ -300,7 +300,7 @@ before producing a Store installer. `DESKTOP_BUN_EXECUTABLE` sets the Bun runtim
 and Buddy webview builders. For an stx native backend that uses Bun's own executable
 as the compile runtime, put the patched Bun build first on `PATH` when running Buddy.
 
-The [App Store Bun runtime workflow](../../.github/workflows/bun-app-store-runtime.yml)
+The [App Store Bun runtime workflow](https://github.com/stacksjs/stacks/blob/main/.github/workflows/bun-app-store-runtime.yml)
 links upstream ICU 78.2 into Bun 1.4.4 and runs both Bun and a compiled executable
 on macOS 15 before archiving them. For a local build, use Apple Silicon with Xcode
 16.4 and the toolchain declared in the pinned Bun source (LLVM 23.1.1
@@ -387,8 +387,8 @@ assertDesktopReleaseChannel('experimental')
   pointer lock); the recorded results are in the
   [capability matrix](../features/capabilities.md#desktop-interactive-content)
   ([#877](https://github.com/stacksjs/stacks/issues/877)).
-- `buddy desktop:apple:*` - Mac App Store packaging and delivery
-  ([#2199](https://github.com/stacksjs/stacks/issues/2199)). `desktop:apple:package
+- `buddy desktop:apple <action>` - Mac App Store packaging and delivery
+  ([#2199](https://github.com/stacksjs/stacks/issues/2199)). `desktop:apple package
   --universal` ships one arm64 + x86_64 app: Bun cross-compiles both launcher slices, the
   two Craft slices come from `CRAFT_BIN_ARM64` and `CRAFT_BIN_X64`, and `lipo` merges each
   pair after checking what every input actually contains.

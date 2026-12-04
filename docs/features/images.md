@@ -26,7 +26,7 @@ buddy generate:app-icons   # icon + favicon sets
 ```
 
 `buddy build` rebuilds the social cards and icon sets on its own, and
-`buddy extension:safari:publish` rebuilds the screenshot set before uploading —
+`buddy extension:safari publish` rebuilds the screenshot set before uploading —
 pass `--skip-screenshots` to opt out. Every generator no-ops when its section is
 not `enabled`, so none of this fires on a project that has not asked for it.
 

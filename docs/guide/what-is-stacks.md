@@ -8,7 +8,7 @@ Stacks is a rapid application & library development framework for TypeScript dev
 
 > “Think of Laravel & Vapor or Next & Vercel, just wholly open-sourced—plus more.” _- Chris_
 
-- Web & Desktop applications
+- Web, Desktop, System Tray, iOS & Android applications
 - Serverless & traditional APIs
 - Cloud infrastructure creation & maintenance
 - Interactive CLIs

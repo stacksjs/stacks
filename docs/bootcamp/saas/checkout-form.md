@@ -447,7 +447,7 @@ const cartItems = ref([])
 const shippingCost = ref(0)
 
 async function initStripe() {
-  stripe.value = await loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY)
+  stripe.value = await loadStripe(stripePublishableKey)
   elements.value = stripe.value.elements()
 
   const card = elements.value.create('card', {

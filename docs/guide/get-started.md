@@ -39,9 +39,18 @@ cd my-app
 
 This starts:
 
-- **API server** at `http://localhost:3000`
-- **Frontend dev server** with hot module replacement
-- **File watchers** for automatic rebuilds
+- **Frontend dev server** at `http://localhost:3000` (or `https://<your-app>.localhost` after `buddy setup:ssl`) with hot module replacement
+- **API server** proxied under `/api` (port `3008` directly)
+- **Docs & Dashboard servers** and file watchers for automatic type/route rebuilds
+
+Need a native surface? Every target has its own dev command:
+
+```bash
+./buddy dev:desktop   # native Craft desktop window
+./buddy dev:tray      # menu-bar / system tray utility
+./buddy dev:ios       # iOS Simulator with live reload
+./buddy dev:android   # Android Emulator / device with live reload
+```
 
 If anything looks off, run `./buddy doctor` - it checks your Bun version, environment file, application key, database connectivity, and more.
 
@@ -164,7 +173,7 @@ Now that you have a working Stacks application, explore these topics:
 
 If you need help:
 
-- Check the [full documentation](/)
+- Check the [full documentation](/guide/intro)
 - Join the [Stacks Discord Server](https://stacksjs.com/discord)
 - Open an issue on [GitHub](https://github.com/stacksjs/stacks/issues)
 - Browse [GitHub Discussions](https://github.com/stacksjs/stacks/discussions)

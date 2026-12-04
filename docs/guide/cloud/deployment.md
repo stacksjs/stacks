@@ -217,7 +217,7 @@ app's own Hetzner or `ssh` box, and disappear when the pull request closes.
 
 ```bash
 buddy deploy:preview pr-123
-buddy deploy:preview:remove pr-123
+buddy deploy:preview pr-123 --remove
 ```
 
 A preview is its own project as far as the box is concerned: slug `<slug>-pr-123`, attached to the

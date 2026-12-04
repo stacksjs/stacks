@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **437 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **395 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -17,7 +17,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `api-key` | 1 |
 | `audit-log` | 3 |
 | `auth` | 4 |
-| `build` | 16 |
+| `build` | 17 |
 | `cdn` | 1 |
 | `cloud` | 14 |
 | `cms` | 2 |
@@ -31,19 +31,19 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `daemon` | 5 |
 | `dashboard` | 2 |
 | `db` | 3 |
-| `deploy` | 3 |
-| `desktop` | 8 |
-| `dev` | 8 |
+| `deploy` | 2 |
+| `desktop` | 3 |
+| `dev` | 11 |
 | `dns` | 3 |
-| `docs` | 20 |
+| `docs` | 11 |
 | `domains` | 3 |
 | `email` | 7 |
 | `env` | 7 |
-| `extension` | 13 |
+| `extension` | 7 |
 | `feedback` | 3 |
 | `format` | 1 |
 | `forms` | 2 |
-| `gdpr` | 5 |
+| `gdpr` | 4 |
 | `general` | 55 |
 | `generate` | 20 |
 | `hq` | 3 |
@@ -54,7 +54,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `license` | 1 |
 | `link` | 1 |
 | `lint` | 1 |
-| `mail` | 32 |
+| `mail` | 13 |
 | `make` | 23 |
 | `marketing` | 2 |
 | `migrate` | 6 |
@@ -64,12 +64,12 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `ports` | 2 |
 | `projects` | 5 |
 | `publish` | 8 |
-| `queue` | 22 |
+| `queue` | 19 |
 | `realtime` | 2 |
 | `release` | 12 |
 | `route` | 1 |
 | `scaffold` | 1 |
-| `schedule` | 9 |
+| `schedule` | 7 |
 | `search` | 5 |
 | `search-engine` | 2 |
 | `security` | 2 |
@@ -337,7 +337,7 @@ Create a personal access client token
 
 ### `build`
 
-Build any of your libraries (packages) for production use
+Build your application, native apps, or packages for production
 
 - Usage: `$ buddy build [type]`
 - Namespace: none
@@ -347,11 +347,12 @@ Build any of your libraries (packages) for production use
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-c`, `--components` | Build your component library | boolean, optional | - |
-| `-w`, `--web-components` | Build your framework agnostic web component library | boolean, optional | - |
+| `-w`, `--web-components` | Build your framework-agnostic web component library | boolean, optional | - |
 | `-e`, `--elements` | An alias to the -w flag | boolean, optional | - |
 | `-f`, `--functions` | Build your function library | boolean, optional | - |
 | `-l`, `--libs` | Build every package configured in config/library.ts | boolean, optional | - |
-| `-k`, `--desktop` | Build the Desktop Application | boolean, optional | - |
+| `-k`, `--desktop` | Build the desktop application | boolean, optional | - |
+| `-t`, `--tray` | Build the system tray application | boolean, optional | - |
 | `-m`, `--mobile` | Build the native iOS and Android applications | boolean, optional | - |
 | `--android` | Build the native Android application | boolean, optional | - |
 | `--ios` | Build the native iOS application | boolean, optional | - |
@@ -381,7 +382,7 @@ Build the native Android application
 
 ### `build:cli`
 
-Automagically build the CLI
+Build the Buddy CLI binary
 
 - Usage: `$ buddy build:cli`
 - Namespace: `build`
@@ -396,7 +397,7 @@ Automagically build the CLI
 
 ### `build:components`
 
-Automagically build component libraries for production use & npm/CDN distribution
+Build component libraries for production use and npm/CDN distribution
 
 - Usage: `$ buddy build:components`
 - Namespace: `build`
@@ -411,7 +412,7 @@ Automagically build component libraries for production use & npm/CDN distributio
 
 ### `build:core`
 
-Automagically build the Stacks core.
+Build the Stacks core packages
 
 - Usage: `$ buddy build:core`
 - Namespace: `build`
@@ -425,7 +426,7 @@ Automagically build the Stacks core.
 
 ### `build:desktop`
 
-Build the Desktop Application
+Build the desktop application
 
 - Usage: `$ buddy build:desktop`
 - Namespace: `build`
@@ -439,6 +440,7 @@ Build the Desktop Application
 | `--import` | Web view app: add targets built on another machine (their output folder, with its build.json) to this build, checked against their recorded hashes | value, required | - |
 | `--identity` | Web view app, macOS: the certificate to sign with (or DESKTOP_SIGNING_IDENTITY). A release needs a Developer ID Application certificate | value, required | - |
 | `--native` | Build the AppKit app (`macos`) when the config also declares a web view app | boolean, optional | `false` |
+| `--tray` | Build as a menu-bar / system tray utility (hides dock icon) | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -468,7 +470,7 @@ Package the desktop build as a macOS .app inside a .dmg
 
 ### `build:docs`
 
-Automagically build your documentation site.
+Build your documentation site
 
 - Usage: `$ buddy build:docs`
 - Namespace: `build`
@@ -511,7 +513,7 @@ Build the prerendered marketing/public static site (storage/framework/frontend-d
 
 ### `build:functions`
 
-Automagically build function library for npm/CDN distribution
+Build function library for npm/CDN distribution
 
 - Usage: `$ buddy build:functions`
 - Namespace: `build`
@@ -582,7 +584,7 @@ Build the Stacks cloud server (Docker image)
 
 ### `build:stacks`
 
-Build the Stacks framework.
+Build the Stacks framework
 
 - Usage: `$ buddy build:stacks`
 - Namespace: `build`
@@ -595,9 +597,29 @@ Build the Stacks framework.
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `build:tray`
+
+Build the system tray application
+
+- Usage: `$ buddy build:tray`
+- Namespace: `build`
+- Aliases: `build:system-tray`, `prod:tray`
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy build:tray
+```
+
 ### `build:web-components`
 
-Automagically build Web Component library for npm/CDN distribution
+Build Web Component library for npm/CDN distribution
 
 - Usage: `$ buddy build:web-components`
 - Namespace: `build`
@@ -606,7 +628,7 @@ Automagically build Web Component library for npm/CDN distribution
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-w`, `--web-components` | Build your framework agnostic web component library | boolean, optional | `true` |
+| `-w`, `--web-components` | Build your framework-agnostic web component library | boolean, optional | `true` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -663,7 +685,7 @@ Create a CHANGELOG.md file
 
 ### `clean`
 
-Removes all node_modules & lock files
+Remove node_modules and lock files
 
 - Usage: `$ buddy clean`
 - Namespace: none
@@ -693,7 +715,7 @@ Interact with the Stacks Cloud
 | `--invalidate-cache` | Invalidate the CloudFront cache | boolean, optional | `false` |
 | `--paths` | The paths to invalidate | value, optional | - |
 | `-y`, `--yes` | Invalidate the CDN cache without asking first | boolean, optional | `false` |
-| `--diff` | Show the diff of the current, undeployed cloud changes  | boolean, optional | `false` |
+| `--diff` | Show the diff of the current, undeployed cloud changes | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -1186,7 +1208,7 @@ Apply config-shape codemods for the latest Stacks version
 
 ### `configure`
 
-Configure options
+Configure project and cloud provider settings
 
 - Usage: `$ buddy configure`
 - Namespace: none
@@ -1211,12 +1233,12 @@ Configure the AWS connection
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
-| `--profile` | The AWS profile to use | boolean, optional | - |
+| `--profile` | The AWS profile to use | value, required | - |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
-| `--access-key-id` | The AWS access key | boolean, optional | - |
-| `--secret-access-key` | The AWS secret access key | boolean, optional | - |
-| `--region` | The AWS region | boolean, optional | - |
-| `--output` | The AWS output format | boolean, optional | - |
+| `--access-key-id` | The AWS access key | value, required | - |
+| `--secret-access-key` | The AWS secret access key | value, required | - |
+| `--region` | The AWS region | value, required | - |
+| `--output` | The AWS output format | value, required | - |
 | `--quiet` | Suppress output | boolean, optional | - |
 
 ### `core:status`
@@ -1225,7 +1247,7 @@ Report whether this project runs on a vendored storage/framework/core or on the 
 
 - Usage: `$ buddy core:status`
 - Namespace: `core`
-- Aliases: `publish:core:status`
+- Aliases: none
 - Arguments: none
 
 | Option | Description | Contract | Default |
@@ -1445,7 +1467,7 @@ Deploy your project
 
 ### `deploy:preview`
 
-Deploy a preview (e.g. pr-123) as its own tenant on the app's box, at <name>.<preview domain>
+Deploy or remove a preview (e.g. pr-123) as its own tenant on the app's box, at <name>.<preview domain>
 
 - Usage: `$ buddy deploy:preview <name>`
 - Namespace: `deploy`
@@ -1455,21 +1477,15 @@ Deploy a preview (e.g. pr-123) as its own tenant on the app's box, at <name>.<pr
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--base` | The environment whose box the preview runs on | value, required | `"production"` |
+| `--remove` | Remove the preview from the app's box: its services, gateway route, certificate, files, and DNS records | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
-### `deploy:preview:remove`
+Examples:
 
-Remove a preview from the app's box: its services, gateway route, certificate, files and DNS records
-
-- Usage: `$ buddy deploy:preview:remove <name>`
-- Namespace: `deploy`
-- Aliases: none
-- Arguments: `<name>`
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--base` | The environment whose box the preview runs on | value, required | `"production"` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+```bash
+buddy deploy:preview pr-123
+buddy deploy:preview pr-123 --remove
+```
 
 ### `deploy:rollback`
 
@@ -1489,142 +1505,82 @@ Roll back a deployment to a preserved release
 | `--only-if-live` | Only roll back a site whose live release is this commit (what a failed deploy switched) | value, required | - |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
-### `desktop:apple:csr`
+### `desktop:apple`
 
-Generate local private keys and CSRs for Mac App Store distribution certificates
+Manage Mac App Store signing, provisioning, packaging, and publishing (csr, provision, doctor, init, package, publish)
 
-- Usage: `$ buddy desktop:apple:csr`
+- Usage: `$ buddy desktop:apple <action>`
 - Namespace: `desktop`
 - Aliases: none
-- Arguments: none
+- Arguments: `<action>`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--common-name` | Certificate request common name | value, required | - |
-| `--output` | Directory for private keys and certificate requests | value, required | - |
-
-### `desktop:apple:doctor`
-
-Validate Mac App Store tooling, credentials, certificates, and project metadata
-
-- Usage: `$ buddy desktop:apple:doctor`
-- Namespace: `desktop`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
+| `--common-name` | Certificate request common name (csr) | value, required | - |
+| `--output` | Directory for keys, CSRs, plan, and downloaded Apple assets (csr, provision) | value, required | - |
 | `--app-name` | Mac App Store display name | value, required | - |
 | `--bundle-id` | Reverse-DNS bundle identifier | value, required | - |
 | `--team-id` | Apple Developer team ID | value, required | - |
-| `--app-signing-identity` | Mac App Distribution signing identity | value, required | - |
-| `--installer-signing-identity` | Mac Installer Distribution signing identity | value, required | - |
-| `--provisioning-profile` | Mac App Store provisioning profile | value, required | - |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | App Store Connect AuthKey .p8 file | value, required | - |
-| `--keychain` | Look for the signing identities in this keychain file only (or APPLE_KEYCHAIN) | value, required | - |
-
-### `desktop:apple:init`
-
-Create a GitHub Actions caller for the reusable Stacks Mac App Store workflow
-
-- Usage: `$ buddy desktop:apple:init`
-- Namespace: `desktop`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--force` | Replace an existing workflow | boolean, optional | - |
-
-### `desktop:apple:package`
-
-Build, sandbox, sign, and package a Mac App Store desktop app
-
-- Usage: `$ buddy desktop:apple:package`
-- Namespace: `desktop`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--app-name` | Mac App Store display name | value, required | - |
-| `--bundle-id` | Reverse-DNS bundle identifier | value, required | - |
-| `--team-id` | Apple Developer team ID | value, required | - |
-| `--app-version` | Marketing version | value, required | - |
+| `--app-version` | Marketing version (package, publish) | value, required | - |
 | `--build-number` | Unique App Store build number, or "next" for one past the highest on App Store Connect (publish only) | value, required | - |
-| `--minimum-macos` | Minimum supported macOS version | value, required | - |
-| `--category` | LSApplicationCategoryType value | value, required | - |
+| `--minimum-macos` | Minimum supported macOS version (package, publish) | value, required | - |
+| `--category` | LSApplicationCategoryType value (package, publish) | value, required | - |
 | `--app-signing-identity` | Mac App Distribution signing identity | value, required | - |
 | `--installer-signing-identity` | Mac Installer Distribution signing identity | value, required | - |
 | `--provisioning-profile` | Mac App Store provisioning profile | value, required | - |
-| `--icon` | Optional .icns app icon | value, required | - |
-| `--skip-build` | Package existing storage/framework/desktop-dist artifacts | boolean, optional | - |
-| `--universal` | Ship one arm64 + x86_64 binary, merged with lipo | boolean, optional | - |
+| `--icon` | Optional .icns app icon (package, publish) | value, required | - |
+| `--skip-build` | Package existing storage/framework/desktop-dist artifacts (package, publish) | boolean, optional | - |
+| `--universal` | Ship one arm64 + x86_64 binary, merged with lipo (package, publish) | boolean, optional | - |
 | `--craft-arm64` | Thin arm64 Craft runtime for --universal (or CRAFT_BIN_ARM64) | value, required | - |
 | `--craft-x64` | Thin x86_64 Craft runtime for --universal (or CRAFT_BIN_X64) | value, required | - |
-| `--keychain` | Sign with identities from this keychain file only (or APPLE_KEYCHAIN) | value, required | - |
-| `--sandbox-check` | Make a locally signed sandboxed app for testing a configured launcher | boolean, optional | - |
+| `--keychain` | Look for or sign with identities in this keychain file only (or APPLE_KEYCHAIN) | value, required | - |
+| `--api-key-id` | App Store Connect API key ID | value, required | - |
+| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
+| `--api-key-path` | App Store Connect AuthKey .p8 file | value, required | - |
+| `--capabilities` | Comma-separated Apple capability types (provision) | value, required | - |
+| `--app-certificate-csr` | CSR for a missing Mac App Distribution certificate (provision) | value, required | - |
+| `--installer-certificate-csr` | CSR for a missing Mac Installer Distribution certificate (provision) | value, required | - |
+| `--profile-name` | Provisioning profile name (provision) | value, required | - |
+| `--plan` | Report the idempotent Apple resource diff without mutating it (provision) | boolean, optional | - |
+| `--apply` | Apply the Apple resource diff without revoking existing certificates (provision) | boolean, optional | - |
+| `--force` | Replace an existing workflow (init) | boolean, optional | - |
+| `--sandbox-check` | Make a locally signed sandboxed app for testing a configured launcher (package) | boolean, optional | - |
+| `--validate-only` | Validate with App Store Connect without uploading (publish) | boolean, optional | - |
+| `--package-only` | Create the signed package without contacting App Store Connect (publish) | boolean, optional | - |
+| `--testflight` | After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish) | value, required | - |
+| `--whats-new` | TestFlight "What to Test" (default: the commit subjects since the last tag) (publish) | value, required | - |
 
-### `desktop:apple:provision`
+Examples:
 
-Plan or reconcile Apple Bundle ID, capabilities, certificates, and profile
+```bash
+buddy desktop:apple doctor
+buddy desktop:apple csr
+buddy desktop:apple provision --plan
+buddy desktop:apple init
+buddy desktop:apple package
+buddy desktop:apple publish --testflight beta
+```
 
-- Usage: `$ buddy desktop:apple:provision`
+### `desktop:keygen`
+
+Generate the Ed25519 keypair that signs a desktop app's update manifests
+
+- Usage: `$ buddy desktop:keygen`
 - Namespace: `desktop`
 - Aliases: none
 - Arguments: none
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--app-name` | Mac App Store display name | value, required | - |
-| `--bundle-id` | Reverse-DNS bundle identifier | value, required | - |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | App Store Connect AuthKey .p8 file | value, required | - |
-| `--capabilities` | Comma-separated Apple capability types | value, required | - |
-| `--app-certificate-csr` | CSR for a missing Mac App Distribution certificate | value, required | - |
-| `--installer-certificate-csr` | CSR for a missing Mac Installer Distribution certificate | value, required | - |
-| `--profile-name` | Provisioning profile name | value, required | - |
-| `--output` | Directory for the plan and downloaded Apple assets | value, required | - |
-| `--plan` | Report the idempotent Apple resource diff without mutating it | boolean, optional | - |
-| `--apply` | Apply the Apple resource diff without revoking existing certificates | boolean, optional | - |
+| `--key-id` | The name the app knows the key by | value, required | `"main"` |
+| `--json` | Print the keypair as JSON | boolean, optional | `false` |
 
-### `desktop:apple:publish`
+Examples:
 
-Build and validate or upload a signed Mac App Store package
-
-- Usage: `$ buddy desktop:apple:publish`
-- Namespace: `desktop`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--app-name` | Mac App Store display name | value, required | - |
-| `--bundle-id` | Reverse-DNS bundle identifier | value, required | - |
-| `--team-id` | Apple Developer team ID | value, required | - |
-| `--app-version` | Marketing version | value, required | - |
-| `--build-number` | Unique App Store build number, or "next" for one past the highest on App Store Connect (publish only) | value, required | - |
-| `--minimum-macos` | Minimum supported macOS version | value, required | - |
-| `--category` | LSApplicationCategoryType value | value, required | - |
-| `--app-signing-identity` | Mac App Distribution signing identity | value, required | - |
-| `--installer-signing-identity` | Mac Installer Distribution signing identity | value, required | - |
-| `--provisioning-profile` | Mac App Store provisioning profile | value, required | - |
-| `--icon` | Optional .icns app icon | value, required | - |
-| `--skip-build` | Package existing storage/framework/desktop-dist artifacts | boolean, optional | - |
-| `--universal` | Ship one arm64 + x86_64 binary, merged with lipo | boolean, optional | - |
-| `--craft-arm64` | Thin arm64 Craft runtime for --universal (or CRAFT_BIN_ARM64) | value, required | - |
-| `--craft-x64` | Thin x86_64 Craft runtime for --universal (or CRAFT_BIN_X64) | value, required | - |
-| `--keychain` | Sign with identities from this keychain file only (or APPLE_KEYCHAIN) | value, required | - |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | App Store Connect AuthKey .p8 file | value, required | - |
-| `--validate-only` | Validate with App Store Connect without uploading | boolean, optional | - |
-| `--package-only` | Create the signed package without contacting App Store Connect | boolean, optional | - |
-| `--testflight` | After the upload, wait for processing and give the build to these comma-separated TestFlight groups | value, required | - |
-| `--whats-new` | TestFlight "What to Test" (default: the commit subjects since the last tag) | value, required | - |
+```bash
+buddy desktop:keygen
+buddy desktop:keygen --key-id release-2026
+```
 
 ### `desktop:probe`
 
@@ -1656,27 +1612,6 @@ buddy desktop:probe --record
 buddy desktop:probe --browser=Safari --record
 ```
 
-### `desktop:update:keypair`
-
-Generate the Ed25519 keypair that signs a desktop app's update manifests
-
-- Usage: `$ buddy desktop:update:keypair`
-- Namespace: `desktop`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--key-id` | The name the app knows the key by | value, required | `"main"` |
-| `--json` | Print the keypair as JSON | boolean, optional | `false` |
-
-Examples:
-
-```bash
-buddy desktop:update:keypair
-buddy desktop:update:keypair --key-id release-2026
-```
-
 ### `dev`
 
 Start development server
@@ -1692,10 +1627,14 @@ Start development server
 | `-a`, `--api` | Start the local API development server | boolean, optional | - |
 | `-c`, `--components` | Start the Components development server | boolean, optional | - |
 | `-d`, `--dashboard` | Start the Dashboard development server | boolean, optional | - |
-| `-k`, `--desktop` | Start the Desktop App development server | boolean, optional | - |
+| `-k`, `--desktop` | Start the desktop app development server | boolean, optional | - |
 | `-n`, `--native` | Start the app in a native Craft window | boolean, optional | - |
 | `-o`, `--docs` | Start the Documentation development server | boolean, optional | - |
-| `-s`, `--system-tray` | Start the System Tray development server | boolean, optional | - |
+| `-s`, `--system-tray` | Start the system tray development server | boolean, optional | - |
+| `-t`, `--tray` | Start the system tray development server | boolean, optional | - |
+| `--ios` | Start the iOS app in the Simulator with live reload | boolean, optional | - |
+| `--android` | Start the Android app on an emulator or device with live reload | boolean, optional | - |
+| `-m`, `--mobile` | Start the iOS and Android development sessions with live reload | boolean, optional | - |
 | `-i`, `--interactive` | Get asked which development server to start | boolean, optional | `false` |
 | `-l`, `--with-localhost` | Include the localhost URL in the output | boolean, optional | `false` |
 | `--browser` | Open the application in a browser instead of its configured native window | boolean, optional | `false` |
@@ -1704,6 +1643,31 @@ Start development server
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 | `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
 | `--no-schedule` | Do not run scheduled tasks (app/Scheduler.ts, job rates) beside the dev servers; also STACKS_DEV_SCHEDULE=0 | boolean, optional, negated | `true` |
+
+### `dev:android`
+
+Start the Android app on an emulator or device with live reload
+
+- Usage: `$ buddy dev:android`
+- Namespace: `dev`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--device` | Target Android emulator or device serial from `adb devices` | value, required | - |
+| `--url` | Dev server URL the Android app loads (defaults to MOBILE_URL or http://10.0.2.2:<port>) | value, required | - |
+| `--skip-build` | Skip rebuilding the Gradle project and only install/launch the debug APK | boolean, optional | `false` |
+| `--no-server` | Do not start the local Stacks dev server alongside the Android build | boolean, optional, negated | `true` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy dev:android
+buddy dev:android --device emulator-5554
+```
 
 ### `dev:api`
 
@@ -1749,7 +1713,7 @@ Start the Dashboard development server
 
 ### `dev:desktop`
 
-Start the Desktop App development server
+Start the desktop app development server
 
 - Usage: `$ buddy dev:desktop`
 - Namespace: `dev`
@@ -1791,6 +1755,61 @@ Start the frontend development server
 | `--site` | Open the marketing site instead of the application | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `dev:ios`
+
+Start the iOS app in the Simulator with live reload
+
+- Usage: `$ buddy dev:ios`
+- Namespace: `dev`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--device` | iOS Simulator device name (defaults to the booted or newest iPhone) | value, required | - |
+| `--url` | Dev server URL the iOS app loads (defaults to MOBILE_URL or http://localhost:<port>) | value, required | - |
+| `--xcode` | Open the generated Xcode project instead of booting the Simulator | boolean, optional | `false` |
+| `--skip-build` | Skip regenerating the Xcode project and only boot/launch the Simulator | boolean, optional | `false` |
+| `--no-server` | Do not start the local Stacks dev server alongside the iOS build | boolean, optional, negated | `true` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy dev:ios
+buddy dev:ios --device "iPhone 16 Pro"
+buddy dev:ios --xcode
+```
+
+### `dev:mobile`
+
+Start the iOS and Android development sessions with live reload
+
+- Usage: `$ buddy dev:mobile`
+- Namespace: `dev`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--ios` | Run only the iOS development session | boolean, optional | `false` |
+| `--android` | Run only the Android development session | boolean, optional | `false` |
+| `--device` | Target simulator name or Android device serial | value, required | - |
+| `--url` | Override the dev server URL the mobile app loads | value, required | - |
+| `--skip-build` | Skip rebuilding native projects before launching | boolean, optional | `false` |
+| `--no-server` | Do not start the local Stacks dev server alongside the mobile build | boolean, optional, negated | `true` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy dev:mobile
+buddy dev:mobile --ios
+buddy dev:mobile --android
+```
+
 ### `dev:native`
 
 Start the app in a native Craft window
@@ -1805,19 +1824,25 @@ Start the app in a native Craft window
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
-### `dev:system-tray`
+### `dev:tray`
 
-Start the System Tray development server
+Start the system tray development server
 
-- Usage: `$ buddy dev:system-tray`
+- Usage: `$ buddy dev:tray`
 - Namespace: `dev`
-- Aliases: `dev:tray`
+- Aliases: `dev:system-tray`
 - Arguments: none
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy dev:tray
+```
 
 ### `dns`
 
@@ -1885,129 +1910,143 @@ Additively sync config/dns.ts to the registrar (creates missing records; never d
 
 ### `docs:agent-counts`
 
-Rewrite the counts AGENTS.md and the skills state, from the tree
+Rewrite or verify the counts in AGENTS.md and the skills state from the tree
 
 - Usage: `$ buddy docs:agent-counts`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:agent-counts:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify the counts in AGENTS.md and the skills state are current | boolean, optional | `false` |
 
-Verify the counts AGENTS.md and the skills state are current
+Examples:
 
-- Usage: `$ buddy docs:agent-counts:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:agent-counts
+buddy docs:agent-counts --check
+```
 
 ### `docs:artifacts`
 
-Regenerate the generated API artifacts (OpenAPI + types)
+Regenerate or verify the generated API artifacts (OpenAPI + types)
 
 - Usage: `$ buddy docs:artifacts`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:artifacts:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify the generated API artifacts are current | boolean, optional | `false` |
 
-Verify the generated API artifacts are current
+Examples:
 
-- Usage: `$ buddy docs:artifacts:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:artifacts
+buddy docs:artifacts --check
+```
 
 ### `docs:buddy`
 
-Regenerate the buddy command reference doc
+Regenerate or verify the Buddy command reference doc
 
 - Usage: `$ buddy docs:buddy`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:buddy:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify the Buddy command reference doc is current | boolean, optional | `false` |
 
-Verify the buddy command reference doc is current
+Examples:
 
-- Usage: `$ buddy docs:buddy:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:buddy
+buddy docs:buddy --check
+```
 
 ### `docs:capabilities`
 
-Regenerate the driver capability matrix in docs/features/capabilities.md
+Regenerate or verify the driver capability matrix in docs/features/capabilities.md
 
 - Usage: `$ buddy docs:capabilities`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:capabilities:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify the published capability matrix matches its registry | boolean, optional | `false` |
 
-Verify the published capability matrix matches its registry
+Examples:
 
-- Usage: `$ buddy docs:capabilities:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:capabilities
+buddy docs:capabilities --check
+```
 
 ### `docs:desktop-matrix`
 
-Regenerate the desktop support matrix in docs/packages/desktop.md
+Regenerate or verify the desktop support matrix in docs/packages/desktop.md
 
 - Usage: `$ buddy docs:desktop-matrix`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:desktop-matrix:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify the published desktop support matrix matches its source | boolean, optional | `false` |
 
-Verify the published desktop support matrix matches its source
+Examples:
 
-- Usage: `$ buddy docs:desktop-matrix:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:desktop-matrix
+buddy docs:desktop-matrix --check
+```
 
 ### `docs:links`
 
-Report internal documentation links
+Report or verify internal documentation links
 
 - Usage: `$ buddy docs:links`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:links:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify internal documentation links resolve | boolean, optional | `false` |
 
-Verify internal documentation links resolve
+Examples:
 
-- Usage: `$ buddy docs:links:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:links
+buddy docs:links --check
+```
 
 ### `docs:native-skills`
 
-Regenerate native skill package coverage and driver evidence
+Regenerate or verify native skill package coverage and driver evidence
 
 - Usage: `$ buddy docs:native-skills`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:native-skills:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify native skills cover current packages and driver capabilities | boolean, optional | `false` |
 
-Verify native skills cover current packages and driver capabilities
+Examples:
 
-- Usage: `$ buddy docs:native-skills:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:native-skills
+buddy docs:native-skills --check
+```
 
 ### `docs:screenshots`
 
@@ -2038,21 +2077,23 @@ buddy docs:screenshots --only welcome,calendar --viewport mobile
 
 ### `docs:snippets`
 
-Record the documented imports that do not compile, as the baseline
+Record or verify documented imports that fail to compile
 
 - Usage: `$ buddy docs:snippets`
 - Namespace: `docs`
 - Aliases: none
 - Arguments: none
 
-### `docs:snippets:check`
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--check` | Verify no new documented import fails to compile | boolean, optional | `false` |
 
-Verify no NEW documented import fails to compile
+Examples:
 
-- Usage: `$ buddy docs:snippets:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
+```bash
+buddy docs:snippets
+buddy docs:snippets --check
+```
 
 ### `docs:stories`
 
@@ -2082,7 +2123,7 @@ buddy docs:stories --check
 
 ### `docs:style-guide`
 
-Generate a branded application component style guide
+Generate or verify a branded application component style guide
 
 - Usage: `$ buddy docs:style-guide`
 - Namespace: `docs`
@@ -2092,19 +2133,14 @@ Generate a branded application component style guide
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--config` | Style guide configuration path | value, required | `"config/style-guide.ts"` |
+| `--check` | Verify generated application style guide freshness | boolean, optional | `false` |
 
-### `docs:style-guide:check`
+Examples:
 
-Verify generated application style guide freshness
-
-- Usage: `$ buddy docs:style-guide:check`
-- Namespace: `docs`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--config` | Style guide configuration path | value, required | `"config/style-guide.ts"` |
+```bash
+buddy docs:style-guide
+buddy docs:style-guide --check
+```
 
 ### `doctor`
 
@@ -2504,69 +2540,6 @@ Build the browser extension (Chrome + Firefox + Safari) from config/extension.ts
 | `--target` | Build a single target (chrome \| firefox \| safari \| webkit); omit to build all. webkit emits content-blocker lists and WKUserScripts for WKWebView apps | value, required | - |
 | `--version` | Override the extension version (defaults to package.json) | value, required | - |
 
-### `extension:chrome:publish`
-
-Build, upload, and submit the Chrome extension through Web Store API v2
-
-- Usage: `$ buddy extension:chrome:publish`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--version` | Override the extension version (defaults to package.json) | value, required | - |
-| `--service-account-path` | Google service-account JSON key path | value, required | - |
-| `--access-token` | Short-lived Chrome Web Store OAuth access token | value, required | - |
-| `--upload-only` | Upload without submitting the item for review | boolean, optional | - |
-| `--allow-warnings` | Submit even when Chrome reports validation warnings | boolean, optional | - |
-
-### `extension:chrome:status`
-
-Fetch the Chrome Web Store item status
-
-- Usage: `$ buddy extension:chrome:status`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--service-account-path` | Google service-account JSON key path | value, required | - |
-| `--access-token` | Short-lived Chrome Web Store OAuth access token | value, required | - |
-
-### `extension:firefox:previews`
-
-Sync the Firefox listing screenshots declared in config/extension.ts
-
-- Usage: `$ buddy extension:firefox:previews`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--api-key` | AMO JWT issuer | value, required | - |
-| `--api-secret` | AMO JWT secret | value, required | - |
-| `--dry-run` | Report what would change without touching the listing | boolean, optional | - |
-
-### `extension:firefox:publish`
-
-Build and submit the Firefox extension through Mozilla Add-ons
-
-- Usage: `$ buddy extension:firefox:publish`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--version` | Override the extension version (defaults to package.json) | value, required | - |
-| `--api-key` | AMO JWT issuer | value, required | - |
-| `--api-secret` | AMO JWT secret | value, required | - |
-| `--source-code` | Human-readable source archive for AMO review | value, required | - |
-| `--approval-timeout` | How long to wait for human approval (default 0) | value, required | - |
-
 ### `extension:init`
 
 Scaffold a Chrome, Firefox, or Safari extension, including the Safari Xcode app
@@ -2599,9 +2572,30 @@ Build + zip the browser extension into store-ready archives
 | `--target` | Package a single target (chrome \| firefox \| safari); omit to package all | value, required | - |
 | `--version` | Override the extension version (defaults to package.json) | value, required | - |
 
+### `extension:previews`
+
+Sync the Firefox listing screenshots declared in config/extension.ts
+
+- Usage: `$ buddy extension:previews`
+- Namespace: `extension`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--api-key` | AMO JWT issuer | value, required | - |
+| `--api-secret` | AMO JWT secret | value, required | - |
+| `--dry-run` | Report what would change without touching the listing | boolean, optional | - |
+
+Examples:
+
+```bash
+buddy extension:previews --dry-run
+```
+
 ### `extension:publish`
 
-Publish to every store this project is set up for - the release-tag entry point
+Publish the browser extension to Chrome, Firefox, and/or Safari stores
 
 - Usage: `$ buddy extension:publish`
 - Namespace: `extension`
@@ -2613,96 +2607,90 @@ Publish to every store this project is set up for - the release-tag entry point
 | `--version` | Override the extension version (defaults to package.json) | value, required | - |
 | `--targets` | Comma-separated subset of chrome,firefox,safari | value, required | - |
 | `--dry-run` | Report the publish plan without uploading anything | boolean, optional | - |
+| `--service-account-path` | Google service-account JSON key path (chrome) | value, required | - |
+| `--access-token` | Short-lived Chrome Web Store OAuth access token (chrome) | value, required | - |
+| `--upload-only` | Upload without submitting the item for review (chrome) | boolean, optional | - |
+| `--allow-warnings` | Submit even when Chrome reports validation warnings (chrome) | boolean, optional | - |
+| `--api-key` | AMO JWT issuer (firefox) | value, required | - |
+| `--api-secret` | AMO JWT secret (firefox) | value, required | - |
+| `--source-code` | Human-readable source archive for AMO review (firefox) | value, required | - |
+| `--approval-timeout` | How long to wait for human approval (firefox, default 0) | value, required | - |
+| `--build-number` | CFBundleVersion (safari; defaults to GITHUB_RUN_NUMBER or Unix time) | value, required | - |
+| `--team-id` | Apple Developer team (safari; defaults to config safariTeamId) | value, required | - |
+| `--api-key-id` | App Store Connect API key ID (safari) | value, required | - |
+| `--api-issuer-id` | App Store Connect API issuer ID (safari) | value, required | - |
+| `--api-key-path` | Path to the App Store Connect AuthKey_*.p8 file (safari) | value, required | - |
+| `--validate-only` | Create and validate the archive without uploading it (safari) | boolean, optional | - |
+| `--platform` | Publish macos, ios, or all (safari; defaults to config safariPlatforms) | value, required | - |
+| `--skip-screenshots` | Do not regenerate the App Store screenshot set before publishing (safari) | boolean, optional | - |
 
-### `extension:safari:app`
+Examples:
 
-Build the extension and its macOS, iPhone, and iPad Safari container apps
+```bash
+buddy extension:publish
+buddy extension:publish --targets chrome --upload-only
+buddy extension:publish --targets firefox
+buddy extension:publish --targets safari --validate-only
+```
 
-- Usage: `$ buddy extension:safari:app`
+### `extension:safari`
+
+Manage Safari extension container apps and App Store workflows (init, provision, app, publish, submit)
+
+- Usage: `$ buddy extension:safari <action>`
 - Namespace: `extension`
 - Aliases: none
-- Arguments: none
+- Arguments: `<action>`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--release` | Build the Release configuration (default Debug) | boolean, optional | - |
-| `--signed` | Sign locally against the Apple ID in Xcode (local builds only - see below) | boolean, optional | - |
-| `--skip-xcodebuild` | Only build + sync the extension payload | boolean, optional | - |
+| `--bundle-id` | Base bundle identifier (init; defaults to config safariBundleId) | value, required | - |
+| `--dir` | Output directory for the Xcode project (init; default safari) | value, required | - |
+| `--force` | Overwrite existing scaffold files (init) | boolean, optional | - |
+| `--team-id` | Apple Developer team used for signing (init, publish) | value, required | - |
+| `--api-key-id` | App Store Connect API key ID (provision, publish, submit) | value, required | - |
+| `--api-issuer-id` | App Store Connect API issuer ID (provision, publish, submit) | value, required | - |
+| `--api-key-path` | Path to the App Store Connect AuthKey_*.p8 file (provision, publish, submit) | value, required | - |
+| `--check` | Report missing resources without creating Bundle IDs (provision) | boolean, optional | - |
 | `--version` | Override the extension version (defaults to package.json) | value, required | - |
-| `--platform` | Build macos, ios, or all (defaults to config safariPlatforms) | value, required | - |
+| `--build-number` | CFBundleVersion (publish; defaults to GITHUB_RUN_NUMBER or Unix time) | value, required | - |
+| `--platform` | Target macos, ios, or all (defaults to config safariPlatforms) | value, required | - |
+| `--release` | Build the Release configuration (app; default Debug) | boolean, optional | - |
+| `--signed` | Sign locally against the Apple ID in Xcode (app; local builds only) | boolean, optional | - |
+| `--skip-xcodebuild` | Only build and sync the extension payload (app) | boolean, optional | - |
+| `--validate-only` | Create and validate the archive without uploading it (publish) | boolean, optional | - |
+| `--skip-screenshots` | Do not regenerate the App Store screenshot set before publishing (publish) | boolean, optional | - |
+| `--prepare-only` | Synchronize the listing without submitting it for review (submit) | boolean, optional | - |
 
-### `extension:safari:init`
+Examples:
 
-Scaffold the Safari container app (Xcode project) from the template
+```bash
+buddy extension:safari init
+buddy extension:safari provision --check
+buddy extension:safari app --release
+buddy extension:safari publish --validate-only
+buddy extension:safari submit
+```
 
-- Usage: `$ buddy extension:safari:init`
+### `extension:status`
+
+Fetch the Chrome Web Store item status
+
+- Usage: `$ buddy extension:status`
 - Namespace: `extension`
 - Aliases: none
 - Arguments: none
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--bundle-id` | Base bundle identifier (defaults to config safariBundleId) | value, required | - |
-| `--dir` | Output directory for the Xcode project (default safari) | value, required | - |
-| `--force` | Overwrite existing scaffold files | boolean, optional | - |
-| `--team-id` | Apple Developer team used for signing | value, required | - |
+| `--service-account-path` | Google service-account JSON key path | value, required | - |
+| `--access-token` | Short-lived Chrome Web Store OAuth access token | value, required | - |
 
-### `extension:safari:provision`
+Examples:
 
-Register Safari Bundle IDs and check the App Store Connect app record
-
-- Usage: `$ buddy extension:safari:provision`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | Path to the App Store Connect AuthKey_*.p8 file | value, required | - |
-| `--check` | Report missing resources without creating Bundle IDs | boolean, optional | - |
-| `--version` | Create or align App Store versions (defaults to package.json) | value, required | - |
-| `--platform` | Provision macos, ios, or all (defaults to config safariPlatforms) | value, required | - |
-
-### `extension:safari:publish`
-
-Archive and validate or upload the Safari app to App Store Connect
-
-- Usage: `$ buddy extension:safari:publish`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--version` | Override the marketing version (defaults to package.json) | value, required | - |
-| `--build-number` | CFBundleVersion (defaults to GITHUB_RUN_NUMBER or Unix time) | value, required | - |
-| `--team-id` | Apple Developer team (defaults to config safariTeamId) | value, required | - |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | Path to the App Store Connect AuthKey_*.p8 file | value, required | - |
-| `--validate-only` | Create and validate the archive without uploading it | boolean, optional | - |
-| `--platform` | Publish macos, ios, or all (defaults to config safariPlatforms) | value, required | - |
-| `--skip-screenshots` | Do not regenerate the App Store screenshot set before publishing | boolean, optional | - |
-
-### `extension:safari:submit`
-
-Synchronize metadata and submit an existing Safari version to App Review
-
-- Usage: `$ buddy extension:safari:submit`
-- Namespace: `extension`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--version` | Marketing version to submit (defaults to package.json) | value, required | - |
-| `--api-key-id` | App Store Connect API key ID | value, required | - |
-| `--api-issuer-id` | App Store Connect API issuer ID | value, required | - |
-| `--api-key-path` | Path to the App Store Connect AuthKey_*.p8 file | value, required | - |
-| `--platform` | Submit macos, ios, or all (defaults to config safariPlatforms) | value, required | - |
-| `--prepare-only` | Synchronize the listing without submitting it for review | boolean, optional | - |
+```bash
+buddy extension:status
+```
 
 ### `features`
 
@@ -2848,7 +2836,7 @@ Deactivate the forms feature bundle.
 
 ### `fresh`
 
-Re-installs your npm dependencies
+Reinstall project dependencies cleanly
 
 - Usage: `$ buddy fresh`
 - Namespace: none
@@ -2916,7 +2904,7 @@ Apply every model's retention policy (the daily PruneRetainedDataJob does the sa
 
 ### `gdpr:register`
 
-Generate the processing register from the model declarations
+Generate or verify the processing register from the model declarations
 
 - Usage: `$ buddy gdpr:register`
 - Namespace: `gdpr`
@@ -2926,26 +2914,20 @@ Generate the processing register from the model declarations
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--format` | markdown or json | value, required | `"markdown"` |
-| `--out` | Where to write it. Defaults to database/processing-register.md (or .json) | value, required | - |
+| `--out` | Where to write or check it. Defaults to database/processing-register.md (or .json) | value, required | - |
 | `--stdout` | Print it instead of writing a file | boolean, optional | `false` |
+| `--check` | Verify the committed processing register matches the model declarations | boolean, optional | `false` |
 
-### `gdpr:register:check`
+Examples:
 
-Verify the committed processing register matches the model declarations
-
-- Usage: `$ buddy gdpr:register:check`
-- Namespace: `gdpr`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--format` | markdown or json | value, required | `"markdown"` |
-| `--out` | The register to check. Defaults to database/processing-register.md (or .json) | value, required | - |
+```bash
+buddy gdpr:register
+buddy gdpr:register --check
+```
 
 ### `generate`
 
-Automagically build any of your libraries/packages for production use. Select any of the following packages
+Generate types, OpenAPI specs, migrations, IDE helpers, and project assets
 
 - Usage: `$ buddy generate`
 - Namespace: none
@@ -3017,7 +2999,7 @@ Generate component meta information
 
 ### `generate:core-symlink`
 
-Symlink `.framework` -> storage/framework. A shortcut for core developers.
+Symlink `.framework` to storage/framework for core development
 
 - Usage: `$ buddy generate:core-symlink`
 - Namespace: `generate`
@@ -3026,7 +3008,7 @@ Symlink `.framework` -> storage/framework. A shortcut for core developers.
 
 ### `generate:db-types`
 
-Refresh database/types.d.ts for db.selectFrom autocomplete (stacksjs/stacks#1923)
+Refresh database/types.d.ts for db.selectFrom autocomplete
 
 - Usage: `$ buddy generate:db-types`
 - Namespace: `generate`
@@ -3100,7 +3082,7 @@ Generate every image declared in config/images.ts
 
 ### `generate:migrations`
 
-Generate Migrations
+Generate database migrations from model definitions
 
 - Usage: `$ buddy generate:migrations`
 - Namespace: `generate`
@@ -3165,7 +3147,7 @@ Refresh the generated files enabled in config/buddy.json
 
 ### `generate:review`
 
-Review Buddy’s generated changes and approve a local commit
+Review Buddy's generated changes and approve a local commit
 
 - Usage: `$ buddy generate:review`
 - Namespace: `generate`
@@ -3360,7 +3342,7 @@ Check whether the third-party endpoints this framework calls still exist (sends 
 
 ### `key:generate`
 
-Generate & set the application key.
+Generate and set the application key
 
 - Usage: `$ buddy key:generate`
 - Namespace: `key`
@@ -3493,7 +3475,7 @@ buddy link:core --all --path ../stacks
 
 ### `lint`
 
-Automagically lints your project codebase
+Lint your project codebase
 
 - Usage: `$ buddy lint [...paths]`
 - Namespace: none
@@ -3502,7 +3484,7 @@ Automagically lints your project codebase
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-f`, `--fix` | Automagically fixes all lint errors | boolean, optional | `false` |
+| `-f`, `--fix` | Fix lint errors in your project codebase | boolean, optional | `false` |
 | `--stx` | Run the stx conformance checks instead of code style | boolean, optional | `false` |
 | `--max-warnings` | Fail when warnings exceed this count | value, required | - |
 | `--no-ignore` | Bypass default and configured ignore patterns (e.g. *.test.ts) | boolean, optional, negated | `true` |
@@ -3517,7 +3499,7 @@ buddy lint app/Jobs database/seeders
 
 ### `lint:fix`
 
-Automagically fixes all lint errors
+Fix lint errors in your project codebase
 
 - Usage: `$ buddy lint:fix [...paths]`
 - Namespace: `lint`
@@ -3599,11 +3581,11 @@ buddy mail:dev
 buddy mail:dev --port 2525 --ui-port 8080
 ```
 
-### `mail:forward:compile`
+### `mail:forward`
 
 Compile and validate the live RFC 5228 forwarding script
 
-- Usage: `$ buddy mail:forward:compile`
+- Usage: `$ buddy mail:forward`
 - Namespace: `mail`
 - Aliases: none
 - Arguments: none
@@ -3614,6 +3596,12 @@ Compile and validate the live RFC 5228 forwarding script
 | `--secret` | AWS Secrets Manager secret ID | value, required | - |
 | `--region` | AWS region | value, required | `"us-east-1"` |
 | `--profile` | AWS credential profile | value, required | `"default"` |
+
+Examples:
+
+```bash
+buddy mail:forward
+```
 
 ### `mail:logs`
 
@@ -3630,11 +3618,11 @@ Show mail server logs from production
 | `-f`, `--follow` | Follow log output (poll every 5s) | boolean, optional | - |
 | `--filter` | Filter logs by pattern (e.g. AUTH, LOGIN, error) | value, required | - |
 
-### `mail:port25:request`
+### `mail:port25`
 
-Request port 25 unblock for direct SMTP delivery
+Check outbound port 25 status or request an unblock for direct SMTP delivery
 
-- Usage: `$ buddy mail:port25:request`
+- Usage: `$ buddy mail:port25`
 - Namespace: `mail`
 - Aliases: none
 - Arguments: none
@@ -3642,24 +3630,20 @@ Request port 25 unblock for direct SMTP delivery
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--provider` | Cloud provider: aws or hetzner | value, required | `"aws"` |
+| `--request` | Request a port 25 unblock instead of checking status | boolean, optional | `false` |
 | `--instance-id` | AWS EC2 instance ID (auto-detected if not provided) | value, required | - |
 | `--server-id` | Hetzner server ID (auto-detected if not provided) | value, required | - |
 | `--elastic-ip` | AWS Elastic IP address | value, required | - |
 | `--rdns` | Reverse DNS hostname (e.g. mail.stacksjs.com) | value, required | - |
 | `--use-case` | Description of email use case | value, required | - |
 
-### `mail:port25:status`
+Examples:
 
-Check outbound port 25 status on the mail server
-
-- Usage: `$ buddy mail:port25:status`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--provider` | Cloud provider: aws or hetzner | value, required | `"aws"` |
+```bash
+buddy mail:port25
+buddy mail:port25 --provider hetzner
+buddy mail:port25 --request --provider aws
+```
 
 ### `mail:preview`
 
@@ -3733,14 +3717,14 @@ Show mail server status
 - Aliases: none
 - Arguments: none
 
-### `mail:storage:backup`
+### `mail:storage`
 
-Create and verify an encrypted local mail backup
+Manage encrypted mail storage (status, unlock, lock, backup, escrow, externalize, machine-bind, key-verify, recovery-add, recovery-verify, slot-remove, kms-ensure, volume-migrate, maildir-migrate, restic-configure, restore-check)
 
-- Usage: `$ buddy mail:storage:backup`
+- Usage: `$ buddy mail:storage <action>`
 - Namespace: `mail`
 - Aliases: none
-- Arguments: none
+- Arguments: `<action>`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
@@ -3748,268 +3732,21 @@ Create and verify an encrypted local mail backup
 | `--secret` | AWS Secrets Manager secret ID | value, required | - |
 | `--region` | AWS region | value, required | `"us-east-1"` |
 | `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:escrow`
-
-Copy the machine-bound LUKS key to AWS Secrets Manager
-
-- Usage: `$ buddy mail:storage:escrow`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--force` | Replace a different existing secret | boolean, optional | `false` |
-
-### `mail:storage:externalize`
-
-Move the LUKS key off-host and require external unlocks
-
-- Usage: `$ buddy mail:storage:externalize`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--force` | Replace a different existing secret | boolean, optional | `false` |
-
-### `mail:storage:header:backup`
-
-Stream a LUKS header backup to S3 with KMS encryption
-
-- Usage: `$ buddy mail:storage:header:backup`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--bucket` | Recovery bucket (defaults to <app>-<env>-s3-backups) | value, required | - |
-
-### `mail:storage:key:recovery:add`
-
-Add an independent LUKS recovery key to macOS Keychain
-
-- Usage: `$ buddy mail:storage:key:recovery:add`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:key:recovery:verify`
-
-Verify the Keychain recovery key against the live LUKS header
-
-- Usage: `$ buddy mail:storage:key:recovery:verify`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:key:slot:remove`
-
-Remove an unusable non-primary LUKS keyslot
-
-- Usage: `$ buddy mail:storage:key:slot:remove`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--slot` | LUKS keyslot number to remove | value, required | - |
-
-### `mail:storage:key:verify`
-
-Verify the external key against the LUKS2 header
-
-- Usage: `$ buddy mail:storage:key:verify`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:kms:ensure`
-
-Create and apply the customer-managed production mail KMS key
-
-- Usage: `$ buddy mail:storage:kms:ensure`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:lock`
-
-Stop mail and lock external mail storage
-
-- Usage: `$ buddy mail:storage:lock`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:machine-bind`
-
-Enable unattended reboot recovery with a machine-bound encrypted LUKS credential
-
-- Usage: `$ buddy mail:storage:machine-bind`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:maildir:migrate`
-
-Migrate live mailboxes to canonical Maildir++ layout
-
-- Usage: `$ buddy mail:storage:maildir:migrate`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:restic:configure`
-
-Configure client-encrypted Restic backups to S3
-
-- Usage: `$ buddy mail:storage:restic:configure`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--force` | Rotate an existing dedicated IAM access key | boolean, optional | `false` |
-
-### `mail:storage:restore:check`
-
-Restore and validate the newest off-host mail snapshot
-
-- Usage: `$ buddy mail:storage:restore:check`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:status`
-
-Show encrypted mail storage and external-key status
-
-- Usage: `$ buddy mail:storage:status`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:unlock`
-
-Unlock external mail storage and start mail
-
-- Usage: `$ buddy mail:storage:unlock`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-
-### `mail:storage:volume:migrate`
-
-Create a dedicated Hetzner volume and migrate encrypted mail storage
-
-- Usage: `$ buddy mail:storage:volume:migrate`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--host` | Mail server hostname or IP | value, required | - |
-| `--secret` | AWS Secrets Manager secret ID | value, required | - |
-| `--region` | AWS region | value, required | `"us-east-1"` |
-| `--profile` | AWS credential profile | value, required | `"default"` |
-| `--size` | Hetzner volume size in GiB | value, required | `"20"` |
+| `--size` | Hetzner volume size in GiB (volume-migrate) | value, required | `"20"` |
+| `--slot` | LUKS keyslot number to remove (slot-remove) | value, required | - |
+| `--force` | Replace an existing secret or rotate an existing IAM access key (escrow, externalize, restic-configure) | boolean, optional | `false` |
+| `--header` | Stream a LUKS header backup to S3 with KMS encryption (backup) | boolean, optional | `false` |
+| `--bucket` | Recovery bucket for backup --header (defaults to <app>-<env>-s3-backups) | value, required | - |
+
+Examples:
+
+```bash
+buddy mail:storage status
+buddy mail:storage unlock
+buddy mail:storage backup
+buddy mail:storage backup --header
+buddy mail:storage machine-bind
+```
 
 ### `mail:test`
 
@@ -4020,41 +3757,32 @@ Test mail API connection
 - Aliases: none
 - Arguments: none
 
-### `mail:user:add`
+### `mail:users`
 
-Add a mail user
+Manage mail users (list, add <email>, delete <email>)
 
-- Usage: `$ buddy mail:user:add <email>`
+- Usage: `$ buddy mail:users [action] [email]`
 - Namespace: `mail`
 - Aliases: none
-- Arguments: `<email>`
+- Arguments: `[action]`, `[email]`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--password` | Deprecated: use --password-stdin to avoid exposing secrets in process arguments | value, required | - |
-| `--password-stdin` | Read the mailbox password from standard input without printing it | boolean, optional | - |
+| `--password-stdin` | Read the mailbox password from standard input without printing it (add) | boolean, optional | - |
 
-### `mail:user:delete`
+Examples:
 
-Delete a mail user
-
-- Usage: `$ buddy mail:user:delete <email>`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: `<email>`
-
-### `mail:user:list`
-
-List mail users
-
-- Usage: `$ buddy mail:user:list`
-- Namespace: `mail`
-- Aliases: none
-- Arguments: none
+```bash
+buddy mail:users
+buddy mail:users list
+buddy mail:users add hello@example.com --password-stdin
+buddy mail:users delete hello@example.com
+```
 
 ### `make`
 
-The make command
+Scaffold models, actions, components, migrations, jobs, and other app files
 
 - Usage: `$ buddy make [make]`
 - Namespace: none
@@ -4092,7 +3820,7 @@ Create a new action
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--dry-run` | Preview the file without writing | boolean, optional | `false` |
 | `--with-validation` | Generate a stub that calls validate() | boolean, optional | `false` |
@@ -4170,7 +3898,7 @@ Create a new CLI command
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-s`, `--signature` | The command signature (CLI name) | value, optional | `false` |
 | `-d`, `--description` | The command description | value, optional | `false` |
 | `--register` | Also add an entry to app/Commands.ts (optional - commands are auto-discovered) | boolean, optional | `false` |
@@ -4195,7 +3923,7 @@ Create a new component
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4210,7 +3938,7 @@ Create a new database
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4225,7 +3953,7 @@ Create a new factory
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4240,7 +3968,7 @@ Create a new function
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4277,7 +4005,7 @@ Create a new job
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-q`, `--queue` | The queue to dispatch to | value, optional | `"default"` |
 | `-c`, `--class` | Create a class-based job | boolean, optional | `false` |
 | `-t`, `--tries` | Number of retry attempts | value, optional | `3` |
@@ -4296,7 +4024,7 @@ Create a new language
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4311,7 +4039,7 @@ Create a new Mailable + companion stx template
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-f`, `--force` | Overwrite existing files | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
@@ -4335,7 +4063,7 @@ Create a new middleware
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4350,7 +4078,7 @@ Create a new migration
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4365,7 +4093,7 @@ Create a new model
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4380,7 +4108,7 @@ Create a new notification
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-e`, `--email` | Is it an email notification? | boolean, optional | `true` |
 | `-c`, `--chat` | Is it a chat notification? | boolean, optional | `false` |
 | `-s`, `--sms` | Is it a SMS notification? | boolean, optional | `false` |
@@ -4398,7 +4126,7 @@ Create a new page
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4413,7 +4141,7 @@ Create a new authorization policy
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-m`, `--model` | The model this policy is for | value, optional | `false` |
 | `--no-register` | Do not register in Gates.ts | boolean, optional, negated | `true` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
@@ -4450,7 +4178,7 @@ Create a new API resource
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-m`, `--model` | The model this resource is for | value, optional | `false` |
 | `-c`, `--collection` | Create a collection resource | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
@@ -4475,7 +4203,7 @@ Create a new stack
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4485,12 +4213,12 @@ Create a new page
 
 - Usage: `$ buddy make:view [name]`
 - Namespace: `make`
-- Aliases: `make:page [name]`
+- Aliases: none
 - Arguments: `[name]`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-n`, `--name` | The name of the action | value, optional | `false` |
+| `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -5096,7 +4824,7 @@ Clear all jobs from the queue
 
 ### `queue:dlq`
 
-List dead-letter jobs (jobs that re-failed after retry)
+List, retry, or purge dead-letter jobs (jobs that re-failed after retry)
 
 - Usage: `$ buddy queue:dlq`
 - Namespace: `queue`
@@ -5110,35 +4838,19 @@ List dead-letter jobs (jobs that re-failed after retry)
 | `--reason` | Filter by reason (repeat-failure \| poison-detected \| circuit-broken \| manual) | value, optional | `false` |
 | `--since` | Only show rows dead-lettered since (e.g. 1h, 30m, 2d) | value, optional | `false` |
 | `--limit` | Maximum rows to display (default 100) | value, optional | `false` |
+| `--retry` | Re-enqueue a dead-letter job back into its queue | boolean, optional | `false` |
+| `--id` | Dead-letter row id to retry (with --retry) | value, optional | `false` |
+| `--purge` | Delete dead-letter rows older than the retention window | boolean, optional | `false` |
+| `--older-than-days` | Retention window in days for --purge (default 30) | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
-### `queue:dlq:purge`
+Examples:
 
-Delete dead-letter rows older than a retention window
-
-- Usage: `$ buddy queue:dlq:purge`
-- Namespace: `queue`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--older-than-days` | Retention window in days (default 30) | value, optional | `false` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
-
-### `queue:dlq:retry`
-
-Re-enqueue a dead-letter job back into its queue
-
-- Usage: `$ buddy queue:dlq:retry`
-- Namespace: `queue`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--id` | Dead-letter row id to retry | value, optional | `false` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+```bash
+buddy queue:dlq
+buddy queue:dlq --retry --id 42
+buddy queue:dlq --purge --older-than-days 30
+```
 
 ### `queue:failed`
 
@@ -5296,7 +5008,7 @@ Retry failed jobs
 
 ### `queue:schedule`
 
-Start the job scheduler for cron-based jobs
+Start or list the job scheduler for cron-based queue jobs
 
 - Usage: `$ buddy queue:schedule`
 - Namespace: `queue`
@@ -5305,22 +5017,16 @@ Start the job scheduler for cron-based jobs
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--list` | List all scheduled queue jobs instead of starting the scheduler | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
-### `queue:schedule:list`
+Examples:
 
-List all scheduled jobs
-
-- Usage: `$ buddy queue:schedule:list`
-- Namespace: `queue`
-- Aliases: none
-- Arguments: none
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `-p`, `--project` | Target a specific project | value, optional | `false` |
-| `--verbose` | Enable verbose output | boolean, optional | `false` |
+```bash
+buddy queue:schedule
+buddy queue:schedule --list
+```
 
 ### `queue:status`
 
@@ -5669,7 +5375,7 @@ Verify exact source gates, published archives and installed consumer checks
 
 ### `route:list`
 
-Lists your routes
+List registered application routes
 
 - Usage: `$ buddy route:list`
 - Namespace: `route`
@@ -5720,60 +5426,38 @@ Resume a paused scheduled task
 - Aliases: none
 - Arguments: `<name>`
 
-### `schedule:github:alerts`
+### `schedule:github`
 
-Deploy token expiry reminders and AWS dispatch alarms for a GitHub workflow schedule
+Manage AWS EventBridge schedules for GitHub Actions workflows (deploy, status, alerts)
 
-- Usage: `$ buddy schedule:github:alerts <name>`
+- Usage: `$ buddy schedule:github <action> <name>`
 - Namespace: `schedule`
 - Aliases: none
-- Arguments: `<name>`
+- Arguments: `<action>`, `<name>`
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--expires-on` | GitHub token expiration date in YYYY-MM-DD format | value, required | - |
-| `--from` | Verified SES sender | value, required | - |
-| `--to` | Email address for expiry reminders and dispatch alarms | value, required | - |
-| `--heartbeat-minutes` | Alert after this many minutes without a successful dispatch | value, required | `"40"` |
+| `--repo` | GitHub repository in owner/name form (deploy) | value, required | - |
+| `--workflow` | GitHub workflow filename or ID (deploy) | value, required | - |
+| `--ref` | GitHub branch or tag (deploy) | value, required | `"main"` |
+| `--expression` | AWS schedule expression (deploy) | value, required | `"rate(15 minutes)"` |
 | `--region` | AWS region (defaults to AWS_REGION or us-east-1) | value, required | - |
 | `--profile` | AWS credential profile | value, required | - |
-| `--dry-run` | Print the CloudFormation template without accessing AWS | boolean, optional | - |
-
-### `schedule:github:deploy`
-
-Deploy an AWS EventBridge schedule for a GitHub Actions workflow
-
-- Usage: `$ buddy schedule:github:deploy <name>`
-- Namespace: `schedule`
-- Aliases: none
-- Arguments: `<name>`
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--repo` | GitHub repository in owner/name form | value, required | - |
-| `--workflow` | GitHub workflow filename or ID | value, required | - |
-| `--ref` | GitHub branch or tag | value, required | `"main"` |
-| `--expression` | AWS schedule expression | value, required | `"rate(15 minutes)"` |
-| `--region` | AWS region (defaults to AWS_REGION or us-east-1) | value, required | - |
-| `--profile` | AWS credential profile | value, required | - |
-| `--record-schedule` | Pass the event timestamp to the workflow_dispatch scheduled_at input | boolean, optional | - |
-| `--token-stdin` | Read a repository-scoped GitHub Actions write token from stdin | boolean, optional | - |
-| `--expires-on` | New token expiry date (YYYY-MM-DD). Rearms existing expiry reminders | value, required | - |
+| `--record-schedule` | Pass the event timestamp to the workflow_dispatch scheduled_at input (deploy) | boolean, optional | - |
+| `--token-stdin` | Read a repository-scoped GitHub Actions write token from stdin (deploy) | boolean, optional | - |
+| `--expires-on` | GitHub token expiration date in YYYY-MM-DD format (deploy, alerts) | value, required | - |
+| `--from` | Verified SES sender (alerts) | value, required | - |
+| `--to` | Email address for expiry reminders and dispatch alarms (alerts) | value, required | - |
+| `--heartbeat-minutes` | Alert after this many minutes without a successful dispatch (alerts) | value, required | `"40"` |
 | `--dry-run` | Print the CloudFormation template without accessing AWS or stdin | boolean, optional | - |
 
-### `schedule:github:status`
+Examples:
 
-Show the CloudFormation status of a GitHub workflow schedule
-
-- Usage: `$ buddy schedule:github:status <name>`
-- Namespace: `schedule`
-- Aliases: none
-- Arguments: `<name>`
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--region` | AWS region (defaults to AWS_REGION or us-east-1) | value, required | - |
-| `--profile` | AWS credential profile | value, required | - |
+```bash
+buddy schedule:github deploy nightly --repo owner/repo --workflow nightly.yml
+buddy schedule:github status nightly
+buddy schedule:github alerts nightly --expires-on 2027-01-01 --from alerts@example.com --to ops@example.com
+```
 
 ### `schedule:list`
 
@@ -6175,7 +5859,7 @@ Trust the host's own certificate authority on this machine
 
 ### `setup`
 
-This command ensures your project is setup correctly
+Ensure your project is set up correctly
 
 - Usage: `$ buddy setup`
 - Namespace: none
@@ -6232,7 +5916,7 @@ Enable Oh My Zsh
 
 ### `setup:ssl`
 
-Setup SSL certificates and hosts file for HTTPS development
+Set up SSL certificates and hosts file for HTTPS development
 
 - Usage: `$ buddy setup:ssl`
 - Namespace: `setup`
@@ -6241,7 +5925,7 @@ Setup SSL certificates and hosts file for HTTPS development
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-d`, `--domain` | Custom domain to setup (defaults to APP_URL) | value, optional | - |
+| `-d`, `--domain` | Custom domain to set up (defaults to APP_URL) | value, optional | - |
 | `--skip-hosts` | Skip adding domain to hosts file | boolean, optional | `false` |
 | `--skip-trust` | Skip trusting the certificate | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
@@ -6534,7 +6218,7 @@ buddy storage:restore 2026-09-10T08-15-00-000.local.zip
 
 ### `stripe:setup`
 
-Sets up stripe products in the dashboard
+Set up Stripe products in the dashboard
 
 - Usage: `$ buddy stripe:setup`
 - Namespace: `stripe`
@@ -6675,7 +6359,7 @@ buddy telemetry --disable
 
 ### `test`
 
-Runs your test suite
+Run your test suite
 
 - Usage: `$ buddy test [...paths]`
 - Namespace: none
@@ -6684,8 +6368,9 @@ Runs your test suite
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `-f`, `--feature` | Runs your feature tests | boolean, optional | `false` |
-| `-u`, `--unit` | Runs your unit tests | boolean, optional | `false` |
+| `-f`, `--feature` | Run your feature tests | boolean, optional | `false` |
+| `-u`, `--unit` | Run your unit tests | boolean, optional | `false` |
+| `--coverage` | Generate a test coverage report | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `true` |
 
@@ -6694,12 +6379,13 @@ Examples:
 ```bash
 buddy test
 buddy test tests/unit/auth.test.ts
+buddy test --coverage
 buddy test storage/framework/core/scheduler/tests
 ```
 
 ### `test:feature`
 
-Runs your feature tests
+Run your feature tests
 
 - Usage: `$ buddy test:feature [...paths]`
 - Namespace: `test`
@@ -6719,7 +6405,7 @@ buddy test:feature tests/feature/login.test.ts
 
 ### `test:page-audit`
 
-Loads pages in headless Chrome and reports duplicate API requests, failed requests and console errors
+Audit pages in headless Chrome for duplicate API requests, failed requests, and console errors
 
 - Usage: `$ buddy test:page-audit`
 - Namespace: `test`
@@ -6751,7 +6437,7 @@ buddy test:page-audit --lighthouse --sitemap public/sitemap.xml --base http://lo
 
 ### `test:types`
 
-Typechecks your codebase
+Typecheck your codebase
 
 - Usage: `$ buddy test:types`
 - Namespace: `test`
@@ -6764,7 +6450,7 @@ Typechecks your codebase
 
 ### `test:ui`
 
-Runs your test suite
+Run your test suite in the browser
 
 - Usage: `$ buddy test:ui`
 - Namespace: `test`
@@ -6777,7 +6463,7 @@ Runs your test suite
 
 ### `test:unit`
 
-Runs your unit tests
+Run your unit tests
 
 - Usage: `$ buddy test:unit [...paths]`
 - Namespace: `test`
@@ -6826,7 +6512,7 @@ Open the Buddy menu-bar app for your Stacks projects
 
 ### `types:fix`
 
-Fix the generated types of & for your library/libraries (not yet implemented)
+Regenerate stale project and database TypeScript declarations
 
 - Usage: `$ buddy types:fix`
 - Namespace: `types`
@@ -6835,11 +6521,12 @@ Fix the generated types of & for your library/libraries (not yet implemented)
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `types:generate`
 
-Generate the types of & for your library/libraries
+Generate TypeScript types for your project and libraries
 
 - Usage: `$ buddy types:generate`
 - Namespace: `types`
@@ -7126,7 +6813,7 @@ List the accounts that can sign in
 
 ### `version`
 
-Retrieving Stacks build version
+Display the Stacks and Bun versions
 
 - Usage: `$ buddy version`
 - Namespace: none

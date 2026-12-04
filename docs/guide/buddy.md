@@ -72,7 +72,7 @@ buddy key:generate
 
 buddy make:component HelloWorld # bootstraps a HelloWorld component
 buddy make:function hello-world # bootstraps a hello-world function
-buddy make:view hello-world # bootstraps a hello-word page
+buddy make:view hello-world # bootstraps a hello-world page
 buddy make:model Car # bootstraps a Car model
 buddy make:database cars # prints guidance: tables come from models + migrations, there is no separate create step
 buddy make:migration create_cars_table # creates a cars migration file
@@ -117,9 +117,6 @@ buddy generate:web-types # generates Web Component types
 buddy generate:vscode-custom-data # generates VSCode custom data
 buddy generate:ide-helpers # generates IDE helpers
 buddy generate:component-meta # generates component meta
-
-# generates your application key
-buddy key:generate # generates your application key
 
 # generate your TypeScript declarations
 buddy types:generate # generates types for your components, functions, & views

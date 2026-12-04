@@ -32,7 +32,7 @@ buddy dev [server] [options]
 
 | Argument | Description |
 |----------|-------------|
-| `server` | Optional. Specify which server to start (frontend, api, components, dashboard, desktop, native, docs, system-tray) |
+| `server` | Optional. Specify which target to start (`frontend`, `api`, `components`, `dashboard`, `desktop`, `tray`, `system-tray`, `ios`, `android`, `mobile`, `native`, `docs`) |
 
 ### Options
 
@@ -40,13 +40,15 @@ buddy dev [server] [options]
 |--------|-------------|
 | `-f, --frontend` | Start the frontend development server |
 | `-a, --api` | Start the API development server |
-| `-e, --email` | Start the Email development server |
 | `-c, --components` | Start the Components development server |
 | `-d, --dashboard` | Start the Dashboard development server |
-| `-k, --desktop` | Start the Desktop App development server |
+| `-k, --desktop` | Start the desktop app development server |
 | `-n, --native` | Start the app in a native Craft window |
-| `--docs` | Start the Documentation development server |
-| `--system-tray` | Start the System Tray development server |
+| `-o, --docs` | Start the Documentation development server |
+| `-t, --tray`, `-s, --system-tray` | Start the system tray development server |
+| `--ios` | Start the iOS app in the Simulator with live reload |
+| `--android` | Start the Android app on an emulator or device with live reload |
+| `-m, --mobile` | Start the iOS and Android development sessions with live reload |
 | `-i, --interactive` | Get prompted to select which server to start |
 | `-l, --with-localhost` | Include the localhost URL in the output |
 | `--browser` | Open the application in a browser instead of its configured native window |
@@ -54,6 +56,20 @@ buddy dev [server] [options]
 | `-p, --project [project]` | Target a specific project |
 | `--verbose` | Enable verbose output |
 | `--detach` | Keep the dev servers running after this process or its shell exits. Without it a server stops when its parent goes away, so `nohup ./buddy dev --frontend &` stops at once (`stacks started with no parent to watch`); use `nohup ./buddy dev --frontend --detach &` |
+| `--no-schedule` | Do not run scheduled tasks beside the dev servers |
+
+## Platform Dev Targets
+
+Every platform target Stacks builds also has a first-class development command:
+
+| Target | Dev command | Production build |
+|--------|-------------|------------------|
+| Web (views, API, docs, dashboard) | `buddy dev` | `buddy build` / `buddy build:frontend` |
+| Desktop (macOS, Windows, Linux) | `buddy dev:desktop` | `buddy build:desktop` |
+| System tray (menu bar / taskbar) | `buddy dev:tray` | `buddy build:tray` |
+| iOS (Simulator / Xcode) | `buddy dev:ios` | `buddy build:ios` |
+| Android (Emulator / device) | `buddy dev:android` | `buddy build:android` |
+| Mobile (iOS + Android) | `buddy dev:mobile` | `buddy build:mobile` |
 
 ## Available Dev Servers
 
@@ -130,10 +146,41 @@ buddy dev:docs
 Start the system tray application development server:
 
 ```bash
-buddy dev system-tray
+buddy dev:tray
 # or
 buddy dev:system-tray
-buddy dev:tray
+buddy dev tray
+```
+
+### iOS Development (Simulator & Xcode)
+
+Start the local Stacks dev server, build the Craft iOS shell against it, boot the iOS Simulator, and launch your app:
+
+```bash
+buddy dev:ios
+buddy dev:ios --device "iPhone 16 Pro"
+buddy dev:ios --xcode          # open the generated Xcode project instead
+buddy dev:ios --no-server      # point at an already-running server
+```
+
+### Android Development (Emulator & Device)
+
+Start the local Stacks dev server, build the Craft Android debug APK pointing at `http://10.0.2.2:<port>`, forward the port over `adb reverse`, and launch the app on a running emulator or USB device:
+
+```bash
+buddy dev:android
+buddy dev:android --device emulator-5554
+buddy dev:android --skip-build # install and relaunch the existing debug APK
+```
+
+### Mobile (iOS + Android)
+
+Start both configured mobile targets alongside one shared local dev server:
+
+```bash
+buddy dev:mobile
+buddy dev:mobile --ios
+buddy dev:mobile --android
 ```
 
 ## Interactive Mode
@@ -153,8 +200,11 @@ Which development server are you trying to start?
   Backend
   Dashboard
   Desktop
+  System Tray
+  iOS
+  Android
+  Mobile (iOS + Android)
   Native App
-  Email
   Components
   Documentation
 ```

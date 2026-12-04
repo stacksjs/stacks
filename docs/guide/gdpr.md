@@ -173,13 +173,13 @@ their row. Run `buddy migrate` to create it.
 buddy gdpr:register                 # writes database/processing-register.md
 buddy gdpr:register --format json   # database/processing-register.json
 buddy gdpr:register --stdout
-buddy gdpr:register:check           # fails when the committed copy is stale
+buddy gdpr:register --check         # fails when the committed copy is stale
 ```
 
 The register lists every model that declares personal data or a `gdpr` trait:
 its table, subject link, personal columns, erasure behaviour, retention, lawful
 basis and purpose. It is byte-stable, with no timestamp and everything sorted,
-so you can commit it and run `gdpr:register:check` in CI.
+so you can commit it and run `buddy gdpr:register --check` in CI.
 
 It also lists models that belong to a user but declare nothing, under
 **Unclassified**. Access and erasure do not reach those models, so classify each

@@ -89,11 +89,11 @@ The scanner also recognizes straightforward `interface Props` contracts used by 
 
 ```bash
 buddy docs:style-guide
-buddy docs:style-guide:check
+buddy docs:style-guide --check
 buddy docs:style-guide --config config/another-guide.ts
 ```
 
-`buddy build --docs` generates the guide before BunPress when `config/style-guide.ts` exists. Projects with an independent BunPress pipeline should run the generator before their docs build. Add `docs:style-guide:check` to package scripts and CI so a component or theme change cannot leave stale documentation behind. The release preflight keeps this application check enabled.
+`buddy build --docs` generates the guide before BunPress when `config/style-guide.ts` exists. Projects with an independent BunPress pipeline should run the generator before their docs build. Add `buddy docs:style-guide --check` to package scripts and CI so a component or theme change cannot leave stale documentation behind. The release preflight keeps this application check enabled.
 
 The read-only check fingerprints component/story source, resolved configuration, generated utility CSS, local asset bytes and the generator implementation. It verifies every manifest-owned output byte. Regeneration prunes only previously owned stale files, preserving authored pages. Commit the generated Markdown, public assets, catalog and manifest together. Regenerate after upgrading the framework as well as after changing source or theme values.
 

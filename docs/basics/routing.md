@@ -376,11 +376,11 @@ route.get('/users/{path}', 'Actions/User/FallbackAction').where('path', '.*')
 
 ```
 
-### Route Naming (Coming Soon)
+### Route Naming
 
 ```typescript
 
-// Future support for named routes
+// Assign a name to a route
 route.get('/users/{id}', 'Actions/User/ShowAction').name('users.show')
 
 // Generate URL from route name

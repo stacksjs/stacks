@@ -24,7 +24,7 @@ Stacks is a rapid development framework, where the goal is to _help you_ create 
 
 _[Open the interactive diagram](https://stacksjs.com/docs/diagrams/stacks-runtime) for a theme toggle, node search, route tracing, presentation mode, and SVG, PNG, JPEG, WebP and share-card exports._
 
-- Web & Desktop Applications _(including system tray apps)_
+- Web, Desktop, System Tray, iOS & Android Applications
 - Serverless & Traditional APIs
 - Cloud Infrastructure Creation & Maintenance
 - Interactive CLIs
@@ -129,6 +129,10 @@ buddy dev -i # prompts you to select which dev server to start
 buddy dev:api # starts the API dev server
 buddy dev:dashboard # starts the Admin/Dashboard dev server
 buddy dev:desktop # starts the Desktop dev server
+buddy dev:tray # starts the System Tray dev server
+buddy dev:ios # starts the iOS Simulator dev session
+buddy dev:android # starts the Android Emulator/device dev session
+buddy dev:mobile # starts both iOS and Android dev sessions
 buddy dev:views # starts frontend dev server
 buddy dev:components # starts component dev server
 buddy dev:docs # starts local docs dev server
@@ -144,6 +148,7 @@ buddy serve:api # starts the production API server
 buddy build # select a specific build (follow CLI prompts)
 buddy build:frontend # builds the frontend (aliases: build:views, build:pages)
 buddy build:desktop # builds Desktop application
+buddy build:tray # builds System Tray application
 buddy build:mobile # builds both native iOS and Android applications
 buddy build:ios # builds the native iOS application
 buddy build:android # builds the native Android application
@@ -172,7 +177,7 @@ buddy key:generate
 
 buddy make:component HelloWorld # bootstraps a HelloWorld component
 buddy make:function hello-world # bootstraps a hello-world function
-buddy make:view hello-world # bootstraps a hello-word page
+buddy make:view hello-world # bootstraps a hello-world page
 buddy make:model Car # bootstraps a Car model
 buddy make:database cars # prints guidance: tables come from models + migrations, there is no separate create step
 buddy make:migration create_cars_table # creates a cars migration file
@@ -218,9 +223,6 @@ buddy generate:vscode-custom-data # generates VSCode custom data
 buddy generate:ide-helpers # generates IDE helpers
 buddy generate:component-meta # generates component meta
 
-# generates your application key
-buddy key:generate # generates your application key
-
 # manage your environment variables
 buddy env:get # get an environment variable
 buddy env:set # set an environment variable
@@ -252,7 +254,8 @@ buddy up # brings the app out of maintenance mode
 buddy test # runs your test suite
 buddy test:unit # runs unit tests
 buddy test:feature # runs feature tests
-buddy test:types # runs typecheck
+buddy test:types # runs typecheck (alias: buddy typecheck)
+buddy test --coverage # runs tests with coverage report
 
 # the published @stacksjs/buddy package ships
 # `buddy`, `bud`, & `stx` bins; inside this repo
@@ -276,10 +279,11 @@ _Develop dynamic UIs with helpers for atomic design, and much more._
 - 🤖 **Functions** _primitive to develop business logic (and grant your UI superpowers)_
 - 🎨 **UI Kit** _modern & deeply-integrated components_
 - 🌐 **Web** _“a routing & templating engine that makes sense”_
-- 🖥️ **Desktop** _transforms your web app into a desktop app, plus more_
+- 🖥️ **Desktop & System Tray** _transforms your web app into a desktop or menu-bar app_
+- 📱 **Mobile** _native iOS and Android apps from the same views and config_
 - 📝 **Documentation** _markdown-based documentation, auto-generated_
 - 📚 **Library** _auto-builds & manages component & function libraries_
-- ⚡️ Powered by Bun, Craft, Headwind
+- ⚡️ Powered by Bun, Craft, ts-css
 
 ### Backend Development
 
@@ -319,7 +323,7 @@ _Develop & maintain cloud infrastructure with ease. “Imagine Vercel, Vapor and
 - 🔐 **Firewall** _native web application firewall support_
 - 📦 **Storage** _unlimited cloud storage & automatic backups_
 - 🚜 **Maintenance** _maintain your cloud infrastructure with ease using Buddy & Stacks_
-- 🚦 **Infrastructure as Code** _version-controlled cloud infrastructure (AWS, Google next?)_
+- 🚦 **Infrastructure as Code** _version-controlled cloud infrastructure (Hetzner, AWS, any SSH box, or Raspberry Pi)_
 
 ### CI/CD
 
@@ -378,9 +382,7 @@ For casual chit-chat with others using this package:
 
 [Join the Stacks Discord Server](https://stacksjs.com/discord)
 
-To hear when 1.0 lands, leave your email at [stacksjs.com](https://stacksjs.com). The site is in
-its pre-launch state, so that signup is currently the shortest path to being told when
-something changes.
+Follow release updates and launch news at [stacksjs.com](https://stacksjs.com).
 
 ## Postcardware
 
@@ -399,7 +401,7 @@ We would like to extend our thanks to the following sponsors for funding Stacks 
 
 - [Laravel](https://laravel.com) _many thanks to their community_
 - [Chris Breuer](https://github.com/chrisbbreuer)
-- [All Contributors](../../contributors)
+- [All Contributors](https://github.com/stacksjs/stacks/graphs/contributors)
 
 And a special thanks to [Dan Scanlon](https://twitter.com/danscan) for donating the `stacks` name on npm ✨
 

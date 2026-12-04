@@ -17,9 +17,9 @@ Stacks provides everything you need to build modern applications:
 - **Queue System** - Background job processing
 - **Real-time** - WebSocket support
 - **CLI Tools** - Build command-line applications
-- **Desktop Apps** - Native apps with Craft
-- **Mobile Apps** - iOS/Android with Capacitor
-- **Cloud Deployment** - One-command AWS deployment
+- **Desktop & System Tray Apps** - Native macOS, Windows, and Linux apps with Craft (`buddy dev:desktop`, `buddy dev:tray`)
+- **Mobile Apps** - Native iOS and Android apps with Craft (`buddy dev:ios`, `buddy dev:android`)
+- **Cloud Deployment** - One-command deploys to Hetzner, AWS, any SSH server, or a Raspberry Pi
 
 ## Why Stacks
 
@@ -39,19 +39,16 @@ Everything is written in TypeScript with full type safety:
 ```typescript
 // Models are fully typed
 const user = await User.find(1)
-user.name // TypeScript knows this is string
+user?.name // TypeScript knows this is string
 
-// Routes are type-safe
-router.get('/users/:id', async (request) => {
-  const id = request.params.id // Typed as string
-})
+// Routes map directly to typed actions
+route.get('/users/{id}', 'Actions/User/ShowAction')
 
-// Validation is type-safe
-const data = await request.validate({
-  email: 'required|email',
-  age: 'required|integer|min:18',
-})
-// data is typed as { email: string, age: number }
+// Validation uses @stacksjs/validation schemas
+const rules = {
+  email: { rule: schema.string().email() },
+  age: { rule: schema.number().min(18) },
+}
 ```
 
 ### Developer Experience
@@ -79,13 +76,13 @@ const posts = await Post.query()
 // Artisan-style CLI
 buddy make:model Post
 
-// Laravel-style routing
-router.get('/posts', PostController.index)
-router.resource('/users', UserController)
+// Laravel-style routing to Actions
+route.get('/posts', 'Actions/Post/IndexAction')
+route.post('/posts', 'Actions/Post/StoreAction')
 
-// Middleware
-router.group({ middleware: ['auth', 'verified'] }, () => {
-  router.get('/dashboard', DashboardController.index)
+// Middleware groups
+route.group({ middleware: ['auth', 'verified'] }, () => {
+  route.get('/dashboard', 'Actions/Dashboard/IndexAction')
 })
 ```
 
@@ -153,8 +150,8 @@ my-app/
 
 Anything under `app/` overrides the framework's equivalent in
 `storage/framework/defaults/app/`. Create `app/Models/User.ts` and it wins over
-the built-in one; leave it out and you get the default. That is how 60+ models
-and 80+ actions ship usable out of the box while staying fully replaceable.
+the built-in one; leave it out and you get the default. That is how 117 built-in models
+and 810 default actions ship usable out of the box while staying fully replaceable.
 
 ## Core Concepts
 
@@ -294,7 +291,7 @@ Components in `resources/components/` are resolved by name - write
 ## Community
 
 - **GitHub** - [github.com/stacksjs/stacks](https://github.com/stacksjs/stacks)
-- **Discord** - Join our community
+- **Discord** - [Join our community](https://stacksjs.com/discord)
 - **Twitter** - Follow [@stacksjs](https://twitter.com/stacksjs)
 
 ## License

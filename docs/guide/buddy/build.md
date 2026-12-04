@@ -26,7 +26,7 @@ buddy build [type] [options]
 
 | Argument | Description |
 |----------|-------------|
-| `type` | Optional. Specify build target (components, web-components, functions, views, docs, buddy, cli, stacks, server) |
+| `type` | Optional. Specify build target (`views`, `components`, `web-components`, `functions`, `libs`, `desktop`, `tray`, `mobile`, `ios`, `android`, `docs`, `buddy`, `cli`, `stacks`, `server`) |
 
 ### Options
 
@@ -34,10 +34,16 @@ buddy build [type] [options]
 |--------|-------------|
 | `-c, --components` | Build your component library |
 | `-w, --web-components` | Build your framework-agnostic web component library |
-| `-e, --elements` | Alias for --web-components |
+| `-e, --elements` | Alias for `--web-components` |
 | `-f, --functions` | Build your function library |
+| `-l, --libs` | Build every package configured in `config/library.ts` |
+| `-k, --desktop` | Build the desktop application |
+| `-t, --tray` | Build the system tray application |
+| `-m, --mobile` | Build the native iOS and Android applications |
+| `--ios` | Build the native iOS application |
+| `--android` | Build the native Android application |
 | `-p, --views` | Build your frontend views |
-| `--pages` | Alias for --views |
+| `--pages` | Alias for `--views` |
 | `-d, --docs` | Build your documentation site |
 | `-b, --buddy` | Build the Buddy binary |
 | `-s, --stacks` | Build Stacks framework |
@@ -81,10 +87,39 @@ buddy build:functions
 
 ### Frontend Views
 
-Build your frontend for static site generation (SSG):
+Build your frontend views or prerendered static site:
 
 ```bash
-buddy build:views
+buddy build:frontend
+# or aliases: buddy build:views, buddy build:pages
+
+# Prerendered static site for static hosting
+buddy build:frontend-static
+```
+
+### Desktop and System Tray
+
+Build the Craft desktop app (macOS, Windows, Linux) or a menu-bar / system tray utility:
+
+```bash
+buddy build:desktop
+buddy build:desktop --target all --package   # cross-compile webview targets
+buddy build:desktop --native                 # build the native AppKit app on macOS
+buddy build:dmg                              # package as a macOS .app inside a .dmg
+
+buddy build:tray                             # build as a system tray utility
+# or: buddy build:system-tray, buddy build:desktop --tray
+```
+
+### Mobile (iOS and Android)
+
+Build native mobile shells from `config/mobile.ts`:
+
+```bash
+buddy build:ios
+buddy build:android
+buddy build:android --bundle                 # signed Android App Bundle (.aab) for Google Play
+buddy build:mobile                           # build both iOS and Android
 ```
 
 ### Documentation
@@ -452,9 +487,13 @@ Build outputs are placed in the following locations:
 | STX Components | `dist/stx/` |
 | Web Components | `dist/web-components/` |
 | Functions | `dist/functions/` |
-| Views | `dist/views/` |
+| Views | `dist/` |
+| Static Frontend | `storage/framework/frontend-dist/` |
 | Documentation | `dist/docs/` |
-| Desktop | `dist/desktop/` |
+| Desktop (Craft webview / tray) | `storage/framework/desktop-dist/` |
+| Desktop (native macOS AppKit) | `storage/framework/desktop/macos/` |
+| iOS | `storage/framework/mobile/ios/` |
+| Android | `storage/framework/mobile/android/` |
 
 ## Build Optimization
 
@@ -468,21 +507,13 @@ Stacks automatically applies production optimizations:
 
 ## Troubleshooting
 
-### Build Fails with Memory Error
-
-For large projects, you may need to increase Node's memory limit:
-
-```bash
-NODE_OPTIONS="--max-old-space-size=4096" buddy build
-```
-
 ### TypeScript Errors
 
 If you encounter TypeScript errors during build:
 
 ```bash
 # Run type checking first
-buddy test:types
+buddy typecheck
 
 # Fix issues, then rebuild
 buddy build
