@@ -296,7 +296,7 @@ function buildResponse(res: Response): FeatureTestResponse {
     status: res.status,
     ok: res.ok,
     headers: res.headers,
-    text: () => res.text(),
+    text: () => res.clone().text(),
     json: async <T = unknown>() => (await res.clone().json()) as T,
     assertStatus(expected) {
       if (this.status !== expected) {

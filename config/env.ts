@@ -27,7 +27,7 @@ const envSchema = defineEnv({
 
   APP_KEY: {
     validation: schema.string(),
-    default: 'base64:1234567890',
+    default: '',
   },
 
   ANALYTICSHQ_SITE_ID: {
@@ -381,6 +381,51 @@ const envSchema = defineEnv({
   },
 
   AWS_DEFAULT_REGION: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  AWS_REGION: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  AWS_BUCKET: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  AWS_S3_BUCKET: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  AWS_S3_PREFIX: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  AWS_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  FILESYSTEM_DISK: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STORAGE_DRIVER: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STORAGE_ROOT: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STORAGE_PUBLIC_URL: {
     validation: schema.string(),
     default: '',
   },

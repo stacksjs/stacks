@@ -17,15 +17,15 @@ export default {
     sandbox: String(env.APNS_ENVIRONMENT || 'production') === 'sandbox',
   },
   algolia: {
-    appId: '',
-    apiKey: '',
+    appId: String(env.ALGOLIA_APP_ID || ''),
+    apiKey: String(env.ALGOLIA_API_KEY || ''),
   },
 
   aws: {
     accountId: String(env.AWS_ACCOUNT_ID || ''),
     appId: String(env.AWS_ACCESS_KEY_ID || ''),
     apiKey: String(env.AWS_SECRET_ACCESS_KEY || ''),
-    region: String(env.AWS_DEFAULT_REGION || 'us-east-1'),
+    region: String(env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1'),
   },
 
   github: {
@@ -95,8 +95,8 @@ export default {
   },
 
   meilisearch: {
-    appId: '',
-    apiKey: '',
+    appId: String(env.MEILISEARCH_HOST || ''),
+    apiKey: String(env.MEILISEARCH_KEY || ''),
   },
 
   sendgrid: {
@@ -106,7 +106,7 @@ export default {
   },
 
   ses: {
-    region: String(env.AWS_SES_REGION || 'us-east-1'),
+    region: String(env.AWS_SES_REGION || env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1'),
     credentials: {
       accessKeyId: String(env.AWS_ACCESS_KEY_ID || ''),
       secretAccessKey: String(env.AWS_SECRET_ACCESS_KEY || ''),

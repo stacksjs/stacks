@@ -20,6 +20,22 @@ import { CaptureEmailDriver, mail } from '@stacksjs/email'
 
 /** `null` when no fake is installed; otherwise the driver to restore. */
 let previousDriver: string | null = null
+let cleanupHookRegistered = false
+
+function ensureCleanupHook(): void {
+  if (cleanupHookRegistered)
+    return
+  cleanupHookRegistered = true
+  try {
+    afterEach(() => {
+      restoreMail()
+    })
+  }
+  catch {
+    // Allow importing @stacksjs/testing outside `bun test` without crashing.
+    cleanupHookRegistered = false
+  }
+}
 
 /**
  * Send every email into memory instead of a transport.
@@ -28,6 +44,7 @@ let previousDriver: string | null = null
  * and clears anything a previous test captured.
  */
 export function mailFake(): void {
+  ensureCleanupHook()
   if (previousDriver !== null)
     return
   previousDriver = mail.fake()
@@ -79,10 +96,3 @@ export function restoreMail(): void {
   previousDriver = null
   CaptureEmailDriver.clear()
 }
-
-// A test that faked mail and did not restore would silently swallow the next
-// test's email - and a swallowed email looks exactly like one that was never
-// sent.
-afterEach(() => {
-  restoreMail()
-})

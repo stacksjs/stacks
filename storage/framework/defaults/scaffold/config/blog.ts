@@ -6,20 +6,17 @@ export interface BlogConfig {
   description: string
   postsPerPage: number
   /**
-   * NOT YET HONOURED by the static blog builder. Nothing reads this: the
-   * generated pages carry no comment section either way. The CMS has
-   * commenting (the `commentable` trait and `comments` in `@stacksjs/cms`),
-   * but the static build does not render it (stacksjs/stacks#365-adjacent;
-   * found auditing config keys nothing reads).
+   * Reserved for future static blog commenting support (not yet rendered by
+   * the static blog builder; dynamic apps can use `@stacksjs/cms` comments).
    */
   enableComments: boolean
-  /** Honoured: generates `feed.xml` and the RSS link in the layout. */
+  /** Generates `feed.xml` and the RSS link in the layout. */
   enableRss: boolean
-  /** Honoured: generates `sitemap.xml`. */
+  /** Generates `sitemap.xml`. */
   enableSitemap: boolean
   /**
-   * NOT YET HONOURED by the static blog builder. Nothing reads this and no
-   * search index is generated.
+   * Reserved for future static blog search support (not yet rendered by the
+   * static blog builder).
    */
   enableSearch: boolean
   /** Short title used in the blog layout nav; defaults to `title`. */
@@ -54,13 +51,10 @@ const config: BlogConfig = {
   title: `${env.APP_NAME || '__APP_NAME__'} Blog`,
   description: '',
   postsPerPage: 10,
-  // `enableComments` and `enableSearch` are declared but not yet implemented
-  // by the static blog builder - see the interface above. Left `true` so the
-  // value does not have to change when they are.
-  enableComments: true,
+  enableComments: false,
   enableRss: true,
   enableSitemap: true,
-  enableSearch: true,
+  enableSearch: false,
   author: env.APP_NAME || '__APP_NAME__',
   ...(siteUrl && { url: siteUrl }),
   nav: [

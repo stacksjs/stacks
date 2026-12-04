@@ -26,6 +26,8 @@ writeFileSync(sqliteFile, 'stub-db-bytes')
 let driver = 'mysql'
 // What the mocked Postgres reports as current_database().
 let postgresDatabase = 'stacks_test'
+// What the mocked MySQL reports as DATABASE().
+let mysqlDatabase = 'stacks_testing'
 
 // `mock.module` is process-wide and bun does NOT restore it between
 // test files (same hazard documented in auth/tests/register.test.ts),
@@ -43,6 +45,8 @@ mock.module('@stacksjs/database', () => ({
         executed.push(statement)
         if (statement.startsWith('SELECT current_database()'))
           return [{ name: postgresDatabase }]
+        if (statement.startsWith('SELECT DATABASE()'))
+          return [{ name: mysqlDatabase }]
         // Live tables, deliberately not fetchTables()'s model list.
         if (statement.includes('FROM pg_tables'))
           return [{ tablename: 'Audit"Log' }, { tablename: 'orders' }]
@@ -85,15 +89,17 @@ beforeEach(() => {
   executed.length = 0
   calls.length = 0
   postgresDatabase = 'stacks_test'
+  mysqlDatabase = 'stacks_testing'
 })
 
 describe('test-database helper drives the current query-builder API', () => {
-  it('setupDatabase (mysql) issues CREATE DATABASE through db.unsafe', async () => {
+  it('setupDatabase (mysql) issues CREATE DATABASE and USE through db.unsafe', async () => {
     driver = 'mysql'
     const { setupDatabase } = await import('../src/database')
     await setupDatabase()
 
-    expect(executed).toContain('CREATE DATABASE IF NOT EXISTS stacks_testing')
+    expect(executed).toContain('CREATE DATABASE IF NOT EXISTS `stacks_testing`')
+    expect(executed).toContain('USE `stacks_testing`')
     expect(calls).toContain('runDatabaseMigration')
   })
 
@@ -150,7 +156,7 @@ describe('test-database helper drives the current query-builder API', () => {
     driver = 'mysql'
     await refreshDatabase()
     expect(executed).toContain('SET FOREIGN_KEY_CHECKS = 0')
-    expect(executed).toContain('TRUNCATE TABLE orders')
+    expect(executed).toContain('TRUNCATE TABLE `orders`')
   })
 
   it('truncateMysql wraps TRUNCATEs in FK-check toggles via db.unsafe', async () => {
@@ -158,11 +164,21 @@ describe('test-database helper drives the current query-builder API', () => {
     await truncateMysql()
 
     expect(executed).toEqual([
+      'SELECT DATABASE() AS name',
       'SET FOREIGN_KEY_CHECKS = 0',
-      'TRUNCATE TABLE orders',
-      'TRUNCATE TABLE users',
+      'TRUNCATE TABLE `orders`',
+      'TRUNCATE TABLE `users`',
       'SET FOREIGN_KEY_CHECKS = 1',
     ])
+  })
+
+  it('refuses a MySQL database whose name does not say it is for tests', async () => {
+    driver = 'mysql'
+    mysqlDatabase = 'stacks'
+    const { truncateMysql } = await import('../src/database')
+
+    await expect(truncateMysql()).rejects.toThrow('Refusing to reset MySQL database "stacks"')
+    expect(executed.some(statement => statement.startsWith('TRUNCATE'))).toBe(false)
   })
 
   it('useTransactionalTests drives savepoints via db.unsafe', async () => {

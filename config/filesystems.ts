@@ -8,7 +8,7 @@ import { env } from '@stacksjs/env'
  * you may hover any of the options below and the definitions will be provided. In case
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  *
- * @see https://stacksjs.com/docs/filesystems
+ * @see https://stacksjs.com/docs/packages/storage
  */
 export default {
   /**
@@ -24,7 +24,7 @@ export default {
    * cast through `as any` because the type said adapters - so `Storage.disk()`
    * threw `Disk [bun] is not configured` in a stock app.
    */
-  driver: env.STORAGE_DRIVER || 'local',
+  driver: (env.STORAGE_DRIVER || env.FILESYSTEM_DISK || 'local') as FilesystemsConfig['driver'],
 
   /**
    * Root directory for local/bun drivers
@@ -37,8 +37,8 @@ export default {
    * S3 Configuration (when driver is 's3')
    */
   s3: {
-    bucket: env.AWS_S3_BUCKET || '',
-    region: env.AWS_REGION || 'us-east-1',
+    bucket: env.AWS_S3_BUCKET || env.AWS_BUCKET || '',
+    region: env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1',
     prefix: env.AWS_S3_PREFIX || '',
     credentials: env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY
       ? {
@@ -60,7 +60,7 @@ export default {
    * Public URL configuration
    */
   publicUrl: {
-    domain: env.STORAGE_PUBLIC_URL || env.APP_URL || 'http://localhost',
+    domain: env.STORAGE_PUBLIC_URL || env.AWS_URL || env.APP_URL || 'http://localhost',
   },
 
   /**

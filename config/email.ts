@@ -54,7 +54,7 @@ export default {
     scan: true, // scans for spam and viruses
     subdomain: 'mail', // mail.stacksjs.com
     /**
-     * Gmail Postmaster Tools for stacksjs.com (added under chrisbreuer93@gmail.com).
+     * Gmail Postmaster Tools verification TXT for stacksjs.com.
      * Every deploy keeps this TXT published at the apex.
      */
     postmaster: {

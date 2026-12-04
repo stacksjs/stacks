@@ -53,7 +53,7 @@ export default {
     },
 
     pinpoint: {
-      region: String(env.AWS_REGION || 'us-east-1'),
+      region: String(env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1'),
       accessKeyId: String(env.AWS_ACCESS_KEY_ID || ''),
       secretAccessKey: String(env.AWS_SECRET_ACCESS_KEY || ''),
       senderId: String(env.SMS_SENDER_ID || ''),

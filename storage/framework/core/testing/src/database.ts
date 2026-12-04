@@ -38,18 +38,12 @@ function currentDriver(): string {
   return config.database?.default || ''
 }
 
-// Snapshot path used by the fast SQLite reset path. Initialized lazily
-// the first time `refreshDatabase()` runs so test suites that never
-// call setup() don't pay any cost. We deliberately co-locate it next
-// to the live SQLite file (same directory) so `dropSqliteTables` can't
-// accidentally pick it up via a `.sqlite` glob — `.snapshot` extension
-// keeps it inert.
-let snapshotPath: string | null = null
-
+// Snapshot path used by the fast SQLite reset path. Resolved fresh each call
+// so switching SQLite database files mid-process never reads or writes a stale
+// snapshot next to a previous file. `.snapshot` extension keeps it inert to
+// `.sqlite` globs.
 function getSnapshotPath(): string {
-  if (snapshotPath) return snapshotPath
-  snapshotPath = `${fetchSqliteFile()}.snapshot`
-  return snapshotPath
+  return `${fetchSqliteFile()}.snapshot`
 }
 
 type Guarantee = readonly [string, () => Promise<{ success: boolean, error?: string }>]
@@ -125,8 +119,12 @@ export async function setupDatabase(): Promise<void> {
   const driver = currentDriver()
 
   if (driver === 'mysql') {
-    const dbName = `${config.database?.connections?.mysql?.name ?? 'stacks'}_testing`
-    await db.unsafe(`CREATE DATABASE IF NOT EXISTS ${dbName}`).execute()
+    const rawName = config.database?.connections?.mysql?.name ?? 'stacks'
+    const dbName = TEST_DATABASE_NAME.test(rawName) ? rawName : `${rawName}_testing`
+    const quoted = quoteMysqlIdentifier(dbName)
+    await db.unsafe(`CREATE DATABASE IF NOT EXISTS ${quoted}`).execute()
+    await db.unsafe(`USE ${quoted}`).execute()
+    await assertMysqlTestDatabase()
     await migrateTestDatabase()
   }
   // Postgres used to fall through here, so a fresh test database never got
@@ -156,6 +154,10 @@ interface PostgresTable {
 
 function quotePostgresIdentifier(name: string): string {
   return `"${name.replaceAll('"', '""')}"`
+}
+
+function quoteMysqlIdentifier(name: string): string {
+  return `\`${name.replaceAll('`', '``')}\``
 }
 
 /**
@@ -204,7 +206,19 @@ export async function truncatePostgres(): Promise<void> {
   await db.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY`).execute()
 }
 
+/**
+ * Refuse to migrate or truncate a MySQL database whose name does not say it is
+ * for tests (`TEST_DATABASE_NAME`). Mirrors `assertPostgresTestDatabase()`.
+ */
+export async function assertMysqlTestDatabase(): Promise<void> {
+  const rows = await db.unsafe('SELECT DATABASE() AS name').execute() as unknown as Array<{ name: string | null }>
+  const name = rows[0]?.name ?? ''
+  if (!TEST_DATABASE_NAME.test(name))
+    throw new Error(`[testing] Refusing to reset MySQL database "${name}": its name does not have "test" or "testing" as a word (app_test, test_app, app_testing). Point DB_DATABASE at a test database.`)
+}
+
 export async function truncateMysql(): Promise<void> {
+  await assertMysqlTestDatabase()
   const tables = await fetchTables()
 
   // MySQL refuses TRUNCATE on tables referenced by other tables' foreign
@@ -215,7 +229,7 @@ export async function truncateMysql(): Promise<void> {
   await db.unsafe('SET FOREIGN_KEY_CHECKS = 0').execute()
   try {
     for (const table of tables) {
-      await db.unsafe(`TRUNCATE TABLE ${table}`).execute()
+      await db.unsafe(`TRUNCATE TABLE ${quoteMysqlIdentifier(table)}`).execute()
     }
   }
   finally {

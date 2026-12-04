@@ -33,6 +33,22 @@ export interface DispatchedEvent {
 // handlers in between - they are moved, not called.
 let displaced: Array<[unknown, unknown]> | null = null
 let recorded: DispatchedEvent[] = []
+let cleanupHookRegistered = false
+
+function ensureCleanupHook(): void {
+  if (cleanupHookRegistered)
+    return
+  cleanupHookRegistered = true
+  try {
+    afterEach(() => {
+      restoreEvents()
+    })
+  }
+  catch {
+    // Allow importing @stacksjs/testing outside `bun test` without crashing.
+    cleanupHookRegistered = false
+  }
+}
 
 /** The recorder, kept as one value so it can be removed by identity. */
 const record = (type: string | symbol, payload: unknown): void => {
@@ -50,6 +66,7 @@ const record = (type: string | symbol, payload: unknown): void => {
  * silenced event bus into the next one.
  */
 export function eventFake(): void {
+  ensureCleanupHook()
   if (displaced)
     return
 
@@ -100,9 +117,3 @@ export function restoreEvents(): void {
   displaced = null
   recorded = []
 }
-
-// A faked event bus that outlived its test is the worst kind of shared state:
-// the NEXT test's events silently do nothing, and it fails somewhere else.
-afterEach(() => {
-  restoreEvents()
-})

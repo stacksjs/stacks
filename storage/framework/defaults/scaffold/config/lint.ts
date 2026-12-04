@@ -14,6 +14,7 @@ import type { LintConfig } from '@stacksjs/types'
  */
 const config: LintConfig = {
   stx: {
+    doctypeExempt: ['resources/views/layouts/', 'resources/emails/'],
     baselines: {
       'comment-landmine': 0,
       'dist-component-error': 0,
@@ -32,9 +33,7 @@ const config: LintConfig = {
       // rather than being swept in with a lint change.
       'stx-config-keys': 2,
 
-      // resources/emails/order-confirmation.stx is a whole email document, so
-      // it owns its DOCTYPE.
-      'doctype-no-nolayout': 1,
+      'doctype-no-nolayout': 0,
     },
   },
 }

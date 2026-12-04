@@ -30,9 +30,6 @@ export const tsCloud: TsCloudConfig = {
   // Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in
   // .env.production (or AWS_PROFILE / ~/.aws/credentials locally). The region
   // is `project.region` above.
-  //
-  // Not production-ready until the AWS driver work in stacksjs/ts-cloud
-  // #250-#258 has shipped: check the release notes of @stacksjs/ts-cloud.
   cloud: {
     provider: 'aws',
   },
@@ -56,14 +53,13 @@ export const tsCloud: TsCloudConfig = {
     compute: {
       instances: 1,
       server: {
-        // Any EC2 instance type. Graviton (`m7g`, `t4g`, ...) types need an
-        // arm64 image; see stacksjs/ts-cloud#250.
+        // Any EC2 instance type (use an arm64 AMI for Graviton types like m7g/t4g).
         instanceType: 't3.small',
         // An IAM instance profile with the AmazonSSMManagedInstanceCore policy.
         // Deploys send every command over SSM, so the box is unreachable without it.
         iamInstanceProfile: `${APP_SLUG}-ssm`,
       },
-      // Root volume. Read by the AWS driver once stacksjs/ts-cloud#252 ships.
+      // Root EBS volume settings.
       disk: {
         size: 20,
         type: 'ssd',
