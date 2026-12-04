@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { libraryIntegrity, librarySha256 } from '../../src/library/release-artifacts'
 import { acceptNativeLibraryRelease, libraryReleaseGit, prepareNativeLibraryRelease, publishNativeLibraryRelease, readbackNativeLibraryRelease } from '../../src/library/release-lifecycle'
+import { DEFAULT_LIBRARY_SOURCE_CI } from '../../src/library/release-plan'
 
 const cwd = process.cwd()
 const source = { repository: 'fixture/libraries', commit: libraryReleaseGit(cwd, ['rev-parse', 'HEAD']) }
@@ -20,7 +21,7 @@ const zipped = Bun.spawnSync(['zip', '-q', '-r', join(cwd, 'provider.zip'), '.']
 assert.equal(zipped.exitCode, 0)
 const zip = await readFile(join(cwd, 'provider.zip'))
 const run = { id: 123, run_attempt: 1, head_sha: source.commit, head_branch: 'main', event: 'push', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', repository: { id: 5, full_name: source.repository }, head_repository: { id: 5, full_name: source.repository } }
-const jobs = ['Lint', 'Typecheck', 'Test'].map(name => ({ name, status: 'completed', conclusion: 'success' }))
+const jobs = DEFAULT_LIBRARY_SOURCE_CI.requiredJobs.map(name => ({ name, status: 'completed', conclusion: 'success' }))
 const artifact = { id: 321, name: 'stacks-library-candidate', expired: false, size_in_bytes: zip.length, expires_at: '2099-01-01T00:00:00Z', digest: `sha256:${librarySha256(zip)}`, workflow_run: { id: run.id, repository_id: 5, head_repository_id: 5, head_sha: source.commit } }
 const originals = await Promise.all(candidate.packages.map(pkg => readFile(join(directory, pkg.archive.path))))
 const published = new Map<string, Uint8Array>()

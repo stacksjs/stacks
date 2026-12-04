@@ -8,7 +8,7 @@ import { retainedArchivePublishCommand } from './release-registry'
 
 export const DEFAULT_LIBRARY_SOURCE_CI = {
   workflow: '.github/workflows/ci.yml', branch: 'main',
-  requiredJobs: ['Lint', 'Typecheck', 'Test'],
+  requiredJobs: ['Lint', 'Typecheck', 'Security scan', 'Test'],
 }
 export interface LibraryReleasePlan {
   config: LibraryConfig

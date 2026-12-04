@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { librarySha256 } from '../../src/library/release-artifacts'
 import { acceptNativeLibraryRelease, libraryReleaseGit, prepareNativeLibraryRelease, publishNativeLibraryRelease } from '../../src/library/release-lifecycle'
-import { planNativeLibraryRelease } from '../../src/library/release-plan'
+import { DEFAULT_LIBRARY_SOURCE_CI, planNativeLibraryRelease } from '../../src/library/release-plan'
 
 const cwd = process.cwd()
 assert.equal((await Bun.file('package.json').json()).name, 'release-version-fixture')
@@ -46,7 +46,7 @@ else {
     if (new URL(url).origin === server.url.origin) return fetch(url, init)
     if (url === 'https://fixture.blob.core.windows.net/archive') return new Response(zip)
     if (url === 'https://api.github.com/repos/fixture/libraries/actions/artifacts/321/zip') return new Response(null, { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/archive' } })
-    if (url.includes('/jobs?')) return Response.json({ jobs: ['Lint', 'Typecheck', 'Test'].map(name => ({ name, status: 'completed', conclusion: 'success' })) })
+    if (url.includes('/jobs?')) return Response.json({ jobs: DEFAULT_LIBRARY_SOURCE_CI.requiredJobs.map(name => ({ name, status: 'completed', conclusion: 'success' })) })
     if (url.includes('/artifacts?')) return Response.json({ artifacts: [artifact] })
     if (url === 'https://api.github.com/repos/fixture/libraries/actions/runs/123') return Response.json(run)
     throw new Error('Unexpected non-local request blocked')
