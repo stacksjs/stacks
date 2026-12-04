@@ -34,7 +34,7 @@ const brandName = 'Stacks'
     <div class="nav-links">
       @foreach (navMenus as menu)
         <div class="nav-item">
-          <a class="nav-trigger" href="{{ menu.url }}" aria-haspopup="true">
+          <a class="nav-trigger" href="{{ menu.url }}">
             {{ menu.label }}
             <i class="i-hugeicons-arrow-down-01 nav-caret" aria-hidden="true"></i>
           </a>
@@ -91,7 +91,7 @@ const brandName = 'Stacks'
           <i class="i-hugeicons-menu-01 nav-menu-open" aria-hidden="true"></i>
           <i class="i-hugeicons-cancel-01 nav-menu-close" aria-hidden="true"></i>
         </summary>
-        <div class="nav-menu-panel" onclick="this.parentElement.open = false">
+        <div class="nav-menu-panel" onclick="if (event.target.closest('a')) this.parentElement.open = false">
           @foreach (navMenus as menu)
             <a href="{{ menu.url }}">{{ menu.label }}</a>
           @endforeach

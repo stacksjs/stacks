@@ -1625,7 +1625,6 @@ input[type="email"]:focus {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.1em;
-  background: var(--surface);
   text-transform: uppercase;
   white-space: nowrap;
   background: var(--surface);
@@ -1677,7 +1676,15 @@ input[type="email"]:focus {
 
 .matrix-table thead th:first-child,
 .matrix-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
   padding-left: 1rem;
+  background: var(--surface);
+}
+
+.matrix-table thead th:first-child {
+  z-index: 3;
 }
 
 .matrix-table tbody th {

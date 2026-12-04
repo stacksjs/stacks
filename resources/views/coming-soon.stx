@@ -16,10 +16,11 @@
 //
 // The email form posts to the same rate-limited endpoint the framework form
 // used (/api/email/subscribe), through the framework's <SubscribeForm>.
-import { assetUrl } from '../data/assets'
+import { fonts, inlineStyles } from '../data/assets'
+import { themeBootScript } from '../data/theme'
 
 const appName = 'Stacks'
-const themeCss = assetUrl('/assets/styles/theme.css')
+const themeStyle = inlineStyles(['theme'])
 const siteDescription = 'Stacks is the all-in-one TypeScript framework for web apps, CMS content, docs, APIs, queues, mail, tests, and cloud deployment. The public launch is almost here.'
 </script>
 
@@ -35,62 +36,11 @@ const siteDescription = 'Stacks is the all-in-one TypeScript framework for web a
     <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)">
     <link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="{{ fonts.sans }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ fonts.mono }}" as="font" type="font/woff2" crossorigin>
 
-    <script>
-      /*
-       * Theme, applied before first paint so the page never flashes the wrong
-       * one. Shares its storage key with the blog (see blogChrome() in
-       * core/actions/src/blog.ts), so a choice made here follows the reader to
-       * /blog and back.
-       *
-       * Precedence: ?theme= override, then a saved choice, then the operating
-       * system preference. Only a visitor who has never chosen gets the OS
-       * answer, which is what `prefers-color-scheme` is for.
-       */
-      declare global {
-        interface Window {
-          stxTheme?: (next: string) => void
-        }
-      }
-
-      ;(function () {
-        var modes = ['light', 'dark']
-        var ok = function (t: string) { return modes.indexOf(t) !== -1 }
-
-        var queryTheme = ''
-        try { queryTheme = new URLSearchParams(location.search).get('theme') || '' }
-        catch {}
-
-        var savedTheme = ''
-        try { savedTheme = localStorage.getItem('stacks-theme') || localStorage.getItem('stacks-blog-theme') || '' }
-        catch {}
-
-        var prefersDark = false
-        try { prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches }
-        catch {}
-
-        var theme = ok(queryTheme) ? queryTheme : (ok(savedTheme) ? savedTheme : (prefersDark ? 'dark' : 'light'))
-        document.documentElement.setAttribute('data-theme', theme)
-
-        window.stxTheme = function (next: string) {
-          if (!ok(next)) return
-          try { localStorage.setItem('stacks-theme', next) }
-          catch {}
-          document.documentElement.setAttribute('data-theme', next)
-          var group = document.querySelector('.theme-toggle')
-          if (group) {
-            group.querySelectorAll('button').forEach(function (b) {
-              b.setAttribute('aria-pressed', String(b.getAttribute('data-t') === next))
-            })
-          }
-        }
-      })()
-    </script>
-    {{-- The palette, the theme control, the reset and the shared
-      primitives. This page used to restate all of it inline, which made a
-      colour change two edits with one easy to forget. What is left below is
-      only what the holding page itself needs. --}}
-    <link rel="stylesheet" href="{{ themeCss }}">
+    {!! themeBootScript !!}
+    {!! themeStyle !!}
     <style>
 
       body {
@@ -321,10 +271,7 @@ const siteDescription = 'Stacks is the all-in-one TypeScript framework for web a
 
     <div class="scene" aria-hidden="true"></div>
 
-    <div class="theme-toggle" role="group" aria-label="Theme">
-      <button type="button" data-t="light" title="Light theme" aria-label="Light theme" onclick="stxTheme('light')"><i class="i-hugeicons-sun-03" aria-hidden="true"></i></button>
-      <button type="button" data-t="dark" title="Dark theme" aria-label="Dark theme" onclick="stxTheme('dark')"><i class="i-hugeicons-moon-02" aria-hidden="true"></i></button>
-    </div>
+    @include('marketing-theme-toggle')
 
   </body>
 </html>

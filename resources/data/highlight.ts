@@ -30,7 +30,7 @@ const KEYWORDS = [
  * comment, and a keyword inside either is not a keyword, so both win first.
  */
 const TOKEN = new RegExp([
-  '(\\/\\/[^\\n]*)', // comment
+  '(\\/\\/[^\\n]*|(?:^|\\n)[ \\t]*#[^\\n]*)', // comment (TS // or shell #)
   '(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*"|`(?:[^`\\\\]|\\\\.)*`)', // string
   `\\b(${KEYWORDS.join('|')})\\b`,
   '\\b(true|false|null|undefined)\\b',

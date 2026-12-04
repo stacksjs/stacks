@@ -72,11 +72,11 @@ const related = feature
         @if (feature)
           <section class="page-hero site-shell">
             <div>
-              <div class="breadcrumb">
+              <nav class="breadcrumb" aria-label="Breadcrumb">
                 <a href="/features">Features</a>
                 <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-                <span>{{ feature.title }}</span>
-              </div>
+                <span aria-current="page">{{ feature.title }}</span>
+              </nav>
 
               <div class="page-glyph"><i class="{{ feature.icon }}" aria-hidden="true"></i></div>
               <span class="kicker">{{ feature.page.kicker }}</span>

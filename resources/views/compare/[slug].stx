@@ -84,11 +84,11 @@ const checkedOn = checked
         @if (comparison)
           <section class="page-hero site-shell">
             <div>
-              <div class="breadcrumb">
+              <nav class="breadcrumb" aria-label="Breadcrumb">
                 <a href="/compare">Compare</a>
                 <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-                <span>{{ comparison.name }}</span>
-              </div>
+                <span aria-current="page">{{ comparison.name }}</span>
+              </nav>
 
               <span class="kicker">Stacks vs {{ comparison.name }}</span>
               <h1 class="page-title">{{ comparison.page.headline }}</h1>

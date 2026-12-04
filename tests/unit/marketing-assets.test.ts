@@ -154,6 +154,7 @@ describe('client scripts on the marketing pages', () => {
   const files = [
     ...readdirSync(join(root, 'resources/partials')).filter(name => name.startsWith('marketing-') || name.startsWith('blog-')).map(name => `resources/partials/${name}`),
     'resources/views/index.stx',
+    'resources/views/coming-soon.stx',
     'resources/views/blog.stx',
     'resources/views/blog/[slug].stx',
     'resources/views/features/index.stx',

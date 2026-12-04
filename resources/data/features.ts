@@ -311,10 +311,10 @@ export default defineModel({
       ],
       code: {
         file: 'app/Gates.ts',
-        code: `import type { UserModel } from '@stacksjs/orm'
+        code: `import type { GateUser } from '@stacksjs/auth'
 import { defineGates, Rbac } from '@stacksjs/auth'
 
-type User = UserModel | null
+type User = GateUser | null
 type PostRow = { author_id: number }
 
 // A gate answers one question and is callable from
@@ -409,7 +409,7 @@ export default new Action({
   {
     slug: 'dashboard',
     title: 'Dashboard',
-    blurb: 'A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 380-plus components.',
+    blurb: 'A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components.',
     icon: 'i-hugeicons-dashboard-square-01',
     group: 'build',
     bento: { cols: 4 },
@@ -659,12 +659,12 @@ export default defineEvents({
 // resources/views/orders.stx, inside <script client>
 //
 //   const status = state('processing')
-//   const { onMessage } = useWebSocket(\`/ws/orders/\${orderId}\`)
+//   const { subscribe } = useWebSocket('/ws')
 //
-//   onMessage((payload) => {
-//     if (payload.event === 'order:updated')
+//   subscribe(\`orders.\${orderId}\`)
+//     .listen('order:updated', (payload) => {
 //       status.set(payload.status)
-//   })`,
+//     })`,
       },
       commands: [
         'buddy make:job ReindexArticles',
@@ -801,27 +801,27 @@ export const config: PantryConfig = {
         { title: 'Dependencies and migrations', text: 'After the sync the dependencies are refreshed and the migrations the release brings are run, so the app and its schema land on the new version together.' },
         { title: 'CI and containers follow', text: 'The Bun version your workflows, Pantry config, and Dockerfiles pin moves up to the framework’s, and never down.' },
         { title: 'Config codemods', text: 'buddy config:migrate rewrites config keys a release renamed, as a reviewable text diff rather than a reformat of your file.' },
-        { title: 'Coming from Laravel', text: 'buddy migrate:project --from laravel translates Eloquent models and migrations into defineModel() files and SQL, and writes a report of everything left to port by hand.' },
+        { title: 'Coming from Laravel or Rails', text: 'buddy migrate:project --from laravel or --from rails translates existing models and migrations into defineModel() files and SQL, and writes a report of everything left to port by hand.' },
       ],
       code: {
         file: 'Terminal',
-        code: `// Dependency pull requests run on their own; or update now
+        code: `# Dependency pull requests run on their own; or update now
 buddy upgrade:dependencies
 
-// See everything the next release would change
+# See everything the next release would change
 buddy upgrade --dry-run
 
-// Apply it: framework, dependencies, migrations, CI
+# Apply it: framework, dependencies, migrations, CI
 buddy upgrade
 
-// Follow fixes as they land, or pin a release
+# Follow fixes as they land, or pin a release
 buddy upgrade --canary
-buddy upgrade --version 0.75.82
+buddy upgrade --version 1.0.0
 
-// Rewrite config keys a release renamed
+# Rewrite config keys a release renamed
 buddy config:migrate
 
-// Bring an existing Laravel app across
+# Bring an existing Laravel or Rails app across
 buddy migrate:project ./app --from laravel --source ../old`,
       },
       commands: [

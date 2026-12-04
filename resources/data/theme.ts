@@ -81,6 +81,25 @@ function bootTheme(): void {
   else
     mark(theme)
 
+  // Announce copy feedback to screen readers without adding visible chrome.
+  let liveRegion: HTMLElement | null = null
+  const announce = (message: string): void => {
+    if (!document.body)
+      return
+    if (!liveRegion) {
+      liveRegion = document.createElement('div')
+      liveRegion.setAttribute('aria-live', 'polite')
+      liveRegion.setAttribute('aria-atomic', 'true')
+      liveRegion.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap'
+      document.body.appendChild(liveRegion)
+    }
+    liveRegion.textContent = ''
+    setTimeout(() => {
+      if (liveRegion)
+        liveRegion.textContent = message
+    }, 20)
+  }
+
   // Delegated click-to-copy for [data-copy] buttons and Escape-key dismissal
   // for open navigation disclosures, keeping zero runtime overhead.
   document.addEventListener('click', (event: Event) => {
@@ -95,6 +114,7 @@ function bootTheme(): void {
 
     navigator.clipboard.writeText(text).then(() => {
       trigger.setAttribute('data-copied', 'true')
+      announce(`Copied ${text}`)
       setTimeout(() => trigger.removeAttribute('data-copied'), 1600)
     }).catch(() => {})
   })

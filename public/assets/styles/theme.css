@@ -430,6 +430,11 @@ summary:focus-visible {
 }
 
 .copy-pill[data-copied='true'] code {
-  border-color: #22c55e;
-  color: #16a34a;
+  border-color: #15803d;
+  color: #15803d;
+}
+
+:root[data-theme='dark'] .copy-pill[data-copied='true'] code {
+  border-color: #4ade80;
+  color: #4ade80;
 }

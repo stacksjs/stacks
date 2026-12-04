@@ -214,7 +214,7 @@
 }
 
 .lead-art--photo {
-  background: var(--bg-subtle);
+  background: var(--surface-2);
 }
 
 .lead-cover {
@@ -235,7 +235,7 @@
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   border-radius: 15px 15px 0 0;
-  background: var(--bg-subtle);
+  background: var(--surface-2);
 }
 
 .post-card-cover {
@@ -755,13 +755,17 @@
   .lead-card,
   .post-card,
   .lead-mark,
+  .lead-cover,
+  .post-card-cover,
   .read-link i {
     transition: none;
   }
 
   .lead-card:hover,
   .post-card:hover,
-  .lead-card:hover .lead-mark {
+  .lead-card:hover .lead-mark,
+  .lead-card:hover .lead-cover,
+  .post-card:hover .post-card-cover {
     transform: none;
   }
 }

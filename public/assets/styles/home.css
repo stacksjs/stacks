@@ -877,13 +877,26 @@
 }
 
 .builds-target code {
+  display: inline-block;
   padding: 0.3rem 0.6rem;
+  border: 1px solid transparent;
   border-radius: 8px;
   color: var(--term-fg);
   font-family: var(--font-mono);
   font-size: 0.74rem;
   white-space: nowrap;
   background: var(--term-bg);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.builds-target .copy-pill:hover code {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.builds-target .copy-pill[data-copied='true'] code {
+  border-color: #4ade80;
+  color: #4ade80;
 }
 
 .builds-target code.builds-target-build {
@@ -892,6 +905,21 @@
   color: var(--muted);
   font-size: 0.68rem;
   background: transparent;
+}
+
+.builds-target .copy-pill:hover code.builds-target-build {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+}
+
+.builds-target .copy-pill[data-copied='true'] code.builds-target-build {
+  border-color: #15803d;
+  color: #15803d;
+}
+
+:root[data-theme='dark'] .builds-target .copy-pill[data-copied='true'] code.builds-target-build {
+  border-color: #4ade80;
+  color: #4ade80;
 }
 
 /* ── Long tail ──────────────────────────────────────────────────── */
@@ -933,8 +961,11 @@
 .tail-command {
   display: inline-flex;
   gap: 0.6rem;
+  align-items: center;
+  max-width: 100%;
   margin-top: 1.5rem;
   padding: 0.6rem 0.9rem;
+  overflow-x: auto;
   border-radius: 10px;
   color: var(--term-fg);
   font-family: var(--font-mono);
@@ -1032,8 +1063,10 @@
 }
 
 .hero-install {
+  max-width: 100%;
   margin-top: 1rem;
   padding: 0.55rem 0.85rem;
+  overflow-x: auto;
   border-radius: 10px;
   color: var(--term-fg);
   font-size: 0.82rem;
@@ -1576,7 +1609,7 @@
   max-width: 100%;
   margin-top: 1.75rem;
   padding: 0.8rem 1.2rem;
-  overflow: hidden;
+  overflow-x: auto;
   border-radius: 10px;
   color: var(--term-fg);
   font-family: var(--font-mono);

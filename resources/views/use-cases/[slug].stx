@@ -66,11 +66,11 @@ const related = useCase
         @if (useCase)
           <section class="page-hero site-shell">
             <div>
-              <div class="breadcrumb">
+              <nav class="breadcrumb" aria-label="Breadcrumb">
                 <a href="/use-cases">Use cases</a>
                 <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
-                <span>{{ useCase.title }}</span>
-              </div>
+                <span aria-current="page">{{ useCase.title }}</span>
+              </nav>
 
               <div class="page-glyph"><i class="{{ useCase.icon }}" aria-hidden="true"></i></div>
               <span class="kicker">{{ useCase.page.kicker }}</span>

@@ -18,7 +18,7 @@ Stacks is installed with Pantry and driven by the `buddy` CLI: `panx buddy new m
 - [CMS](https://stacksjs.com/features/cms): Posts, pages, taxonomy, media, a real dashboard, and generated content APIs.
 - [Auth](https://stacksjs.com/features/auth): Sessions, tokens, passkeys, social login, magic links, policies, guards, and rate limiting.
 - [Commerce](https://stacksjs.com/features/commerce): Products, orders, customers, coupons, payments, shipping, tax, and gift cards, as models you already know how to query.
-- [Dashboard](https://stacksjs.com/features/dashboard): A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 380-plus components.
+- [Dashboard](https://stacksjs.com/features/dashboard): A generated admin panel for every model, plus analytics, operations, kanban, and marketing, in 375-plus components.
 - [Storage](https://stacksjs.com/features/storage): Local, S3, signed URLs, uploads, visibility, and file utilities.
 - [AI](https://stacksjs.com/features/ai): Anthropic, OpenAI, and Ollama behind one chat driver, Bedrock alongside for AWS-hosted models, plus RAG, embeddings, and MCP.
 - [Testing](https://stacksjs.com/features/testing): Unit, feature, HTTP, browser, and database tests with factories and helpers.

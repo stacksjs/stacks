@@ -512,7 +512,14 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             <div>
               <h2 id="tail-heading" class="home-h2">And the long tail, already in the box.</h2>
               <p class="home-sub">The packages most apps end up hunting for one at a time, on the same config and types as everything above. Whole bundles install or uninstall with one command, so what you do not use is not loaded.</p>
-              <div class="tail-command"><span class="home-prompt">$</span> buddy commerce:uninstall</div>
+              <button type="button" class="tail-command copy-trigger" data-copy="buddy commerce:uninstall" aria-label="Copy command: buddy commerce:uninstall">
+                <span class="home-prompt" aria-hidden="true">$</span>
+                <span>buddy commerce:uninstall</span>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="i-hugeicons-copy-01 copy-icon"></i>
+                  <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                </span>
+              </button>
             </div>
             <ul class="tail-list">
               @foreach (longTail as item)

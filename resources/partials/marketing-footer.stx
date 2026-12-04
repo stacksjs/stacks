@@ -35,7 +35,7 @@ const footerYear = 2026
       <nav class="footer-columns" aria-label="Footer navigation">
         @foreach (footerColumns as column)
           <section class="footer-column">
-            <h2 class="footer-column-title">{{ column.title }}</h2>
+            <p class="footer-column-title">{{ column.title }}</p>
             <ul>
               @foreach (column.links as link)
                 <li>
@@ -51,9 +51,9 @@ const footerYear = 2026
     <div class="footer-inner">
       <span>© {{ footerYear }} Stacks. {{ footerNote }}</span>
       <span class="footer-meta">
-        <a class="footer-link" href="https://github.com/stacksjs/stacks">GitHub</a>
-        <a class="footer-link" href="https://stacksjs.com/discord">Discord</a>
-        <a class="footer-link" href="https://bsky.app/profile/stacksjs.com">Bluesky</a>
+        <a class="footer-link" href="https://github.com/stacksjs/stacks" data-no-router>GitHub</a>
+        <a class="footer-link" href="https://stacksjs.com/discord" data-no-router>Discord</a>
+        <a class="footer-link" href="https://bsky.app/profile/stacksjs.com" data-no-router>Bluesky</a>
       </span>
     </div>
   </div>
