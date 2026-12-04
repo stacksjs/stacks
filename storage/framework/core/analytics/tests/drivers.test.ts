@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { FATHOM_DEFAULT_SCRIPT_URL, generateFathomScript, getFathomAnalyticsHead } from '../src/drivers/fathom'
 import { generateGoogleAnalyticsScript, getGoogleAnalyticsHead } from '../src/drivers/google-analytics'
 import { generatePlausibleScript, getPlausibleAnalyticsHead, plausibleScriptUrl } from '../src/drivers/plausible'
-import { ANALYTICSHQ_DEFAULT_SCRIPT, generateAnalyticsHqScript, getAnalyticsHqHead } from '../src/drivers/analyticshq'
+import { ANALYTICSHQ_DEFAULT_SCRIPT, generateAnalyticsHqScript, getAnalyticsHqHead, trackAnalyticsHqEvent } from '../src/drivers/analyticshq'
 import { ANALYTICS_DRIVERS, generateAnalyticsScript, getAnalyticsHead, isAnalyticsDriver } from '../src/registry'
 
 describe('Fathom driver', () => {
@@ -196,12 +196,58 @@ describe('the shipped config resolves', () => {
       expect(generateAnalyticsScript(analytics)).toBe('')
 
       process.env.APP_ENV = 'production'
-      expect(generateAnalyticsScript(analytics)).toContain('data-site="d61994a9bf380d24c81029c3"')
+      expect(generateAnalyticsScript(analytics)).toContain('data-site="69c8bfbf9ceec19f6f41c06d"')
+      expect(analytics.injectHead).toBe(true)
     }
     finally {
       if (previous === undefined)
         delete process.env.APP_ENV
       else process.env.APP_ENV = previous
     }
+  })
+})
+
+describe('trackAnalyticsHqEvent()', () => {
+  test('posts a server-side event beacon to /collect and respects the environment gate', async () => {
+    const calls: Array<{ url: string, init?: RequestInit }> = []
+    const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+      calls.push({ url, init })
+      return new Response(null, { status: 204 })
+    }
+
+    const skipped = await trackAnalyticsHqEvent(
+      { siteId: 'site_1', event: 'Signup', url: 'https://stacksjs.com/signup', environment: 'local' },
+      { baseUrl: 'https://analyticshq.test', environments: ['production', 'staging'], fetch: fakeFetch },
+    )
+    expect(skipped).toEqual({ sent: false, reason: 'environment_excluded' })
+    expect(calls).toHaveLength(0)
+
+    const sent = await trackAnalyticsHqEvent(
+      {
+        siteId: 'site_1',
+        event: 'Purchase',
+        url: 'https://stacksjs.com/checkout',
+        properties: { value: 49, currency: 'USD' },
+        environment: 'production',
+      },
+      { baseUrl: 'https://analyticshq.test/', environments: ['production', 'staging'], fetch: fakeFetch },
+    )
+    expect(sent).toEqual({ sent: true, status: 204 })
+    expect(calls[0]!.url).toBe('https://analyticshq.test/collect')
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      s: 'site_1',
+      e: 'Purchase',
+      u: 'https://stacksjs.com/checkout',
+      p: { value: 49, currency: 'USD' },
+      environment: 'production',
+    })
+  })
+
+  test('never throws when siteId is missing or fetch fails', async () => {
+    expect(await trackAnalyticsHqEvent({ siteId: '', event: 'Signup' })).toEqual({ sent: false, reason: 'missing_site_id' })
+    expect(await trackAnalyticsHqEvent(
+      { siteId: 'site_1', event: 'Signup' },
+      { fetch: async () => { throw new Error('offline') } },
+    )).toEqual({ sent: false, reason: 'offline' })
   })
 })

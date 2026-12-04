@@ -23,7 +23,7 @@
  * and user routes load first, so your handler always takes priority.
  */
 
-import { handleDynamicOAuthRegistration, oauthAuthorizationServerMetadataPath, resolveOAuthProviderConfig } from '@stacksjs/auth'
+import { handleDynamicOAuthRegistration, oauthAuthorizationServerMetadataPath, openidConfigurationMetadataPath, resolveOAuthProviderConfig } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { readJsonBody, RequestBodyError } from '@stacksjs/router/body'
@@ -36,6 +36,10 @@ const oauthIntrospectionPath = oauthProvider ? new URL(oauthProvider.endpoints.i
 const oauthMetadataPath = oauthProvider
   ? oauthAuthorizationServerMetadataPath(oauthProvider.issuer)
   : '/.well-known/oauth-authorization-server'
+const openidMetadataPath = oauthProvider
+  ? openidConfigurationMetadataPath(oauthProvider.issuer)
+  : '/.well-known/openid-configuration'
+const jwksPath = '/.well-known/jwks.json'
 
 // Rate limits on token-issuance + password-reset endpoints
 // (stacksjs/stacks#1921). `Auth.attempt()` already has a per-email
@@ -66,6 +70,8 @@ route.post(oauthIntrospectionPath, 'Actions/Auth/OAuthIntrospectionAction').rate
 route.get(oauthAuthorizationPath, 'Actions/Auth/OAuthAuthorizationAction').rateLimit(60, 'minute')
 route.post(oauthAuthorizationPath, 'Actions/Auth/OAuthConsentAction').middleware('auth').rateLimit(30, 'minute')
 route.get(oauthMetadataPath, 'Actions/Auth/OAuthMetadataAction')
+route.get(openidMetadataPath, 'Actions/Auth/OpenIdConfigurationAction')
+route.get(jwksPath, 'Actions/Auth/JwksAction')
 if (oauthProvider?.dynamicRegistration) {
   route.post(new URL(oauthProvider.dynamicRegistration.endpoint).pathname, async (request) => {
     try { return await handleDynamicOAuthRegistration(oauthProvider, await readJsonBody(request, 16_384)) }

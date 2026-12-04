@@ -111,3 +111,29 @@ function generateUnixTimestamp(secondsToAdd: number): number {
   const now = Date.now()
   return Math.floor((now / 1000) + secondsToAdd)
 }
+
+/**
+ * Resolve the global `afterCommit` default from `QUEUE_AFTER_COMMIT` env var
+ * or `config.queue.afterCommit`.
+ *
+ * Returns `true` when globally enabled, `false` when explicitly disabled, or
+ * `undefined` when unset (leaving callers to use transaction-auto behavior).
+ */
+export async function resolveAfterCommitDefault(): Promise<boolean | undefined> {
+  const envVal = process.env.QUEUE_AFTER_COMMIT
+  if (envVal === 'true' || envVal === '1')
+    return true
+  if (envVal === 'false' || envVal === '0')
+    return false
+
+  try {
+    const { queue: queueConfig } = await import('@stacksjs/config')
+    const configured = (queueConfig as { afterCommit?: unknown } | undefined)?.afterCommit
+    if (typeof configured === 'boolean')
+      return configured
+  }
+  catch {
+    // Config not initialized — treat as unset
+  }
+  return undefined
+}

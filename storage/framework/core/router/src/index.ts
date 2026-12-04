@@ -144,14 +144,54 @@ export { createTypedRouter } from './typed-router'
 // raw path string it can never match a policy against.
 export {
   clearRouteModelBindings,
+  createModelClassResolver,
   defineRouteModelBinding,
+  getRouteModelColumn,
+  hasRouteModelBindings,
+  isSoftDeletedModel,
+  parseRouteParamBindings,
+  registerRouteModelColumn,
   resolveRouteModel,
   routeModelBindings,
   setRouteModelFallback,
+  verifyScopedBinding,
+  type BindableModelLike,
+  type ParsedRouteParamBindings,
+  type ResolveRouteModelOptions,
   type RouteModelContext,
   type RouteModelResolution,
   type RouteModelResolver,
 } from './route-model-binding'
+
+// Post-response deferred execution (Laravel 11/12 `defer()` parity).
+export {
+  DEFER_FALLBACK_KEY,
+  DEFER_STORAGE_KEY,
+  defer,
+  DeferredCallback,
+  flushDeferred,
+  getDeferredCallbacks,
+  runDeferredCallbacks,
+  runWithDeferredScope,
+  withoutDefer,
+  type DeferredFn,
+  type DeferredScope,
+} from './defer'
+
+// Compiled route manifest caching (for `buddy route:cache` / `route:clear`).
+export {
+  clearRouteCache,
+  defaultRouteCachePath,
+  hasRouteCache,
+  readRouteCache,
+  ROUTE_CACHE_VERSION,
+  serializeRouteManifest,
+  writeRouteCache,
+  type CachedRedirectEntry,
+  type CachedRouteEntry,
+  type RouteCacheManifest,
+  type RouteCacheSerializeOptions,
+} from './route-cache'
 
 // Export JSON-vs-HTML negotiation predicate so userland can short-circuit
 // the same decision the framework makes in formatResult / error-handler.

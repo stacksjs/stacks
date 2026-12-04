@@ -13,6 +13,7 @@ export type OAuthTokenProtocolErrorCode
 export interface OAuthTokenResponseOptions {
   clientAuthenticatedWithBasic?: boolean
   basicRealm?: string
+  idToken?: string
 }
 
 const TOKEN_HEADERS = {
@@ -50,6 +51,7 @@ export function oauthTokenExchangeResponse(
     token_type: token.tokenType,
     expires_in: token.expiresIn,
     ...(token.refreshToken ? { refresh_token: token.refreshToken } : {}),
+    ...(options.idToken ? { id_token: options.idToken } : {}),
     scope: token.scopes.join(' '),
   }), {
     status: 200,

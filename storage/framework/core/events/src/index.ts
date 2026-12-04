@@ -17,6 +17,8 @@
  */
 
 
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 export type EventType = string | symbol
 
 /**
@@ -116,6 +118,128 @@ export interface Emitter<Events extends EventMap> {
 
   /** How many handlers are registered for a type — exact match only, no patterns. */
   listenerCount: (_type: keyof Events | '*') => number
+
+  /**
+   * Buffer matching events emitted during `callback` and dispatch them in order
+   * once `callback` resolves. If `callback` throws, buffered events are discarded.
+   */
+  defer: <T>(_callback: () => T | Promise<T>, _eventsToDefer?: Array<keyof Events | EventType>) => Promise<T>
+}
+
+interface DeferredDispatch {
+  emitter: Emitter<any>
+  type: EventType
+  event: unknown
+  mode: 'emit' | 'emitAsync' | 'emitAndCollect' | 'emitAndCollectInPlace'
+}
+
+interface DeferFrame {
+  filter: Set<EventType> | null
+  targetEmitter: Emitter<any> | null
+  queue: DeferredDispatch[]
+}
+
+const DEFER_STORAGE_SLOT = Symbol.for('stacks.events.deferStorage')
+
+function getDeferStorage(): AsyncLocalStorage<DeferFrame[]> {
+  const g = globalThis as unknown as Record<symbol, AsyncLocalStorage<DeferFrame[]> | undefined>
+  return g[DEFER_STORAGE_SLOT] ??= new AsyncLocalStorage<DeferFrame[]>()
+}
+
+function frameMatches(frame: DeferFrame, target: Emitter<any>, type: EventType): boolean {
+  if (frame.targetEmitter !== null && frame.targetEmitter !== target)
+    return false
+  if (frame.filter === null)
+    return true
+  return frame.filter.has(type)
+}
+
+function findMatchingDeferFrame(
+  frames: DeferFrame[] | undefined,
+  target: Emitter<any>,
+  type: EventType,
+): DeferFrame | undefined {
+  if (!frames || frames.length === 0)
+    return undefined
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const frame = frames[i]!
+    if (frameMatches(frame, target, type))
+      return frame
+  }
+  return undefined
+}
+
+function tryDeferDispatch(
+  target: Emitter<any>,
+  type: EventType,
+  event: unknown,
+  mode: DeferredDispatch['mode'],
+): boolean {
+  const frames = getDeferStorage().getStore()
+  const frame = findMatchingDeferFrame(frames, target, type)
+  if (!frame)
+    return false
+  frame.queue.push({ emitter: target, type, event, mode })
+  return true
+}
+
+async function runDeferredScope<T>(
+  callback: () => T | Promise<T>,
+  eventsToDefer: EventType[] | undefined,
+  targetEmitter: Emitter<any> | null,
+): Promise<T> {
+  const storage = getDeferStorage()
+  const parentFrames = storage.getStore() ?? []
+  const frame: DeferFrame = {
+    filter: eventsToDefer && eventsToDefer.length > 0 ? new Set(eventsToDefer) : null,
+    targetEmitter,
+    queue: [],
+  }
+
+  // If callback throws/rejects, `frame.queue` is discarded automatically.
+  const result = await storage.run([...parentFrames, frame], () => callback())
+
+  // Flush buffered events in order under the parent defer context:
+  // if an outer defer frame also covers an event, promote it there;
+  // otherwise dispatch it now.
+  await storage.run(parentFrames, async () => {
+    for (const item of frame.queue) {
+      const parentMatch = findMatchingDeferFrame(parentFrames, item.emitter, item.type)
+      if (parentMatch) {
+        parentMatch.queue.push(item)
+        continue
+      }
+      if (item.mode === 'emitAsync') {
+        await item.emitter.emitAsync(item.type as never, item.event as never)
+      }
+      else if (item.mode === 'emitAndCollect') {
+        await item.emitter.emitAndCollect(item.type as never, item.event as never)
+      }
+      else if (item.mode === 'emitAndCollectInPlace') {
+        await item.emitter.emitAndCollectInPlace(item.type as never, item.event as never)
+      }
+      else {
+        item.emitter.emit(item.type as never, item.event as never)
+      }
+    }
+  })
+
+  return result
+}
+
+/**
+ * Buffer events dispatched while `callback` runs and flush them in order once
+ * `callback` resolves. If `callback` throws or rejects, all buffered events are
+ * discarded. Supports nested `deferEvents` scopes via `AsyncLocalStorage`.
+ *
+ * Pass `eventsToDefer` to defer only specific event names (all other events
+ * dispatch immediately); omit it to defer every event.
+ */
+export async function deferEvents<T>(
+  callback: () => T | Promise<T>,
+  eventsToDefer?: EventType[],
+): Promise<T> {
+  return await runDeferredScope(callback, eventsToDefer, null)
 }
 
 const ASYNC_HANDLER_TAG = Symbol.for('stacks.events.handler.error')
@@ -248,6 +372,9 @@ export function createEmitter<Events extends EventMap>(
   }
 
   function emit(type: any, evt?: any) {
+    if (tryDeferDispatch(self, type, evt, 'emit'))
+      return
+
     // Snapshot the relevant handler arrays so a handler that mutates the
     // map (e.g. via `once` removal) doesn't trip iteration. Sort by
     // priority (stacksjs/stacks#1878 E-2) — higher runs first; same
@@ -309,6 +436,9 @@ export function createEmitter<Events extends EventMap>(
   }
 
   async function emitAsync(type: any, evt?: any): Promise<unknown[]> {
+    if (tryDeferDispatch(self, type, evt, 'emitAsync'))
+      return []
+
     const results: unknown[] = []
 
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
@@ -360,6 +490,9 @@ export function createEmitter<Events extends EventMap>(
    * ```
    */
   async function emitAndCollect(type: any, evt?: any): Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>> {
+    if (tryDeferDispatch(self, type, evt, 'emitAndCollect'))
+      return []
+
     const results: Array<{ ok: true, value: unknown } | { ok: false, error: Error }> = []
 
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
@@ -397,6 +530,9 @@ export function createEmitter<Events extends EventMap>(
   }
 
   function emitAndCollectInPlace(type: any, evt?: any): HandlerOutcome[] | Promise<HandlerOutcome[]> {
+    if (tryDeferDispatch(self, type, evt, 'emitAndCollectInPlace'))
+      return []
+
     // Every matching handler, in dispatch order: exact, then patterns, then '*'.
     const calls: Array<() => unknown> = []
     const queue = (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean): void => {
@@ -451,7 +587,28 @@ export function createEmitter<Events extends EventMap>(
     return outcomes
   }
 
-  return { all: map, on, once, off, emit, emitAsync, emitAndCollect, emitAndCollectInPlace, removeAllListeners, listenerCount } as Emitter<Events>
+  function defer<T>(
+    callback: () => T | Promise<T>,
+    eventsToDefer?: Array<keyof Events | EventType>,
+  ): Promise<T> {
+    return runDeferredScope(callback, eventsToDefer as EventType[] | undefined, self)
+  }
+
+  const self: Emitter<Events> = {
+    all: map,
+    on,
+    once,
+    off,
+    emit,
+    emitAsync,
+    emitAndCollect,
+    emitAndCollectInPlace,
+    removeAllListeners,
+    listenerCount,
+    defer,
+  } as Emitter<Events>
+
+  return self
 }
 
 /**
@@ -838,6 +995,22 @@ const useListen: Listen = emitter.on
 const once: Listen = emitter.once
 const off: Off = emitter.off
 
+/**
+ * Laravel-style `Event` facade exposing `Event.defer(...)` alongside `dispatch`,
+ * `listen`, `once`, and `off`.
+ */
+export const Event = {
+  defer: deferEvents,
+  dispatch,
+  dispatchAsync,
+  dispatchAndCollect,
+  dispatchAndCollectInPlace,
+  listen,
+  on: listen,
+  once,
+  off,
+}
+
 export {
   all,
   dispatch,
@@ -857,8 +1030,8 @@ export {
 // Boot-time listener auto-discovery (stacksjs/stacks#1878 E-3,
 // closing F-3 from #1874). Scans `app/Listeners/**/*.ts` for
 // default-exported `{ listensTo, handle }` modules and registers them.
-export { appListenersBooted, bootAppListeners, defineListener, discoverListeners, registerAppListeners, resetListenerRegistry, resetNameRegistries } from './discover'
-export type { EventSubscription, ListenerModule, SubscriptionPayload } from './discover'
+export { appListenersBooted, bootAppListeners, defineListener, discoverListeners, registerAppListeners, registerListener, resetListenerRegistry, resetNameRegistries } from './discover'
+export type { EventSubscription, ListenerModule, QueuedListenerOptions, ShouldQueue, SubscriptionPayload } from './discover'
 
 // Singleton-friendly scope alias (#1878 E-5). Use to create a
 // per-tenant / per-plugin wrapper that auto-prefixes event names.

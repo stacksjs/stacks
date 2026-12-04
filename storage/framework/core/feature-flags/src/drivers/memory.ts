@@ -1,4 +1,4 @@
-import type { FeatureDriver, FeatureValue } from '../types'
+import type { FeatureDriver, FeatureLookupPair, FeatureLookupResult, FeatureValue } from '../types'
 import { normalizeFeatureValue } from '../value'
 
 export interface MemoryFeatureFlagDriverOptions {
@@ -20,6 +20,17 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
   async get(name: string, scopeKey: string): Promise<FeatureValue | undefined> {
     const value = this.values.get(scopeKey)?.get(name)
     return value === undefined ? undefined : this.clone(value)
+  }
+
+  async getMany(pairs: readonly FeatureLookupPair[]): Promise<FeatureLookupResult[]> {
+    return pairs.map(({ name, scope }) => {
+      const value = this.values.get(scope)?.get(name)
+      return {
+        name,
+        scope,
+        value: value === undefined ? undefined : this.clone(value),
+      }
+    })
   }
 
   async set(name: string, scopeKey: string, value: FeatureValue): Promise<void> {

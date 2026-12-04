@@ -37,10 +37,12 @@ export * from './documents'
 // Personalization, sentiment & classification
 export * from './personalization'
 
-// Model Context Protocol (MCP) client
+// Model Context Protocol (MCP) client & servers
 export * from './mcp'
 export * from './mcp-server'
+export * from './mcp-stdio'
 export * from './router-mcp'
+export * from './dev-mcp'
 
 export * from './models'
 

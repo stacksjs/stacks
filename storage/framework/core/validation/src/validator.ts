@@ -14,8 +14,8 @@ import { applyFieldMessages } from './messages'
 import { beginValidation, reportError } from './reporter'
 import { schema } from './schema'
 
-export { validate } from './request-validator'
-export type { ValidationRules, ValidateOptions } from './request-validator'
+export { validate, validateWithBag } from './request-validator'
+export type { RequestLike, ValidateOptions, ValidationRuleDefinition, ValidationRules } from './request-validator'
 
 // Inlined glob helper. Importing `globSync` from `@stacksjs/storage` would
 // pull in the storage facade, which statically imports `@stacksjs/config`.
@@ -299,21 +299,33 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
     throw new HttpError(500, getErrorMessage(error) || 'An unexpected validation error occurred')
   }
 }
+const ASYNC_ONLY_SYMBOL = Symbol.for('stacks.validation.validateAsyncOnly')
+
 async function runFieldAsyncValidators(
   rules: Record<string, Validator<any>>,
   params: RequestData,
 ): Promise<Record<string, { message: string }[]> | null> {
   const errors: Record<string, { message: string }[]> = Object.create(null)
   for (const [field, rule] of Object.entries(rules)) {
-    const validateAsync = (rule as { validateAsync?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> }> } | undefined)?.validateAsync
-    if (typeof validateAsync !== 'function')
+    const candidate = rule as {
+      validateAsync?: (value: unknown, fieldName?: string) => Promise<{ valid: boolean, errors: Array<{ message: string }> | Record<string, Array<{ message: string }>> }>
+      [ASYNC_ONLY_SYMBOL]?: (value: unknown) => Promise<{ valid: boolean, errors: Array<{ message: string }> | Record<string, Array<{ message: string }>> }>
+    } | undefined
+    const fn = candidate?.[ASYNC_ONLY_SYMBOL] ?? candidate?.validateAsync
+    if (typeof fn !== 'function')
       continue
     const value = params[field]
     if (value === undefined || value === null)
       continue
-    const asyncResult = await validateAsync.call(rule, value)
+    const asyncResult = await fn.call(rule, value, field)
     if (!asyncResult.valid) {
-      errors[field] = asyncResult.errors
+      if (Array.isArray(asyncResult.errors)) {
+        errors[field] = asyncResult.errors
+      }
+      else {
+        for (const [nested, list] of Object.entries(asyncResult.errors))
+          errors[`${field}.${nested}`] = list
+      }
     }
   }
   return Object.keys(errors).length > 0 ? errors : null

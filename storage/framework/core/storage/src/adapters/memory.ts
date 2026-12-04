@@ -1,4 +1,6 @@
 import { Buffer } from 'node:buffer'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import process from 'node:process'
 import type {
   ChecksumOptions,
   DirectoryEntry,
@@ -26,20 +28,140 @@ interface MemoryFile {
   lastModified: number
 }
 
+export interface InMemoryStorageOptions {
+  /** Optional base URL for signed URLs (defaults to `memory://`). */
+  baseUrl?: string
+  /** Optional HMAC-SHA256 secret (falls back to `APP_KEY`, then a per-process ephemeral key). */
+  secret?: string
+}
+
+export interface SignedMemoryUrlVerification {
+  valid: boolean
+  path?: string
+  expires?: number
+  reason?: 'malformed' | 'bad_signature' | 'expired'
+}
+
+let ephemeralMemorySigningSecret: string | undefined
+
+function resolveMemorySigningSecret(explicitSecret?: string): string {
+  if (explicitSecret && explicitSecret.length > 0)
+    return explicitSecret
+  const envKey = process.env.APP_KEY?.trim()
+  if (envKey && envKey.length > 0)
+    return envKey
+  if (!ephemeralMemorySigningSecret) {
+    ephemeralMemorySigningSecret = randomBytes(32).toString('hex')
+  }
+  return ephemeralMemorySigningSecret
+}
+
+function encodePathSegments(path: string): string {
+  return path
+    .split('/')
+    .map(segment => encodeURIComponent(segment))
+    .join('/')
+}
+
+function decodePathSegments(rawPath: string): string {
+  return rawPath
+    .replace(/^\/+/, '')
+    .split('/')
+    .map(segment => decodeURIComponent(segment))
+    .join('/')
+}
+
+function computeMemorySignature(signedPath: string, expires: number, secret: string): string {
+  return createHmac('sha256', secret)
+    .update(`${signedPath}:${expires}`)
+    .digest('hex')
+}
+
+/**
+ * Verify an HMAC-SHA256 signed URL produced by `InMemoryStorageAdapter.signedUrl()`
+ * or `Storage.fake()` + `Storage.temporaryUrl()`.
+ */
+export function verifySignedMemoryUrl(
+  url: string,
+  secret?: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): SignedMemoryUrlVerification {
+  if (typeof url !== 'string' || url.length === 0)
+    return { valid: false, reason: 'malformed' }
+
+  let rawPath: string
+  let params: URLSearchParams
+
+  if (url.startsWith('memory://')) {
+    const rest = url.slice('memory://'.length)
+    const qIdx = rest.indexOf('?')
+    if (qIdx === -1)
+      return { valid: false, reason: 'malformed' }
+    rawPath = rest.slice(0, qIdx)
+    params = new URLSearchParams(rest.slice(qIdx + 1))
+  }
+  else {
+    try {
+      const parsed = new URL(url)
+      rawPath = parsed.pathname.replace(/^\/+/, '')
+      params = parsed.searchParams
+    }
+    catch {
+      return { valid: false, reason: 'malformed' }
+    }
+  }
+
+  const expiresRaw = params.get('expires')
+  const signature = params.get('signature')
+  if (!expiresRaw || !signature || !/^\d+$/.test(expiresRaw))
+    return { valid: false, reason: 'malformed' }
+
+  const expires = Number(expiresRaw)
+  if (!Number.isSafeInteger(expires))
+    return { valid: false, reason: 'malformed' }
+
+  let decodedPath: string
+  try {
+    decodedPath = decodePathSegments(rawPath)
+  }
+  catch {
+    return { valid: false, reason: 'malformed' }
+  }
+
+  const resolvedSecret = resolveMemorySigningSecret(secret)
+  const expectedSig = computeMemorySignature(decodedPath, expires, resolvedSecret)
+  const expectedBuf = Buffer.from(expectedSig, 'utf8')
+  const providedBuf = Buffer.from(signature, 'utf8')
+
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return { valid: false, reason: 'bad_signature' }
+  }
+
+  if (nowSeconds >= expires) {
+    return { valid: false, path: decodedPath, expires, reason: 'expired' }
+  }
+
+  return { valid: true, path: decodedPath, expires }
+}
+
 /**
  * In-memory storage adapter for testing and temporary storage
  */
 export class InMemoryStorageAdapter implements StorageAdapter {
-  private files: Map<string, MemoryFile>
-  private directories: Set<string>
+  protected files: Map<string, MemoryFile>
+  protected directories: Set<string>
+  protected baseUrl?: string
+  protected signingSecret?: string
 
-  constructor() {
+  constructor(options: InMemoryStorageOptions = {}) {
     this.files = new Map()
     this.directories = new Set()
     this.directories.add('') // Root directory
+    this.baseUrl = options.baseUrl
+    this.signingSecret = options.secret
   }
 
-  private normalizePath(path: string): string {
+  protected normalizePath(path: string): string {
     return path.replace(/^\/+/, '').replace(/\/+$/, '')
   }
 
@@ -434,26 +556,48 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   }
 
   async temporaryUrl(path: string, options: TemporaryUrlOptions): Promise<string> {
-    const expiry = normalizeExpiryToDate(options.expiresIn)
-    const token = Buffer.from(`${path}:${expiry.getTime()}`).toString('base64url')
-    return `http://localhost/temp/${token}`
+    return this.signedUrl(path, { expiresIn: options.expiresIn })
   }
 
   /**
-   * In-memory storage has no addressable URL surface — there's no
-   * filesystem or network endpoint that can serve the file back to a
-   * remote client. Throw a clear error so callers don't silently
-   * receive a useless URL when they accidentally use the memory
-   * adapter in a non-test path.
+   * Generate an HMAC-SHA256 signed URL for an in-memory file so
+   * `Storage.fake()` + `Storage.temporaryUrl()` / `signedUrl()` work seamlessly in tests.
+   *
+   * Verify with {@link verifySignedMemoryUrl}.
    *
    * @example
    * ```ts
-   * Storage.disk('memory').signedUrl('foo.txt', { expiresIn: 60 })
-   * // → Error: signedUrl is not supported on the in-memory adapter…
+   * const url = await Storage.fake().signedUrl('reports/q1.pdf', { expiresIn: 60 })
+   * // → memory://reports/q1.pdf?expires=...&signature=...
    * ```
    */
-  async signedUrl(_path: string, _options: SignedUrlOptions): Promise<string> {
-    throw new Error('[storage/memory] signedUrl is not supported on the in-memory adapter - switch to local or s3 disk for signed URL generation.')
+  async signedUrl(path: string, options: SignedUrlOptions): Promise<string> {
+    const normalized = this.normalizePath(path)
+    const expiry = normalizeExpiryToDate(options.expiresIn)
+    const expires = Math.floor(expiry.getTime() / 1000)
+    const secret = resolveMemorySigningSecret(this.signingSecret)
+    const configuredBase = (options.baseUrl ?? this.baseUrl)?.replace(/\/+$/, '')
+
+    if (configuredBase) {
+      let signedPath = normalized
+      try {
+        const parsedBase = new URL(configuredBase)
+        const basePath = parsedBase.pathname.replace(/^\/+|\/+$/g, '')
+        if (basePath) {
+          signedPath = normalized ? `${basePath}/${normalized}` : basePath
+        }
+      }
+      catch {
+        // Non-standard baseUrl; sign normalized path directly.
+      }
+      const signature = computeMemorySignature(signedPath, expires, secret)
+      const encoded = encodePathSegments(normalized)
+      return `${configuredBase}/${encoded}?expires=${expires}&signature=${signature}`
+    }
+
+    const signature = computeMemorySignature(normalized, expires, secret)
+    const encoded = encodePathSegments(normalized)
+    return `memory://${encoded}?expires=${expires}&signature=${signature}`
   }
 
   async checksum(path: string, options: ChecksumOptions = {}): Promise<string> {
@@ -504,6 +648,6 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 /**
  * Create an in-memory storage adapter instance
  */
-export function createMemoryStorage(): InMemoryStorageAdapter {
-  return new InMemoryStorageAdapter()
+export function createMemoryStorage(options?: InMemoryStorageOptions): InMemoryStorageAdapter {
+  return new InMemoryStorageAdapter(options)
 }

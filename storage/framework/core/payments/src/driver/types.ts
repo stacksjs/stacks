@@ -44,6 +44,10 @@ export type PaymentOperation =
   | 'paymentMethods'
   | 'subscriptions'
   | 'webhooks'
+  | 'billingPortal'
+  | 'invoices'
+  | 'subscriptionQuantity'
+  | 'coupons'
 
 export interface Customer {
   /** The provider's id for this payer: a Stripe customer, an Adyen shopper reference, a Paddle customer. */
@@ -128,8 +132,10 @@ export interface CheckoutRequest {
   metadata?: Record<string, string>
   /** In `subscription` mode, days before the first charge. */
   trialDays?: number
-  /** Let the payer enter a promotion code. Stripe only. */
+  /** Let the payer enter a promotion code. Stripe & Lemon Squeezy. */
   allowPromotionCodes?: boolean
+  /** Pre-apply a provider discount code or discount ID at checkout (Paddle `dsc_...`, Lemon Squeezy discount code). */
+  discountCode?: string
   /** Have the provider calculate tax. Stripe only (Stripe Tax). */
   automaticTax?: boolean
   /** Let a business payer enter its tax id (VAT and equivalents). Stripe only. */
@@ -265,6 +271,32 @@ export interface RefundOptions {
   idempotencyKey?: string
 }
 
+export interface BillingPortalSession {
+  id: string | null
+  url: string
+  raw: unknown
+}
+
+export interface DriverInvoice {
+  id: string
+  number: string | null
+  status: string
+  created: Date
+  total: Money
+  invoiceUrl: string | null
+  invoicePdf: string | null
+  raw: unknown
+}
+
+export interface DriverQuantityUpdateOptions {
+  priceId?: string
+  proration?: 'create_prorations' | 'none' | 'always_invoice'
+}
+
+export interface DriverCouponOptions {
+  effectiveFrom?: 'immediately' | 'next_billing_period'
+}
+
 export interface PaymentDriver {
   readonly name: string
   readonly capabilities: ReadonlySet<PaymentOperation>
@@ -283,6 +315,14 @@ export interface PaymentDriver {
   subscribe: (payer: Payer, price: string, options?: { type?: string }) => Promise<SubscriptionSummary>
   cancelSubscription: (subscriptionId: string, options?: { atPeriodEnd?: boolean }) => Promise<SubscriptionSummary>
   subscriptions: (payer: Payer) => Promise<SubscriptionSummary[]>
+  /** Optional customer billing portal link. */
+  createBillingPortalSession?: (payer: Payer, options?: { returnUrl?: string, subscriptionIds?: string[] }) => Promise<BillingPortalSession>
+  /** Optional invoice listing for a payer. */
+  listInvoices?: (payer: Payer, options?: { limit?: number }) => Promise<DriverInvoice[]>
+  /** Optional subscription seat/quantity update. */
+  updateSubscriptionQuantity?: (subscriptionId: string, quantity: number, options?: DriverQuantityUpdateOptions) => Promise<SubscriptionSummary>
+  /** Optional active-subscription coupon/discount application. */
+  applyCoupon?: (subscriptionId: string, couponId: string, options?: DriverCouponOptions) => Promise<SubscriptionSummary>
   /** Verify a webhook delivery and translate it. Throws on a signature that does not verify. */
   verifyWebhook: (request: WebhookRequest) => Promise<PaymentEvent[]>
   /** The response the provider expects once a delivery has been handled. */

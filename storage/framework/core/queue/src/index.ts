@@ -26,6 +26,7 @@ export * from './bun-queue'
 // Stacks Job class for file-based jobs (app/Jobs/*.ts)
 // =============================================================================
 export { Job } from './action'
+export type { JobConstructorOptions, JobPayloadArgs } from './action'
 export { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
 export { describeReservation, getReservationTtlSec, type ReservationLease } from './lease'
 export type { ProcessLeaseOwner } from './process-owner'
@@ -39,7 +40,69 @@ export { type ActionRunner, getActionRunner, setActionRunner } from './action-ru
 // Stacks job helper for dispatching file-based jobs
 // =============================================================================
 export { Jobs, job, jobBatch, runJob } from './job'
-export type { DispatchResult } from './job'
+export type { DispatchResult, JobDispatchOptions, RunJobOptions } from './job'
+
+// =============================================================================
+// Native Job Chaining (`Bus.chain` / `jobChain` / `ChainBuilder`)
+// =============================================================================
+export {
+  advanceJobChain,
+  Bus,
+  ChainBuilder,
+  failJobChain,
+  jobChain,
+} from './chain'
+export type {
+  ChainableJob,
+  ChainCatchHandler,
+  DispatchedChainResult,
+  NormalizedChainInput,
+} from './chain'
+
+// =============================================================================
+// Native Job Middleware (WithoutOverlapping, RateLimited, ThrottlesExceptions, Skip, FailOnException)
+// =============================================================================
+export {
+  FailOnException,
+  FailOnExceptionMiddlewareImpl,
+  JobPermanentFailError,
+  JobReleasedError,
+  RateLimited,
+  RateLimitedMiddlewareImpl,
+  resetMiddlewareStores,
+  runJobMiddleware,
+  Skip,
+  SkipMiddlewareImpl,
+  ThrottlesExceptions,
+  ThrottlesExceptionsMiddlewareImpl,
+  WithoutOverlapping,
+  WithoutOverlappingMiddlewareImpl,
+} from './middleware'
+export type {
+  ErrorConstructor,
+  ErrorMatcher,
+  JobMiddleware,
+  JobMiddlewareContext,
+  JobMiddlewareFn,
+  JobMiddlewareObject,
+  JobMiddlewareRunResult,
+  KeyResolver,
+  RateLimitedOptions,
+  SkipCondition,
+  ThrottlesExceptionsOptions,
+  WithoutOverlappingOptions,
+} from './middleware'
+
+// =============================================================================
+// Inline job registry (process-local fallback for inline Job instances & queued listeners)
+// =============================================================================
+export {
+  clearInlineJobs,
+  getInlineJob,
+  registerInlineJob,
+  unregisterInlineJob,
+} from './inline-registry'
+export type { InlineJobEntry } from './inline-registry'
 // Unique jobs (stacksjs/stacks#3571).
 export { acquireUniqueLock, releaseUniqueLock, renewUniqueLock, uniqueLockClaim, unlockUniqueJob } from './unique-lock'
 export type { UniqueJobOptions, UniqueLockClaim } from './unique-lock'
@@ -98,13 +161,25 @@ export type { CircuitBreakerConfig } from './circuit-breaker'
 // =============================================================================
 export {
   assertEnvelopeSerializable,
+  captureContextSnapshot,
   clearEnvelopeWarnings,
   createEnvelope,
+  decryptEnvelopePayload,
+  encryptEnvelopePayload,
   JOB_ENVELOPE_VERSION,
   parseEnvelope,
+  runWithContextSnapshot,
   serializeEnvelope,
 } from './envelope'
-export type { JobEnvelope, JobEnvelopeOptions, ParsedEnvelope } from './envelope'
+export type {
+  ChainEnvelopeState,
+  JobEnvelope,
+  JobEnvelopeExtra,
+  JobEnvelopeOptions,
+  JobLeaseOptions,
+  ParsedEnvelope,
+  SerializableChainStep,
+} from './envelope'
 
 // =============================================================================
 // Per-job progress + cancellation (cache-backed; safe across processes)
@@ -196,11 +271,15 @@ export {
   createQueueTester,
   expectJobToFail,
   fake,
+  FakeQueue,
   getFakeQueue,
   isFaked,
   QueueTester,
   restore,
   runJob as runTestJob,
+  type DispatchedBatchRecord,
+  type DispatchedChain,
+  type DispatchedChainStep,
   type DispatchedJob,
 } from './testing'
 
@@ -213,6 +292,7 @@ export {
   PendingBatch,
   getBatchCallbacks,
   isBatchCancelled,
+  pruneJobBatches,
   recordBatchJobCompletion,
   recordBatchJobFailure,
   type BatchableJob,
@@ -225,17 +305,21 @@ export {
 // Worker functions (for queue:work command)
 // =============================================================================
 export {
+  drainMemoryQueue,
   executeFailedJobs,
+  forgetFailedJob,
   getActiveJobCount,
   heartbeat,
   isWorkerRunning,
+  processNextMemoryJob,
+  pruneFailedJobs,
   retryFailedJob,
   startProcessor,
   stopProcessor,
 } from './worker'
 
 // =============================================================================
-// Redis queue driver
+// Queue drivers (Redis, Memory, SQS)
 // =============================================================================
 // Lazily loaded, so an app that does not use Redis does not pay for the driver
 // at import time. Reach it through `getRedisQueue()` rather than a subpath: the
@@ -246,7 +330,78 @@ export async function getRedisQueue() {
   return RedisQueue
 }
 
+export {
+  getMemoryQueue,
+  MemoryQueue,
+  resetMemoryQueues,
+} from './drivers/memory'
+export type {
+  MemoryFailedJob,
+  MemoryPushOptions,
+  MemoryQueueConfig,
+  MemoryQueueItem,
+} from './drivers/memory'
+
+export {
+  createSqsQueue,
+  getConfiguredSqsQueue,
+  signAwsV4Request,
+  SqsError,
+  SqsQueue,
+} from './drivers/sqs'
+export type {
+  SignedAwsRequest,
+  SqsMessage,
+  SqsMessageAttribute,
+  SqsQueueConfig,
+  SqsReceiveMessageOptions,
+  SqsSendMessageOptions,
+  SqsSendMessageResult,
+} from './drivers/sqs'
+
 export { resolveQueueDriver } from './driver'
+export type { QueueDriver } from './driver'
 
 export { aggregateWorkerMetrics, readWorkerSnapshots } from './worker-monitor'
 export type { WorkerMetrics, WorkerSnapshot } from './worker-monitor'
+
+// =============================================================================
+// Graceful worker restart signal (`buddy queue:restart`)
+// =============================================================================
+export {
+  clearQueueRestartSignal,
+  defaultQueueRestartFilePath,
+  getQueueRestartTimestamp,
+  shouldWorkerRestart,
+  signalQueueRestart,
+} from './restart'
+export type { QueueRestartOptions, QueueRestartStore } from './restart'
+
+// =============================================================================
+// Horizon-style multi-process supervisor & autoscaler
+// =============================================================================
+export {
+  computeBalancedProcesses,
+  createQueueSupervisor,
+  QueueSupervisor,
+} from './supervisor'
+export type {
+  BalanceConfig,
+  QueueDepthMetric,
+  QueueSupervisorOptions,
+  SpawnWorkerContext,
+  SupervisedWorkerHandle,
+  SupervisedWorkerStats,
+  SupervisorBalanceStrategy,
+  SupervisorEvent,
+  SupervisorEventType,
+  SupervisorState,
+  SupervisorStatus,
+  SupervisorWorkerStatus,
+} from './supervisor'
+
+// =============================================================================
+// Per-job scope isolation & observability helpers
+// =============================================================================
+export { recordJobObservability, runInJobScopes } from './observability'
+export type { JobObservabilityInput } from './observability'

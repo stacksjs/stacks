@@ -1,0 +1,500 @@
+/**
+ * Laravel 11/12 immutable `Uri` fluent builder and query-string inspector.
+ */
+
+export type UriQueryValue = string | number | boolean | null | undefined | UriQueryValue[] | { [key: string]: UriQueryValue }
+
+interface ParsedUriParts {
+  scheme: string | null
+  user: string | null
+  password: string | null
+  host: string | null
+  port: number | null
+  path: string
+  query: Record<string, unknown>
+  fragment: string | null
+}
+
+function cloneQueryValue(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.map(cloneQueryValue)
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = cloneQueryValue(v)
+    }
+    return out
+  }
+  return value
+}
+
+function cloneQuery(query: Record<string, unknown>): Record<string, unknown> {
+  return cloneQueryValue(query) as Record<string, unknown>
+}
+
+function parseQueryString(raw: string): Record<string, unknown> {
+  const cleaned = raw.startsWith('?') ? raw.slice(1) : raw
+  if (!cleaned)
+    return {}
+
+  const result: Record<string, unknown> = {}
+  const pairs = cleaned.split('&')
+
+  for (const pair of pairs) {
+    if (!pair)
+      continue
+
+    const eqIdx = pair.indexOf('=')
+    const rawKey = eqIdx === -1 ? pair : pair.slice(0, eqIdx)
+    const rawVal = eqIdx === -1 ? '' : pair.slice(eqIdx + 1)
+
+    const key = decodeURIComponent(rawKey.replace(/\+/g, ' '))
+    const value = decodeURIComponent(rawVal.replace(/\+/g, ' '))
+
+    // Support bracket array notation like `tags[]=a&tags[]=b` or `tags[0]=a`
+    const arrayMatch = /^([^\[]+)\[\d*\]$/.exec(key)
+    if (arrayMatch) {
+      const baseKey = arrayMatch[1]!
+      const existing = result[baseKey]
+      if (Array.isArray(existing)) {
+        existing.push(value)
+      }
+      else if (existing !== undefined) {
+        result[baseKey] = [existing, value]
+      }
+      else {
+        result[baseKey] = [value]
+      }
+      continue
+    }
+
+    // Support nested key notation like `filter[status]=active`
+    const nestedMatch = /^([^\[]+)\[([^\]]+)\]$/.exec(key)
+    if (nestedMatch) {
+      const baseKey = nestedMatch[1]!
+      const subKey = nestedMatch[2]!
+      const existing = result[baseKey]
+      const obj = existing && typeof existing === 'object' && !Array.isArray(existing)
+        ? (existing as Record<string, unknown>)
+        : {}
+      obj[subKey] = value
+      result[baseKey] = obj
+      continue
+    }
+
+    if (Object.prototype.hasOwnProperty.call(result, key)) {
+      const existing = result[key]
+      if (Array.isArray(existing)) {
+        existing.push(value)
+      }
+      else {
+        result[key] = [existing, value]
+      }
+    }
+    else {
+      result[key] = value
+    }
+  }
+
+  return result
+}
+
+function serializeQueryEntries(query: Record<string, unknown>): string[] {
+  const parts: string[] = []
+
+  const appendEntry = (key: string, value: unknown): void => {
+    if (value === undefined)
+      return
+
+    if (value === null) {
+      parts.push(encodeURIComponent(key))
+      return
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        appendEntry(`${key}[]`, item)
+      }
+      return
+    }
+
+    if (typeof value === 'object') {
+      for (const [subKey, subVal] of Object.entries(value as Record<string, unknown>)) {
+        appendEntry(`${key}[${subKey}]`, subVal)
+      }
+      return
+    }
+
+    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+  }
+
+  for (const [key, value] of Object.entries(query)) {
+    appendEntry(key, value)
+  }
+
+  return parts
+}
+
+function serializeQueryString(query: Record<string, unknown>): string {
+  return serializeQueryEntries(query).join('&')
+}
+
+function parseUriString(input: string): ParsedUriParts {
+  const trimmed = input.trim()
+  if (!trimmed) {
+    return {
+      scheme: null,
+      user: null,
+      password: null,
+      host: null,
+      port: null,
+      path: '',
+      query: {},
+      fragment: null,
+    }
+  }
+
+  // Full URI with scheme (e.g. `https://example.com:8080/path?a=1#frag`)
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
+  if (hasScheme) {
+    const parsed = new URL(trimmed)
+    const scheme = parsed.protocol.replace(/:$/, '')
+    const port = parsed.port ? Number(parsed.port) : null
+    const fragment = parsed.hash ? parsed.hash.slice(1) : null
+    // Preserve empty path when original had no trailing slash after authority
+    let path = parsed.pathname
+    const afterScheme = trimmed.slice(trimmed.indexOf('://') + 3)
+    const authorityEnd = afterScheme.search(/[/?#]/)
+    if (authorityEnd === -1 || afterScheme[authorityEnd] !== '/') {
+      if (path === '/')
+        path = ''
+    }
+
+    return {
+      scheme,
+      user: parsed.username ? decodeURIComponent(parsed.username) : null,
+      password: parsed.password ? decodeURIComponent(parsed.password) : null,
+      host: parsed.hostname || null,
+      port,
+      path,
+      query: parseQueryString(parsed.search),
+      fragment,
+    }
+  }
+
+  // Relative URI (`/posts/1?sort=asc#top` or `posts/1?a=1`)
+  let rest = trimmed
+  let fragment: string | null = null
+  const hashIdx = rest.indexOf('#')
+  if (hashIdx !== -1) {
+    fragment = rest.slice(hashIdx + 1)
+    rest = rest.slice(0, hashIdx)
+  }
+
+  let queryStr = ''
+  const qIdx = rest.indexOf('?')
+  if (qIdx !== -1) {
+    queryStr = rest.slice(qIdx + 1)
+    rest = rest.slice(0, qIdx)
+  }
+
+  return {
+    scheme: null,
+    user: null,
+    password: null,
+    host: null,
+    port: null,
+    path: rest,
+    query: parseQueryString(queryStr),
+    fragment,
+  }
+}
+
+/**
+ * Immutable query-string inspector returned by `uri.query()`.
+ */
+export class UriQueryString {
+  private readonly data: Record<string, unknown>
+
+  constructor(data: Record<string, unknown>) {
+    this.data = cloneQuery(data)
+  }
+
+  all(): Record<string, unknown> {
+    return cloneQuery(this.data)
+  }
+
+  get<T = unknown>(key: string, defaultValue?: T): T {
+    if (Object.prototype.hasOwnProperty.call(this.data, key))
+      return cloneQueryValue(this.data[key]) as T
+    return defaultValue as T
+  }
+
+  has(key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(this.data, key)
+  }
+
+  missing(key: string): boolean {
+    return !this.has(key)
+  }
+
+  string(key: string, defaultValue = ''): string {
+    if (!this.has(key))
+      return defaultValue
+    const val = this.data[key]
+    return val == null ? defaultValue : String(val)
+  }
+
+  integer(key: string, defaultValue = 0): number {
+    if (!this.has(key))
+      return defaultValue
+    const parsed = Number.parseInt(String(this.data[key]), 10)
+    return Number.isNaN(parsed) ? defaultValue : parsed
+  }
+
+  float(key: string, defaultValue = 0): number {
+    if (!this.has(key))
+      return defaultValue
+    const parsed = Number.parseFloat(String(this.data[key]))
+    return Number.isNaN(parsed) ? defaultValue : parsed
+  }
+
+  boolean(key: string, defaultValue = false): boolean {
+    if (!this.has(key))
+      return defaultValue
+    const raw = String(this.data[key]).toLowerCase()
+    if (raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes')
+      return true
+    if (raw === '0' || raw === 'false' || raw === 'off' || raw === 'no' || raw === '')
+      return false
+    return defaultValue
+  }
+
+  isEmpty(): boolean {
+    return Object.keys(this.data).length === 0
+  }
+
+  keys(): string[] {
+    return Object.keys(this.data)
+  }
+
+  toString(): string {
+    return serializeQueryString(this.data)
+  }
+
+  decode(): string {
+    return decodeURIComponent(this.toString())
+  }
+}
+
+/**
+ * Immutable fluent URI builder (Laravel 11/12 `Uri` parity).
+ */
+export class Uri {
+  private readonly parts: ParsedUriParts
+
+  private constructor(parts: ParsedUriParts) {
+    this.parts = {
+      ...parts,
+      query: cloneQuery(parts.query),
+    }
+  }
+
+  /** Parse a URI string (absolute or relative) into an immutable `Uri`. */
+  static of(uri = ''): Uri {
+    return new Uri(parseUriString(uri))
+  }
+
+  /** Alias for `Uri.of(uri)`. */
+  static to(uri: string): Uri {
+    return Uri.of(uri)
+  }
+
+  scheme(): string | null {
+    return this.parts.scheme
+  }
+
+  user(withPassword = false): string | null {
+    if (!this.parts.user)
+      return null
+    if (withPassword && this.parts.password !== null)
+      return `${this.parts.user}:${this.parts.password}`
+    return this.parts.user
+  }
+
+  password(): string | null {
+    return this.parts.password
+  }
+
+  host(): string | null {
+    return this.parts.host
+  }
+
+  port(): number | null {
+    return this.parts.port
+  }
+
+  path(): string {
+    return this.parts.path
+  }
+
+  pathSegments(): string[] {
+    return this.parts.path
+      .split('/')
+      .filter(segment => segment.length > 0)
+  }
+
+  query(): UriQueryString {
+    return new UriQueryString(this.parts.query)
+  }
+
+  fragment(): string | null {
+    return this.parts.fragment
+  }
+
+  withScheme(scheme: string | null): Uri {
+    const normalized = scheme ? scheme.replace(/:(\/\/)?$/, '').toLowerCase() : null
+    return new Uri({ ...this.parts, scheme: normalized })
+  }
+
+  withUser(user: string | null, password: string | null = null): Uri {
+    return new Uri({ ...this.parts, user, password: user ? password : null })
+  }
+
+  withHost(host: string | null): Uri {
+    return new Uri({ ...this.parts, host: host || null })
+  }
+
+  withPort(port: number | null): Uri {
+    return new Uri({ ...this.parts, port: port ?? null })
+  }
+
+  withPath(path: string): Uri {
+    return new Uri({ ...this.parts, path })
+  }
+
+  /** Merge `query` parameters into the existing query string (or replace when `merge` is `false`). */
+  withQuery(query: Record<string, unknown>, merge = true): Uri {
+    const next = merge ? cloneQuery(this.parts.query) : {}
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined)
+        delete next[k]
+      else
+        next[k] = cloneQueryValue(v)
+    }
+    return new Uri({ ...this.parts, query: next })
+  }
+
+  /** Add query parameters only for keys not already present in the URI. */
+  withQueryIfMissing(query: Record<string, unknown>): Uri {
+    const next = cloneQuery(this.parts.query)
+    for (const [k, v] of Object.entries(query)) {
+      if (!Object.prototype.hasOwnProperty.call(next, k) && v !== undefined) {
+        next[k] = cloneQueryValue(v)
+      }
+    }
+    return new Uri({ ...this.parts, query: next })
+  }
+
+  /** Remove one or more query parameter keys from the URI. */
+  withoutQuery(keys: string | readonly string[]): Uri {
+    const next = cloneQuery(this.parts.query)
+    const list = Array.isArray(keys) ? keys : [keys]
+    for (const key of list) {
+      delete next[key]
+    }
+    return new Uri({ ...this.parts, query: next })
+  }
+
+  /** Replace the entire query string with `query`. */
+  replaceQuery(query: Record<string, unknown>): Uri {
+    return this.withQuery(query, false)
+  }
+
+  /** Append one or more values onto an array query parameter without overwriting existing items. */
+  pushOntoQuery(key: string, value: unknown): Uri {
+    const next = cloneQuery(this.parts.query)
+    const valuesToAdd = Array.isArray(value) ? value.map(cloneQueryValue) : [cloneQueryValue(value)]
+    const existing = next[key]
+
+    if (Array.isArray(existing)) {
+      next[key] = [...existing, ...valuesToAdd]
+    }
+    else if (existing !== undefined) {
+      next[key] = [existing, ...valuesToAdd]
+    }
+    else {
+      next[key] = valuesToAdd
+    }
+
+    return new Uri({ ...this.parts, query: next })
+  }
+
+  withFragment(fragment: string | null): Uri {
+    const normalized = fragment === null ? null : fragment.replace(/^#/, '')
+    return new Uri({ ...this.parts, fragment: normalized })
+  }
+
+  toString(): string {
+    let out = ''
+
+    if (this.parts.scheme) {
+      out += `${this.parts.scheme}://`
+    }
+    else if (this.parts.host) {
+      out += '//'
+    }
+
+    if (this.parts.host) {
+      if (this.parts.user) {
+        out += encodeURIComponent(this.parts.user)
+        if (this.parts.password !== null) {
+          out += `:${encodeURIComponent(this.parts.password)}`
+        }
+        out += '@'
+      }
+      out += this.parts.host
+      if (this.parts.port !== null) {
+        const isDefaultHttp = this.parts.scheme === 'http' && this.parts.port === 80
+        const isDefaultHttps = this.parts.scheme === 'https' && this.parts.port === 443
+        if (!isDefaultHttp && !isDefaultHttps) {
+          out += `:${this.parts.port}`
+        }
+      }
+    }
+
+    if (this.parts.path) {
+      if (this.parts.host && !this.parts.path.startsWith('/')) {
+        out += `/${this.parts.path}`
+      }
+      else {
+        out += this.parts.path
+      }
+    }
+
+    const qs = serializeQueryString(this.parts.query)
+    if (qs) {
+      out += `?${qs}`
+    }
+
+    if (this.parts.fragment !== null) {
+      out += `#${this.parts.fragment}`
+    }
+
+    return out
+  }
+
+  /** Alias for `toString()`. */
+  value(): string {
+    return this.toString()
+  }
+
+  /** Return the percent-decoded URI string. */
+  decode(): string {
+    return decodeURIComponent(this.toString())
+  }
+
+  toJSON(): string {
+    return this.toString()
+  }
+}

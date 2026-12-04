@@ -6,7 +6,7 @@ export interface CacheOptions {
    * **Cache Driver**
    *
    * The cache driver that will be used by your application to store
-   * cached data. Supports 'memory', 'lru', 'redis', 'sqlite' and 'singlestore'.
+   * cached data. Supports 'memory', 'lru', 'redis', 'sqlite', 'singlestore' and 'failover'.
    *
    * The 'singlestore' driver persists cache entries in a SingleStore
    * rowstore table (with epoch-based TTL) — useful when you want a single
@@ -14,7 +14,7 @@ export interface CacheOptions {
    *
    * @default "memory"
    */
-  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru'
+  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
 
   /**
    * **Cache Prefix**
@@ -209,6 +209,23 @@ export interface CacheOptions {
        * @default true
        */
       useClones?: boolean
+    }
+
+    /**
+     * Ordered failover cache driver: tries each configured store in order and
+     * falls over seamlessly if a store throws.
+     */
+    failover?: {
+      /**
+       * Ordered list of store names to try (e.g. `['redis', 'sqlite', 'memory']`)
+       */
+      stores?: string[]
+
+      /**
+       * Suppress warning logs when failing over to the next store
+       * @default false
+       */
+      silent?: boolean
     }
   }
 }

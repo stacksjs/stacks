@@ -72,6 +72,7 @@ import { sqlHelpers } from './sql-helpers'
 import { GENERATED_MIGRATION_MARKER, isGeneratedMigration } from './generated-migration-marker'
 import { trackIgnoredGeneratedMigrations } from './ignored-migrations'
 import { modelDatabaseExtensionStatements } from './model-extensions'
+import { assertDestructiveCommandAllowed, assertSafeMigrationSql, DestructiveCommandProhibitedError, isDestructiveCommandsProhibited } from './destructive-commands'
 
 export { enumTypesCreatedBy, sqlStatementsOf } from './sql-statements'
 
@@ -2016,6 +2017,21 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // The app's config/database.ts, before anything reads the connection (see `dbConfig`).
   await ensureDatabaseConfigLoaded()
 
+  if (isDestructiveCommandsProhibited()) {
+    const pending = await pendingMigrationFiles()
+    const dir = migrationDirectory(getDialect())
+    for (const file of pending) {
+      try {
+        const sql = readFileSync(join(dir, file), 'utf8')
+        assertSafeMigrationSql(sql, `migrate (${file})`)
+      }
+      catch (error) {
+        if (error instanceof DestructiveCommandProhibitedError)
+          return err(error)
+      }
+    }
+  }
+
   const startedAt = Date.now()
   // Before anything adapts the corpus, so nothing adapts the committed files.
   configureQueryBuilder()
@@ -2489,6 +2505,9 @@ const FRAMEWORK_TABLES = [
  * Reset the database (drop all tables)
  */
 export async function resetDatabase(): Promise<Result<string, Error>> {
+  if (isDestructiveCommandsProhibited())
+    return err(new DestructiveCommandProhibitedError('resetDatabase / migrate:fresh / migrate:reset / db:wipe'))
+
   // The app's config/database.ts, before anything reads the connection (see `dbConfig`).
   await ensureDatabaseConfigLoaded()
 
@@ -2602,6 +2621,7 @@ async function dropOrphanedEnumTypes(): Promise<void> {
  * Drop framework-managed tables (OAuth, passkeys, jobs, etc.)
  */
 async function dropFrameworkTables(dialect: 'sqlite' | 'mysql' | 'vitess' | 'postgres'): Promise<void> {
+  assertDestructiveCommandAllowed('dropFrameworkTables')
   // Disable foreign key checks for MySQL to avoid constraint issues
   if (dialect === 'mysql' || dialect === 'vitess') {
     try {
@@ -3254,11 +3274,14 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
       ...(full ? { full: true } : {}),
     })
 
-    if (options.allowDestructive === false) {
+    if (options.allowDestructive === false || isDestructiveCommandsProhibited()) {
       const operations = await relevantMigrationOperations(result.operations ?? [], protectedTables)
       const destructive = operations.find(operation => operation.destructive)
-      if (destructive)
+      if (destructive) {
+        if (isDestructiveCommandsProhibited())
+          return err(new DestructiveCommandProhibitedError(`generateMigrations (${destructive.table})`))
         return err(new Error(`Potentially destructive change to ${destructive.table}. Review it with buddy generate:migrations.`))
+      }
     }
 
     // Never write a migration that drops a framework-managed column: those are

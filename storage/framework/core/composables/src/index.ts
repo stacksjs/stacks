@@ -29,13 +29,20 @@ export { createFetch } from './createFetch'
 // Query / Mutation (stacksjs/stacks#1939)
 export { createQueryClient, queryClient, useMutation, useQuery } from './useQuery'
 export type {
+  PrefetchQueryOptions,
   QueryClient,
+  QueryDocumentLike,
   QueryKey,
+  QueryMatcher,
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from './useQuery'
+export { usePrefetch } from './usePrefetch'
+export type { PrefetchFetcher, UsePrefetchOptions, UsePrefetchReturn } from './usePrefetch'
+export { useOptimistic } from './useOptimistic'
+export type { OptimisticHandle, OptimisticMutateOptions, UseOptimisticReturn } from './useOptimistic'
 
 // Form primitive (stacksjs/stacks#1940)
 export { emptyCategories, OPTIONAL_CATEGORIES, parseDecision, useCookieConsent } from './useCookieConsent'
@@ -48,6 +55,13 @@ export type {
   UseFormResult,
   ValidationMode,
 } from './useForm'
+export { useUnsavedChanges } from './useUnsavedChanges'
+export type {
+  UnsavedChangesSource,
+  UnsavedChangesWindowLike,
+  UseUnsavedChangesOptions,
+  UseUnsavedChangesReturn,
+} from './useUnsavedChanges'
 
 // Date / Time
 export { useDateFormat } from './useDateFormat'
@@ -74,6 +88,8 @@ export { useIntervalFn } from './useIntervalFn'
 export { useTimeout } from './useTimeout'
 export { useTimeoutFn } from './useTimeoutFn'
 export { useTimeoutPoll } from './useTimeoutPoll'
+export { usePoll } from './usePoll'
+export type { PollDocumentLike, UsePollOptions, UsePollReturn } from './usePoll'
 export { useRafFn } from './useRafFn'
 export { useFps } from './useFps'
 
@@ -261,10 +277,12 @@ export { useFileDialog } from './useFileDialog'
 export { useEyeDropper } from './useEyeDropper'
 export { useTextareaAutosize } from './useTextareaAutosize'
 
-// Notifications / Vibration / Wake
+// Notifications / Vibration / Wake / Accessibility
 export { useWebNotification } from './useWebNotification'
 export { useVibrate } from './useVibrate'
 export { useWakeLock } from './useWakeLock'
+export { useReadAloud, type UseReadAloudOptions, type UseReadAloudReturn } from './useReadAloud'
+export { dispatchToast, useToast, type ToastItem, type ToastTone } from './useToast'
 
 // Workers
 export { useWebWorker, useWebWorkerFn } from './useWebWorker'

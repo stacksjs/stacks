@@ -5,6 +5,7 @@ import { MemoryFeatureFlagDriver } from './drivers/memory'
 import { FeatureFlagStoreError } from './errors'
 import { FeatureFlagManager } from './manager'
 
+export * from './directive'
 export * from './drivers'
 export * from './errors'
 export * from './manager'
@@ -50,3 +51,8 @@ export const Feature = new FeatureFlagManager({
 })
 
 export const featureFlags = Feature
+
+/** Run `fn` inside a per-request in-memory memoization cache on the global `Feature` facade. */
+export function runWithFeatureCache<T>(fn: () => T): T {
+  return Feature.runWithFeatureCache(fn)
+}

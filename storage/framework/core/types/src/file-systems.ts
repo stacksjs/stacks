@@ -63,11 +63,57 @@ export interface FileSystemOptions {
       root: string
     }
 
-    [key: string]: {
-      driver: string
-      root: string
+    gcs?: {
+      driver: 'gcs'
+      bucket: string
+      prefix?: string
+      root?: string
+      credentials?: {
+        clientEmail: string
+        privateKey: string
+        tokenUri?: string
+        projectId?: string
+      }
+      accessToken?: string
+      scope?: string
+      url?: string
+      endpoint?: string
       visibility?: 'public' | 'private'
     }
+
+    sftp?: {
+      driver: 'sftp'
+      host?: string
+      port?: number
+      username?: string
+      password?: string
+      privateKeyPath?: string
+      root?: string
+      prefix?: string
+      url?: string
+      strictHostKeyChecking?: 'yes' | 'no' | 'accept-new'
+      visibility?: 'public' | 'private'
+    }
+
+    azure?: {
+      driver: 'azure'
+      account: string
+      accountKey?: string
+      sasToken?: string
+      container: string
+      prefix?: string
+      root?: string
+      url?: string
+      endpoint?: string
+      visibility?: 'public' | 'private'
+    }
+
+    [key: string]: {
+      driver: string
+      root?: string
+      visibility?: 'public' | 'private'
+      [key: string]: unknown
+    } | undefined
   }
 }
 

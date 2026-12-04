@@ -68,9 +68,23 @@ export type Timezone =
   | 'Pacific/Honolulu'
   | 'UTC'
 
+export type SchedulePredicate = boolean | (() => boolean | Promise<boolean>)
+export type ScheduleHook = (output?: string) => void | Promise<void>
+export type ScheduleFailureHook = (error: Error, output?: string) => void | Promise<void>
+
+export interface ScheduleMailPayload {
+  to: string[]
+  subject: string
+  text: string
+  taskName: string
+  failed: boolean
+}
+
+export type ScheduleMailer = (payload: ScheduleMailPayload) => void | Promise<void>
+
 export interface ScheduledJob {
   stop: () => void
-  /** Execute the task immediately through the same overlap and error guards. */
+  /** Execute the task immediately through the same overlap, filter, hook, and error guards. */
   run: () => Promise<void>
   nextRun: () => Date | null
   /** Cron pattern or interval description — exposed for CLI listing
@@ -83,6 +97,10 @@ export interface ScheduledJob {
   name?: string
   /** False when an operator has paused the task through the scheduler registry. */
   enabled?: boolean
+  /** Environments this task is restricted to (if configured via `.environments(...)`). */
+  environments?: string[]
+  /** Whether this task runs during maintenance mode (`.evenInMaintenanceMode()`). */
+  evenInMaintenanceMode?: boolean
 }
 
 // Base interface for common methods
@@ -102,6 +120,46 @@ export interface BaseSchedule {
   runInBackground: () => this
   /** Dispatch a `schedule.job(...)` to this queue instead of running it in the scheduler. */
   onQueue: (queue: string) => this
+  sendOutputTo: (path: string) => this
+  appendOutputTo: (path: string) => this
+  /** Only run the task when `predicate` evaluates truthy. Combinable (logical AND). */
+  when: (predicate: SchedulePredicate) => this
+  /** Skip the task when `predicate` evaluates truthy. Combinable (logical OR). */
+  skip: (predicate: SchedulePredicate) => this
+  /** Restrict execution to specific application environments (e.g. `'production'`, `'staging'`). */
+  environments: (...envs: Array<string | string[]>) => this
+  /** Allow this task to run even while the application is in maintenance mode. */
+  evenInMaintenanceMode: () => this
+  /** Lifecycle hook executed immediately before the task runs. */
+  before: (callback: () => void | Promise<void>) => this
+  /** Lifecycle hook executed after the task finishes (success or failure). */
+  after: (callback: ScheduleHook) => this
+  /** Lifecycle hook executed only when the task completes without error. */
+  onSuccess: (callback: ScheduleHook) => this
+  /** Lifecycle hook executed only when the task throws/fails. */
+  onFailure: (callback: ScheduleFailureHook) => this
+  /** Send a non-throwing HTTP GET ping before the task executes. */
+  pingBefore: (url: string) => this
+  /** Send a non-throwing HTTP GET ping after the task finishes. */
+  thenPing: (url: string) => this
+  /** Conditionally send a non-throwing HTTP GET ping before the task executes. */
+  pingBeforeIf: (condition: SchedulePredicate, url: string) => this
+  /** Conditionally send a non-throwing HTTP GET ping after the task finishes. */
+  thenPingIf: (condition: SchedulePredicate, url: string) => this
+  /** Send a non-throwing HTTP GET ping when the task succeeds. */
+  pingOnSuccess: (url: string) => this
+  /** Send a non-throwing HTTP GET ping when the task fails. */
+  pingOnFailure: (url: string) => this
+  /**
+   * Report task start, success, and failure heartbeats to StatusHQ
+   * (`/ping/{token}/start`, `/ping/{token}`, `/ping/{token}/fail`).
+   * A blank token is a no-op so env-driven tokens stay safe in local dev.
+   */
+  pingStatusHq: (token: string | undefined, options?: { baseUrl?: string, reportStart?: boolean }) => this
+  /** Capture task output and email it to `addresses` upon completion. */
+  emailOutputTo: (addresses: string | string[]) => this
+  /** Capture task output and email it to `addresses` only when the task fails. */
+  emailOutputOnFailure: (addresses: string | string[]) => this
 }
 
 // Interface for schedule after timing is set
@@ -126,6 +184,12 @@ export interface TimedSchedule extends BaseSchedule {
 // Interface for schedule before timing is set
 export interface UntimedSchedule extends BaseSchedule {
   everySecond: () => TimedSchedule
+  everyTwoSeconds: () => TimedSchedule
+  everyFiveSeconds: () => TimedSchedule
+  everyTenSeconds: () => TimedSchedule
+  everyFifteenSeconds: () => TimedSchedule
+  everyTwentySeconds: () => TimedSchedule
+  everyThirtySeconds: () => TimedSchedule
   everyMinute: () => TimedSchedule
   everyTwoMinutes: () => TimedSchedule
   everyFiveMinutes: () => TimedSchedule

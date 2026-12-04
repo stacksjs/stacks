@@ -21,7 +21,16 @@ export class InvalidWebhookSignature extends Error {
 /**
  * Supported webhook providers with built-in signature schemes.
  */
-export type WebhookProvider = 'stripe' | 'github' | 'generic' | 'signed'
+export type WebhookProvider =
+  | 'stripe'
+  | 'github'
+  | 'generic'
+  | 'signed'
+  | 'shopify'
+  | 'linear'
+  | 'slack'
+  | 'svix'
+  | 'standard-webhooks'
 
 /**
  * Options controlling webhook verification behavior.
@@ -30,18 +39,46 @@ export interface VerifyWebhookOptions {
   /**
    * Maximum age (seconds) of a timestamped signature before rejection.
    * Replay-protection — defaults to 300s (5 min) to match Stripe's recommendation.
-   * Only applies to providers that include a timestamp (stripe).
+   * Applies to timestamped providers (stripe, signed, linear, slack, svix, standard-webhooks).
    */
   toleranceSeconds?: number
   /**
    * Algorithm for the generic HMAC scheme. Defaults to 'sha256'.
-   * Ignored for `stripe` and `github` (which fix their own algorithm).
+   * Ignored for providers that fix their own algorithm.
    */
   algorithm?: 'sha256' | 'sha512' | 'sha1'
   /**
-   * Override the "current time" reference for tolerance checks.
+   * Override the "current time" reference (epoch ms) for tolerance checks.
    * Primarily for deterministic testing — never set this in production.
    */
+  now?: number
+  /**
+   * Request timestamp header/value for providers that send the timestamp
+   * separately from the signature (e.g. `slack`, `linear`, `svix`, `standard-webhooks`).
+   */
+  timestamp?: string | number
+  /**
+   * Delivery / message ID header for providers that bind it into the signed
+   * payload (e.g. `svix-id` / `webhook-id` for `svix` and `standard-webhooks`).
+   */
+  id?: string
+}
+
+/**
+ * Headers required for Svix / Standard Webhooks verification.
+ */
+export interface SvixWebhookHeaders {
+  id: string
+  timestamp: string | number
+  signature: string
+}
+
+/**
+ * Options for Linear webhook verification.
+ */
+export interface VerifyLinearOptions {
+  timestamp?: number | string
+  toleranceSeconds?: number
   now?: number
 }
 
@@ -55,6 +92,26 @@ function hexToBuffer(hex: string): Buffer {
   if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0)
     throw new InvalidWebhookSignature('Signature is not valid hex', 'malformed')
   return Buffer.from(hex, 'hex')
+}
+
+/**
+ * Convert a base64-encoded string to a Buffer, rejecting invalid characters or empty output.
+ */
+function base64ToBuffer(b64: string, label = 'Signature'): Buffer {
+  const trimmed = b64.trim()
+  if (!trimmed || !/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed) || trimmed.length % 4 === 1)
+    throw new InvalidWebhookSignature(`${label} is not valid base64`, 'malformed')
+  const buf = Buffer.from(trimmed, 'base64')
+  if (buf.length === 0)
+    throw new InvalidWebhookSignature(`${label} is not valid base64`, 'malformed')
+  return buf
+}
+
+/**
+ * Compute an HMAC digest using a string or raw key Buffer.
+ */
+function hmacWithKey(key: string | Buffer, payload: string | Buffer, algorithm: string): Buffer {
+  return createHmac(algorithm, key).update(payload).digest()
 }
 
 /**
@@ -339,6 +396,210 @@ export function verifyHmac(
 }
 
 /**
+ * Verify a Shopify webhook signature (`X-Shopify-Hmac-Sha256`).
+ *
+ * Shopify computes a base64-encoded HMAC-SHA256 digest of the raw request
+ * body using the webhook shared secret.
+ */
+export function verifyShopify(
+  payload: string | Buffer,
+  signatureHeader: string,
+  secret: string,
+): true {
+  if (!secret)
+    throw new InvalidWebhookSignature('Shopify webhook secret is empty', 'missing')
+  if (!signatureHeader)
+    throw new InvalidWebhookSignature('X-Shopify-Hmac-Sha256 header is missing', 'missing')
+
+  const provided = base64ToBuffer(signatureHeader, 'X-Shopify-Hmac-Sha256')
+  const expected = hmac(secret, payload, 'sha256')
+
+  if (!bufferEquals(expected, provided))
+    throw new InvalidWebhookSignature('Shopify webhook signature did not match', 'mismatch')
+
+  return true
+}
+
+/**
+ * Verify a Linear webhook signature (`Linear-Signature`).
+ *
+ * Linear computes a hex-encoded HMAC-SHA256 of the raw request body and
+ * optionally embeds `webhookTimestamp` (epoch ms) in the JSON payload for
+ * replay protection.
+ */
+export function verifyLinear(
+  payload: string | Buffer,
+  signatureHeader: string,
+  secret: string,
+  options: VerifyLinearOptions = {},
+): true {
+  if (!secret)
+    throw new InvalidWebhookSignature('Linear webhook secret is empty', 'missing')
+  if (!signatureHeader)
+    throw new InvalidWebhookSignature('Linear-Signature header is missing', 'missing')
+
+  const provided = hexToBuffer(signatureHeader.trim())
+  const expected = hmac(secret, payload, 'sha256')
+
+  if (!bufferEquals(expected, provided))
+    throw new InvalidWebhookSignature('Linear webhook signature did not match', 'mismatch')
+
+  // Replay guard: check explicit options.timestamp or payload's webhookTimestamp if present.
+  let rawTimestamp: unknown = options.timestamp
+  if (rawTimestamp === undefined) {
+    try {
+      const text = typeof payload === 'string' ? payload : payload.toString('utf8')
+      const parsed = JSON.parse(text) as { webhookTimestamp?: unknown }
+      if (parsed && typeof parsed === 'object' && parsed.webhookTimestamp !== undefined)
+        rawTimestamp = parsed.webhookTimestamp
+    }
+    catch {
+      // Non-JSON payloads simply skip automatic payload timestamp extraction.
+    }
+  }
+
+  if (rawTimestamp !== undefined && rawTimestamp !== null && rawTimestamp !== '') {
+    const numeric = typeof rawTimestamp === 'number'
+      ? rawTimestamp
+      : (/^\d+$/.test(String(rawTimestamp).trim()) ? Number(String(rawTimestamp).trim()) : Number.NaN)
+    if (!Number.isFinite(numeric))
+      throw new InvalidWebhookSignature('Linear webhook timestamp is malformed', 'malformed')
+
+    // Linear sends `webhookTimestamp` in epoch milliseconds; accept seconds too if < 1e12.
+    const timestampMs = numeric > 1e12 ? numeric : numeric * 1000
+    const nowMs = options.now ?? Date.now()
+    const toleranceMs = (options.toleranceSeconds ?? 300) * 1000
+
+    if (Math.abs(nowMs - timestampMs) > toleranceMs)
+      throw new InvalidWebhookSignature('Linear webhook timestamp is outside tolerance window', 'expired')
+  }
+
+  return true
+}
+
+/**
+ * Verify a Slack webhook signature (`X-Slack-Signature` + `X-Slack-Request-Timestamp`).
+ *
+ * Slack signs `v0:${timestamp}:${rawBody}` with HMAC-SHA256 and formats the
+ * header as `v0=<hex>`. Timestamps outside `toleranceSeconds` (default 300s)
+ * are rejected to prevent replay attacks.
+ */
+export function verifySlack(
+  payload: string | Buffer,
+  signatureHeader: string,
+  timestampHeader: string | number,
+  secret: string,
+  options: VerifyWebhookOptions = {},
+): true {
+  if (!secret)
+    throw new InvalidWebhookSignature('Slack signing secret is empty', 'missing')
+  if (!signatureHeader)
+    throw new InvalidWebhookSignature('X-Slack-Signature header is missing', 'missing')
+  if (timestampHeader === undefined || timestampHeader === null || String(timestampHeader).trim() === '')
+    throw new InvalidWebhookSignature('X-Slack-Request-Timestamp header is missing', 'missing')
+
+  const tsStr = String(timestampHeader).trim()
+  if (!/^\d+$/.test(tsStr))
+    throw new InvalidWebhookSignature('X-Slack-Request-Timestamp header is malformed', 'malformed')
+
+  const timestamp = Number.parseInt(tsStr, 10)
+  const tolerance = options.toleranceSeconds ?? 300
+  const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
+
+  if (Math.abs(nowSec - timestamp) > tolerance)
+    throw new InvalidWebhookSignature('Slack webhook timestamp is outside tolerance window', 'expired')
+
+  const prefix = 'v0='
+  if (!signatureHeader.startsWith(prefix))
+    throw new InvalidWebhookSignature('X-Slack-Signature header is malformed', 'malformed')
+
+  const provided = hexToBuffer(signatureHeader.slice(prefix.length))
+  const basestring = typeof payload === 'string'
+    ? `v0:${tsStr}:${payload}`
+    : Buffer.concat([Buffer.from(`v0:${tsStr}:`, 'utf8'), payload])
+  const expected = hmac(secret, basestring, 'sha256')
+
+  if (!bufferEquals(expected, provided))
+    throw new InvalidWebhookSignature('Slack webhook signature did not match', 'mismatch')
+
+  return true
+}
+
+/**
+ * Verify a Standard Webhooks / Svix signature.
+ *
+ * Follows the Standard Webhooks specification:
+ *   1. Strip optional `whsec_` prefix and base64-decode the signing secret.
+ *   2. Reject timestamps outside `toleranceSeconds` (default 300s).
+ *   3. Compute HMAC-SHA256(`${id}.${timestamp}.${rawBody}`, decodedKey).
+ *   4. Compare in constant time against every `v1,<base64>` entry in the
+ *      space-delimited signature header.
+ */
+export function verifySvix(
+  payload: string | Buffer,
+  headers: SvixWebhookHeaders,
+  secret: string,
+  options: VerifyWebhookOptions = {},
+): true {
+  if (!secret)
+    throw new InvalidWebhookSignature('Svix webhook secret is empty', 'missing')
+  if (!headers?.id)
+    throw new InvalidWebhookSignature('Svix/Standard-Webhooks id header is missing', 'missing')
+  if (headers.timestamp === undefined || headers.timestamp === null || String(headers.timestamp).trim() === '')
+    throw new InvalidWebhookSignature('Svix/Standard-Webhooks timestamp header is missing', 'missing')
+  if (!headers?.signature)
+    throw new InvalidWebhookSignature('Svix/Standard-Webhooks signature header is missing', 'missing')
+
+  const tsStr = String(headers.timestamp).trim()
+  if (!/^\d+$/.test(tsStr))
+    throw new InvalidWebhookSignature('Svix/Standard-Webhooks timestamp header is malformed', 'malformed')
+
+  const timestamp = Number.parseInt(tsStr, 10)
+  const tolerance = options.toleranceSeconds ?? 300
+  const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
+
+  if (Math.abs(nowSec - timestamp) > tolerance)
+    throw new InvalidWebhookSignature('Svix webhook timestamp is outside tolerance window', 'expired')
+
+  const rawKey = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret
+  const keyBytes = base64ToBuffer(rawKey, 'Svix webhook secret')
+
+  const signedPayload = typeof payload === 'string'
+    ? `${headers.id}.${tsStr}.${payload}`
+    : Buffer.concat([Buffer.from(`${headers.id}.${tsStr}.`, 'utf8'), payload])
+  const expected = hmacWithKey(keyBytes, signedPayload, 'sha256')
+
+  const entries = headers.signature.trim().split(/\s+/).filter(Boolean)
+  const v1Candidates: string[] = []
+  for (const entry of entries) {
+    const commaIdx = entry.indexOf(',')
+    if (commaIdx === -1)
+      continue
+    const version = entry.slice(0, commaIdx)
+    const sig = entry.slice(commaIdx + 1)
+    if (version === 'v1' && sig.length > 0)
+      v1Candidates.push(sig)
+  }
+
+  if (v1Candidates.length === 0)
+    throw new InvalidWebhookSignature('Svix signature header is malformed', 'malformed')
+
+  for (const candidateB64 of v1Candidates) {
+    let candidate: Buffer
+    try {
+      candidate = base64ToBuffer(candidateB64, 'Svix signature')
+    }
+    catch {
+      continue
+    }
+    if (bufferEquals(expected, candidate))
+      return true
+  }
+
+  throw new InvalidWebhookSignature('Svix webhook signature did not match', 'mismatch')
+}
+
+/**
  * Verify a webhook signature against the named provider.
  *
  * Dispatches to provider-specific helpers — see {@link verifyStripe},
@@ -382,6 +643,23 @@ export function verifyWebhook(
       return verifyHmac(secret, body, signature, options.algorithm ?? 'sha256')
     case 'signed':
       return verifySignedWebhook(secret, signature, body, options)
+    case 'shopify':
+      return verifyShopify(body, signature, secret)
+    case 'linear':
+      return verifyLinear(body, signature, secret, {
+        timestamp: options.timestamp,
+        toleranceSeconds: options.toleranceSeconds,
+        now: options.now,
+      })
+    case 'slack':
+      return verifySlack(body, signature, options.timestamp ?? '', secret, options)
+    case 'svix':
+    case 'standard-webhooks':
+      return verifySvix(body, {
+        id: options.id ?? '',
+        timestamp: options.timestamp ?? '',
+        signature,
+      }, secret, options)
     default:
       // Exhaustiveness guard — surfacing an unknown provider as a typed error
       // rather than a TypeScript-only check makes the failure obvious at runtime.

@@ -14,7 +14,7 @@ describe('capability registry', () => {
 
   it('fails loudly for unknown and unsupported drivers', () => {
     expect(() => assertCapabilityAvailable('queue', 'typo')).toThrow('Unknown queue driver')
-    expect(() => assertCapabilityAvailable('queue', 'sqs')).toThrow('is unsupported')
+    expect(() => assertCapabilityAvailable('queue', 'beanstalkd')).toThrow('is unsupported')
     expect(findCapability('database', 'dynamodb')?.status).toBe('unsupported')
   })
 })

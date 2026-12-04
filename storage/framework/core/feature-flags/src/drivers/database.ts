@@ -1,4 +1,11 @@
-import type { DatabaseFeatureFlagDriverOptions, FeatureDatabaseClient, FeatureDriver, FeatureValue } from '../types'
+import type {
+  DatabaseFeatureFlagDriverOptions,
+  FeatureDatabaseClient,
+  FeatureDriver,
+  FeatureLookupPair,
+  FeatureLookupResult,
+  FeatureValue,
+} from '../types'
 import { FeatureFlagStoreError } from '../errors'
 import { normalizeFeatureValue } from '../value'
 import { ensureFeatureFlagTable, featureFlagTableName } from '../schema'
@@ -53,6 +60,38 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
       .select(['name', 'value'])
       .executeTakeFirst() as FeatureFlagRow | undefined
     return row ? deserialize(row) : undefined
+  }
+
+  async getMany(pairs: readonly FeatureLookupPair[]): Promise<FeatureLookupResult[]> {
+    if (pairs.length === 0) return []
+    await this.ready
+
+    const uniqueNames = [...new Set(pairs.map(pair => pair.name))]
+    const uniqueScopes = [...new Set(pairs.map(pair => pair.scope))]
+
+    const query = this.database.selectFrom(this.table)
+    const rows = (typeof query.whereIn === 'function'
+      ? await query
+          .whereIn('name', uniqueNames)
+          .whereIn('scope', uniqueScopes)
+          .select(['name', 'scope', 'value'])
+          .execute()
+      : await query
+          .where('name', 'in', uniqueNames)
+          .where('scope', 'in', uniqueScopes)
+          .select(['name', 'scope', 'value'])
+          .execute()) as FeatureFlagRow[]
+
+    const lookup = new Map<string, FeatureValue>()
+    for (const row of rows) {
+      lookup.set(JSON.stringify([row.name, row.scope]), deserialize(row))
+    }
+
+    return pairs.map(({ name, scope }) => ({
+      name,
+      scope,
+      value: lookup.get(JSON.stringify([name, scope])),
+    }))
   }
 
   async set(name: string, scopeKey: string, value: FeatureValue): Promise<void> {

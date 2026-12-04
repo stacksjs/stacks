@@ -1,3 +1,4 @@
+import type { ContextSnapshot } from '@stacksjs/utils'
 import { resolveQueueDriver } from './driver'
 /**
  * Stacks Job Helper
@@ -10,16 +11,28 @@ import { basename, resolve, sep } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
+import type { NormalizedChainInput } from './chain'
 import { moveToDeadLetter } from './dead-letter'
 import type { JobEnvelope, JobLeaseOptions } from './envelope'
-import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
+import {
+  assertEnvelopeSerializable,
+  captureContextSnapshot,
+  createEnvelope,
+  encryptEnvelopePayload,
+  runWithContextSnapshot,
+  serializeEnvelope,
+} from './envelope'
 import type { UniqueJobOptions, UniqueLockClaim } from './unique-lock'
 import { acquireUniqueLock, releaseUniqueLock, uniqueLockClaim } from './unique-lock'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { claimDispatchKey, releaseDispatchKey } from './idempotency'
+import { getInlineJob } from './inline-registry'
+import type { JobMiddleware } from './middleware'
+import { runJobMiddleware } from './middleware'
 import { isMissingTableError, missingJobsTableError } from './missing-table'
 import { isQuarantined } from './poison'
 import { runNamedAction } from './action-runner'
+import { resolveAfterCommitDefault } from './utils'
 
 let testingModule: Promise<typeof import('./testing')> | undefined
 let databaseModule: Promise<typeof import('@stacksjs/database/runtime')> | undefined
@@ -99,6 +112,12 @@ export interface JobDispatchOptions {
    * `idempotencyKey` and the scheduler's `withoutOverlapping`.
    */
   unique?: boolean | UniqueJobOptions
+  /** Native middleware executed around the job handler. */
+  middleware?: JobMiddleware[]
+  /** Encrypt the serialized job payload with `APP_KEY` before persisting. */
+  encrypted?: boolean
+  /** Override the queue driver / connection for this dispatch. */
+  connection?: string
 }
 
 /** What a dispatch did. `skipped` names why: a used idempotency key, or a held unique lock. */
@@ -214,6 +233,49 @@ class JobBuilder {
   }
 
   /**
+   * Attach one or more native job middlewares to run around `handle(payload)`.
+   */
+  middleware(middlewares: JobMiddleware | JobMiddleware[]): this {
+    const list = Array.isArray(middlewares) ? middlewares : [middlewares]
+    this.options.middleware = [...(this.options.middleware ?? []), ...list]
+    return this
+  }
+
+  /**
+   * Encrypt the serialized payload using `APP_KEY` before persisting to the queue.
+   */
+  encrypted(enabled = true): this {
+    this.options.encrypted = enabled
+    return this
+  }
+
+  /**
+   * Override the queue connection / driver (`'sync' | 'memory' | 'database' | 'redis' | 'sqs'`).
+   */
+  onConnection(connection: string): this {
+    this.options.connection = connection
+    return this
+  }
+
+  /**
+   * Convert this builder into a serializable chain step for `Bus.chain([job(...), ...])`.
+   */
+  toChainStep(): NormalizedChainInput {
+    return {
+      jobName: this.name,
+      payload: this.payload,
+      options: {
+        queue: this.options.queue,
+        delay: this.options.delay,
+        tries: this.options.tries,
+        timeout: this.options.timeout,
+        backoff: this.options.backoff,
+        encrypted: this.options.encrypted,
+      },
+    }
+  }
+
+  /**
    * Force the dispatch to be buffered until the surrounding
    * `db.transaction(...)` commits (stacksjs/stacks#1882). Inside a
    * transaction this is the default behaviour; calling
@@ -267,17 +329,18 @@ class JobBuilder {
     // asked for "after commit" without a commit to wait on; silently
     // dropping their intent would surprise them.
     if (this.txMode !== 'immediate') {
-      const inTx = isInTransaction()
+      const globalAfterCommit = this.txMode === 'auto' ? await resolveAfterCommitDefault() : undefined
+      const shouldBuffer = this.txMode === 'after' || globalAfterCommit !== false
+      const inTx = shouldBuffer ? isInTransaction() : false
       if (inTx) {
-        // Buffer — capture `this` state into a closure since the
-        // builder might be reused (it shouldn't be, but defending
-        // against a fluent-API misuse costs nothing).
+        // Buffer — capture `this` state and current Context snapshot into a closure.
+        const snapshot = captureContextSnapshot()
         const buffered = this.runDispatchPipeline.bind(this)
-        const enqueued = enqueueAfterCommit(async () => { await buffered() })
-        // Defensive: enqueueAfterCommit returned false means the
-        // scope vanished between `isInTransaction()` and now (can
-        // happen if the user manually escapes the ALS context via
-        // `.bind(null)` etc.). Fall through to immediate dispatch.
+        const enqueued = enqueueAfterCommit(async () => {
+          await runWithContextSnapshot(snapshot, async () => {
+            await buffered()
+          })
+        })
         if (enqueued) return { status: 'deferred' }
       }
       else if (this.txMode === 'after') {
@@ -297,12 +360,14 @@ class JobBuilder {
   private async runDispatchPipeline(): Promise<DispatchResult> {
     // Resolve a by-name job's declared route before deduplication, quarantine
     // or driver selection. An explicit onQueue(), including "default", wins.
-    if (this.options.queue === undefined || this.options.unique === undefined) {
+    if (this.options.queue === undefined || this.options.unique === undefined || this.options.encrypted === undefined) {
       const declared = await jobDefaults(this.name)
       if (this.options.queue === undefined)
         this.options.queue = declared.queue
       if (this.options.unique === undefined && declared.unique !== undefined)
         this.options.unique = declared.unique
+      if (this.options.encrypted === undefined && declared.encrypted !== undefined)
+        this.options.encrypted = declared.encrypted
     }
 
     // Idempotency-key claim (stacksjs/stacks#1872 Q-8, hardened in #1984). We
@@ -365,14 +430,21 @@ class JobBuilder {
       }
 
       const driver = getQueueDriver()
+      const activeDriver = this.options.connection ? resolveQueueDriver(this.options.connection) : driver
 
-      if (driver === 'database') {
+      if (activeDriver === 'database') {
         await this.dispatchToDatabase()
       }
-      else if (driver === 'redis') {
+      else if (activeDriver === 'redis') {
         await this.dispatchToRedis()
       }
-      else if (driver === 'sync') {
+      else if (activeDriver === 'memory') {
+        await this.dispatchToMemory()
+      }
+      else if (activeDriver === 'sqs') {
+        await this.dispatchToSqs()
+      }
+      else if (activeDriver === 'sync') {
         /*
          * The ambient trace, carried explicitly.
          *
@@ -389,6 +461,10 @@ class JobBuilder {
             payload: this.payload,
             context: this.options.context,
             traceId: await currentTraceId(),
+            middleware: this.options.middleware,
+            queue: this.options.queue,
+            maxTries: this.options.tries,
+            throwOnRelease: false,
           })
         }
         finally {
@@ -397,23 +473,16 @@ class JobBuilder {
             await releaseUniqueLock(uniqueClaim.key)
         }
       }
-      else if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
-        // Listed in config schemas but never implemented (stacksjs/stacks#1872 Q-1).
-        // The previous fallback ran the job inline via `runJob` — same behavior
-        // as `sync` but without telling the caller their background pipeline
-        // had silently degraded to blocking sends. Loud-fail instead.
+      else if (activeDriver === 'beanstalkd') {
         throw new Error(
-          `[queue] Driver "${driver}" is not implemented yet. `
-          + `Set QUEUE_DRIVER to one of: redis, database, sync.`,
+          `[queue] Driver "${activeDriver}" is not implemented yet. `
+          + `Set QUEUE_DRIVER to one of: redis, database, sqs, memory, sync.`,
         )
       }
       else {
-        // Genuinely unknown driver — also loud-fail. A typo in QUEUE_DRIVER
-        // used to silently run jobs synchronously, which is the worst kind
-        // of "it works on my machine" surprise.
         throw new Error(
-          `[queue] Unknown QUEUE_DRIVER "${driver}". `
-          + `Allowed values: redis, database, sync.`,
+          `[queue] Unknown QUEUE_DRIVER "${activeDriver}". `
+          + `Allowed values: redis, database, sqs, memory, sync.`,
         )
       }
 
@@ -464,36 +533,39 @@ class JobBuilder {
   }
 
   /**
+   * Build the outgoing envelope, encrypting its payload when `.encrypted()`
+   * or `encrypted: true` on the job definition is active.
+   */
+  private async buildEnvelope(): Promise<JobEnvelope> {
+    const base = createEnvelope(
+      this.name,
+      this.payload,
+      {
+        queue: this.options.queue,
+        timeout: this.options.timeout,
+        tries: this.options.tries,
+        backoff: this.options.backoff,
+        lease: this.options.lease,
+      },
+      await currentTraceId(),
+      this.options.context,
+      {
+        encrypted: this.options.encrypted,
+      },
+    )
+    if (this.uniqueClaim)
+      (base as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
+    return this.options.encrypted ? await encryptEnvelopePayload(base) : base
+  }
+
+  /**
    * Dispatch the job to the database queue
    */
   private async dispatchToDatabase(): Promise<void> {
     const now = Math.floor(Date.now() / 1000)
     const availableAt = this.options.delay ? now + this.options.delay : now
 
-    // Unified envelope (stacksjs/stacks#1884 Q-6). Both database
-    // and redis drivers write through `createEnvelope` so a worker
-    // processing one driver can deserialize jobs queued under the
-    // other — fixes the silent in-flight job loss when teams
-    // switch QUEUE_DRIVER mid-flight.
-    const envelope = createEnvelope(this.name, this.payload, {
-      queue: this.options.queue,
-      timeout: this.options.timeout,
-      tries: this.options.tries,
-      backoff: this.options.backoff,
-      lease: this.options.lease,
-    }, await currentTraceId(), this.options.context)
-    if (this.uniqueClaim)
-      (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
-
-    // `serializeEnvelope` rather than a bare `JSON.stringify`
-    // (stacksjs/stacks#2282 item 6): a BigInt anywhere in the payload throws
-    // from inside JSON naming neither the job nor the property, which is a
-    // hard error to act on when it arrives from a dispatch three call frames
-    // away. See the round-trip contract there for what else JSON costs a
-    // payload — `undefined` dropped, `Date` flattened to a string.
-    //
-    // Serialized before the database module is loaded, so a payload that can
-    // never be written costs nothing to reject.
+    const envelope = await this.buildEnvelope()
     const payloadJson = serializeEnvelope(envelope)
 
     const { db } = await (databaseModule ??= import('@stacksjs/database/runtime').catch((error) => {
@@ -524,41 +596,43 @@ class JobBuilder {
   }
 
   /**
+   * Dispatch the job to the in-process memory queue
+   */
+  private async dispatchToMemory(): Promise<void> {
+    const envelope = await this.buildEnvelope()
+    const payloadJson = serializeEnvelope(envelope)
+    const { getMemoryQueue } = await import('./drivers/memory')
+    const queueName = this.options.queue || 'default'
+    const declared = await jobDefaults(this.name)
+    getMemoryQueue(queueName).push(payloadJson, {
+      queue: queueName,
+      delay: this.options.delay,
+      maxTries: this.options.tries ?? declared.tries,
+      timeout: this.options.timeout ?? declared.timeout,
+      backoff: this.options.backoff ?? declared.backoff,
+    })
+  }
+
+  /**
+   * Dispatch the job to AWS SQS
+   */
+  private async dispatchToSqs(): Promise<void> {
+    const envelope = await this.buildEnvelope()
+    const payloadJson = serializeEnvelope(envelope)
+    const { getConfiguredSqsQueue } = await import('./drivers/sqs')
+    const queueName = this.options.queue || 'default'
+    const sqs = await getConfiguredSqsQueue(queueName)
+    await sqs.sendMessage(payloadJson, {
+      queue: queueName,
+      delaySeconds: this.options.delay,
+    })
+  }
+
+  /**
    * Dispatch the job to Redis via bun-queue
    */
   private async dispatchToRedis(): Promise<void> {
-    // Same envelope shape as the database driver writes
-    // (stacksjs/stacks#1884 Q-6). bun-queue's `Queue.add(data, opts)`
-    // takes `data` as opaque `T` — wrapping the framework envelope
-    // inside is transparent to bun-queue. Options stay on bun-queue's
-    // separate opts arg AND inside the envelope so a worker reading
-    // the envelope sees the same retry/timeout/backoff config the
-    // bun-queue layer is already enforcing.
-    //
-    // The trace id too, as the database driver carries it: a job queued on
-    // Redis logged under an id of its own.
-    const envelope = createEnvelope(this.name, this.payload, {
-      queue: this.options.queue,
-      timeout: this.options.timeout,
-      tries: this.options.tries,
-      backoff: this.options.backoff,
-      lease: this.options.lease,
-    }, await currentTraceId(), this.options.context)
-    if (this.uniqueClaim)
-      (envelope as JobEnvelope & { _uniqueLock?: UniqueLockClaim })._uniqueLock = this.uniqueClaim
-
-    /*
-     * bun-queue stringifies `data` itself, several layers down, so an
-     * unserializable payload surfaces there as the bare TypeError this guard
-     * exists to replace (stacksjs/stacks#2282 item 6).
-     *
-     * Checked HERE, at the top: the first cut sat below `new RedisQueue(...)`
-     * while claiming to spare the caller a failure that arrives "only after
-     * the Redis connection is open" — which the placement made false. Nothing
-     * in the check needs the driver, the config, or a socket, so it runs
-     * before all three. It costs one throwaway serialize of a dispatch-sized
-     * object, which is noise next to the round trip below.
-     */
+    const envelope = await this.buildEnvelope()
     assertEnvelopeSerializable(envelope)
 
     const { sharedRedisQueue } = await import('./drivers/redis')
@@ -602,6 +676,10 @@ class JobBuilder {
     await runJob(this.name, {
       payload: this.payload,
       context: this.options.context,
+      middleware: this.options.middleware,
+      queue: this.options.queue,
+      maxTries: this.options.tries,
+      throwOnRelease: false,
     })
   }
 }
@@ -934,18 +1012,19 @@ export function validLease(value: unknown): JobLeaseOptions | undefined {
  * job asks for three tries with 10/30/60s backoff. The worker reads these
  * when the envelope is silent; anything set on the dispatch still wins.
  */
-export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, lease?: JobLeaseOptions, unique?: boolean | UniqueJobOptions }> {
+export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, lease?: JobLeaseOptions, unique?: boolean | UniqueJobOptions, encrypted?: boolean }> {
   try {
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
-    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, lease?: unknown, unique?: unknown } | undefined
+    const definition = (await import(jobPath)).default as { queue?: unknown, tries?: unknown, backoff?: unknown, timeout?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown } | undefined
     if (!definition || typeof definition !== 'object')
       return {}
 
     const tries = Number(definition.tries)
     const timeout = Number(definition.timeout)
     const backoff = definition.backoff
+    const encrypted = definition.encrypted === true || definition.shouldBeEncrypted === true ? true : undefined
     return {
       queue: typeof definition.queue === 'string' && definition.queue.trim() ? definition.queue : undefined,
       tries: Number.isInteger(tries) && tries > 0 ? tries : undefined,
@@ -958,6 +1037,7 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
       unique: definition.unique === true || (definition.unique && typeof definition.unique === 'object')
         ? definition.unique as boolean | UniqueJobOptions
         : undefined,
+      encrypted,
     }
   }
   catch {
@@ -978,46 +1058,112 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
  * absent that, we mint one of the form `job:<name>:<random>` so
  * background work is at least correlatable to itself.
  */
-export async function runJob(name: string, options: { payload?: any; context?: any; traceId?: string } = {}): Promise<void> {
+export interface RunJobOptions {
+  payload?: any
+  context?: any
+  traceId?: string
+  /** Dehydrated `@stacksjs/utils` `Context` snapshot to hydrate inside the job scope. */
+  contextSnapshot?: ContextSnapshot
+  /** Additional native job middlewares to execute around the job handler. */
+  middleware?: JobMiddleware[]
+  attempt?: number
+  maxTries?: number
+  queue?: string
+  /** Whether middleware `release()` calls should throw `JobReleasedError` (true for workers). */
+  throwOnRelease?: boolean
+  /** Process-local inline job fallback key (for `Bus.chain`, `memory` driver, or queued listeners). */
+  inlineJobKey?: string
+}
+
+export async function runJob(name: string, options: RunJobOptions = {}): Promise<void> {
   const { withTraceId } = await loadTraceModule()
   const traceId = options.traceId ?? `job:${name}:${Math.random().toString(36).slice(2, 10)}`
+  const snapshot = options.contextSnapshot !== undefined ? options.contextSnapshot : captureContextSnapshot()
 
-  await withTraceId(traceId, async () => {
-    const jobPath = await resolveJobFile(name)
+  await runWithContextSnapshot(snapshot, async () => {
+    await withTraceId(traceId, async () => {
+      // Built-in queued event listener executor (from `@stacksjs/events` `shouldQueue: true`).
+      if (name === '__stacks_queued_listener__' && options.payload && typeof options.payload === 'object') {
+        const meta = options.payload as { listenerPath?: string, event?: string, payload?: unknown }
+        if (typeof meta.listenerPath === 'string' && meta.listenerPath) {
+          const listenerMod = await import(meta.listenerPath)
+          const exported = listenerMod?.default ?? listenerMod
+          if (exported && typeof exported.handle === 'function') {
+            await exported.handle(meta.payload, meta.event)
+            return
+          }
+        }
+      }
 
-    // Named explicitly rather than letting `import(undefined)` throw a module
-    // resolution error: the fix for a missing job is to create it or correct
-    // the name, and the old message pointed only at the app directory even
-    // when the job was meant to come from the framework.
-    if (!jobPath) {
-      throw new Error(
-        `Job ${name} not found. Looked in app/Jobs/${name}.ts${name.endsWith('Job') ? '' : ` (and ${name}Job.ts)`} and the framework defaults `
-        + `(storage/framework/defaults/app/Jobs, @stacksjs/defaults).`,
-      )
-    }
+      // Check inline registry first when an explicit inlineJobKey is provided
+      const inlineEntry = (options.inlineJobKey ? getInlineJob(options.inlineJobKey) : undefined)
+        ?? getInlineJob(name)
 
-    const jobModule = await import(jobPath)
-    const jobConfig = jobModule.default
+      let jobConfig: any
+      if (inlineEntry) {
+        jobConfig = inlineEntry
+      }
+      else {
+        const jobPath = await resolveJobFile(name)
 
-    if (!jobConfig) {
-      throw new Error(`Job ${name} does not export a default`)
-    }
+        // Named explicitly rather than letting `import(undefined)` throw a module
+        // resolution error: the fix for a missing job is to create it or correct
+        // the name, and the old message pointed only at the app directory even
+        // when the job was meant to come from the framework.
+        if (!jobPath) {
+          throw new Error(
+            `Job ${name} not found. Looked in app/Jobs/${name}.ts${name.endsWith('Job') ? '' : ` (and ${name}Job.ts)`} and the framework defaults `
+            + `(storage/framework/defaults/app/Jobs, @stacksjs/defaults).`,
+          )
+        }
 
-    if (typeof jobConfig.handle === 'function') {
-      await jobConfig.handle(options.payload, options.context)
-    }
-    else if (typeof jobConfig.action === 'string') {
-      await runNamedAction(jobConfig.action)
-    }
-    else if (typeof jobConfig.action === 'function') {
-      await jobConfig.action()
-    }
-    else if (typeof jobConfig === 'function') {
-      await jobConfig(options.payload, options.context)
-    }
-    else {
-      throw new Error(`Job ${name} does not have a valid handler`)
-    }
+        const jobModule = await import(jobPath)
+        jobConfig = jobModule.default
+      }
+
+      if (!jobConfig) {
+        throw new Error(`Job ${name} does not export a default`)
+      }
+
+      const execute = async (): Promise<void> => {
+        if (typeof jobConfig.handle === 'function') {
+          await jobConfig.handle(options.payload, options.context)
+        }
+        else if (typeof jobConfig.action === 'string') {
+          await runNamedAction(jobConfig.action)
+        }
+        else if (typeof jobConfig.action === 'function') {
+          await jobConfig.action()
+        }
+        else if (typeof jobConfig === 'function') {
+          await jobConfig(options.payload, options.context)
+        }
+        else {
+          throw new Error(`Job ${name} does not have a valid handler`)
+        }
+      }
+
+      const declaredMiddleware: JobMiddleware[] = Array.isArray(jobConfig.middleware) ? jobConfig.middleware : []
+      const allMiddleware: JobMiddleware[] = [...(options.middleware ?? []), ...declaredMiddleware]
+
+      if (allMiddleware.length > 0) {
+        await runJobMiddleware(
+          allMiddleware,
+          {
+            jobName: name,
+            payload: options.payload,
+            attempt: options.attempt ?? 1,
+            maxTries: options.maxTries ?? (typeof jobConfig.tries === 'number' ? jobConfig.tries : 1),
+            queue: options.queue ?? (typeof jobConfig.queue === 'string' ? jobConfig.queue : 'default'),
+            throwOnRelease: options.throwOnRelease ?? true,
+          },
+          execute,
+        )
+      }
+      else {
+        await execute()
+      }
+    })
   })
 }
 

@@ -72,7 +72,7 @@ async function startDefaultServer() {
   const readyToken = await beginDevWorkerReadiness()
   await overridesReady
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, viewClientAddress } = await import('@stacksjs/server')
+  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
@@ -216,8 +216,16 @@ async function startDefaultServer() {
   if (viewPatterns.withheld.length > 0)
     log.debug(`Default views without a mounted route bundle behind them, not served: ${viewPatterns.withheld.join(', ')}`)
 
+  const timeouts = resolveServerTimeouts(config.server)
+  let activeViewsServer: { stop?: () => unknown } | undefined
+  installProcessLifecycle({
+    server: () => activeViewsServer,
+    name: 'views',
+  })
+
   await serve({
     ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
+    idleTimeout: timeouts.idleTimeout,
     patterns: viewPatterns.patterns,
     exclude: viewPatterns.exclude,
     port: preferredPort,
@@ -256,6 +264,7 @@ async function startDefaultServer() {
     // A page's ambient `ip`, resolved as `buddy serve` resolves it.
     clientAddress: (req, server) => viewClientAddress(req, devRelayWorker?.wrap(server) ?? server),
     onRequest: async (req, server) => {
+      activeViewsServer ??= server as { stop?: () => unknown }
       hmrRetirement?.trackServer(server)
       const ready = devWorkerReadyResponse(req, readyToken)
       if (ready)
@@ -263,7 +272,7 @@ async function startDefaultServer() {
 
       // Before any `await`, as the request scope below: the collection this
       // opens has to be the one the render's queries and logs are heard in.
-      // Answers `/__debugbar/**` itself.
+      // Answers `/__debugbar/**`, `/__telescope`, and `/__pulse` itself.
       const inspected = debugbar?.onRequest(req, server)
       if (inspected)
         return inspected
@@ -274,120 +283,129 @@ async function startDefaultServer() {
       const snapshot = enterRequestScope(req)
       // Lets `clientAddress()` read the socket peer, as `buddy serve` does.
       registerPeerSource(devRelayWorker ? devRelayWorker.wrap(server) : server)
-      const url = new URL(req.url)
 
-      // Maintenance / coming-soon gate. Runs first so it can intercept
-      // both stx page renders and API-bound traffic. The gate itself
-      // allowlists `/coming-soon`, `/api/email/subscribe`, the secret
-      // bypass URL, and static assets — so the holding page renders
-      // and visitors with a magic-link cookie pass through normally.
-      const { maintenanceGate } = await import('@stacksjs/server')
-      const gated = await maintenanceGate(req)
-      if (gated)
-        return gated
+      return await runWithViewRequestScopes(req, async () => {
+        const url = new URL(req.url)
 
-      // Declared redirects from `config/server.ts`. After the maintenance gate
-      // (a site being down outranks a URL having moved) and before everything
-      // else, so a legacy path never needs a stub page to bounce off.
-      const redirected = resolveRedirect(url, redirectRules, req.headers)
-      if (redirected)
-        return redirected
+        // Maintenance / coming-soon gate. Runs first so it can intercept
+        // both stx page renders and API-bound traffic. The gate itself
+        // allowlists `/coming-soon`, `/api/email/subscribe`, the secret
+        // bypass URL, and static assets — so the holding page renders
+        // and visitors with a magic-link cookie pass through normally.
+        const { maintenanceGate } = await import('@stacksjs/server')
+        const gated = await maintenanceGate(req)
+        if (gated)
+          return gated
 
-      // Declared rewrites, answered here rather than redirected so the client
-      // keeps the URL it asked for. Same position as in `buddy serve`, so a
-      // path that resolves in development resolves in production.
-      const rewritten = resolveRewrite(url.pathname, rewriteRules)
-      if (rewritten) {
-        const target = new URL(`${rewritten}${url.search}`, url.origin)
-        return proxyToBackend(new Request(target, req), apiBase, undefined, req)
-      }
+        // Declared redirects from `config/server.ts`. After the maintenance gate
+        // (a site being down outranks a URL having moved) and before everything
+        // else, so a legacy path never needs a stub page to bounce off.
+        const redirected = resolveRedirect(url, redirectRules, req.headers)
+        if (redirected)
+          return redirected
 
-      // After rewrites, so an app that serves its own sitemap from the API
-      // (`rewrites: { '/sitemap.xml': '/api/sitemap.xml' }`) keeps doing so.
-      const seoFile = await siteSeo(req)
-      if (seoFile)
-        return seoFile
-
-      // Blog rendering. By default the blog is rendered by BunPress with a
-      // custom Stacks theme (see ./blog.ts) — intercept /blog and /blog/<slug>
-      // so BunPress wins over the stx page layer. BUT when the app ships its
-      // own stx blog views (resources/views/blog.stx), the blog is stx-native:
-      // skip BunPress entirely so /blog and /blog/<slug> fall through to the
-      // stx page layer and render consistently with the rest of the site.
-      if (existsSync(projectPath('resources/views/blog.stx'))) {
-        // stx-native blog: BunPress is skipped for /blog and /blog/<slug>
-        // (they render as stx pages), but the feed + sitemap are still served
-        // from content/blog markdown with no BunPress dependency.
-        const { renderBlogFeed } = await import('../blog')
-        const feed = await renderBlogFeed(req)
-        if (feed)
-          return feed
-      }
-      else {
-        const { renderBlog } = await import('../blog')
-        const blogResponse = await renderBlog(req)
-        if (blogResponse)
-          return blogResponse
-      }
-
-      // Forward to the API dev server when this request can't be a stx page
-      // render. Three cases:
-      //   1. `/api/**` — the canonical API prefix.
-      //   2. Any mutating verb — POST/PUT/PATCH/DELETE never match a static
-      //      stx page, so they always belong to bun-router. Without this,
-      //      `route.post('/subscribe', ...)` declared at the root 404s.
-      //   3. Whatever `config/server.ts` adds under `proxy`, which is how a
-      //      plain `GET /health` on the API process becomes reachable
-      //      (stacksjs/stacks#2230). Printed at boot, below.
-      if (docsProxyEnabled && (url.pathname === '/docs' || url.pathname.startsWith('/docs/')))
-        return proxyToBackend(req, docsBase, '/docs')
-
-      if (isApiBoundRequest(req, url.pathname, apiProxyRules))
-        return proxyToBackend(req, apiBase)
-
-      // Optional `/locale/{code}` redirect (same as default SetLocaleAction).
-      // STX i18n normally switches via `/<code>/…` paths from the injected
-      // lang-picker script; this handles bookmarked `/locale/…` URLs on the
-      // frontend dev server without an app-level `routes/web.ts` entry.
-      if (i18nConfig && req.method === 'GET') {
-        const localeSwitch = url.pathname.match(/^\/locale\/([a-z]{2}(?:-[a-z]{2})?)\/?$/i)
-        if (localeSwitch) {
-          const { createLocaleSwitchResponse } = await import('@stacksjs/i18n')
-          return createLocaleSwitchResponse(req, localeSwitch[1]!, i18nConfig)
+        // Declared rewrites, answered here rather than redirected so the client
+        // keeps the URL it asked for. Same position as in `buddy serve`, so a
+        // path that resolves in development resolves in production.
+        const rewritten = resolveRewrite(url.pathname, rewriteRules)
+        if (rewritten) {
+          const target = new URL(`${rewritten}${url.search}`, url.origin)
+          return proxyToBackend(new Request(target, req), apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
         }
-      }
 
-      // On the snapshot this request's scope opened with. `requestContext`
-      // prefers the locale stx publishes for the render (from a locale path
-      // prefix, null without one), as `buddy serve`'s does, so this one
-      // answers `locale()` only when stx publishes nothing.
-      snapshot.locale = await applyRequestLocale(req)
+        // After rewrites, so an app that serves its own sitemap from the API
+        // (`rewrites: { '/sitemap.xml': '/api/sitemap.xml' }`) keeps doing so.
+        const seoFile = await siteSeo(req)
+        if (seoFile)
+          return seoFile
 
-      // Multi-site: resolve the Host into a site once per request and carry
-      // it on the snapshot. `setCurrentSite` enters its own AsyncLocalStorage
-      // context here, after the awaits above, where it cannot reach the
-      // render, so the snapshot is the only channel `<script server>` blocks
-      // can read it from. Gated on config so a single-site app never loads
-      // the package.
-      if ((config as { sites?: { enabled?: boolean } }).sites?.enabled) {
-        const sites = await import('@stacksjs/sites')
-        // The host the site was resolved for is the one a page reads too:
-        // behind a proxy the Host header names the upstream, not the visitor's address.
-        const siteHost = sites.requestHost(req.headers, sites.sitesOptions())
-        const resolved = await sites.resolveSiteByHost(siteHost)
-        sites.setCurrentSite(resolved)
-        snapshot.site = sites.toSiteSnapshot(resolved)
-        if (siteHost)
-          snapshot.siteHost = siteHost
-      }
+        // Blog rendering. By default the blog is rendered by BunPress with a
+        // custom Stacks theme (see ./blog.ts) — intercept /blog and /blog/<slug>
+        // so BunPress wins over the stx page layer. BUT when the app ships its
+        // own stx blog views (resources/views/blog.stx), the blog is stx-native:
+        // skip BunPress entirely so /blog and /blog/<slug> fall through to the
+        // stx page layer and render consistently with the rest of the site.
+        if (existsSync(projectPath('resources/views/blog.stx'))) {
+          // stx-native blog: BunPress is skipped for /blog and /blog/<slug>
+          // (they render as stx pages), but the feed + sitemap are still served
+          // from content/blog markdown with no BunPress dependency.
+          const { renderBlogFeed } = await import('../blog')
+          const feed = await renderBlogFeed(req)
+          if (feed)
+            return feed
+        }
+        else {
+          const { renderBlog } = await import('../blog')
+          const blogResponse = await renderBlog(req)
+          if (blogResponse)
+            return blogResponse
+        }
 
-      // First-party pageviews: fire-and-forget, gated on config; a failed
-      // insert loses one statistic and never a render.
-      if ((config as { analytics?: { capturePageviews?: boolean } }).analytics?.capturePageviews) {
-        void import('@stacksjs/analytics').then(({ recordPageview }) => recordPageview(req)).catch(() => {})
-      }
+        // Forward to the API dev server when this request can't be a stx page
+        // render. Three cases:
+        //   1. `/api/**` — the canonical API prefix.
+        //   2. Any mutating verb — POST/PUT/PATCH/DELETE never match a static
+        //      stx page, so they always belong to bun-router. Without this,
+        //      `route.post('/subscribe', ...)` declared at the root 404s.
+        //   3. Whatever `config/server.ts` adds under `proxy`, which is how a
+        //      plain `GET /health` on the API process becomes reachable
+        //      (stacksjs/stacks#2230). Printed at boot, below.
+        if (docsProxyEnabled && (url.pathname === '/docs' || url.pathname.startsWith('/docs/')))
+          return proxyToBackend(req, docsBase, '/docs', req, { timeoutMs: timeouts.proxyTimeoutMs })
 
-      return null
+        if (isApiBoundRequest(req, url.pathname, apiProxyRules))
+          return proxyToBackend(req, apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
+
+        // Optional `/locale/{code}` redirect (same as default SetLocaleAction).
+        // STX i18n normally switches via `/<code>/…` paths from the injected
+        // lang-picker script; this handles bookmarked `/locale/…` URLs on the
+        // frontend dev server without an app-level `routes/web.ts` entry.
+        if (i18nConfig && req.method === 'GET') {
+          const localeSwitch = url.pathname.match(/^\/locale\/([a-z]{2}(?:-[a-z]{2})?)\/?$/i)
+          if (localeSwitch) {
+            const { createLocaleSwitchResponse } = await import('@stacksjs/i18n')
+            return createLocaleSwitchResponse(req, localeSwitch[1]!, i18nConfig)
+          }
+        }
+
+        // On the snapshot this request's scope opened with. `requestContext`
+        // prefers the locale stx publishes for the render (from a locale path
+        // prefix, null without one), as `buddy serve`'s does, so this one
+        // answers `locale()` only when stx publishes nothing.
+        snapshot.locale = await applyRequestLocale(req)
+
+        // Populate STX template context (`auth`, `csrf`, `errors`, `old`, `env`)
+        // onto the request snapshot for `<script server>` blocks and views.
+        const stxContext = await buildStxRequestContext(req)
+        ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+        ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
+
+        // Multi-site: resolve the Host into a site once per request and carry
+        // it on the snapshot. `setCurrentSite` enters its own AsyncLocalStorage
+        // context here, after the awaits above, where it cannot reach the
+        // render, so the snapshot is the only channel `<script server>` blocks
+        // can read it from. Gated on config so a single-site app never loads
+        // the package.
+        if ((config as { sites?: { enabled?: boolean } }).sites?.enabled) {
+          const sites = await import('@stacksjs/sites')
+          // The host the site was resolved for is the one a page reads too:
+          // behind a proxy the Host header names the upstream, not the visitor's address.
+          const siteHost = sites.requestHost(req.headers, sites.sitesOptions())
+          const resolved = await sites.resolveSiteByHost(siteHost)
+          sites.setCurrentSite(resolved)
+          snapshot.site = sites.toSiteSnapshot(resolved)
+          if (siteHost)
+            snapshot.siteHost = siteHost
+        }
+
+        // First-party pageviews: fire-and-forget, gated on config; a failed
+        // insert loses one statistic and never a render.
+        if ((config as { analytics?: { capturePageviews?: boolean } }).analytics?.capturePageviews) {
+          void import('@stacksjs/analytics').then(({ recordPageview }) => recordPageview(req)).catch(() => {})
+        }
+
+        return null
+      })
     },
     onResponse: async (req: Request, response: Response) => {
       const live = hmrWorker && (frontendHmrResponse(req, response, hmrWorker, hmrRetirement?.signal) ?? retainFrontendPageState(response))

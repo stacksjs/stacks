@@ -5,11 +5,13 @@ import type { BackupDestination, BackupPolicy, BackupTarget } from '../database-
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
-import { confirmOrNull, intro, log, outro } from '@stacksjs/cli'
+import { bold, confirmOrNull, cyan, dim, formatTable, green, intro, log, outro, red, yellow } from '@stacksjs/cli'
+import { assertDestructiveCommandAllowed } from '@stacksjs/database'
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
 import { buildBackupManifest, manifestPath, writeBackupManifest } from '../backup-manifest'
 import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratchDatabaseName, writeReceipt } from '../restore-test'
+import { formatBytes, inspectDatabase, inspectDatabaseTable, monitorDatabases } from '../database-inspect'
 import {
   backupFileName,
   backupObjectKey,
@@ -389,6 +391,7 @@ export function db(buddy: CLI): void {
       const perf = await intro('buddy db:restore')
 
       try {
+        assertDestructiveCommandAllowed('db:restore')
         const target = await backupTarget()
         if (!target) {
           await log.error('No restorable database is configured.')
@@ -514,5 +517,169 @@ export function db(buddy: CLI): void {
         '',
       ].join('\n'))
       process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('db:show', 'Display information about the active database, version, connections, and tables')
+    .option('--counts', 'Include exact row counts for each table', { default: false })
+    .option('--connection [name]', 'Inspect a specific database connection')
+    .option('--json', 'Output database information as JSON', { default: false })
+    .example('buddy db:show')
+    .example('buddy db:show --counts')
+    .example('buddy db:show --json')
+    .action(async (options: { counts?: boolean, connection?: string, json?: boolean }) => {
+      try {
+        const info = await inspectDatabase({
+          counts: Boolean(options.counts),
+          connection: options.connection || undefined,
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(info, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        const summary = formatTable(
+          ['Property', 'Value'],
+          [
+            ['Driver', cyan(info.driver)],
+            ['Database', info.database],
+            ['Version', info.version],
+            ['Open Connections', info.openConnections !== null ? String(info.openConnections) : '-'],
+            ['Total Size', formatBytes(info.sizeBytes)],
+            ['Destructive Commands', info.destructiveCommandsProhibited ? yellow('prohibited') : green('allowed')],
+          ],
+        )
+        process.stdout.write(`${bold('Database Overview')}\n${summary}\n`)
+
+        if (info.tables.length > 0) {
+          process.stdout.write(`\n${bold('Tables')} ${dim(`(${info.tables.length})`)}\n`)
+          const headers = options.counts ? ['Table', 'Rows', 'Size'] : ['Table', 'Size']
+          const rows = info.tables.map(t =>
+            options.counts
+              ? [cyan(t.name), t.rows !== null ? String(t.rows) : '-', formatBytes(t.sizeBytes)]
+              : [cyan(t.name), formatBytes(t.sizeBytes)],
+          )
+          process.stdout.write(`${formatTable(headers, rows)}\n`)
+        }
+        else {
+          process.stdout.write(`\n${dim('No tables found.')}\n`)
+        }
+
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to inspect database:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('db:table <table>', 'Display detailed schema information (columns, indexes, foreign keys, row count) for a table')
+    .option('--connection [name]', 'Inspect a specific database connection')
+    .option('--json', 'Output table information as JSON', { default: false })
+    .example('buddy db:table users')
+    .example('buddy db:table orders --json')
+    .action(async (tableName: string, options: { connection?: string, json?: boolean }) => {
+      try {
+        const info = await inspectDatabaseTable(tableName, {
+          connection: options.connection || undefined,
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(info, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        process.stdout.write(`${bold(`Table: ${info.table}`)} ${dim(`(${info.driver} · ${info.rowCount} row${info.rowCount === 1 ? '' : 's'})`)}\n\n`)
+
+        process.stdout.write(`${bold('Columns')}\n`)
+        process.stdout.write(`${formatTable(
+          ['Name', 'Type', 'Nullable', 'Default', 'Primary Key'],
+          info.columns.map(c => [
+            cyan(c.name),
+            c.type,
+            c.nullable ? 'yes' : 'no',
+            c.default ?? '-',
+            c.primaryKey ? green('PK') : '-',
+          ]),
+        )}\n`)
+
+        if (info.indexes.length > 0) {
+          process.stdout.write(`\n${bold('Indexes')}\n`)
+          process.stdout.write(`${formatTable(
+            ['Name', 'Columns', 'Unique', 'Primary'],
+            info.indexes.map(idx => [
+              cyan(idx.name),
+              idx.columns.join(', ') || '-',
+              idx.unique ? 'yes' : 'no',
+              idx.primary ? 'yes' : 'no',
+            ]),
+          )}\n`)
+        }
+
+        if (info.foreignKeys.length > 0) {
+          process.stdout.write(`\n${bold('Foreign Keys')}\n`)
+          process.stdout.write(`${formatTable(
+            ['Column', 'References', 'On Update', 'On Delete'],
+            info.foreignKeys.map(fk => [
+              cyan(fk.column),
+              `${fk.referencesTable}.${fk.referencesColumn}`,
+              fk.onUpdate,
+              fk.onDelete,
+            ]),
+          )}\n`)
+        }
+
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(`Failed to inspect table "${tableName}":`, error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('db:monitor', 'Monitor database connection status and active connection counts')
+    .option('--databases [databases]', 'Comma-separated database connection names to monitor')
+    .option('--max [max]', 'Maximum allowed open connections before warning', { default: '100' })
+    .option('--json', 'Output monitor report as JSON', { default: false })
+    .example('buddy db:monitor')
+    .example('buddy db:monitor --databases sqlite,postgres --max 50')
+    .action(async (options: { databases?: string, max?: string, json?: boolean }) => {
+      try {
+        const max = Number.parseInt(String(options.max ?? '100'), 10)
+        if (!Number.isFinite(max) || max < 0) {
+          await log.error(`Invalid --max value "${options.max}": expected a non-negative integer.`)
+          process.exit(ExitCode.InvalidArgument)
+        }
+
+        const databases = options.databases
+          ? options.databases.split(',').map(s => s.trim()).filter(Boolean)
+          : undefined
+
+        const report = await monitorDatabases({ databases, max })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+        }
+        else {
+          const rows = report.databases.map(entry => [
+            cyan(entry.connection),
+            entry.driver,
+            entry.status === 'ok' ? green('OK') : (entry.status === 'warning' ? yellow('WARNING') : red('ERROR')),
+            entry.connections !== null ? `${entry.connections}/${entry.maxConnections}` : '-',
+            `${entry.latencyMs}ms`,
+            entry.message,
+          ])
+          process.stdout.write(`${formatTable(['Connection', 'Driver', 'Status', 'Connections', 'Latency', 'Message'], rows)}\n`)
+        }
+
+        process.exit(report.healthy ? ExitCode.Success : ExitCode.FatalError)
+      }
+      catch (error) {
+        await log.error('Database monitor failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
     })
 }

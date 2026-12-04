@@ -1,5 +1,6 @@
 import { setConfig as setBunQueryBuilderConfig } from 'bun-query-builder'
 import { ensureModelQueryObservation, noteModelDatabase, setModelDatabaseResolver } from './model-queries'
+import { attachWithExistsToQueryBuilder } from './with-exists'
 /**
  * @stacksjs/query-builder
  *
@@ -341,7 +342,7 @@ export function createQueryBuilder<DB extends DatabaseSchema<Record<string, unkn
     applySqlitePragmas(qb as unknown as SqlitePragmaExecutor)
     bootstrapModelExecutorPragmas()
   }
-  return qb
+  return attachWithExistsToQueryBuilder(qb)
 }
 
 // For backwards compatibility, export QueryBuilder as an alias
@@ -481,3 +482,5 @@ setConfig({ snapshotDir: 'storage/framework/database' })
 
 export { InvalidCursorError, keysetPage } from './keyset-pagination'
 export type { KeysetOrder, KeysetPage, KeysetValue } from './keyset-pagination'
+export { attachWithExistsToQueryBuilder } from './with-exists'
+export type { WithExistsConstraint, WithExistsInput } from './with-exists'

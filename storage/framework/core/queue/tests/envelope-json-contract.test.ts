@@ -605,7 +605,7 @@ describe('no dispatch path in @stacksjs/queue hand-stringifies an envelope (#228
 
     // Named rather than merely counted: a new dispatch path is exactly the
     // event this test exists to catch, and it should have to be added here.
-    expect(minters.map(f => f.name).sort()).toEqual(['action.ts', 'job.ts', 'utils.ts'])
+    expect(minters.map(f => f.name).sort()).toEqual(['action.ts', 'chain.ts', 'job.ts', 'utils.ts'])
 
     for (const f of minters) {
       expect(f.text).not.toMatch(/JSON\.stringify\(\s*envelope\b/)
@@ -622,7 +622,7 @@ describe('no dispatch path in @stacksjs/queue hand-stringifies an envelope (#228
     // nothing for the guard to catch. Any other name appearing here is a new
     // dispatch path that must use it. The scheduler's transactional writer
     // uses the same guarded builder as storeJob.
-    expect(writers).toEqual(['action.ts', 'dead-letter.ts', 'job.ts', 'scheduler-persistence.ts', 'utils.ts', 'worker.ts'])
+    expect(writers).toEqual(['action.ts', 'chain.ts', 'dead-letter.ts', 'job.ts', 'scheduler-persistence.ts', 'utils.ts', 'worker.ts'])
     expect(files.find(f => f.name === 'scheduler-persistence.ts')?.text).toContain('buildScheduledJobRow(jobName, options)')
   })
 })

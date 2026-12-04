@@ -14,11 +14,14 @@ export default {
   /**
    * Which disk `Storage.disk()` returns when called with no name.
    *
-   * Options: 'local', 'public', 's3'
+   * Options: 'local', 'public', 's3', 'gcs', 'sftp', 'azure'
    * - 'local':  private storage under `storage/app`
    * - 'public': web-accessible storage under `public/`
    * - 's3':     AWS S3 or S3-compatible storage; exists only once `s3.bucket`
    *             below is set
+   * - 'gcs':    Google Cloud Storage
+   * - 'sftp':   SFTP / SSH remote storage
+   * - 'azure':  Azure Blob Storage
    *
    * This is a DISK, not an adapter. It defaulted to `'bun'` - an adapter name,
    * cast through `as any` because the type said adapters - so `Storage.disk()`

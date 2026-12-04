@@ -80,3 +80,96 @@ export function generateAnalyticsHqScript(config: AnalyticsHqConfig): string {
 
   return `<!-- Stacks AnalyticsHQ -->\n${renderHeadTags(tags)}`
 }
+
+export interface AnalyticsHqEventInput {
+  /** The site id AnalyticsHQ minted (`ANALYTICSHQ_SITE_ID`). */
+  siteId?: string
+  /** Event name (e.g. `'Signup'`, `'Checkout Completed'`, or `'pageview'`). */
+  event: string
+  /** Page or endpoint URL associated with the event (e.g. `https://stacksjs.com/pricing`). */
+  url?: string
+  /** Optional referrer URL. */
+  referrer?: string
+  /** Custom properties (and optional `value`/`currency` for conversion revenue). */
+  properties?: Record<string, string | number | boolean | null>
+  /** Environment label attached to the event (defaults to `APP_ENV`). */
+  environment?: string
+  /** Optional UTM attribution fields. */
+  utmSource?: string
+  utmCampaign?: string
+  /** Optional app-mode client metadata for desktop/mobile/server tracking. */
+  app?: {
+    installId: string
+    platform?: string
+    version?: string
+  }
+}
+
+export interface TrackAnalyticsHqOptions {
+  /** AnalyticsHQ origin. Defaults to `ANALYTICSHQ_URL` or `https://analyticshq.org`. */
+  baseUrl?: string
+  /** Allowed environments. When set, events outside this list are skipped. */
+  environments?: readonly string[]
+  /** Request timeout in milliseconds. Defaults to 5000. */
+  timeoutMs?: number
+  /** Custom fetch implementation for tests. */
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
+}
+
+export interface TrackAnalyticsHqResult {
+  sent: boolean
+  status?: number
+  reason?: string
+}
+
+/**
+ * Send a server-side custom event or conversion beacon to AnalyticsHQ (`POST /collect`).
+ *
+ * Non-throwing by construction: analytics failures never interrupt a request or job.
+ */
+export async function trackAnalyticsHqEvent(
+  input: AnalyticsHqEventInput,
+  options: TrackAnalyticsHqOptions = {},
+): Promise<TrackAnalyticsHqResult> {
+  const siteId = (input.siteId ?? process.env.ANALYTICSHQ_SITE_ID ?? '').trim()
+  if (!siteId)
+    return { sent: false, reason: 'missing_site_id' }
+
+  const event = input.event?.trim()
+  if (!event)
+    return { sent: false, reason: 'missing_event' }
+
+  const environment = (input.environment ?? process.env.APP_ENV ?? 'local').trim()
+  if (options.environments && !options.environments.includes(environment))
+    return { sent: false, reason: 'environment_excluded' }
+
+  const baseUrl = (options.baseUrl || process.env.ANALYTICSHQ_URL || 'https://analyticshq.org').replace(/\/+$/, '')
+  const send = options.fetch ?? ((target: string, init?: RequestInit) => fetch(target, init))
+
+  const payload: Record<string, unknown> = {
+    s: siteId,
+    e: event,
+    ...(input.url ? { u: input.url } : {}),
+    ...(input.referrer ? { r: input.referrer } : {}),
+    ...(input.properties ? { p: input.properties } : {}),
+    ...(environment ? { environment } : {}),
+    ...(input.utmSource ? { utm_source: input.utmSource } : {}),
+    ...(input.utmCampaign ? { utm_campaign: input.utmCampaign } : {}),
+    ...(input.app ? { app: input.app } : {}),
+  }
+
+  try {
+    const response = await send(`${baseUrl}/collect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
+    })
+    return response.ok
+      ? { sent: true, status: response.status }
+      : { sent: false, status: response.status, reason: `http_${response.status}` }
+  }
+  catch (error) {
+    return { sent: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+}

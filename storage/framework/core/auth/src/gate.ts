@@ -211,6 +211,8 @@ const RESERVED_POLICY_MEMBERS: ReadonlySet<string> = new Set([
   'before',
   'allow',
   'deny',
+  'denyAsNotFound',
+  'denyWithStatus',
   'denyIf',
   'denyUnless',
   'allowIf',
@@ -224,15 +226,18 @@ export class AuthorizationResponse {
   public readonly isAllowed: boolean
   public readonly message?: string
   public readonly code?: string
+  public readonly status?: number
 
   constructor(
     allowed: boolean,
     message?: string,
     code?: string,
+    status?: number,
   ) {
     this.isAllowed = allowed
     this.message = message
     this.code = code
+    this.status = status
     WeakSet.prototype.add.call(state.responses, this)
   }
 
@@ -242,6 +247,14 @@ export class AuthorizationResponse {
 
   static deny(message?: string, code?: string): AuthorizationResponse {
     return new AuthorizationResponse(false, message || 'This action is unauthorized.', code)
+  }
+
+  static denyAsNotFound(message?: string, code?: string): AuthorizationResponse {
+    return new AuthorizationResponse(false, message || 'Not found.', code, 404)
+  }
+
+  static denyWithStatus(status: number, message?: string, code?: string): AuthorizationResponse {
+    return new AuthorizationResponse(false, message || 'This action is unauthorized.', code, status)
   }
 
   allowed(): boolean {
@@ -254,7 +267,11 @@ export class AuthorizationResponse {
 
   authorize(): void {
     if (!this.isAllowed) {
-      throw new AuthorizationException(this.message || 'This action is unauthorized.', this.code)
+      throw new AuthorizationException(
+        this.message || 'This action is unauthorized.',
+        this.code,
+        this.status ?? 403,
+      )
     }
   }
 }
@@ -506,7 +523,7 @@ export async function authorize<const A extends Ability>(ability: A, user: UserM
   const result = await inspect<A>(ability, user, ...args)
 
   if (!result.isAllowed) {
-    throw new AuthorizationException(result.message, result.code)
+    throw new AuthorizationException(result.message, result.code, result.status ?? 403)
   }
 
   return result
@@ -733,9 +750,11 @@ function normalizeResponse(result: boolean | AuthorizationResponse): Authorizati
     const allowed = Object.getOwnPropertyDescriptor(result, 'isAllowed')
     const message = Object.getOwnPropertyDescriptor(result, 'message')
     const code = Object.getOwnPropertyDescriptor(result, 'code')
+    const status = Object.getOwnPropertyDescriptor(result, 'status')
     if (allowed && 'value' in allowed && typeof allowed.value === 'boolean'
       && message && 'value' in message && (message.value === undefined || typeof message.value === 'string')
-      && code && 'value' in code && (code.value === undefined || typeof code.value === 'string'))
+      && code && 'value' in code && (code.value === undefined || typeof code.value === 'string')
+      && (!status || ('value' in status && (status.value === undefined || typeof status.value === 'number'))))
       return result
   }
   if (typeof result !== 'boolean') {

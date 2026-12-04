@@ -1,4 +1,5 @@
-import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailAddress, EmailAttachment, EmailMessage, EmailResult } from '@stacksjs/types'
+import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
@@ -43,6 +44,13 @@ export function resolveDefaultMailDriver(input: {
   return input.configured || 'ses'
 }
 
+export interface CommsHqAttachment {
+  filename: string
+  content: string
+  contentType: string
+  contentId?: string
+}
+
 interface CommsHqSendBody {
   from?: { name?: string, address: string }
   to: string[]
@@ -54,6 +62,41 @@ interface CommsHqSendBody {
   text?: string
   headers?: Record<string, string>
   idempotencyKey?: string
+  attachments?: CommsHqAttachment[]
+}
+
+type AttachmentWithContentId = EmailAttachment & {
+  contentId?: string
+  cid?: string
+}
+
+function encodeAttachmentBase64(attachment: EmailAttachment): string {
+  const { content, encoding } = attachment
+  if (typeof content === 'string') {
+    if (encoding === 'base64')
+      return content
+    if (encoding === 'hex')
+      return Buffer.from(content, 'hex').toString('base64')
+    if (encoding === 'binary')
+      return Buffer.from(content, 'latin1').toString('base64')
+    return Buffer.from(content, 'utf-8').toString('base64')
+  }
+  if (content instanceof Uint8Array)
+    return Buffer.from(content.buffer, content.byteOffset, content.byteLength).toString('base64')
+  return Buffer.from(content as ArrayBuffer).toString('base64')
+}
+
+function serializeCommsHqAttachment(attachment: AttachmentWithContentId): CommsHqAttachment {
+  const rawContentId = attachment.contentId ?? attachment.cid
+  const contentId = typeof rawContentId === 'string' && rawContentId.trim().length > 0
+    ? rawContentId.trim()
+    : undefined
+  return {
+    filename: attachment.filename,
+    content: encodeAttachmentBase64(attachment),
+    contentType: attachment.contentType || 'application/octet-stream',
+    ...(contentId ? { contentId } : {}),
+  }
 }
 
 export class CommsHqDriver extends BaseEmailDriver {
@@ -77,6 +120,9 @@ export class CommsHqDriver extends BaseEmailDriver {
     const bcc = this.formatAddresses(message.bcc)
     const safeHeaders = filterStringHeaders(message.headers)
     const finalText = text ?? message.text
+    const attachments = message.attachments?.length
+      ? message.attachments.map(att => serializeCommsHqAttachment(att as AttachmentWithContentId))
+      : undefined
     return {
       ...(from ? { from: { name: from.name, address: from.address } } : {}),
       to: this.formatAddresses(message.to),
@@ -88,6 +134,7 @@ export class CommsHqDriver extends BaseEmailDriver {
       ...(finalText ? { text: finalText } : {}),
       ...(safeHeaders && Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}),
       ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
+      ...(attachments ? { attachments } : {}),
     }
   }
 
@@ -99,10 +146,6 @@ export class CommsHqDriver extends BaseEmailDriver {
       this.validateMessage(message)
       if (!key)
         throw new Error('[commshq] No key is configured. Run `buddy hq:connect commshq`, which writes COMMSHQ_KEY.')
-      // Said here and not left to the service: a message that silently lost
-      // its attachment is worse than one that was not sent.
-      if (message.attachments?.length)
-        throw new Error('[commshq] Attachments are not supported by the CommsHQ send endpoint yet. Send this message with the smtp driver: mail.use(\'smtp\').')
 
       let html = message.html
       let text = message.text
@@ -130,6 +173,119 @@ export class CommsHqDriver extends BaseEmailDriver {
       return this.handleError(error, message)
     }
   }
+}
+
+export interface CommsHqClientOptions {
+  /** CommsHQ origin. Defaults to `config.services.commshq.url` or `https://commshq.org`. */
+  url?: string
+  /** Send key (`COMMSHQ_KEY`). Defaults to `config.services.commshq.key`. */
+  key?: string
+  /** Request timeout in milliseconds. Defaults to 15000. */
+  timeoutMs?: number
+  /** Custom fetch implementation for tests. */
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
+}
+
+export type CommsHqApiResult<T>
+  = | { ok: true, status: number, data: T }
+    | { ok: false, status?: number, error: string }
+
+export interface CommsHqContactInput {
+  email: string
+  firstName?: string
+  lastName?: string
+  /** Optional CommsHQ audience public id to attach the contact to. */
+  audience?: string
+  /** Flat scalar properties stored on the contact. */
+  properties?: Record<string, string | number | boolean | null>
+}
+
+export interface CommsHqContactResult {
+  id: string
+  email: string
+  created: boolean
+  audience: boolean
+}
+
+export interface CommsHqSignupFormInput {
+  /** HTTPS origin of the site hosting the form, e.g. `https://stacksjs.com`. */
+  origin: string
+  /** Optional display name for the signup list. */
+  listName?: string
+}
+
+export interface CommsHqSignupFormResult {
+  id: string
+  submitUrl: string
+  audienceId: string | null
+}
+
+function resolveCommsHqSettings(options: CommsHqClientOptions = {}): { url: string, key: string } {
+  const service = config.services?.commshq
+  return {
+    url: String((options.url !== undefined ? options.url : (service?.url || process.env.COMMSHQ_URL)) || 'https://commshq.org').replace(/\/+$/, ''),
+    key: String(options.key !== undefined ? options.key : (service?.key || process.env.COMMSHQ_KEY || '')).trim(),
+  }
+}
+
+async function callCommsHqApi<T>(
+  path: string,
+  body: unknown,
+  options: CommsHqClientOptions = {},
+): Promise<CommsHqApiResult<T>> {
+  const { url, key } = resolveCommsHqSettings(options)
+  if (!key)
+    return { ok: false, error: '[commshq] No key is configured. Run `buddy hq:connect commshq`, which writes COMMSHQ_KEY.' }
+
+  const send = options.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+  try {
+    const response = await send(`${url}${path}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+    })
+    const payload = await response.json().catch(() => null) as { data?: T, error?: string } | T | null
+    if (!response.ok) {
+      const error = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
+        ? payload.error
+        : `CommsHQ answered ${response.status}`
+      return { ok: false, status: response.status, error }
+    }
+    const data = payload && typeof payload === 'object' && 'data' in payload && payload.data !== undefined
+      ? payload.data as T
+      : payload as T
+    return { ok: true, status: response.status, data }
+  }
+  catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
+ * Add or update a contact in the app's CommsHQ workspace (`POST /api/v1/app/contacts`).
+ * Never throws; returns a typed result.
+ */
+export function upsertCommsHqContact(
+  input: CommsHqContactInput,
+  options: CommsHqClientOptions = {},
+): Promise<CommsHqApiResult<CommsHqContactResult>> {
+  return callCommsHqApi<CommsHqContactResult>('/api/v1/app/contacts', input, options)
+}
+
+/**
+ * Provision or fetch the app's hosted double-opt-in signup form (`POST /api/v1/app/signup-form`).
+ * Never throws; returns a typed result.
+ */
+export function provisionCommsHqSignupForm(
+  input: CommsHqSignupFormInput,
+  options: CommsHqClientOptions = {},
+): Promise<CommsHqApiResult<CommsHqSignupFormResult>> {
+  return callCommsHqApi<CommsHqSignupFormResult>('/api/v1/app/signup-form', input, options)
 }
 
 export default CommsHqDriver

@@ -6,21 +6,41 @@
 // `export *` re-exports from `@stacksjs/ts-validation` (which also exports
 // a `schema` symbol) and see whichever binding was registered first.
 export { schema } from './schema'
-// Conditional validation surface — `.when()` / `.sometimes()` mixins +
-// context-aware object validator (stacksjs/stacks#1890).
+// Conditional validation surface — `.when()` / `.sometimes()` / `.prohibited*()`
+// / `.exclude*()` / `.required*()` mixins + context-aware object validator.
 export {
   applyConditionals,
+  evaluateFieldConditions,
+  excludeIf,
+  excludeUnless,
+  expandWildcardTargets,
+  isValuePresent,
   objectWithContext,
+  prohibited,
+  prohibitedIf,
+  prohibitedUnless,
+  requiredIf,
+  requiredUnless,
+  requiredWith,
+  requiredWithAll,
+  requiredWithout,
+  requiredWithoutAll,
   shouldApplyConditional,
+  validateObjectWithContext,
   withConditionals,
 } from './schema'
 export type {
   ConditionalAPI,
   ConditionalRecord,
+  ExpandedWildcardTarget,
+  FieldCondition,
+  FieldConditionEvaluation,
+  FieldRuleEntry,
   InferObjectShape,
   InferValidatorValue,
   InferredArrayValidator,
   InferredEnumValidator,
+  MatchPredicate,
   ObjectWithContextValidator,
   ValidatorShape,
   ValidatorWithConditionals,
@@ -33,8 +53,11 @@ export type {
 export * from '@stacksjs/ts-validation'
 
 // Export local validation helpers
+export * from './db-rules'
+export * from './form-request'
 export * from './input'
 export * from './messages'
+export * from './password'
 export * from './reporter'
 export * from './validator'
 

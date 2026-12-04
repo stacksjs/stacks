@@ -1,7 +1,11 @@
 import type {
+  BillingPortalSession,
   CheckoutRequest,
   CheckoutSession,
   Customer,
+  DriverCouponOptions,
+  DriverInvoice,
+  DriverQuantityUpdateOptions,
   Money,
   Payer,
   PaymentDriver,
@@ -69,6 +73,9 @@ const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
   'checkout',
   'subscriptions',
   'webhooks',
+  'billingPortal',
+  'invoices',
+  'subscriptionQuantity',
 ])
 
 interface Resource<A> {
@@ -80,6 +87,23 @@ interface Resource<A> {
 interface CustomerAttributes {
   name?: string | null
   email: string
+  urls?: {
+    customer_portal?: string | null
+  }
+}
+
+interface SubscriptionInvoiceAttributes {
+  store_id?: number
+  subscription_id?: number
+  customer_id?: number
+  user_email?: string
+  status: string
+  currency: string
+  total: number
+  created_at?: string
+  urls?: {
+    invoice_url?: string | null
+  }
 }
 
 interface OrderAttributes {
@@ -99,6 +123,11 @@ interface SubscriptionAttributes {
   cancelled?: boolean
   renews_at?: string | null
   ends_at?: string | null
+  first_subscription_item?: {
+    id: number | string
+    price_id?: number | string
+    quantity?: number
+  } | null
 }
 
 const SUBSCRIPTION_STATUSES: Record<string, SubscriptionStatus> = {
@@ -153,7 +182,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
   }
 
   private async request<T>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     options: { body?: unknown, query?: Record<string, string> } = {},
   ): Promise<{ data: T, meta?: { page?: { lastPage?: number } } }> {
@@ -365,6 +394,8 @@ export class LemonSqueezyDriver implements PaymentDriver {
       checkoutData.name = payer.name
     if ('price' in line && line.quantity > 1)
       checkoutData.variant_quantities = [{ variant_id: Number(variantId), quantity: line.quantity }]
+    if (request.discountCode)
+      checkoutData.discount_code = request.discountCode
 
     const result = await this.request<Resource<{ url: string, expires_at: string | null }>>('POST', '/checkouts', {
       body: {
@@ -426,6 +457,102 @@ export class LemonSqueezyDriver implements PaymentDriver {
       'filter[user_email]': payer.email,
     })
     return subscriptions.map(summarizeLemonSqueezySubscription)
+  }
+
+  /**
+   * Retrieve the signed 24-hour Customer Portal link for a Lemon Squeezy customer.
+   */
+  async createBillingPortalSession(payer: Payer): Promise<BillingPortalSession> {
+    if (!payer.email)
+      throw new TypeError('A Lemon Squeezy customer is identified by email: the payer has none.')
+
+    const found = await this.request<Array<Resource<CustomerAttributes>>>('GET', '/customers', {
+      query: { 'filter[store_id]': String(this.config.storeId), 'filter[email]': payer.email },
+    })
+    const customer = found.data?.[0]
+    const portalUrl = customer?.attributes?.urls?.customer_portal
+    if (!customer || !portalUrl) {
+      throw new Error('Lemon Squeezy customer portal URL is unavailable for this payer.')
+    }
+    return { id: String(customer.id), url: portalUrl, raw: customer }
+  }
+
+  /**
+   * List subscription invoices for a payer in the configured Lemon Squeezy store.
+   */
+  async listInvoices(payer: Payer): Promise<DriverInvoice[]> {
+    if (!payer.email)
+      throw new TypeError('Lemon Squeezy finds a payer\'s invoices by email: the payer has none.')
+
+    const invoices = await this.list<SubscriptionInvoiceAttributes>('/subscription-invoices', {
+      'filter[store_id]': String(this.config.storeId),
+      'filter[user_email]': payer.email,
+    })
+    return invoices.map(inv => ({
+      id: String(inv.id),
+      number: String(inv.id),
+      status: inv.attributes.status,
+      created: inv.attributes.created_at ? new Date(inv.attributes.created_at) : new Date(0),
+      total: {
+        amount: Number(inv.attributes.total ?? 0),
+        currency: (inv.attributes.currency ?? 'usd').toLowerCase(),
+      },
+      invoiceUrl: inv.attributes.urls?.invoice_url ?? null,
+      invoicePdf: inv.attributes.urls?.invoice_url ?? null,
+      raw: inv,
+    }))
+  }
+
+  /**
+   * Update seat/item quantity on a Lemon Squeezy subscription via `/subscription-items/{id}`.
+   */
+  async updateSubscriptionQuantity(
+    subscriptionId: string,
+    quantity: number,
+    options: DriverQuantityUpdateOptions = {},
+  ): Promise<SubscriptionSummary> {
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new TypeError(`Subscription quantity must be a positive integer, got ${quantity}`)
+    }
+    const current = await this.request<Resource<SubscriptionAttributes>>('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
+    const itemId = current.data.attributes.first_subscription_item?.id
+    if (itemId === undefined || itemId === null) {
+      throw new Error(`Lemon Squeezy subscription ${subscriptionId} has no subscription item to update.`)
+    }
+
+    const attributes: Record<string, unknown> = { quantity }
+    if (options.proration === 'always_invoice') {
+      attributes.invoice_immediately = true
+    }
+    else if (options.proration === 'none') {
+      attributes.disable_prorations = true
+    }
+
+    await this.request<Resource<Record<string, unknown>>>('PATCH', `/subscription-items/${encodeURIComponent(String(itemId))}`, {
+      body: {
+        data: {
+          type: 'subscription-items',
+          id: String(itemId),
+          attributes,
+        },
+      },
+    })
+
+    const refreshed = await this.request<Resource<SubscriptionAttributes>>('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
+    return summarizeLemonSqueezySubscription(refreshed.data)
+  }
+
+  /**
+   * Lemon Squeezy applies discount codes at checkout (`checkoutRequest.discountCode`)
+   * rather than patching coupons onto an already-active subscription.
+   */
+  // eslint-disable-next-line unused-imports/no-unused-vars
+  async applyCoupon(subscriptionId: string, couponId: string, options?: DriverCouponOptions): Promise<SubscriptionSummary> {
+    throw new PaymentUnsupportedError(
+      'lemonsqueezy',
+      'applyCoupon',
+      'Lemon Squeezy applies discount codes at checkout via `discountCode` rather than on active subscriptions',
+    )
   }
 
   async verifyWebhook(request: WebhookRequest): Promise<PaymentEvent[]> {

@@ -101,11 +101,14 @@ const commandRegistry: Record<string, CommandLoader> = {
   'queue:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'queue:uninstall': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'db:backup': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
-  // db.ts also registers the list and restore halves, the restore test and the backup key.
+  // db.ts also registers the list and restore halves, the restore test, the backup key and the inspection commands.
   'db:backups': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:restore': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:backup-key': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:restore-test': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  'db:show': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  'db:table': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  'db:monitor': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   // migrate/fresh/seed aliases under the db: prefix
   'db:migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'db:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
@@ -133,6 +136,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'gdpr:erase': { path: './commands/gdpr.ts', load: () => import('./commands/gdpr.ts'), exportName: 'gdpr' },
   'gdpr:prune': { path: './commands/gdpr.ts', load: () => import('./commands/gdpr.ts'), exportName: 'gdpr' },
   'gdpr:register': { path: './commands/gdpr.ts', load: () => import('./commands/gdpr.ts'), exportName: 'gdpr' },
+  'health': { path: './commands/health.ts', load: () => import('./commands/health.ts'), exportName: 'health' },
   'hq:connect': { path: './commands/hq.ts', load: () => import('./commands/hq.ts'), exportName: 'hq' },
   'support:install': { path: './commands/hq.ts', load: () => import('./commands/hq.ts'), exportName: 'hq' },
   'support:doctor': { path: './commands/hq.ts', load: () => import('./commands/hq.ts'), exportName: 'hq' },
@@ -166,10 +170,13 @@ const commandRegistry: Record<string, CommandLoader> = {
   'make': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   // make.ts also registers `scaffold:crud`.
   'scaffold:crud': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
+  'mcp': { path: './commands/mcp.ts', load: () => import('./commands/mcp.ts'), exportName: 'mcp' },
   'migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:switch': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:project': { path: './commands/migrate-project.ts', load: () => import('./commands/migrate-project.ts'), exportName: 'migrateProject' },
+  'model:show': { path: './commands/model.ts', load: () => import('./commands/model.ts'), exportName: 'model' },
+  'model:prune': { path: './commands/model.ts', load: () => import('./commands/model.ts'), exportName: 'model' },
   'outdated': { path: './commands/outdated.ts', load: () => import('./commands/outdated.ts'), exportName: 'outdated' },
   'package': { path: './commands/package.ts', load: () => import('./commands/package.ts'), exportName: 'packageCommands' },
   'phone': { path: './commands/phone.ts', load: () => import('./commands/phone.ts'), exportName: 'phone' },
@@ -212,12 +219,17 @@ const commandRegistry: Record<string, CommandLoader> = {
   // publish.ts registers every unpublish:* command.
   'unpublish': { path: './commands/publish.ts', load: () => import('./commands/publish.ts'), exportName: 'publish' },
   'queue': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
+  'queue:forget': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
+  'queue:prune-failed': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
   'release': { path: './commands/release.ts', load: () => import('./commands/release.ts'), exportName: 'release' },
   'route': { path: './commands/route.ts', load: () => import('./commands/route.ts'), exportName: 'route' },
+  'route:cache': { path: './commands/route.ts', load: () => import('./commands/route.ts'), exportName: 'route' },
+  'route:clear': { path: './commands/route.ts', load: () => import('./commands/route.ts'), exportName: 'route' },
   'saas': { path: './commands/saas.ts', load: () => import('./commands/saas.ts'), exportName: 'saas' },
   // saas.ts registers the command as `stripe:setup`.
   'stripe:setup': { path: './commands/saas.ts', load: () => import('./commands/saas.ts'), exportName: 'saas' },
   'schedule': { path: './commands/schedule.ts', load: () => import('./commands/schedule.ts'), exportName: 'schedule' },
+  'schedule:test': { path: './commands/schedule.ts', load: () => import('./commands/schedule.ts'), exportName: 'schedule' },
   'search': { path: './commands/search.ts', load: () => import('./commands/search.ts'), exportName: 'search' },
   // search.ts also registers the `search-engine` pair.
   'search-engine:update': { path: './commands/search.ts', load: () => import('./commands/search.ts'), exportName: 'search' },

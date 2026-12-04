@@ -227,35 +227,78 @@ async function decryptV1(encrypted: string, passphrase: string): Promise<string 
   }
 }
 
-async function encrypt(message: string, customPassphrase?: string): Promise<string> {
-  if (!message && message !== '') {
-    throw new Error('encrypt() requires a string message')
-  }
-
-  const passphrase = customPassphrase || config.app.key
-
-  if (!passphrase)
-    throw new Error('APP_KEY is not defined')
-
-  // A random app key takes the V2 (HKDF) path; a passphrase keeps V1's
-  // stretching. Both older formats continue to decrypt.
-  const keyMaterial = randomKeyMaterial(passphrase)
-  if (keyMaterial)
-    return await encryptV2(message, keyMaterial)
-
-  return await encryptV1(message, normalizePassphrase(passphrase))
+export interface DecryptOptions {
+  key?: string
+  previousKeys?: string[]
 }
 
-async function decrypt(encrypted: string, customPassphrase?: string): Promise<string> {
-  if (!encrypted) {
-    throw new Error('decrypt() requires a non-empty encrypted string')
+/**
+ * Parse comma-separated previous application keys from `process.env.APP_PREVIOUS_KEYS`
+ * (or an explicit list), trimming whitespace and omitting empty segments.
+ */
+function getPreviousAppKeys(explicitKeys?: string[]): string[] {
+  if (explicitKeys !== undefined) {
+    return explicitKeys
+      .map(key => key.trim())
+      .filter(Boolean)
   }
 
-  const passphrase = customPassphrase || config.app.key
+  const raw = process.env.APP_PREVIOUS_KEYS
+  if (raw !== undefined) {
+    return raw
+      .split(',')
+      .map(key => key.trim())
+      .filter(Boolean)
+  }
+
+  const configured = (config.app as { previousKeys?: string | string[] } | undefined)?.previousKeys
+  if (Array.isArray(configured)) {
+    return configured.map(key => String(key).trim()).filter(Boolean)
+  }
+  if (typeof configured === 'string') {
+    return configured.split(',').map(key => key.trim()).filter(Boolean)
+  }
+
+  return []
+}
+
+function resolvePrimaryKey(customKey?: string): string {
+  const passphrase = customKey || process.env.APP_KEY || config.app.key
 
   if (!passphrase)
     throw new Error('APP_KEY is not defined')
 
+  return passphrase
+}
+
+function parseDecryptArgs(
+  customPassphraseOrOptions?: string | DecryptOptions,
+  options?: { previousKeys?: string[] },
+): { primaryKey: string, previousKeys: string[] } {
+  if (typeof customPassphraseOrOptions === 'object' && customPassphraseOrOptions !== null) {
+    const primaryKey = resolvePrimaryKey(customPassphraseOrOptions.key)
+    const previousKeys = customPassphraseOrOptions.previousKeys !== undefined
+      ? getPreviousAppKeys(customPassphraseOrOptions.previousKeys)
+      : customPassphraseOrOptions.key !== undefined
+        ? []
+        : getPreviousAppKeys()
+    return { primaryKey, previousKeys }
+  }
+
+  const customPassphrase = customPassphraseOrOptions
+  const primaryKey = resolvePrimaryKey(customPassphrase)
+
+  if (options?.previousKeys !== undefined) {
+    return { primaryKey, previousKeys: getPreviousAppKeys(options.previousKeys) }
+  }
+
+  // When using the default APP_KEY (no explicit custom passphrase), fall back
+  // to APP_PREVIOUS_KEYS automatically for seamless key rotation.
+  const previousKeys = customPassphrase !== undefined ? [] : getPreviousAppKeys()
+  return { primaryKey, previousKeys }
+}
+
+async function decryptWithSingleKey(encrypted: string, passphrase: string): Promise<string> {
   const normalized = normalizePassphrase(passphrase)
 
   // Newest format first. Each branch returns null on a version-byte mismatch
@@ -294,7 +337,97 @@ async function decrypt(encrypted: string, customPassphrase?: string): Promise<st
   }
 }
 
+async function encrypt(message: string, customPassphrase?: string): Promise<string> {
+  if (!message && message !== '') {
+    throw new Error('encrypt() requires a string message')
+  }
+
+  const passphrase = resolvePrimaryKey(customPassphrase)
+
+  // A random app key takes the V2 (HKDF) path; a passphrase keeps V1's
+  // stretching. Both older formats continue to decrypt.
+  const keyMaterial = randomKeyMaterial(passphrase)
+  if (keyMaterial)
+    return await encryptV2(message, keyMaterial)
+
+  return await encryptV1(message, normalizePassphrase(passphrase))
+}
+
+async function decrypt(
+  encrypted: string,
+  customPassphraseOrOptions?: string | DecryptOptions,
+  options?: { previousKeys?: string[] },
+): Promise<string> {
+  if (!encrypted) {
+    throw new Error('decrypt() requires a non-empty encrypted string')
+  }
+
+  const { primaryKey, previousKeys } = parseDecryptArgs(customPassphraseOrOptions, options)
+
+  let primaryError: unknown
+  try {
+    return await decryptWithSingleKey(encrypted, primaryKey)
+  }
+  catch (err) {
+    primaryError = err
+  }
+
+  for (const previousKey of previousKeys) {
+    if (previousKey === primaryKey) continue
+    try {
+      return await decryptWithSingleKey(encrypted, previousKey)
+    }
+    catch {
+      // Try the next previous key in order.
+    }
+  }
+
+  throw primaryError
+}
+
+/**
+ * Returns `true` if `encrypted` fails decryption under the primary APP_KEY
+ * but decrypts cleanly under one of the previous keys (`APP_PREVIOUS_KEYS` or
+ * `options.previousKeys`), indicating the value should be re-encrypted with
+ * the primary key on read.
+ */
+async function needsReencryption(
+  encrypted: string,
+  customPassphraseOrOptions?: string | DecryptOptions,
+  options?: { previousKeys?: string[] },
+): Promise<boolean> {
+  if (!encrypted) {
+    return false
+  }
+
+  const { primaryKey, previousKeys } = parseDecryptArgs(customPassphraseOrOptions, options)
+  if (previousKeys.length === 0) {
+    return false
+  }
+
+  try {
+    await decryptWithSingleKey(encrypted, primaryKey)
+    return false
+  }
+  catch {
+    // Primary key did not decrypt it; check previous keys.
+  }
+
+  for (const previousKey of previousKeys) {
+    if (previousKey === primaryKey) continue
+    try {
+      await decryptWithSingleKey(encrypted, previousKey)
+      return true
+    }
+    catch {
+      // Continue trying remaining previous keys.
+    }
+  }
+
+  return false
+}
+
 // Re-export pre-existing helpers from ts-security-crypto so callers
 // that imported them from `@stacksjs/security` keep working.
-export { decrypt, encrypt }
+export { decrypt, encrypt, getPreviousAppKeys, needsReencryption }
 export { cryptoEncrypt as legacyEncrypt }

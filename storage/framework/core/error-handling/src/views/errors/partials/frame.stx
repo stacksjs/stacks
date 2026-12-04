@@ -22,7 +22,15 @@ declare const frame: FrameViewModel
 
     <div class="flex flex-1 gap-6 items-center justify-between min-w-0">
       <div class="font-mono text-neutral-900 text-xs truncate dark:text-neutral-200">{{ frame.function }}</div>
+      @if(frame.editorUrl)
+      <a
+        href="{{ frame.editorUrl }}"
+        data-editor-link
+        class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
+      >{{ frame.file }}:{{ frame.line }}</a>
+      @else
       <div class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ frame.file }}:{{ frame.line }}</div>
+      @endif
     </div>
 
     @if(frame.hasCode)

@@ -35,6 +35,29 @@ export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, extractCspS
 export type { InjectOptions } from './inject'
 export { createApiDebugbarMiddleware, installApiDebugbar } from './middleware'
 export type { DebugbarMiddleware } from './middleware'
+export { createPulseRecorder, Pulse, renderPulseDashboardHtml, sanitizePulsePath, sanitizePulseSql, sanitizePulseText, sanitizePulseUrl } from './pulse'
+export type {
+  PulseCacheInput,
+  PulseCacheKeyStat,
+  PulseCacheStats,
+  PulseExceptionInput,
+  PulseExceptionRecord,
+  PulseJobInput,
+  PulseJobStatus,
+  PulseOptions,
+  PulseOutboundHttpInput,
+  PulseQueryInput,
+  PulseQueueStats,
+  PulseRecorder,
+  PulseRequestInput,
+  PulseSlowJob,
+  PulseSlowOutboundHttp,
+  PulseSlowQuery,
+  PulseSlowRequest,
+  PulseSnapshot,
+  PulseSystemVitals,
+  PulseUserStat,
+} from './pulse'
 export { isSensitiveName, redact, redactBindings, redactHeaders, redactQuery, redactUrl, REDACTED } from './redact'
 export { bootDebugbar, debugbarEnabled, debugbarRuntime, shutdownDebugbar } from './runtime'
 export type { BootOptions, DebugbarRuntime } from './runtime'
@@ -43,6 +66,32 @@ export { isDebugbarEnabled, isProductionEnvironment, resolveDebugbarConfig } fro
 export type { EnvironmentInputs } from './state'
 export { createStore } from './storage'
 export type { DebugbarStore } from './storage'
+export {
+  getDebugbarEntry,
+  pruneDebugbarEntries,
+  queryDebugbarEntries,
+  recordCommandExecution,
+  recordJobExecution,
+  recordScheduledTask,
+  renderTelescopeDashboardHtml,
+  resolveEntryStatus,
+  resolveEntryTags,
+  resolveEntryType,
+  withExecutionRecording,
+} from './telescope'
+export type {
+  CommandExecutionInput,
+  DebugbarPruneOptions,
+  DebugbarPruneResult,
+  DebugbarQueryOptions,
+  DebugbarQueryResult,
+  ExecutionLogInput,
+  ExecutionMeta,
+  ExecutionQueryInput,
+  JobExecutionInput,
+  ScheduledTaskInput,
+  TelescopeDashboardFilters,
+} from './telescope'
 export type * from './types'
 export { createViewsDebugbar } from './views'
 export type { ViewsDebugbar, ViewsDebugbarOptions } from './views'

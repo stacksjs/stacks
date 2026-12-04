@@ -1,18 +1,6 @@
 /**
- * Route-model binding (stacksjs/stacks#2231).
- *
- * The framework ships a full Policy system and a `can:` middleware, and they
- * could not be connected. `Can` read the route parameter and handed the RAW
- * STRING to `authorize()`, while `resolveAbility()` only reaches for a policy
- * when the first argument is an object with a matching `constructor.name`. A
- * string's is `String`, so `can:view,site` could never dispatch to
- * `SitePolicy.view(user, site)` — every ownership check had to be written
- * imperatively inside the handler instead.
- *
- * A gate that is opt-in per handler rather than declarative on the route means
- * a new endpoint that forgets the three-line prologue is readable by anyone.
- * One real app carries that prologue at 18 call sites and wrote a source-grep
- * test purely to stop a copy being deleted.
+ * Route-model binding (stacksjs/stacks#2231 + Laravel 11/12 implicit/explicit
+ * custom key, scoped bindings, and soft-delete `withTrashed` support).
  *
  * Resolution order: an explicit binding, then the fallback, then nothing. The
  * "nothing" case matters most — it is what keeps this from changing behaviour
@@ -20,10 +8,22 @@
  */
 
 export interface RouteModelContext {
-  /** The route parameter's name, e.g. `site` in `/sites/:site`. */
+  /** The route parameter's name, e.g. `site` in `/sites/:site` or `post` in `/posts/{post:slug}`. */
   param: string
-  /** The request being authorized, when the caller has one. */
+  /** The request being authorized/dispatched, when the caller has one. */
   request?: unknown
+  /** Optional custom lookup column parsed from `{param:column}`, e.g. `slug`. */
+  column?: string
+  /** Whether `.withTrashed()` was declared on the matched route. */
+  withTrashed?: boolean
+  /** Previously resolved parent models for earlier parameters in the same route path. */
+  parentModels?: Record<string, unknown>
+}
+
+export interface ResolveRouteModelOptions {
+  column?: string
+  withTrashed?: boolean
+  parentModels?: Record<string, unknown>
 }
 
 /**
@@ -34,6 +34,19 @@ export interface RouteModelContext {
  * the parameter name.
  */
 export type RouteModelResolver = (value: string, context: RouteModelContext) => unknown | Promise<unknown>
+
+/**
+ * Duck-typed ORM model class/object accepted by `route.model(param, Model)`.
+ */
+export interface BindableModelLike {
+  find?: (id: unknown) => unknown | Promise<unknown>
+  where?: (column: string, value: unknown) => {
+    first?: () => unknown | Promise<unknown>
+    get?: () => unknown | Promise<unknown>
+  }
+  withTrashed?: () => BindableModelLike
+  getRouteKeyName?: () => string
+}
 
 /**
  * Outcome of a resolution attempt.
@@ -48,11 +61,117 @@ export interface RouteModelResolution {
   model?: unknown
 }
 
-let bindings: Map<string, RouteModelResolver> | undefined
-let fallbackResolver: RouteModelResolver | null = null
+export interface ParsedRouteParamBindings {
+  /** Path with `:column` stripped from `{param:column}` so bun-router matches `{param}`. */
+  normalizedPath: string
+  /** Ordered list of parameter names as they appear in the route path. */
+  paramOrder: string[]
+  /** Custom lookup columns keyed by parameter name (e.g. `{ post: 'slug' }`). */
+  paramColumns: Record<string, string>
+}
+
+interface SharedRouteModelBindingState {
+  bindings?: Map<string, RouteModelResolver>
+  paramColumns?: Map<string, string>
+  fallbackResolver: RouteModelResolver | null
+}
+
+const ROUTE_MODEL_BINDING_STATE_KEY = Symbol.for('stacks.router.routeModelBindingState')
+
+function getBindingState(): SharedRouteModelBindingState {
+  const g = globalThis as Record<symbol, unknown>
+  let state = g[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
+  if (!state) {
+    state = { fallbackResolver: null }
+    g[ROUTE_MODEL_BINDING_STATE_KEY] = state
+  }
+  return state
+}
 
 /**
- * Bind a route parameter to a model.
+ * Parse `{param:column}` / `{param:column?}` / `{param}` / `:param` segments
+ * from a route path, returning the bun-router-compatible path along with
+ * parameter order and custom column lookup map.
+ */
+export function parseRouteParamBindings(path: string): ParsedRouteParamBindings {
+  const paramOrder: string[] = []
+  const paramColumns: Record<string, string> = {}
+
+  const normalizedPath = path.replace(/\{(\w+)(?::(\w+))?(\?)?\}/g, (_full, name: string, column: string | undefined, optional: string | undefined) => {
+    if (!paramOrder.includes(name))
+      paramOrder.push(name)
+    if (column)
+      paramColumns[name] = column
+    return `{${name}${optional ?? ''}}`
+  })
+
+  // Also collect colon-style params (`:id`) if called before `braceParams()`
+  if (normalizedPath.includes(':')) {
+    for (const match of normalizedPath.matchAll(/(?:^|\/):(\w+)(?=$|\/)/g)) {
+      const name = match[1]
+      if (name && !paramOrder.includes(name))
+        paramOrder.push(name)
+    }
+  }
+
+  return { normalizedPath, paramOrder, paramColumns }
+}
+
+/**
+ * Register a default lookup column for a route parameter (e.g. from `{post:slug}`).
+ */
+export function registerRouteModelColumn(param: string, column: string): void {
+  const state = getBindingState()
+  const registry = state.paramColumns ??= new Map()
+  registry.set(param, column)
+}
+
+/** Look up any registered default column for `param`. */
+export function getRouteModelColumn(param: string): string | undefined {
+  return getBindingState().paramColumns?.get(param)
+}
+
+/**
+ * Convert an ORM model-like object/class into a `RouteModelResolver` so
+ * `route.model('post', Post)` works cleanly alongside custom resolver callbacks.
+ */
+export function createModelClassResolver(model: BindableModelLike): RouteModelResolver {
+  return async (value: string, context: RouteModelContext): Promise<unknown> => {
+    const queryable = context.withTrashed && typeof model.withTrashed === 'function'
+      ? model.withTrashed()
+      : model
+
+    const column = context.column
+      ?? (typeof model.getRouteKeyName === 'function' ? model.getRouteKeyName() : undefined)
+
+    if (column && typeof queryable.where === 'function') {
+      const builder = queryable.where(column, value)
+      if (builder && typeof builder.first === 'function') {
+        const row = await builder.first()
+        return row ?? null
+      }
+    }
+
+    if (typeof queryable.find === 'function') {
+      const numeric = /^\d+$/.test(value) ? Number(value) : value
+      const row = await queryable.find(numeric)
+      return row ?? null
+    }
+
+    if (typeof queryable.where === 'function') {
+      const builder = queryable.where(column ?? 'id', value)
+      if (builder && typeof builder.first === 'function') {
+        const row = await builder.first()
+        return row ?? null
+      }
+    }
+
+    return null
+  }
+}
+
+/**
+ * Bind a route parameter to a model resolver function or bindable ORM model.
  *
  * ```ts
  * defineRouteModelBinding('site', id => Site.find(Number(id)))
@@ -61,9 +180,16 @@ let fallbackResolver: RouteModelResolver | null = null
  * The last registration for a name wins, so an app can override a convention
  * binding without having to unregister one.
  */
-export function defineRouteModelBinding(param: string, resolver: RouteModelResolver): void {
-  const registry = bindings ??= new Map()
-  registry.set(param, resolver)
+export function defineRouteModelBinding(
+  param: string,
+  resolver: RouteModelResolver | BindableModelLike,
+): void {
+  const state = getBindingState()
+  const registry = state.bindings ??= new Map()
+  const fn: RouteModelResolver = typeof resolver === 'function'
+    ? resolver
+    : createModelClassResolver(resolver)
+  registry.set(param, fn)
 }
 
 /**
@@ -74,17 +200,128 @@ export function defineRouteModelBinding(param: string, resolver: RouteModelResol
  * be a dependency cycle. Pass `null` to remove it.
  */
 export function setRouteModelFallback(resolver: RouteModelResolver | null): void {
-  fallbackResolver = resolver
+  getBindingState().fallbackResolver = resolver
 }
 
 /** Registered parameter names, for diagnostics and tests. */
 export function routeModelBindings(): string[] {
+  const bindings = getBindingState().bindings
   return bindings ? [...bindings.keys()].sort() : []
 }
 
+/** Fast check used on the router hot path to skip binding work when nothing is registered. */
+export function hasRouteModelBindings(): boolean {
+  const state = getBindingState()
+  return state.fallbackResolver !== null || (state.bindings !== undefined && state.bindings.size > 0)
+}
+
 export function clearRouteModelBindings(): void {
-  bindings = undefined
-  fallbackResolver = null
+  const state = getBindingState()
+  state.bindings = undefined
+  state.paramColumns = undefined
+  state.fallbackResolver = null
+}
+
+/**
+ * Determine whether a resolved model instance represents a soft-deleted row.
+ */
+export function isSoftDeletedModel(model: unknown): boolean {
+  if (!model || typeof model !== 'object')
+    return false
+  const record = model as Record<string, unknown>
+  const deletedAt = record.deleted_at !== undefined ? record.deleted_at : record.deletedAt
+  return deletedAt !== null && deletedAt !== undefined && deletedAt !== '' && deletedAt !== false
+}
+
+function toCamelCase(str: string): string {
+  return str.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+}
+
+function toSnakeCase(str: string): string {
+  return str.replace(/[A-Z]/g, ch => `_${ch.toLowerCase()}`).replace(/^_/, '')
+}
+
+function extractModelId(model: unknown): string | number | undefined {
+  if (!model || typeof model !== 'object')
+    return undefined
+  const record = model as Record<string, unknown>
+  const id = record.id
+  if (typeof id === 'string' || typeof id === 'number')
+    return id
+  return undefined
+}
+
+/**
+ * Verify that `childModel` belongs to `parentModel` for `.scopeBindings()`.
+ *
+ * Checks:
+ *   1. Foreign key `<parent>_id` (snake_case) or `<parent>Id` (camelCase) on `childModel`
+ *   2. Nested parent relation object `childModel[parent]` matching `parentModel.id`
+ *   3. Relation collection on `parentModel` (`parent[child + 's']` or `parent[child]`)
+ */
+export function verifyScopedBinding(
+  parentParam: string,
+  parentModel: unknown,
+  childParam: string,
+  childModel: unknown,
+): boolean {
+  if (!parentModel || typeof parentModel !== 'object' || !childModel || typeof childModel !== 'object')
+    return false
+
+  const parentId = extractModelId(parentModel)
+  const childId = extractModelId(childModel)
+  const childRecord = childModel as Record<string, unknown>
+  const parentRecord = parentModel as Record<string, unknown>
+
+  const snakeFk = `${toSnakeCase(parentParam)}_id`
+  const camelFk = `${toCamelCase(parentParam)}Id`
+
+  if (parentId !== undefined) {
+    if (Object.prototype.hasOwnProperty.call(childRecord, snakeFk)) {
+      const fkVal = childRecord[snakeFk]
+      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
+    }
+    if (Object.prototype.hasOwnProperty.call(childRecord, camelFk)) {
+      const fkVal = childRecord[camelFk]
+      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
+    }
+
+    // Check child.<parent>.id relation object
+    const relatedParent = childRecord[parentParam] ?? childRecord[toCamelCase(parentParam)]
+    if (relatedParent && typeof relatedParent === 'object') {
+      const relId = extractModelId(relatedParent)
+      if (relId !== undefined)
+        return String(relId) === String(parentId)
+    }
+  }
+
+  // Check parent.<child>s or parent.<child> relation collection/object
+  const pluralCandidates = [
+    `${childParam}s`,
+    `${toCamelCase(childParam)}s`,
+    childParam,
+    toCamelCase(childParam),
+  ]
+  for (const relName of pluralCandidates) {
+    const rel = parentRecord[relName]
+    if (Array.isArray(rel)) {
+      return rel.some((item) => {
+        if (item === childModel)
+          return true
+        const itemId = extractModelId(item)
+        return childId !== undefined && itemId !== undefined && String(itemId) === String(childId)
+      })
+    }
+    if (rel && typeof rel === 'object') {
+      if (rel === childModel)
+        return true
+      const relId = extractModelId(rel)
+      if (childId !== undefined && relId !== undefined && String(relId) === String(childId))
+        return true
+    }
+  }
+
+  return false
 }
 
 /**
@@ -99,21 +336,40 @@ export async function resolveRouteModel(
   param: string,
   value: string,
   request?: unknown,
+  options?: ResolveRouteModelOptions,
 ): Promise<RouteModelResolution> {
-  const resolver = bindings?.get(param) ?? fallbackResolver
+  const state = getBindingState()
+  const resolver = state.bindings?.get(param) ?? state.fallbackResolver
 
   if (!resolver)
     return { bound: false }
 
+  const column = options && 'column' in options
+    ? options.column
+    : state.paramColumns?.get(param)
+  const context: RouteModelContext = {
+    param,
+    request,
+    ...(column !== undefined ? { column } : {}),
+    ...(options?.withTrashed !== undefined ? { withTrashed: options.withTrashed } : {}),
+    ...(options?.parentModels !== undefined ? { parentModels: options.parentModels } : {}),
+  }
+
   try {
-    const model = await resolver(value, { param, request })
+    const model = await resolver(value, context)
     // A resolver may decline by returning undefined — used by the convention
     // fallback to say "there is no model of this name", which is different
     // from "there is one and the row is missing" (null).
     if (model === undefined)
       return { bound: false }
 
-    return { bound: true, model: model ?? undefined }
+    if (model === null)
+      return { bound: true, model: undefined }
+
+    if (options?.withTrashed !== true && isSoftDeletedModel(model))
+      return { bound: true, model: undefined }
+
+    return { bound: true, model }
   }
   catch {
     return { bound: true, model: undefined }

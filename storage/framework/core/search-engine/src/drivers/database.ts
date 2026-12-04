@@ -1,0 +1,617 @@
+/**
+ * Database Search Engine Driver
+ *
+ * Zero-dependency SQL-backed search driver (Scout's `database` engine).
+ * Runs tokenized case-insensitive `LIKE` matching, parameterized filters,
+ * sorting, and pagination directly against the application's SQL database
+ * without requiring Meilisearch, Typesense, Algolia, or OpenSearch.
+ */
+
+import type {
+  CreateIndexOptions,
+  SearchAlias,
+  SearchCuration,
+  SearchEngineDriver,
+  SearchEngineHealth,
+  SearchEngineMetrics,
+  SearchEngineMultiSearchOptions,
+  SearchEngineMultiSearchQuery,
+  SearchEngineMultiSearchResponse,
+  SearchEngineSearchParams,
+  SearchEngineSearchResponse,
+  SearchFilter,
+  SearchImportOptions,
+  SearchImportResult,
+  SearchImportSource,
+  SearchKey,
+  SearchKeyInfo,
+  SearchKeyOptions,
+  SearchPreset,
+} from '@stacksjs/types'
+import type {
+  Dictionary,
+  EnqueuedTask,
+  Faceting,
+  Index,
+  IndexesResults,
+  IndexOptions,
+  PaginationSettings,
+  Settings,
+  Synonyms,
+  TypoTolerance,
+} from 'meilisearch'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { getDatabase, toDialectPlaceholders } from '@stacksjs/query-builder'
+import { assertSafeField, isObjectFilter, resolveSearchParams, sortToList } from '../params'
+import { unsupportedFeature } from '../errors'
+
+const SAFE_SQL_IDENT = /^[a-z_][a-z0-9_]*$/i
+const indexSettings = new Map<string, Settings>()
+const tableAliases = new Map<string, string>()
+const presets = new Map<string, SearchPreset>()
+let taskCounter = 0
+
+function assertSafeIdent(name: string, context: string): void {
+  if (!SAFE_SQL_IDENT.test(name))
+    throw new Error(`[search/database] Refusing unsafe SQL identifier ${JSON.stringify(name)} (${context})`)
+}
+
+function nextTask(indexUid: string, type = 'documentAdditionOrUpdate'): EnqueuedTask {
+  return {
+    taskUid: ++taskCounter,
+    indexUid,
+    status: 'succeeded',
+    type: type as EnqueuedTask['type'],
+    enqueuedAt: new Date().toISOString(),
+  }
+}
+
+function resolveTable(index: string): string {
+  const name = tableAliases.get(index) ?? index
+  assertSafeIdent(name, 'table')
+  return name
+}
+
+function getSettingsState(index: string): Settings {
+  let state = indexSettings.get(index)
+  if (!state) {
+    state = {}
+    indexSettings.set(index, state)
+  }
+  return state
+}
+
+async function runSql(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const dialect = getDatabaseDialect()
+  if (dialect === 'sqlite') {
+    try {
+      const sqliteDb = getDatabase()
+      if (sqliteDb && typeof sqliteDb.query === 'function')
+        return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+    }
+    catch {
+      // Fall through to db.unsafe when no ORM sqlite handle is bound
+    }
+  }
+  const adapted = toDialectPlaceholders(sql, dialect as 'sqlite' | 'postgres' | 'mysql')
+  const raw = await db.unsafe(adapted, params).execute()
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[]
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
+    return (raw as { rows: Record<string, unknown>[] }).rows
+  return []
+}
+
+async function introspectTextColumns(table: string): Promise<string[]> {
+  const dialect = getDatabaseDialect()
+  try {
+    if (dialect === 'sqlite') {
+      const rows = await runSql(`PRAGMA table_info(${table})`)
+      const textCols = rows
+        .filter((r) => {
+          const type = String(r.type ?? '').toUpperCase()
+          return type === '' || type.includes('TEXT') || type.includes('CHAR') || type.includes('CLOB')
+        })
+        .map(r => String(r.name))
+        .filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+      if (textCols.length > 0) return textCols
+      return rows.map(r => String(r.name)).filter(name => SAFE_SQL_IDENT.test(name))
+    }
+    if (dialect === 'postgres') {
+      const rows = await runSql(
+        `SELECT column_name FROM information_schema.columns WHERE table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
+        [table],
+      )
+      return rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+    }
+    const rows = await runSql(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
+      [table],
+    )
+    return rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+  }
+  catch {
+    return []
+  }
+}
+
+function parseScalarLiteral(raw: string): unknown {
+  const trimmed = raw.trim()
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\'')))
+    return trimmed.slice(1, -1)
+  if (trimmed === 'true') return true
+  if (trimmed === 'false') return false
+  if (trimmed === 'null') return null
+  const num = Number(trimmed)
+  if (trimmed !== '' && Number.isFinite(num)) return num
+  return trimmed
+}
+
+function buildFilterSql(
+  filter: SearchFilter | undefined,
+  params: unknown[],
+): string | null {
+  if (filter == null) return null
+
+  const pushClause = (field: string, op: string, value: unknown): string => {
+    if (field === '__soft_deleted') {
+      const isDeleted = value === true || value === 1 || value === 'true' || value === '1'
+      return isDeleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'
+    }
+    assertSafeField('database', field)
+    assertSafeIdent(field, 'filter column')
+    if (value === null) {
+      return op === '=' ? `${field} IS NULL` : `${field} IS NOT NULL`
+    }
+    if (Array.isArray(value)) {
+      if (value.length === 0) return '1 = 0'
+      const placeholders = value.map(() => '?').join(', ')
+      params.push(...value)
+      return `${field} IN (${placeholders})`
+    }
+    params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value)
+    return `${field} ${op} ?`
+  }
+
+  const parseStringExpr = (expr: string): string | null => {
+    const trimmed = expr.trim()
+    if (!trimmed) return null
+    const orParts = trimmed.split(/\s+OR\s+/i)
+    const renderedOr: string[] = []
+    for (const orPart of orParts) {
+      const andParts = orPart.split(/\s+(?:AND|&&)\s+/i)
+      const renderedAnd: string[] = []
+      for (const rawClause of andParts) {
+        const clause = rawClause.trim().replace(/^\(+|\)+$/g, '')
+        const nullMatch = clause.match(/^([a-z_][a-z0-9_]*)\s+IS\s+(NOT\s+)?NULL$/i)
+        if (nullMatch) {
+          assertSafeIdent(nullMatch[1]!, 'filter column')
+          renderedAnd.push(`${nullMatch[1]!} IS ${nullMatch[2] ? 'NOT ' : ''}NULL`)
+          continue
+        }
+        const opMatch = clause.match(/^([a-z_][a-z0-9_]*)\s*(:=|!=|<>|>=|<=|=|>|<|:)\s*(.+)$/)
+        if (!opMatch) continue
+        const field = opMatch[1]!
+        const rawOp = opMatch[2]!
+        const sqlOp = rawOp === ':=' || rawOp === ':' ? '=' : rawOp
+        const val = parseScalarLiteral(opMatch[3]!)
+        renderedAnd.push(pushClause(field, sqlOp, val))
+      }
+      if (renderedAnd.length > 0)
+        renderedOr.push(renderedAnd.length === 1 ? renderedAnd[0]! : `(${renderedAnd.join(' AND ')})`)
+    }
+    if (renderedOr.length === 0) return null
+    return renderedOr.length === 1 ? renderedOr[0]! : `(${renderedOr.join(' OR ')})`
+  }
+
+  if (typeof filter === 'string')
+    return parseStringExpr(filter)
+
+  if (Array.isArray(filter)) {
+    const clauses: string[] = []
+    for (const entry of filter) {
+      if (Array.isArray(entry)) {
+        const sub = entry.map(parseStringExpr).filter((x): x is string => Boolean(x))
+        if (sub.length > 0) clauses.push(`(${sub.join(' OR ')})`)
+      }
+      else {
+        const parsed = parseStringExpr(entry)
+        if (parsed) clauses.push(parsed)
+      }
+    }
+    return clauses.length > 0 ? clauses.join(' AND ') : null
+  }
+
+  if (isObjectFilter(filter)) {
+    const clauses: string[] = []
+    for (const [field, value] of Object.entries(filter)) {
+      clauses.push(pushClause(field, '=', value))
+    }
+    return clauses.length > 0 ? clauses.join(' AND ') : null
+  }
+
+  return null
+}
+
+function escapeLike(token: string): string {
+  return token.replace(/[%_\\]/g, ch => `\\${ch}`)
+}
+
+export function configureDatabaseSearch(options: { tableAliases?: Record<string, string> }): void {
+  if (options.tableAliases) {
+    for (const [index, table] of Object.entries(options.tableAliases)) {
+      assertSafeIdent(table, 'table alias')
+      tableAliases.set(index, table)
+    }
+  }
+}
+
+const databaseDriver: SearchEngineDriver = {
+  capabilities: {
+    aliases: true,
+    curation: false,
+    presets: true,
+    streamingImport: false,
+    keys: { manage: false, scoped: false },
+    multiSearch: { union: false, isolatedErrors: true },
+    geo: { radius: false, box: false, sort: false, precision: false },
+  },
+
+  client: () => ({ db, indexSettings, tableAliases }) as unknown as ReturnType<SearchEngineDriver['client']>,
+  resetClient: () => {
+    indexSettings.clear()
+    tableAliases.clear()
+    presets.clear()
+    taskCounter = 0
+  },
+
+  async search(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse> {
+    const started = performance.now()
+    const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
+    const presetParams = presetName ? presets.get(presetName)?.params : undefined
+    const params: SearchEngineSearchParams = { ...(presetParams ?? {}), ...(rawParams ?? {}) }
+    const resolved = resolveSearchParams(params)
+    if (resolved.geo)
+      unsupportedFeature('database', 'Geo search')
+
+    const table = resolveTable(index)
+    const settings = indexSettings.get(index)
+    const whereClauses: string[] = []
+    const sqlParams: unknown[] = []
+
+    const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    if (tokens.length > 0) {
+      let columns: string[] = []
+      const rawQueryBy = params.query_by ?? params.queryBy
+      if (typeof rawQueryBy === 'string' && rawQueryBy.trim()) {
+        columns = rawQueryBy.split(',').map(s => s.trim()).filter(Boolean)
+      }
+      else if (Array.isArray(rawQueryBy) && rawQueryBy.length > 0) {
+        columns = rawQueryBy.map(String).filter(Boolean)
+      }
+      else if (Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0 && !settings.searchableAttributes.includes('*')) {
+        columns = settings.searchableAttributes
+      }
+      else {
+        columns = await introspectTextColumns(table)
+      }
+
+      const validColumns = columns.filter(col => SAFE_SQL_IDENT.test(col))
+      if (validColumns.length > 0) {
+        for (const token of tokens) {
+          const pattern = `%${escapeLike(token)}%`
+          const orParts = validColumns.map((col) => {
+            sqlParams.push(pattern)
+            return `LOWER(CAST(${col} AS TEXT)) LIKE ? ESCAPE '\\'`
+          })
+          whereClauses.push(`(${orParts.join(' OR ')})`)
+        }
+      }
+    }
+
+    const filterSql = buildFilterSql(resolved.filter, sqlParams)
+    if (filterSql) whereClauses.push(`(${filterSql})`)
+
+    const whereSql = whereClauses.length > 0 ? ` WHERE ${whereClauses.join(' AND ')}` : ''
+
+    const sortList = sortToList('database', resolved.sort)
+      .flatMap(rule => rule.split(',').map(s => s.trim()).filter(Boolean))
+    const orderParts: string[] = []
+    for (const rule of sortList) {
+      const [col, dir] = rule.split(':').map(s => s.trim())
+      if (!col) continue
+      assertSafeIdent(col, 'sort column')
+      orderParts.push(`${col} ${dir?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`)
+    }
+    const orderSql = orderParts.length > 0 ? ` ORDER BY ${orderParts.join(', ')}` : ''
+
+    const displayed = settings?.displayedAttributes
+    let selectSql = '*'
+    if (Array.isArray(displayed) && displayed.length > 0 && !displayed.includes('*')) {
+      const safeCols = displayed.filter(c => SAFE_SQL_IDENT.test(c))
+      if (safeCols.length > 0) {
+        if (!safeCols.includes('id')) safeCols.unshift('id')
+        selectSql = safeCols.join(', ')
+      }
+    }
+
+    const countRows = await runSql(`SELECT COUNT(*) AS __total FROM ${table}${whereSql}`, [...sqlParams])
+    const total = Number(countRows[0]?.__total ?? 0)
+
+    const limitSql = ` LIMIT ${resolved.limit} OFFSET ${resolved.offset}`
+    const rows = await runSql(`SELECT ${selectSql} FROM ${table}${whereSql}${orderSql}${limitSql}`, [...sqlParams])
+
+    return {
+      hits: rows,
+      query: resolved.query,
+      processingTimeMs: Math.round(performance.now() - started),
+      limit: resolved.limit,
+      offset: resolved.offset,
+      estimatedTotalHits: total,
+    }
+  },
+
+  async multiSearch(
+    searches: SearchEngineMultiSearchQuery[],
+    common?: SearchEngineSearchParams,
+    _options?: SearchEngineMultiSearchOptions,
+  ): Promise<SearchEngineMultiSearchResponse> {
+    const results = await Promise.all(
+      searches.map(async (entry) => {
+        const { index, ...own } = entry
+        try {
+          const res = await databaseDriver.search(index, { ...(common ?? {}), ...own })
+          return { ...res, index }
+        }
+        catch (err) {
+          return { index, error: { message: err instanceof Error ? err.message : String(err) } }
+        }
+      }),
+    )
+    return { results }
+  },
+
+  async health(): Promise<SearchEngineHealth> {
+    try {
+      await runSql('SELECT 1 AS ok')
+      return { ok: true, detail: 'database' }
+    }
+    catch (err) {
+      return { ok: false, detail: err instanceof Error ? err.message : String(err) }
+    }
+  },
+
+  async metrics(): Promise<SearchEngineMetrics> {
+    return { indexes: [...indexSettings.keys()].map(name => ({ name, documents: 0 })), raw: { driver: 'database' } }
+  },
+
+  async upsertAlias(alias: string, index: string): Promise<SearchAlias> {
+    assertSafeIdent(index, 'alias target table')
+    tableAliases.set(alias, index)
+    return { alias, index }
+  },
+  async getAlias(alias: string): Promise<SearchAlias | null> {
+    const target = tableAliases.get(alias)
+    return target ? { alias, index: target } : null
+  },
+  async listAliases(): Promise<SearchAlias[]> {
+    return [...tableAliases.entries()].map(([alias, index]) => ({ alias, index }))
+  },
+  async deleteAlias(alias: string): Promise<void> {
+    tableAliases.delete(alias)
+  },
+
+  createSearchKey: async (_options: SearchKeyOptions): Promise<SearchKey> => unsupportedFeature('database', 'Search keys'),
+  createScopedSearchKey: async () => unsupportedFeature('database', 'Scoped search keys'),
+  listSearchKeys: async (): Promise<SearchKeyInfo[]> => unsupportedFeature('database', 'Search keys'),
+  revokeSearchKey: async () => unsupportedFeature('database', 'Search keys'),
+
+  createIndex(name: string, options?: CreateIndexOptions): EnqueuedTask {
+    const state = getSettingsState(name)
+    if (options?.settings) Object.assign(state, options.settings)
+    return nextTask(name, 'indexCreation')
+  },
+  async getIndex(name: string): Promise<Index<Record<string, any>>> {
+    return { uid: name, primaryKey: 'id' } as unknown as Index<Record<string, any>>
+  },
+  updateIndex(name: string, _options: IndexOptions): EnqueuedTask {
+    return nextTask(name, 'indexUpdate')
+  },
+  deleteIndex(name: string): EnqueuedTask {
+    indexSettings.delete(name)
+    return nextTask(name, 'indexDeletion')
+  },
+  listAllIndexes(): IndexesResults<Index[]> {
+    const results = [...indexSettings.keys()].map(uid => ({ uid, primaryKey: 'id' })) as unknown as Index[]
+    return { results, offset: 0, limit: results.length || 20, total: results.length } as IndexesResults<Index[]>
+  },
+  listAllIndices(): IndexesResults<Index[]> {
+    return databaseDriver.listAllIndexes() as IndexesResults<Index[]>
+  },
+
+  // In the database search driver, the SQL table IS the index — document mutations
+  // are already persisted by the ORM/DB, so index sync hooks are clean no-ops.
+  addDocument: async (indexName: string) => nextTask(indexName),
+  addDocuments: async (indexName: string) => nextTask(indexName),
+  updateDocument: async (indexName: string) => nextTask(indexName),
+  updateDocuments: async (indexName: string) => nextTask(indexName),
+  importDocuments: async (_indexName: string, _source: SearchImportSource, _options?: SearchImportOptions): Promise<SearchImportResult> =>
+    unsupportedFeature('database', 'Streaming import'),
+
+  async getDocument(indexName: string, id: number | string): Promise<Record<string, any>> {
+    const table = resolveTable(indexName)
+    const rows = await runSql(`SELECT * FROM ${table} WHERE id = ? LIMIT 1`, [id])
+    if (!rows[0])
+      throw new Error(`[search/database] Document "${String(id)}" not found in "${table}"`)
+    return rows[0]
+  },
+
+  deleteDocument: async (indexName: string) => nextTask(indexName, 'documentDeletion'),
+  deleteDocuments: async (indexName: string) => nextTask(indexName, 'documentDeletion'),
+  deleteAllDocuments: async (indexName: string) => nextTask(indexName, 'documentDeletion'),
+
+  async getFilterableAttributes(index: string): Promise<string[]> {
+    const list = getSettingsState(index).filterableAttributes ?? []
+    return list.filter((x): x is string => typeof x === 'string')
+  },
+  async updateFilterableAttributes(index: string, attrs: string[] | null): Promise<EnqueuedTask> {
+    getSettingsState(index).filterableAttributes = attrs ?? []
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetFilterableAttributes(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).filterableAttributes = []
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getSearchableAttributes(index: string): Promise<string[]> {
+    return getSettingsState(index).searchableAttributes ?? ['*']
+  },
+  async updateSearchableAttributes(index: string, attrs: string[] | null): Promise<EnqueuedTask> {
+    getSettingsState(index).searchableAttributes = attrs ?? ['*']
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetSearchableAttributes(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).searchableAttributes = ['*']
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getSortableAttributes(index: string): Promise<string[]> {
+    return getSettingsState(index).sortableAttributes ?? []
+  },
+  async updateSortableAttributes(index: string, attrs: string[] | null): Promise<EnqueuedTask> {
+    getSettingsState(index).sortableAttributes = attrs ?? []
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetSortableAttributes(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).sortableAttributes = []
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getDisplayedAttributes(index: string): Promise<string[]> {
+    return getSettingsState(index).displayedAttributes ?? ['*']
+  },
+  async updateDisplayedAttributes(index: string, attrs: string[] | null): Promise<EnqueuedTask> {
+    getSettingsState(index).displayedAttributes = attrs ?? ['*']
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetDisplayedAttributes(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).displayedAttributes = ['*']
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getSettings(index: string): Promise<Settings> {
+    return { ...getSettingsState(index) }
+  },
+  async updateSettings(index: string, settings: Settings): Promise<EnqueuedTask> {
+    Object.assign(getSettingsState(index), settings)
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetSettings(index: string): Promise<EnqueuedTask> {
+    indexSettings.set(index, {})
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getPagination(index: string): Promise<PaginationSettings> {
+    return getSettingsState(index).pagination ?? { maxTotalHits: 1000 }
+  },
+  async updatePagination(index: string, pagination: PaginationSettings): Promise<EnqueuedTask> {
+    getSettingsState(index).pagination = pagination
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetPagination(index: string): Promise<EnqueuedTask> {
+    delete getSettingsState(index).pagination
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getSynonyms(index: string): Promise<Synonyms> {
+    return getSettingsState(index).synonyms ?? {}
+  },
+  async updateSynonyms(index: string, synonyms: Synonyms): Promise<EnqueuedTask> {
+    getSettingsState(index).synonyms = synonyms
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetSynonyms(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).synonyms = {}
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  listCurations: async (): Promise<SearchCuration[]> => unsupportedFeature('database', 'Curation'),
+  upsertCuration: async (): Promise<SearchCuration> => unsupportedFeature('database', 'Curation'),
+  deleteCuration: async () => unsupportedFeature('database', 'Curation'),
+
+  async upsertPreset(name: string, params: SearchEngineSearchParams): Promise<SearchPreset> {
+    const preset: SearchPreset = { name, params }
+    presets.set(name, preset)
+    return preset
+  },
+  async getPreset(name: string): Promise<SearchPreset | null> {
+    return presets.get(name) ?? null
+  },
+  async listPresets(): Promise<SearchPreset[]> {
+    return [...presets.values()]
+  },
+  async deletePreset(name: string): Promise<void> {
+    presets.delete(name)
+  },
+
+  async getRankingRules(index: string): Promise<string[]> {
+    return getSettingsState(index).rankingRules ?? []
+  },
+  async updateRankingRules(index: string, rules: string[] | null): Promise<EnqueuedTask> {
+    getSettingsState(index).rankingRules = rules ?? []
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetRankingRules(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).rankingRules = []
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getDistinctAttribute(index: string): Promise<string | null> {
+    return getSettingsState(index).distinctAttribute ?? null
+  },
+  async updateDistinctAttribute(index: string, attr: string | null): Promise<EnqueuedTask> {
+    getSettingsState(index).distinctAttribute = attr
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetDistinctAttribute(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).distinctAttribute = null
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getFaceting(index: string): Promise<Faceting> {
+    return getSettingsState(index).faceting ?? { maxValuesPerFacet: 100 }
+  },
+  async updateFaceting(index: string, faceting: Faceting): Promise<EnqueuedTask> {
+    getSettingsState(index).faceting = faceting
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetFaceting(index: string): Promise<EnqueuedTask> {
+    delete getSettingsState(index).faceting
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getTypoTolerance(index: string): Promise<TypoTolerance> {
+    return getSettingsState(index).typoTolerance ?? { enabled: false }
+  },
+  async updateTypoTolerance(index: string, typoTolerance: TypoTolerance | null): Promise<EnqueuedTask> {
+    getSettingsState(index).typoTolerance = typoTolerance ?? { enabled: false }
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetTypoTolerance(index: string): Promise<EnqueuedTask> {
+    delete getSettingsState(index).typoTolerance
+    return nextTask(index, 'settingsUpdate')
+  },
+
+  async getDictionary(index: string): Promise<Dictionary> {
+    return getSettingsState(index).dictionary ?? []
+  },
+  async updateDictionary(index: string, dictionary: Dictionary | null): Promise<EnqueuedTask> {
+    getSettingsState(index).dictionary = dictionary ?? []
+    return nextTask(index, 'settingsUpdate')
+  },
+  async resetDictionary(index: string): Promise<EnqueuedTask> {
+    getSettingsState(index).dictionary = []
+    return nextTask(index, 'settingsUpdate')
+  },
+}
+
+export default databaseDriver

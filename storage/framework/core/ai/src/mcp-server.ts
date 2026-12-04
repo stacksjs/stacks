@@ -129,13 +129,17 @@ function checkSchema(schema: JsonObject): void {
   }
 }
 
+export interface MCPServerInstance {
+  handle: (request: Request) => Promise<Response>
+}
+
 /**
  * Stateless Streamable HTTP MCP endpoint. JSON replies; GET/DELETE return 405.
  * No session ids, SSE subscriptions, server requests or cross-request state.
  * Mount with Stacks route.post(path, server.handle).skipCsrf() and mount GET/DELETE
  * to the same handler. Bearer authentication is required on every invocation.
  */
-export function createMCPServer<Principal>(options: MCPServerOptions<Principal>): { handle: (request: Request) => Promise<Response> } {
+export function createMCPServer<Principal>(options: MCPServerOptions<Principal>): MCPServerInstance {
   options = { ...options }
   const tools = (options.tools ?? []).map(tool => ({ ...tool, inputSchema: structuredClone(tool.inputSchema), ...(tool.outputSchema ? { outputSchema: structuredClone(tool.outputSchema) } : {}), ...(tool.annotations ? { annotations: { ...tool.annotations } } : {}), ...(tool.securitySchemes ? { securitySchemes: structuredClone(tool.securitySchemes) } : {}), ...(tool._meta ? { _meta: structuredClone(tool._meta) } : {}) }))
   const resources = (options.resources ?? []).map(resource => ({ ...resource }))

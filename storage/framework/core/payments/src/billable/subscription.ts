@@ -13,6 +13,19 @@ import { managePrice } from './price'
 import { subscriptionPeriodEnd } from '../driver/stripe'
 import { freshIdempotencyKey, stacksIdempotencyKey } from '../idempotency'
 import { invalidateEntitlements } from '../entitlements'
+import {
+  addPrice,
+  applyCoupon,
+  applyPromotionCode,
+  decrementQuantity,
+  incrementAndInvoice,
+  incrementQuantity,
+  removeCoupon,
+  removePrice,
+  swapPrices,
+  updateQuantity,
+} from './seats'
+import { endTrial, extendTrial } from './trials'
 
 export interface SubscriptionManager {
   /**
@@ -44,6 +57,18 @@ export interface SubscriptionManager {
   retrieve: (user: UserModel, subscriptionId: string) => Promise<Stripe.Response<Stripe.Subscription>>
   isValid: (user: UserModel, type: string) => Promise<boolean>
   isIncomplete: (user: UserModel, type: string) => Promise<boolean>
+  incrementQuantity: typeof incrementQuantity
+  decrementQuantity: typeof decrementQuantity
+  updateQuantity: typeof updateQuantity
+  incrementAndInvoice: typeof incrementAndInvoice
+  applyCoupon: typeof applyCoupon
+  applyPromotionCode: typeof applyPromotionCode
+  removeCoupon: typeof removeCoupon
+  addPrice: typeof addPrice
+  removePrice: typeof removePrice
+  swapPrices: typeof swapPrices
+  extendTrial: typeof extendTrial
+  endTrial: typeof endTrial
 }
 
 /**
@@ -393,5 +418,26 @@ export const manageSubscription: SubscriptionManager = (() => {
     ) as Partial<T>
   }
 
-  return { create, update, isValid, isIncomplete, cancel, cancelAtPeriodEnd, resume, retrieve }
+  return {
+    create,
+    update,
+    isValid,
+    isIncomplete,
+    cancel,
+    cancelAtPeriodEnd,
+    resume,
+    retrieve,
+    incrementQuantity,
+    decrementQuantity,
+    updateQuantity,
+    incrementAndInvoice,
+    applyCoupon,
+    applyPromotionCode,
+    removeCoupon,
+    addPrice,
+    removePrice,
+    swapPrices,
+    extendTrial,
+    endTrial,
+  }
 })()

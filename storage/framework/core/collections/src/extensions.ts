@@ -1,0 +1,449 @@
+import type { CollectionOperations } from 'ts-collect'
+import { collect as baseCollect, isCollection } from 'ts-collect'
+
+export type PrimitiveTypeName =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'bigint'
+  | 'symbol'
+  | 'undefined'
+  | 'function'
+  | 'object'
+  | 'array'
+  | 'null'
+
+// eslint-disable-next-line pickier/no-unused-vars
+export type Constructor<T = any> = abstract new (...args: any[]) => T
+export type EnsureType = PrimitiveTypeName | Constructor
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/**
+ * Flatten a multi-dimensional object or array into a single-level record with
+ * dot-separated keys (Laravel `Arr::dot` / `Collection::dot`).
+ */
+export function dot(
+  input: Record<string, unknown> | readonly unknown[],
+  prepend = '',
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+
+  const walk = (value: unknown, prefix: string): void => {
+    if (Array.isArray(value)) {
+      if (value.length === 0) {
+        if (prefix) result[prefix] = []
+        return
+      }
+      for (let i = 0; i < value.length; i++) {
+        const key = prefix ? `${prefix}.${i}` : String(i)
+        walk(value[i], key)
+      }
+      return
+    }
+
+    if (isPlainObject(value)) {
+      const entries = Object.entries(value)
+      if (entries.length === 0) {
+        if (prefix) result[prefix] = {}
+        return
+      }
+      for (const [k, v] of entries) {
+        if (UNSAFE_KEYS.has(k)) continue
+        const key = prefix ? `${prefix}.${k}` : k
+        walk(v, key)
+      }
+      return
+    }
+
+    if (prefix) {
+      result[prefix] = value
+    }
+  }
+
+  walk(input, prepend)
+  return result
+}
+
+/**
+ * Expand a dot-notated record back into a nested object (Laravel `Arr::undot`
+ * / `Collection::undot`). Guards against prototype-polluting key segments.
+ */
+export function undot(input: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+
+  for (const [flatKey, val] of Object.entries(input)) {
+    const segments = flatKey.split('.')
+    if (segments.some(seg => UNSAFE_KEYS.has(seg))) continue
+
+    let cursor: Record<string, unknown> = result
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i]!
+      if (i === segments.length - 1) {
+        cursor[seg] = val
+      }
+      else {
+        const next = cursor[seg]
+        if (!isPlainObject(next)) {
+          cursor[seg] = {}
+        }
+        cursor = cursor[seg] as Record<string, unknown>
+      }
+    }
+  }
+
+  return result
+}
+
+/**
+ * Create sliding windows of `size` advancing by `step` items (Laravel `Collection::sliding`).
+ */
+export function sliding<T>(items: readonly T[], size = 2, step = 1): T[][] {
+  if (!Number.isFinite(size) || size < 1) {
+    throw new RangeError('sliding size must be at least 1')
+  }
+  if (!Number.isFinite(step) || step < 1) {
+    throw new RangeError('sliding step must be at least 1')
+  }
+  const windowSize = Math.floor(size)
+  const windowStep = Math.floor(step)
+  const windows: T[][] = []
+
+  for (let i = 0; i + windowSize <= items.length; i += windowStep) {
+    windows.push(items.slice(i, i + windowSize))
+  }
+  return windows
+}
+
+/**
+ * Split items into `numberOfGroups` groups, filling earlier groups completely
+ * before assigning the remainder to the final group (Laravel `Collection::splitIn`).
+ */
+export function splitIn<T>(items: readonly T[], numberOfGroups: number): T[][] {
+  const groups = Math.floor(numberOfGroups)
+  if (items.length === 0 || !Number.isFinite(groups) || groups <= 0) {
+    return []
+  }
+
+  const chunkSize = Math.ceil(items.length / groups)
+  const result: T[][] = []
+  for (let i = 0; i < items.length; i += chunkSize) {
+    result.push(items.slice(i, i + chunkSize))
+  }
+  return result
+}
+
+function matchesEnsureType(value: unknown, expected: EnsureType): boolean {
+  if (typeof expected === 'function') {
+    return value instanceof expected
+  }
+  switch (expected) {
+    case 'array':
+      return Array.isArray(value)
+    case 'null':
+      return value === null
+    case 'object':
+      return value !== null && typeof value === 'object' && !Array.isArray(value)
+    default:
+      return typeof value === expected
+  }
+}
+
+function describeType(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  if (typeof value === 'object') return value.constructor?.name || 'object'
+  return typeof value
+}
+
+function describeExpected(expected: EnsureType): string {
+  return typeof expected === 'function' ? (expected.name || 'Class') : expected
+}
+
+/**
+ * Verify that every item matches at least one of the allowed types/constructors
+ * (Laravel `Collection::ensure`). Throws `TypeError` on mismatch.
+ */
+export function ensure<T>(items: readonly T[], types: EnsureType | readonly EnsureType[]): readonly T[] {
+  const allowed = Array.isArray(types) ? types : [types]
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!allowed.some(t => matchesEnsureType(item, t))) {
+      const expectedStr = allowed.map(describeExpected).join(' | ')
+      throw new TypeError(
+        `Collection should only include [${expectedStr}] items, but '${describeType(item)}' found at index ${i}.`,
+      )
+    }
+  }
+  return items
+}
+
+/**
+ * Repeat the items array `multiplier` times (Laravel `Collection::multiply`).
+ */
+export function multiply<T>(items: readonly T[], multiplier: number): T[] {
+  const count = Math.floor(multiplier)
+  if (!Number.isFinite(count) || count <= 0 || items.length === 0) {
+    return []
+  }
+  const result: T[] = []
+  for (let i = 0; i < count; i++) {
+    result.push(...items)
+  }
+  return result
+}
+
+/**
+ * Instantiate a class with the given collection (Laravel `Collection::pipeInto`).
+ */
+export function pipeInto<C, R>(collection: C, TargetClass: new (collection: C) => R): R {
+  return new TargetClass(collection)
+}
+
+/**
+ * Pass a collection sequentially through an array of callbacks (Laravel `Collection::pipeThrough`).
+ */
+export function pipeThrough<C, R = unknown>(
+  collection: C,
+  callbacks: ReadonlyArray<(value: any) => any>,
+): R {
+  return callbacks.reduce<unknown>((carry, fn) => fn(carry), collection) as R
+}
+
+/**
+ * Group consecutive items into chunks while `predicate(value, index, chunk)` returns true
+ * (Laravel `Collection::chunkWhile`).
+ */
+export function chunkWhile<T>(
+  items: readonly T[],
+  predicate: (value: T, index: number, chunk: readonly T[]) => boolean,
+): T[][] {
+  if (items.length === 0) return []
+
+  const chunks: T[][] = []
+  let current: T[] = [items[0]!]
+
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i]!
+    if (predicate(item, i, current)) {
+      current.push(item)
+    }
+    else {
+      chunks.push(current)
+      current = [item]
+    }
+  }
+
+  chunks.push(current)
+  return chunks
+}
+
+/**
+ * Select only the specified keys from each object item (Laravel `Collection::select`).
+ */
+export function select<T, K extends keyof T>(
+  items: readonly T[],
+  keys: readonly K[],
+): Array<Pick<T, K>> {
+  return items.map((item) => {
+    const picked = {} as Pick<T, K>
+    if (item !== null && typeof item === 'object') {
+      for (const key of keys) {
+        if (key in (item as object)) {
+          picked[key] = item[key]
+        }
+      }
+    }
+    return picked
+  })
+}
+
+/**
+ * Retrieve the value of `key` from the first item in the list (Laravel `Collection::value`).
+ */
+export function value<T, K extends keyof T>(
+  items: readonly T[],
+  key: K,
+): T[K] | undefined
+export function value<T, K extends keyof T, D>(
+  items: readonly T[],
+  key: K,
+  defaultValue: D,
+): Exclude<T[K], undefined> | D
+export function value<T, K extends keyof T, D = undefined>(
+  items: readonly T[],
+  key: K,
+  defaultValue?: D,
+): T[K] | D | undefined {
+  if (items.length === 0) return defaultValue
+  const first = items[0]
+  if (first === null || first === undefined || typeof first !== 'object') {
+    return defaultValue
+  }
+  const found = (first as Record<PropertyKey, unknown>)[key]
+  return found === undefined ? defaultValue : (found as T[K])
+}
+
+/**
+ * Additional Laravel Collection methods attached transparently to every `collect()` instance.
+ */
+export interface CollectionExtensions<T> {
+  dot: (prepend?: string) => ExtendedCollection<Record<string, unknown>>
+  undot: () => ExtendedCollection<Record<string, unknown>>
+  sliding: (size?: number, step?: number) => ExtendedCollection<T[]>
+  splitIn: (numberOfGroups: number) => ExtendedCollection<T[]>
+  ensure: (types: EnsureType | readonly EnsureType[]) => ExtendedCollection<T>
+  multiply: (multiplier: number) => ExtendedCollection<T>
+  pipeInto: <R>(TargetClass: new (collection: ExtendedCollection<T>) => R) => R
+  pipeThrough: <R = unknown>(callbacks: ReadonlyArray<(value: any) => any>) => R
+  chunkWhile: (predicate: (value: T, index: number, chunk: readonly T[]) => boolean) => ExtendedCollection<T[]>
+  select: <K extends keyof T>(keys: readonly K[] | K, ...rest: K[]) => ExtendedCollection<Pick<T, K>>
+  value: {
+    <K extends keyof T>(key: K): T[K] | undefined
+    <K extends keyof T, D>(key: K, defaultValue: D): Exclude<T[K], undefined> | D
+  }
+}
+
+export type ExtendedCollection<T> = Omit<CollectionOperations<T>, 'undot'> & CollectionExtensions<T>
+
+const EXTENDED_MARKER = Symbol.for('stacks.collections.extended')
+
+function wrapResult(res: unknown): unknown {
+  if (res && typeof res === 'object') {
+    if (EXTENDED_MARKER in res) return res
+    if (isCollection(res)) return enhanceCollection(res as CollectionOperations<any>)
+    if (Array.isArray(res) && res.length === 2 && isCollection(res[0]) && isCollection(res[1])) {
+      return [
+        enhanceCollection(res[0] as CollectionOperations<any>),
+        enhanceCollection(res[1] as CollectionOperations<any>),
+      ]
+    }
+    if (res instanceof Map) {
+      let hasCollections = false
+      for (const v of res.values()) {
+        if (isCollection(v)) {
+          hasCollections = true
+          break
+        }
+      }
+      if (hasCollections) {
+        const wrapped = new Map()
+        for (const [k, v] of res.entries()) {
+          wrapped.set(k, isCollection(v) ? enhanceCollection(v as CollectionOperations<any>) : v)
+        }
+        return wrapped
+      }
+    }
+  }
+  return res
+}
+
+/**
+ * Attach Laravel extension helpers onto a `ts-collect` collection instance
+ * without mutating `ts-collect` internals or breaking `CollectionOperations<T>`.
+ */
+export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCollection<T> {
+  if ((base as unknown as Record<symbol, unknown>)[EXTENDED_MARKER]) {
+    return base as unknown as ExtendedCollection<T>
+  }
+
+  let proxy!: ExtendedCollection<T>
+
+  const extensions: CollectionExtensions<T> = {
+    dot(prepend = ''): ExtendedCollection<Record<string, unknown>> {
+      const dotted = base.items.map((item) => {
+        if (isPlainObject(item) || Array.isArray(item)) {
+          return dot(item as Record<string, unknown> | readonly unknown[], prepend)
+        }
+        return prepend ? { [prepend]: item } : { '0': item }
+      })
+      return collect(dotted)
+    },
+
+    undot(): ExtendedCollection<Record<string, unknown>> {
+      const expanded = base.items.map((item) => {
+        if (isPlainObject(item)) {
+          return undot(item)
+        }
+        return {}
+      })
+      return collect(expanded)
+    },
+
+    sliding(size = 2, step = 1): ExtendedCollection<T[]> {
+      return collect(sliding(base.items, size, step))
+    },
+
+    splitIn(numberOfGroups: number): ExtendedCollection<T[]> {
+      return collect(splitIn(base.items, numberOfGroups))
+    },
+
+    ensure(types: EnsureType | readonly EnsureType[]): ExtendedCollection<T> {
+      ensure(base.items, types)
+      return proxy
+    },
+
+    multiply(multiplier: number): ExtendedCollection<T> {
+      return collect(multiply(base.items, multiplier))
+    },
+
+    pipeInto<R>(TargetClass: new (collection: ExtendedCollection<T>) => R): R {
+      return pipeInto(proxy, TargetClass)
+    },
+
+    pipeThrough<R = unknown>(callbacks: ReadonlyArray<(value: any) => any>): R {
+      return pipeThrough(proxy, callbacks)
+    },
+
+    chunkWhile(predicate: (value: T, index: number, chunk: readonly T[]) => boolean): ExtendedCollection<T[]> {
+      return collect(chunkWhile(base.items, predicate))
+    },
+
+    select<K extends keyof T>(keys: readonly K[] | K, ...rest: K[]): ExtendedCollection<Pick<T, K>> {
+      const keyList: readonly K[] = Array.isArray(keys) ? keys : [keys as K, ...rest]
+      return collect(select(base.items, keyList))
+    },
+
+    value<K extends keyof T, D = undefined>(key: K, defaultValue?: D): any {
+      return value(base.items, key, defaultValue)
+    },
+  }
+
+  proxy = new Proxy(base as unknown as ExtendedCollection<T>, {
+    get(target, prop, receiver) {
+      if (prop === EXTENDED_MARKER) return true
+      if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(extensions, prop)) {
+        return (extensions as unknown as Record<string, unknown>)[prop]
+      }
+      const orig = Reflect.get(target, prop, receiver)
+      if (typeof orig !== 'function') return orig
+      return (...args: unknown[]) => {
+        const result = orig.apply(target, args)
+        if (result === target) return proxy
+        return wrapResult(result)
+      }
+    },
+    has(target, prop) {
+      if (prop === EXTENDED_MARKER) return true
+      if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(extensions, prop)) {
+        return true
+      }
+      return Reflect.has(target, prop)
+    },
+  })
+
+  return proxy
+}
+
+/**
+ * Create a Stacks collection wrapping `ts-collect` with additional Laravel helpers.
+ */
+export function collect<T>(items: readonly T[] | Iterable<T>): ExtendedCollection<T> {
+  return enhanceCollection(baseCollect(items))
+}

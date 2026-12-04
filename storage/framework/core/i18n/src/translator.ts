@@ -11,7 +11,7 @@ import type {
   TranslationMessages,
   Translations,
 } from './types'
-import { parsePluralForms, selectPluralForm } from './pluralization'
+import { selectPluralMessage } from './pluralization'
 
 /**
  * Default configuration
@@ -162,23 +162,7 @@ export class I18n implements I18nInstance {
    */
   private translate(key: string, values?: InterpolationValues, locale?: string): string {
     const targetLocale = locale || this.locale
-    let message = this.getMessage(key, targetLocale)
-
-    // Try language-part fallback (e.g. en-GB → en)
-    if (message === undefined) {
-      const dash = targetLocale.indexOf('-')
-      if (dash > 0) {
-        const langOnly = targetLocale.slice(0, dash)
-        if (langOnly !== this._fallbackLocale) {
-          message = this.getMessage(key, langOnly)
-        }
-      }
-    }
-
-    // Try fallback locale
-    if (message === undefined && targetLocale !== this._fallbackLocale) {
-      message = this.getMessage(key, this._fallbackLocale)
-    }
+    const message = this.resolveMessage(key, targetLocale)
 
     // Handle missing translation
     if (message === undefined) {
@@ -211,17 +195,7 @@ export class I18n implements I18nInstance {
     locale?: string,
   ): string {
     const targetLocale = locale || this.locale
-    let message = this.getMessage(key, targetLocale)
-
-    // Regional catalogs share the same language fallback as ordinary text.
-    if (message === undefined && targetLocale.includes('-')) {
-      message = this.getMessage(key, targetLocale.split('-')[0]!)
-    }
-
-    // Try fallback locale
-    if (message === undefined && targetLocale !== this._fallbackLocale) {
-      message = this.getMessage(key, this._fallbackLocale)
-    }
+    const message = this.resolveMessage(key, targetLocale)
 
     if (message === undefined || typeof message !== 'string') {
       if (this._config.warnMissing) {
@@ -234,13 +208,23 @@ export class I18n implements I18nInstance {
       return key
     }
 
-    // Parse plural forms
-    const forms = parsePluralForms(message, this._config.pluralSeparator)
-    const selectedForm = selectPluralForm(forms, count, targetLocale)
+    const selectedForm = selectPluralMessage(message, count, targetLocale, this._config.pluralSeparator)
 
     // Interpolate with count and other values
     const allValues = { count, n: count, ...values }
     return this.interpolate(selectedForm, allValues)
+  }
+
+  /**
+   * Resolve a message across the BCP-47 fallback chain:
+   * exact locale -> parent subtags (e.g. en-GB -> en) -> fallbackLocale.
+   */
+  private resolveMessage(key: string, targetLocale: string): TranslationMessages | string | undefined {
+    for (const candidate of buildLocaleFallbackChain(targetLocale, this._fallbackLocale)) {
+      const found = this.getMessage(key, candidate)
+      if (found !== undefined) return found
+    }
+    return undefined
   }
 
   /**
@@ -252,41 +236,18 @@ export class I18n implements I18nInstance {
   }
 
   /**
-   * Get a message by key (supports nested keys)
+   * Get a message by key (checks direct flat key first, then nested dot keys)
    */
   private getMessage(key: string, locale: string): TranslationMessages | string | undefined {
     this.track()
-    if (!Object.hasOwn(this._messages, locale)) return undefined
-    const messages = this._messages[locale]
-    if (!messages) return undefined
-
-    const parts = key.split(this._config.keySeparator || '.')
-    let current: TranslationMessages | string | undefined = messages
-
-    for (const part of parts) {
-      if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
-        return undefined
-      }
-      current = current[part]
-    }
-
-    return current
+    return lookupMessage(this._messages, locale, key, this._config.keySeparator || '.')
   }
 
   /**
    * Interpolate values into a message
    */
   private interpolate(message: string, values?: InterpolationValues): string {
-    if (!values) return message
-
-    return message.replace(/\{(\w+)\}/g, (match, key) => {
-      if (!Object.hasOwn(values, key)) return match
-      const value = values[key]
-      if (value === undefined || value === null) return match
-
-      const str = String(value)
-      return this._config.escapeValues ? escapeHtml(str) : str
-    })
+    return interpolateMessage(message, values, Boolean(this._config.escapeValues))
   }
 }
 
@@ -350,39 +311,28 @@ export function hasTranslation(key: string, locale?: string): boolean {
 }
 
 /**
- * Get a message by key
+ * Get a message by key (checks direct flat key first, then nested dot keys)
  */
 function getMessage(key: string, locale: string): TranslationMessages | string | undefined {
-  if (!Object.hasOwn(translations, locale)) return undefined
-  const messages = translations[locale]
-  if (!messages) return undefined
+  return lookupMessage(translations, locale, key, config.keySeparator || '.')
+}
 
-  const parts = key.split(config.keySeparator || '.')
-  let current: TranslationMessages | string | undefined = messages
-
-  for (const part of parts) {
-    if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
-      return undefined
-    }
-    current = current[part]
+/**
+ * Resolve a message from global translations using BCP-47 fallback chain.
+ */
+function resolveGlobalMessage(key: string, targetLocale: string): TranslationMessages | string | undefined {
+  for (const candidate of buildLocaleFallbackChain(targetLocale, fallbackLocale)) {
+    const found = getMessage(key, candidate)
+    if (found !== undefined) return found
   }
-
-  return current
+  return undefined
 }
 
 /**
  * Interpolate values into a message
  */
 function interpolate(message: string, values?: InterpolationValues): string {
-  if (!values) return message
-
-  return message.replace(/\{(\w+)\}/g, (match, key) => {
-    if (!Object.hasOwn(values, key)) return match
-    const value = values[key]
-    if (value === undefined || value === null) return match
-    const str = String(value)
-    return config.escapeValues ? escapeHtml(str) : str
-  })
+  return interpolateMessage(message, values, Boolean(config.escapeValues))
 }
 
 /**
@@ -390,17 +340,16 @@ function interpolate(message: string, values?: InterpolationValues): string {
  */
 export function t(key: string, values?: InterpolationValues, locale?: string): string {
   const targetLocale = locale || currentLocale
-  let message = getMessage(key, targetLocale)
-
-  // Try fallback locale
-  if (message === undefined && targetLocale !== fallbackLocale) {
-    message = getMessage(key, fallbackLocale)
-  }
+  const message = resolveGlobalMessage(key, targetLocale)
 
   // Handle missing translation
   if (message === undefined) {
     if (config.warnMissing) {
       console.warn(`[i18n] Missing translation: "${key}" for locale "${targetLocale}"`)
+    }
+    if (config.missingHandler) {
+      const result = config.missingHandler(targetLocale, key)
+      if (result !== undefined) return result
     }
     return key
   }
@@ -427,18 +376,20 @@ export function tc(
   locale?: string,
 ): string {
   const targetLocale = locale || currentLocale
-  let message = getMessage(key, targetLocale)
-
-  if (message === undefined && targetLocale !== fallbackLocale) {
-    message = getMessage(key, fallbackLocale)
-  }
+  const message = resolveGlobalMessage(key, targetLocale)
 
   if (message === undefined || typeof message !== 'string') {
+    if (config.warnMissing) {
+      console.warn(`[i18n] Missing plural translation: "${key}" for locale "${targetLocale}"`)
+    }
+    if (message === undefined && config.missingHandler) {
+      const result = config.missingHandler(targetLocale, key)
+      if (result !== undefined) return result
+    }
     return key
   }
 
-  const forms = parsePluralForms(message, config.pluralSeparator)
-  const selectedForm = selectPluralForm(forms, count, targetLocale)
+  const selectedForm = selectPluralMessage(message, count, targetLocale, config.pluralSeparator)
   const allValues = { count, n: count, ...values }
 
   return interpolate(selectedForm, allValues)
@@ -479,6 +430,131 @@ export function configure(options: Partial<I18nConfig>): void {
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/**
+ * Build the BCP-47 locale fallback sequence without duplicates:
+ * e.g. `('zh-Hans-HK', 'en')` -> `['zh-Hans-HK', 'zh-Hans', 'zh', 'en']`
+ * e.g. `('en-GB', 'es')` -> `['en-GB', 'en', 'es']`
+ */
+function buildLocaleFallbackChain(targetLocale: string, fallback: string): string[] {
+  const chain: string[] = [targetLocale]
+
+  let cursor = targetLocale
+  let dash = cursor.lastIndexOf('-')
+  while (dash > 0) {
+    cursor = cursor.slice(0, dash)
+    if (!chain.includes(cursor)) {
+      chain.push(cursor)
+    }
+    dash = cursor.lastIndexOf('-')
+  }
+
+  if (fallback && !chain.includes(fallback)) {
+    chain.push(fallback)
+  }
+
+  return chain
+}
+
+/**
+ * Look up a translation key in a locale catalog.
+ * Checks direct flat key match (`Object.hasOwn(messages, key)`) FIRST so
+ * flat JSON sentence keys containing periods (e.g. `"Welcome back."`) work
+ * seamlessly alongside nested dot-separated keys (`"auth.failed"`).
+ */
+function lookupMessage(
+  catalog: Translations,
+  locale: string,
+  key: string,
+  keySeparator: string,
+): TranslationMessages | string | undefined {
+  if (!Object.hasOwn(catalog, locale)) return undefined
+  const messages = catalog[locale]
+  if (!messages) return undefined
+
+  // 1. Direct flat key match (supports sentence keys containing periods).
+  if (Object.hasOwn(messages, key)) {
+    return messages[key]
+  }
+
+  // 2. Nested lookup split on keySeparator.
+  const parts = key.split(keySeparator)
+  let current: TranslationMessages | string | undefined = messages
+
+  for (const part of parts) {
+    if (current === undefined || typeof current === 'string' || !Object.hasOwn(current, part)) {
+      return undefined
+    }
+    current = current[part]
+  }
+
+  return current
+}
+
+/**
+ * Interpolate `{name}` and Laravel-style `:name` / `:Name` / `:NAME` tokens
+ * in a single pass (preventing double-interpolation and prototype key leaks).
+ */
+function interpolateMessage(
+  message: string,
+  values: InterpolationValues | undefined,
+  shouldEscape: boolean,
+): string {
+  if (!values) return message
+
+  const format = (raw: string): string => (shouldEscape ? escapeHtml(raw) : raw)
+
+  return message.replace(/\{(\w+)\}|:([A-Za-z_]\w*)/g, (match, braceKey?: string, colonKey?: string) => {
+    if (braceKey !== undefined) {
+      if (!Object.hasOwn(values, braceKey)) return match
+      const value = values[braceKey]
+      if (value === undefined || value === null) return match
+      return format(String(value))
+    }
+
+    if (colonKey !== undefined) {
+      // Exact key match takes precedence and uses the value as-is.
+      if (Object.hasOwn(values, colonKey)) {
+        const value = values[colonKey]
+        if (value === undefined || value === null) return match
+        return format(String(value))
+      }
+
+      // Case-insensitive match for Laravel `:Name` (capitalized) and `:NAME` (uppercase).
+      const lower = colonKey.toLowerCase()
+      let matchedValue: string | number | boolean | null | undefined
+      if (Object.hasOwn(values, lower)) {
+        matchedValue = values[lower]
+      }
+      else {
+        for (const k of Object.keys(values)) {
+          if (k.toLowerCase() === lower) {
+            matchedValue = values[k]
+            break
+          }
+        }
+      }
+
+      if (matchedValue === undefined || matchedValue === null) return match
+      const str = String(matchedValue)
+
+      const isAllUpper = colonKey === colonKey.toUpperCase() && colonKey !== colonKey.toLowerCase()
+      if (isAllUpper) {
+        return format(str.toUpperCase())
+      }
+
+      const firstChar = colonKey.charAt(0)
+      const isCapitalized = firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()
+      if (isCapitalized) {
+        return format(str.charAt(0).toUpperCase() + str.slice(1))
+      }
+
+      return format(str)
+    }
+
+    return match
+  })
+}
 
 const UNSAFE_TRANSLATION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 

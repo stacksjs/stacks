@@ -1,5 +1,6 @@
 import type { Result } from '@stacksjs/error-handling'
 import type { JobOptions } from '@stacksjs/types'
+import type { ScheduleInterruptOptions } from './interrupt'
 import type { SchedulableJobName } from './schedule'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -9,10 +10,30 @@ import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
 import { globSync } from '@stacksjs/storage'
 import { isDeployedEnvironment, scheduleFrameworkMaintenance } from './maintenance'
+import { emitScheduleHeartbeat } from './observability'
 
-export async function runScheduler(): Promise<Result<string, string>> {
+export interface RunSchedulerOptions {
+  /** Override interrupt signal storage/file path. */
+  interrupt?: ScheduleInterruptOptions
+  /** Poll interval in ms for detecting `schedule:interrupt` (default: 1000). */
+  pollIntervalMs?: number
+  /** Exit with code 0 after graceful shutdown on interrupt (defaults to true outside tests). */
+  exitOnInterrupt?: boolean
+  /** Optional callback invoked after graceful shutdown completes on interrupt. */
+  onInterrupt?: () => void | Promise<void>
+}
+
+export async function runScheduler(options: RunSchedulerOptions = {}): Promise<Result<string, string>> {
   // A deploy's SIGTERM lets running jobs finish rather than killing them (#3364).
   schedule.stopOnSignals()
+  // Cross-process `buddy schedule:interrupt` gracefully stops the running daemon.
+  schedule.watchForInterrupt({
+    interruptOptions: options.interrupt,
+    pollIntervalMs: options.pollIntervalMs,
+    exitOnInterrupt: options.exitOnInterrupt ?? (process.env.NODE_ENV !== 'test'),
+    onInterrupt: options.onInterrupt,
+  })
+  await emitScheduleHeartbeat()
 
   const jobFiles = globSync([path.appPath('Jobs/*.ts')], { absolute: true })
 

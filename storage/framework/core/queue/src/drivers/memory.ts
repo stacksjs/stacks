@@ -1,0 +1,346 @@
+/**
+ * In-process memory queue driver for local development and tests.
+ *
+ * Provides a full FIFO + delayed queue lifecycle (`push`, `pop`, `peek`,
+ * `size`, `clear`, `fail`, `retry`, `ack`, `release`) backed by a
+ * process-global store so every module import shares the same queues.
+ */
+
+export interface MemoryQueueItem {
+  id: string
+  queue: string
+  payload: string
+  attempts: number
+  maxTries?: number
+  timeout?: number
+  backoff?: number | number[]
+  availableAt: number
+  reservedAt: number | null
+  createdAt: number
+}
+
+export interface MemoryFailedJob {
+  id: string
+  uuid: string
+  queue: string
+  payload: string
+  exception: string
+  attempts: number
+  failedAt: Date
+}
+
+export interface MemoryPushOptions {
+  queue?: string
+  /** Delay in seconds before the job becomes eligible for pop(). */
+  delay?: number
+  maxTries?: number
+  timeout?: number
+  backoff?: number | number[]
+}
+
+export interface MemoryQueueConfig {
+  maxSize?: number
+}
+
+interface MemoryStoreState {
+  items: MemoryQueueItem[]
+  failed: MemoryFailedJob[]
+  nextId: number
+  nextFailedId: number
+}
+
+const MEMORY_STORE_KEY = Symbol.for('stacks.queue.memoryStore')
+
+function getGlobalStore(): MemoryStoreState {
+  const g = globalThis as unknown as Record<symbol, MemoryStoreState | undefined>
+  if (!g[MEMORY_STORE_KEY]) {
+    g[MEMORY_STORE_KEY] = {
+      items: [],
+      failed: [],
+      nextId: 1,
+      nextFailedId: 1,
+    }
+  }
+  return g[MEMORY_STORE_KEY]!
+}
+
+export class MemoryQueue {
+  private readonly defaultQueue: string
+  private readonly maxSize: number
+  private readonly store: MemoryStoreState
+
+  constructor(queueName = 'default', options: MemoryQueueConfig & { isolated?: boolean } = {}) {
+    this.defaultQueue = queueName || 'default'
+    this.maxSize = options.maxSize ?? 10_000
+    this.store = options.isolated
+      ? { items: [], failed: [], nextId: 1, nextFailedId: 1 }
+      : getGlobalStore()
+  }
+
+  /**
+   * Push a serialized or raw payload onto the memory queue.
+   */
+  push(payload: unknown, options: MemoryPushOptions = {}): MemoryQueueItem {
+    const queue = options.queue || this.defaultQueue
+    if (this.store.items.length >= this.maxSize) {
+      throw new Error(`[queue/memory] Queue capacity exceeded (maxSize=${this.maxSize})`)
+    }
+
+    const now = Date.now()
+    const delayMs = options.delay && options.delay > 0 ? options.delay * 1000 : 0
+    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload)
+
+    const item: MemoryQueueItem = {
+      id: String(this.store.nextId++),
+      queue,
+      payload: serialized,
+      attempts: 0,
+      maxTries: options.maxTries,
+      timeout: options.timeout,
+      backoff: options.backoff,
+      availableAt: now + delayMs,
+      reservedAt: null,
+      createdAt: now,
+    }
+
+    this.store.items.push(item)
+    return { ...item }
+  }
+
+  /**
+   * Atomically claim (reserve) the oldest available item on `queue`.
+   * Returns `null` if no unreserved item is ready (`availableAt <= now`).
+   */
+  pop(queue?: string, now: number = Date.now()): MemoryQueueItem | null {
+    const target = queue || this.defaultQueue
+    let candidateIdx = -1
+    let candidateAvailable = Number.POSITIVE_INFINITY
+
+    for (let i = 0; i < this.store.items.length; i++) {
+      const item = this.store.items[i]!
+      if (item.queue !== target) continue
+      if (item.reservedAt !== null) continue
+      if (item.availableAt > now) continue
+      // FIFO by availableAt, then insertion order
+      if (item.availableAt < candidateAvailable) {
+        candidateAvailable = item.availableAt
+        candidateIdx = i
+        // Fast path: if created order is already <= now and availableAt === item.createdAt
+      }
+    }
+
+    if (candidateIdx === -1) return null
+
+    const item = this.store.items[candidateIdx]!
+    item.reservedAt = now
+    item.attempts += 1
+    return { ...item }
+  }
+
+  /**
+   * Inspect the next available item without reserving or incrementing attempts.
+   */
+  peek(queue?: string, now: number = Date.now()): MemoryQueueItem | null {
+    const target = queue || this.defaultQueue
+    for (const item of this.store.items) {
+      if (item.queue === target && item.reservedAt === null && item.availableAt <= now) {
+        return { ...item }
+      }
+    }
+    return null
+  }
+
+  /**
+   * Acknowledge successful completion of a reserved job, deleting it from the queue.
+   */
+  ack(id: string): boolean {
+    const idx = this.store.items.findIndex(item => item.id === String(id))
+    if (idx === -1) return false
+    this.store.items.splice(idx, 1)
+    return true
+  }
+
+  /**
+   * Release a reserved job back onto the queue, optionally delayed by `delaySeconds`.
+   */
+  release(id: string, delaySeconds = 0, now: number = Date.now()): boolean {
+    const item = this.store.items.find(entry => entry.id === String(id))
+    if (!item) return false
+    const delayMs = Number.isFinite(delaySeconds) && delaySeconds > 0 ? delaySeconds * 1000 : 0
+    item.reservedAt = null
+    item.availableAt = now + delayMs
+    return true
+  }
+
+  /**
+   * Move a job out of the active queue and record it in the failed jobs list.
+   */
+  fail(id: string, error: Error | string): MemoryFailedJob | null {
+    const idx = this.store.items.findIndex(entry => entry.id === String(id))
+    if (idx === -1) return null
+
+    const [item] = this.store.items.splice(idx, 1)
+    if (!item) return null
+
+    const failedRecord: MemoryFailedJob = {
+      id: String(this.store.nextFailedId++),
+      uuid: crypto.randomUUID(),
+      queue: item.queue,
+      payload: item.payload,
+      exception: error instanceof Error ? (error.stack || error.message) : String(error),
+      attempts: item.attempts,
+      failedAt: new Date(),
+    }
+
+    this.store.failed.push(failedRecord)
+    return { ...failedRecord }
+  }
+
+  /**
+   * Re-enqueue a failed job by its failed-job `id` or `uuid`.
+   */
+  retry(failedId: string): MemoryQueueItem | null {
+    const idx = this.store.failed.findIndex(
+      entry => entry.id === String(failedId) || entry.uuid === String(failedId),
+    )
+    if (idx === -1) return null
+
+    const [failed] = this.store.failed.splice(idx, 1)
+    if (!failed) return null
+
+    return this.push(failed.payload, { queue: failed.queue })
+  }
+
+  /**
+   * Re-enqueue all failed jobs. Returns the count re-queued.
+   */
+  retryAll(): number {
+    const all = [...this.store.failed]
+    let count = 0
+    for (const failed of all) {
+      if (this.retry(failed.id)) count++
+    }
+    return count
+  }
+
+  /**
+   * Return a copy of failed jobs (optionally filtered by queue name).
+   */
+  failedJobs(queue?: string): MemoryFailedJob[] {
+    if (queue) {
+      return this.store.failed.filter(f => f.queue === queue).map(f => ({ ...f }))
+    }
+    return this.store.failed.map(f => ({ ...f }))
+  }
+
+  /**
+   * Permanently delete a failed job by `id` or `uuid`.
+   */
+  forgetFailed(failedId: string): boolean {
+    const idx = this.store.failed.findIndex(
+      entry => entry.id === String(failedId) || entry.uuid === String(failedId),
+    )
+    if (idx === -1) return false
+    this.store.failed.splice(idx, 1)
+    return true
+  }
+
+  /**
+   * Delete failed jobs older than `hours` hours (or all when `hours <= 0`).
+   * Returns the number of pruned failed jobs.
+   */
+  pruneFailed(hours = 24, now: number = Date.now()): number {
+    if (hours <= 0) {
+      const count = this.store.failed.length
+      this.store.failed = []
+      return count
+    }
+
+    const cutoff = now - hours * 3600 * 1000
+    const before = this.store.failed.length
+    this.store.failed = this.store.failed.filter(entry => entry.failedAt.getTime() >= cutoff)
+    return before - this.store.failed.length
+  }
+
+  /**
+   * Number of jobs currently in the queue (including delayed, excluding failed).
+   * Pass `queue` to inspect a specific queue, or omit to inspect this instance's default queue.
+   */
+  size(queue?: string): number {
+    const target = queue || this.defaultQueue
+    return this.store.items.filter(item => item.queue === target).length
+  }
+
+  /**
+   * Number of unreserved jobs ready right now.
+   */
+  readySize(queue?: string, now: number = Date.now()): number {
+    const target = queue || this.defaultQueue
+    return this.store.items.filter(
+      item => item.queue === target && item.reservedAt === null && item.availableAt <= now,
+    ).length
+  }
+
+  /**
+   * Number of currently reserved (in-flight) jobs.
+   */
+  reservedSize(queue?: string): number {
+    const target = queue || this.defaultQueue
+    return this.store.items.filter(item => item.queue === target && item.reservedAt !== null).length
+  }
+
+  /**
+   * List all queue names that currently have at least one item.
+   */
+  queues(): string[] {
+    const names = new Set<string>()
+    for (const item of this.store.items) {
+      names.add(item.queue)
+    }
+    return [...names]
+  }
+
+  /**
+   * Return all items currently in the specified queue (or default queue).
+   */
+  all(queue?: string): MemoryQueueItem[] {
+    const target = queue || this.defaultQueue
+    return this.store.items.filter(item => item.queue === target).map(item => ({ ...item }))
+  }
+
+  /**
+   * Clear pending/reserved items (and optionally failed jobs) for a specific queue or all queues.
+   */
+  clear(queue?: string, includeFailed = true): void {
+    if (queue) {
+      this.store.items = this.store.items.filter(item => item.queue !== queue)
+      if (includeFailed) {
+        this.store.failed = this.store.failed.filter(f => f.queue !== queue)
+      }
+    }
+    else {
+      this.store.items = []
+      if (includeFailed) {
+        this.store.failed = []
+      }
+    }
+  }
+}
+
+/**
+ * Get a `MemoryQueue` view backed by the process-global memory store.
+ */
+export function getMemoryQueue(queueName = 'default', config?: MemoryQueueConfig): MemoryQueue {
+  return new MemoryQueue(queueName, config)
+}
+
+/**
+ * Clear all items and failed jobs from the process-global memory queue store.
+ */
+export function resetMemoryQueues(): void {
+  const store = getGlobalStore()
+  store.items = []
+  store.failed = []
+  store.nextId = 1
+  store.nextFailedId = 1
+}

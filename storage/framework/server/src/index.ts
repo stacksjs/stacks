@@ -1,18 +1,23 @@
 import process from 'node:process'
+import { config, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging/runtime'
 import { serverResponse } from '@stacksjs/router/runtime'
+import {
+  injectGlobalAutoImports,
+  installProcessLifecycle,
+  resolveServerTimeouts,
+  serverRequestBodyOptions,
+} from '@stacksjs/server'
 import { retry } from '@stacksjs/utils/retry'
 
-// Auto-imports (ORM models + resources/functions) are loaded via preloader
-// See: storage/framework/defaults/resources/plugins/preloader.ts
-
-process.on('SIGINT', () => {
-  console.log('Exited using Ctrl-C')
-  process.exit(0)
-})
+// Ensure config overrides and global auto-imports are ready before serving or
+// executing queue jobs.
+await overridesReady
+await injectGlobalAutoImports()
 
 if (process.env.QUEUE_WORKER) {
-  if (!process.env.JOB) throw new Error('Missing JOB environment variable')
+  if (!process.env.JOB)
+    throw new Error('Missing JOB environment variable')
 
   // Sanitize job name to prevent path traversal
   const jobName = process.env.JOB.replace(/\.ts$/, '').replace(/[^a-zA-Z0-9_-]/g, '')
@@ -27,7 +32,8 @@ if (process.env.QUEUE_WORKER) {
       initialDelay: Number(process.env.JOB_INITIAL_DELAY) || 1000,
       jitter: process.env.JOB_JITTER === 'true',
     })
-  } else {
+  }
+  else {
     throw new TypeError('`handle()` function is undefined')
   }
 
@@ -37,8 +43,11 @@ if (process.env.QUEUE_WORKER) {
 const development = process.env.APP_ENV?.toLowerCase() !== 'production' && process.env.APP_ENV?.toLowerCase() !== 'prod'
 
 const port = Number(process.env.PORT) || 3000
+const timeouts = resolveServerTimeouts(config.server)
 
 const server = Bun.serve({
+  ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
+  idleTimeout: timeouts.idleTimeout,
   port,
   development,
 
@@ -62,15 +71,11 @@ const server = Bun.serve({
   },
 })
 
-// Graceful drain for zero-downtime deploys: when systemd stops the old
-// release's instance (SIGTERM), stop accepting new connections but let
-// in-flight requests finish; hard-exit after a grace window so a stuck
-// keep-alive can't outlive systemd's TimeoutStopSec and get SIGKILLed
-// mid-request anyway.
-process.on('SIGTERM', () => {
-  const graceMs = Number(process.env.SHUTDOWN_GRACE_MS) || 15_000
-  setTimeout(() => process.exit(0), graceMs).unref()
-  Promise.resolve(server.stop()).then(() => process.exit(0))
+// Unified graceful drain & process-level error handling for zero-downtime deploys.
+installProcessLifecycle({
+  server,
+  name: 'stacks-server',
+  shutdownTimeoutMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
 })
 
 console.log(`Listening on http://localhost:${server.port} ...`)

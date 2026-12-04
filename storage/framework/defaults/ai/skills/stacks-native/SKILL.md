@@ -36,8 +36,9 @@ or experimental.
    `@stacksjs/database/runtime` over full barrels. The barrels load tooling
    that a request does not need.
 6. **Money is integer minor units** (cents), everywhere.
-7. **Writes in a transaction go through `tx`.** Model calls inside
-   `transaction()` do not join it.
+7. **Model calls join `transaction()` on SQLite, Postgres, and MySQL** (via
+   AsyncLocalStorage, `#3269`). Use `tx` for raw query-builder writes and on
+   experimental Turso/libSQL where model transaction binding is unmeasured.
 8. **Failures can be silent.** `mail.send`, `notify` and `dispatch` resolve
    on failure, and every `log.*` call is async. Check results, use the
    `OrFail`/`AndCollect` variants, and `await log.flush()` before exiting.

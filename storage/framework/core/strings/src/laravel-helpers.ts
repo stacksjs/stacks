@@ -1,0 +1,1059 @@
+import { slugCharMap, slugLocales } from './slug'
+import { isJSON, isURL, isUUID } from './validators'
+
+const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+const ULID_TIME_LEN = 10
+const ULID_RANDOM_LEN = 16
+const ULID_MAX_TIME = 2 ** 48 - 1 // 281474976710655
+
+let lastUlidTime = -1
+let lastUlidRandom = new Uint8Array(ULID_RANDOM_LEN)
+
+function getSecureRandomBytes(size: number): Uint8Array {
+  const g = globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }
+  if (!g.crypto?.getRandomValues) {
+    throw new Error('[@stacksjs/strings] crypto.getRandomValues is not available')
+  }
+  const buf = new Uint8Array(size)
+  g.crypto.getRandomValues(buf)
+  return buf
+}
+
+function secureRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0
+  // Rejection sampling to eliminate modulo bias
+  const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive
+  const buf = new Uint32Array(1)
+  const g = globalThis as { crypto?: { getRandomValues?: (arr: Uint32Array) => Uint32Array } }
+  if (!g.crypto?.getRandomValues) {
+    throw new Error('[@stacksjs/strings] crypto.getRandomValues is not available')
+  }
+  while (true) {
+    g.crypto.getRandomValues(buf)
+    const val = buf[0]!
+    if (val < limit) return val % maxExclusive
+  }
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// ── Identifiers & Validators ──────────────────────────────────────────────────
+
+/**
+ * Generate a monotonically increasing ULID (Universally Unique Lexicographically
+ * Sortable Identifier) encoded in 26-character Crockford Base32.
+ */
+export function ulid(timestamp?: number | Date): string {
+  const time = timestamp instanceof Date
+    ? timestamp.getTime()
+    : (timestamp ?? Date.now())
+
+  if (!Number.isFinite(time) || time < 0 || time > ULID_MAX_TIME) {
+    throw new RangeError('ULID timestamp must be between 0 and 281474976710655')
+  }
+
+  const intTime = Math.floor(time)
+
+  // Encode 48-bit timestamp into 10 Crockford Base32 characters
+  let remaining = intTime
+  const timeChars = new Array<string>(ULID_TIME_LEN)
+  for (let i = ULID_TIME_LEN - 1; i >= 0; i--) {
+    const mod = remaining % 32
+    timeChars[i] = CROCKFORD_ALPHABET[mod]!
+    remaining = Math.floor(remaining / 32)
+  }
+
+  // Generate or monotonically increment 80-bit (16 x 5-bit) random component
+  const randomDigits = new Uint8Array(ULID_RANDOM_LEN)
+  if (timestamp === undefined && intTime === lastUlidTime) {
+    randomDigits.set(lastUlidRandom)
+    let carry = 1
+    for (let i = ULID_RANDOM_LEN - 1; i >= 0 && carry > 0; i--) {
+      const sum = randomDigits[i]! + carry
+      if (sum >= 32) {
+        randomDigits[i] = 0
+        carry = 1
+      }
+      else {
+        randomDigits[i] = sum
+        carry = 0
+      }
+    }
+    if (carry > 0) {
+      // Extremely unlikely 80-bit overflow within 1ms: re-sample fresh random bits
+      const raw = getSecureRandomBytes(ULID_RANDOM_LEN)
+      for (let i = 0; i < ULID_RANDOM_LEN; i++) {
+        randomDigits[i] = raw[i]! & 31
+      }
+    }
+  }
+  else {
+    const raw = getSecureRandomBytes(ULID_RANDOM_LEN)
+    for (let i = 0; i < ULID_RANDOM_LEN; i++) {
+      randomDigits[i] = raw[i]! & 31
+    }
+  }
+
+  if (timestamp === undefined) {
+    lastUlidTime = intTime
+    lastUlidRandom = randomDigits
+  }
+
+  let randStr = ''
+  for (let i = 0; i < ULID_RANDOM_LEN; i++) {
+    randStr += CROCKFORD_ALPHABET[randomDigits[i]!]!
+  }
+
+  return timeChars.join('') + randStr
+}
+
+/**
+ * Determine if a string is a valid 26-character Crockford Base32 ULID.
+ */
+export function isUlid(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  return /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(value)
+}
+
+/**
+ * Generate a RFC 4122 version 4 UUID.
+ */
+export function uuid(): string {
+  const g = globalThis as { crypto?: { randomUUID?: () => string } }
+  if (g.crypto?.randomUUID) {
+    return g.crypto.randomUUID()
+  }
+  const bytes = getSecureRandomBytes(16)
+  bytes[6] = (bytes[6]! & 0x0F) | 0x40
+  bytes[8] = (bytes[8]! & 0x3F) | 0x80
+  return formatUuidBytes(bytes)
+}
+
+function formatUuidBytes(bytes: Uint8Array): string {
+  const hex: string[] = []
+  for (let i = 0; i < 16; i++) {
+    hex.push(bytes[i]!.toString(16).padStart(2, '0'))
+  }
+  return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`
+}
+
+/**
+ * Generate a time-ordered RFC 9562 UUID version 7 (delegates to `Bun.randomUUIDv7` when available).
+ */
+export function uuid7(timestamp?: number | Date): string {
+  const bunGlobal = (globalThis as { Bun?: { randomUUIDv7?: (encoding?: 'hex', ts?: number | Date) => string } }).Bun
+  if (bunGlobal?.randomUUIDv7) {
+    return timestamp !== undefined
+      ? bunGlobal.randomUUIDv7('hex', timestamp)
+      : bunGlobal.randomUUIDv7('hex')
+  }
+
+  const ms = timestamp instanceof Date ? timestamp.getTime() : (timestamp ?? Date.now())
+  const bytes = getSecureRandomBytes(16)
+  const big = BigInt(Math.max(0, Math.floor(ms)))
+  bytes[0] = Number((big >> 40n) & 0xFFn)
+  bytes[1] = Number((big >> 32n) & 0xFFn)
+  bytes[2] = Number((big >> 24n) & 0xFFn)
+  bytes[3] = Number((big >> 16n) & 0xFFn)
+  bytes[4] = Number((big >> 8n) & 0xFFn)
+  bytes[5] = Number(big & 0xFFn)
+  bytes[6] = (bytes[6]! & 0x0F) | 0x70
+  bytes[8] = (bytes[8]! & 0x3F) | 0x80
+  return formatUuidBytes(bytes)
+}
+
+/**
+ * Generate a time-ordered UUID suitable for database primary keys (Laravel `Str::orderedUuid`).
+ */
+export function orderedUuid(timestamp?: number | Date): string {
+  return uuid7(timestamp)
+}
+
+/**
+ * Determine if a value is a valid UUID (RFC 9562 versions 1-8, nil, or max).
+ */
+export function isUuid(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  return isUUID(value)
+}
+
+/**
+ * Determine if a value is a valid JSON string.
+ */
+export function isJson(value: unknown): value is string {
+  if (typeof value !== 'string' || value.trim() === '') return false
+  return isJSON(value)
+}
+
+/**
+ * Determine if a value is a valid URL (defaults to http/https unless `protocols` are provided).
+ */
+export function isUrl(value: unknown, protocols?: readonly string[]): value is string {
+  if (typeof value !== 'string') return false
+  if (!protocols || protocols.length === 0) {
+    return isURL(value)
+  }
+  try {
+    const parsed = new URL(value)
+    const proto = parsed.protocol.replace(/:$/, '').toLowerCase()
+    return protocols.some(p => p.replace(/:$/, '').toLowerCase() === proto)
+  }
+  catch {
+    return false
+  }
+}
+
+// ── Whitespace, Wrapping & Chops ──────────────────────────────────────────────
+
+/**
+ * Remove all extraneous white space from a string, including extraneous white space between words.
+ */
+export function squish(str: string): string {
+  return str
+    .replace(/^[\s\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]+|[\s\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]+$/g, '')
+    .replace(/[\s\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]+/g, ' ')
+}
+
+/**
+ * Replace consecutive instances of a given character (or characters) with a single character.
+ */
+export function deduplicate(str: string, char: string | readonly string[] = ' '): string {
+  const chars = Array.isArray(char) ? char : [char]
+  let result = str
+  for (const ch of chars) {
+    if (!ch) continue
+    const pattern = new RegExp(`(?:${escapeRegExp(ch)})+`, 'g')
+    result = result.replace(pattern, ch)
+  }
+  return result
+}
+
+/**
+ * Wrap the string with the given strings.
+ */
+export function wrap(str: string, before: string, after: string = before): string {
+  return `${before}${str}${after}`
+}
+
+/**
+ * Unwrap the string with the given strings.
+ */
+export function unwrap(str: string, before: string, after: string = before): string {
+  let result = str
+  if (before && result.startsWith(before)) {
+    result = result.slice(before.length)
+  }
+  if (after && result.endsWith(after)) {
+    result = result.slice(0, result.length - after.length)
+  }
+  return result
+}
+
+/**
+ * Remove the first matching prefix from the start of a string (once).
+ */
+export function chopStart(str: string, needle: string | readonly string[]): string {
+  const needles = Array.isArray(needle) ? needle : [needle]
+  for (const n of needles) {
+    if (n && str.startsWith(n)) {
+      return str.slice(n.length)
+    }
+  }
+  return str
+}
+
+/**
+ * Remove the first matching suffix from the end of a string (once).
+ */
+export function chopEnd(str: string, needle: string | readonly string[]): string {
+  const needles = Array.isArray(needle) ? needle : [needle]
+  for (const n of needles) {
+    if (n && str.endsWith(n)) {
+      return str.slice(0, str.length - n.length)
+    }
+  }
+  return str
+}
+
+// ── Substring Extraction ──────────────────────────────────────────────────────
+
+/**
+ * Return the remainder of a string after the first occurrence of a given value.
+ */
+export function after(str: string, search: string): string {
+  if (search === '') return str
+  const idx = str.indexOf(search)
+  return idx === -1 ? str : str.slice(idx + search.length)
+}
+
+/**
+ * Return the remainder of a string after the last occurrence of a given value.
+ */
+export function afterLast(str: string, search: string): string {
+  if (search === '') return str
+  const idx = str.lastIndexOf(search)
+  return idx === -1 ? str : str.slice(idx + search.length)
+}
+
+/**
+ * Get the portion of a string before the first occurrence of a given value.
+ */
+export function before(str: string, search: string): string {
+  if (search === '') return str
+  const idx = str.indexOf(search)
+  return idx === -1 ? str : str.slice(0, idx)
+}
+
+/**
+ * Get the portion of a string before the last occurrence of a given value.
+ */
+export function beforeLast(str: string, search: string): string {
+  if (search === '') return str
+  const idx = str.lastIndexOf(search)
+  return idx === -1 ? str : str.slice(0, idx)
+}
+
+/**
+ * Get the portion of a string between two given values (outermost match).
+ */
+export function between(str: string, from: string, to: string): string {
+  if (from === '' || to === '') return str
+  return beforeLast(after(str, from), to)
+}
+
+/**
+ * Get the smallest possible portion of a string between two given values.
+ */
+export function betweenFirst(str: string, from: string, to: string): string {
+  if (from === '' || to === '') return str
+  return before(after(str, from), to)
+}
+
+// ── Limiting, Taking & Wrapping ───────────────────────────────────────────────
+
+/**
+ * Limit the number of characters (code points) in a string and append `end`.
+ */
+export function limit(str: string, max = 100, end = '...', preserveWords = false): string {
+  const chars = Array.from(str)
+  const cap = Math.max(0, Math.floor(max))
+  if (chars.length <= cap) return str
+
+  if (!preserveWords) {
+    return chars.slice(0, cap).join('').trimEnd() + end
+  }
+
+  let cut = chars.slice(0, cap).join('')
+  const nextChar = chars[cap]
+  if (nextChar && !/\s/.test(nextChar)) {
+    const lastSpace = cut.search(/\s+\S*$/)
+    if (lastSpace > 0) {
+      cut = cut.slice(0, lastSpace)
+    }
+  }
+  return cut.trimEnd() + end
+}
+
+/**
+ * Limit the number of words in a string.
+ */
+export function words(str: string, maxWords = 100, end = '...'): string {
+  const cap = Math.max(0, Math.floor(maxWords))
+  if (cap === 0) return str.trim() === '' ? str : end
+
+  const regex = new RegExp(`^\\s*(?:\\S+\\s*){1,${cap}}`, 'u')
+  const match = regex.exec(str)
+  if (!match || match[0].length === str.length) {
+    return str
+  }
+  return match[0].trimEnd() + end
+}
+
+/**
+ * Take the first or last `count` code points of a string.
+ */
+export function take(str: string, count: number): string {
+  const chars = Array.from(str)
+  const n = Math.trunc(count)
+  if (n === 0) return ''
+  if (n < 0) {
+    return chars.slice(Math.max(0, chars.length + n)).join('')
+  }
+  return chars.slice(0, n).join('')
+}
+
+/**
+ * Wrap a string to a given number of characters.
+ */
+export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongWords = false): string {
+  const width = Math.max(1, Math.floor(characters))
+  const lines = str.split('\n')
+  const wrappedLines: string[] = []
+
+  for (const line of lines) {
+    if (Array.from(line).length <= width) {
+      wrappedLines.push(line)
+      continue
+    }
+
+    const tokens = line.split(' ')
+    let current = ''
+
+    for (const token of tokens) {
+      const tokenChars = Array.from(token)
+      const currentLen = Array.from(current).length
+
+      if (currentLen === 0) {
+        if (cutLongWords && tokenChars.length > width) {
+          for (let i = 0; i < tokenChars.length; i += width) {
+            const slice = tokenChars.slice(i, i + width).join('')
+            if (i + width < tokenChars.length) {
+              wrappedLines.push(slice)
+            }
+            else {
+              current = slice
+            }
+          }
+        }
+        else {
+          current = token
+        }
+      }
+      else if (currentLen + 1 + tokenChars.length <= width) {
+        current += ` ${token}`
+      }
+      else {
+        wrappedLines.push(current)
+        if (cutLongWords && tokenChars.length > width) {
+          current = ''
+          for (let i = 0; i < tokenChars.length; i += width) {
+            const slice = tokenChars.slice(i, i + width).join('')
+            if (i + width < tokenChars.length) {
+              wrappedLines.push(slice)
+            }
+            else {
+              current = slice
+            }
+          }
+        }
+        else {
+          current = token
+        }
+      }
+    }
+
+    if (current.length > 0 || tokens.length === 0) {
+      wrappedLines.push(current)
+    }
+  }
+
+  return wrappedLines.join(breakStr)
+}
+
+// ── Padding ───────────────────────────────────────────────────────────────────
+
+function buildPad(needed: number, pad: string): string {
+  if (needed <= 0 || pad.length === 0) return ''
+  const padChars = Array.from(pad)
+  const repeats = Math.ceil(needed / padChars.length)
+  return Array.from(pad.repeat(repeats)).slice(0, needed).join('')
+}
+
+/**
+ * Pad the left side of a string with another string up to `length` code points.
+ */
+export function padLeft(str: string, length: number, pad = ' '): string {
+  const needed = Math.floor(length) - Array.from(str).length
+  if (needed <= 0 || pad === '') return str
+  return buildPad(needed, pad) + str
+}
+
+/**
+ * Pad the right side of a string with another string up to `length` code points.
+ */
+export function padRight(str: string, length: number, pad = ' '): string {
+  const needed = Math.floor(length) - Array.from(str).length
+  if (needed <= 0 || pad === '') return str
+  return str + buildPad(needed, pad)
+}
+
+/**
+ * Pad both sides of a string with another string up to `length` code points.
+ */
+export function padBoth(str: string, length: number, pad = ' '): string {
+  const needed = Math.floor(length) - Array.from(str).length
+  if (needed <= 0 || pad === '') return str
+  const left = Math.floor(needed / 2)
+  const right = needed - left
+  return buildPad(left, pad) + str + buildPad(right, pad)
+}
+
+// ── Targeted Replacements & Counting ──────────────────────────────────────────
+
+/**
+ * Replace the first occurrence of `search` in `subject`.
+ */
+export function replaceFirst(search: string, replace: string, subject: string): string {
+  if (search === '') return subject
+  const idx = subject.indexOf(search)
+  if (idx === -1) return subject
+  return subject.slice(0, idx) + replace + subject.slice(idx + search.length)
+}
+
+/**
+ * Replace the last occurrence of `search` in `subject`.
+ */
+export function replaceLast(search: string, replace: string, subject: string): string {
+  if (search === '') return subject
+  const idx = subject.lastIndexOf(search)
+  if (idx === -1) return subject
+  return subject.slice(0, idx) + replace + subject.slice(idx + search.length)
+}
+
+/**
+ * Replace a given value in the string sequentially using an array of replacements.
+ */
+export function replaceArray(search: string, replace: readonly string[], subject: string): string {
+  if (search === '') return subject
+  const segments = subject.split(search)
+  if (segments.length === 1) return subject
+
+  let result = segments[0]!
+  for (let i = 1; i < segments.length; i++) {
+    const replacement = i - 1 < replace.length ? replace[i - 1]! : search
+    result += replacement + segments[i]!
+  }
+  return result
+}
+
+/**
+ * Count the number of non-overlapping occurrences of `needle` in `haystack`.
+ */
+export function substrCount(haystack: string, needle: string, offset = 0, length?: number): number {
+  if (needle === '') return 0
+  const start = offset < 0 ? Math.max(0, haystack.length + offset) : offset
+  const slice = length !== undefined
+    ? haystack.slice(start, start + Math.max(0, length))
+    : haystack.slice(start)
+
+  let count = 0
+  let pos = 0
+  while (true) {
+    const idx = slice.indexOf(needle, pos)
+    if (idx === -1) break
+    count++
+    pos = idx + needle.length
+  }
+  return count
+}
+
+// ── Digits & Base64 ───────────────────────────────────────────────────────────
+
+/**
+ * Remove all non-numeric characters from a string.
+ */
+export function numbers(str: string): string {
+  return str.replace(/\D+/g, '')
+}
+
+/**
+ * Encode a UTF-8 string into Base64.
+ */
+export function toBase64(str: string): string {
+  return Buffer.from(str, 'utf8').toString('base64')
+}
+
+/**
+ * Decode a Base64 string back into UTF-8.
+ */
+export function fromBase64(str: string, strict = false): string {
+  if (strict) {
+    const cleaned = str.trim()
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
+      throw new Error('Invalid Base64 input')
+    }
+    const decoded = Buffer.from(cleaned, 'base64')
+    if (decoded.toString('base64') !== cleaned) {
+      throw new Error('Invalid Base64 input')
+    }
+    return decoded.toString('utf8')
+  }
+  return Buffer.from(str, 'base64').toString('utf8')
+}
+
+// ── Typography, Excerpt & Transliteration ─────────────────────────────────────
+
+/**
+ * Convert a string from camelCase, PascalCase, snake_case, or kebab-case into
+ * space-delimited Title-Cased words (Laravel `Str::headline`).
+ */
+export function headline(str: string): string {
+  const parts = str
+    .replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .split(/[\s_\-]+/)
+    .filter(Boolean)
+
+  return parts
+    .map((word) => {
+      const chars = Array.from(word)
+      if (chars.length === 0) return ''
+      return chars[0]!.toLocaleUpperCase() + chars.slice(1).join('').toLocaleLowerCase()
+    })
+    .join(' ')
+}
+
+const APA_MINOR_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'as',
+  'at',
+  'but',
+  'by',
+  'for',
+  'if',
+  'in',
+  'nor',
+  'of',
+  'off',
+  'on',
+  'or',
+  'per',
+  'so',
+  'the',
+  'to',
+  'up',
+  'via',
+  'yet',
+])
+
+function capitalizeWord(word: string): string {
+  const chars = Array.from(word)
+  if (chars.length === 0) return ''
+  const idx = chars.findIndex(ch => /\p{L}/u.test(ch))
+  if (idx === -1) return word
+  chars[idx] = chars[idx]!.toLocaleUpperCase()
+  for (let i = idx + 1; i < chars.length; i++) {
+    chars[i] = chars[i]!.toLocaleLowerCase()
+  }
+  return chars.join('')
+}
+
+/**
+ * Convert a string to APA style title case (Laravel `Str::apa`).
+ */
+export function apa(str: string): string {
+  const trimmed = str.trim()
+  if (trimmed === '') return str
+
+  const tokens = trimmed.split(/(\s+)/)
+  const wordIndices: number[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] && !/^\s+$/.test(tokens[i]!)) {
+      wordIndices.push(i)
+    }
+  }
+
+  const firstWordIdx = wordIndices[0]
+  const lastWordIdx = wordIndices[wordIndices.length - 1]
+  let forceNextCap = false
+
+  for (const idx of wordIndices) {
+    const token = tokens[idx]!
+    const isFirst = idx === firstWordIdx
+    const isLast = idx === lastWordIdx
+
+    // Handle hyphenated words: capitalize each part (except minor interior words unless major/first/last)
+    if (token.includes('-') && !/^-+$/.test(token)) {
+      const parts = token.split('-')
+      tokens[idx] = parts
+        .map((part, pIdx) => {
+          const clean = part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()
+          if (pIdx === 0 || pIdx === parts.length - 1 || clean.length >= 4 || !APA_MINOR_WORDS.has(clean)) {
+            return capitalizeWord(part)
+          }
+          return part.toLowerCase()
+        })
+        .join('-')
+    }
+    else {
+      const clean = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()
+      if (isFirst || isLast || forceNextCap || clean.length >= 4 || !APA_MINOR_WORDS.has(clean)) {
+        tokens[idx] = capitalizeWord(token)
+      }
+      else {
+        tokens[idx] = token.toLowerCase()
+      }
+    }
+
+    forceNextCap = /[:.?!—–]$/.test(token)
+  }
+
+  return tokens.join('')
+}
+
+export interface ExcerptOptions {
+  radius?: number
+  omission?: string
+}
+
+/**
+ * Extract an excerpt from text around the first case-insensitive match of `phrase`.
+ */
+export function excerpt(
+  text: string,
+  phrase = '',
+  options: ExcerptOptions = {},
+): string | null {
+  const radius = Math.max(0, Math.floor(options.radius ?? 100))
+  const omission = options.omission ?? '...'
+
+  if (phrase === '') {
+    const chars = Array.from(text)
+    if (chars.length <= radius) return text.trim()
+    return chars.slice(0, radius).join('').trim() + omission
+  }
+
+  const match = new RegExp(escapeRegExp(phrase), 'iu').exec(text)
+  if (!match) return null
+
+  const beforeChars = Array.from(text.slice(0, match.index))
+  const matched = match[0]
+  const afterChars = Array.from(text.slice(match.index + matched.length))
+
+  const startTruncated = beforeChars.length > radius
+  const endTruncated = afterChars.length > radius
+
+  const startSlice = startTruncated
+    ? beforeChars.slice(beforeChars.length - radius).join('').trimStart()
+    : beforeChars.join('').trimStart()
+
+  const endSlice = endTruncated
+    ? afterChars.slice(0, radius).join('').trimEnd()
+    : afterChars.join('').trimEnd()
+
+  return `${startTruncated ? omission : ''}${startSlice}${matched}${endSlice}${endTruncated ? omission : ''}`
+}
+
+/**
+ * Transliterate a string to its closest ASCII representation using the slug
+ * character maps plus Unicode NFD normalization.
+ */
+export function ascii(str: string, locale?: string): string {
+  const localeMap = locale ? (slugLocales[locale] ?? {}) : {}
+  let mapped = ''
+  for (const ch of str.normalize('NFC')) {
+    mapped += localeMap[ch] ?? slugCharMap[ch] ?? ch
+  }
+  return mapped
+    .normalize('NFD')
+    .replace(/[\u0300-\u036F]/g, '')
+    .replace(/[^\x20-\x7E\r\n\t]/g, '')
+}
+
+/**
+ * Transliterate a UTF-8 string to ASCII, replacing unknown non-ASCII characters
+ * with `unknown` (defaults to `'?'`).
+ */
+export function transliterate(str: string, unknown = '?'): string {
+  let mapped = ''
+  for (const ch of str.normalize('NFC')) {
+    mapped += slugCharMap[ch] ?? ch
+  }
+  const normalized = mapped
+    .normalize('NFD')
+    .replace(/[\u0300-\u036F]/g, '')
+
+  let result = ''
+  for (const ch of normalized) {
+    const code = ch.codePointAt(0) ?? 0
+    if (code <= 0x7F) {
+      result += ch
+    }
+    else {
+      result += unknown
+    }
+  }
+  return result
+}
+
+// ── Markdown Rendering ────────────────────────────────────────────────────────
+
+export interface MarkdownOptions {
+  htmlInput?: 'escape' | 'strip' | 'allow'
+  allowUnsafeLinks?: boolean
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function stripHtmlTags(text: string): string {
+  return text.replace(/<\/?[a-z][^>]*>/gi, '')
+}
+
+function sanitizeUrl(rawUrl: string, allowUnsafeLinks: boolean): string {
+  const trimmed = rawUrl.trim()
+  if (allowUnsafeLinks) return trimmed
+  const lower = trimmed.replace(/[\s\u0000-\u001F]+/g, '').toLowerCase()
+  if (
+    lower.startsWith('javascript:')
+    || lower.startsWith('vbscript:')
+    || (lower.startsWith('data:') && !lower.startsWith('data:image/'))
+  ) {
+    return ''
+  }
+  return trimmed
+}
+
+function renderInline(text: string, options: MarkdownOptions): string {
+  const htmlInput = options.htmlInput ?? 'escape'
+  const allowUnsafeLinks = options.allowUnsafeLinks ?? false
+
+  // Extract inline code spans first so their contents are protected from formatting
+  const codePlaceholders: string[] = []
+  // eslint-disable-next-line pickier/no-unused-vars
+  let processed = text.replace(/`([^`]+)`/g, (match, code: string) => {
+    const idx = codePlaceholders.length
+    codePlaceholders.push(`<code>${escapeHtml(code)}</code>`)
+    return `\u0000CODE${idx}\u0000`
+  })
+
+  // Extract images and links before escaping so URLs stay intact
+  const linkPlaceholders: string[] = []
+  // eslint-disable-next-line pickier/no-unused-vars
+  processed = processed.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (match, alt: string, url: string, title?: string) => {
+    const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
+    const idx = linkPlaceholders.length
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
+    linkPlaceholders.push(`<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(alt)}"${titleAttr} />`)
+    return `\u0000LINK${idx}\u0000`
+  })
+
+  // eslint-disable-next-line pickier/no-unused-vars
+  processed = processed.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (match, label: string, url: string, title?: string) => {
+    const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
+    const idx = linkPlaceholders.length
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
+    const safeLabel = renderInlineFormatting(
+      htmlInput === 'escape' ? escapeHtml(label) : (htmlInput === 'strip' ? stripHtmlTags(label) : label),
+    )
+    linkPlaceholders.push(`<a href="${escapeHtml(safeUrl)}"${titleAttr}>${safeLabel}</a>`)
+    return `\u0000LINK${idx}\u0000`
+  })
+
+  if (htmlInput === 'escape') {
+    processed = escapeHtml(processed)
+  }
+  else if (htmlInput === 'strip') {
+    processed = stripHtmlTags(processed)
+  }
+
+  processed = renderInlineFormatting(processed)
+
+  // Restore links and inline code
+  // eslint-disable-next-line pickier/no-unused-vars
+  processed = processed.replace(/\u0000LINK(\d+)\u0000/g, (match, idx: string) => linkPlaceholders[Number(idx)] ?? '')
+  // eslint-disable-next-line pickier/no-unused-vars
+  processed = processed.replace(/\u0000CODE(\d+)\u0000/g, (match, idx: string) => codePlaceholders[Number(idx)] ?? '')
+
+  return processed
+}
+
+function renderInlineFormatting(text: string): string {
+  return text
+    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/___(.+?)___/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/~~(.+?)~~/g, '<del>$1</del>')
+    .replace(/(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>')
+    .replace(/(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '<em>$1</em>')
+}
+
+/**
+ * Convert inline Markdown into safe HTML (without surrounding `<p>` tags).
+ */
+export function inlineMarkdown(str: string, options: MarkdownOptions = {}): string {
+  if (!str) return ''
+  return renderInline(str.trim(), options)
+}
+
+/**
+ * Convert GitHub-flavored Markdown into safe HTML.
+ * Escapes raw HTML and strips unsafe link protocols (`javascript:`, `vbscript:`) by default.
+ */
+export function markdown(str: string, options: MarkdownOptions = {}): string {
+  if (!str.trim()) return ''
+
+  const lines = str.replace(/\r\n?/g, '\n').split('\n')
+  const html: string[] = []
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]!
+
+    // Blank line
+    if (/^\s*$/.test(line)) {
+      i++
+      continue
+    }
+
+    // Fenced code block
+    const fenceMatch = /^```([a-zA-Z0-9_-]*)\s*$/.exec(line.trim())
+    if (fenceMatch) {
+      const lang = fenceMatch[1]
+      const codeLines: string[] = []
+      i++
+      while (i < lines.length && !/^```\s*$/.test(lines[i]!.trim())) {
+        codeLines.push(lines[i]!)
+        i++
+      }
+      if (i < lines.length) i++ // consume closing fence
+      const classAttr = lang ? ` class="language-${escapeHtml(lang)}"` : ''
+      html.push(`<pre><code${classAttr}>${escapeHtml(codeLines.join('\n'))}</code></pre>`)
+      continue
+    }
+
+    // Horizontal rule
+    if (/^(?:[-*_]\s*){3,}$/.test(line.trim())) {
+      html.push('<hr />')
+      i++
+      continue
+    }
+
+    // Heading (# through ######)
+    const headingMatch = /^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$/.exec(line.trim())
+    if (headingMatch) {
+      const level = headingMatch[1]!.length
+      html.push(`<h${level}>${renderInline(headingMatch[2]!, options)}</h${level}>`)
+      i++
+      continue
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(line)) {
+      const quoteLines: string[] = []
+      while (i < lines.length && /^>\s?/.test(lines[i]!)) {
+        quoteLines.push(lines[i]!.replace(/^>\s?/, ''))
+        i++
+      }
+      html.push(`<blockquote>${markdown(quoteLines.join('\n'), options)}</blockquote>`)
+      continue
+    }
+
+    // Unordered list
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i]!)) {
+        items.push(`<li>${renderInline(lines[i]!.replace(/^\s*[-*+]\s+/, ''), options)}</li>`)
+        i++
+      }
+      html.push(`<ul>${items.join('')}</ul>`)
+      continue
+    }
+
+    // Ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i]!)) {
+        items.push(`<li>${renderInline(lines[i]!.replace(/^\s*\d+\.\s+/, ''), options)}</li>`)
+        i++
+      }
+      html.push(`<ol>${items.join('')}</ol>`)
+      continue
+    }
+
+    // Paragraph (collect consecutive plain lines)
+    const paraLines: string[] = []
+    while (
+      i < lines.length
+      && !/^\s*$/.test(lines[i]!)
+      && !/^```/.test(lines[i]!.trim())
+      && !/^#{1,6}\s+/.test(lines[i]!.trim())
+      && !/^>\s?/.test(lines[i]!)
+      && !/^\s*[-*+]\s+/.test(lines[i]!)
+      && !/^\s*\d+\.\s+/.test(lines[i]!)
+      && !/^(?:[-*_]\s*){3,}$/.test(lines[i]!.trim())
+    ) {
+      paraLines.push(lines[i]!)
+      i++
+    }
+    html.push(`<p>${renderInline(paraLines.join('\n'), options)}</p>`)
+  }
+
+  return html.join('\n')
+}
+
+// ── Secure Password Generator ─────────────────────────────────────────────────
+
+const LOWER_CHARS = 'abcdefghijklmnopqrstuvwxyz'
+const UPPER_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const NUMBER_CHARS = '0123456789'
+const SYMBOL_CHARS = '~!#$%^&*()-_.,<>/?[]{}=+|;:'
+
+/**
+ * Generate a cryptographically secure random password using `crypto.getRandomValues`
+ * with rejection sampling and guaranteed inclusion of each enabled character class.
+ */
+export function password(
+  length = 32,
+  letters = true,
+  numbersFlag = true,
+  symbols = true,
+  spaces = false,
+): string {
+  const len = Math.floor(length)
+  if (len <= 0) return ''
+
+  const pools: string[] = []
+  if (letters) {
+    pools.push(LOWER_CHARS, UPPER_CHARS)
+  }
+  if (numbersFlag) {
+    pools.push(NUMBER_CHARS)
+  }
+  if (symbols) {
+    pools.push(SYMBOL_CHARS)
+  }
+  if (spaces) {
+    pools.push(' ')
+  }
+
+  if (pools.length === 0) {
+    throw new RangeError('password() requires at least one character group to be enabled')
+  }
+
+  const allChars = pools.join('')
+  const result: string[] = []
+
+  // Guarantee at least one character from each enabled pool (up to requested length)
+  const guaranteedCount = Math.min(len, pools.length)
+  for (let i = 0; i < guaranteedCount; i++) {
+    const pool = pools[i]!
+    result.push(pool[secureRandomInt(pool.length)]!)
+  }
+
+  // Fill remaining characters uniformly from combined pool
+  while (result.length < len) {
+    result.push(allChars[secureRandomInt(allChars.length)]!)
+  }
+
+  // Cryptographically secure Fisher-Yates shuffle
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = secureRandomInt(i + 1)
+    const tmp = result[i]!
+    result[i] = result[j]!
+    result[j] = tmp
+  }
+
+  return result.join('')
+}

@@ -16,6 +16,12 @@ export interface ErrorPageConfig {
   snippetLines?: number
   basePaths?: string[]
   /**
+   * Editor used to generate clickable deep-links on code frame headers
+   * (`vscode`, `vscode-insiders`, `cursor`, `zed`, `phpstorm`, `webstorm`,
+   * `sublime`, `idea`). Falls back to `process.env.STACKS_EDITOR` then `'vscode'`.
+   */
+  editor?: string
+  /**
    * Show frames from `@stacksjs/*` packages. Default: `false` — the
    * dev page hides framework internals so user code is visible at the
    * top of the trace. Toggle on when debugging the framework itself.
@@ -259,10 +265,12 @@ export const HTTP_ERRORS: Record<HttpStatusCode, HttpError> = {
 import {
   buildErrorMarkdown,
   escapeHtml,
+  renderErrorSolutions,
   renderExceptionTrace,
   wrapErrorPage,
   type ParsedFrame,
 } from './error-page-template'
+import { resolveErrorSolutions } from './solutions'
 import { errorIllustration } from './error-illustrations'
 import { ERROR_PAGE_CSS } from './error-page-styles'
 
@@ -493,6 +501,7 @@ export class ErrorPageHandler {
   private routing?: RoutingContext
   private user?: UserContext
   private queries: QueryInfo[] = []
+  private context?: Record<string, unknown>
 
   constructor(config?: ErrorPageConfig) {
     this.config = {
@@ -542,6 +551,11 @@ export class ErrorPageHandler {
     return this
   }
 
+  setContext(context: Record<string, unknown>): this {
+    this.context = context
+    return this
+  }
+
   /**
    * Render error to HTML string
    */
@@ -557,6 +571,7 @@ export class ErrorPageHandler {
         routing: this.routing,
         user: this.user,
         queries: this.queries,
+        context: this.context,
       })
     }
     catch (renderError) {
@@ -573,6 +588,7 @@ export class ErrorPageHandler {
     const httpInfo = HTTP_ERRORS[status as HttpStatusCode]
     const statusTitle = httpInfo?.title ?? 'Error'
     const topFrame = frames[0]
+    const solutions = resolveErrorSolutions(error)
 
     const body = `
     <header class="header"><div class="header-title"><span class="header-dot"></span><span>${escapeHtml(statusTitle)}</span></div></header>
@@ -581,8 +597,9 @@ export class ErrorPageHandler {
       ${topFrame ? `<div class="summary-file">${escapeHtml(topFrame.file)}:${topFrame.line}</div>` : ''}
       <p class="summary-message">${escapeHtml(error.message)}</p>
     </section>
+    ${renderErrorSolutions(solutions)}
     ${renderHttpErrorHints(status)}
-    ${renderExceptionTrace(frames, this.config.snippetLines ?? 8)}
+    ${renderExceptionTrace(frames, this.config.snippetLines ?? 8, this.config.editor)}
     `
 
     const markdown = buildErrorMarkdown({
@@ -593,6 +610,11 @@ export class ErrorPageHandler {
       file: topFrame?.file,
       line: topFrame?.line,
       request: this.request,
+      routing: this.routing,
+      user: this.user,
+      queries: this.queries,
+      context: this.context,
+      solutions,
       framework: this.framework,
       frames,
     })

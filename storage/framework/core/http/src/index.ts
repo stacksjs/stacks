@@ -1,3 +1,33 @@
+export {
+  Http,
+  http,
+  HTTP_INTERCEPTOR_SYMBOL,
+  HttpRequest,
+  HttpRequestException,
+  HttpResponse,
+  matchUrlPattern,
+  PendingRequest,
+  Pool,
+  ResponseSequence,
+  StrayRequestException,
+} from './client'
+export type {
+  BeforeSendingHook,
+  CircuitBreakerLike,
+  FakeCallback,
+  FakeStubs,
+  FakeStubValue,
+  HttpAttachment,
+  HttpCircuitBreakerOptions,
+  HttpInterceptor,
+  MutableRequestContext,
+  RecordedPredicate,
+  RequestMiddleware,
+  ResponseMiddleware,
+  RetrySleepFn,
+  RetryWhenFn,
+  SendOptions,
+} from './client'
 export { retryAfterMilliseconds } from './retry-after'
 export { createHttpTransferObservation } from './transfer-observation'
 export type { HttpTransferBucket, HttpTransferObservation, HttpTransferReason, HttpTransferReport } from './transfer-observation'

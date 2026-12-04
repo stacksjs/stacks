@@ -16,6 +16,28 @@ import type { SqliteCacheOptions } from './sqlite'
 import { SqliteCacheStore } from './sqlite'
 import type { LruCacheOptions } from './lru'
 import { LruCacheStore } from './lru'
+import type { FailoverCacheOptions, FailoverStoreInput } from './failover'
+import { FailoverCacheStore } from './failover'
+import { CacheAtomicLock } from '../lock'
+import type { MemoizableStore } from '../memo'
+import { MemoizedCache } from '../memo'
+
+interface FlexibleEnvelope<T> {
+  __stacks_flexible__: true
+  value: T
+  freshUntil: number
+  staleUntil: number
+}
+
+function isFlexibleEnvelope<T>(value: unknown): value is FlexibleEnvelope<T> {
+  return (
+    typeof value === 'object'
+    && value !== null
+    && (value as FlexibleEnvelope<T>).__stacks_flexible__ === true
+    && typeof (value as FlexibleEnvelope<T>).freshUntil === 'number'
+    && typeof (value as FlexibleEnvelope<T>).staleUntil === 'number'
+  )
+}
 
 /**
  * Memory cache options
@@ -127,6 +149,8 @@ export class StacksCache implements CacheDriver {
    * triggering N parallel DB hits / N API calls / N expensive computes.
    */
   private inflight = new Map<string, Promise<unknown>>()
+  private flexibleInflight = new Map<string, Promise<void>>()
+  private flexibleColdInflight = new Map<string, Promise<unknown>>()
 
   /**
    * Hard cap on how long a single `getOrSet` fetcher can hold its
@@ -264,6 +288,133 @@ export class StacksCache implements CacheDriver {
    */
   async rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
     return this.getOrSet(key, callback, 0)
+  }
+
+  /**
+   * Alias for `rememberForever` (Laravel convention).
+   */
+  async sear<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
+    return await this.rememberForever(key, callback)
+  }
+
+  /**
+   * Alias for `set` (Laravel convention).
+   */
+  async put<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    return await this.set(key, value, ttl)
+  }
+
+  /**
+   * Alias for `del` returning boolean (Laravel convention).
+   */
+  async forget(key: string): Promise<boolean> {
+    const removed = await this.del(key)
+    return removed > 0
+  }
+
+  /**
+   * Stale-While-Revalidate caching (Laravel `Cache::flexible`).
+   *
+   * Stores `{ value, freshUntil, staleUntil }` with TTL = `staleSeconds`:
+   * - If `now < freshUntil`: returns cached value immediately.
+   * - If `freshUntil <= now < staleUntil`: returns stale value immediately AND
+   *   triggers a singleflight background refresh (deduped across concurrent callers;
+   *   errors are caught safely).
+   * - If missing or expired (`now >= staleUntil`): awaits `callback()`, stores with
+   *   the new freshness window, and returns the fresh value.
+   */
+  async flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> {
+    const [freshSeconds, staleSeconds] = ttl
+    if (typeof freshSeconds !== 'number' || !Number.isFinite(freshSeconds) || freshSeconds < 0)
+      throw new RangeError('[cache] flexible() freshSeconds must be a finite non-negative number')
+    if (typeof staleSeconds !== 'number' || !Number.isFinite(staleSeconds) || staleSeconds < 0)
+      throw new RangeError('[cache] flexible() staleSeconds must be a finite non-negative number')
+
+    const effectiveStale = Math.max(freshSeconds, staleSeconds)
+    const now = Date.now()
+    const cached = await this.manager.get<FlexibleEnvelope<T>>(key)
+
+    if (isFlexibleEnvelope<T>(cached)) {
+      if (now < cached.freshUntil)
+        return cached.value
+
+      if (now < cached.staleUntil) {
+        if (!this.flexibleInflight.has(key)) {
+          let refresh!: Promise<void>
+          refresh = (async () => {
+            try {
+              const freshValue = await Promise.resolve().then(callback)
+              const refreshedAt = Date.now()
+              const nextEnvelope: FlexibleEnvelope<T> = {
+                __stacks_flexible__: true,
+                value: freshValue,
+                freshUntil: refreshedAt + freshSeconds * 1000,
+                staleUntil: refreshedAt + effectiveStale * 1000,
+              }
+              await this.manager.set(key, nextEnvelope, effectiveStale)
+            }
+            catch {
+              // Swallow background refresh errors safely so stale callers never see unhandled rejections.
+            }
+            finally {
+              if (this.flexibleInflight.get(key) === refresh)
+                this.flexibleInflight.delete(key)
+            }
+          })()
+          this.flexibleInflight.set(key, refresh)
+        }
+        return cached.value
+      }
+    }
+
+    const existingCold = this.flexibleColdInflight.get(key)
+    if (existingCold)
+      return await (existingCold as Promise<T>)
+
+    const computeCold = async (): Promise<T> => {
+      const value = await Promise.resolve().then(callback)
+      const storedAt = Date.now()
+      const envelope: FlexibleEnvelope<T> = {
+        __stacks_flexible__: true,
+        value,
+        freshUntil: storedAt + freshSeconds * 1000,
+        staleUntil: storedAt + effectiveStale * 1000,
+      }
+      await this.manager.set(key, envelope, effectiveStale)
+      return value
+    }
+
+    const pending = computeCold()
+    const cleanup = (): void => {
+      if (this.flexibleColdInflight.get(key) === pending)
+        this.flexibleColdInflight.delete(key)
+    }
+    pending.then(cleanup, cleanup)
+    this.flexibleColdInflight.set(key, pending)
+    return await pending
+  }
+
+  /**
+   * Create an atomic lock backed by this cache store.
+   */
+  lock(name: string, seconds = 0, owner?: string): CacheAtomicLock {
+    return new CacheAtomicLock(this, name, seconds, owner)
+  }
+
+  /**
+   * Restore an existing atomic lock instance using its owner token (e.g. across
+   * queue job boundaries or separate processes).
+   */
+  restoreLock(name: string, owner: string): CacheAtomicLock {
+    return new CacheAtomicLock(this, name, 0, owner)
+  }
+
+  /**
+   * Return a lightweight per-request memoized wrapper around this cache
+   * (or around `store` when provided).
+   */
+  memo(store?: MemoizableStore): MemoizedCache {
+    return new MemoizedCache(store ?? this)
   }
 
   async del(keys: string | string[]): Promise<number> {
@@ -595,7 +746,7 @@ export class TaggedCache {
 /**
  * Create a memory cache driver
  */
-export function createMemoryCache(options: MemoryOptions = {}): CacheDriver {
+export function createMemoryCache(options: MemoryOptions = {}): StacksCache {
   // ts-cache's memory driver throws "Cache max keys amount exceeded" once it
   // is full, turning a full cache into request errors. A bounded memory cache
   // evicts the least recently used entry instead.
@@ -622,7 +773,7 @@ export function createMemoryCache(options: MemoryOptions = {}): CacheDriver {
 /**
  * Create a Redis cache driver
  */
-export function createRedisCache(options: RedisOptions = {}): CacheDriver {
+export function createRedisCache(options: RedisOptions = {}): StacksCache {
   const manager = createTsCache({
     driver: 'redis',
     url: options.url,
@@ -646,7 +797,7 @@ export function createRedisCache(options: RedisOptions = {}): CacheDriver {
  * and Redis drivers use, so it inherits the stampede-protection + tag logic.
  * The store implements {@link CacheBackend}, the surface `StacksCache` consumes.
  */
-export function createSingleStoreCache(options: SingleStoreCacheOptions = {}): CacheDriver {
+export function createSingleStoreCache(options: SingleStoreCacheOptions = {}): StacksCache {
   const store = new SingleStoreCacheStore(options)
   return new StacksCache(store)
 }
@@ -655,7 +806,7 @@ export function createSingleStoreCache(options: SingleStoreCacheOptions = {}): C
  * Create a SQLite cache driver: entries in a table of a SQLite file, so they
  * outlive the process (see ./sqlite). Same `StacksCache` façade as the others.
  */
-export function createSqliteCache(options: SqliteCacheOptions = {}): CacheDriver {
+export function createSqliteCache(options: SqliteCacheOptions = {}): StacksCache {
   return new StacksCache(new SqliteCacheStore(options))
 }
 
@@ -664,22 +815,54 @@ export function createSqliteCache(options: SqliteCacheOptions = {}): CacheDriver
  * beyond `maxKeys` (and `maxBytes` of estimated value size), and never throws
  * for being full. See ./lru for when to use it over memory or Redis.
  */
-export function createLruCache(options: LruCacheOptions = {}): CacheDriver {
+export function createLruCache(options: LruCacheOptions = {}): StacksCache {
   return new StacksCache(new LruCacheStore(options))
+}
+
+/**
+ * Create a failover cache driver that tries `stores` in order and seamlessly
+ * falls over to the next store when an earlier store throws.
+ */
+export function createFailoverCache(
+  stores: readonly FailoverStoreInput[],
+  options: FailoverCacheOptions = {},
+): StacksCache {
+  return new StacksCache(new FailoverCacheStore(stores, options))
+}
+
+export type CacheDriverName = 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
+
+export interface FailoverDriverConfig extends FailoverCacheOptions {
+  /** Ordered list of driver names or pre-constructed store instances. */
+  stores: Array<Exclude<CacheDriverName, 'failover'> | FailoverStoreInput>
 }
 
 /**
  * Create a cache driver based on the specified type
  */
-export function createCache(driver: 'memory', options?: MemoryOptions): CacheDriver
-export function createCache(driver: 'redis', options?: RedisOptions): CacheDriver
-export function createCache(driver: 'singlestore', options?: SingleStoreCacheOptions): CacheDriver
-export function createCache(driver: 'sqlite', options?: SqliteCacheOptions): CacheDriver
-export function createCache(driver: 'lru', options?: LruCacheOptions): CacheDriver
+export function createCache(driver: 'memory', options?: MemoryOptions): StacksCache
+export function createCache(driver: 'redis', options?: RedisOptions): StacksCache
+export function createCache(driver: 'singlestore', options?: SingleStoreCacheOptions): StacksCache
+export function createCache(driver: 'sqlite', options?: SqliteCacheOptions): StacksCache
+export function createCache(driver: 'lru', options?: LruCacheOptions): StacksCache
+export function createCache(driver: 'failover', options: FailoverDriverConfig): StacksCache
 export function createCache(
-  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru',
-  options?: MemoryOptions | RedisOptions | SingleStoreCacheOptions | SqliteCacheOptions | LruCacheOptions,
-): CacheDriver {
+  driver: CacheDriverName,
+  options?: MemoryOptions | RedisOptions | SingleStoreCacheOptions | SqliteCacheOptions | LruCacheOptions | FailoverDriverConfig,
+): StacksCache {
+  if (driver === 'failover') {
+    const cfg = options as FailoverDriverConfig | undefined
+    const resolvedStores = (cfg?.stores ?? ['memory']).map((store) => {
+      if (typeof store !== 'string')
+        return store
+      if (store === 'lru') return createLruCache()
+      if (store === 'redis') return createRedisCache()
+      if (store === 'singlestore') return createSingleStoreCache()
+      if (store === 'sqlite') return createSqliteCache()
+      return createMemoryCache()
+    })
+    return createFailoverCache(resolvedStores, cfg)
+  }
   if (driver === 'lru') {
     return createLruCache(options as LruCacheOptions)
   }
@@ -707,11 +890,11 @@ const defaultMemoryManager = createTsCache({
 /**
  * Default memory cache instance
  */
-export const memory: CacheDriver = new StacksCache(defaultMemoryManager)
+export const memory: StacksCache = new StacksCache(defaultMemoryManager)
 
 /** What `config/cache.ts` holds, as far as choosing a driver goes. */
 export interface CacheSettings {
-  driver?: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru'
+  driver?: CacheDriverName
   prefix?: string
   ttl?: number
   maxKeys?: number
@@ -722,6 +905,7 @@ export interface CacheSettings {
     singlestore?: SingleStoreCacheOptions
     sqlite?: SqliteCacheOptions
     lru?: LruCacheOptions
+    failover?: FailoverDriverConfig
   }
 }
 
@@ -765,8 +949,22 @@ let warnedAboutNamespaces = false
 export function cacheFromConfig(
   settings: CacheSettings | undefined = (config as { cache?: CacheSettings }).cache,
   namespaces: RedisNamespaceSettings = config as RedisNamespaceSettings,
-): CacheDriver {
+): StacksCache {
+  const shared = { prefix: settings?.prefix, stdTTL: settings?.ttl }
   switch (settings?.driver) {
+    case 'failover': {
+      const failoverConfig = settings.drivers?.failover
+      const storeDefs = failoverConfig?.stores ?? ['memory']
+      const resolvedStores = storeDefs.map(store =>
+        typeof store === 'string'
+          ? cacheFromConfig({ ...settings, driver: store }, namespaces)
+          : store,
+      )
+      return createFailoverCache(resolvedStores, {
+        silent: failoverConfig?.silent,
+        onFailover: failoverConfig?.onFailover,
+      })
+    }
     case 'redis': {
       const own = settings.drivers?.redis
       const prefix = settings.prefix ?? own?.prefix
@@ -829,7 +1027,7 @@ export function cacheFromConfig(
   }
 }
 
-let configured: CacheDriver | null = null
+let configured: StacksCache | null = null
 let configLoaded = false
 void Promise.resolve(overridesReady).then(() => { configLoaded = true }, () => { configLoaded = true })
 
@@ -843,7 +1041,7 @@ export function resetConfiguredCache(): void {
   warnedAboutNamespaces = false
 }
 
-function configuredCache(): CacheDriver {
+function configuredCache(): StacksCache {
   if (configured)
     return configured
   // Until the app's own config/cache.ts has loaded, `config` answers with the
@@ -864,14 +1062,16 @@ function configuredCache(): CacheDriver {
  * on first use, so importing the package opens no connection. A plain object
  * with a method per operation, so it can be spied on like any other.
  */
-class ConfiguredCache implements CacheDriver {
+export class ConfiguredCache implements CacheDriver {
   get<T>(key: string): Promise<T | undefined> { return configuredCache().get<T>(key) }
   mget<T>(keys: string[]): Promise<Record<string, T>> { return configuredCache().mget<T>(keys) }
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().set(key, value, ttl) }
+  put<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().put(key, value, ttl) }
   mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> { return configuredCache().mset(entries) }
   setForever<T>(key: string, value: T): Promise<boolean> { return configuredCache().setForever(key, value) }
   getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> { return configuredCache().getOrSet(key, fetcher, ttl) }
   del(keys: string | string[]): Promise<number> { return configuredCache().del(keys) }
+  forget(key: string): Promise<boolean> { return configuredCache().forget(key) }
   has(key: string): Promise<boolean> { return configuredCache().has(key) }
   missing(key: string): Promise<boolean> { return configuredCache().missing(key) }
   remove(key: string): Promise<void> { return configuredCache().remove(key) }
@@ -887,14 +1087,19 @@ class ConfiguredCache implements CacheDriver {
   decrement(key: string, amount?: number): Promise<number> { return configuredCache().decrement(key, amount) }
   remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> { return configuredCache().remember(key, ttl, callback) }
   rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().rememberForever(key, callback) }
+  sear<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().sear(key, callback) }
+  flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> { return configuredCache().flexible(key, ttl, callback) }
+  lock(name: string, seconds?: number, owner?: string): CacheAtomicLock { return configuredCache().lock(name, seconds, owner) }
+  restoreLock(name: string, owner: string): CacheAtomicLock { return configuredCache().restoreLock(name, owner) }
+  memo(store?: MemoizableStore): MemoizedCache { return configuredCache().memo(store) }
   getStats(): Promise<CacheStats> { return configuredCache().getStats() }
   stats(): Promise<CacheStats> { return configuredCache().stats() }
   close(): Promise<void> { return configuredCache().close() }
   disconnect(): Promise<void> { return configuredCache().disconnect() }
-  tags(tags: readonly string[]): TaggedCache { return (configuredCache() as StacksCache).tags(tags) }
+  tags(tags: readonly string[]): TaggedCache { return configuredCache().tags(tags) }
 }
 
-export const cache: CacheDriver = new ConfiguredCache()
+export const cache: ConfiguredCache = new ConfiguredCache()
 
 // Re-export the SingleStore store + its options for advanced usage
 export type { SingleStoreCacheOptions } from './singlestore'
@@ -903,6 +1108,8 @@ export type { SqliteCacheOptions } from './sqlite'
 export { SqliteCacheStore } from './sqlite'
 export type { LruCacheOptions, LruCacheStats } from './lru'
 export { estimateSize, LruCacheStore } from './lru'
+export type { FailoverCacheOptions, FailoverStoreInput } from './failover'
+export { FailoverCacheStore } from './failover'
 
 // Re-export ts-cache utilities for advanced usage
 export {

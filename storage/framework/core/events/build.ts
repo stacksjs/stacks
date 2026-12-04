@@ -1,5 +1,5 @@
 import { dts } from '@dtsx/bun'
-import { intro, outro } from '../build/src'
+import { frameworkExternal, intro, outro } from '../build/src'
 
 const { startTime } = await intro({
   dir: import.meta.dir,
@@ -10,6 +10,7 @@ const result = await Bun.build({
   outdir: './dist',
   format: 'esm',
   target: 'bun',
+  external: frameworkExternal(),
   // sourcemap: 'linked',
   minify: true,
   plugins: [

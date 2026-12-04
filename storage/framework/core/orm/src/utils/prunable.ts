@@ -1,36 +1,283 @@
 import { log } from '@stacksjs/cli'
 import { db, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
+import { assertSafeIdentifier, getModelRegistry } from '@stacksjs/query-builder'
+import { executeOrmSql, executeOrmWrite } from '../relations-runtime'
 
 export interface PrunableOptions {
   olderThanDays?: number
   column?: string
   query?: (qb: any) => any
+  /** Batch size when chunking model records during `prunable()`. Default 1000. */
+  chunkSize?: number
+  /** Count records that would be pruned without deleting anything. */
+  pretend?: boolean
+  /** Callback invoked for each record right before it is deleted (not called by `massPrunable`). */
+  pruning?: (model: any) => void | Promise<void>
+  /** Explicit model reference when calling `prunable(tableName, { model })`. */
+  model?: any
+  /** Use bulk SQL delete instead of per-model deletion. */
+  mass?: boolean
+}
+
+export interface PruneModelResult {
+  model: string
+  table: string
+  pruned: number
+  pretend: boolean
+  mass: boolean
+}
+
+export interface PruneAllOptions {
+  /** Specific models to prune. Defaults to all registered models declaring `traits.prunable`. */
+  models?: Array<any>
+  /** Count matching records without deleting them. */
+  pretend?: boolean
+  /** Force mass pruning (bulk SQL delete) for all models. */
+  mass?: boolean
+  /** Chunk size for model-by-model deletion. */
+  chunkSize?: number
+}
+
+export interface PruneAllResult {
+  totalPruned: number
+  results: PruneModelResult[]
+}
+
+function getModelDef(model: any): Record<string, any> | undefined {
+  if (!model || typeof model !== 'object') return undefined
+  return model.getDefinition?.() ?? model.definition ?? model
+}
+
+function findRegisteredModelForTable(tableName: string): any | undefined {
+  try {
+    const registry = getModelRegistry()
+    for (const model of Object.values(registry)) {
+      const def = getModelDef(model)
+      if (def?.table === tableName)
+        return model
+    }
+  }
+  catch {
+    // Model registry unavailable
+  }
+  return undefined
+}
+
+function cutoffIso(olderThanDays: number): string {
+  const cutoffDate = new Date()
+  cutoffDate.setDate(cutoffDate.getDate() - olderThanDays)
+  return sqlDateTime(cutoffDate)
 }
 
 /**
- * Prune old records from a table, firing model events for each deleted record.
+ * Prune old records from a model or table.
+ *
+ * When a model is provided (or registered for `tableName`), records are fetched
+ * in chunks and deleted individually through the model so `pruning()` callbacks
+ * and `deleting` / `deleted` lifecycle events fire. For raw tables with no
+ * registered model, deletes directly via SQL while still supporting `pretend`
+ * and `pruning()` callbacks.
  */
-export async function prunable(tableName: string, options: PrunableOptions = {}): Promise<number> {
-  const { olderThanDays = 30, column = 'created_at', query } = options
+export async function prunable(
+  tableOrModel: string | Record<string, any>,
+  options: PrunableOptions = {},
+): Promise<number> {
+  const isModelInput = typeof tableOrModel !== 'string'
+  const targetModel = isModelInput
+    ? tableOrModel
+    : (options.model ?? findRegisteredModelForTable(tableOrModel))
+  const def = getModelDef(targetModel)
+  const tableName = isModelInput ? String(def?.table ?? '') : tableOrModel
+
+  if (!tableName)
+    throw new Error('[ORM] prunable() requires a table name or a defined model')
+
+  const {
+    olderThanDays = 30,
+    column = 'created_at',
+    query,
+    chunkSize = 1000,
+    pretend = false,
+  } = options
+
+  const pruningCallback: ((model: any) => void | Promise<void>) | undefined = options.pruning
+    ?? (typeof targetModel?.pruning === 'function' ? targetModel.pruning : undefined)
+    ?? (typeof def?.pruning === 'function' ? def.pruning : undefined)
+    ?? (typeof def?.traits?.prunable === 'object' ? def.traits.prunable?.pruning : undefined)
 
   try {
+    // Model-aware chunked pruning: fires `pruning()` callback and model `deleting`/`deleted` events.
+    if (targetModel && typeof targetModel.query === 'function') {
+      const pk = def?.primaryKey || 'id'
+      const hasSoftDeletes = Boolean(def?.traits?.useSoftDeletes || def?.traits?.softDeletable)
+      const cutoff = cutoffIso(olderThanDays)
+
+      const buildBaseQuery = () => {
+        let qb = targetModel.query()
+        if (hasSoftDeletes && typeof qb.withTrashed === 'function')
+          qb = qb.withTrashed()
+        if (query) {
+          qb = query(qb) ?? qb
+        }
+        else {
+          qb = qb.where(column, '<', cutoff)
+        }
+        return qb
+      }
+
+      if (pretend) {
+        const count = Number(await buildBaseQuery().count()) || 0
+        log.info(`[pretend] Would prune ${count} records from ${tableName}`)
+        return count
+      }
+
+      let deletedTotal = 0
+      let lastId: unknown
+      const effectiveChunkSize = Math.max(1, Math.trunc(chunkSize))
+
+      for (;;) {
+        let batchQb = buildBaseQuery()
+        if (lastId !== undefined)
+          batchQb = batchQb.where(pk, '>', lastId)
+        const rows: any[] = (await batchQb.orderBy(pk, 'asc').limit(effectiveChunkSize).get()) ?? []
+        if (rows.length === 0) break
+
+        for (const record of rows) {
+          if (pruningCallback)
+            await pruningCallback(record)
+
+          let deleted = false
+          if (hasSoftDeletes && typeof record?.forceDelete === 'function') {
+            deleted = Boolean(await record.forceDelete())
+          }
+          else if (typeof record?.delete === 'function') {
+            deleted = Boolean(await record.delete())
+          }
+          else {
+            const id = record?.[pk] ?? record?._attributes?.[pk]
+            if (id != null) {
+              const delFn = hasSoftDeletes && typeof targetModel.forceDelete === 'function'
+                ? targetModel.forceDelete
+                : targetModel.delete
+              if (typeof delFn === 'function')
+                deleted = Boolean(await delFn.call(targetModel, id))
+            }
+          }
+          if (deleted) deletedTotal++
+        }
+
+        const nextLast = rows.at(-1)?.[pk] ?? rows.at(-1)?._attributes?.[pk]
+        if (rows.length < effectiveChunkSize || nextLast === undefined || nextLast === lastId)
+          break
+        lastId = nextLast
+      }
+
+      log.info(`Pruned ${deletedTotal} records from ${tableName}`)
+      return deletedTotal
+    }
+
+    // Fallback for raw table names without a registered model
+    if (pretend) {
+      let qb: any = db.selectFrom(tableName)
+      if (query) qb = query(qb) ?? qb
+      else qb = qb.where(column, '<', cutoffIso(olderThanDays))
+      const rows = (await qb.execute()) as unknown[]
+      return Array.isArray(rows) ? rows.length : 0
+    }
+
+    if (pruningCallback) {
+      let qb: any = db.selectFrom(tableName)
+      if (query) qb = query(qb) ?? qb
+      else qb = qb.where(column, '<', cutoffIso(olderThanDays))
+      const rows = (await qb.execute()) as Array<Record<string, unknown>>
+      let deletedTotal = 0
+      for (const row of rows) {
+        await pruningCallback(row)
+        if (row.id != null) {
+          deletedTotal += mutationCount(await db.deleteFrom(tableName).where('id', '=', row.id).execute())
+        }
+      }
+      log.info(`Pruned ${deletedTotal} records from ${tableName}`)
+      return deletedTotal
+    }
+
+    return await massPrunable(tableName, options)
+  }
+  catch (error) {
+    log.error(`Failed to prune ${tableName}:`, error)
+    throw error
+  }
+}
+
+/**
+ * Mass prune old records from a model or table using a bulk SQL DELETE (no per-row model events).
+ */
+export async function massPrunable(
+  tableOrModel: string | Record<string, any>,
+  options: PrunableOptions = {},
+): Promise<number> {
+  const isModelInput = typeof tableOrModel !== 'string'
+  const targetModel = isModelInput ? tableOrModel : options.model
+  const def = getModelDef(targetModel)
+  const tableName = isModelInput ? String(def?.table ?? '') : tableOrModel
+
+  if (!tableName)
+    throw new Error('[ORM] massPrunable() requires a table name or a defined model')
+
+  const { olderThanDays = 30, column = 'created_at', query, pretend = false } = options
+
+  try {
+    // When given a model, build the WHERE clause through the model's query builder
+    // and execute a single bulk SQL DELETE via the model's executor (no per-row events).
+    if (targetModel && typeof targetModel.query === 'function') {
+      assertSafeIdentifier(tableName, { context: 'massPrunable table' })
+      const hasSoftDeletes = Boolean(def?.traits?.useSoftDeletes || def?.traits?.softDeletable)
+      let qb = targetModel.query()
+      if (hasSoftDeletes && typeof qb.withTrashed === 'function')
+        qb = qb.withTrashed()
+      if (query) qb = query(qb) ?? qb
+      else qb = qb.where(column, '<', cutoffIso(olderThanDays))
+
+      if (pretend) {
+        const count = Number(await qb.count()) || 0
+        log.info(`[pretend] Would mass-prune ${count} records from ${tableName}`)
+        return count
+      }
+
+      const built = typeof qb.toSql === 'function' ? qb.toSql() as { sql: string, params: unknown[] } : null
+      if (built) {
+        const whereMatch = built.sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
+        const whereSql = whereMatch ? ` WHERE ${whereMatch[1]!.trim()}` : ''
+        const count = await executeOrmWrite(`DELETE FROM ${tableName}${whereSql}`, built.params ?? [])
+        log.info(`Pruned ${count} records from ${tableName}`)
+        return count
+      }
+      // Fallback: count via executeOrmSql if toSql unavailable
+      const rows = await executeOrmSql(`SELECT COUNT(*) AS c FROM ${tableName}`, [])
+      return Number(rows[0]?.c ?? 0)
+    }
+
+    if (pretend) {
+      let qb: any = db.selectFrom(tableName)
+      if (query) qb = query(qb) ?? qb
+      else qb = qb.where(column, '<', cutoffIso(olderThanDays))
+      const rows = (await qb.execute()) as unknown[]
+      const count = Array.isArray(rows) ? rows.length : 0
+      log.info(`[pretend] Would mass-prune ${count} records from ${tableName}`)
+      return count
+    }
+
     if (query) {
-      let qb = db.deleteFrom(tableName)
-      qb = query(qb)
-      // A delete's execute() resolves to the count itself. Reading
-      // `numDeletedRows` off that number missed, and the fallback counted the
-      // one-element array it had been wrapped in, so every prune reported 1.
+      let qb: any = db.deleteFrom(tableName)
+      qb = query(qb) ?? qb
       const count = mutationCount(await qb.execute())
       log.info(`Pruned ${count} records from ${tableName}`)
       return count
     }
 
-    const cutoffDate = new Date()
-    cutoffDate.setDate(cutoffDate.getDate() - olderThanDays)
-
     const result = await db
       .deleteFrom(tableName)
-      .where(column, '<', sqlDateTime(cutoffDate))
+      .where(column, '<', cutoffIso(olderThanDays))
       .execute()
 
     const count = mutationCount(result)
@@ -44,13 +291,6 @@ export async function prunable(tableName: string, options: PrunableOptions = {})
 }
 
 /**
- * Mass prune old records from a table using a bulk delete (no model events).
- */
-export async function massPrunable(tableName: string, options: PrunableOptions = {}): Promise<number> {
-  return prunable(tableName, options)
-}
-
-/**
  * Get prunable configuration from a model's traits.
  */
 export function getPrunableConfig(traits: Record<string, any>): PrunableOptions | null {
@@ -61,4 +301,48 @@ export function getPrunableConfig(traits: Record<string, any>): PrunableOptions 
     return { olderThanDays: 30, column: 'created_at' }
 
   return traits.prunable as PrunableOptions
+}
+
+/**
+ * Run pruning across all prunable models (or an explicit list of models).
+ * Designed for direct invocation by `buddy model:prune` and scheduled tasks.
+ */
+export async function pruneAllModels(options: PruneAllOptions = {}): Promise<PruneAllResult> {
+  const candidates: any[] = options.models
+    ? [...options.models]
+    : Object.values(getModelRegistry())
+
+  const results: PruneModelResult[] = []
+  let totalPruned = 0
+
+  for (const model of candidates) {
+    const def = getModelDef(model)
+    if (!def?.table) continue
+
+    const config = getPrunableConfig(def.traits ?? {})
+    if (!config) continue
+
+    const useMass = Boolean(options.mass ?? config.mass ?? false)
+    const runOptions: PrunableOptions = {
+      ...config,
+      pretend: Boolean(options.pretend),
+      chunkSize: options.chunkSize ?? config.chunkSize,
+      model,
+    }
+
+    const pruned = useMass
+      ? await massPrunable(model, runOptions)
+      : await prunable(model, runOptions)
+
+    totalPruned += pruned
+    results.push({
+      model: String(def.name ?? def.table),
+      table: String(def.table),
+      pruned,
+      pretend: Boolean(options.pretend),
+      mass: useMass,
+    })
+  }
+
+  return { totalPruned, results }
 }

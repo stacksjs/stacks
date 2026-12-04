@@ -29,5 +29,14 @@ export {
   type StacksRequestContext,
 } from './request-context'
 export { clearShownFormFlash, expiredFormFlashCookie, flashableField, flashableInput, FORM_FLASH_COOKIE, FORM_FLASH_MAX_BYTES, FORM_FLASH_SECONDS, formFlashCookie, openFormFlash, sealFormFlash, type FormFlash } from './form-flash'
+export {
+  clearConfigCache,
+  defaultConfigCachePath,
+  hasConfigCache,
+  readConfigCache,
+  serializeConfigSnapshot,
+  writeConfigCache,
+  type ConfigCacheWriteResult,
+} from './config-cache'
 export * from './capabilities'
 export { COMPLIANCE_PROFILES, complianceDefault, complianceProfile, type ComplianceDefaults, type ComplianceStandard } from './compliance'

@@ -37,7 +37,9 @@ document.querySelectorAll('[data-copy-url]').forEach((btn) => {
 });
 
 document.querySelectorAll('[data-trace-toggle]').forEach((el) => {
-  el.addEventListener('click', () => {
+  el.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[data-editor-link]')) return;
     const frame = el.closest<HTMLElement>('[data-trace-frame]');
     if (!frame || frame.dataset.hasCode !== '1') return;
     frame.classList.toggle('is-expanded');

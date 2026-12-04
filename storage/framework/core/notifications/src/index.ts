@@ -8,6 +8,19 @@ import { DatabaseNotificationDriver } from './drivers/database'
 import { makeDeliveryRecord, recordNotificationDelivery } from './delivery'
 import { type NotificationAction, type NotificationEmailTemplate, type NotificationFrameLocale, type NotificationUnsubscribe, notificationEmailMessage, notificationSmsBody } from './email-body'
 import { filterChannelsByPreferences } from './preferences'
+import {
+  assertCount,
+  assertNothingSent,
+  assertNotSentTo,
+  assertSentOnDemand,
+  assertSentTo,
+  assertSentToTimes,
+  fakeNotifications,
+  isNotificationsFaked,
+  recordFakeNotification,
+  restoreNotifications,
+  sentNotifications,
+} from './testing'
 
 const config = _notification as NotificationOptions | undefined
 
@@ -46,6 +59,40 @@ export interface NotifyOptions {
    * uncategorized send goes out anyway.
    */
   category?: string
+  /**
+   * Queue name to dispatch on when using `notifyQueue` / `notifyLater` or
+   * `payload.shouldQueue`. Defaults to `'notifications'`.
+   */
+  queue?: string
+  /**
+   * Queue connection name (e.g. `'redis'`, `'sqs'`).
+   */
+  connection?: string
+  /**
+   * Per-channel queue routing map, e.g. `{ email: 'emails', sms: 'sms' }`.
+   */
+  viaQueues?: Partial<Record<NotificationChannel, string>>
+  /**
+   * Delay in seconds before processing a queued notification.
+   */
+  delay?: number
+  /**
+   * Bypass `payload.shouldQueue` and deliver synchronously immediately.
+   */
+  immediate?: boolean
+}
+
+export type NotifyQueueOptions = NotifyOptions
+
+/**
+ * Contract for recipients that declare a preferred locale (Laravel
+ * `HasLocalePreference` parity). When `payload.locale` is omitted,
+ * `notify()` automatically resolves `recipient.preferredLocale?.()`
+ * or `recipient.locale`.
+ */
+export interface HasLocalePreference {
+  locale?: string
+  preferredLocale?: () => string | undefined | Promise<string | undefined>
 }
 
 /** Minimal transport contract used by `notify()` — anything that exposes a
@@ -90,9 +137,27 @@ export interface NotificationPayload extends NotificationFrameLocale {
    * so the person can tell them apart. Cut to 30 characters.
    */
   smsSender?: string
+  /**
+   * When `true`, `notify()` automatically queues delivery via `notifyQueue()`
+   * instead of sending synchronously.
+   */
+  shouldQueue?: boolean
+  /** Default queue name when queued. */
+  queue?: string
+  /** Queue connection name when queued. */
+  connection?: string
+  /**
+   * Per-channel queue mapping (either a plain object or a method returning
+   * a map, e.g. `viaQueues: { email: 'emails', sms: 'sms' }`).
+   */
+  viaQueues?: Partial<Record<NotificationChannel, string>> | (() => Partial<Record<NotificationChannel, string>>)
+  /** Optional delay in seconds when queued. */
+  delay?: number
 }
 
-export interface NotificationRecipient {
+export interface NotificationRecipient extends HasLocalePreference {
+  /** Optional generic entity identifier (for matching in `Notification.fake()`). */
+  id?: string | number
   email?: string
   phone?: string
   /**
@@ -289,12 +354,209 @@ export function useNotification(typeParam?: string, driverParam?: string): Retur
  * await notify({ userId: 7, email: 'a@x' }, { body: 'Sale!' }, ['email'], { category: 'marketing' })
  * ```
  */
-export async function notify(
+export interface QueuedNotificationDispatch {
+  recipient: NotificationRecipient
+  payload: NotificationPayload
+  channels: NotificationChannel[]
+  queue: string
+  connection?: string
+  delay?: number
+  options: NotifyOptions
+}
+
+export type NotificationQueueDispatcher = (dispatch: QueuedNotificationDispatch) => Promise<void>
+
+let customQueueDispatcher: NotificationQueueDispatcher | undefined
+
+/**
+ * Override the queue dispatcher used by `notifyQueue` / `notifyLater`.
+ * Pass `undefined` to restore the default `@stacksjs/queue` dispatcher.
+ */
+export function setNotificationQueueDispatcher(dispatcher?: NotificationQueueDispatcher): void {
+  customQueueDispatcher = dispatcher
+}
+
+/**
+ * Auto-resolve locale from a recipient implementing {@link HasLocalePreference}
+ * when `payload.locale` is not explicitly provided.
+ */
+export async function resolveRecipientLocale(
+  recipient: NotificationRecipient,
+  payload: NotificationPayload,
+): Promise<NotificationPayload> {
+  if (payload.locale && payload.locale.trim() !== '') {
+    return payload
+  }
+
+  let resolved: string | undefined
+  if (typeof recipient.preferredLocale === 'function') {
+    resolved = await recipient.preferredLocale()
+  }
+  if (!resolved && typeof recipient.locale === 'string' && recipient.locale.trim() !== '') {
+    resolved = recipient.locale
+  }
+
+  if (resolved && resolved.trim() !== '') {
+    return { ...payload, locale: resolved.trim() }
+  }
+  return payload
+}
+
+function resolveViaQueues(
+  payload: NotificationPayload,
+  options: NotifyOptions,
+): Partial<Record<NotificationChannel, string>> {
+  const fromPayload = typeof payload.viaQueues === 'function'
+    ? payload.viaQueues()
+    : payload.viaQueues
+  return {
+    ...fromPayload,
+    ...options.viaQueues,
+  }
+}
+
+async function dispatchToQueue(dispatch: QueuedNotificationDispatch): Promise<void> {
+  if (customQueueDispatcher) {
+    await customQueueDispatcher(dispatch)
+    return
+  }
+
+  const { job } = await import('@stacksjs/queue')
+  let pending = job('SendNotificationJob', {
+    recipient: dispatch.recipient,
+    payload: dispatch.payload,
+    channels: dispatch.channels,
+    options: dispatch.options,
+    ...(dispatch.connection ? { connection: dispatch.connection } : {}),
+  }).onQueue(dispatch.queue)
+
+  if (dispatch.delay && dispatch.delay > 0) {
+    pending = pending.delay(dispatch.delay)
+  }
+  if (dispatch.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+    pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(dispatch.connection)
+  }
+  await pending.dispatch()
+}
+
+/**
+ * Queue a notification for asynchronous background delivery.
+ *
+ * Supports per-channel queue routing via `options.viaQueues` or
+ * `payload.viaQueues` (e.g. `{ email: 'emails', sms: 'sms' }`), grouping
+ * channels that share the same target queue into one job dispatch.
+ */
+export async function notifyQueue(
+  recipient: NotificationRecipient,
+  payload: NotificationPayload,
+  channels: NotificationChannel[] = ['email'],
+  options: NotifyQueueOptions = {},
+): Promise<NotifyResult[]> {
+  const effectiveChannels = [...new Set(channels)]
+  const localizedPayload = await resolveRecipientLocale(recipient, payload)
+  const viaQueues = resolveViaQueues(localizedPayload, options)
+  const defaultQueue = options.queue || localizedPayload.queue || 'notifications'
+  const connection = options.connection || localizedPayload.connection
+  const delay = options.delay ?? localizedPayload.delay
+
+  const queuesByChannel: Partial<Record<NotificationChannel, string>> = {}
+  const grouped = new Map<string, NotificationChannel[]>()
+
+  for (const ch of effectiveChannels) {
+    const targetQueue = viaQueues[ch] || defaultQueue
+    queuesByChannel[ch] = targetQueue
+    const list = grouped.get(targetQueue) ?? []
+    list.push(ch)
+    grouped.set(targetQueue, list)
+  }
+
+  if (isNotificationsFaked()) {
+    recordFakeNotification({
+      recipient,
+      payload: localizedPayload,
+      channels: effectiveChannels,
+      options,
+      queued: true,
+      queue: defaultQueue,
+      queuesByChannel,
+      delay,
+    })
+    return effectiveChannels.map(channel => ({ channel, success: true }))
+  }
+
+  const results: NotifyResult[] = []
+  for (const [queueName, queueChannels] of grouped.entries()) {
+    try {
+      await dispatchToQueue({
+        recipient,
+        payload: localizedPayload,
+        channels: queueChannels,
+        queue: queueName,
+        connection,
+        delay,
+        options,
+      })
+      for (const channel of queueChannels) {
+        results.push({ channel, success: true })
+      }
+    }
+    catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      log.warn(`[notify] Queue dispatch failed on queue '${queueName}'; falling back to synchronous delivery: ${reason}`)
+      const fallbackResults = await notifyImpl(recipient, localizedPayload, queueChannels, {
+        ...options,
+        immediate: true,
+      })
+      results.push(...fallbackResults)
+    }
+  }
+
+  return results
+}
+
+/**
+ * Queue a notification for delivery after `delaySeconds`.
+ */
+export async function notifyLater(
+  delaySeconds: number,
+  recipient: NotificationRecipient,
+  payload: NotificationPayload,
+  channels: NotificationChannel[] = ['email'],
+  options: NotifyQueueOptions = {},
+): Promise<NotifyResult[]> {
+  return notifyQueue(recipient, payload, channels, {
+    ...options,
+    delay: delaySeconds,
+  })
+}
+
+async function notifyImpl(
   recipient: NotificationRecipient,
   payload: NotificationPayload,
   channels: NotificationChannel[] = ['email'],
   options: NotifyOptions = {},
 ): Promise<NotifyResult[]> {
+  // Auto-resolve recipient's preferred locale when payload.locale isn't set
+  const localizedPayload = await resolveRecipientLocale(recipient, payload)
+
+  // Automatically queue if payload opts into `shouldQueue`
+  if (localizedPayload.shouldQueue && !options.immediate) {
+    return notifyQueue(recipient, localizedPayload, channels, options)
+  }
+
+  // Short-circuit into in-memory fake store when Notification.fake() is active
+  if (isNotificationsFaked()) {
+    const effectiveChannels = [...new Set(channels)]
+    recordFakeNotification({
+      recipient,
+      payload: localizedPayload,
+      channels: effectiveChannels,
+      options,
+      queued: false,
+    })
+    return effectiveChannels.map(channel => ({ channel, success: true }))
+  }
+
   // Filter channels by user preferences when we have a userId to look up.
   // Default-allow: channels with no preference row recorded pass through.
   let effectiveChannels = [...new Set(channels)]
@@ -336,7 +598,7 @@ export async function notify(
           // the framework's email layout (notificationEmailHtml), since the
           // SES/SendGrid drivers only render `html`/`text` and a body in a
           // bare <p> reached people as unstyled text.
-          const result = await driver.send(await notificationEmailMessage(recipient.email, payload))
+          const result = await driver.send(await notificationEmailMessage(recipient.email, localizedPayload))
           ensureSuccessfulEmailResult(result)
           break
         }
@@ -361,7 +623,7 @@ export async function notify(
             }
           }
           const driver = useSMS()
-          ensureSuccessfulProviderResult(await driver.send({ to: recipient.phone, body: notificationSmsBody(payload, options.category) }))
+          ensureSuccessfulProviderResult(await driver.send({ to: recipient.phone, body: notificationSmsBody(localizedPayload, options.category) }))
           break
         }
         case 'chat': {
@@ -371,7 +633,7 @@ export async function notify(
           // still refuses to go without a channel; the error says which field.
           const driver = useChat(recipient.chatDriver ?? configuredChatDriver())
           const to = Array.isArray(recipient.chatRecipient) && !recipient.chatRecipient.length ? undefined : recipient.chatRecipient
-          const result = await driver.send({ to, content: payload.body, subject: payload.subject, data: payload.data })
+          const result = await driver.send({ to, content: localizedPayload.body, subject: localizedPayload.subject, data: localizedPayload.data })
           if (!result.success && !to)
             throw new Error(`${result.message || 'Chat delivery failed'} (notify() sends recipient.chatRecipient as the channel)`)
           ensureSuccessfulProviderResult(result)
@@ -383,8 +645,8 @@ export async function notify(
           }
           await DatabaseNotificationDriver.send({
             userId: recipient.userId,
-            type: payload.subject || 'notification',
-            data: { body: payload.body, ...payload.data },
+            type: localizedPayload.subject || 'notification',
+            data: { body: localizedPayload.body, ...localizedPayload.data },
           })
           break
         }
@@ -398,9 +660,9 @@ export async function notify(
           }
           const driver = usePush()
           ensureSuccessfulProviderResult(await driver.send(recipient.pushTokens, {
-            title: payload.subject,
-            body: payload.body,
-            data: payload.data,
+            title: localizedPayload.subject,
+            body: localizedPayload.body,
+            data: localizedPayload.data,
           }, { driver: recipient.pushDriver }))
           break
         }
@@ -408,8 +670,8 @@ export async function notify(
           const result = await BroadcastNotificationDriver.send({
             channel: recipient.broadcastChannel,
             userId: recipient.userId,
-            event: payload.subject ?? 'notification',
-            data: { body: payload.body, ...payload.data },
+            event: localizedPayload.subject ?? 'notification',
+            data: { body: localizedPayload.body, ...localizedPayload.data },
           })
           if (!result.delivered) throw new Error(result.reason || 'Broadcast notification was not delivered')
           break
@@ -439,10 +701,45 @@ export async function notify(
   })
 
   await Promise.all(mappedResults.map(result =>
-    recordNotificationDelivery(makeDeliveryRecord(recipient, payload, result, options)),
+    recordNotificationDelivery(makeDeliveryRecord(recipient, localizedPayload, result, options)),
   ))
 
   return mappedResults
+}
+
+export interface NotifyFunction {
+  (
+    recipient: NotificationRecipient,
+    payload: NotificationPayload,
+    channels?: NotificationChannel[],
+    options?: NotifyOptions,
+  ): Promise<NotifyResult[]>
+  queue: typeof notifyQueue
+  later: typeof notifyLater
+}
+
+export const notify: NotifyFunction = Object.assign(notifyImpl, {
+  queue: notifyQueue,
+  later: notifyLater,
+})
+
+/**
+ * Laravel-style Notification facade providing `Notification.fake()`,
+ * assertions, and send/queue/later helpers.
+ */
+export const Notification = {
+  fake: fakeNotifications,
+  restore: restoreNotifications,
+  send: notify,
+  queue: notifyQueue,
+  later: notifyLater,
+  assertSentTo,
+  assertNotSentTo,
+  assertSentToTimes,
+  assertSentOnDemand,
+  assertNothingSent,
+  assertCount,
+  sentNotifications,
 }
 
 export function notification(): ReturnType<typeof useNotification> {
@@ -476,3 +773,17 @@ export type { AccountNotificationPaths, AccountNotificationTemplateName, Commerc
 
 export { configureWebhooks, createWebhookEndpoint, databaseWebhookStore, defaultWebhookBackoff, deleteWebhookEndpoint, deliverWebhook, disableWebhookEndpoint, dispatchWebhook, enableWebhookEndpoint, findWebhookDelivery, findWebhookEndpoint, memoryWebhookStore, onWebhookEndpointDisabled, pruneWebhookDeliveries, redeliverWebhook, resetWebhooks, rotateWebhookSecret, sendTestWebhook, signingSecrets, updateWebhookEndpoint, WEBHOOK_TEST_EVENT, WebhookError, webhookDeliveries, webhookEndpoints, webhookEventCatalogue } from './webhooks'
 export type { DispatchWebhookOptions, WebhookAttemptOutcome, WebhookDelivery, WebhookDeliveryStatus, WebhookEndpoint, WebhookEndpointDisabledHandler, WebhookEndpointStatus, WebhookOwner, WebhookSettings, WebhookStore } from './webhooks'
+export {
+  assertCount,
+  assertNothingSent,
+  assertNotSentTo,
+  assertSentOnDemand,
+  assertSentTo,
+  assertSentToTimes,
+  fakeNotifications,
+  isNotificationsFaked,
+  recordFakeNotification,
+  restoreNotifications,
+  sentNotifications,
+} from './testing'
+export type { NotifiableTarget, NotificationFakeHandle, NotificationPredicate, RecordedNotification } from './testing'

@@ -1,7 +1,8 @@
+import type { HqClient } from '@stacksjs/hq/client'
 import type { DashboardProviderUnavailable } from '../dashboard-provider'
 import type { AnalyticsRange, AnalyticsScope } from './request-analytics'
 import { Request } from '@stacksjs/orm'
-import { HQ_READ_UNAVAILABLE, readThroughProvider, resolveDashboardDriver } from '../dashboard-provider'
+import { dashboardHqClient, hqUnavailableReason, readThroughProvider, resolveDashboardDriver } from '../dashboard-provider'
 import { buildWebAnalytics, requestAnalyticsRow } from './request-analytics'
 
 /**
@@ -85,6 +86,73 @@ export const localWebAnalyticsProvider: DashboardWebAnalyticsProvider = {
   },
 }
 
+const RANGE_DAYS: Record<AnalyticsRange, number> = {
+  day: 1,
+  week: 7,
+  month: 30,
+  year: 365,
+}
+
+const SCOPE_PREFIXES: Record<Exclude<AnalyticsScope, 'all'>, string[]> = {
+  blog: ['/blog'],
+  commerce: ['/commerce', '/products', '/product', '/cart', '/checkout', '/orders'],
+}
+
+function matchesAnalyticsScope(path: string, scope: AnalyticsScope): boolean {
+  if (scope === 'all')
+    return true
+  return SCOPE_PREFIXES[scope].some(prefix => path === prefix || path.startsWith(`${prefix}/`))
+}
+
+/**
+ * AnalyticsHQ, read with the site's read key.
+ *
+ * Reads `GET /api/v1/sites/{site}/summary?from&to` through `@stacksjs/hq/client`
+ * and maps the summary into the dashboard payload. When the service is not
+ * connected, refuses the key, or does not expose the summary endpoint yet, it
+ * returns an empty payload with the reason rather than failing the page.
+ */
+export function hqWebAnalyticsProvider(
+  client: Pick<HqClient, 'analytics'>,
+  now: () => number = Date.now,
+): DashboardWebAnalyticsProvider {
+  return {
+    async webAnalytics(query: DashboardWebAnalyticsQuery): Promise<DashboardWebAnalyticsPayload> {
+      const end = new Date(now())
+      const start = new Date(end.getTime() - RANGE_DAYS[query.range] * 24 * 60 * 60 * 1000)
+      const result = await client.analytics.summary({
+        from: start.toISOString().slice(0, 10),
+        to: end.toISOString().slice(0, 10),
+      })
+      if (!result.ok)
+        return emptyWebAnalyticsPayload(hqUnavailableReason(result), query)
+
+      const base = buildWebAnalytics([], query.range, end, query.scope)
+      const scopedTopPages = result.data.topPages.filter(page => matchesAnalyticsScope(page.path, query.scope))
+      const pageViews = query.scope === 'all'
+        ? result.data.pageviews
+        : scopedTopPages.reduce((sum, page) => sum + page.pageviews, 0)
+      const visitors = query.scope === 'all' ? result.data.visitors : 0
+
+      return {
+        ...base,
+        overview: {
+          ...base.overview,
+          uniqueVisitors: visitors,
+          pageViews,
+        },
+        pages: scopedTopPages.slice(0, 10).map(page => ({
+          path: page.path,
+          entries: page.pageviews,
+          visitors: 0,
+          views: page.pageviews,
+          percentage: pageViews > 0 ? Math.round((page.pageviews / pageViews) * 1000) / 10 : 0,
+        })),
+      }
+    },
+  }
+}
+
 /** Reads the web Analytics section through whichever provider config selects. */
 export async function readDashboardWebAnalytics(
   query: DashboardWebAnalyticsQuery,
@@ -97,7 +165,7 @@ export async function readDashboardWebAnalytics(
   return readThroughProvider(
     'analytics',
     reason => emptyWebAnalyticsPayload(reason, query),
-    async () => emptyWebAnalyticsPayload(HQ_READ_UNAVAILABLE, query),
+    async () => hqWebAnalyticsProvider(await dashboardHqClient('analytics', driver.options)).webAnalytics(query),
     isWebAnalyticsPayload,
   )
 }

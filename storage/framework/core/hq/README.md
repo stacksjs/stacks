@@ -273,9 +273,9 @@ seconds by default) or not configured costs the page one panel.
 | `logs.list(query)` | implemented | LogHQ `GET /api/projects/{project}/logs` with `level`, `channel`, `environment`, `trace`, `request`, `q`, `before`, `limit`; answers `{ logs, nextCursor }` |
 | `support.conversations(query)` | implemented | HQ.support `GET /api/v1/projects/{project}/conversations` with `status`, `before`, `limit`; answers `{ conversations, nextCursor }` |
 | `issues.list(query)` | implemented | BugHQ `GET /api/projects/{project}/issues` with `status`; answers `{ issues }` |
-| `AnalyticsReader.summary(query)` | interface only | AnalyticsHQ has no read-key endpoint. It needs `GET /api/v1/sites/{site}/summary?from&to` answering `{ pageviews, visitors, topPages: { path, pageviews }[] }` |
-| `UptimeReader.monitors()` | interface only | StatusHQ has no read-key endpoint. It needs `GET /api/v1/monitors` answering `{ monitors: { id, name, url, status, uptimePercent, lastCheckedAt }[] }` |
-| `CommsReader.summary()` | interface only | CommsHQ has no read-key endpoint. It needs `GET /api/v1/summary` answering `{ sent, delivered, bounced, contacts }` for the current period |
+| `analytics.summary(query)` | implemented | AnalyticsHQ `GET /api/v1/sites/{site}/summary?from&to` answering `{ pageviews, visitors, topPages: { path, pageviews }[] }` |
+| `uptime.monitors()` | implemented | StatusHQ `GET /api/v1/monitors` answering `{ monitors: { id, name, url, status, uptimePercent, lastCheckedAt }[] }` |
+| `comms.summary()` | implemented | CommsHQ `GET /api/v1/summary` answering `{ sent, delivered, bounced, contacts }` for the current period |
 
 The implemented project readers accept the read key as a bearer token and
 answer `404` (not `401`) for a key that does not open the project, which the

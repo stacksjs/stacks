@@ -1,6 +1,46 @@
 import type { BodyData, FetcherResponse, FileAttachment, QueryParams } from './types'
 import { withQuery } from './query'
 
+const HTTP_INTERCEPTOR_SYMBOL = Symbol.for('stacks.http.interceptor')
+
+interface SharedHttpInterceptor {
+  isActive: () => boolean
+  handle: (request: Request, rawBody?: Uint8Array | string | FormData) => Promise<Response | null>
+}
+
+export interface FetcherRequestContext {
+  url: string
+  method: string
+  headers: Headers
+  body?: string | FormData
+}
+
+export type FetcherRequestMiddleware = (
+  context: FetcherRequestContext,
+) => FetcherRequestContext | void | Promise<FetcherRequestContext | void>
+
+export type FetcherResponseMiddleware = (
+  response: Response,
+  request: Request,
+) => Response | void | Promise<Response | void>
+
+export type FetcherBeforeSendingHook = (request: Request) => void | Promise<void>
+
+function getSharedHttpInterceptor(): SharedHttpInterceptor | undefined {
+  const candidate = (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL] as SharedHttpInterceptor | undefined
+  if (candidate && typeof candidate.isActive === 'function' && candidate.isActive())
+    return candidate
+  return undefined
+}
+
+function joinBaseUrl(baseUrl: string | undefined, url: string): string {
+  if (!baseUrl || /^[a-z][a-z\d+\-.]*:\/\//i.test(url))
+    return url
+  const trimmedBase = baseUrl.replace(/\/+$/, '')
+  const trimmedPath = url.replace(/^\/+/, '')
+  return trimmedPath ? `${trimmedBase}/${trimmedPath}` : trimmedBase
+}
+
 class FetcherResponseImpl<T> implements FetcherResponse<T> {
   constructor(
     public data: T,
@@ -51,6 +91,13 @@ class Fetcher {
     password: string
   }
 
+  private baseUrlValue?: string
+  private timeoutMsValue: number = 30_000
+  private retryConfig?: { times: number, sleepMs: number }
+  private requestMiddleware: FetcherRequestMiddleware[] = []
+  private responseMiddleware: FetcherResponseMiddleware[] = []
+  private beforeSendingHooks: FetcherBeforeSendingHook[] = []
+
   private clone(): Fetcher {
     const copy = new Fetcher()
     copy.defaultHeaders = { ...this.defaultHeaders }
@@ -61,12 +108,66 @@ class Fetcher {
     copy.attachments = [...this.attachments]
     copy.isMultipart = this.isMultipart
     copy.digestAuth = this.digestAuth ? { ...this.digestAuth } : undefined
+    copy.baseUrlValue = this.baseUrlValue
+    copy.timeoutMsValue = this.timeoutMsValue
+    copy.retryConfig = this.retryConfig ? { ...this.retryConfig } : undefined
+    copy.requestMiddleware = [...this.requestMiddleware]
+    copy.responseMiddleware = [...this.responseMiddleware]
+    copy.beforeSendingHooks = [...this.beforeSendingHooks]
     return copy
+  }
+
+  baseUrl(url: string): Fetcher {
+    const next = this.clone()
+    next.baseUrlValue = url
+    return next
+  }
+
+  timeout(seconds: number): Fetcher {
+    const next = this.clone()
+    next.timeoutMsValue = Math.max(1, Math.round(seconds * 1000))
+    return next
+  }
+
+  retry(times: number, sleepMs = 0): Fetcher {
+    const next = this.clone()
+    next.retryConfig = { times: Math.max(1, Math.floor(times)), sleepMs: Math.max(0, sleepMs) }
+    return next
+  }
+
+  withRequestMiddleware(fn: FetcherRequestMiddleware): Fetcher {
+    const next = this.clone()
+    next.requestMiddleware.push(fn)
+    return next
+  }
+
+  withResponseMiddleware(fn: FetcherResponseMiddleware): Fetcher {
+    const next = this.clone()
+    next.responseMiddleware.push(fn)
+    return next
+  }
+
+  beforeSending(fn: FetcherBeforeSendingHook): Fetcher {
+    const next = this.clone()
+    next.beforeSendingHooks.push(fn)
+    return next
   }
 
   withQueryParams(params: QueryParams): Fetcher {
     const next = this.clone()
     next.queryParams = params
+    return next
+  }
+
+  withQueryParameters(params: QueryParams): Fetcher {
+    return this.withQueryParams(params)
+  }
+
+  asJson(): Fetcher {
+    const next = this.clone()
+    next.isFormData = false
+    next.isMultipart = false
+    next.defaultHeaders['Content-Type'] = 'application/json'
     return next
   }
 
@@ -205,6 +306,12 @@ class Fetcher {
     this.customHeaders = {}
     this.attachments = []
     this.digestAuth = undefined
+    this.baseUrlValue = undefined
+    this.timeoutMsValue = 30_000
+    this.retryConfig = undefined
+    this.requestMiddleware = []
+    this.responseMiddleware = []
+    this.beforeSendingHooks = []
     this.defaultHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' }
   }
 
@@ -216,24 +323,58 @@ class Fetcher {
       customHeaders: { ...this.customHeaders },
       attachments: [...this.attachments],
       digestAuth: this.digestAuth ? { ...this.digestAuth } : undefined,
+      retryConfig: this.retryConfig ? { ...this.retryConfig } : undefined,
+      requestMiddleware: [...this.requestMiddleware],
+      responseMiddleware: [...this.responseMiddleware],
+      beforeSendingHooks: [...this.beforeSendingHooks],
     })
     this.resetState()
     return owned.perform<T>(url, method, body)
   }
 
+  private async dispatchRequest(
+    prepared: Request,
+    rawBody?: string | FormData | Uint8Array,
+  ): Promise<Response> {
+    for (const hook of this.beforeSendingHooks)
+      await hook(prepared)
+
+    const interceptor = getSharedHttpInterceptor()
+    if (interceptor) {
+      const intercepted = await interceptor.handle(prepared, rawBody)
+      if (intercepted)
+        return intercepted
+    }
+
+    return await fetch(prepared, { signal: AbortSignal.timeout(this.timeoutMsValue) })
+  }
+
   private async perform<T = string>(url: string, method: string, body?: BodyData): Promise<FetcherResponse<T>> {
-    const urlWithParams = this.addQueryParams(url)
+    const resolvedUrl = joinBaseUrl(this.baseUrlValue, url)
+    const urlWithParams = this.addQueryParams(resolvedUrl)
     const formattedBody = await this.formatBody(body)
     const headers = this.getHeaders()
     if (this.isMultipart) headers.delete('content-type')
-    const prepared = new Request(urlWithParams, { method, headers, body: formattedBody })
+
+    let ctx: FetcherRequestContext = {
+      url: urlWithParams,
+      method,
+      headers,
+      body: formattedBody,
+    }
+    for (const mw of this.requestMiddleware) {
+      const nextCtx = await mw(ctx)
+      if (nextCtx) ctx = nextCtx
+    }
+
+    const prepared = new Request(ctx.url, { method: ctx.method, headers: ctx.headers, body: ctx.body })
     let response: Response
     if (this.digestAuth) {
       // Buffer exactly once: multipart boundaries and all body bytes must match
       // the authenticated replay, including auth-int's entity-body digest.
       const bytes = prepared.body ? new Uint8Array(await prepared.arrayBuffer()) : undefined
       // Disable the browser's native HTTP-auth dialog; this client owns the challenge.
-      const send = (requestHeaders: Headers) => fetch(prepared.url, { method, headers: requestHeaders, body: bytes, credentials: 'omit', signal: AbortSignal.timeout(30_000) })
+      const send = (requestHeaders: Headers) => fetch(prepared.url, { method: ctx.method, headers: requestHeaders, body: bytes, credentials: 'omit', signal: AbortSignal.timeout(this.timeoutMsValue) })
       response = await send(prepared.headers)
       const target = new URL(prepared.url)
       target.hash = ''
@@ -243,7 +384,7 @@ class Fetcher {
         const challenge = response.headers.get('www-authenticate')
         if (challenge) {
           const { digestAuthorization } = await import('./digest')
-          const authorization = await digestAuthorization(challenge, this.digestAuth, method, target.href, bytes ?? new Uint8Array())
+          const authorization = await digestAuthorization(challenge, this.digestAuth, ctx.method, target.href, bytes ?? new Uint8Array())
           if (authorization) {
             await response.body?.cancel()
             const authenticated = new Headers(prepared.headers)
@@ -254,7 +395,37 @@ class Fetcher {
       }
     }
     else {
-      response = await fetch(prepared, { signal: AbortSignal.timeout(30_000) })
+      const maxAttempts = this.retryConfig ? this.retryConfig.times : 1
+      let lastRes: Response | undefined
+      let lastErr: unknown
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        lastErr = undefined
+        try {
+          const attemptReq = attempt === 1
+            ? prepared
+            : new Request(ctx.url, { method: ctx.method, headers: ctx.headers, body: ctx.body })
+          lastRes = await this.dispatchRequest(attemptReq, ctx.body)
+          if (attempt >= maxAttempts || (lastRes.status < 500 && lastRes.status !== 429))
+            break
+          await lastRes.body?.cancel()
+          if (this.retryConfig && this.retryConfig.sleepMs > 0)
+            await new Promise(resolve => setTimeout(resolve, this.retryConfig!.sleepMs))
+        }
+        catch (err) {
+          lastErr = err
+          if (attempt >= maxAttempts || (err instanceof Error && err.name === 'StrayRequestException'))
+            throw err
+          if (this.retryConfig && this.retryConfig.sleepMs > 0)
+            await new Promise(resolve => setTimeout(resolve, this.retryConfig!.sleepMs))
+        }
+      }
+      if (lastErr !== undefined) throw lastErr
+      response = lastRes!
+    }
+
+    for (const mw of this.responseMiddleware) {
+      const updated = await mw(response, prepared)
+      if (updated) response = updated
     }
 
     const text = await response.text()

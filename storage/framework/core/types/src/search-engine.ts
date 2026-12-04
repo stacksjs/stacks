@@ -40,7 +40,7 @@ export interface SearchEngineOptions {
    * @default 'meilisearch'
    * @see https://stacksjs.com/docs/search-engine
    */
-  driver: 'meilisearch' | 'algolia' | 'opensearch' | 'typesense'
+  driver: 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'database' | 'collection' | 'null'
 
   opensearch?: {
     host: string

@@ -1,8 +1,6 @@
 // thank you https://github.com/blakeembrey/change-case
 // for much of this code
 
-// TODO: implement `string-ts` logic
-
 /**
  * First letter uppercase, other lowercase
  * @category string
@@ -208,7 +206,7 @@ export function pathCase(input: string, options?: CaseOptions): string {
 }
 
 /**
- * Convert a string to path case (`Foo bar`).
+ * Convert a string to sentence case (`Foo bar`).
  */
 export function sentenceCase(input: string, options?: CaseOptions): string {
   const [prefix, words, suffix] = splitPrefixSuffix(input, options)

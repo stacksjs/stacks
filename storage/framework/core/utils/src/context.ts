@@ -1,0 +1,504 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
+/**
+ * Internal backing store for a single Context scope (HTTP request, queued job,
+ * or fallback global scope when outside an explicit `Context.scope()`).
+ */
+export interface ContextStore {
+  data: Record<string, unknown>
+  hidden: Record<string, unknown>
+}
+
+/**
+ * Serializable snapshot produced by `Context.dehydrate()` and restored via
+ * `Context.hydrate(snapshot)` — e.g. when propagating request context into
+ * background queue jobs.
+ */
+export interface ContextSnapshot {
+  data: Record<string, unknown>
+  hidden: Record<string, unknown>
+}
+
+export type ContextLifecycleCallback = (context: ContextRepository) => void
+
+/**
+ * Process-global symbols so physically separate copies of `@stacksjs/utils`,
+ * `@stacksjs/router`, and `@stacksjs/logging` share the exact same
+ * AsyncLocalStorage instance without circular package dependencies.
+ */
+export const CONTEXT_STORAGE_KEY: symbol = Symbol.for('stacks.utils.contextStorage')
+export const CONTEXT_FALLBACK_KEY: symbol = Symbol.for('stacks.utils.contextFallback')
+const CONTEXT_DEHYDRATING_KEY: symbol = Symbol.for('stacks.utils.contextDehydrating')
+const CONTEXT_HYDRATED_KEY: symbol = Symbol.for('stacks.utils.contextHydrated')
+
+function getGlobalRegistry(): Record<symbol, unknown> {
+  return globalThis as unknown as Record<symbol, unknown>
+}
+
+function getContextStorage(): AsyncLocalStorage<ContextStore> {
+  const g = getGlobalRegistry()
+  let storage = g[CONTEXT_STORAGE_KEY] as AsyncLocalStorage<ContextStore> | undefined
+  if (!storage) {
+    storage = new AsyncLocalStorage<ContextStore>()
+    g[CONTEXT_STORAGE_KEY] = storage
+  }
+  return storage
+}
+
+function getFallbackStore(): ContextStore {
+  const g = getGlobalRegistry()
+  let fallback = g[CONTEXT_FALLBACK_KEY] as ContextStore | undefined
+  if (!fallback) {
+    fallback = { data: {}, hidden: {} }
+    g[CONTEXT_FALLBACK_KEY] = fallback
+  }
+  return fallback
+}
+
+function getDehydratingCallbacks(): ContextLifecycleCallback[] {
+  const g = getGlobalRegistry()
+  let list = g[CONTEXT_DEHYDRATING_KEY] as ContextLifecycleCallback[] | undefined
+  if (!list) {
+    list = []
+    g[CONTEXT_DEHYDRATING_KEY] = list
+  }
+  return list
+}
+
+function getHydratedCallbacks(): ContextLifecycleCallback[] {
+  const g = getGlobalRegistry()
+  let list = g[CONTEXT_HYDRATED_KEY] as ContextLifecycleCallback[] | undefined
+  if (!list) {
+    list = []
+    g[CONTEXT_HYDRATED_KEY] = list
+  }
+  return list
+}
+
+function cloneRecord(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(record)) {
+    out[k] = Array.isArray(v) ? [...v] : v
+  }
+  return out
+}
+
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key)
+}
+
+function resolveDefault<T>(defaultValue?: T | (() => T)): T {
+  return typeof defaultValue === 'function'
+    ? (defaultValue as () => T)()
+    : (defaultValue as T)
+}
+
+function isStackMatch(item: unknown, target: unknown, strict: boolean): boolean {
+  if (typeof target === 'function')
+    return Boolean((target as (value: unknown) => unknown)(item))
+  // eslint-disable-next-line eqeqeq
+  return strict ? Object.is(item, target) : item == target
+}
+
+/**
+ * Context repository operating on either a bound `ContextStore` (for isolated
+ * clones during `dehydrate()`) or dynamically on the active AsyncLocalStorage
+ * scope (falling back to the process-level fallback store outside a scope).
+ */
+export class ContextRepository {
+  private readonly boundStore?: ContextStore
+
+  constructor(boundStore?: ContextStore) {
+    this.boundStore = boundStore
+  }
+
+  private store(): ContextStore {
+    if (this.boundStore)
+      return this.boundStore
+    return getContextStorage().getStore() ?? getFallbackStore()
+  }
+
+  /**
+   * Run `fn` inside a fresh isolated context scope. Nested scopes do not leak
+   * back into their parent scope or concurrent async tasks.
+   */
+  scope<T>(fn: () => T, initial?: Partial<ContextSnapshot>): T {
+    const fresh: ContextStore = {
+      data: initial?.data ? cloneRecord(initial.data) : {},
+      hidden: initial?.hidden ? cloneRecord(initial.hidden) : {},
+    }
+    return getContextStorage().run(fresh, fn)
+  }
+
+  /** Alias for `scope(fn, initial?)`. */
+  run<T>(fn: () => T, initial?: Partial<ContextSnapshot>): T {
+    return this.scope(fn, initial)
+  }
+
+  /** Add one key/value pair or a record of visible context values. */
+  add(key: string | Record<string, unknown>, value?: unknown): this {
+    const target = this.store().data
+    if (typeof key === 'string') {
+      target[key] = value
+    }
+    else if (key && typeof key === 'object') {
+      for (const [k, v] of Object.entries(key)) {
+        target[k] = v
+      }
+    }
+    return this
+  }
+
+  /** Add a visible context value only if the key does not already exist. */
+  addIf(key: string, value: unknown): this {
+    if (!this.has(key)) {
+      this.store().data[key] = value
+    }
+    return this
+  }
+
+  /** Add one key/value pair or a record of hidden context values (excluded from logs). */
+  addHidden(key: string | Record<string, unknown>, value?: unknown): this {
+    const target = this.store().hidden
+    if (typeof key === 'string') {
+      target[key] = value
+    }
+    else if (key && typeof key === 'object') {
+      for (const [k, v] of Object.entries(key)) {
+        target[k] = v
+      }
+    }
+    return this
+  }
+
+  /** Add a hidden context value only if the hidden key does not already exist. */
+  addHiddenIf(key: string, value: unknown): this {
+    if (!this.hasHidden(key)) {
+      this.store().hidden[key] = value
+    }
+    return this
+  }
+
+  /** Push one or more values onto a visible stack key. */
+  push(key: string, ...values: unknown[]): this {
+    const target = this.store().data
+    if (!hasOwn(target, key)) {
+      target[key] = []
+    }
+    if (!Array.isArray(target[key])) {
+      throw new TypeError(`Unable to push value onto context stack for key [${key}]: existing value is not an array.`)
+    }
+    ;(target[key] as unknown[]).push(...values)
+    return this
+  }
+
+  /** Push one or more values onto a hidden stack key. */
+  pushHidden(key: string, ...values: unknown[]): this {
+    const target = this.store().hidden
+    if (!hasOwn(target, key)) {
+      target[key] = []
+    }
+    if (!Array.isArray(target[key])) {
+      throw new TypeError(`Unable to push value onto hidden context stack for key [${key}]: existing value is not an array.`)
+    }
+    ;(target[key] as unknown[]).push(...values)
+    return this
+  }
+
+  /** Pop and return the last item from a visible stack key. */
+  pop<T = unknown>(key: string): T | undefined {
+    const target = this.store().data
+    if (!hasOwn(target, key))
+      return undefined
+    if (!Array.isArray(target[key])) {
+      throw new TypeError(`Unable to pop value from context stack for key [${key}]: existing value is not an array.`)
+    }
+    return (target[key] as T[]).pop()
+  }
+
+  /** Pop and return the last item from a hidden stack key. */
+  popHidden<T = unknown>(key: string): T | undefined {
+    const target = this.store().hidden
+    if (!hasOwn(target, key))
+      return undefined
+    if (!Array.isArray(target[key])) {
+      throw new TypeError(`Unable to pop value from hidden context stack for key [${key}]: existing value is not an array.`)
+    }
+    return (target[key] as T[]).pop()
+  }
+
+  /** Determine if a visible stack contains the given value (or matches predicate). */
+  stackContains(key: string, value: unknown, strict = false): boolean {
+    const stack = this.store().data[key]
+    if (!Array.isArray(stack))
+      return false
+    return stack.some(item => isStackMatch(item, value, strict))
+  }
+
+  /** Determine if a hidden stack contains the given value (or matches predicate). */
+  hiddenStackContains(key: string, value: unknown, strict = false): boolean {
+    const stack = this.store().hidden[key]
+    if (!Array.isArray(stack))
+      return false
+    return stack.some(item => isStackMatch(item, value, strict))
+  }
+
+  /** Retrieve a visible context value, or `defaultValue` when missing. */
+  get<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
+    const data = this.store().data
+    if (hasOwn(data, key))
+      return data[key] as T
+    return resolveDefault(defaultValue)
+  }
+
+  /** Retrieve a hidden context value, or `defaultValue` when missing. */
+  getHidden<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
+    const hidden = this.store().hidden
+    if (hasOwn(hidden, key))
+      return hidden[key] as T
+    return resolveDefault(defaultValue)
+  }
+
+  /** Retrieve and remove a visible context value. */
+  pull<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
+    const value = this.get<T>(key, defaultValue)
+    this.forget(key)
+    return value
+  }
+
+  /** Retrieve and remove a hidden context value. */
+  pullHidden<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
+    const value = this.getHidden<T>(key, defaultValue)
+    this.forgetHidden(key)
+    return value
+  }
+
+  /** Determine if a visible key exists in context. */
+  has(key: string): boolean {
+    return hasOwn(this.store().data, key)
+  }
+
+  /** Determine if a hidden key exists in context. */
+  hasHidden(key: string): boolean {
+    return hasOwn(this.store().hidden, key)
+  }
+
+  /** Determine if a visible key is missing from context. */
+  missing(key: string): boolean {
+    return !this.has(key)
+  }
+
+  /** Determine if a hidden key is missing from context. */
+  missingHidden(key: string): boolean {
+    return !this.hasHidden(key)
+  }
+
+  /** Return a subset of visible context containing only the given keys. */
+  only(keys: readonly string[]): Record<string, unknown> {
+    const data = this.store().data
+    const out: Record<string, unknown> = {}
+    for (const key of keys) {
+      if (hasOwn(data, key))
+        out[key] = data[key]
+    }
+    return out
+  }
+
+  /** Return visible context excluding the given keys. */
+  except(keys: readonly string[]): Record<string, unknown> {
+    const excluded = new Set(keys)
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(this.store().data)) {
+      if (!excluded.has(k))
+        out[k] = v
+    }
+    return out
+  }
+
+  /** Return a subset of hidden context containing only the given keys. */
+  onlyHidden(keys: readonly string[]): Record<string, unknown> {
+    const hidden = this.store().hidden
+    const out: Record<string, unknown> = {}
+    for (const key of keys) {
+      if (hasOwn(hidden, key))
+        out[key] = hidden[key]
+    }
+    return out
+  }
+
+  /** Return hidden context excluding the given keys. */
+  exceptHidden(keys: readonly string[]): Record<string, unknown> {
+    const excluded = new Set(keys)
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(this.store().hidden)) {
+      if (!excluded.has(k))
+        out[k] = v
+    }
+    return out
+  }
+
+  /** Return all visible context keys as a shallow copy. */
+  all(): Record<string, unknown> {
+    return cloneRecord(this.store().data)
+  }
+
+  /** Return all hidden context keys as a shallow copy. */
+  allHidden(): Record<string, unknown> {
+    return cloneRecord(this.store().hidden)
+  }
+
+  /** Determine if both visible and hidden context stores are empty. */
+  isEmpty(): boolean {
+    const s = this.store()
+    return Object.keys(s.data).length === 0 && Object.keys(s.hidden).length === 0
+  }
+
+  /** Remove one or more visible context keys. */
+  forget(keys: string | readonly string[]): this {
+    const data = this.store().data
+    const list = Array.isArray(keys) ? keys : [keys]
+    for (const key of list) {
+      delete data[key]
+    }
+    return this
+  }
+
+  /** Remove one or more hidden context keys. */
+  forgetHidden(keys: string | readonly string[]): this {
+    const hidden = this.store().hidden
+    const list = Array.isArray(keys) ? keys : [keys]
+    for (const key of list) {
+      delete hidden[key]
+    }
+    return this
+  }
+
+  /** Clear all visible and hidden keys from the active context store. */
+  flush(): this {
+    const s = this.store()
+    s.data = {}
+    s.hidden = {}
+    return this
+  }
+
+  /** Execute `onTrue` when `condition` is truthy, otherwise `onFalse` if given. */
+  when<T = unknown>(
+    condition: T | ((ctx: this) => T),
+    onTrue: (ctx: this, value: NonNullable<T>) => unknown,
+    onFalse?: (ctx: this, value: T) => unknown,
+  ): this {
+    const resolved = typeof condition === 'function'
+      ? (condition as (ctx: this) => T)(this)
+      : condition
+
+    if (resolved) {
+      onTrue(this, resolved as NonNullable<T>)
+    }
+    else if (onFalse) {
+      onFalse(this, resolved)
+    }
+
+    return this
+  }
+
+  /** Execute `onFalse` when `condition` is falsy, otherwise `onTrue` if given. */
+  unless<T = unknown>(
+    condition: T | ((ctx: this) => T),
+    onFalse: (ctx: this, value: T) => unknown,
+    onTrue?: (ctx: this, value: NonNullable<T>) => unknown,
+  ): this {
+    const resolved = typeof condition === 'function'
+      ? (condition as (ctx: this) => T)(this)
+      : condition
+
+    if (!resolved) {
+      onFalse(this, resolved)
+    }
+    else if (onTrue) {
+      onTrue(this, resolved as NonNullable<T>)
+    }
+
+    return this
+  }
+
+  /**
+   * Register a hook invoked with a cloned ContextRepository right before
+   * `dehydrate()` returns a snapshot (e.g. to attach extra metadata or strip
+   * non-serializable keys for queue jobs). Returns an unsubscribe function.
+   */
+  dehydrating(callback: ContextLifecycleCallback): () => void {
+    const callbacks = getDehydratingCallbacks()
+    callbacks.push(callback)
+    return () => {
+      const idx = callbacks.indexOf(callback)
+      if (idx !== -1)
+        callbacks.splice(idx, 1)
+    }
+  }
+
+  /**
+   * Register a hook invoked right after `hydrate(snapshot)` restores context
+   * into the active scope (e.g. inside a queue worker). Returns an unsubscribe
+   * function.
+   */
+  hydrated(callback: ContextLifecycleCallback): () => void {
+    const callbacks = getHydratedCallbacks()
+    callbacks.push(callback)
+    return () => {
+      const idx = callbacks.indexOf(callback)
+      if (idx !== -1)
+        callbacks.splice(idx, 1)
+    }
+  }
+
+  /** Remove all registered `dehydrating` and `hydrated` lifecycle hooks. */
+  clearCallbacks(): void {
+    getDehydratingCallbacks().length = 0
+    getHydratedCallbacks().length = 0
+  }
+
+  /**
+   * Capture a serializable `{ data, hidden }` snapshot of the active context.
+   * `dehydrating` callbacks run against an isolated clone so they never mutate
+   * the live context.
+   */
+  dehydrate(): ContextSnapshot {
+    const s = this.store()
+    const clonedStore: ContextStore = {
+      data: cloneRecord(s.data),
+      hidden: cloneRecord(s.hidden),
+    }
+    const clone = new ContextRepository(clonedStore)
+    for (const cb of [...getDehydratingCallbacks()]) {
+      cb(clone)
+    }
+    return {
+      data: cloneRecord(clonedStore.data),
+      hidden: cloneRecord(clonedStore.hidden),
+    }
+  }
+
+  /**
+   * Restore a dehydrated `{ data, hidden }` snapshot into the active context
+   * store and trigger registered `hydrated` lifecycle hooks.
+   */
+  hydrate(snapshot: ContextSnapshot | null | undefined): this {
+    const s = this.store()
+    s.data = snapshot?.data ? cloneRecord(snapshot.data) : {}
+    s.hidden = snapshot?.hidden ? cloneRecord(snapshot.hidden) : {}
+    for (const cb of [...getHydratedCallbacks()]) {
+      cb(this)
+    }
+    return this
+  }
+}
+
+/**
+ * Unified request/job Context facade (Laravel 11/12 parity).
+ *
+ * Visible keys added via `Context.add(...)` are automatically merged into
+ * structured log entries via `@stacksjs/logging`; hidden keys added via
+ * `Context.addHidden(...)` stay out of logs while still propagating through
+ * `dehydrate()` / `hydrate()`.
+ */
+export const Context: ContextRepository = new ContextRepository()

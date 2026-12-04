@@ -22,8 +22,12 @@ import process from 'node:process'
 import { filesystems, app as appConfig } from '@stacksjs/config'
 import type { GetStreamOptions, PresignedUploadPolicyOptions, PresignedUploadUrlOptions, PutResult, SignedUrlOptions, StatEntry, StorageAdapter } from './types'
 import { AzureBlobStorageAdapter } from './adapters/azure'
+import { GcsStorageAdapter } from './adapters/gcs'
 import { createLocalStorage } from './adapters/local'
 import { S3StorageAdapter } from './adapters/s3'
+import { SftpStorageAdapter } from './adapters/sftp'
+import { FakeStorageDisk } from './fake'
+import { mimeFromExtension } from './mime-from-extension'
 import { parseDiskPath } from './path-sanitize'
 import type { MalwareScanResult, MalwareSurface } from '@stacksjs/malware'
 import { assertClean, quarantineRoot } from '@stacksjs/malware'
@@ -38,9 +42,12 @@ import type {
   DiskConfig,
   DiskName,
   FilesystemConfig,
+  GcsDiskConfig,
   LocalDiskConfig,
   S3DiskConfig,
+  SftpDiskConfig,
 } from './types/filesystem'
+import { Visibility } from './types'
 
 // =============================================================================
 // Configuration Builder
@@ -130,6 +137,8 @@ class StorageManager {
   private _config: FilesystemConfig | null = null
   private disks: Map<string, StorageAdapter> = new Map()
   private customConfig: Partial<FilesystemConfig> | null = null
+  private fakedDisks: Map<string, FakeStorageDisk> = new Map()
+  private savedDisks: Map<string, StorageAdapter | undefined> = new Map()
 
   /**
    * Get config lazily to ensure env vars are loaded
@@ -208,6 +217,10 @@ class StorageManager {
         return this.createS3Adapter(name, config)
       case 'azure':
         return this.createAzureAdapter(config)
+      case 'gcs':
+        return this.createGcsAdapter(config)
+      case 'sftp':
+        return this.createSftpAdapter(config)
       default:
         throw new Error(`Unsupported driver: ${(config as { driver?: unknown }).driver}`)
     }
@@ -256,6 +269,103 @@ class StorageManager {
       url: config.url,
       endpoint: config.endpoint,
     })
+  }
+
+  private createGcsAdapter(config: GcsDiskConfig): StorageAdapter {
+    return new GcsStorageAdapter({
+      bucket: config.bucket,
+      prefix: config.prefix,
+      credentials: config.credentials,
+      accessToken: config.accessToken,
+      url: config.url,
+      endpoint: config.endpoint,
+    })
+  }
+
+  private createSftpAdapter(config: SftpDiskConfig): StorageAdapter {
+    return new SftpStorageAdapter({
+      host: config.host,
+      port: config.port,
+      username: config.username,
+      privateKeyPath: config.privateKeyPath,
+      root: config.root,
+      prefix: config.prefix,
+      url: config.url,
+      strictHostKeyChecking: config.strictHostKeyChecking,
+      visibility: config.visibility === 'public' ? Visibility.PUBLIC : Visibility.PRIVATE,
+    })
+  }
+
+  // ===========================================================================
+  // Testing / Fake Disks
+  // ===========================================================================
+
+  /**
+   * Swap a named disk (or the default disk) with a fresh, isolated in-memory
+   * {@link FakeStorageDisk}. Calling `fake()` again for the same disk replaces
+   * it with an empty fake disk so each test starts cleanly.
+   */
+  fake(disk?: DiskName): FakeStorageDisk {
+    const diskName = disk || this.config.default
+    if (!this.fakedDisks.has(diskName)) {
+      this.savedDisks.set(diskName, this.disks.get(diskName))
+    }
+    const fakeDisk = new FakeStorageDisk()
+    this.fakedDisks.set(diskName, fakeDisk)
+    this.disks.set(diskName, fakeDisk)
+    return fakeDisk
+  }
+
+  /**
+   * Swap a named disk (or the default disk) with an in-memory
+   * {@link FakeStorageDisk} that persists across repeated `persistentFake()`
+   * calls until `restore()` is invoked.
+   */
+  persistentFake(disk?: DiskName): FakeStorageDisk {
+    const diskName = disk || this.config.default
+    const existing = this.fakedDisks.get(diskName)
+    if (existing) {
+      this.disks.set(diskName, existing)
+      return existing
+    }
+    this.savedDisks.set(diskName, this.disks.get(diskName))
+    const fakeDisk = new FakeStorageDisk()
+    this.fakedDisks.set(diskName, fakeDisk)
+    this.disks.set(diskName, fakeDisk)
+    return fakeDisk
+  }
+
+  /**
+   * Restore a previously faked disk (or all faked disks when `disk` is omitted).
+   */
+  restore(disk?: DiskName): this {
+    if (disk) {
+      if (this.fakedDisks.has(disk)) {
+        const previous = this.savedDisks.get(disk)
+        if (previous) {
+          this.disks.set(disk, previous)
+        }
+        else {
+          this.disks.delete(disk)
+        }
+        this.fakedDisks.delete(disk)
+        this.savedDisks.delete(disk)
+      }
+      return this
+    }
+
+    for (const [name] of this.fakedDisks) {
+      const previous = this.savedDisks.get(name)
+      if (previous) {
+        this.disks.set(name, previous)
+      }
+      else {
+        this.disks.delete(name)
+      }
+    }
+    this.fakedDisks.clear()
+    this.savedDisks.clear()
+    return this
   }
 
   // ===========================================================================
@@ -501,11 +611,77 @@ class StorageManager {
    * ```
    */
   async signedUrl(path: string, options: SignedUrlOptions): Promise<string> {
-    const adapter = this.disk()
+    const adapter = this.disk(options.disk)
     if (typeof adapter.signedUrl !== 'function') {
-      throw new Error(`[storage] disk '${this.config.default}' does not support signedUrl`)
+      throw new Error(`[storage] disk '${options.disk ?? this.config.default}' does not support signedUrl`)
     }
     return adapter.signedUrl(path, options)
+  }
+
+  /**
+   * Laravel-style alias for {@link signedUrl}. Accepts either a expiry value
+   * (`number` in seconds or `Date`) or a full {@link SignedUrlOptions} object.
+   */
+  async temporaryUrl(
+    path: string,
+    expiresAtOrOptions: number | Date | SignedUrlOptions,
+    extraOptions?: Omit<SignedUrlOptions, 'expiresIn'>,
+  ): Promise<string> {
+    const normalized: SignedUrlOptions = (typeof expiresAtOrOptions === 'object' && !(expiresAtOrOptions instanceof Date))
+      ? { ...expiresAtOrOptions, ...extraOptions }
+      : { expiresIn: expiresAtOrOptions, ...extraOptions }
+
+    const adapter = this.disk(normalized.disk)
+    if (typeof adapter.signedUrl === 'function') {
+      return adapter.signedUrl(path, normalized)
+    }
+    return adapter.temporaryUrl(path, { expiresIn: normalized.expiresIn })
+  }
+
+  /**
+   * Laravel-style alias for {@link presignedUploadUrl}. Accepts either:
+   *  - `(path, expiresAtOrOptions)` where `expiresAtOrOptions` is seconds, a `Date`, or partial options
+   *  - `(options)` matching {@link presignedUploadUrl}
+   */
+  async temporaryUploadUrl(
+    pathOrOptions: string | (PresignedUploadUrlOptions & { scan?: StorageScanOption, disk?: DiskName }),
+    expiresAtOrOptions?: number | Date | (Partial<PresignedUploadUrlOptions> & { scan?: StorageScanOption, disk?: DiskName }),
+  ): Promise<StagedUploadUrl> {
+    if (typeof pathOrOptions !== 'string') {
+      return this.presignedUploadUrl(pathOrOptions)
+    }
+
+    const cleanPath = pathOrOptions.replace(/^\/+/, '')
+    const lastSlash = cleanPath.lastIndexOf('/')
+    const dir = lastSlash === -1 ? undefined : cleanPath.slice(0, lastSlash)
+    const filename = lastSlash === -1 ? cleanPath : cleanPath.slice(lastSlash + 1)
+    const inferredMime = mimeFromExtension(cleanPath)
+
+    let expiresIn = 300
+    let extra: Partial<PresignedUploadUrlOptions> & { scan?: StorageScanOption, disk?: DiskName } = {}
+
+    if (typeof expiresAtOrOptions === 'number') {
+      expiresIn = expiresAtOrOptions
+    }
+    else if (expiresAtOrOptions instanceof Date) {
+      expiresIn = Math.max(1, Math.round((expiresAtOrOptions.getTime() - Date.now()) / 1000))
+    }
+    else if (expiresAtOrOptions && typeof expiresAtOrOptions === 'object') {
+      extra = expiresAtOrOptions
+      if (expiresAtOrOptions.expiresIn !== undefined) {
+        expiresIn = expiresAtOrOptions.expiresIn
+      }
+    }
+
+    return this.presignedUploadUrl({
+      contentType: extra.contentType || inferredMime,
+      expiresIn,
+      dir: extra.dir ?? dir,
+      filename: extra.filename ?? (filename || undefined),
+      maxBytes: extra.maxBytes,
+      scan: extra.scan,
+      disk: extra.disk,
+    })
   }
 
   /**
@@ -702,6 +878,8 @@ class StorageManager {
     this._config = null
     this.customConfig = null
     this.disks.clear()
+    this.fakedDisks.clear()
+    this.savedDisks.clear()
     return this
   }
 }
@@ -711,12 +889,14 @@ class StorageManager {
 // =============================================================================
 
 export const Storage = new StorageManager()
-export { StorageManager }
+export { FakeStorageDisk, StorageManager }
 
 export type {
   AzureDiskConfig,
   DiskConfig,
   FilesystemConfig,
+  GcsDiskConfig,
   LocalDiskConfig,
   S3DiskConfig,
+  SftpDiskConfig,
 } from './types/filesystem'

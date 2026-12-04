@@ -1,9 +1,19 @@
 import type { CatchCallbackFn } from '@stacksjs/cron'
-import type { ScheduledJob, TimedSchedule, Timezone, UntimedSchedule } from './types'
+import type {
+  ScheduledJob,
+  ScheduleFailureHook,
+  ScheduleHook,
+  ScheduleMailer,
+  ScheduleMailPayload,
+  SchedulePredicate,
+  TimedSchedule,
+  Timezone,
+  UntimedSchedule,
+} from './types'
 import type { NotificationChannel, NotificationPayload, NotificationRecipient, NotifyOptions } from '@stacksjs/notifications'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -16,6 +26,9 @@ import { job as queuedJob, runJob } from '@stacksjs/queue'
 import type { Dialect, SchedulerLockHandle } from './scheduler-lock'
 import { claimSchedulerSlot } from './scheduler-claims'
 import { acquireSchedulerLock } from './scheduler-lock'
+import type { ScheduleInterruptOptions } from './interrupt'
+import { shouldInterruptSchedule } from './interrupt'
+import { emitScheduleHeartbeat, recordScheduledTaskObservability, runInScheduledTaskScopes } from './observability'
 
 /**
  * A stable name for a scheduled notification: the same notification gets the
@@ -36,6 +49,114 @@ function notificationTaskName(...parts: unknown[]): string {
 
 /** What a guarded task resolves to when its lock is held elsewhere and it did not run. */
 const SKIPPED_BY_LOCK = Symbol('skipped-by-lock')
+
+type MaintenanceChecker = () => boolean | Promise<boolean>
+
+let customMaintenanceChecker: MaintenanceChecker | null = null
+let customFetch: typeof fetch | null = null
+let customMailer: ScheduleMailer | null = null
+
+/**
+ * Override the maintenance mode check (primarily for tests or custom app hooks).
+ * Pass `null` to restore the default `storage/framework/down` file + `APP_MAINTENANCE` check.
+ */
+export function setMaintenanceModeChecker(checker: MaintenanceChecker | null): void {
+  customMaintenanceChecker = checker
+}
+
+function isInMaintenanceModeSync(): boolean | Promise<boolean> {
+  if (customMaintenanceChecker) {
+    const res = customMaintenanceChecker()
+    if (res && typeof (res as Promise<boolean>).then === 'function')
+      return (res as Promise<boolean>).then(Boolean)
+    return Boolean(res)
+  }
+  if (process.env.APP_MAINTENANCE === 'true' || process.env.APP_MAINTENANCE === '1') {
+    return true
+  }
+  try {
+    return existsSync(frameworkPath('down'))
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Check whether the application is currently in maintenance mode.
+ * Matches `@stacksjs/server`'s `storage/framework/down` marker and `APP_MAINTENANCE=true`.
+ */
+export async function isInMaintenanceMode(): Promise<boolean> {
+  return await isInMaintenanceModeSync()
+}
+
+async function evaluatePredicate(predicate: SchedulePredicate): Promise<boolean> {
+  return Boolean(typeof predicate === 'function' ? await predicate() : predicate)
+}
+
+function resolveCurrentEnvironment(): string {
+  const envVal = process.env.APP_ENV
+  if (envVal && envVal.trim()) return envVal.trim()
+  const configured = (config as { app?: { env?: string } }).app?.env
+  if (configured && configured.trim()) return configured.trim()
+  if (process.env.NODE_ENV && process.env.NODE_ENV.trim()) return process.env.NODE_ENV.trim()
+  return 'local'
+}
+
+async function pingUrl(url: string, timeoutMs = 10_000): Promise<void> {
+  const fetchFn = customFetch ?? globalThis.fetch
+  try {
+    await fetchFn(url, {
+      method: 'GET',
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined,
+    })
+  }
+  catch (error) {
+    log.warn(`[scheduler] HTTP ping to "${url}" failed: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+async function deliverScheduledOutputEmail(payload: ScheduleMailPayload): Promise<void> {
+  if (payload.to.length === 0) return
+  try {
+    if (customMailer) {
+      await customMailer(payload)
+      return
+    }
+    try {
+      const emailMod = await import('@stacksjs/email' as string) as {
+        mail?: { send?: (msg: { to: string | string[], subject: string, text?: string, html?: string }) => Promise<unknown> }
+        send?: (msg: { to: string | string[], subject: string, text?: string, html?: string }) => Promise<unknown>
+      }
+      const sendFn = emailMod.mail?.send ?? emailMod.send
+      if (typeof sendFn === 'function') {
+        await sendFn({
+          to: payload.to,
+          subject: payload.subject,
+          text: payload.text,
+        })
+        return
+      }
+    }
+    catch {
+      // Fall back to @stacksjs/notifications if @stacksjs/email is unavailable
+    }
+
+    const { notify } = await import('@stacksjs/notifications')
+    for (const address of payload.to) {
+      await notify(
+        { email: address },
+        { subject: payload.subject, body: payload.text },
+        ['email'],
+      )
+    }
+  }
+  catch (error) {
+    log.error(`[scheduler] Failed to email output for task "${payload.taskName}": ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
 
 function toWindowDate(value: string | Date, label: string): Date {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value)
@@ -137,8 +258,28 @@ export class Schedule implements UntimedSchedule {
   private handlesOwnOutput = false
   /** Set by `schedule.job(name)`: the job this schedule runs. */
   private jobName: string | null = null
+  /** Set by `schedule.command(cmd)`: the shell command text for observability. */
+  private commandText: string | null = null
   /** Set by `.onQueue(name)`: dispatch the job there instead of running it here. */
   private dispatchQueue: string | null = null
+  /** Conditional filter predicates (`.when(...)` — all must pass). */
+  private whenPredicates: SchedulePredicate[] = []
+  /** Conditional skip predicates (`.skip(...)` — any true skips execution). */
+  private skipPredicates: SchedulePredicate[] = []
+  /** Allowed environments (`.environments(...)`). Empty = all environments. */
+  private allowedEnvironments: string[] = []
+  /** Allow running during maintenance mode (`.evenInMaintenanceMode()`). */
+  private runsInMaintenanceMode = false
+  /** Lifecycle hooks. */
+  private beforeHooks: Array<() => void | Promise<void>> = []
+  private afterHooks: ScheduleHook[] = []
+  private successHooks: ScheduleHook[] = []
+  private failureHooks: ScheduleFailureHook[] = []
+  /** Email output recipient lists. */
+  private emailOutputAddresses: string[] = []
+  private emailOnFailureAddresses: string[] = []
+  /** Last run status / output tracked per task name for `runScheduledTaskByName`. */
+  private static lastRunOutcome = new Map<string, { skipped: boolean, output?: string }>()
   private options: {
     timezone?: string
     catch?: CatchCallbackFn
@@ -225,6 +366,42 @@ export class Schedule implements UntimedSchedule {
   everySecond(): TimedSchedule {
     this.intervalMs = 1000
     this.cronPattern = '@every_second'
+    return this as TimedSchedule
+  }
+
+  everyTwoSeconds(): TimedSchedule {
+    this.intervalMs = 2000
+    this.cronPattern = '@every_2_seconds'
+    return this as TimedSchedule
+  }
+
+  everyFiveSeconds(): TimedSchedule {
+    this.intervalMs = 5000
+    this.cronPattern = '@every_5_seconds'
+    return this as TimedSchedule
+  }
+
+  everyTenSeconds(): TimedSchedule {
+    this.intervalMs = 10_000
+    this.cronPattern = '@every_10_seconds'
+    return this as TimedSchedule
+  }
+
+  everyFifteenSeconds(): TimedSchedule {
+    this.intervalMs = 15_000
+    this.cronPattern = '@every_15_seconds'
+    return this as TimedSchedule
+  }
+
+  everyTwentySeconds(): TimedSchedule {
+    this.intervalMs = 20_000
+    this.cronPattern = '@every_20_seconds'
+    return this as TimedSchedule
+  }
+
+  everyThirtySeconds(): TimedSchedule {
+    this.intervalMs = 30_000
+    this.cronPattern = '@every_30_seconds'
     return this as TimedSchedule
   }
 
@@ -516,6 +693,307 @@ export class Schedule implements UntimedSchedule {
     return this
   }
 
+  // --- Conditional filters, maintenance mode, hooks, HTTP pings & email output ---
+
+  /**
+   * Only run the task when `predicate` evaluates truthy.
+   * Multiple `.when()` calls are combinable (all must return true).
+   */
+  when(predicate: SchedulePredicate): this {
+    this.whenPredicates.push(predicate)
+    return this
+  }
+
+  /**
+   * Skip the task when `predicate` evaluates truthy.
+   * Multiple `.skip()` calls are combinable (any truthy result skips execution).
+   */
+  skip(predicate: SchedulePredicate): this {
+    this.skipPredicates.push(predicate)
+    return this
+  }
+
+  /**
+   * Restrict execution to specific environments (e.g. `.environments('production', 'staging')`
+   * or `.environments(['production', 'staging'])`).
+   */
+  environments(...envs: Array<string | string[]>): this {
+    for (const entry of envs) {
+      if (Array.isArray(entry)) {
+        for (const e of entry) {
+          if (typeof e === 'string' && e.trim()) this.allowedEnvironments.push(e.trim())
+        }
+      }
+      else if (typeof entry === 'string' && entry.trim()) {
+        this.allowedEnvironments.push(entry.trim())
+      }
+    }
+    return this
+  }
+
+  /**
+   * Allow this task to run even while the application is in maintenance mode.
+   * By default, scheduled tasks are skipped when `isInMaintenanceMode()` is true.
+   */
+  evenInMaintenanceMode(): this {
+    this.runsInMaintenanceMode = true
+    return this
+  }
+
+  /**
+   * Register a hook to run immediately before the task executes.
+   */
+  before(callback: () => void | Promise<void>): this {
+    this.beforeHooks.push(callback)
+    return this
+  }
+
+  /**
+   * Register a hook to run after the task finishes (whether it succeeded or failed).
+   */
+  after(callback: ScheduleHook): this {
+    this.afterHooks.push(callback)
+    return this
+  }
+
+  /**
+   * Register a hook to run only when the task completes without throwing.
+   */
+  onSuccess(callback: ScheduleHook): this {
+    this.successHooks.push(callback)
+    return this
+  }
+
+  /**
+   * Register a hook to run only when the task throws / fails.
+   */
+  onFailure(callback: ScheduleFailureHook): this {
+    this.failureHooks.push(callback)
+    return this
+  }
+
+  /**
+   * Ping `url` (HTTP GET, non-throwing) immediately before the task executes.
+   */
+  pingBefore(url: string): this {
+    return this.before(() => pingUrl(url))
+  }
+
+  /**
+   * Ping `url` (HTTP GET, non-throwing) after the task finishes.
+   */
+  thenPing(url: string): this {
+    return this.after(() => pingUrl(url))
+  }
+
+  /**
+   * Conditionally ping `url` before the task executes when `condition` is truthy.
+   */
+  pingBeforeIf(condition: SchedulePredicate, url: string): this {
+    return this.before(async () => {
+      if (await evaluatePredicate(condition)) {
+        await pingUrl(url)
+      }
+    })
+  }
+
+  /**
+   * Conditionally ping `url` after the task finishes when `condition` is truthy.
+   */
+  thenPingIf(condition: SchedulePredicate, url: string): this {
+    return this.after(async () => {
+      if (await evaluatePredicate(condition)) {
+        await pingUrl(url)
+      }
+    })
+  }
+
+  /**
+   * Ping `url` (HTTP GET, non-throwing) when the task succeeds.
+   */
+  pingOnSuccess(url: string): this {
+    return this.onSuccess(() => pingUrl(url))
+  }
+
+  /**
+   * Ping `url` (HTTP GET, non-throwing) when the task fails.
+   */
+  pingOnFailure(url: string): this {
+    return this.onFailure(() => pingUrl(url))
+  }
+
+  /**
+   * Report start, success, and failure heartbeats to StatusHQ for a cron
+   * monitor (`/ping/{token}/start`, `/ping/{token}`, `/ping/{token}/fail`).
+   * An empty token is a no-op so env-driven tokens stay safe in local dev.
+   */
+  pingStatusHq(token: string | undefined, options: { baseUrl?: string, reportStart?: boolean } = {}): this {
+    const trimmed = token?.trim()
+    if (!trimmed)
+      return this
+    const origin = (options.baseUrl || process.env.STATUSHQ_URL || 'https://statushq.org').replace(/\/+$/, '')
+    const base = `${origin}/ping/${encodeURIComponent(trimmed)}`
+    if (options.reportStart !== false)
+      this.pingBefore(`${base}/start`)
+    return this.pingOnSuccess(base).pingOnFailure(`${base}/fail`)
+  }
+
+  /**
+   * Capture task output and email it to `addresses` upon completion.
+   */
+  emailOutputTo(addresses: string | string[]): this {
+    const list = Array.isArray(addresses) ? addresses : [addresses]
+    for (const addr of list) {
+      if (typeof addr === 'string' && addr.trim()) this.emailOutputAddresses.push(addr.trim())
+    }
+    return this
+  }
+
+  /**
+   * Capture task output and email it to `addresses` only when the task fails.
+   */
+  emailOutputOnFailure(addresses: string | string[]): this {
+    const list = Array.isArray(addresses) ? addresses : [addresses]
+    for (const addr of list) {
+      if (typeof addr === 'string' && addr.trim()) this.emailOnFailureAddresses.push(addr.trim())
+    }
+    return this
+  }
+
+  /**
+   * Inject a custom `fetch` implementation for scheduler HTTP pings (pass `null` to reset).
+   */
+  static setFetch(fetchFn: typeof fetch | null): void {
+    customFetch = fetchFn
+  }
+
+  /**
+   * Inject a custom mailer for `.emailOutputTo()` / `.emailOutputOnFailure()` (pass `null` to reset).
+   */
+  static setMailer(mailer: ScheduleMailer | null): void {
+    customMailer = mailer
+  }
+
+  private needsOutputCapture(): boolean {
+    return (
+      this.emailOutputAddresses.length > 0
+      || this.emailOnFailureAddresses.length > 0
+      || this.afterHooks.length > 0
+      || this.successHooks.length > 0
+      || this.failureHooks.length > 0
+    )
+  }
+
+  private shouldSkipByFiltersSync(taskName: string): boolean | Promise<boolean> {
+    const checkRemainingAsync = async (startPhase: 'maintenance' | 'when' | 'skip', startIndex: number, pending: Promise<boolean>): Promise<boolean> => {
+      if (startPhase === 'maintenance') {
+        if (await pending) {
+          log.debug(`[scheduler] task ${taskName} skipped: application is in maintenance mode`)
+          return true
+        }
+        return await this.checkEnvAndPredicatesAsync(taskName)
+      }
+      if (startPhase === 'when') {
+        if (!(await pending)) {
+          log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
+          return true
+        }
+        for (let i = startIndex + 1; i < this.whenPredicates.length; i++) {
+          if (!(await evaluatePredicate(this.whenPredicates[i]!))) {
+            log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
+            return true
+          }
+        }
+        for (const predicate of this.skipPredicates) {
+          if (await evaluatePredicate(predicate)) {
+            log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
+            return true
+          }
+        }
+        return false
+      }
+      if (await pending) {
+        log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
+        return true
+      }
+      for (let i = startIndex + 1; i < this.skipPredicates.length; i++) {
+        if (await evaluatePredicate(this.skipPredicates[i]!)) {
+          log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
+          return true
+        }
+      }
+      return false
+    }
+
+    if (!this.runsInMaintenanceMode) {
+      const maint = isInMaintenanceModeSync()
+      if (maint && typeof (maint as Promise<boolean>).then === 'function') {
+        return checkRemainingAsync('maintenance', 0, maint as Promise<boolean>)
+      }
+      if (maint) {
+        log.debug(`[scheduler] task ${taskName} skipped: application is in maintenance mode`)
+        return true
+      }
+    }
+
+    if (this.allowedEnvironments.length > 0) {
+      const currentEnv = resolveCurrentEnvironment()
+      if (!this.allowedEnvironments.includes(currentEnv)) {
+        log.debug(`[scheduler] task ${taskName} skipped: environment "${currentEnv}" not in [${this.allowedEnvironments.join(', ')}]`)
+        return true
+      }
+    }
+
+    for (let i = 0; i < this.whenPredicates.length; i++) {
+      const p = this.whenPredicates[i]!
+      const res = typeof p === 'function' ? p() : p
+      if (res && typeof (res as Promise<boolean>).then === 'function') {
+        return checkRemainingAsync('when', i, (res as Promise<boolean>).then(Boolean))
+      }
+      if (!res) {
+        log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
+        return true
+      }
+    }
+
+    for (let i = 0; i < this.skipPredicates.length; i++) {
+      const p = this.skipPredicates[i]!
+      const res = typeof p === 'function' ? p() : p
+      if (res && typeof (res as Promise<boolean>).then === 'function') {
+        return checkRemainingAsync('skip', i, (res as Promise<boolean>).then(Boolean))
+      }
+      if (res) {
+        log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
+        return true
+      }
+    }
+
+    return false
+  }
+
+  private async checkEnvAndPredicatesAsync(taskName: string): Promise<boolean> {
+    if (this.allowedEnvironments.length > 0) {
+      const currentEnv = resolveCurrentEnvironment()
+      if (!this.allowedEnvironments.includes(currentEnv)) {
+        log.debug(`[scheduler] task ${taskName} skipped: environment "${currentEnv}" not in [${this.allowedEnvironments.join(', ')}]`)
+        return true
+      }
+    }
+    for (const predicate of this.whenPredicates) {
+      if (!(await evaluatePredicate(predicate))) {
+        log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
+        return true
+      }
+    }
+    for (const predicate of this.skipPredicates) {
+      if (await evaluatePredicate(predicate)) {
+        log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
+        return true
+      }
+    }
+    return false
+  }
+
   /**
    * Fire the task once for every cron slot that was missed since
    * `since` (stacksjs/stacks#1877 Cr-4). The default scheduler
@@ -607,6 +1085,7 @@ export class Schedule implements UntimedSchedule {
     const run = this.wrapTask(context === undefined ? this.task : () => this.task(context), true)
     let fired = 0
     for (const slot of slots) {
+      const startedAt = Date.now()
       try {
         // Two servers booting together replay the same slots: each one runs
         // where its claim went in (stacksjs/stacks#3152).
@@ -614,17 +1093,43 @@ export class Schedule implements UntimedSchedule {
           log.info(`[scheduler] runMissed slot ${slot.toISOString()} skipped: another server claimed it`)
           continue
         }
-        let result = run()
-        if (result && typeof (result as Promise<unknown>).then === 'function')
-          result = await (result as Promise<unknown>)
+        const result = await runInScheduledTaskScopes(
+          { taskName, expression: this.cronPattern || undefined },
+          async () => {
+            const raw = run()
+            return (raw && typeof (raw as Promise<unknown>).then === 'function')
+              ? await (raw as Promise<unknown>)
+              : raw
+          },
+        )
         if (result === SKIPPED_BY_LOCK) {
           log.info(`[scheduler] runMissed slot ${slot.toISOString()} skipped: ${taskName} is already running`)
           continue
         }
         fired++
+        await emitScheduleHeartbeat()
+        await recordScheduledTaskObservability({
+          name: taskName,
+          expression: this.cronPattern || undefined,
+          command: this.commandText || undefined,
+          status: 'ok',
+          durationMs: Date.now() - startedAt,
+          output: typeof result === 'string' ? result : undefined,
+          startedAt,
+        })
       }
       catch (err) {
         log.error(`[scheduler] runMissed slot ${slot.toISOString()} failed: ${err instanceof Error ? err.message : String(err)}`)
+        await emitScheduleHeartbeat()
+        await recordScheduledTaskObservability({
+          name: taskName,
+          expression: this.cronPattern || undefined,
+          command: this.commandText || undefined,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          error: err instanceof Error ? err : String(err),
+          startedAt,
+        })
         if (this.options.catch) this.options.catch(err as Error)
       }
     }
@@ -639,8 +1144,26 @@ export class Schedule implements UntimedSchedule {
    * operators a view of what's scheduled and when it next runs,
    * without having to read source.
    */
-  static listJobs(): Array<{ name: string, pattern?: string, timezone?: Timezone, nextRun: Date | null, enabled: boolean, lastRun?: ScheduledRun }> {
-    const out: Array<{ name: string, pattern?: string, timezone?: Timezone, nextRun: Date | null, enabled: boolean, lastRun?: ScheduledRun }> = []
+  static listJobs(): Array<{
+    name: string
+    pattern?: string
+    timezone?: Timezone
+    nextRun: Date | null
+    enabled: boolean
+    lastRun?: ScheduledRun
+    environments?: string[]
+    evenInMaintenanceMode?: boolean
+  }> {
+    const out: Array<{
+      name: string
+      pattern?: string
+      timezone?: Timezone
+      nextRun: Date | null
+      enabled: boolean
+      lastRun?: ScheduledRun
+      environments?: string[]
+      evenInMaintenanceMode?: boolean
+    }> = []
     const history = Schedule.lastRuns()
     for (const [name, job] of Schedule.jobs) {
       out.push({
@@ -650,6 +1173,8 @@ export class Schedule implements UntimedSchedule {
         nextRun: job.nextRun ? job.nextRun() : null,
         enabled: Schedule.isEnabled(name),
         lastRun: history[name],
+        ...(job.environments && job.environments.length > 0 ? { environments: job.environments } : {}),
+        ...(job.evenInMaintenanceMode ? { evenInMaintenanceMode: true } : {}),
       })
     }
     return out
@@ -1074,10 +1599,14 @@ export class Schedule implements UntimedSchedule {
     }
 
     const taskName = this.options.name || 'unnamed-task'
+    const taskExpression = this.intervalMs !== null ? `every ${this.intervalMs / 1000}s` : (this.cronPattern || undefined)
     // `slot` is the time a tick woke for. runNow() and the background
     // process's run have none: they always run, as `buddy schedule:run-one`
     // promises, and a background run's slot was claimed before it spawned.
     const runTask = async (body: () => unknown, slot?: number): Promise<void> => {
+      if (slot !== undefined && await Schedule.checkInterrupt()) {
+        return
+      }
       if (!Schedule.isEnabled(taskName)) {
         log.debug(`[scheduler] task ${taskName} is paused`)
         return
@@ -1112,6 +1641,11 @@ export class Schedule implements UntimedSchedule {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return
       }
+      const skipCheck = this.shouldSkipByFiltersSync(taskName)
+      if (typeof skipCheck === 'boolean' ? skipCheck : await skipCheck) {
+        Schedule.lastRunOutcome.set(taskName, { skipped: true })
+        return
+      }
       // Reserve the in-flight slot BEFORE awaiting claimSlot so concurrent
       // ticks cannot race past activeRuns / maxRuns while awaiting the DB.
       activeRuns++
@@ -1136,23 +1670,95 @@ export class Schedule implements UntimedSchedule {
       Schedule.inFlight.set(tracked, taskName)
       Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
       let failure: unknown
+      let capturedOutput: string | undefined
       let skippedByLock = false
       try {
-        let result = body()
-        if (result && typeof (result as Promise<unknown>).then === 'function')
-          result = await (result as Promise<unknown>)
-        if (result === SKIPPED_BY_LOCK) {
-          skippedByLock = true
-        }
-        else {
-          runCount++
-          lastStartedAt = now
-        }
+        await runInScheduledTaskScopes(
+          { taskName, expression: taskExpression },
+          async () => {
+            if (this.beforeHooks.length > 0) {
+              for (const hook of this.beforeHooks) {
+                await hook()
+              }
+            }
+
+            const rawResult = body()
+            const resolvedResult = (rawResult && typeof (rawResult as Promise<unknown>).then === 'function')
+              ? await (rawResult as Promise<unknown>)
+              : rawResult
+
+            if (resolvedResult === SKIPPED_BY_LOCK) {
+              skippedByLock = true
+              Schedule.lastRunOutcome.set(taskName, { skipped: true })
+            }
+            else {
+              runCount++
+              lastStartedAt = now
+              if (typeof resolvedResult === 'string') {
+                capturedOutput = resolvedResult
+              }
+              Schedule.lastRunOutcome.set(taskName, { skipped: false, output: capturedOutput })
+
+              for (const hook of this.successHooks) {
+                await hook(capturedOutput)
+              }
+              for (const hook of this.afterHooks) {
+                await hook(capturedOutput)
+              }
+              if (this.emailOutputAddresses.length > 0) {
+                await deliverScheduledOutputEmail({
+                  to: [...this.emailOutputAddresses],
+                  subject: `Scheduled Task Output: ${taskName}`,
+                  text: capturedOutput ?? '',
+                  taskName,
+                  failed: false,
+                })
+              }
+            }
+          },
+        )
       }
       catch (error) {
         runCount++
         lastStartedAt = now
         failure = error
+        const errObj = error instanceof Error ? error : new Error(String(error))
+        const errorOutput = typeof (error as { output?: unknown })?.output === 'string'
+          ? (error as { output: string }).output
+          : capturedOutput
+        Schedule.lastRunOutcome.set(taskName, { skipped: false, output: errorOutput })
+
+        for (const hook of this.failureHooks) {
+          try {
+            await hook(errObj, errorOutput)
+          }
+          catch (hookErr) {
+            log.error(`[scheduler] onFailure hook for ${taskName} threw: ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`)
+          }
+        }
+        for (const hook of this.afterHooks) {
+          try {
+            await hook(errorOutput)
+          }
+          catch (hookErr) {
+            log.error(`[scheduler] after hook for ${taskName} threw: ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`)
+          }
+        }
+
+        const failureRecipients = [...new Set([...this.emailOutputAddresses, ...this.emailOnFailureAddresses])]
+        if (failureRecipients.length > 0) {
+          const textBody = errorOutput
+            ? `${errorOutput}\n\nError: ${errObj.message}`
+            : `Task "${taskName}" failed: ${errObj.stack || errObj.message}`
+          await deliverScheduledOutputEmail({
+            to: failureRecipients,
+            subject: `Scheduled Task Failed: ${taskName}`,
+            text: textBody,
+            taskName,
+            failed: true,
+          })
+        }
+
         reportFailure(error)
         throw error
       }
@@ -1160,12 +1766,24 @@ export class Schedule implements UntimedSchedule {
         activeRuns--
         const finished = Date.now()
         if (!skippedByLock) {
+          const durationMs = finished - now
           Schedule.recordRun(taskName, {
             startedAt: new Date(now).toISOString(),
             finishedAt: new Date(finished).toISOString(),
-            durationMs: finished - now,
+            durationMs,
             status: failure === undefined ? 'success' : 'failed',
             error: failure === undefined ? undefined : String(failure instanceof Error ? failure.message : failure).slice(0, 500),
+          })
+          await emitScheduleHeartbeat(finished)
+          await recordScheduledTaskObservability({
+            name: taskName,
+            expression: taskExpression,
+            command: this.commandText || undefined,
+            status: failure === undefined ? 'ok' : 'failed',
+            durationMs,
+            output: capturedOutput,
+            error: failure === undefined ? undefined : (failure instanceof Error ? failure : String(failure)),
+            startedAt: now,
           })
         }
         Schedule.inFlight.delete(tracked)
@@ -1190,6 +1808,8 @@ export class Schedule implements UntimedSchedule {
       timezone: this.zone(),
       name: this.options.name,
       enabled: Schedule.isEnabled(taskName),
+      ...(this.allowedEnvironments.length > 0 ? { environments: [...this.allowedEnvironments] } : {}),
+      ...(this.runsInMaintenanceMode ? { evenInMaintenanceMode: true } : {}),
     }
 
     if (this.intervalMs !== null) {
@@ -1204,6 +1824,7 @@ export class Schedule implements UntimedSchedule {
       const intervalMs = this.intervalMs
       timer = setInterval(() => {
         if (stopped) return
+        void emitScheduleHeartbeat()
         void executeTask(Math.floor(Date.now() / intervalMs) * intervalMs).catch(() => {})
       }, intervalMs)
       ;(timer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.()
@@ -1233,6 +1854,7 @@ export class Schedule implements UntimedSchedule {
         else {
           timer = setTimeout(() => {
             if (stopped) return
+            void emitScheduleHeartbeat()
             void executeTask(nextTime.getTime()).catch(() => {})
             // Advance strictly past the fired slot so a 1-2ms early timer
             // wakeup cannot schedule the exact same cron slot a second time.
@@ -1304,33 +1926,44 @@ export class Schedule implements UntimedSchedule {
     const task = async () => {
       const outputPath = instance?.outputPath ?? null
       const outputAppend = instance?.outputAppend ?? false
+      const captureOutput = instance?.needsOutputCapture() ?? false
       try {
         log.info(`Executing command: ${cmd}`)
-        if (outputPath) {
-          // Spawn directly so we can redirect stdio to the file —
-          // runCommand wraps a Bun.spawn that doesn't expose the
-          // stdio redirect option.
+        if (outputPath || captureOutput) {
           const { spawn: childSpawn } = await import('node:child_process')
-          const { openSync, closeSync } = await import('node:fs')
-          const flag = outputAppend ? 'a' : 'w'
-          const fd = openSync(outputPath, flag)
-          try {
-            await new Promise<void>((resolve, reject) => {
-              const child = childSpawn(cmd, {
-                shell: true,
-                stdio: ['ignore', fd, fd],
-              })
-              child.on('error', reject)
-              child.on('exit', (code) => {
-                if (code === 0) resolve()
-                else reject(new Error(`Command '${cmd}' exited with code ${code}`))
-              })
+          const { appendFileSync, writeFileSync: writeOutputSync } = await import('node:fs')
+          let captured = ''
+          await new Promise<void>((resolve, reject) => {
+            const child = childSpawn(cmd, {
+              shell: true,
+              stdio: ['ignore', 'pipe', 'pipe'],
             })
-          }
-          finally {
-            closeSync(fd)
-          }
-          return
+            child.stdout?.on('data', (chunk: Buffer | string) => {
+              captured += String(chunk)
+            })
+            child.stderr?.on('data', (chunk: Buffer | string) => {
+              captured += String(chunk)
+            })
+            child.on('error', reject)
+            child.on('exit', (code) => {
+              if (outputPath) {
+                try {
+                  if (outputAppend) appendFileSync(outputPath, captured)
+                  else writeOutputSync(outputPath, captured)
+                }
+                catch { /* best-effort output file write */ }
+              }
+              if (code === 0) {
+                resolve()
+              }
+              else {
+                const err = new Error(`Command '${cmd}' exited with code ${code}`) as Error & { output?: string }
+                err.output = captured
+                reject(err)
+              }
+            })
+          })
+          return captured
         }
 
         const result = await runCommand(cmd)
@@ -1346,6 +1979,7 @@ export class Schedule implements UntimedSchedule {
     }
     instance = new Schedule(task)
     instance.handlesOwnOutput = true
+    instance.commandText = cmd
     return instance.withName(`command-${cmd}`) as UntimedSchedule
   }
 
@@ -1412,6 +2046,7 @@ export class Schedule implements UntimedSchedule {
    */
   static async gracefulShutdown(options: { timeoutMs?: number } = {}): Promise<{ unfinished: string[] }> {
     log.info('Gracefully shutting down scheduled jobs...')
+    Schedule.stopInterruptWatcher()
 
     for (const job of Schedule.allJobs) {
       job.stop()
@@ -1425,6 +2060,7 @@ export class Schedule implements UntimedSchedule {
     Schedule.jobs.clear()
     Schedule.inProcessRuns.clear()
     Schedule.scheduledKeys.clear()
+    Schedule.lastRunOutcome.clear()
 
     const running = [...Schedule.inFlight.keys()]
     if (running.length > 0) {
@@ -1470,6 +2106,153 @@ export class Schedule implements UntimedSchedule {
     }
     process.on('SIGTERM', signal => void stopAndExit(signal))
     process.on('SIGINT', signal => void stopAndExit(signal))
+  }
+
+  private static interruptWatcherTimer: ReturnType<typeof setInterval> | null = null
+  private static interruptWatcherConfig: {
+    startedAtMs: number
+    interruptOptions?: ScheduleInterruptOptions
+    timeoutMs?: number
+    exitOnInterrupt?: boolean
+    onInterrupt?: () => void | Promise<void>
+    triggered: boolean
+  } | null = null
+
+  /**
+   * Check whether an active interrupt watcher has observed a `schedule:interrupt`
+   * signal newer than when the scheduler loop started. Triggers graceful shutdown
+   * once and returns `true` when interrupted.
+   */
+  static async checkInterrupt(): Promise<boolean> {
+    const cfg = Schedule.interruptWatcherConfig
+    if (!cfg)
+      return false
+    if (cfg.triggered)
+      return true
+
+    const interrupted = await shouldInterruptSchedule(cfg.startedAtMs, cfg.interruptOptions)
+    if (!interrupted)
+      return false
+
+    cfg.triggered = true
+    Schedule.stopInterruptWatcher()
+    log.info('[scheduler] Interrupt signal received; gracefully shutting down scheduled tasks...')
+
+    try {
+      await Schedule.gracefulShutdown({ timeoutMs: cfg.timeoutMs })
+      await cfg.onInterrupt?.()
+    }
+    finally {
+      if (cfg.exitOnInterrupt) {
+        process.exit(0)
+      }
+    }
+    return true
+  }
+
+  /**
+   * Poll for cross-process `schedule:interrupt` signals so `buddy schedule:interrupt`
+   * can gracefully stop a running `schedule:run` daemon after in-flight tasks finish.
+   */
+  static watchForInterrupt(options: {
+    startedAtMs?: number
+    pollIntervalMs?: number
+    interruptOptions?: ScheduleInterruptOptions
+    timeoutMs?: number
+    exitOnInterrupt?: boolean
+    onInterrupt?: () => void | Promise<void>
+  } = {}): { stop: () => void, checkNow: () => Promise<boolean> } {
+    Schedule.stopInterruptWatcher()
+
+    const startedAtMs = options.startedAtMs ?? Date.now()
+    const pollIntervalMs = Math.max(0, options.pollIntervalMs ?? 1000)
+
+    Schedule.interruptWatcherConfig = {
+      startedAtMs,
+      interruptOptions: options.interruptOptions,
+      timeoutMs: options.timeoutMs,
+      exitOnInterrupt: options.exitOnInterrupt,
+      onInterrupt: options.onInterrupt,
+      triggered: false,
+    }
+
+    if (pollIntervalMs > 0) {
+      Schedule.interruptWatcherTimer = setInterval(() => {
+        void Schedule.checkInterrupt()
+      }, pollIntervalMs)
+      ;(Schedule.interruptWatcherTimer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.()
+    }
+
+    return {
+      stop: () => Schedule.stopInterruptWatcher(),
+      checkNow: () => Schedule.checkInterrupt(),
+    }
+  }
+
+  /** Stop the active interrupt watcher timer and clear its state. */
+  static stopInterruptWatcher(): void {
+    if (Schedule.interruptWatcherTimer !== null) {
+      clearInterval(Schedule.interruptWatcherTimer)
+      Schedule.interruptWatcherTimer = null
+    }
+    Schedule.interruptWatcherConfig = null
+  }
+
+  /**
+   * Look up the last run outcome (skipped/output) for `runScheduledTaskByName`.
+   */
+  static getLastRunOutcome(name: string): { skipped: boolean, output?: string } | undefined {
+    return Schedule.lastRunOutcome.get(name)
+  }
+}
+
+export interface ScheduledTaskRunResult {
+  name: string
+  status: 'success' | 'skipped'
+  durationMs: number
+  output?: string
+}
+
+/**
+ * Snapshot all currently registered scheduled tasks (for CLI `buddy schedule:list`
+ * and `buddy schedule:test`).
+ */
+export function listScheduledTasks() {
+  return Schedule.listJobs()
+}
+
+/**
+ * Execute a registered scheduled task immediately by name (for `buddy schedule:test`).
+ * Supports exact match or unambiguous case-insensitive fallback.
+ */
+export async function runScheduledTaskByName(
+  name: string,
+  options: { inProcess?: boolean } = {},
+): Promise<ScheduledTaskRunResult> {
+  const tasks = Schedule.listJobs()
+  let target = tasks.find(t => t.name === name)?.name
+  if (!target) {
+    const lower = name.toLowerCase()
+    const matches = tasks.filter(t => t.name.toLowerCase() === lower)
+    if (matches.length === 1) {
+      target = matches[0]!.name
+    }
+  }
+
+  if (!target) {
+    throw new Error(`Scheduled task "${name}" was not found.`)
+  }
+
+  const start = Date.now()
+  await Schedule.runNow(target, options)
+  const durationMs = Date.now() - start
+  const outcome = Schedule.getLastRunOutcome(target)
+
+  return {
+    name: target,
+    status: outcome?.skipped ? 'skipped' : 'success',
+    durationMs,
+    output: outcome?.output,
   }
 }
 

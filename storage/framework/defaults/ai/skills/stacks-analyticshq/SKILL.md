@@ -32,11 +32,14 @@ import services from './services'
 export default {
   driver: 'analyticshq',
   environments: ['production', 'staging'],
+  injectHead: true,
 
   drivers: {
     analyticshq: {
       siteId: services.analyticshq.project || '',
-      apiEndpoint: services.analyticshq.url,
+      ...(services.analyticshq.url !== 'https://analyticshq.org'
+        ? { scriptUrl: `${services.analyticshq.url.replace(/\/+$/, '')}/script.js` }
+        : {}),
     },
   },
 } satisfies AnalyticsConfig

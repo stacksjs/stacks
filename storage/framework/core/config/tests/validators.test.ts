@@ -97,7 +97,7 @@ describe('validateConfig (stacksjs/stacks#1874 F-6)', () => {
 
   test('catches an invalid queue driver', () => {
     const issues = validateConfig({
-      queue: { default: 'sqs' as any }, // listed in env types but removed/loud-failed in #1872 Q-1
+      queue: { default: 'beanstalkd' as any },
     } as any)
     expect(issues).toHaveLength(1)
     expect(issues[0].path).toBe('queue.default')

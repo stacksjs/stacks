@@ -17,6 +17,7 @@
 //
 // Tests that don't need them get a fast, hang-free import from
 // '@stacksjs/testing'.
+export * from './assertable-json'
 export * from './feature'
 // Clock control (stacksjs/stacks#2581). No database dependency, so unlike the
 // fixtures it is safe at the root.
@@ -24,6 +25,10 @@ export * from './console'
 // Event fakes (stacksjs/stacks#2581). `@stacksjs/events` is a leaf package with
 // no database dependency, so unlike the fixtures it is safe at the root.
 export * from './events'
+// Unified fakes (HTTP, Storage, Notifications, Bus/Queue).
+export * from './fakes'
+// Rich model factory builder (loads `@stacksjs/database` lazily on demand).
+export * from './factory'
 // Mail fakes (stacksjs/stacks#2581), on top of the email package's capture driver.
 export * from './mail'
 export * from './time'

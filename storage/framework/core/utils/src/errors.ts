@@ -97,3 +97,41 @@ export function toError(e: unknown): Error {
   catch { /* Revoked proxies can throw even during instanceof. */ }
   return new Error(getErrorMessage(e), { cause: e })
 }
+
+export type ErrorInput = string | Error | (() => Error | string)
+
+function resolveError(errorOrFactory?: ErrorInput, fallbackMessage = 'Assertion failed'): Error {
+  if (errorOrFactory === undefined) {
+    return new Error(fallbackMessage)
+  }
+  const resolved = typeof errorOrFactory === 'function' ? errorOrFactory() : errorOrFactory
+  if (resolved instanceof Error) {
+    return resolved
+  }
+  return new Error(resolved)
+}
+
+/**
+ * Throw an error if the given condition is truthy (Laravel `throw_if`).
+ *
+ * Accepts a string message, an `Error` instance, or a lazy factory `() => Error | string`
+ * (the factory is only invoked when the condition is truthy).
+ */
+export function throwIf(condition: unknown, errorOrFactory?: ErrorInput): void {
+  if (condition) {
+    throw resolveError(errorOrFactory, 'Condition was unexpectedly truthy')
+  }
+}
+
+/**
+ * Throw an error unless the given condition is truthy, narrowing `condition`
+ * for TypeScript control-flow analysis (Laravel `throw_unless`).
+ *
+ * Accepts a string message, an `Error` instance, or a lazy factory `() => Error | string`
+ * (the factory is only invoked when the condition is falsy).
+ */
+export function throwUnless(condition: unknown, errorOrFactory?: ErrorInput): asserts condition {
+  if (!condition) {
+    throw resolveError(errorOrFactory, 'Condition was unexpectedly falsy')
+  }
+}

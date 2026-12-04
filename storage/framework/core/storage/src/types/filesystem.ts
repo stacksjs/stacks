@@ -6,7 +6,7 @@
  * Blob Storage disk drivers.
  */
 
-export type FilesystemDriver = 'local' | 's3' | 'azure'
+export type FilesystemDriver = 'local' | 's3' | 'azure' | 'gcs' | 'sftp'
 export type Visibility = 'public' | 'private'
 
 /**
@@ -86,9 +86,56 @@ export interface AzureDiskConfig extends BaseDiskConfig {
 }
 
 /**
+ * Native Google Cloud Storage JSON API v1 disk configuration.
+ */
+export interface GcsDiskConfig extends BaseDiskConfig {
+  driver: 'gcs'
+  /** GCS bucket name. */
+  bucket: string
+  /** Optional object key prefix. */
+  prefix?: string
+  /** Service account JSON key credentials for RS256 OAuth2 JWT + V4 Signed URLs. */
+  credentials?: {
+    clientEmail: string
+    privateKey: string
+    tokenUri?: string
+    projectId?: string
+  }
+  /** Optional static OAuth2 access token. */
+  accessToken?: string
+  /** Public base URL override (CDN or custom domain). */
+  url?: string
+  /** GCS API endpoint override (defaults to `https://storage.googleapis.com`). */
+  endpoint?: string
+}
+
+/**
+ * SFTP disk configuration.
+ */
+export interface SftpDiskConfig extends BaseDiskConfig {
+  driver: 'sftp'
+  /** SFTP server host. */
+  host?: string
+  /** SFTP server port (defaults to 22). */
+  port?: number
+  /** SSH username. */
+  username?: string
+  /** Path to SSH private key file. */
+  privateKeyPath?: string
+  /** Remote root directory. */
+  root?: string
+  /** Optional path prefix under `root`. */
+  prefix?: string
+  /** Public base URL override. */
+  url?: string
+  /** StrictHostKeyChecking option for CLI SSH transport. */
+  strictHostKeyChecking?: 'yes' | 'no' | 'accept-new'
+}
+
+/**
  * Union type for all disk configurations
  */
-export type DiskConfig = LocalDiskConfig | S3DiskConfig | AzureDiskConfig
+export type DiskConfig = LocalDiskConfig | S3DiskConfig | AzureDiskConfig | GcsDiskConfig | SftpDiskConfig
 
 /**
  * Userland-augmentable disk-name registry (stacksjs/stacks#1924).
@@ -354,6 +401,39 @@ export function azureDisk(
     account,
     container,
     accountKey: process.env.AZURE_STORAGE_ACCOUNT_KEY,
+    visibility: 'private',
+    ...options,
+  }
+}
+
+/**
+ * Helper to create a native Google Cloud Storage JSON API v1 disk config
+ * (uses service account RS256 OAuth2 JWT + V4 Signed URLs).
+ */
+export function nativeGcsDisk(
+  bucket: string,
+  options?: Partial<Omit<GcsDiskConfig, 'driver' | 'bucket'>>,
+): GcsDiskConfig {
+  return {
+    driver: 'gcs',
+    bucket,
+    visibility: 'private',
+    ...options,
+  }
+}
+
+/**
+ * Helper to create an SFTP disk config.
+ */
+export function sftpDisk(
+  host: string,
+  options?: Partial<Omit<SftpDiskConfig, 'driver' | 'host'>>,
+): SftpDiskConfig {
+  return {
+    driver: 'sftp',
+    host,
+    port: 22,
+    root: '/',
     visibility: 'private',
     ...options,
   }

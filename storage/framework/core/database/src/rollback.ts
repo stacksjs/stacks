@@ -1,0 +1,602 @@
+/**
+ * Migration Rollback, Refresh, and Database Wipe.
+ *
+ * - `rollbackMigrations({ step?, batch?, pretend?, migrationsDir? })`:
+ *   tracks/reads migration batches, executes `-- down` SQL sections (or safely
+ *   drops tables created by `CREATE TABLE` statements in the migration when no
+ *   explicit `-- down` section exists), removes rolled-back rows from the
+ *   `migrations` table, and respects `assertDestructiveCommandAllowed('migrate:rollback')`.
+ * - `refreshMigrations({ step?, seed?, migrationsDir?, seeder? })`:
+ *   rolls back and re-runs migrations (and optionally seeds).
+ * - `wipeDatabase({ dropViews?, dialect? })`:
+ *   drops all user tables (and optionally views) on SQLite, Postgres, or MySQL,
+ *   respecting `assertDestructiveCommandAllowed('db:wipe')`.
+ */
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { assertSafeIdentifier, toDialectPlaceholders } from '@stacksjs/query-builder'
+import { assertDestructiveCommandAllowed } from './destructive-commands'
+import { resolveMigrationDirectory } from './migration-path'
+import { recordPretendedQuery } from './pretend'
+import { db, getDatabaseDialect } from './utils'
+
+export interface RollbackOptions {
+  step?: number
+  batch?: number
+  pretend?: boolean
+  migrationsDir?: string
+  dialect?: string
+}
+
+export interface RollbackStatement {
+  migration: string
+  sql: string
+}
+
+export interface RollbackResult {
+  rolledBack: string[]
+  statements: RollbackStatement[]
+  batch?: number
+  pretended: boolean
+}
+
+export interface RefreshOptions {
+  step?: number
+  seed?: boolean
+  migrationsDir?: string
+  seeder?: () => void | Promise<void>
+}
+
+export interface RefreshResult {
+  rolledBack: string[]
+  migrated: string[]
+  seeded: boolean
+}
+
+export interface WipeOptions {
+  dropViews?: boolean
+  dialect?: string
+}
+
+export interface WipeResult {
+  droppedTables: string[]
+  droppedViews: string[]
+}
+
+export interface AppliedMigrationRecord {
+  id: number
+  migration: string
+  batch: number
+  executedAt?: string
+}
+
+function normalizeRows(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[]
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
+    return (raw as { rows: Record<string, unknown>[] }).rows
+  return []
+}
+
+async function runQuery(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+  const adapted = toDialectPlaceholders(sql, dialect)
+  return normalizeRows(await db.unsafe(adapted, params).execute())
+}
+
+async function runExec(sql: string, params: unknown[] = []): Promise<void> {
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+  const adapted = toDialectPlaceholders(sql, dialect)
+  await db.unsafe(adapted, params).execute()
+}
+
+/**
+ * Split a SQL script into executable statements, respecting string literals,
+ * quoted identifiers, SQL comments, and `BEGIN ... END` trigger blocks.
+ */
+export function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = []
+  let current = ''
+  let inSingleQuote = false
+  let inDoubleQuote = false
+  let inBacktick = false
+  let inLineComment = false
+  let inBlockComment = false
+  let beginDepth = 0
+
+  const len = sql.length
+  for (let i = 0; i < len; i++) {
+    const ch = sql[i]!
+    const next = i + 1 < len ? sql[i + 1] : ''
+
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false
+        current += ch
+      }
+      continue
+    }
+
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false
+        i++
+      }
+      continue
+    }
+
+    if (inSingleQuote) {
+      current += ch
+      if (ch === '\'' && next === '\'') {
+        current += next
+        i++
+      }
+      else if (ch === '\'') {
+        inSingleQuote = false
+      }
+      continue
+    }
+
+    if (inDoubleQuote) {
+      current += ch
+      if (ch === '"' && next === '"') {
+        current += next
+        i++
+      }
+      else if (ch === '"') {
+        inDoubleQuote = false
+      }
+      continue
+    }
+
+    if (inBacktick) {
+      current += ch
+      if (ch === '`') inBacktick = false
+      continue
+    }
+
+    if (ch === '-' && next === '-') {
+      inLineComment = true
+      i++
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      inBlockComment = true
+      i++
+      continue
+    }
+
+    if (ch === '\'') {
+      inSingleQuote = true
+      current += ch
+      continue
+    }
+
+    if (ch === '"') {
+      inDoubleQuote = true
+      current += ch
+      continue
+    }
+
+    if (ch === '`') {
+      inBacktick = true
+      current += ch
+      continue
+    }
+
+    // Track BEGIN ... END blocks (e.g. CREATE TRIGGER ... BEGIN ...; END;)
+    if (/[a-z]/i.test(ch)) {
+      const prevChar = i > 0 ? sql[i - 1]! : ' '
+      if (!/[a-z0-9_]/i.test(prevChar)) {
+        const rest = sql.slice(i)
+        if (/^BEGIN\b/i.test(rest) && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(current)) {
+          beginDepth++
+        }
+        else if (/^END\b/i.test(rest) && beginDepth > 0) {
+          beginDepth--
+        }
+      }
+    }
+
+    if (ch === ';' && beginDepth === 0) {
+      const trimmed = current.trim()
+      if (trimmed.length > 0) statements.push(trimmed)
+      current = ''
+      continue
+    }
+
+    current += ch
+  }
+
+  const tail = current.trim()
+  if (tail.length > 0) statements.push(tail)
+  return statements
+}
+
+const DOWN_SECTION_MARKER = /^[ \t]*--[ \t]*(?:@?down|migrate:down)\b[^\n]*$/im
+
+/**
+ * Extract the UP SQL section of a migration file (everything before `-- down`).
+ */
+export function extractUpSql(sqlContent: string): string {
+  const match = DOWN_SECTION_MARKER.exec(sqlContent)
+  if (!match) return sqlContent
+  return sqlContent.slice(0, match.index).trim()
+}
+
+/**
+ * Extract table names created by `CREATE TABLE [IF NOT EXISTS] <table>` statements.
+ */
+export function extractCreatedTables(sqlContent: string): string[] {
+  const upSql = extractUpSql(sqlContent)
+  const stripped = upSql
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const tables: string[] = []
+  const pattern = /\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[`"']?[\w]+[`"']?\.)?[`"']?([A-Za-z_][A-Za-z0-9_]*)[`"']?/gi
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(stripped)) !== null) {
+    const tableName = match[1]
+    if (tableName && !tables.includes(tableName)) {
+      tables.push(tableName)
+    }
+  }
+  return tables
+}
+
+/**
+ * Extract down-migration SQL statements from a migration file.
+ *
+ * Uses an explicit `-- down` / `-- @down` / `-- migrate:down` section when
+ * present; otherwise safely generates `DROP TABLE IF EXISTS <table>` for every
+ * `CREATE TABLE` in reverse creation order.
+ */
+export function extractDownStatements(sqlContent: string): string[] {
+  const match = DOWN_SECTION_MARKER.exec(sqlContent)
+  if (match) {
+    const downSql = sqlContent.slice(match.index + match[0].length).trim()
+    return splitSqlStatements(downSql)
+  }
+
+  const createdTables = extractCreatedTables(sqlContent)
+  if (createdTables.length === 0) return []
+
+  return [...createdTables]
+    .reverse()
+    .map((table) => {
+      assertSafeIdentifier(table, { context: 'rollback drop table' })
+      return `DROP TABLE IF EXISTS ${table}`
+    })
+}
+
+/**
+ * Ensure the `migrations` table exists and carries a `batch` column for
+ * batch-level rollbacks.
+ */
+export async function ensureMigrationBatchColumn(): Promise<void> {
+  const dialect = getDatabaseDialect()
+
+  if (dialect === 'postgres') {
+    await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+      id SERIAL PRIMARY KEY,
+      migration TEXT NOT NULL UNIQUE,
+      batch INTEGER NOT NULL DEFAULT 1,
+      executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`)
+    try {
+      await runExec('ALTER TABLE migrations ADD COLUMN IF NOT EXISTS batch INTEGER NOT NULL DEFAULT 1')
+    }
+    catch {
+      // Column already exists
+    }
+    return
+  }
+
+  if (dialect === 'mysql') {
+    await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      migration VARCHAR(255) NOT NULL UNIQUE,
+      batch INT NOT NULL DEFAULT 1,
+      executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`)
+    const cols = await runQuery(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'migrations' AND column_name = 'batch'`)
+    if (cols.length === 0) {
+      await runExec('ALTER TABLE migrations ADD COLUMN batch INT NOT NULL DEFAULT 1')
+    }
+    return
+  }
+
+  // SQLite
+  await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    migration TEXT NOT NULL UNIQUE,
+    batch INTEGER NOT NULL DEFAULT 1,
+    executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`)
+  const pragmaRows = await runQuery('PRAGMA table_info(migrations)')
+  const hasBatch = pragmaRows.some(row => String(row.name ?? '').toLowerCase() === 'batch')
+  if (!hasBatch) {
+    await runExec('ALTER TABLE migrations ADD COLUMN batch INTEGER NOT NULL DEFAULT 1')
+  }
+}
+
+/**
+ * Return the highest recorded migration batch number (0 if none).
+ */
+export async function getLastMigrationBatch(): Promise<number> {
+  await ensureMigrationBatchColumn()
+  const rows = await runQuery('SELECT MAX(batch) AS max_batch FROM migrations')
+  return Number(rows[0]?.max_batch ?? 0)
+}
+
+/**
+ * Return applied migrations ordered by `batch DESC, id DESC`.
+ */
+export async function getAppliedMigrations(): Promise<AppliedMigrationRecord[]> {
+  await ensureMigrationBatchColumn()
+  const rows = await runQuery('SELECT id, migration, batch, executed_at FROM migrations ORDER BY batch DESC, id DESC')
+  return rows.map(row => ({
+    id: Number(row.id ?? 0),
+    migration: String(row.migration ?? ''),
+    batch: Number(row.batch ?? 1),
+    executedAt: row.executed_at != null ? String(row.executed_at) : undefined,
+  }))
+}
+
+/**
+ * Record one or more migration filenames in `migrations` under the next (or
+ * specified) batch number.
+ */
+export async function recordMigrationBatch(migrations: string[], batch?: number): Promise<number> {
+  await ensureMigrationBatchColumn()
+  const targetBatch = batch ?? ((await getLastMigrationBatch()) + 1)
+  const dialect = getDatabaseDialect()
+
+  for (const migration of migrations) {
+    if (dialect === 'postgres') {
+      await runExec(
+        'INSERT INTO migrations (migration, batch) VALUES (?, ?) ON CONFLICT (migration) DO UPDATE SET batch = EXCLUDED.batch',
+        [migration, targetBatch],
+      )
+    }
+    else if (dialect === 'mysql') {
+      await runExec(
+        'INSERT INTO migrations (migration, batch) VALUES (?, ?) ON DUPLICATE KEY UPDATE batch = VALUES(batch)',
+        [migration, targetBatch],
+      )
+    }
+    else {
+      await runExec(
+        'INSERT OR REPLACE INTO migrations (migration, batch) VALUES (?, ?)',
+        [migration, targetBatch],
+      )
+    }
+  }
+  return targetBatch
+}
+
+function findMigrationFilePath(dir: string, migrationName: string): string | null {
+  const direct = join(dir, migrationName)
+  if (existsSync(direct)) return direct
+  if (!migrationName.endsWith('.sql')) {
+    const withSql = join(dir, `${migrationName}.sql`)
+    if (existsSync(withSql)) return withSql
+  }
+  return null
+}
+
+/**
+ * Roll back applied migrations by latest batch, explicit `batch`, or `step` count.
+ */
+export async function rollbackMigrations(options: RollbackOptions = {}): Promise<RollbackResult> {
+  assertDestructiveCommandAllowed('migrate:rollback')
+
+  await ensureMigrationBatchColumn()
+  const applied = await getAppliedMigrations()
+  if (applied.length === 0) {
+    return { rolledBack: [], statements: [], pretended: Boolean(options.pretend) }
+  }
+
+  let targets: AppliedMigrationRecord[]
+  let targetBatch: number | undefined
+
+  if (options.step !== undefined) {
+    const count = Math.max(0, Math.floor(options.step))
+    targets = applied.slice(0, count)
+  }
+  else if (options.batch !== undefined) {
+    targetBatch = Math.floor(options.batch)
+    targets = applied.filter(row => row.batch === targetBatch)
+  }
+  else {
+    targetBatch = applied[0]!.batch
+    targets = applied.filter(row => row.batch === targetBatch)
+  }
+
+  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory()
+  const pretendMode = Boolean(options.pretend)
+  const rolledBack: string[] = []
+  const statements: RollbackStatement[] = []
+
+  for (const record of targets) {
+    const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
+    const downStatements = filePath && existsSync(filePath)
+      ? extractDownStatements(readFileSync(filePath, 'utf8'))
+      : []
+
+    for (const stmt of downStatements) {
+      statements.push({ migration: record.migration, sql: stmt })
+      if (pretendMode) {
+        recordPretendedQuery(stmt, [])
+      }
+      else {
+        await runExec(stmt)
+      }
+    }
+
+    if (!pretendMode) {
+      await runExec('DELETE FROM migrations WHERE migration = ?', [record.migration])
+    }
+    rolledBack.push(record.migration)
+  }
+
+  return {
+    rolledBack,
+    statements,
+    batch: targetBatch,
+    pretended: pretendMode,
+  }
+}
+
+/**
+ * Roll back migrations and re-run them cleanly (and optionally run seeders).
+ */
+export async function refreshMigrations(options: RefreshOptions = {}): Promise<RefreshResult> {
+  assertDestructiveCommandAllowed('migrate:refresh')
+
+  await ensureMigrationBatchColumn()
+  const applied = await getAppliedMigrations()
+  const stepCount = options.step !== undefined ? Math.max(0, Math.floor(options.step)) : applied.length
+
+  const rollbackResult = stepCount > 0
+    ? await rollbackMigrations({ step: stepCount, migrationsDir: options.migrationsDir })
+    : { rolledBack: [], statements: [], pretended: false }
+
+  const migrated: string[] = []
+
+  if (options.migrationsDir && existsSync(options.migrationsDir)) {
+    const files = readdirSync(options.migrationsDir)
+      .filter(f => f.endsWith('.sql'))
+      .sort()
+    const stillApplied = new Set((await getAppliedMigrations()).map(m => m.migration))
+    const nextBatch = (await getLastMigrationBatch()) + 1
+
+    for (const file of files) {
+      if (stillApplied.has(file)) continue
+      const content = readFileSync(join(options.migrationsDir, file), 'utf8')
+      const upStatements = splitSqlStatements(extractUpSql(content))
+      for (const stmt of upStatements) {
+        await runExec(stmt)
+      }
+      await recordMigrationBatch([file], nextBatch)
+      migrated.push(file)
+    }
+  }
+  else {
+    const { runDatabaseMigration } = await import('./migrations')
+    const result = await runDatabaseMigration()
+    if (result.isErr) throw result.error
+    const nowApplied = await getAppliedMigrations()
+    migrated.push(...nowApplied.map(m => m.migration))
+  }
+
+  let seeded = false
+  if (options.seed) {
+    if (typeof options.seeder === 'function') {
+      await options.seeder()
+    }
+    else {
+      const { seed } = await import('./seeder')
+      await seed()
+    }
+    seeded = true
+  }
+
+  return {
+    rolledBack: rollbackResult.rolledBack,
+    migrated,
+    seeded,
+  }
+}
+
+/**
+ * Drop all user tables (and optionally views) in the active database.
+ * Respects `assertDestructiveCommandAllowed('db:wipe')`.
+ */
+export async function wipeDatabase(options: WipeOptions = {}): Promise<WipeResult> {
+  assertDestructiveCommandAllowed('db:wipe')
+
+  const dialect = options.dialect ?? getDatabaseDialect()
+  const dropViews = options.dropViews ?? true
+  const droppedViews: string[] = []
+  const droppedTables: string[] = []
+
+  if (dialect === 'postgres') {
+    if (dropViews) {
+      const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = 'public'`)
+      for (const row of views) {
+        const name = String(row.table_name ?? '')
+        if (!name) continue
+        assertSafeIdentifier(name, { context: 'wipe view' })
+        await runExec(`DROP VIEW IF EXISTS "${name}" CASCADE`)
+        droppedViews.push(name)
+      }
+    }
+    const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`)
+    for (const row of tables) {
+      const name = String(row.table_name ?? '')
+      if (!name) continue
+      assertSafeIdentifier(name, { context: 'wipe table' })
+      await runExec(`DROP TABLE IF EXISTS "${name}" CASCADE`)
+      droppedTables.push(name)
+    }
+    return { droppedTables, droppedViews }
+  }
+
+  if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
+    await runExec('SET FOREIGN_KEY_CHECKS = 0')
+    try {
+      if (dropViews) {
+        const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = DATABASE()`)
+        for (const row of views) {
+          const name = String(row.table_name ?? row.TABLE_NAME ?? '')
+          if (!name) continue
+          assertSafeIdentifier(name, { context: 'wipe view' })
+          await runExec(`DROP VIEW IF EXISTS \`${name}\``)
+          droppedViews.push(name)
+        }
+      }
+      const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`)
+      for (const row of tables) {
+        const name = String(row.table_name ?? row.TABLE_NAME ?? '')
+        if (!name) continue
+        assertSafeIdentifier(name, { context: 'wipe table' })
+        await runExec(`DROP TABLE IF EXISTS \`${name}\``)
+        droppedTables.push(name)
+      }
+    }
+    finally {
+      await runExec('SET FOREIGN_KEY_CHECKS = 1')
+    }
+    return { droppedTables, droppedViews }
+  }
+
+  // SQLite
+  await runExec('PRAGMA foreign_keys = OFF')
+  try {
+    if (dropViews) {
+      const views = await runQuery(`SELECT name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC`)
+      for (const row of views) {
+        const name = String(row.name ?? '')
+        if (!name) continue
+        assertSafeIdentifier(name, { context: 'wipe view' })
+        await runExec(`DROP VIEW IF EXISTS "${name}"`)
+        droppedViews.push(name)
+      }
+    }
+    const tables = await runQuery(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC`)
+    for (const row of tables) {
+      const name = String(row.name ?? '')
+      if (!name) continue
+      assertSafeIdentifier(name, { context: 'wipe table' })
+      await runExec(`DROP TABLE IF EXISTS "${name}"`)
+      droppedTables.push(name)
+    }
+  }
+  finally {
+    await runExec('PRAGMA foreign_keys = ON')
+  }
+
+  return { droppedTables, droppedViews }
+}

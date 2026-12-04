@@ -1,9 +1,21 @@
-import { resolveQueueDriver } from './driver'
 import type { JobOptions } from '@stacksjs/types'
-import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
+import type { JobEnvelope } from './envelope'
+import type { JobMiddleware } from './middleware'
 import { runNamedAction } from './action-runner'
+import { resolveQueueDriver } from './driver'
+import {
+  assertEnvelopeSerializable,
+  captureContextSnapshot,
+  createEnvelope,
+  encryptEnvelopePayload,
+  runWithContextSnapshot,
+  serializeEnvelope,
+} from './envelope'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
-import { getFakeQueue, isFaked } from './testing'
+import { registerInlineJob } from './inline-registry'
+import { runJobMiddleware } from './middleware'
+import { getFakeQueue as getFakeQueueSync, isFaked as isFakedSync } from './testing'
+import { resolveAfterCommitDefault } from './utils'
 
 let testingModule: Promise<typeof import('./testing')> | undefined
 let databaseModule: Promise<typeof import('@stacksjs/database/runtime')> | undefined
@@ -12,35 +24,19 @@ function getQueueDriver(): string {
   return resolveQueueDriver()
 }
 
-/**
- * Stacks Job class for file-based jobs
- *
- * Supports both definition (in app/Jobs/*.ts) and dispatch.
- * Inspired by Laravel's dispatchable jobs.
- *
- * @example
- * ```typescript
- * // app/Jobs/SendWelcomeEmail.ts
- * export default new Job({
- *   name: 'SendWelcomeEmail',
- *   queue: 'emails',
- *   tries: 3,
- *   backoff: [10, 30, 60],
- *
- *   async handle(payload: { email: string }) {
- *     await sendEmail(payload.email)
- *   },
- * })
- *
- * // Dispatching:
- * import SendWelcomeEmail from '~/app/Jobs/SendWelcomeEmail'
- *
- * await SendWelcomeEmail.dispatch({ email: 'user@example.com' })
- * await SendWelcomeEmail.dispatchIf(user.isNew, { email: user.email })
- * await SendWelcomeEmail.dispatchAfter(60, { email: user.email })
- * await SendWelcomeEmail.dispatchNow({ email: user.email })
- * ```
- */
+export interface JobConstructorOptions<T = unknown> extends JobOptions<T> {
+  queue?: string
+  timeout?: number
+  /** Native middleware executed in order around `handle(payload)`. */
+  middleware?: JobMiddleware[]
+  /** Encrypt the serialized job payload with `APP_KEY` before persisting. */
+  encrypted?: boolean
+  /** Laravel-style alias for `encrypted`. */
+  shouldBeEncrypted?: boolean
+  /** Override transaction commit buffering (`true` = defer until commit, `false` = dispatch immediately). */
+  afterCommit?: boolean
+}
+
 /**
  * The payload argument list for a job.
  *
@@ -62,8 +58,11 @@ export class Job<T = unknown> {
   backoff: JobOptions['backoff']
   backoffConfig: JobOptions['backoffConfig']
   enabled: JobOptions['enabled']
+  middleware?: JobMiddleware[]
+  encrypted?: boolean
+  afterCommit?: boolean
 
-  constructor(options: JobOptions<T> & { queue?: string; timeout?: number }) {
+  constructor(options: JobConstructorOptions<T>) {
     this.name = options.name
     this.description = options.description
     this.handle = options.handle
@@ -75,17 +74,17 @@ export class Job<T = unknown> {
     this.backoff = options.backoff
     this.backoffConfig = options.backoffConfig
     this.enabled = options.enabled
+    this.middleware = options.middleware
+    this.encrypted = options.encrypted ?? options.shouldBeEncrypted
+    this.afterCommit = options.afterCommit
   }
 
   /**
    * Dispatch the job to the configured queue driver.
    *
-   * The payload is generic so callers get compile-time checking when
-   * the job declares its expected shape — e.g. `JobAction<{ userId: number }>`
-   * rejects `dispatch({ usrId: 1 })` at the type level. Defaults to
-   * `unknown` (not `any`) so dispatchers that DON'T set a generic still
-   * force callers to narrow before reading properties off the
-   * downstream handler. (stacksjs/stacks#1872 Q-9.)
+   * Respects active database transactions (`afterCommit` / `QUEUE_AFTER_COMMIT`
+   * / `config.queue.afterCommit`), `FakeQueue`, `Context` propagation, and
+   * payload encryption (`encrypted: true`).
    */
   async dispatch(...[payload]: JobPayloadArgs<T>): Promise<void> {
     // Check if queue is faked (testing mode)
@@ -98,33 +97,68 @@ export class Job<T = unknown> {
         queue: this.queue,
         tries: this.tries,
         timeout: this.timeout,
+        encrypted: this.encrypted,
       })
       return
     }
 
+    // Transaction-aware buffering (matching `job()` in ./job.ts).
+    // Only touch databaseModule/config when not explicitly opted out, and check
+    // afterCommit synchronously where possible to avoid extra microtask yields.
+    const envAfterCommit = process.env.QUEUE_AFTER_COMMIT
+    const explicitlyDisabled = this.afterCommit === false
+      || (this.afterCommit === undefined && (envAfterCommit === 'false' || envAfterCommit === '0'))
+    if (!explicitlyDisabled) {
+      const dbRuntime = await (databaseModule ??= import('@stacksjs/database/runtime').catch((error) => {
+        databaseModule = undefined
+        throw error
+      }))
+      if (dbRuntime.isInTransaction()) {
+        const shouldDefer = this.afterCommit === true || (await resolveAfterCommitDefault()) !== false
+        if (shouldDefer) {
+          const snapshot = captureContextSnapshot()
+          const enqueued = dbRuntime.enqueueAfterCommit(async () => {
+            await runWithContextSnapshot(snapshot, () => this.dispatchImmediate(payload))
+          })
+          if (enqueued) return
+        }
+      }
+    }
+
+    await this.dispatchImmediate(payload)
+  }
+
+  private async dispatchImmediate(payload: T | undefined, opts?: { delay?: number }): Promise<void> {
     const driver = getQueueDriver()
 
     if (driver === 'sync') {
+      if (opts?.delay && opts.delay > 0) {
+        await new Promise(resolve => setTimeout(resolve, opts.delay! * 1000))
+      }
       await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
     }
+    else if (driver === 'memory') {
+      await this.dispatchToMemory(payload, opts)
+    }
+    else if (driver === 'sqs') {
+      await this.dispatchToSqs(payload, opts)
+    }
     else if (driver === 'redis') {
-      await this.dispatchToRedis(payload)
+      await this.dispatchToRedis(payload, opts)
     }
     else if (driver === 'database') {
-      await this.dispatchToDatabase(payload)
+      await this.dispatchToDatabase(payload, opts)
     }
-    // Stubbed-but-advertised drivers OR unknown driver — loud-fail
-    // instead of silently degrading to inline sync (stacksjs/stacks#1872 Q-1).
-    else if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
+    else if (driver === 'beanstalkd') {
       throw new Error(
         `[queue] Driver "${driver}" is not implemented yet. `
-        + `Set QUEUE_DRIVER to one of: redis, database, sync.`,
+        + `Set QUEUE_DRIVER to one of: redis, database, sqs, memory, sync.`,
       )
     }
     else {
       throw new Error(
         `[queue] Unknown QUEUE_DRIVER "${driver}". `
-        + `Allowed values: redis, database, sync.`,
+        + `Allowed values: redis, database, sqs, memory, sync.`,
       )
     }
 
@@ -160,12 +194,13 @@ export class Job<T = unknown> {
    * Dispatch with a delay (in seconds).
    */
   async dispatchAfter(delaySeconds: number, ...[payload]: JobPayloadArgs<T>): Promise<void> {
-    if (isFaked()) {
-      getFakeQueue()?.dispatch(this.name || 'UnknownJob', payload, {
+    if (isFakedSync()) {
+      getFakeQueueSync()?.dispatch(this.name || 'UnknownJob', payload, {
         queue: this.queue,
         delay: delaySeconds,
         tries: this.tries,
         timeout: this.timeout,
+        encrypted: this.encrypted,
       })
       return
     }
@@ -180,68 +215,119 @@ export class Job<T = unknown> {
       return this.dispatchToDatabase(payload, { delay: delaySeconds })
     }
 
+    if (driver === 'memory') {
+      return this.dispatchToMemory(payload, { delay: delaySeconds })
+    }
+
+    if (driver === 'sqs') {
+      return this.dispatchToSqs(payload, { delay: delaySeconds })
+    }
+
     if (driver === 'sync') {
       await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000))
       return await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
     }
 
-    if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
+    if (driver === 'beanstalkd') {
       throw new Error(
         `[queue] Driver "${driver}" is not implemented yet. `
-        + `Set QUEUE_DRIVER to one of: redis, database, sync.`,
+        + `Set QUEUE_DRIVER to one of: redis, database, sqs, memory, sync.`,
       )
     }
 
     throw new Error(
       `[queue] Unknown QUEUE_DRIVER "${driver}". `
-      + `Allowed values: redis, database, sync.`,
+      + `Allowed values: redis, database, sqs, memory, sync.`,
     )
   }
 
   /**
    * Execute the job immediately, bypassing the queue.
+   * Preserves active `Context` in an isolated scope and runs any configured
+   * `middleware` around `handle(payload)`.
    */
   async dispatchNow(...[payload]: JobPayloadArgs<T>): Promise<void> {
-    if (typeof this.handle === 'function') {
-      await this.handle(payload as T)
+    const snapshot = captureContextSnapshot()
+    await runWithContextSnapshot(snapshot, async () => {
+      const execute = async (): Promise<void> => {
+        if (typeof this.handle === 'function') {
+          await this.handle(payload as T)
+        }
+        else if (typeof this.action === 'string') {
+          await runNamedAction(this.action)
+        }
+        else if (typeof this.action === 'function') {
+          await (this.action as () => unknown | Promise<unknown>)()
+        }
+        else {
+          throw new Error(`Job ${this.name} does not have a valid handler`)
+        }
+      }
+
+      if (this.middleware && this.middleware.length > 0) {
+        await runJobMiddleware(
+          this.middleware,
+          {
+            jobName: this.name || this.constructor.name || 'UnknownJob',
+            payload,
+            attempt: 1,
+            maxTries: typeof this.tries === 'number' ? this.tries : 1,
+            queue: this.queue || 'default',
+            throwOnRelease: false,
+          },
+          execute,
+        )
+      }
+      else {
+        await execute()
+      }
+    })
+  }
+
+  private buildPlainEnvelope(payload?: unknown, registerInline = false): JobEnvelope {
+    const jobName = this.name ?? this.constructor.name
+    let inlineJobKey: string | undefined
+    if (registerInline && (typeof this.handle === 'function' || this.action)) {
+      inlineJobKey = `inline:${jobName}:${crypto.randomUUID()}`
+      registerInlineJob(inlineJobKey, {
+        name: jobName,
+        handle: this.handle as ((payload: any, context?: any) => unknown) | undefined,
+        action: this.action as string | (() => unknown) | undefined,
+        middleware: this.middleware,
+        tries: typeof this.tries === 'number' ? this.tries : undefined,
+        timeout: this.timeout,
+        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+        encrypted: this.encrypted,
+      })
     }
-    else if (typeof this.action === 'string') {
-      await runNamedAction(this.action)
-    }
-    else if (typeof this.action === 'function') {
-      await (this.action as () => unknown | Promise<unknown>)()
-    }
-    else {
-      throw new Error(`Job ${this.name} does not have a valid handler`)
-    }
+
+    return createEnvelope(
+      jobName,
+      payload,
+      {
+        queue: this.queue ?? 'default',
+        tries: typeof this.tries === 'number' ? this.tries : undefined,
+        timeout: this.timeout,
+        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+      },
+      undefined,
+      undefined,
+      {
+        encrypted: this.encrypted,
+        inlineJobKey,
+      },
+    )
   }
 
   private async dispatchToDatabase(payload?: any, opts?: { delay?: number }): Promise<void> {
     const now = Math.floor(Date.now() / 1000)
     const availableAt = opts?.delay ? now + opts.delay : now
 
-    // Unified envelope (stacksjs/stacks#1884 Q-6) — see job.ts for
-    // the full rationale.
-    const envelope = createEnvelope(this.name ?? this.constructor.name, payload, {
-      queue: this.queue ?? 'default',
-      tries: typeof this.tries === 'number' ? this.tries : undefined,
-      timeout: this.timeout,
-      backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
-    })
-
-    /*
-     * Serialized through the guard, and before the database module is even
-     * loaded (stacksjs/stacks#2282 item 6).
-     *
-     * This is the dispatch path `docs/basics/jobs.md` teaches — `new Job({...})`
-     * in `app/Jobs/*.ts`, then `.dispatch(payload)` — so it is the one most
-     * payloads actually travel down, and it was the one still calling
-     * `JSON.stringify` by hand. A BigInt anywhere in the payload threw from
-     * inside JSON, naming neither the job nor the property, with a connection
-     * already taken for a row that was never going to be written. See the
-     * round-trip contract in ./envelope for what else JSON costs a payload —
-     * `undefined` dropped, `Date` flattened to a string.
-     */
+    // Build and serialize synchronously before awaiting databaseModule (unless encrypted)
+    let envelope = this.buildPlainEnvelope(payload, false)
+    if (this.encrypted) {
+      envelope = await encryptEnvelopePayload(envelope)
+    }
     const payloadJson = serializeEnvelope(envelope)
 
     const { db } = await (databaseModule ??= import('@stacksjs/database/runtime').catch((error) => {
@@ -262,32 +348,45 @@ export class Job<T = unknown> {
       .execute()
   }
 
-  private async dispatchToRedis(payload?: any, opts?: { delay?: number }): Promise<void> {
-    // Same envelope as the database path (stacksjs/stacks#1884 Q-6) —
-    // bun-queue takes the envelope as opaque data; the worker side
-    // parses through `parseEnvelope` regardless of driver.
-    const envelope = createEnvelope(this.name ?? this.constructor.name, payload, {
-      queue: this.queue ?? 'default',
-      tries: typeof this.tries === 'number' ? this.tries : undefined,
+  private async dispatchToMemory(payload?: any, opts?: { delay?: number }): Promise<void> {
+    let envelope = this.buildPlainEnvelope(payload, true)
+    if (this.encrypted) {
+      envelope = await encryptEnvelopePayload(envelope)
+    }
+    const payloadJson = serializeEnvelope(envelope)
+    const { getMemoryQueue } = await import('./drivers/memory')
+    getMemoryQueue(this.queue || 'default').push(payloadJson, {
+      queue: this.queue || 'default',
+      delay: opts?.delay,
+      maxTries: typeof this.tries === 'number' ? this.tries : undefined,
       timeout: this.timeout,
       backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
     })
+  }
 
-    /*
-     * Built and checked first — before the driver module is loaded, before the
-     * config is read, and so before a socket is opened
-     * (stacksjs/stacks#2282 item 6). bun-queue stringifies `data` itself
-     * several layers down, so an unserializable payload surfaced there as the
-     * bare TypeError this replaces: no job name, no property, and a live Redis
-     * connection held for a job that could never be enqueued.
-     */
+  private async dispatchToSqs(payload?: any, opts?: { delay?: number }): Promise<void> {
+    let envelope = this.buildPlainEnvelope(payload, false)
+    if (this.encrypted) {
+      envelope = await encryptEnvelopePayload(envelope)
+    }
+    const payloadJson = serializeEnvelope(envelope)
+    const { getConfiguredSqsQueue } = await import('./drivers/sqs')
+    const sqs = await getConfiguredSqsQueue(this.queue || 'default')
+    await sqs.sendMessage(payloadJson, {
+      queue: this.queue || 'default',
+      delaySeconds: opts?.delay,
+    })
+  }
+
+  private async dispatchToRedis(payload?: any, opts?: { delay?: number }): Promise<void> {
+    let envelope = this.buildPlainEnvelope(payload, false)
+    if (this.encrypted) {
+      envelope = await encryptEnvelopePayload(envelope)
+    }
     assertEnvelopeSerializable(envelope)
 
     const { sharedRedisQueue } = await import('./drivers/redis')
     const { queue: queueConfig } = await import('@stacksjs/config')
-    // Typed end-to-end via `StacksOptions['queue']` —
-    // stacksjs/stacks#1875 T-6 dropped the `as any` cast that
-    // escaped that typing.
     const redisConfig = queueConfig?.connections?.redis
 
     if (!redisConfig) {

@@ -64,5 +64,21 @@
   },
   "dependencies": {
     "@stacksjs/path": "workspace:*"
+  },
+  "peerDependencies": {
+    "@stacksjs/database": "workspace:*",
+    "@stacksjs/queue": "workspace:*",
+    "@stacksjs/utils": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@stacksjs/database": {
+      "optional": true
+    },
+    "@stacksjs/queue": {
+      "optional": true
+    },
+    "@stacksjs/utils": {
+      "optional": true
+    }
   }
 }

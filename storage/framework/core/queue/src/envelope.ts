@@ -34,6 +34,9 @@
  * is documented under "JSON round-trip contract" above `serializeEnvelope`.
  */
 
+import type { ContextSnapshot } from '@stacksjs/utils'
+import { Context } from '@stacksjs/utils'
+
 /**
  * Current envelope version. Bump when you change the shape of
  * `JobEnvelope` in a way that older workers couldn't deserialize.
@@ -72,12 +75,44 @@ export interface JobLeaseOptions {
   ttlSeconds: number
 }
 
+/**
+ * A single serializable step remaining in a native job chain (`Bus.chain`).
+ */
+export interface SerializableChainStep {
+  jobName: string
+  payload?: unknown
+  options?: JobEnvelopeOptions & { delay?: number, encrypted?: boolean }
+  /** Process-local fallback handler token when the step is an inline `new Job(...)`. */
+  inlineJobKey?: string
+}
+
+/**
+ * Serializable chain metadata persisted inside the job envelope so worker
+ * restarts continue executing remaining chain steps in strict order.
+ */
+export interface ChainEnvelopeState {
+  chainId: string
+  stepIndex: number
+  totalSteps: number
+  queue?: string
+  connection?: string
+  remaining: SerializableChainStep[]
+  catchJob?: { jobName: string, payload?: unknown }
+}
+
+export interface JobEnvelopeExtra {
+  encrypted?: boolean
+  contextSnapshot?: ContextSnapshot
+  chain?: ChainEnvelopeState
+  inlineJobKey?: string
+}
+
 export interface JobEnvelope {
   jobName: string
   payload: unknown
   options?: JobEnvelopeOptions
   envelopeVersion: number
-  /** ISO 8601 UTC. Useful for diagnosing \"job sat in queue for X\" cases. */
+  /** ISO 8601 UTC. Useful for diagnosing "job sat in queue for X" cases. */
   dispatchedAt: string
   /**
    * The trace id of whatever dispatched this.
@@ -99,10 +134,52 @@ export interface JobEnvelope {
    * context in development and lost it on every real queue.
    */
   context?: unknown
+  /** True when `payload` holds an `@stacksjs/security` ciphertext string. */
+  encrypted?: boolean
+  /** Dehydrated `@stacksjs/utils` `Context` snapshot (visible & hidden keys). */
+  contextSnapshot?: ContextSnapshot
+  /** Remaining steps in a native `Bus.chain(...)` sequence. */
+  chain?: ChainEnvelopeState
+  /** Process-local fallback key for inline `new Job(...)` handlers. */
+  inlineJobKey?: string
 }
 
 /**
- * Construct a fresh envelope for an outgoing dispatch. Both drivers
+ * Capture the active `Context` snapshot when non-empty, or `undefined` when
+ * both visible and hidden stores are empty.
+ */
+export function captureContextSnapshot(): ContextSnapshot | undefined {
+  try {
+    const snapshot = Context.dehydrate()
+    const hasData = Object.keys(snapshot.data).length > 0
+    const hasHidden = Object.keys(snapshot.hidden).length > 0
+    if (!hasData && !hasHidden)
+      return undefined
+    return snapshot
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * Execute `fn` inside a fresh `Context.scope(...)` hydrated with `snapshot`
+ * (if provided). Prevents context leakage between sequential jobs on a worker.
+ */
+export function runWithContextSnapshot<T>(
+  snapshot: ContextSnapshot | undefined,
+  fn: () => T,
+): T {
+  return Context.scope(() => {
+    if (snapshot) {
+      Context.hydrate(snapshot)
+    }
+    return fn()
+  })
+}
+
+/**
+ * Construct a fresh envelope for an outgoing dispatch. All drivers
  * call this — single source of truth for the on-the-wire shape.
  */
 export function createEnvelope(
@@ -111,7 +188,9 @@ export function createEnvelope(
   options?: JobEnvelopeOptions,
   traceId?: string,
   context?: unknown,
+  extra?: JobEnvelopeExtra,
 ): JobEnvelope {
+  const snapshot = extra?.contextSnapshot !== undefined ? extra.contextSnapshot : captureContextSnapshot()
   return {
     jobName,
     payload,
@@ -120,6 +199,58 @@ export function createEnvelope(
     dispatchedAt: new Date().toISOString(),
     ...(traceId ? { traceId } : {}),
     ...(context !== undefined ? { context } : {}),
+    ...(extra?.encrypted ? { encrypted: true } : {}),
+    ...(snapshot ? { contextSnapshot: snapshot } : {}),
+    ...(extra?.chain ? { chain: extra.chain } : {}),
+    ...(extra?.inlineJobKey ? { inlineJobKey: extra.inlineJobKey } : {}),
+  }
+}
+
+/**
+ * Encrypt an envelope's `payload` in place (returning a new envelope with
+ * `encrypted: true` and `payload` replaced by ciphertext from `@stacksjs/security`).
+ *
+ * Validates JSON serializability of the original payload first so BigInt /
+ * circular-reference errors still report the exact offending property path.
+ */
+export async function encryptEnvelopePayload(envelope: JobEnvelope): Promise<JobEnvelope> {
+  // Validate the plaintext payload against the JSON round-trip contract first.
+  assertEnvelopeSerializable(envelope)
+  const { encrypt } = await import('@stacksjs/security')
+  const serialized = JSON.stringify(envelope.payload === undefined ? null : envelope.payload)
+  const ciphertext = await encrypt(serialized)
+  return {
+    ...envelope,
+    payload: ciphertext,
+    encrypted: true,
+  }
+}
+
+/**
+ * Transparently decrypt an encrypted job envelope's `payload` using
+ * `@stacksjs/security`'s `decrypt()` (which automatically falls back across
+ * `APP_PREVIOUS_KEYS` during key rotation). No-op when `envelope.encrypted`
+ * is not `true`.
+ */
+export async function decryptEnvelopePayload(envelope: JobEnvelope): Promise<JobEnvelope> {
+  if (!envelope.encrypted)
+    return envelope
+  if (typeof envelope.payload !== 'string') {
+    throw new Error(`[queue] Encrypted job "${envelope.jobName}" has non-string ciphertext payload`)
+  }
+  const { decrypt } = await import('@stacksjs/security')
+  const plaintext = await decrypt(envelope.payload)
+  let decoded: unknown
+  try {
+    decoded = JSON.parse(plaintext)
+  }
+  catch (cause) {
+    throw new Error(`[queue] Decrypted payload for job "${envelope.jobName}" is not valid JSON`, { cause })
+  }
+  return {
+    ...envelope,
+    payload: decoded,
+    encrypted: false,
   }
 }
 
@@ -432,6 +563,10 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
       // the symptom was every job logging under an id of its own.
       ...(typeof obj.traceId === 'string' && obj.traceId ? { traceId: obj.traceId } : {}),
       ...(obj.context !== undefined ? { context: obj.context } : {}),
+      ...(obj.encrypted === true ? { encrypted: true } : {}),
+      ...(isContextSnapshot(obj.contextSnapshot) ? { contextSnapshot: obj.contextSnapshot } : {}),
+      ...(isChainState(obj.chain) ? { chain: obj.chain } : {}),
+      ...(typeof obj.inlineJobKey === 'string' && obj.inlineJobKey ? { inlineJobKey: obj.inlineJobKey } : {}),
     }
     return { ok: true, envelope, source: 'v1' }
   }
@@ -496,4 +631,26 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
   }
 
   return { ok: false, reason: 'missing-job-name' }
+}
+
+function isContextSnapshot(value: unknown): value is ContextSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.data === 'object' && record.data !== null && !Array.isArray(record.data)
+    && typeof record.hidden === 'object' && record.hidden !== null && !Array.isArray(record.hidden)
+  )
+}
+
+function isChainState(value: unknown): value is ChainEnvelopeState {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.chainId === 'string'
+    && typeof record.stepIndex === 'number'
+    && typeof record.totalSteps === 'number'
+    && Array.isArray(record.remaining)
+  )
 }

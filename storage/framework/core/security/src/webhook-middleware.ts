@@ -1,0 +1,407 @@
+import { createHash } from 'node:crypto'
+import type { VerifyWebhookOptions, WebhookProvider } from './webhook'
+import { InvalidWebhookSignature, verifyWebhook } from './webhook'
+
+export interface WebhookRequest extends Request {
+  _rawBody?: string
+  _webhookDeliveryId?: string
+  _webhookProvider?: WebhookProvider
+}
+
+export interface WebhookHeaderNames {
+  /** Override header name carrying the signature. */
+  signature?: string
+  /** Override header name carrying the timestamp (Slack, Svix, Standard Webhooks). */
+  timestamp?: string
+  /** Override header name carrying the message/delivery ID. */
+  deliveryId?: string
+}
+
+/**
+ * Pluggable store for deduplicating inbound webhook deliveries.
+ */
+export interface WebhookIdempotencyStore {
+  has: (deliveryId: string) => Promise<boolean> | boolean
+  set: (deliveryId: string, ttlSeconds: number) => Promise<void> | void
+  /**
+   * Optional atomic claim operation: returns `true` if newly recorded,
+   * `false` if already present and unexpired.
+   */
+  acquire?: (deliveryId: string, ttlSeconds: number) => Promise<boolean> | boolean
+  /** Optional delete called if downstream processing throws so retries can proceed. */
+  delete?: (deliveryId: string) => Promise<void> | void
+}
+
+export interface VerifiedWebhookContext<TRequest extends WebhookRequest = WebhookRequest> {
+  request: TRequest
+  rawBody: string
+  deliveryId: string
+  provider: WebhookProvider
+}
+
+export interface InboundWebhookMiddlewareOptions<TRequest extends WebhookRequest = WebhookRequest> {
+  provider: WebhookProvider
+  /** Signing secret, list of active secrets (rotation), or async resolver. */
+  secret: string | string[] | (() => string | string[] | Promise<string | string[]>)
+  /** Timestamp tolerance window in seconds (default 300). */
+  toleranceSeconds?: number
+  /** Algorithm override for `'generic'` provider. */
+  algorithm?: VerifyWebhookOptions['algorithm']
+  /**
+   * Pluggable store for replay/duplicate delivery suppression.
+   * Defaults to an in-memory store per middleware instance.
+   * Pass `false` to explicitly disable idempotency deduplication.
+   */
+  idempotencyStore?: WebhookIdempotencyStore | false
+  /** How long (seconds) delivery IDs are remembered. Defaults to 86400 (24h). */
+  idempotencyTtlSeconds?: number
+  /** Custom header name overrides. */
+  headerNames?: WebhookHeaderNames
+  /** Optional hook invoked after signature verification & deduplication pass. */
+  onVerified?: (ctx: VerifiedWebhookContext<TRequest>) => Promise<void> | void
+  /** Override current clock (ms) for deterministic tests. */
+  now?: () => number
+}
+
+export type InboundWebhookMiddleware<TRequest extends WebhookRequest = WebhookRequest> = (
+  req: TRequest,
+  next: () => Promise<Response> | Response,
+) => Promise<Response>
+
+const DEFAULT_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
+const MAX_MEMORY_IDEMPOTENCY_ENTRIES = 50_000
+
+/**
+ * Default in-memory {@link WebhookIdempotencyStore} with TTL expiration
+ * and bounded size eviction.
+ */
+export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
+  private readonly seen = new Map<string, number>()
+  private readonly clock: () => number
+
+  constructor(options: { now?: () => number } = {}) {
+    this.clock = options.now ?? (() => Date.now())
+  }
+
+  private prune(now: number): void {
+    for (const [key, expiresAt] of this.seen) {
+      if (expiresAt <= now)
+        this.seen.delete(key)
+    }
+    while (this.seen.size >= MAX_MEMORY_IDEMPOTENCY_ENTRIES) {
+      const oldest = this.seen.keys().next().value
+      if (oldest === undefined) break
+      this.seen.delete(oldest)
+    }
+  }
+
+  has(deliveryId: string): boolean {
+    const expiresAt = this.seen.get(deliveryId)
+    if (expiresAt === undefined)
+      return false
+    if (expiresAt <= this.clock()) {
+      this.seen.delete(deliveryId)
+      return false
+    }
+    return true
+  }
+
+  set(deliveryId: string, ttlSeconds: number): void {
+    const now = this.clock()
+    if (!this.seen.has(deliveryId) && this.seen.size >= MAX_MEMORY_IDEMPOTENCY_ENTRIES)
+      this.prune(now)
+    this.seen.set(deliveryId, now + ttlSeconds * 1000)
+  }
+
+  acquire(deliveryId: string, ttlSeconds: number): boolean {
+    if (this.has(deliveryId))
+      return false
+    this.set(deliveryId, ttlSeconds)
+    return true
+  }
+
+  delete(deliveryId: string): void {
+    this.seen.delete(deliveryId)
+  }
+
+  clear(): void {
+    this.seen.clear()
+  }
+
+  get size(): number {
+    return this.seen.size
+  }
+}
+
+function getHeader(headers: Headers, names: string[]): string {
+  for (const name of names) {
+    const val = headers.get(name)
+    if (val !== null && val !== '')
+      return val
+  }
+  return ''
+}
+
+function readProviderHeaders(
+  provider: WebhookProvider,
+  headers: Headers,
+  overrides?: WebhookHeaderNames,
+): { signature: string, timestamp?: string, id?: string } {
+  const sigHeader = overrides?.signature
+  const tsHeader = overrides?.timestamp
+  const idHeader = overrides?.deliveryId
+
+  switch (provider) {
+    case 'stripe':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['stripe-signature']),
+      }
+    case 'github':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['x-hub-signature-256']),
+      }
+    case 'shopify':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['x-shopify-hmac-sha256']),
+      }
+    case 'linear':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['linear-signature']),
+        timestamp: tsHeader ? getHeader(headers, [tsHeader]) || undefined : undefined,
+      }
+    case 'slack':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['x-slack-signature']),
+        timestamp: getHeader(headers, tsHeader ? [tsHeader] : ['x-slack-request-timestamp']),
+      }
+    case 'svix':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['svix-signature', 'webhook-signature']),
+        timestamp: getHeader(headers, tsHeader ? [tsHeader] : ['svix-timestamp', 'webhook-timestamp']),
+        id: getHeader(headers, idHeader ? [idHeader] : ['svix-id', 'webhook-id']),
+      }
+    case 'standard-webhooks':
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['webhook-signature', 'svix-signature']),
+        timestamp: getHeader(headers, tsHeader ? [tsHeader] : ['webhook-timestamp', 'svix-timestamp']),
+        id: getHeader(headers, idHeader ? [idHeader] : ['webhook-id', 'svix-id']),
+      }
+    case 'signed':
+    case 'generic':
+    default:
+      return {
+        signature: getHeader(headers, sigHeader ? [sigHeader] : ['x-signature', 'x-webhook-signature']),
+      }
+  }
+}
+
+/**
+ * Extract a stable delivery identifier for webhook idempotency.
+ */
+export function extractWebhookDeliveryId(
+  provider: WebhookProvider,
+  headers: Headers,
+  rawBody: string,
+  overrideHeader?: string,
+): string {
+  if (overrideHeader) {
+    const custom = headers.get(overrideHeader)
+    if (custom)
+      return `${provider}:${custom}`
+  }
+
+  const directHeader = getHeader(headers, [
+    'svix-id',
+    'webhook-id',
+    'x-github-delivery',
+    'x-shopify-webhook-id',
+    'x-slack-request-id',
+    'x-webhook-id',
+    'x-delivery-id',
+  ])
+  if (directHeader)
+    return `${provider}:${directHeader}`
+
+  // Stripe and Linear embed stable event IDs in the JSON payload.
+  if (provider === 'stripe' || provider === 'linear' || headers.has('stripe-signature')) {
+    try {
+      const parsed = JSON.parse(rawBody) as { id?: unknown, webhookId?: unknown }
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.webhookId === 'string' && parsed.webhookId.length > 0)
+          return `${provider}:${parsed.webhookId}`
+        if (typeof parsed.id === 'string' && parsed.id.length > 0)
+          return `${provider}:${parsed.id}`
+      }
+    }
+    catch {
+      // Fall through to deterministic SHA-256 content hash.
+    }
+  }
+
+  const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
+  return `${provider}:sha256:${digest}`
+}
+
+/**
+ * Read the raw request body without consuming the stream for downstream handlers.
+ */
+async function readRawBodySafely(req: WebhookRequest): Promise<string> {
+  if (typeof req._rawBody === 'string')
+    return req._rawBody
+
+  let rawBody: string
+  if (typeof req.clone === 'function') {
+    rawBody = await req.clone().text()
+  }
+  else {
+    rawBody = await req.text()
+    // Preserve body readability for custom non-cloneable request objects.
+    Object.defineProperty(req, 'text', {
+      value: async () => rawBody,
+      configurable: true,
+    })
+    Object.defineProperty(req, 'json', {
+      value: async () => JSON.parse(rawBody),
+      configurable: true,
+    })
+  }
+
+  req._rawBody = rawBody
+  return rawBody
+}
+
+async function resolveSecrets(
+  secret: InboundWebhookMiddlewareOptions['secret'],
+): Promise<string[]> {
+  const resolved = typeof secret === 'function' ? await secret() : secret
+  return (Array.isArray(resolved) ? resolved : [resolved]).filter(s => typeof s === 'string' && s.length > 0)
+}
+
+/**
+ * Create a generic inbound webhook verification & deduplication middleware.
+ *
+ * - Reads raw request bytes via `req.clone().text()` and attaches `req._rawBody`
+ *   so downstream JSON/body handlers remain completely unaffected.
+ * - Verifies provider signature + replay window (returns `401` JSON on failure).
+ * - Deduplicates repeat deliveries using a pluggable {@link WebhookIdempotencyStore}
+ *   (returns `200 { duplicate: true }` on replays).
+ */
+export function createInboundWebhookMiddleware<TRequest extends WebhookRequest = WebhookRequest>(
+  options: InboundWebhookMiddlewareOptions<TRequest>,
+): InboundWebhookMiddleware<TRequest> {
+  const store: WebhookIdempotencyStore | null = options.idempotencyStore === false
+    ? null
+    : (options.idempotencyStore ?? new MemoryWebhookIdempotencyStore({ now: options.now }))
+  const ttlSeconds = options.idempotencyTtlSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SECONDS
+
+  return async (req: TRequest, next: () => Promise<Response> | Response): Promise<Response> => {
+    const rawBody = await readRawBodySafely(req)
+    const secrets = await resolveSecrets(options.secret)
+    const { signature, timestamp, id } = readProviderHeaders(options.provider, req.headers, options.headerNames)
+
+    let lastError: InvalidWebhookSignature | null = null
+    let verified = false
+
+    if (secrets.length === 0) {
+      lastError = new InvalidWebhookSignature('Webhook signing secret is empty', 'missing')
+    }
+    else {
+      for (const secret of secrets) {
+        try {
+          verifyWebhook(options.provider, secret, signature, rawBody, {
+            toleranceSeconds: options.toleranceSeconds,
+            algorithm: options.algorithm,
+            timestamp,
+            id,
+            now: options.now?.(),
+          })
+          verified = true
+          break
+        }
+        catch (err) {
+          if (err instanceof InvalidWebhookSignature) {
+            lastError = err
+            // Missing, malformed, or expired errors won't succeed with another secret.
+            if (err.reason !== 'mismatch')
+              break
+          }
+          else {
+            throw err
+          }
+        }
+      }
+    }
+
+    if (!verified) {
+      return new Response(
+        JSON.stringify({
+          error: 'Invalid webhook signature',
+          reason: lastError?.reason ?? 'mismatch',
+        }),
+        {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        },
+      )
+    }
+
+    const deliveryId = extractWebhookDeliveryId(
+      options.provider,
+      req.headers,
+      rawBody,
+      options.headerNames?.deliveryId,
+    )
+    req._webhookDeliveryId = deliveryId
+    req._webhookProvider = options.provider
+
+    if (store) {
+      let acquired: boolean
+      if (typeof store.acquire === 'function') {
+        acquired = await store.acquire(deliveryId, ttlSeconds)
+      }
+      else {
+        const alreadySeen = await store.has(deliveryId)
+        if (alreadySeen) {
+          acquired = false
+        }
+        else {
+          await store.set(deliveryId, ttlSeconds)
+          acquired = true
+        }
+      }
+
+      if (!acquired) {
+        return new Response(
+          JSON.stringify({ duplicate: true, deliveryId }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        )
+      }
+    }
+
+    try {
+      await options.onVerified?.({
+        request: req,
+        rawBody,
+        deliveryId,
+        provider: options.provider,
+      })
+
+      return await next()
+    }
+    catch (err) {
+      // Allow provider retries if downstream processing threw an unexpected error.
+      if (store?.delete) {
+        try {
+          await store.delete(deliveryId)
+        }
+        catch {
+          // Best-effort cleanup only.
+        }
+      }
+      throw err
+    }
+  }
+}

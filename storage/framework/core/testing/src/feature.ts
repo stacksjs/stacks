@@ -2,6 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import process from 'node:process'
+import type { AssertableJsonCallback, AssertableJsonPredicate, JsonStructure } from './assertable-json'
+import {
+  AssertableJson,
+  assertJsonMatchesStructure,
+  containsJsonFragment,
+  deepEqual,
+  isJsonSubset,
+  resolveJsonPath,
+} from './assertable-json'
 
 export function setupTestEnvironment(): void {
   const cleanup = initializeTestEnvironment()
@@ -158,6 +167,11 @@ export function isFrameworkSuite(firstFile: string = process.argv[1] ?? '', cwd:
  * })
  * ```
  */
+export type ValidationErrorExpectation =
+  | string
+  | readonly string[]
+  | Record<string, string | RegExp | readonly (string | RegExp)[]>
+
 export interface FeatureTestResponse {
   status: number
   /** `true` for a 2xx status, matching `Response.ok`. */
@@ -166,8 +180,31 @@ export interface FeatureTestResponse {
   text: () => Promise<string>
   json: <T = unknown>() => Promise<T>
   assertStatus: (expected: number) => FeatureTestResponse
-  assertJson: <T extends Record<string, unknown>>(partial: T) => Promise<FeatureTestResponse>
+  assertOk: () => FeatureTestResponse
+  assertCreated: () => FeatureTestResponse
+  assertAccepted: () => FeatureTestResponse
+  assertNoContent: () => FeatureTestResponse
+  assertUnauthorized: () => FeatureTestResponse
+  assertForbidden: () => FeatureTestResponse
+  assertNotFound: () => FeatureTestResponse
+  assertUnprocessable: () => FeatureTestResponse
+  assertRedirect: (uri?: string) => FeatureTestResponse
   assertHeader: (name: string, expected?: string | RegExp) => FeatureTestResponse
+  assertCookie: (name: string, value?: string) => FeatureTestResponse
+  assertCookieMissing: (name: string) => FeatureTestResponse
+  assertSee: (text: string, escape?: boolean) => Promise<FeatureTestResponse>
+  assertDontSee: (text: string, escape?: boolean) => Promise<FeatureTestResponse>
+  assertSeeInOrder: (values: readonly string[], escape?: boolean) => Promise<FeatureTestResponse>
+  assertJson: <T extends Record<string, unknown>>(partialOrCallback: T | AssertableJsonCallback) => Promise<FeatureTestResponse>
+  assertExactJson: (expected: unknown) => Promise<FeatureTestResponse>
+  assertJsonPath: (path: string, expected: unknown | AssertableJsonPredicate) => Promise<FeatureTestResponse>
+  assertJsonMissingPath: (path: string) => Promise<FeatureTestResponse>
+  assertJsonStructure: (structure: JsonStructure) => Promise<FeatureTestResponse>
+  assertJsonCount: (count: number, key?: string) => Promise<FeatureTestResponse>
+  assertJsonFragment: (fragment: Record<string, unknown>) => Promise<FeatureTestResponse>
+  assertJsonMissing: (fragment: Record<string, unknown>) => Promise<FeatureTestResponse>
+  assertJsonValidationErrors: (keys: ValidationErrorExpectation, responseKey?: string | null) => Promise<FeatureTestResponse>
+  assertJsonMissingValidationErrors: (keys?: string | readonly string[], responseKey?: string | null) => Promise<FeatureTestResponse>
 }
 
 export interface FeatureTestClient {
@@ -291,24 +328,142 @@ async function resolveServer(): Promise<(req: Request) => Promise<Response>> {
   return router.serverResponse as unknown as (req: Request) => Promise<Response>
 }
 
+interface ParsedCookie {
+  name: string
+  value: string
+  expired: boolean
+}
+
+function parseSetCookies(headers: Headers): ParsedCookie[] {
+  const rawList: string[] = typeof headers.getSetCookie === 'function'
+    ? headers.getSetCookie()
+    : (headers.get('set-cookie') ? [headers.get('set-cookie')!] : [])
+
+  const parsed: ParsedCookie[] = []
+  for (const raw of rawList) {
+    const parts = raw.split(';').map(p => p.trim())
+    const first = parts[0]
+    if (!first)
+      continue
+    const eqIdx = first.indexOf('=')
+    if (eqIdx <= 0)
+      continue
+    const name = first.slice(0, eqIdx).trim()
+    const rawValue = first.slice(eqIdx + 1).trim()
+    let value = rawValue
+    try {
+      value = decodeURIComponent(rawValue)
+    }
+    catch {
+      value = rawValue
+    }
+
+    let expired = false
+    for (let i = 1; i < parts.length; i++) {
+      const attr = parts[i]!
+      const attrEq = attr.indexOf('=')
+      const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase()
+      const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : ''
+      if (attrName === 'max-age') {
+        const seconds = Number(attrVal)
+        if (Number.isFinite(seconds) && seconds <= 0)
+          expired = true
+      }
+      else if (attrName === 'expires') {
+        const ts = Date.parse(attrVal)
+        if (!Number.isNaN(ts) && ts <= Date.now())
+          expired = true
+      }
+    }
+
+    parsed.push({ name, value, expired })
+  }
+
+  return parsed
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('\'', '&#039;')
+}
+
+function normalizeRedirectTarget(uri: string): string {
+  try {
+    const parsed = new URL(uri)
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+  }
+  catch {
+    return uri
+  }
+}
+
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([201, 301, 302, 303, 307, 308])
+
+/**
+ * Wrap a standard Web `Response` in a {@link FeatureTestResponse} with full
+ * status, header, cookie, body text, and fluent JSON assertions.
+ */
+export function createFeatureTestResponse(res: Response): FeatureTestResponse {
+  return buildResponse(res)
+}
+
 function buildResponse(res: Response): FeatureTestResponse {
+  const readText = async (): Promise<string> => res.clone().text()
+  const readJson = async <T = unknown>(): Promise<T> => (await res.clone().json()) as T
+
   const wrapper: FeatureTestResponse = {
     status: res.status,
     ok: res.ok,
     headers: res.headers,
-    text: () => res.clone().text(),
-    json: async <T = unknown>() => (await res.clone().json()) as T,
+    text: readText,
+    json: readJson,
     assertStatus(expected) {
       if (this.status !== expected) {
         throw new Error(`Expected status ${expected}, got ${this.status}`)
       }
       return wrapper
     },
-    async assertJson(partial) {
-      const body = await res.clone().json() as Record<string, unknown>
-      for (const [k, v] of Object.entries(partial)) {
-        if (JSON.stringify(body[k]) !== JSON.stringify(v)) {
-          throw new Error(`assertJson: expected ${k}=${JSON.stringify(v)}, got ${JSON.stringify(body[k])}`)
+    assertOk() {
+      return wrapper.assertStatus(200)
+    },
+    assertCreated() {
+      return wrapper.assertStatus(201)
+    },
+    assertAccepted() {
+      return wrapper.assertStatus(202)
+    },
+    assertNoContent() {
+      return wrapper.assertStatus(204)
+    },
+    assertUnauthorized() {
+      return wrapper.assertStatus(401)
+    },
+    assertForbidden() {
+      return wrapper.assertStatus(403)
+    },
+    assertNotFound() {
+      return wrapper.assertStatus(404)
+    },
+    assertUnprocessable() {
+      return wrapper.assertStatus(422)
+    },
+    assertRedirect(uri) {
+      if (!REDIRECT_STATUSES.has(this.status)) {
+        throw new Error(`Expected a redirect status (301/302/303/307/308), got ${this.status}`)
+      }
+      const location = res.headers.get('location')
+      if (location === null) {
+        throw new Error(`Expected redirect response to include a 'Location' header, but it was missing.`)
+      }
+      if (uri !== undefined) {
+        const exactMatch = location === uri
+        const normalizedMatch = normalizeRedirectTarget(location) === normalizeRedirectTarget(uri)
+        if (!exactMatch && !normalizedMatch) {
+          throw new Error(`Expected redirect to '${uri}', got '${location}'.`)
         }
       }
       return wrapper
@@ -319,6 +474,229 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (expected !== undefined) {
         const ok = typeof expected === 'string' ? value === expected : expected.test(value)
         if (!ok) throw new Error(`assertHeader: expected ${name}=${String(expected)}, got '${value}'`)
+      }
+      return wrapper
+    },
+    assertCookie(name, value) {
+      const cookies = parseSetCookies(res.headers).filter(c => c.name === name)
+      const latest = cookies.at(-1)
+      if (!latest || latest.expired) {
+        throw new Error(`assertCookie: expected cookie '${name}' to be set, but it was missing or expired.`)
+      }
+      if (value !== undefined && latest.value !== value) {
+        throw new Error(`assertCookie: expected cookie '${name}' to have value '${value}', got '${latest.value}'.`)
+      }
+      return wrapper
+    },
+    assertCookieMissing(name) {
+      const cookies = parseSetCookies(res.headers).filter(c => c.name === name)
+      const latest = cookies.at(-1)
+      if (latest && !latest.expired) {
+        throw new Error(`assertCookieMissing: expected cookie '${name}' to be missing, but found value '${latest.value}'.`)
+      }
+      return wrapper
+    },
+    async assertSee(text, escape = true) {
+      const body = await readText()
+      const needle = escape ? escapeHtml(text) : text
+      if (!body.includes(needle)) {
+        throw new Error(`assertSee: failed asserting that response contains ${JSON.stringify(needle)}.`)
+      }
+      return wrapper
+    },
+    async assertDontSee(text, escape = true) {
+      const body = await readText()
+      const needle = escape ? escapeHtml(text) : text
+      if (body.includes(needle)) {
+        throw new Error(`assertDontSee: failed asserting that response does not contain ${JSON.stringify(needle)}.`)
+      }
+      return wrapper
+    },
+    async assertSeeInOrder(values, escape = true) {
+      const body = await readText()
+      let cursor = 0
+      for (const raw of values) {
+        const needle = escape ? escapeHtml(raw) : raw
+        const idx = body.indexOf(needle, cursor)
+        if (idx === -1) {
+          throw new Error(
+            `assertSeeInOrder: failed asserting that ${JSON.stringify(needle)} appears in order after offset ${cursor}.`,
+          )
+        }
+        cursor = idx + needle.length
+      }
+      return wrapper
+    },
+    async assertJson(partialOrCallback) {
+      const body = await readJson<unknown>()
+      if (typeof partialOrCallback === 'function') {
+        const assertable = new AssertableJson(body)
+        partialOrCallback(assertable)
+        assertable.interacted()
+        return wrapper
+      }
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        throw new Error(`assertJson: expected JSON object body, got ${JSON.stringify(body)}`)
+      }
+      const record = body as Record<string, unknown>
+      for (const [k, v] of Object.entries(partialOrCallback)) {
+        if (!isJsonSubset(record[k], v)) {
+          throw new Error(`assertJson: expected ${k}=${JSON.stringify(v)}, got ${JSON.stringify(record[k])}`)
+        }
+      }
+      return wrapper
+    },
+    async assertExactJson(expected) {
+      const body = await readJson<unknown>()
+      if (!deepEqual(body, expected)) {
+        throw new Error(
+          `assertExactJson: response JSON did not match expected.\nExpected: ${JSON.stringify(expected)}\nActual:   ${JSON.stringify(body)}`,
+        )
+      }
+      return wrapper
+    },
+    async assertJsonPath(path, expected) {
+      const body = await readJson<unknown>()
+      const resolved = resolveJsonPath(body, path)
+      if (!resolved.exists) {
+        throw new Error(`assertJsonPath: path '${path}' does not exist in JSON response.`)
+      }
+      if (typeof expected === 'function') {
+        if (!(expected as AssertableJsonPredicate)(resolved.value)) {
+          throw new Error(
+            `assertJsonPath: value at '${path}' (${JSON.stringify(resolved.value)}) did not satisfy predicate.`,
+          )
+        }
+        return wrapper
+      }
+      if (!deepEqual(resolved.value, expected)) {
+        throw new Error(
+          `assertJsonPath: expected '${path}' to equal ${JSON.stringify(expected)}, got ${JSON.stringify(resolved.value)}.`,
+        )
+      }
+      return wrapper
+    },
+    async assertJsonMissingPath(path) {
+      const body = await readJson<unknown>()
+      const resolved = resolveJsonPath(body, path)
+      if (resolved.exists) {
+        throw new Error(
+          `assertJsonMissingPath: expected path '${path}' to be missing, but found ${JSON.stringify(resolved.value)}.`,
+        )
+      }
+      return wrapper
+    },
+    async assertJsonStructure(structure) {
+      const body = await readJson<unknown>()
+      assertJsonMatchesStructure(body, structure)
+      return wrapper
+    },
+    async assertJsonCount(count, key) {
+      const body = await readJson<unknown>()
+      const target = key !== undefined ? resolveJsonPath(body, key) : { exists: true, value: body }
+      if (!target.exists) {
+        throw new Error(`assertJsonCount: path '${key}' does not exist in JSON response.`)
+      }
+      const val = target.value
+      const actual = Array.isArray(val)
+        ? val.length
+        : (val !== null && typeof val === 'object' ? Object.keys(val as Record<string, unknown>).length : null)
+      if (actual === null) {
+        throw new Error(`assertJsonCount: value at '${key ?? '<root>'}' is not countable.`)
+      }
+      if (actual !== count) {
+        throw new Error(`assertJsonCount: expected count ${count} at '${key ?? '<root>'}', got ${actual}.`)
+      }
+      return wrapper
+    },
+    async assertJsonFragment(fragment) {
+      const body = await readJson<unknown>()
+      if (!containsJsonFragment(body, fragment)) {
+        throw new Error(
+          `assertJsonFragment: could not find fragment ${JSON.stringify(fragment)} in ${JSON.stringify(body)}.`,
+        )
+      }
+      return wrapper
+    },
+    async assertJsonMissing(fragment) {
+      const body = await readJson<unknown>()
+      if (containsJsonFragment(body, fragment)) {
+        throw new Error(
+          `assertJsonMissing: unexpectedly found fragment ${JSON.stringify(fragment)} in ${JSON.stringify(body)}.`,
+        )
+      }
+      return wrapper
+    },
+    async assertJsonValidationErrors(keys, responseKey = 'errors') {
+      const body = await readJson<unknown>()
+      const errorsContainer = responseKey === null
+        ? body
+        : resolveJsonPath(body, responseKey).value
+      if (errorsContainer === null || typeof errorsContainer !== 'object' || Array.isArray(errorsContainer)) {
+        throw new Error(
+          `assertJsonValidationErrors: expected validation errors object at '${responseKey ?? '<root>'}', got ${JSON.stringify(errorsContainer)}.`,
+        )
+      }
+      const errors = errorsContainer as Record<string, unknown>
+
+      if (typeof keys === 'string' || Array.isArray(keys)) {
+        const list = Array.isArray(keys) ? keys : [keys]
+        for (const field of list) {
+          if (!Object.prototype.hasOwnProperty.call(errors, field)) {
+            throw new Error(
+              `assertJsonValidationErrors: failed asserting that validation error exists for '${field}'. Present keys: [${Object.keys(errors).join(', ')}].`,
+            )
+          }
+        }
+        return wrapper
+      }
+
+      for (const [field, expectedMsg] of Object.entries(keys)) {
+        if (!Object.prototype.hasOwnProperty.call(errors, field)) {
+          throw new Error(
+            `assertJsonValidationErrors: failed asserting that validation error exists for '${field}'. Present keys: [${Object.keys(errors).join(', ')}].`,
+          )
+        }
+        const rawMessages = errors[field]
+        const messages = Array.isArray(rawMessages) ? rawMessages.map(String) : [String(rawMessages)]
+        const expectedList = Array.isArray(expectedMsg) ? expectedMsg : [expectedMsg]
+        for (const needle of expectedList) {
+          const matched = messages.some(msg => (typeof needle === 'string' ? msg.includes(needle) : needle.test(msg)))
+          if (!matched) {
+            throw new Error(
+              `assertJsonValidationErrors: validation error for '${field}' (${JSON.stringify(messages)}) did not match ${String(needle)}.`,
+            )
+          }
+        }
+      }
+      return wrapper
+    },
+    async assertJsonMissingValidationErrors(keys, responseKey = 'errors') {
+      const body = await readJson<unknown>()
+      const resolved = responseKey === null
+        ? { exists: true, value: body }
+        : resolveJsonPath(body, responseKey)
+
+      if (!resolved.exists || resolved.value === null || resolved.value === undefined)
+        return wrapper
+
+      const errors = resolved.value as Record<string, unknown>
+      if (keys === undefined) {
+        if (typeof errors === 'object' && !Array.isArray(errors) && Object.keys(errors).length > 0) {
+          throw new Error(
+            `assertJsonMissingValidationErrors: expected no validation errors, but found keys [${Object.keys(errors).join(', ')}].`,
+          )
+        }
+        return wrapper
+      }
+
+      const list = Array.isArray(keys) ? keys : [keys]
+      for (const field of list) {
+        if (typeof errors === 'object' && !Array.isArray(errors) && Object.prototype.hasOwnProperty.call(errors, field)) {
+          throw new Error(
+            `assertJsonMissingValidationErrors: unexpected validation error found for '${field}': ${JSON.stringify(errors[field])}.`,
+          )
+        }
       }
       return wrapper
     },

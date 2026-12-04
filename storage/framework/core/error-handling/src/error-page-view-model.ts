@@ -6,14 +6,17 @@ import type {
   RoutingContext,
   UserContext,
 } from './error-page'
+import type { ErrorSolution } from './solutions'
 import { HTTP_ERRORS as HTTP_ERROR_MAP, isFrameworkFrame, renderHttpErrorHints } from './error-page'
 import { highlightSnippet, languageForFile } from './error-page-highlighter'
-import { buildErrorMarkdown, escapeHtml, readCodeSnippet, type ParsedFrame } from './error-page-template'
+import { buildEditorUrl, buildErrorMarkdown, escapeHtml, readCodeSnippet, type ParsedFrame } from './error-page-template'
+import { resolveErrorSolutions } from './solutions'
 
 export interface FrameViewModel {
   function: string
   file: string
   line: number
+  editorUrl: string
   expanded: boolean
   hasCode: boolean
   codeHtml: string
@@ -38,6 +41,7 @@ export interface ErrorPageViewModel {
   exceptionClass: string
   message: string
   fileLine: string
+  topFrameEditorUrl: string
   statusCode: number
   errorCode: string
   frameworkLabel: string
@@ -48,6 +52,8 @@ export interface ErrorPageViewModel {
   requestUrl: string
   hasRequest: boolean
   hintsHtml: string
+  solutions: ErrorSolution[]
+  hasSolutions: boolean
   traceGroups: TraceGroupViewModel[]
   queries: Array<{ connection: string, sql: string, sqlHtml: string, time: string }>
   queryCount: number
@@ -56,8 +62,10 @@ export interface ErrorPageViewModel {
   routing: KeyValueRow[]
   routeParamsJson: string
   userRows: KeyValueRow[]
+  contextRows: KeyValueRow[]
   environmentRows: KeyValueRow[]
   hasUser: boolean
+  hasContext: boolean
   hasEnvironment: boolean
   hasQueries: boolean
   hasHeaders: boolean
@@ -133,7 +141,7 @@ function groupFrames(frames: ParsedFrame[]): Array<ParsedFrame | ParsedFrame[]> 
   return groups
 }
 
-async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: number): Promise<FrameViewModel> {
+async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: number, editor?: string): Promise<FrameViewModel> {
   const snippet = readCodeSnippet(frame.absoluteFile, frame.line, snippetLines)
   let codeHtml = ''
   if (snippet) {
@@ -147,6 +155,7 @@ async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: n
     function: frame.function || '<anonymous>',
     file: frame.file,
     line: frame.line,
+    editorUrl: buildEditorUrl(frame.absoluteFile || frame.file, frame.line, editor),
     expanded: index === 0,
     hasCode: codeHtml.length > 0,
     codeHtml,
@@ -215,6 +224,40 @@ function redactSensitiveBody(value: unknown, depth = 0, seen = new WeakSet<objec
   return out
 }
 
+/**
+ * Read visible (non-hidden) keys from the `@stacksjs/utils` `Context` facade
+ * via its process-global symbols (never reading `hidden` keys).
+ */
+export function readVisibleContext(): Record<string, unknown> {
+  try {
+    const g = globalThis as Record<symbol, unknown>
+    const storage = g[Symbol.for('stacks.utils.contextStorage')] as
+      | { getStore: () => { data?: Record<string, unknown> } | undefined }
+      | undefined
+    const scoped = storage?.getStore?.()
+    const data = scoped
+      ? scoped.data
+      : (g[Symbol.for('stacks.utils.contextFallback')] as { data?: Record<string, unknown> } | undefined)?.data
+    if (!data || typeof data !== 'object')
+      return {}
+    return { ...data }
+  }
+  catch {
+    return {}
+  }
+}
+
+function formatContextValue(val: unknown): string {
+  if (typeof val === 'string') return val
+  if (val === null || val === undefined) return String(val)
+  try {
+    return JSON.stringify(val)
+  }
+  catch {
+    return String(val)
+  }
+}
+
 function safeInlineJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -233,8 +276,10 @@ export async function buildErrorPageViewModel(opts: {
   routing?: RoutingContext
   user?: UserContext
   queries?: QueryInfo[]
+  context?: Record<string, unknown>
 }): Promise<ErrorPageViewModel> {
   const { error, status, config } = opts
+  const editor = config.editor
   const httpInfo = HTTP_ERROR_MAP[status as HttpStatusCode]
   const statusTitle = httpInfo?.title ?? 'Error'
   const frames = parseStackTrace(error.stack, config.basePaths, {
@@ -250,7 +295,7 @@ export async function buildErrorPageViewModel(opts: {
   for (const group of groupFrames(frames)) {
     if (Array.isArray(group)) {
       const vendorFrames = await Promise.all(
-        group.map((f, i) => buildFrameView(f, frameIndex + i, config.snippetLines ?? 8)),
+        group.map((f, i) => buildFrameView(f, frameIndex + i, config.snippetLines ?? 8, editor)),
       )
       traceGroups.push({ type: 'vendor', frames: vendorFrames, vendorCount: vendorFrames.length })
       frameIndex += vendorFrames.length
@@ -258,7 +303,7 @@ export async function buildErrorPageViewModel(opts: {
     else {
       traceGroups.push({
         type: 'frame',
-        frames: [await buildFrameView(group, frameIndex, config.snippetLines ?? 8)],
+        frames: [await buildFrameView(group, frameIndex, config.snippetLines ?? 8, editor)],
         vendorCount: 0,
       })
       frameIndex += 1
@@ -291,6 +336,14 @@ export async function buildErrorPageViewModel(opts: {
   if (opts.user?.email) userRows.push({ key: 'email', value: opts.user.email })
   if (opts.user?.name) userRows.push({ key: 'name', value: opts.user.name })
 
+  const mergedContext = redactSensitiveBody({
+    ...readVisibleContext(),
+    ...(opts.context ?? {}),
+  }) as Record<string, unknown>
+
+  const contextRows: KeyValueRow[] = Object.entries(mergedContext)
+    .map(([key, value]) => ({ key, value: formatContextValue(value) }))
+
   const environmentRows: KeyValueRow[] = config.showEnvironment && typeof process !== 'undefined'
     ? [
         { key: 'runtime', value: process.version },
@@ -305,6 +358,8 @@ export async function buildErrorPageViewModel(opts: {
     sqlHtml: escapeHtml(q.query),
     time: q.time !== undefined ? q.time.toFixed(2) : '0.00',
   }))
+
+  const solutions = resolveErrorSolutions(error)
 
   const bodyContent = redactedRequest?.body
     ? JSON.stringify(redactedRequest.body, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v), 2)
@@ -322,6 +377,11 @@ export async function buildErrorPageViewModel(opts: {
     file: topFrame?.file,
     line: topFrame?.line,
     request: redactedRequest,
+    routing: opts.routing,
+    user: opts.user,
+    queries: opts.queries,
+    context: Object.keys(mergedContext).length > 0 ? mergedContext : undefined,
+    solutions,
     framework: opts.framework,
     frames,
   })
@@ -335,6 +395,7 @@ export async function buildErrorPageViewModel(opts: {
     exceptionClass: error.name || 'Error',
     message: error.message,
     fileLine: topFrame ? `${topFrame.file}:${topFrame.line}` : '',
+    topFrameEditorUrl: topFrame ? buildEditorUrl(topFrame.absoluteFile || topFrame.file, topFrame.line, editor) : '',
     statusCode: status,
     errorCode: errorCode !== undefined ? String(errorCode) : '0',
     frameworkLabel: opts.framework?.name?.toUpperCase() ?? 'STACKS',
@@ -345,6 +406,8 @@ export async function buildErrorPageViewModel(opts: {
     requestUrl: redactedRequest?.url ?? '',
     hasRequest: !!opts.request,
     hintsHtml: renderHttpErrorHints(status),
+    solutions,
+    hasSolutions: solutions.length > 0,
     traceGroups,
     queries,
     queryCount: queries.length,
@@ -353,8 +416,10 @@ export async function buildErrorPageViewModel(opts: {
     routing,
     routeParamsJson,
     userRows,
+    contextRows,
     environmentRows,
     hasUser: userRows.length > 0,
+    hasContext: contextRows.length > 0,
     hasEnvironment: environmentRows.length > 0,
     hasQueries: queries.length > 0 && config.showQueries !== false,
     hasHeaders: headers.length > 0 && config.showRequest !== false,
@@ -367,4 +432,4 @@ export async function buildErrorPageViewModel(opts: {
 }
 
 // Re-export for tests
-export { parseStackTrace, groupFrames, languageForFile }
+export { buildEditorUrl, parseStackTrace, groupFrames, languageForFile }

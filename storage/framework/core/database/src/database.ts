@@ -7,6 +7,11 @@
  */
 
 import { isVitessSharded, toQueryBuilderDialect } from './dialect'
+import { isDestructiveCommandsProhibited, prohibitDestructiveCommands } from './destructive-commands'
+import type { PretendedQuery } from './pretend'
+import { pretend } from './pretend'
+import type { SlowQueryCallback, WhenQueryingForLongerThanOptions } from './slow-query'
+import { whenQueryingForLongerThan } from './slow-query'
 import { qbSnapshotDir, resetDatabaseConnection } from './utils'
 import type { QueryBuilderConfig, StacksDialect } from '@stacksjs/query-builder'
 import { createQueryBuilder, setConfig } from '@stacksjs/query-builder'
@@ -292,6 +297,26 @@ export class Database {
      * the dead handle.
      */
     resetDatabaseConnection()
+  }
+
+  static prohibitDestructiveCommands(prohibit: boolean = true): void {
+    prohibitDestructiveCommands(prohibit)
+  }
+
+  static isDestructiveCommandsProhibited(): boolean {
+    return isDestructiveCommandsProhibited()
+  }
+
+  static pretend(callback: () => unknown | Promise<unknown>): Promise<PretendedQuery[]> {
+    return pretend(callback)
+  }
+
+  static whenQueryingForLongerThan(
+    thresholdMs: number,
+    callback: SlowQueryCallback,
+    options?: WhenQueryingForLongerThanOptions,
+  ): () => void {
+    return whenQueryingForLongerThan(thresholdMs, callback, options)
   }
 
   /**

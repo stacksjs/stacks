@@ -1,11 +1,15 @@
 import type { CLI, TestingOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions/run-action'
-import { intro, log, onUnknownSubcommand, outro } from "@stacksjs/cli"
+import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
+import { discoverTestFiles, parseBunTestCounts, partitionTestFiles, runParallelTests } from '../parallel-test'
 import { resultFailed } from '../result'
+
+export { discoverTestFiles, parseBunTestCounts, partitionTestFiles, runParallelTests }
+export type { ParallelTestOptions, ParallelTestSummary, ParallelWorkerResult } from '../parallel-test'
 
 /**
  * The environment the test actions read their named paths from.
@@ -44,17 +48,79 @@ export function test(buddy: CLI): void {
     .option('-f, --feature', descriptions.feature, { default: false })
     .option('-u, --unit', descriptions.unit, { default: false })
     .option('--coverage', descriptions.coverage, { default: false })
+    .option('--parallel', 'Run test files in parallel across worker processes with isolated databases', { default: false })
+    .option('--processes [count]', 'Number of parallel worker processes (with --parallel)')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: true })
     .example('buddy test')
     .example('buddy test tests/unit/auth.test.ts')
     .example('buddy test --coverage')
+    .example('buddy test --parallel --processes 4')
     .example('buddy test storage/framework/core/scheduler/tests')
-    .action(async (paths: string[] | undefined, options: TestingOptions & { coverage?: boolean }) => {
+    .action(async (paths: string[] | undefined, options: TestingOptions & { coverage?: boolean, parallel?: boolean, processes?: string | number }) => {
       const perf = await intro('buddy test')
       const env = {
         ...testPathEnv(paths),
         ...(options.coverage ? { STACKS_TEST_COVERAGE: '1' } : {}),
+      }
+
+      if (options.parallel) {
+        let processes: number | undefined
+        if (options.processes !== undefined && options.processes !== '') {
+          const parsed = Number.parseInt(String(options.processes), 10)
+          if (!Number.isFinite(parsed) || parsed <= 0) {
+            await log.error(`Invalid --processes value "${options.processes}": expected a positive integer.`)
+            process.exit(ExitCode.InvalidArgument)
+          }
+          processes = parsed
+        }
+
+        const summary = await runParallelTests({
+          paths,
+          cwd: projectPath(),
+          processes,
+          unit: Boolean(options.unit),
+          feature: Boolean(options.feature),
+          coverage: Boolean(options.coverage),
+        })
+
+        if (summary.totalFiles === 0) {
+          await outro('No test files matched.', { startTime: perf, useSeconds: true })
+          process.exit(ExitCode.Success)
+        }
+
+        for (const worker of summary.workerResults) {
+          if (worker.exitCode !== 0 || options.verbose) {
+            const label = worker.exitCode === 0 ? green(`Worker #${worker.workerId}`) : red(`Worker #${worker.workerId} (exit ${worker.exitCode})`)
+            process.stdout.write(`\n${bold(label)} ${dim(`(${worker.files.length} file${worker.files.length === 1 ? '' : 's'}, ${worker.durationMs}ms)`)}\n`)
+            if (worker.stdout.trim())
+              process.stdout.write(`${worker.stdout.trimEnd()}\n`)
+            if (worker.stderr.trim())
+              process.stderr.write(`${worker.stderr.trimEnd()}\n`)
+          }
+        }
+
+        process.stdout.write(`\n${formatTable(
+          ['Worker', 'Files', 'Passed', 'Failed', 'Skipped', 'Duration', 'Status'],
+          summary.workerResults.map(w => [
+            cyan(`#${w.workerId}`),
+            String(w.files.length),
+            green(String(w.passed)),
+            w.failed > 0 ? red(String(w.failed)) : '0',
+            String(w.skipped),
+            `${w.durationMs}ms`,
+            w.exitCode === 0 ? green('PASS') : red('FAIL'),
+          ]),
+        )}\n`)
+
+        const headline = `${summary.passed} pass, ${summary.failed} fail, ${summary.skipped} skip across ${summary.totalFiles} file(s) using ${summary.workers} worker(s)`
+        if (!summary.ok) {
+          await outro(`Parallel tests failed (${headline})`, { startTime: perf, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
+
+        await outro(`Parallel tests passed (${headline})`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
       }
 
       if (options.coverage && !options.feature && !options.unit) {

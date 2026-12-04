@@ -9,6 +9,23 @@ import { parseCaptureBindings, parseSensitiveColumn, persistQueryLogValues, quer
 import { normalizeQuery, parseQuery } from './query-parser'
 import { db, getDatabaseDialect } from './utils'
 import { isLibsqlDriver, isMysqlWire } from './dialect'
+import { recordQueryExecution } from './slow-query'
+
+export {
+  clearSlowQueryListeners,
+  getCurrentQueryDurationMs,
+  registerPulseQueryBridge,
+  recordQueryExecution,
+  runWithQueryDurationBudget,
+  whenQueryingForLongerThan,
+} from './slow-query'
+export type {
+  PulseQueryEntry,
+  PulseQueryRecorder,
+  SlowQueryCallback,
+  SlowQueryEvent,
+  WhenQueryingForLongerThanOptions,
+} from './slow-query'
 
 /**
  * Soft dependency on the router's query tracker. Importing it directly
@@ -42,6 +59,7 @@ interface LogEvent {
   }
   queryDurationMillis?: number
   error?: Error | unknown
+  __observedBySlowQuery?: boolean
 }
 
 interface QueryLogRecord {
@@ -167,8 +185,18 @@ export async function logQuery(event: LogEvent): Promise<void> {
     // Skipped without usable SQL text: an unattributable entry on the error page
     // is worse than one fewer entry, and it would poison N+1 shape counting.
     if (query) {
+      const connectionName = config.database?.default || 'unknown'
+      if (!event.__observedBySlowQuery) {
+        recordQueryExecution({
+          sql: query,
+          durationMs,
+          connection: connectionName,
+          bindings: Array.isArray(parameters) ? parameters : undefined,
+          slowThresholdMs: config.database?.queryLogging?.slowThreshold || 100,
+        })
+      }
       try {
-        trackQuery(query, durationMs, config.database?.default || 'unknown')
+        trackQuery(query, durationMs, connectionName)
       }
       catch {
         // Ignore if router not available

@@ -1,5 +1,42 @@
 import type { AuctionOptions } from './auction'
 
+export interface CommerceLoyaltyOptions {
+  enabled?: boolean
+  defaultTargetStamps?: number
+  defaultRewardPercent?: number
+  defaultRewardCents?: number
+  maxTargetStamps?: number
+  maxDiscountCapCents?: number
+  stampExpiryDays?: number
+  allowStackingWithPromos?: boolean
+}
+
+export interface CommerceSurplusOptions {
+  enabled?: boolean
+  minDiscountPercent?: number
+  minOriginalPriceCents?: number
+  minRescuePriceCents?: number
+  maxQuantityPerReservation?: number
+  defaultPickupStart?: string
+  defaultPickupEnd?: string
+}
+
+export interface CommerceReferralOptions {
+  enabled?: boolean
+  consumerRewardCents?: Record<string, number>
+  consumerMinOrderCents?: number
+  merchantBonusCents?: Record<string, number>
+  merchantMinFirstOrderCents?: number
+}
+
+export interface CommerceTrustSealOptions {
+  enabled?: boolean
+  minFiveStarReviews?: number
+  minRatingAverage?: number
+  minRatingCount?: number
+  requireVerifiedOrLocal?: boolean
+}
+
 /**
  * **Commerce Options**
  *
@@ -21,6 +58,14 @@ export interface CommerceOptions {
    * what sold, for how much, who owes it - is ordinary commerce.
    */
   auction?: AuctionOptions
+  /** Merchant punch cards, stamp expiry, and percentage/fixed loyalty rewards. */
+  loyalty?: CommerceLoyaltyOptions
+  /** Surplus rescue bags ("Too Good To Go" / food-waste rescue settings). */
+  surplus?: CommerceSurplusOptions
+  /** Consumer and B2B merchant-to-merchant referral reward policies. */
+  referrals?: CommerceReferralOptions
+  /** Configurable local trust seals ("Recommended by locals"). */
+  trustSeals?: CommerceTrustSealOptions
 }
 
 export type CommerceConfig = Partial<CommerceOptions>

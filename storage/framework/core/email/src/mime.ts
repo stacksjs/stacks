@@ -33,6 +33,13 @@ export function encodeRfc2047IfNeeded(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, 'utf-8').toString('base64')}?=`
 }
 
+export interface MimeAttachment extends EmailAttachment {
+  /** Content-ID for inline (CID) image/asset embeds (RFC 2387). */
+  cid?: string
+  /** Explicit MIME disposition; defaults to `'inline'` when `cid` is set, otherwise `'attachment'`. */
+  disposition?: 'attachment' | 'inline'
+}
+
 export interface MimeMessageOptions {
   from: string
   to: string
@@ -41,7 +48,7 @@ export interface MimeMessageOptions {
   subject: string
   text?: string
   html?: string
-  attachments?: EmailAttachment[]
+  attachments?: MimeAttachment[]
   /**
    * Domain to use in the auto-generated `Message-ID` header. Falls back
    * to `localhost` when omitted.
@@ -111,7 +118,11 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     assertHeaderValue(value, name)
   }
   const lines: string[] = []
-  const hasAttachments = !!(attachments && attachments.length > 0)
+  const allAttachments = attachments ?? []
+  const inlineAttachments = allAttachments.filter(att => Boolean(att.cid) || att.disposition === 'inline')
+  const regularAttachments = allAttachments.filter(att => !att.cid && att.disposition !== 'inline')
+  const hasInline = inlineAttachments.length > 0
+  const hasRegular = regularAttachments.length > 0
   const boundary = `----=_Part_${Date.now()}_${Math.random().toString(36).substring(2)}`
 
   lines.push(`From: ${from}`)
@@ -128,14 +139,34 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     }
   }
 
-  if (hasAttachments) {
+  if (hasRegular && hasInline) {
+    // RFC 2387 nesting: multipart/mixed -> multipart/related -> (body + inline) + regular attachments
+    const mixedBoundary = boundary
+    const relatedBoundary = `${boundary}_rel`
+    const altBoundary = `${boundary}_alt`
+    lines.push(`Content-Type: multipart/mixed; boundary="${mixedBoundary}"`)
+    lines.push('')
+    lines.push(`--${mixedBoundary}`)
+    pushRelatedParts(lines, { text, html, inlineAttachments, relatedBoundary, altBoundary })
+    for (const attachment of regularAttachments) {
+      lines.push(`--${mixedBoundary}`)
+      pushAttachmentPart(lines, attachment)
+    }
+    lines.push(`--${mixedBoundary}--`)
+  }
+  else if (hasInline) {
+    const relatedBoundary = boundary
+    const altBoundary = `${boundary}_alt`
+    pushRelatedParts(lines, { text, html, inlineAttachments, relatedBoundary, altBoundary })
+  }
+  else if (hasRegular) {
     const mixedBoundary = boundary
     const altBoundary = `${boundary}_alt`
     lines.push(`Content-Type: multipart/mixed; boundary="${mixedBoundary}"`)
     lines.push('')
     lines.push(`--${mixedBoundary}`)
     pushBodyParts(lines, { text, html, altBoundary })
-    for (const attachment of attachments!) {
+    for (const attachment of regularAttachments) {
       lines.push(`--${mixedBoundary}`)
       pushAttachmentPart(lines, attachment)
     }
@@ -195,6 +226,32 @@ function encodeBodyPart(content: string): { encoding: '7bit' | 'quoted-printable
   if (!needsQuotedPrintable(content))
     return { encoding: '7bit', body: content }
   return { encoding: 'quoted-printable', body: encodeQuotedPrintable(content) }
+}
+
+/**
+ * Emit a `multipart/related` (RFC 2387) container holding the message body
+ * (single-part or `multipart/alternative`) followed by inline CID attachments.
+ */
+function pushRelatedParts(
+  lines: string[],
+  options: {
+    text?: string
+    html?: string
+    inlineAttachments: MimeAttachment[]
+    relatedBoundary: string
+    altBoundary: string
+  },
+): void {
+  const { text, html, inlineAttachments, relatedBoundary, altBoundary } = options
+  lines.push(`Content-Type: multipart/related; boundary="${relatedBoundary}"`)
+  lines.push('')
+  lines.push(`--${relatedBoundary}`)
+  pushBodyParts(lines, { text, html, altBoundary })
+  for (const inlineAtt of inlineAttachments) {
+    lines.push(`--${relatedBoundary}`)
+    pushInlinePart(lines, inlineAtt)
+  }
+  lines.push(`--${relatedBoundary}--`)
 }
 
 /**
@@ -268,6 +325,35 @@ function pushAttachmentPart(lines: string[], attachment: EmailAttachment): void 
     : encoded.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   lines.push(`Content-Type: ${contentType}; name="${safeFilename}"`)
   lines.push(`Content-Disposition: attachment; filename="${safeFilename}"`)
+  lines.push('Content-Transfer-Encoding: base64')
+  lines.push('')
+
+  const raw = typeof attachment.content === 'string'
+    ? Buffer.from(attachment.content, 'utf-8').toString('base64')
+    : Buffer.from(attachment.content).toString('base64')
+  const wrapped = raw.match(/.{1,76}/g)?.join('\r\n') ?? raw
+  lines.push(wrapped)
+  lines.push('')
+}
+
+/**
+ * Emit an inline (CID) MIME part inside a `multipart/related` envelope.
+ */
+function pushInlinePart(lines: string[], attachment: MimeAttachment): void {
+  assertHeaderValue(attachment.filename, 'inline attachment filename')
+  if (attachment.contentType)
+    assertHeaderValue(attachment.contentType, 'inline attachment content type')
+  const rawCid = (attachment.cid || attachment.filename).replace(/^cid:/i, '').replace(/^<|>$/g, '')
+  assertHeaderValue(rawCid, 'inline attachment content-id')
+
+  const contentType = attachment.contentType || 'application/octet-stream'
+  const encoded = encodeRfc2047IfNeeded(attachment.filename)
+  const safeFilename = encoded.startsWith('=?UTF-8?B?')
+    ? encoded
+    : encoded.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  lines.push(`Content-Type: ${contentType}; name="${safeFilename}"`)
+  lines.push(`Content-ID: <${rawCid}>`)
+  lines.push(`Content-Disposition: inline; filename="${safeFilename}"`)
   lines.push('Content-Transfer-Encoding: base64')
   lines.push('')
 

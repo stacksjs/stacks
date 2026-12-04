@@ -1,4 +1,6 @@
 export * from './authentication'
+export * from './guards'
+export * from './remember-me'
 export * from './impersonation'
 export { requestImpersonation } from './impersonation-auth'
 export * from './impersonation-store'
@@ -35,6 +37,7 @@ export * from './passkeys'
 
 export * from './password/reset'
 export * from './password/reset-token'
+export * from './password-confirm'
 
 export * from './register'
 export { recordSignIn } from './last-login'
@@ -107,4 +110,5 @@ export * from './oauth-dynamic-registration'
 export * from './oauth-protected-resource'
 export * from './oauth-userinfo'
 
+export * from './oauth-oidc'
 export * from './oauth-server'

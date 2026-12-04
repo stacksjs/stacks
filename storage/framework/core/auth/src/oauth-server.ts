@@ -1,5 +1,7 @@
-import type { ResolvedOAuthProviderConfig } from './oauth-provider'
 import type { OAuthAuthorizationPageSubject } from './oauth-authorization-endpoint'
+import type { OidcSigningKey, OpenIdConfigurationOptions } from './oauth-oidc'
+import type { ResolvedOAuthProviderConfig } from './oauth-provider'
+import type { OAuthTokenOidcOptions } from './oauth-token-endpoint'
 import { readJsonBody, readTextBody, RequestBodyError } from '@stacksjs/router/body'
 import { OAuthAuthorizationRequestError } from './oauth-authorization'
 import { beginOAuthAuthorizationRequest, handleOAuthAuthorizationConsentRequest } from './oauth-authorization-endpoint'
@@ -10,8 +12,14 @@ import { loadOAuthAuthorizationConsentView } from './oauth-consent'
 import { handleDynamicOAuthRegistration } from './oauth-dynamic-registration'
 import { disconnectOAuthGrant, listOAuthConnections } from './oauth-grants'
 import { oauthAuthorizationServerMetadata } from './oauth-metadata'
+import { createJwksResponse, openidConfigurationMetadata } from './oauth-oidc'
 import { handleOAuthRevocationRequest } from './oauth-revocation'
 import { handleOAuthTokenRequest } from './oauth-token-endpoint'
+
+export interface OAuthServerOidcOptions extends OpenIdConfigurationOptions, OAuthTokenOidcOptions {
+  /** Additional public/signing keys published in JWKS (for key rotation). */
+  jwksKeys?: OidcSigningKey[] | (() => Promise<OidcSigningKey[]>)
+}
 
 export interface OAuthAuthorizationServerOptions {
   provider: ResolvedOAuthProviderConfig | (() => ResolvedOAuthProviderConfig)
@@ -21,11 +29,15 @@ export interface OAuthAuthorizationServerOptions {
   authenticate: (request: Request) => Promise<(OAuthAuthorizationPageSubject & { label: string }) | Response | null>
   /** Limit the application connection manager to this exact protected audience. */
   connectionAudience?: string
+  /** Optional OpenID Connect discovery, JWKS, and ID token signing options. */
+  oidc?: OAuthServerOidcOptions
 }
 
 /** HTTP response contracts remain concrete in published declaration files. */
 export interface OAuthAuthorizationServer {
   metadata: () => Response
+  openidConfiguration: () => Response
+  jwks: () => Promise<Response>
   register: (request: Request) => Promise<Response>
   begin: (request: Request) => Promise<Response>
   consent: (request: Request) => Promise<Response>
@@ -72,6 +84,22 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
   }
   return {
     metadata: () => json(oauthAuthorizationServerMetadata(provider())),
+    openidConfiguration: () => json(openidConfigurationMetadata(provider(), options.oidc)),
+    async jwks(): Promise<Response> {
+      if (options.oidc?.jwksKeys) {
+        const keys = typeof options.oidc.jwksKeys === 'function'
+          ? await options.oidc.jwksKeys()
+          : options.oidc.jwksKeys
+        return createJwksResponse(keys)
+      }
+      if (options.oidc?.signingKey) {
+        const key = typeof options.oidc.signingKey === 'function'
+          ? await options.oidc.signingKey()
+          : options.oidc.signingKey
+        return createJwksResponse([key])
+      }
+      return createJwksResponse()
+    },
     async register(request: Request): Promise<Response> {
       const denied = method(request, 'POST')
       if (denied) return denied
@@ -108,9 +136,13 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
       if (!consent) return invalid()
       return json({ consent, user: { id: subject.id, name: subject.label } })
     },
-    token: (request: Request) => wire(request, body => {
+    token: (request: Request) => wire(request, (body) => {
       const resolved = provider()
-      return handleOAuthTokenRequest(resolved, { body, contentType: request.headers.get('content-type'), authorization: request.headers.get('authorization') }, { isSubjectEligible: resolved.subjectEligibility ?? (() => false) })
+      return handleOAuthTokenRequest(
+        resolved,
+        { body, contentType: request.headers.get('content-type'), authorization: request.headers.get('authorization') },
+        { isSubjectEligible: resolved.subjectEligibility ?? (() => false), oidc: options.oidc },
+      )
     }),
     revoke: (request: Request) => wire(request, body => handleOAuthRevocationRequest({ body, contentType: request.headers.get('content-type'), authorization: request.headers.get('authorization') })),
     async connections(request: Request): Promise<Response> {

@@ -21,10 +21,13 @@ import './request-augmentation'
 import { flushRequestCaptures, observeHttpRequest, requestCaptureEnabled } from './request-capture'
 import { registerPeerSource } from './peer-socket'
 import process from 'node:process'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { Buffer } from 'node:buffer'
 import { existsSync, lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
 import { log, report } from '@stacksjs/logging/runtime'
+import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
+import type { BindableModelLike, RouteModelContext, RouteModelResolution, RouteModelResolver } from './route-model-binding'
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
 import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
@@ -377,6 +380,219 @@ async function createMiddlewareErrorResponse(...args: Parameters<ErrorHandlerMod
   return (await loadErrorHandlerModule()).createMiddlewareErrorResponse(...args)
 }
 
+async function createNotFoundErrorResponse(...args: Parameters<ErrorHandlerModule['createNotFoundResponse']>): Promise<Response> {
+  return (await loadErrorHandlerModule()).createNotFoundResponse(...args)
+}
+
+interface RouterContextStore {
+  data: Record<string, unknown>
+  hidden: Record<string, unknown>
+}
+
+const CONTEXT_STORAGE_KEY = Symbol.for('stacks.utils.contextStorage')
+
+function getSharedContextStorage(): AsyncLocalStorage<RouterContextStore> {
+  const g = globalThis as Record<symbol, unknown>
+  let storage = g[CONTEXT_STORAGE_KEY] as AsyncLocalStorage<RouterContextStore> | undefined
+  if (!storage) {
+    storage = new AsyncLocalStorage<RouterContextStore>()
+    g[CONTEXT_STORAGE_KEY] = storage
+  }
+  return storage
+}
+
+// Route-model-binding shared state & helpers kept inline so the server runtime
+// entrypoint never statically imports `route-model-binding.ts` (enforced by
+// `tests/import-graph.test.ts`), while sharing the exact same process-global
+// registry symbol with `route-model-binding.ts` and `Can.ts`.
+interface SharedRouteModelBindingState {
+  bindings?: Map<string, RouteModelResolver>
+  paramColumns?: Map<string, string>
+  fallbackResolver: RouteModelResolver | null
+}
+
+const ROUTE_MODEL_BINDING_STATE_KEY = Symbol.for('stacks.router.routeModelBindingState')
+
+function getRouteModelBindingState(): SharedRouteModelBindingState {
+  const g = globalThis as Record<symbol, unknown>
+  let state = g[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
+  if (!state) {
+    state = { fallbackResolver: null }
+    g[ROUTE_MODEL_BINDING_STATE_KEY] = state
+  }
+  return state
+}
+
+function hasRouteModelBindings(): boolean {
+  const state = (globalThis as Record<symbol, unknown>)[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
+  if (!state)
+    return false
+  return state.fallbackResolver !== null || (state.bindings !== undefined && state.bindings.size > 0)
+}
+
+function registerRouteModelColumn(param: string, column: string): void {
+  const state = getRouteModelBindingState()
+  const registry = state.paramColumns ??= new Map()
+  registry.set(param, column)
+}
+
+function createModelClassResolver(model: BindableModelLike): RouteModelResolver {
+  return async (value: string, context: RouteModelContext): Promise<unknown> => {
+    const queryable = context.withTrashed && typeof model.withTrashed === 'function'
+      ? model.withTrashed()
+      : model
+
+    const column = context.column
+      ?? (typeof model.getRouteKeyName === 'function' ? model.getRouteKeyName() : undefined)
+
+    if (column && typeof queryable.where === 'function') {
+      const builder = queryable.where(column, value)
+      if (builder && typeof builder.first === 'function') {
+        const row = await builder.first()
+        return row ?? null
+      }
+    }
+
+    if (typeof queryable.find === 'function') {
+      const numeric = /^\d+$/.test(value) ? Number(value) : value
+      const row = await queryable.find(numeric)
+      return row ?? null
+    }
+
+    if (typeof queryable.where === 'function') {
+      const builder = queryable.where(column ?? 'id', value)
+      if (builder && typeof builder.first === 'function') {
+        const row = await builder.first()
+        return row ?? null
+      }
+    }
+
+    return null
+  }
+}
+
+function defineRouteModelBinding(param: string, resolver: RouteModelResolver | BindableModelLike): void {
+  const state = getRouteModelBindingState()
+  const registry = state.bindings ??= new Map()
+  registry.set(param, typeof resolver === 'function' ? resolver : createModelClassResolver(resolver))
+}
+
+function parseRouteParamBindings(path: string): { normalizedPath: string, paramOrder: string[], paramColumns: Record<string, string> } {
+  const paramOrder: string[] = []
+  const paramColumns: Record<string, string> = {}
+
+  const normalizedPath = path.replace(/\{(\w+)(?::(\w+))?(\?)?\}/g, (_full, name: string, column: string | undefined, optional: string | undefined) => {
+    if (!paramOrder.includes(name))
+      paramOrder.push(name)
+    if (column)
+      paramColumns[name] = column
+    return `{${name}${optional ?? ''}}`
+  })
+
+  return { normalizedPath, paramOrder, paramColumns }
+}
+
+function isSoftDeletedModel(model: unknown): boolean {
+  if (!model || typeof model !== 'object')
+    return false
+  const record = model as Record<string, unknown>
+  const deletedAt = record.deleted_at !== undefined ? record.deleted_at : record.deletedAt
+  return deletedAt !== null && deletedAt !== undefined && deletedAt !== '' && deletedAt !== false
+}
+
+async function resolveRouteModel(
+  param: string,
+  value: string,
+  request: unknown,
+  options: { column?: string, withTrashed?: boolean, parentModels?: Record<string, unknown> },
+): Promise<RouteModelResolution> {
+  const state = getRouteModelBindingState()
+  const resolver = state.bindings?.get(param) ?? state.fallbackResolver
+  if (!resolver)
+    return { bound: false }
+
+  const context: RouteModelContext = {
+    param,
+    request,
+    ...(options.column !== undefined ? { column: options.column } : {}),
+    ...(options.withTrashed !== undefined ? { withTrashed: options.withTrashed } : {}),
+    ...(options.parentModels !== undefined ? { parentModels: options.parentModels } : {}),
+  }
+
+  try {
+    const model = await resolver(value, context)
+    if (model === undefined)
+      return { bound: false }
+    if (model === null)
+      return { bound: true, model: undefined }
+    if (options.withTrashed !== true && isSoftDeletedModel(model))
+      return { bound: true, model: undefined }
+    return { bound: true, model }
+  }
+  catch {
+    return { bound: true, model: undefined }
+  }
+}
+
+function verifyScopedBinding(
+  parentParam: string,
+  parentModel: unknown,
+  childParam: string,
+  childModel: unknown,
+): boolean {
+  if (!parentModel || typeof parentModel !== 'object' || !childModel || typeof childModel !== 'object')
+    return false
+
+  const parentRecord = parentModel as Record<string, unknown>
+  const childRecord = childModel as Record<string, unknown>
+  const parentId = typeof parentRecord.id === 'string' || typeof parentRecord.id === 'number' ? parentRecord.id : undefined
+  const childId = typeof childRecord.id === 'string' || typeof childRecord.id === 'number' ? childRecord.id : undefined
+
+  const snakeParent = parentParam.replace(/[A-Z]/g, ch => `_${ch.toLowerCase()}`).replace(/^_/, '')
+  const camelParent = parentParam.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+  const camelChild = childParam.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+
+  if (parentId !== undefined) {
+    const snakeFk = `${snakeParent}_id`
+    const camelFk = `${camelParent}Id`
+    if (Object.prototype.hasOwnProperty.call(childRecord, snakeFk)) {
+      const fkVal = childRecord[snakeFk]
+      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
+    }
+    if (Object.prototype.hasOwnProperty.call(childRecord, camelFk)) {
+      const fkVal = childRecord[camelFk]
+      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
+    }
+    const relatedParent = childRecord[parentParam] ?? childRecord[camelParent]
+    if (relatedParent && typeof relatedParent === 'object') {
+      const relId = (relatedParent as Record<string, unknown>).id
+      if (typeof relId === 'string' || typeof relId === 'number')
+        return String(relId) === String(parentId)
+    }
+  }
+
+  for (const relName of [`${childParam}s`, `${camelChild}s`, childParam, camelChild]) {
+    const rel = parentRecord[relName]
+    if (Array.isArray(rel)) {
+      return rel.some((item) => {
+        if (item === childModel)
+          return true
+        const itemId = item && typeof item === 'object' ? (item as Record<string, unknown>).id : undefined
+        return childId !== undefined && (typeof itemId === 'string' || typeof itemId === 'number') && String(itemId) === String(childId)
+      })
+    }
+    if (rel && typeof rel === 'object') {
+      if (rel === childModel)
+        return true
+      const relId = (rel as Record<string, unknown>).id
+      if (childId !== undefined && (typeof relId === 'string' || typeof relId === 'number') && String(relId) === String(childId))
+        return true
+    }
+  }
+
+  return false
+}
+
 
 type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
 type AsyncRouteHandlerFn = (
@@ -437,8 +653,15 @@ function invokeInlineHandler(
  * `route.get('/users/{id}', req => req.params.slugTypo)` compiled and returned
  * `undefined`, which is the failure a typed router exists to prevent.
  */
+type StripParamColumns<TPath extends string>
+  = TPath extends `${infer Before}{${infer Param}:${infer Col}?}${infer After}`
+    ? Col extends string ? `${Before}{${Param}?}${StripParamColumns<After>}` : TPath
+    : TPath extends `${infer Before}{${infer Param}:${infer Col}}${infer After}`
+      ? Col extends string ? `${Before}{${Param}}${StripParamColumns<After>}` : TPath
+      : TPath
+
 type TypedInlineRouteHandler<TPath extends string>
-  = (_req: RequestFor<TPath>) => ActionResult | Promise<ActionResult>
+  = (_req: RequestFor<StripParamColumns<TPath>>) => ActionResult | Promise<ActionResult>
 
 export type StacksHandler = ActionPath | InlineRouteHandler | RouterAction
 
@@ -490,9 +713,18 @@ export interface StacksRouterConfig {
   requestContext?: boolean
 }
 
+export type ControllerClass = new (...args: any[]) => Record<string, any>
+export type ControllerReference = string | ControllerClass | Record<string, any>
+
 interface GroupOptions {
   prefix?: string
   middleware?: MiddlewareReference | MiddlewareReference[]
+  /** Domain pattern (e.g. `'{tenant}.example.com'` or `'api.example.com'`). */
+  domain?: string
+  /** Route name prefix applied to `.name(...)` inside the group (e.g. `'admin.'`). */
+  as?: string
+  /** Shared controller class, instance, or action prefix for routes in the group. */
+  controller?: ControllerReference
   /**
    * When `true`, every route registered inside the group forces a JSON
    * response regardless of content negotiation — `formatResult()` skips
@@ -509,6 +741,18 @@ interface GroupOptions {
    * `validationResponse` wins over both. See {@link ValidationResponder}.
    */
   validationResponse?: ValidationResponder
+}
+
+export type SingletonAction = 'show' | 'edit' | 'update' | 'create' | 'store' | 'destroy'
+
+export interface SingletonRouteOptions {
+  /** Also register `create` (for non-API) and `store` (`POST /<name>`). */
+  creatable?: boolean
+  /** Also register `destroy` (`DELETE /<name>`). */
+  destroyable?: boolean
+  only?: readonly SingletonAction[]
+  except?: readonly SingletonAction[]
+  middleware?: MiddlewareReference | MiddlewareReference[]
 }
 
 /**
@@ -687,6 +931,40 @@ export interface ChainableRoute {
    * ```
    */
   monitor: (option: RouteMonitorOption) => ChainableRoute
+  /**
+   * Enable Laravel-style scoped route model bindings so child models must
+   * belong to their preceding parent model (404 on mismatch).
+   */
+  scopeBindings: () => ChainableRoute
+  /**
+   * Disable implicit scoped route model bindings for this route even when
+   * custom parameter keys such as `{post:slug}` are used.
+   */
+  withoutScopedBindings: () => ChainableRoute
+  /**
+   * Include soft-deleted models during route model binding resolution.
+   */
+  withTrashed: (enabled?: boolean) => ChainableRoute
+  /**
+   * Constrain one or more route parameters by regex (returns 404 on mismatch).
+   */
+  where: (param: string | Record<string, string | RegExp>, regex?: string | RegExp) => ChainableRoute
+  /** Constrain parameter(s) to digits (`^\d+$`). */
+  whereNumber: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to ASCII letters (`^[A-Za-z]+$`). */
+  whereAlpha: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to ASCII letters and digits (`^[A-Za-z0-9]+$`). */
+  whereAlphaNumeric: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to standard UUID format. */
+  whereUuid: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to Crockford Base32 ULID format. */
+  whereUlid: (param: string | string[]) => ChainableRoute
+  /** Constrain a parameter to an explicit allowlist of values. */
+  whereIn: (param: string, values: readonly (string | number)[]) => ChainableRoute
+  /** Per-route maximum request body size in bytes (returns 413 when exceeded). */
+  maxBodySize: (bytes: number) => ChainableRoute
+  /** Per-route handler execution deadline in milliseconds (returns 504 on timeout). */
+  timeout: (ms: number) => ChainableRoute
 }
 
 /** A route's own say in how it is monitored. `false` leaves it alone. */
@@ -729,6 +1007,49 @@ interface RouteRuntimeState {
   csrfMode: RouteCsrfMode
   rateLimit?: RouteRateLimitConfig
   monitor?: RouteMonitorOption
+  /** Ordered parameter names parsed from the route path (e.g. `['user', 'post']`). */
+  paramOrder?: string[]
+  /** Custom lookup columns parsed from `{param:column}` segments (e.g. `{ post: 'slug' }`). */
+  paramColumns?: Record<string, string>
+  /** Explicit `.scopeBindings()` (`true`) or `.withoutScopedBindings()` (`false`). */
+  scopedBindings?: boolean
+  /** `.withTrashed()`: allow soft-deleted models during route model binding. */
+  withTrashed?: boolean
+  /** Route name assigned via `.name(...)`, stored per-route for route cache serialization. */
+  name?: string
+  /** String action/controller handler path if registered by string. */
+  handlerKey?: string
+  /** True when the route handler is an inline closure function. */
+  isClosure?: boolean
+  /** Parameter regex constraints attached via `.where*()`. */
+  paramConstraints?: Record<string, RegExp>
+  /** Per-route max request body size in bytes (`.maxBodySize()`). */
+  maxBodySize?: number
+  /** Per-route handler timeout in milliseconds (`.timeout()`). */
+  timeoutMs?: number
+  /** Domain pattern (e.g. `{tenant}.example.com`) when registered via `route.domain()`. */
+  domain?: string
+  /** Precompiled domain regex for host matching. */
+  domainRegex?: RegExp
+  /** Domain parameter names in capture order. */
+  domainParams?: string[]
+}
+
+export interface RouterCacheIntrospection {
+  routeStates: Map<string, RouteRuntimeState>
+  namedRoutes: Map<string, string>
+  redirects: Map<string, RedirectRoute>
+  hasFallback: () => boolean
+}
+
+const routerCacheIntrospections = new WeakMap<StacksRouterInstance, RouterCacheIntrospection>()
+
+/**
+ * Internal/tooling introspection hook used by `route-cache.ts` to serialize
+ * a router instance's compiled route manifest accurately.
+ */
+export function getRouterCacheIntrospection(routerInstance: StacksRouterInstance): RouterCacheIntrospection | undefined {
+  return routerCacheIntrospections.get(routerInstance)
 }
 const routeStateRegistries = new Set<Map<string, RouteRuntimeState>>()
 const clearedRouteKeysByRegistry = new WeakMap<Map<string, RouteRuntimeState>, Set<string>>()
@@ -2450,6 +2771,70 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     if (groupValidationResponse)
       req._validationResponse = groupValidationResponse
 
+    // Route Model Binding (Laravel 11/12 parity + #2231):
+    // Resolve any bound route parameters BEFORE middleware and handlers run so
+    // authorization middleware (`can:update,post`) and route handlers both see
+    // `request.boundModels` and `request.getModel('post')`.
+    const routeParamOrder = routeState?.paramOrder
+    const hasRouteParams = (routeParamOrder && routeParamOrder.length > 0)
+      || (enhancedReq.params !== undefined && Object.keys(enhancedReq.params).length > 0)
+    if (hasRouteParams && hasRouteModelBindings()) {
+      const boundModels: Record<string, unknown> = {}
+      const paramsToCheck = routeParamOrder && routeParamOrder.length > 0
+        ? routeParamOrder
+        : Object.keys(enhancedReq.params ?? {})
+
+      let lastParentParam: string | undefined
+      let lastParentModel: unknown
+
+      for (const paramName of paramsToCheck) {
+        const rawValue = enhancedReq.params?.[paramName]
+        if (rawValue === undefined)
+          continue
+
+        const column = routeState?.paramColumns?.[paramName]
+        const resolution = await resolveRouteModel(paramName, rawValue, enhancedReq, {
+          column,
+          withTrashed: routeState?.withTrashed,
+          parentModels: { ...boundModels },
+        })
+
+        if (!resolution.bound)
+          continue
+
+        const isExplicitBinding = getRouteModelBindingState().bindings?.has(paramName) === true
+        const hasCanMiddleware = routeState?.middleware?.some(
+          m => typeof m === 'string' && (m === 'can' || m.startsWith('can:')),
+        ) === true
+
+        if (resolution.model === undefined) {
+          if (!isExplicitBinding && column === undefined && hasCanMiddleware) {
+            continue
+          }
+          return await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+        }
+
+        // Verify scoped bindings when explicitly enabled (`.scopeBindings()`),
+        // or implicitly when a child param specifies a custom column key
+        // (`{post:slug}`) unless `.withoutScopedBindings()` was called.
+        const shouldScope = lastParentParam !== undefined && (
+          routeState?.scopedBindings === true
+          || (routeState?.scopedBindings !== false && column !== undefined)
+        )
+        if (shouldScope && !verifyScopedBinding(lastParentParam!, lastParentModel, paramName, resolution.model)) {
+          return await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+        }
+
+        boundModels[paramName] = resolution.model
+        lastParentParam = paramName
+        lastParentModel = resolution.model
+      }
+
+      if (Object.keys(boundModels).length > 0) {
+        enhancedReq.boundModels = boundModels
+      }
+    }
+
     if (
       !hasPreparedBaseResult
       && synchronousInlineHandler
@@ -2994,7 +3379,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     return rememberStacksRouteHandler(bindAsyncRouteHandler(handleAsyncInContext))
 
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
-    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache)
+    const needsModelBinding = hasRouteModelBindings()
+      && ((routeState?.paramOrder && routeState.paramOrder.length > 0)
+        || (req.params !== undefined && Object.keys(req.params).length > 0))
+    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || needsModelBinding)
       return runWithRequestArgument(req, handleAsyncInContext, req)
 
     // Routes that reach the asynchronous handler publish there.
@@ -3063,12 +3451,21 @@ function createInertRoute(): ChainableRoute {
     rateLimit: () => inert,
     cache: () => inert,
     monitor: () => inert,
+    scopeBindings: () => inert,
+    withoutScopedBindings: () => inert,
+    withTrashed: () => inert,
   }
 
   return inert
 }
 
-function createChainableRoute(routeStates: Map<string, RouteRuntimeState>, routeKey: string, shadowed = false, siblingRouteKeys: string[] = []): ChainableRoute {
+function createChainableRoute(
+  routeStates: Map<string, RouteRuntimeState>,
+  routeKey: string,
+  shadowed = false,
+  siblingRouteKeys: string[] = [],
+  instanceNamedRoutes?: Map<string, string>,
+): ChainableRoute {
   if (shadowed)
     return createInertRoute()
 
@@ -3118,6 +3515,9 @@ function createChainableRoute(routeStates: Map<string, RouteRuntimeState>, route
       // every later `url()` call reads from this cached shape.
       const registry = namedRouteRegistry ??= new Map()
       registry.set(routeName, compileNamedRoute(routePath))
+      instanceNamedRoutes?.set(routeName, routePath)
+      for (const state of states)
+        state.name = routeName
       return chain
     },
 
@@ -3165,6 +3565,24 @@ function createChainableRoute(routeStates: Map<string, RouteRuntimeState>, route
         throw new TypeError(`[Router] .monitor() on ${routeKey}: path must start with a slash`)
       for (const state of states)
         state.monitor = option
+      return chain
+    },
+
+    scopeBindings() {
+      for (const state of states)
+        state.scopedBindings = true
+      return chain
+    },
+
+    withoutScopedBindings() {
+      for (const state of states)
+        state.scopedBindings = false
+      return chain
+    },
+
+    withTrashed(enabled = true) {
+      for (const state of states)
+        state.withTrashed = enabled
       return chain
     },
   }
@@ -5173,6 +5591,10 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     const { Gate } = requestGateModule ??= await import('@stacksjs/auth/gate')
     await Gate.authorize(ability, this._authenticatedUser ?? null, ...args)
   },
+  // Retrieve a route-model-bound instance by parameter name.
+  getModel<T = unknown>(name: string): T | undefined {
+    return this.boundModels?.[name] as T | undefined
+  },
 }
 
 const stacksRequestPrototypes = new WeakMap<object, object>()
@@ -5839,10 +6261,58 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
   /** Mutable policy and duplicate detection for this router's routes. */
   const routeStates = new Map<string, RouteRuntimeState>()
+  const instanceNamedRoutes = new Map<string, string>()
+  const instanceRedirects = new Map<string, RedirectRoute>()
+  let fallbackRouteHandler: RouteHandlerFn | null = null
+
+  // Wrap bunRouter.handleRequest once per router instance so every request
+  // (both `router.handleRequest()` and `router.serve()`) gets:
+  //   1. Isolated per-request unified `Context` scope (`Symbol.for('stacks.utils.contextStorage')`)
+  //   2. Per-request `defer()` scope executing asynchronously after Response return
+  //   3. `route.fallback(handler)` dispatch on unmatched routes
+  const rawHandleRequest = bunRouter.handleRequest.bind(bunRouter)
+  bunRouter.handleRequest = (req: Request): Promise<Response> => {
+    const contextStorage = getSharedContextStorage()
+    const contextStore: RouterContextStore = { data: {}, hidden: {} }
+
+    return contextStorage.run(contextStore, () => {
+      return runWithDeferredScope(async (deferredScope) => {
+        let hadError = false
+        try {
+          let res = await rawHandleRequest(req)
+
+          if (fallbackRouteHandler && await isUnmatchedRouteResponse(res, req)) {
+            const enhanced = bunRouter.enhanceRequest(req, {})
+            res = await fallbackRouteHandler(enhanced)
+          }
+
+          if (res.status >= 500)
+            hadError = true
+
+          return res
+        }
+        catch (err) {
+          hadError = true
+          throw err
+        }
+        finally {
+          if (deferredScope.callbacks.length > 0) {
+            const errorFlag = hadError
+            setTimeout(() => {
+              contextStorage.run(contextStore, () => {
+                void runDeferredCallbacksFromScope(deferredScope, errorFlag)
+              })
+            }, 0)
+          }
+        }
+      })
+    })
+  }
 
   // Helper to register a route with group middleware applied
   function registerRoute(method: string, path: string, _handler: StacksHandler | Response) {
-    const fullPath = currentPrefix + braceParams(path)
+    const rawFullPath = currentPrefix + braceParams(path)
+    const { normalizedPath: fullPath, paramOrder, paramColumns } = parseRouteParamBindings(rawFullPath)
     const routeKey = `${method}:${fullPath}`
     const handlerKind = _handler instanceof Response
       ? 'static response'
@@ -5885,6 +6355,20 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const routeState: RouteRuntimeState = { csrfMode: CSRF_DEFAULT }
       if (currentGroupMiddleware.length > 0)
         routeState.middleware = [...currentGroupMiddleware]
+      if (paramOrder.length > 0)
+        routeState.paramOrder = paramOrder
+      if (Object.keys(paramColumns).length > 0) {
+        routeState.paramColumns = paramColumns
+        for (const [paramName, colName] of Object.entries(paramColumns)) {
+          registerRouteModelColumn(paramName, colName)
+        }
+      }
+      if (typeof _handler === 'string') {
+        routeState.handlerKey = _handler
+      }
+      else if (typeof _handler === 'function') {
+        routeState.isClosure = true
+      }
       routeStates.set(routeKey, routeState)
       routeStateRegistries.add(routeStates)
     }
@@ -5961,42 +6445,42 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('GET', path, handler)
       if (!withheld)
         bunRouter.get(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     post(path: string, handler: StacksHandler) {
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('POST', path, handler)
       if (!withheld)
         bunRouter.post(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     put(path: string, handler: StacksHandler) {
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('PUT', path, handler)
       if (!withheld)
         bunRouter.put(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     patch(path: string, handler: StacksHandler) {
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('PATCH', path, handler)
       if (!withheld)
         bunRouter.patch(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     delete(path: string, handler: StacksHandler) {
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('DELETE', path, handler)
       if (!withheld)
         bunRouter.delete(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     options(path: string, handler: StacksHandler) {
       const { fullPath, routeKey, shadowed, withheld } = registerRoute('OPTIONS', path, handler)
       if (!withheld)
         bunRouter.options(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     // Laravel's Route::redirect. The query string travels with the request,
@@ -6014,9 +6498,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       }
       const { fullPath, routeKey, shadowed } = registerRoute('GET', from, handler)
       bunRouter.get(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      if (!shadowed)
-        (redirectRouteRegistry ??= new Map()).set(fullPath, { path: fullPath, to, status })
-      return createChainableRoute(routeStates, routeKey, shadowed)
+      if (!shadowed) {
+        const redirectEntry: RedirectRoute = { path: fullPath, to, status }
+        ;(redirectRouteRegistry ??= new Map()).set(fullPath, redirectEntry)
+        instanceRedirects.set(fullPath, redirectEntry)
+      }
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
     },
 
     // Laravel's Route::permanentRedirect: a 301, for a page that has moved for good.
@@ -6185,7 +6672,31 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
             break
         }
       }
-      return createChainableRoute(routeStates, routeKeys[0] ?? '', routeKeys.length === 0, routeKeys.slice(1))
+      return createChainableRoute(routeStates, routeKeys[0] ?? '', routeKeys.length === 0, routeKeys.slice(1), instanceNamedRoutes)
+    },
+
+    // Register a fallback handler invoked whenever no explicit route matches
+    fallback(handler: StacksHandler) {
+      const fallbackKey = 'FALLBACK:*'
+      const state: RouteRuntimeState = {
+        csrfMode: CSRF_SKIPPED,
+        ...(currentGroupMiddleware.length > 0 ? { middleware: [...currentGroupMiddleware] } : {}),
+        ...(typeof handler === 'string' ? { handlerKey: handler } : typeof handler === 'function' ? { isClosure: true } : {}),
+      }
+      routeStates.set(fallbackKey, state)
+      fallbackRouteHandler = createMiddlewareHandler(bunRouter, routeStates, fallbackKey, handler, csrfEnabled)
+      return createChainableRoute(routeStates, fallbackKey, false, [], instanceNamedRoutes)
+    },
+
+    // Explicit route model binding (Laravel's Route::model / Route::bind)
+    model(param: string, resolver: RouteModelResolver | BindableModelLike) {
+      defineRouteModelBinding(param, resolver)
+      return stacksRouter
+    },
+
+    bind(param: string, resolver: RouteModelResolver | BindableModelLike) {
+      defineRouteModelBinding(param, resolver)
+      return stacksRouter
     },
 
     // Health check route — probes critical dependencies and returns
@@ -6640,6 +7151,13 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
   }
 
+  routerCacheIntrospections.set(stacksRouter, {
+    routeStates,
+    namedRoutes: instanceNamedRoutes,
+    redirects: instanceRedirects,
+    hasFallback: () => fallbackRouteHandler !== null,
+  })
+
   return stacksRouter
 }
 
@@ -6954,6 +7472,20 @@ export interface StacksRouterInstance {
     <TPath extends string>(methods: string[], path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
     (methods: string[], path: string, handler: StacksHandler): ChainableRoute
   }
+  /**
+   * Register a fallback handler invoked whenever an incoming request matches
+   * no registered route (Laravel's `Route::fallback(...)`).
+   */
+  fallback: (handler: StacksHandler) => ChainableRoute
+  /**
+   * Register an explicit route model binding for `param` (accepts either a
+   * resolver function or a bindable ORM model class/object).
+   */
+  model: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
+  /**
+   * Register an explicit custom route parameter binder (alias of `model`).
+   */
+  bind: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
   health: () => StacksRouterInstance
   use: (middleware: ActionHandler | BunMiddlewareHandler) => StacksRouterInstance
   register: (routePath: string, options?: { prefix?: string, middleware?: MiddlewareReference | MiddlewareReference[] }) => Promise<StacksRouterInstance>

@@ -15,8 +15,9 @@ export const envEnum: EnumObject = {
   // driver implementation — selecting them surfaced as a runtime
   // throw on the first `mail.send()`. Use `smtp` for any SMTP relay
   // (including Postmark over SMTP). See stacksjs/stacks#1871 M-7.
-  MAIL_MAILER: ['smtp', 'mailgun', 'ses', 'log', 'sendgrid', 'mailtrap', 'capture'],
-  SEARCH_ENGINE_DRIVER: ['meilisearch', 'algolia', 'typesense', 'opensearch'],
+  MAIL_MAILER: ['smtp', 'mailgun', 'ses', 'log', 'sendgrid', 'mailtrap', 'capture', 'commshq', 'stacks-mail', 'failover', 'round-robin'],
+  SEARCH_ENGINE_DRIVER: ['meilisearch', 'algolia', 'typesense', 'opensearch', 'database', 'collection', 'null'],
+  STORAGE_DRIVER: ['local', 'public', 's3', 'gcs', 'sftp', 'azure'],
   TYPESENSE_PROTOCOL: ['http', 'https'],
   OPENSEARCH_PROTOCOL: ['http', 'https'],
   MALWARE_DRIVER: ['auto', 'guardian', 'clamd', 'eicar', 'none'],
@@ -201,7 +202,7 @@ export interface FrameworkEnv {
   AWS_SES_REGION: string | undefined
 
   // Mail
-  MAIL_MAILER: string | undefined
+  MAIL_MAILER: 'smtp' | 'mailgun' | 'ses' | 'log' | 'sendgrid' | 'mailtrap' | 'capture' | 'commshq' | 'stacks-mail' | 'failover' | 'round-robin' | undefined
   MAIL_HOST: string | undefined
   MAIL_PORT: number | undefined
   MAIL_USERNAME: string | undefined
@@ -220,7 +221,7 @@ export interface FrameworkEnv {
   ZAVD_SOCKET: string | undefined
 
   // Search
-  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | undefined
+  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | 'database' | 'collection' | 'null' | undefined
   MEILISEARCH_HOST: string | undefined
   MEILISEARCH_KEY: string | undefined
   TYPESENSE_HOST: string | undefined
@@ -309,7 +310,7 @@ export interface FrameworkEnv {
 
   // Storage
   /** A DISK name, read by `config/filesystems.ts` as the default disk. */
-  STORAGE_DRIVER: 'local' | 'public' | 's3' | undefined
+  STORAGE_DRIVER: 'local' | 'public' | 's3' | 'gcs' | 'sftp' | 'azure' | undefined
   STORAGE_ROOT: string | undefined
   STORAGE_PUBLIC_URL: string | undefined
 

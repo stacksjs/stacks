@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { command, splitCommand } from '../src/console'
+import { command, pendingCommand, splitCommand, testCommand } from '../src/console'
 
 describe('splitCommand', () => {
   it('splits on whitespace', () => {
@@ -79,5 +79,134 @@ describe('command', () => {
     // `expect().rejects` wants a real Promise and the builder is a thenable,
     // so this awaits it rather than handing the builder over.
     await expect((async () => await command('   '))()).rejects.toThrow(/needs something to run/)
+  })
+})
+
+describe('interactive PendingCommand & testCommand', () => {
+  it('supports questions, confirmations, choices, output, tables, and exit codes in-process', async () => {
+    const result = await testCommand(async (io) => {
+      const name = await io.ask('What is your name?')
+      const proceed = await io.confirm('Create account?')
+      const role = await io.choice('Select role', ['admin', 'editor', 'viewer'])
+      if (!proceed)
+        return 1
+      io.info(`Created ${name} with role ${role}`)
+      io.table(['Name', 'Role'], [[name, role]])
+      return 0
+    })
+      .expectsQuestion('What is your name?', 'Ada')
+      .expectsConfirmation('Create account?', 'yes')
+      .expectsChoice('Select role', 'admin', ['admin', 'editor', 'viewer'])
+      .expectsOutput('Created Ada with role admin')
+      .expectsOutputToContain('Ada')
+      .doesntExpectOutput('Failed')
+      .doesntExpectOutputToContain('Exception')
+      .expectsTable(['Name', 'Role'], [['Ada', 'admin']])
+      .assertExitCode(0)
+      .assertSuccessful()
+
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('Created Ada with role admin')
+  })
+
+  it('supports boolean confirmations and assertFailed()', async () => {
+    await testCommand(async (io) => {
+      const confirmed = await io.confirm('Delete database?')
+      if (!confirmed) {
+        io.error('Aborted by user')
+        return 2
+      }
+      return 0
+    })
+      .expectsConfirmation('Delete database?', false)
+      .expectsOutput('Aborted by user')
+      .assertExitCode(2)
+      .assertFailed()
+  })
+
+  it('fails loudly when prompt expectations or output/table/exit assertions are violated', async () => {
+    // Unasked expected question
+    await expect(
+      testCommand(async (io) => {
+        io.info('done')
+      })
+        .expectsQuestion('Never asked?', 'x')
+        .run(),
+    ).rejects.toThrow(/without asking expected prompt/)
+
+    // Wrong question text
+    await expect(
+      testCommand(async (io) => {
+        await io.ask('Actual question?')
+      })
+        .expectsQuestion('Different question?', 'x')
+        .run(),
+    ).rejects.toThrow(/Expected question prompt/)
+
+    // Wrong choice list
+    await expect(
+      testCommand(async (io) => {
+        await io.choice('Pick one', ['a', 'b'])
+      })
+        .expectsChoice('Pick one', 'a', ['a', 'b', 'c'])
+        .run(),
+    ).rejects.toThrow(/Expected choices/)
+
+    // Missing expected output
+    await expect(
+      testCommand(async (io) => {
+        io.info('Hello World')
+      })
+        .expectsOutput('Hello')
+        .run(),
+    ).rejects.toThrow(/Expected output line/)
+
+    // Forbidden output present
+    await expect(
+      testCommand(async (io) => {
+        io.info('Fatal error occurred')
+      })
+        .doesntExpectOutputToContain('Fatal error')
+        .run(),
+    ).rejects.toThrow(/Did not expect output to contain/)
+
+    // Exit code mismatch
+    await expect(
+      testCommand(async () => 1)
+        .assertSuccessful()
+        .run(),
+    ).rejects.toThrow(/Expected command to succeed/)
+
+    // Table mismatch
+    await expect(
+      testCommand(async (io) => {
+        io.table(['ColA', 'ColB'], [['1', '2']])
+      })
+        .expectsTable(['ColA', 'ColB'], [['1', '999']])
+        .run(),
+    ).rejects.toThrow(/Expected table cell/)
+  })
+
+  it('supports real subprocess execution with interactive stdin prompts and output assertions', async () => {
+    const script = [
+      'process.stdout.write("Enter code?\\n");',
+      'const input = await new Response(Bun.stdin.stream()).text();',
+      'const line = input.trim();',
+      'console.log("Got: " + line);',
+      'console.log("| Key | Value |");',
+      'console.log("| code | " + line + " |");',
+    ].join(' ')
+
+    const res = await pendingCommand(['-e', script])
+      .withExecutable('bun')
+      .expectsQuestion('Enter code?', 'XYZ-99')
+      .expectsOutput('Got: XYZ-99')
+      .expectsOutputToContain('XYZ-99')
+      .doesntExpectOutputToContain('ERROR')
+      .expectsTable(['Key', 'Value'], [['code', 'XYZ-99']])
+      .assertSuccessful()
+
+    expect(res.exitCode).toBe(0)
+    expect(res.timedOut).toBe(false)
   })
 })

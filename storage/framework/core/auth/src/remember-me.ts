@@ -1,0 +1,483 @@
+import { Buffer } from 'node:buffer'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { db, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { shouldSecureAuthCookie } from './cookie'
+
+/** Default cookie name for persistent remember-me authentication. */
+export const REMEMBER_COOKIE_NAME = 'stacks_remember'
+
+/** Default lifetime for remember-me tokens (30 days, in seconds). */
+export const DEFAULT_REMEMBER_MAX_AGE = 30 * 24 * 60 * 60
+
+export interface RememberTokenRecord {
+  selector: string
+  userId: number | string
+  validatorHash: string
+  expiresAt: Date
+  createdAt: Date
+  lastUsedAt?: Date | null
+}
+
+/**
+ * Storage contract for remember-me selector/validator records.
+ * Compatible with both synchronous in-memory stores and asynchronous DB/Redis stores.
+ */
+export interface RememberTokenStore {
+  save: (record: RememberTokenRecord) => Promise<void> | void
+  findBySelector: (selector: string) => Promise<RememberTokenRecord | null | undefined> | RememberTokenRecord | null | undefined
+  deleteBySelector: (selector: string) => Promise<void> | void
+  deleteAllForUser: (userId: number | string) => Promise<void> | void
+}
+
+export interface CreateRememberTokenOptions {
+  /** Optional store to immediately persist the hashed record. */
+  store?: RememberTokenStore
+  /** Cookie name. Defaults to `stacks_remember`. */
+  cookieName?: string
+  /** Token lifetime in seconds. Defaults to 30 days. */
+  maxAge?: number
+  /** Cookie path. Defaults to `/`. */
+  path?: string
+  /** Cookie domain. */
+  domain?: string
+  /** Whether to attach the `Secure` attribute. */
+  secure?: boolean
+  /** `SameSite` attribute. Defaults to `Lax`. */
+  sameSite?: 'Strict' | 'Lax' | 'None'
+  /** Override current timestamp (ms) for deterministic testing. */
+  now?: number
+}
+
+export interface CreatedRememberToken {
+  /** Cookie pair in `stacks_remember=<id>|<selector>|<validator>` format. */
+  cookie: string
+  /** Raw cookie value `<id>|<selector>|<validator>` without the cookie name. */
+  value: string
+  /** Full `Set-Cookie` header string with security attributes. */
+  setCookie: string
+  /** Persistent storage record containing only the SHA-256 validator hash. */
+  record: RememberTokenRecord
+  selector: string
+  validator: string
+  validatorHash: string
+  expiresAt: Date
+}
+
+export interface VerifyRememberCookieOptions {
+  /** Cookie name expected if a `name=value` or `Cookie` header is passed. */
+  cookieName?: string
+  /** Rotate the token automatically on successful verification. Defaults to `true`. */
+  rotate?: boolean
+  /** Revoke all remember tokens for the user if a valid selector presents a wrong validator (theft signal). Defaults to `true`. */
+  revokeAllOnMismatch?: boolean
+  /** Lifetime in seconds for the rotated token. Defaults to remaining TTL or 30 days. */
+  maxAge?: number
+  /** Cookie path for rotated `Set-Cookie`. */
+  path?: string
+  /** Cookie domain for rotated `Set-Cookie`. */
+  domain?: string
+  /** `Secure` flag for rotated `Set-Cookie`. */
+  secure?: boolean
+  /** `SameSite` flag for rotated `Set-Cookie`. */
+  sameSite?: 'Strict' | 'Lax' | 'None'
+  /** Override current timestamp (ms) for deterministic testing. */
+  now?: number
+}
+
+export interface VerifyRememberCookieResult {
+  valid: boolean
+  userId?: number | string
+  reason?: 'malformed' | 'not_found' | 'expired' | 'mismatch'
+  /** Freshly rotated remember token to send back to the browser when `valid && rotate !== false`. */
+  rotated?: CreatedRememberToken
+}
+
+export interface ParsedRememberCookie {
+  userId: string
+  selector: string
+  validator: string
+}
+
+/**
+ * In-memory implementation of {@link RememberTokenStore}.
+ */
+export class MemoryRememberTokenStore implements RememberTokenStore {
+  private readonly records = new Map<string, RememberTokenRecord>()
+
+  save(record: RememberTokenRecord): void {
+    this.records.set(record.selector, { ...record })
+  }
+
+  findBySelector(selector: string): RememberTokenRecord | null {
+    const rec = this.records.get(selector)
+    return rec ? { ...rec } : null
+  }
+
+  deleteBySelector(selector: string): void {
+    this.records.delete(selector)
+  }
+
+  deleteAllForUser(userId: number | string): void {
+    const target = String(userId)
+    for (const [selector, record] of this.records) {
+      if (String(record.userId) === target)
+        this.records.delete(selector)
+    }
+  }
+
+  clear(): void {
+    this.records.clear()
+  }
+
+  get size(): number {
+    return this.records.size
+  }
+
+  listForUser(userId: number | string): RememberTokenRecord[] {
+    const target = String(userId)
+    const out: RememberTokenRecord[] = []
+    for (const record of this.records.values()) {
+      if (String(record.userId) === target)
+        out.push({ ...record })
+    }
+    return out
+  }
+}
+
+/**
+ * Database-backed implementation of {@link RememberTokenStore}.
+ * Uses a `remember_tokens` table (configurable) with columns:
+ * `selector`, `user_id`, `validator_hash`, `expires_at`, `created_at`, `last_used_at`.
+ */
+export class DatabaseRememberTokenStore implements RememberTokenStore {
+  constructor(private readonly tableName: string = 'remember_tokens') {}
+
+  async save(record: RememberTokenRecord): Promise<void> {
+    await db.insertInto(this.tableName)
+      .values({
+        selector: record.selector,
+        user_id: record.userId,
+        validator_hash: record.validatorHash,
+        expires_at: sqlDateTime(record.expiresAt),
+        created_at: sqlDateTime(record.createdAt),
+        last_used_at: record.lastUsedAt ? sqlDateTime(record.lastUsedAt) : null,
+      })
+      .execute()
+  }
+
+  async findBySelector(selector: string): Promise<RememberTokenRecord | null> {
+    const row = await db.primary.selectFrom(this.tableName)
+      .where('selector', '=', selector)
+      .select(['selector', 'user_id', 'validator_hash', 'expires_at', 'created_at', 'last_used_at'])
+      .executeTakeFirst()
+
+    if (!row)
+      return null
+
+    return {
+      selector: String(row.selector),
+      userId: row.user_id as number | string,
+      validatorHash: String(row.validator_hash),
+      expiresAt: parseSqlDateTime(row.expires_at) ?? new Date(0),
+      createdAt: parseSqlDateTime(row.created_at) ?? new Date(0),
+      lastUsedAt: row.last_used_at != null ? parseSqlDateTime(row.last_used_at) : null,
+    }
+  }
+
+  async deleteBySelector(selector: string): Promise<void> {
+    await db.deleteFrom(this.tableName)
+      .where('selector', '=', selector)
+      .execute()
+  }
+
+  async deleteAllForUser(userId: number | string): Promise<void> {
+    await db.deleteFrom(this.tableName)
+      .where('user_id', '=', userId)
+      .execute()
+  }
+}
+
+let defaultRememberStore: RememberTokenStore = new MemoryRememberTokenStore()
+
+export function getDefaultRememberTokenStore(): RememberTokenStore {
+  return defaultRememberStore
+}
+
+export function setDefaultRememberTokenStore(store: RememberTokenStore): void {
+  defaultRememberStore = store
+}
+
+/**
+ * Compute the SHA-256 hex digest of a plaintext remember-me validator.
+ */
+export function hashRememberValidator(validator: string): string {
+  return createHash('sha256').update(validator).digest('hex')
+}
+
+function timingSafeHexEqual(aHex: string, bHex: string): boolean {
+  if (!/^[0-9a-f]+$/i.test(aHex) || !/^[0-9a-f]+$/i.test(bHex) || aHex.length % 2 !== 0 || bHex.length % 2 !== 0) {
+    const dummy = Buffer.alloc(32)
+    timingSafeEqual(dummy, dummy)
+    return false
+  }
+  const a = Buffer.from(aHex, 'hex')
+  const b = Buffer.from(bHex, 'hex')
+  if (a.length !== b.length) {
+    timingSafeEqual(a, a)
+    return false
+  }
+  return timingSafeEqual(a, b)
+}
+
+function formatRememberSetCookie(
+  cookieName: string,
+  value: string,
+  options: {
+    maxAge: number
+    path?: string
+    domain?: string
+    secure?: boolean
+    sameSite?: 'Strict' | 'Lax' | 'None'
+  },
+): string {
+  const secure = options.secure ?? shouldSecureAuthCookie()
+  const parts = [
+    `${cookieName}=${value}`,
+    `Path=${options.path ?? '/'}`,
+    `Max-Age=${Math.max(0, Math.floor(options.maxAge))}`,
+    'HttpOnly',
+    `SameSite=${options.sameSite ?? 'Lax'}`,
+  ]
+  if (options.domain)
+    parts.push(`Domain=${options.domain}`)
+  if (secure)
+    parts.push('Secure')
+  return parts.join('; ')
+}
+
+/**
+ * Parse a remember-me cookie from any of:
+ * - full `Cookie` header (`foo=1; stacks_remember=42|sel|val`)
+ * - `Set-Cookie` header (`stacks_remember=42|sel|val; Path=/; HttpOnly`)
+ * - cookie pair (`stacks_remember=42|sel|val`)
+ * - raw value (`42|sel|val`)
+ */
+export function parseRememberCookie(
+  input: string,
+  cookieName: string = REMEMBER_COOKIE_NAME,
+): ParsedRememberCookie | null {
+  if (!input || typeof input !== 'string')
+    return null
+
+  let rawValue = input.trim()
+  const prefix = `${cookieName}=`
+
+  if (rawValue.includes('=')) {
+    let found: string | undefined
+    for (const segment of rawValue.split(';')) {
+      const trimmed = segment.trim()
+      if (trimmed.startsWith(prefix)) {
+        found = trimmed.slice(prefix.length)
+        break
+      }
+    }
+    if (!found)
+      return null
+    rawValue = found
+  }
+
+  try {
+    rawValue = decodeURIComponent(rawValue)
+  }
+  catch {
+    return null
+  }
+
+  const parts = rawValue.split('|')
+  if (parts.length !== 3)
+    return null
+
+  const [userId, selector, validator] = parts
+  if (!userId || !selector || !validator)
+    return null
+
+  if (!/^[0-9a-f]+$/i.test(selector) || !/^[0-9a-f]+$/i.test(validator))
+    return null
+
+  return { userId, selector, validator }
+}
+
+/**
+ * Extract the raw remember-me cookie pair from an HTTP request's `Cookie` header.
+ */
+export function extractRememberCookie(
+  request: Request | { headers: Headers } | undefined,
+  cookieName: string = REMEMBER_COOKIE_NAME,
+): string | undefined {
+  const header = request?.headers?.get('cookie')
+  if (!header)
+    return undefined
+
+  const prefix = `${cookieName}=`
+  for (const segment of header.split(';')) {
+    const trimmed = segment.trim()
+    if (trimmed.startsWith(prefix)) {
+      const value = trimmed.slice(prefix.length)
+      return value.length > 0 ? `${cookieName}=${value}` : undefined
+    }
+  }
+
+  return undefined
+}
+
+/**
+ * Build a `Set-Cookie` header that expires/clears the remember-me cookie.
+ */
+export function clearRememberCookie(
+  options: Pick<CreateRememberTokenOptions, 'cookieName' | 'path' | 'domain' | 'secure' | 'sameSite'> = {},
+): string {
+  return formatRememberSetCookie(options.cookieName ?? REMEMBER_COOKIE_NAME, '', {
+    maxAge: 0,
+    path: options.path,
+    domain: options.domain,
+    secure: options.secure,
+    sameSite: options.sameSite,
+  })
+}
+
+/**
+ * Generate a split-token (selector + validator) remember-me credential.
+ *
+ * The validator is hashed with SHA-256 before persistence so a read-only
+ * database compromise cannot forge remember-me cookies.
+ */
+export async function createRememberToken(
+  userId: number | string,
+  options: CreateRememberTokenOptions = {},
+): Promise<CreatedRememberToken> {
+  const cookieName = options.cookieName ?? REMEMBER_COOKIE_NAME
+  const maxAge = options.maxAge ?? DEFAULT_REMEMBER_MAX_AGE
+  if (!Number.isFinite(maxAge) || maxAge <= 0)
+    throw new TypeError('[auth] Remember token maxAge must be a positive number of seconds.')
+
+  const now = options.now ?? Date.now()
+  const selector = randomBytes(16).toString('hex')
+  const validator = randomBytes(32).toString('hex')
+  const validatorHash = hashRememberValidator(validator)
+  const createdAt = new Date(now)
+  const expiresAt = new Date(now + maxAge * 1000)
+
+  const record: RememberTokenRecord = {
+    selector,
+    userId,
+    validatorHash,
+    expiresAt,
+    createdAt,
+    lastUsedAt: null,
+  }
+
+  if (options.store)
+    await options.store.save(record)
+
+  const value = `${userId}|${selector}|${validator}`
+  const cookie = `${cookieName}=${value}`
+  const setCookie = formatRememberSetCookie(cookieName, value, {
+    maxAge,
+    path: options.path,
+    domain: options.domain,
+    secure: options.secure,
+    sameSite: options.sameSite,
+  })
+
+  return {
+    cookie,
+    value,
+    setCookie,
+    record,
+    selector,
+    validator,
+    validatorHash,
+    expiresAt,
+  }
+}
+
+/**
+ * Verify a remember-me cookie against `store` in constant time and
+ * automatically rotate the token on use (preventing replay/theft).
+ *
+ * If a valid selector is presented with an invalid validator (a classic
+ * indicator of cookie theft), the compromised selector is deleted — and when
+ * `revokeAllOnMismatch` is enabled (default), all remember tokens for that
+ * user are immediately revoked.
+ */
+export async function verifyRememberCookie(
+  cookieValue: string,
+  store: RememberTokenStore,
+  options: VerifyRememberCookieOptions = {},
+): Promise<VerifyRememberCookieResult> {
+  const parsed = parseRememberCookie(cookieValue, options.cookieName)
+  if (!parsed)
+    return { valid: false, reason: 'malformed' }
+
+  const record = await store.findBySelector(parsed.selector)
+  const computedHash = hashRememberValidator(parsed.validator)
+
+  if (!record) {
+    // Perform a dummy constant-time compare to avoid timing oracle on selector lookup.
+    timingSafeHexEqual(computedHash, computedHash)
+    return { valid: false, reason: 'not_found' }
+  }
+
+  const now = options.now ?? Date.now()
+  if (record.expiresAt.getTime() <= now) {
+    await store.deleteBySelector(parsed.selector)
+    return { valid: false, reason: 'expired' }
+  }
+
+  const validatorMatches = timingSafeHexEqual(computedHash, record.validatorHash)
+  const userMatches = String(record.userId) === String(parsed.userId)
+
+  if (!validatorMatches || !userMatches) {
+    // Selector matched an active record, but validator or userId did not:
+    // invalidate the token (and by default all remember tokens for that user).
+    await store.deleteBySelector(parsed.selector)
+    if (options.revokeAllOnMismatch !== false)
+      await store.deleteAllForUser(record.userId)
+    return { valid: false, reason: 'mismatch' }
+  }
+
+  // Consume the old token immediately to prevent replay.
+  await store.deleteBySelector(parsed.selector)
+
+  const rotate = options.rotate !== false
+  let rotated: CreatedRememberToken | undefined
+  if (rotate) {
+    const remainingSeconds = Math.max(1, Math.ceil((record.expiresAt.getTime() - now) / 1000))
+    rotated = await createRememberToken(record.userId, {
+      store,
+      cookieName: options.cookieName,
+      maxAge: options.maxAge ?? remainingSeconds,
+      path: options.path,
+      domain: options.domain,
+      secure: options.secure,
+      sameSite: options.sameSite,
+      now,
+    })
+  }
+
+  return {
+    valid: true,
+    userId: record.userId,
+    rotated,
+  }
+}
+
+/**
+ * Revoke all remember-me tokens belonging to a user.
+ */
+export async function revokeRememberTokens(
+  userId: number | string,
+  store: RememberTokenStore,
+): Promise<void> {
+  await store.deleteAllForUser(userId)
+}

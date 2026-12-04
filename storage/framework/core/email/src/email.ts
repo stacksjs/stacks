@@ -1,12 +1,14 @@
-import type { EmailDriver, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
+import type { EmailAddress, EmailDriver, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { Message } from './types'
 import { CaptureEmailDriver } from './drivers/capture'
 import { CommsHqDriver, resolveDefaultMailDriver } from './drivers/commshq'
+import { FailoverEmailDriver } from './drivers/failover'
 import { LogEmailDriver } from './drivers/log'
 import { MailgunDriver } from './drivers/mailgun'
 import { MailtrapDriver } from './drivers/mailtrap'
+import { RoundRobinEmailDriver } from './drivers/round-robin'
 import { SendGridDriver } from './drivers/sendgrid'
 import { SESDriver } from './drivers/ses'
 import { SMTPDriver } from './drivers/smtp'
@@ -30,6 +32,12 @@ interface EmailFromAddress {
 /** Configuration for the Mail singleton */
 interface MailConfig {
   defaultDriver?: string
+}
+
+/** Options for queued email dispatch */
+export interface MailQueueOptions {
+  queue?: string
+  connection?: string
 }
 
 export class EmailDeliveryError extends Error {
@@ -136,6 +144,9 @@ export class Email {
 export class Mail {
   private drivers: Map<string, EmailDriver> = new Map()
   private defaultDriver: string
+  private _alwaysTo?: EmailAddress
+  private _alwaysFrom?: EmailAddress
+  private _alwaysReplyTo?: EmailAddress
 
   constructor(options: MailConfig = {}) {
     this.defaultDriver = options.defaultDriver || config.email.default || 'ses'
@@ -158,6 +169,139 @@ export class Mail {
     // to register even when unused — the driver only holds an empty
     // array until something calls `send()`.
     this.drivers.set('capture', new CaptureEmailDriver())
+
+    // Composite drivers (failover & round-robin) resolved from config or env.
+    const failoverList = this.resolveConfiguredDriverList('failover', process.env.MAIL_FAILOVER_DRIVERS)
+    if (failoverList.length > 0) {
+      this.drivers.set('failover', new FailoverEmailDriver(failoverList))
+    }
+    const roundRobinList = this.resolveConfiguredDriverList('roundRobin', process.env.MAIL_ROUND_ROBIN_DRIVERS)
+    if (roundRobinList.length > 0) {
+      this.drivers.set('round-robin', new RoundRobinEmailDriver(roundRobinList))
+    }
+  }
+
+  private resolveConfiguredDriverList(configKey: 'failover' | 'roundRobin', envValue?: string): EmailDriver[] {
+    const emailCfg = config.email as unknown as Record<string, unknown> | undefined
+    const configuredNames: string[] = []
+
+    const rawCfg = emailCfg?.[configKey]
+    if (Array.isArray(rawCfg)) {
+      for (const item of rawCfg) {
+        if (typeof item === 'string' && item.trim()) configuredNames.push(item.trim())
+      }
+    }
+    else if (envValue) {
+      for (const item of envValue.split(',')) {
+        if (item.trim()) configuredNames.push(item.trim())
+      }
+    }
+
+    const resolved: EmailDriver[] = []
+    for (const name of configuredNames) {
+      const drv = this.drivers.get(name)
+      if (drv) resolved.push(drv)
+    }
+    return resolved
+  }
+
+  /**
+   * Register a custom or composite (e.g. Failover / RoundRobin) mail driver.
+   */
+  public registerDriver(name: string, driver: EmailDriver): this {
+    this.drivers.set(name, driver)
+    return this
+  }
+
+  /**
+   * Look up a registered driver by name.
+   */
+  public getDriver(name: string): EmailDriver | undefined {
+    return this.drivers.get(name)
+  }
+
+  /**
+   * Globally redirect every outgoing email to a single recipient address and
+   * strip `cc` / `bcc`. Essential in staging / QA environments so test runs
+   * cannot accidentally send mail to production users.
+   */
+  public alwaysTo(address: string | EmailAddress, name?: string): this {
+    this._alwaysTo = normalizeSingleAddress(address, name)
+    return this
+  }
+
+  /**
+   * Globally override the `from` address on every outgoing email.
+   */
+  public alwaysFrom(address: string | EmailAddress, name?: string): this {
+    this._alwaysFrom = normalizeSingleAddress(address, name)
+    return this
+  }
+
+  /**
+   * Globally override the `replyTo` address on every outgoing email.
+   */
+  public alwaysReplyTo(address: string | EmailAddress, name?: string): this {
+    this._alwaysReplyTo = normalizeSingleAddress(address, name)
+    return this
+  }
+
+  /**
+   * Clear the global `alwaysTo` redirect while keeping `alwaysFrom` and `alwaysReplyTo`.
+   */
+  public clearAlwaysTo(): this {
+    this._alwaysTo = undefined
+    return this
+  }
+
+  /**
+   * Clear all global address overrides (`alwaysTo`, `alwaysFrom`, `alwaysReplyTo`).
+   */
+  public clearGlobalOverrides(): this {
+    this._alwaysTo = undefined
+    this._alwaysFrom = undefined
+    this._alwaysReplyTo = undefined
+    return this
+  }
+
+  public getAlwaysTo(): EmailAddress | undefined {
+    return this._alwaysTo
+  }
+
+  public getAlwaysFrom(): EmailAddress | undefined {
+    return this._alwaysFrom
+  }
+
+  public getAlwaysReplyTo(): EmailAddress | undefined {
+    return this._alwaysReplyTo
+  }
+
+  /**
+   * Apply any configured global overrides (`alwaysTo`, `alwaysFrom`, `alwaysReplyTo`)
+   * to a message copy without mutating the caller's object.
+   */
+  private applyGlobalOverrides(message: EmailMessage): EmailMessage {
+    const defaultFrom: EmailFromAddress = {
+      name: config.email.from?.name || 'Stacks',
+      address: config.email.from?.address || 'no-reply@stacksjs.com',
+    }
+
+    const outgoing: EmailMessage = {
+      ...message,
+      from: this._alwaysFrom || message.from || defaultFrom,
+    }
+
+    if (this._alwaysTo) {
+      outgoing.to = [this._alwaysTo]
+      delete outgoing.cc
+      delete outgoing.bcc
+    }
+
+    if (this._alwaysReplyTo) {
+      outgoing.replyTo = this._alwaysReplyTo
+    }
+
+    return outgoing
   }
 
   /**
@@ -199,13 +343,12 @@ export class Mail {
       if (cached) return cached
     }
 
+    const outgoing = this.applyGlobalOverrides(message)
+
     // Suppression check (stacksjs/stacks#1880). Runs AFTER
-    // idempotency: a suppressed retry of a previously-successful
-    // send should still return the cached "yes I sent it" result —
-    // the suppression only affects NEW dispatches. Suppression
-    // check itself is opt-in (warns and degrades when the
-    // email_suppressions table isn't migrated).
-    const suppressionType = await checkSuppressionForFirstRecipient(message)
+    // idempotency and global overrides so an `alwaysTo` redirect
+    // evaluates against the actual recipient receiving the message.
+    const suppressionType = await checkSuppressionForFirstRecipient(outgoing)
     if (suppressionType) {
       return {
         success: false,
@@ -214,12 +357,6 @@ export class Mail {
       }
     }
 
-    const defaultFrom: EmailFromAddress = {
-      name: config.email.from?.name || 'Stacks',
-      address: config.email.from?.address || 'no-reply@stacksjs.com',
-    }
-
-    const outgoing = { ...message, from: message.from || defaultFrom }
     const started = mailSentChannel.hasSubscribers ? performance.now() : 0
     const result = await driver.send(outgoing)
     if (mailSentChannel.hasSubscribers) {
@@ -235,7 +372,7 @@ export class Mail {
     // doesn't lock the key — the caller can retry. Failed results
     // are filtered inside recordEmailIdempotency.
     if (message.idempotencyKey) {
-      await recordEmailIdempotency(message.idempotencyKey, message, result)
+      await recordEmailIdempotency(message.idempotencyKey, outgoing, result)
     }
 
     return result
@@ -262,6 +399,13 @@ export class Mail {
       throw new Error(`Email driver '${driver}' is not available`)
     }
     const instance = new Mail({ defaultDriver: driver })
+    // Carry over custom-registered drivers and global overrides
+    for (const [name, drv] of this.drivers.entries()) {
+      instance.drivers.set(name, drv)
+    }
+    instance._alwaysTo = this._alwaysTo
+    instance._alwaysFrom = this._alwaysFrom
+    instance._alwaysReplyTo = this._alwaysReplyTo
     return instance
   }
 
@@ -296,38 +440,59 @@ export class Mail {
    * doesn't silently degrade to inline sends without anyone noticing
    * (stacksjs/stacks#1871 M-11).
    */
-  public async queue(message: EmailMessage): Promise<void> {
+  public async queue(message: EmailMessage, options?: MailQueueOptions): Promise<void> {
+    const queueName = options?.queue || 'emails'
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      await job('SendEmailJob', { message, driver: this.defaultDriver })
-        .onQueue('emails')
-        .dispatch()
-    }, { context: 'queue' })
+      let pending = job('SendEmailJob', {
+        message,
+        driver: this.defaultDriver,
+        ...(options?.connection ? { connection: options.connection } : {}),
+      }).onQueue(queueName)
+      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      }
+      await pending.dispatch()
+    }, { context: 'queue', queueName, ...(options?.connection ? { connection: options.connection } : {}) })
   }
 
   /**
    * Queue an email for sending after a delay (in seconds).
    */
-  public async later(delaySeconds: number, message: EmailMessage): Promise<void> {
+  public async later(delaySeconds: number, message: EmailMessage, options?: MailQueueOptions): Promise<void> {
+    const queueName = options?.queue || 'emails'
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      await job('SendEmailJob', { message, driver: this.defaultDriver })
-        .onQueue('emails')
+      let pending = job('SendEmailJob', {
+        message,
+        driver: this.defaultDriver,
+        ...(options?.connection ? { connection: options.connection } : {}),
+      })
+        .onQueue(queueName)
         .delay(delaySeconds)
-        .dispatch()
-    }, { context: 'later', delaySeconds })
+      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      }
+      await pending.dispatch()
+    }, { context: 'later', delaySeconds, queueName, ...(options?.connection ? { connection: options.connection } : {}) })
   }
 
   /**
    * Queue an email on a specific named queue.
    */
-  public async queueOn(queueName: string, message: EmailMessage): Promise<void> {
+  public async queueOn(queueName: string, message: EmailMessage, options?: Omit<MailQueueOptions, 'queue'>): Promise<void> {
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      await job('SendEmailJob', { message, driver: this.defaultDriver })
-        .onQueue(queueName)
-        .dispatch()
-    }, { context: 'queueOn', queueName })
+      let pending = job('SendEmailJob', {
+        message,
+        driver: this.defaultDriver,
+        ...(options?.connection ? { connection: options.connection } : {}),
+      }).onQueue(queueName)
+      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      }
+      await pending.dispatch()
+    }, { context: 'queueOn', queueName, ...(options?.connection ? { connection: options.connection } : {}) })
   }
 
   /**
@@ -358,6 +523,13 @@ export class Mail {
     }
     await this.sendOrFail(message)
   }
+}
+
+function normalizeSingleAddress(address: string | EmailAddress, name?: string): EmailAddress {
+  if (typeof address === 'string') {
+    return name ? { address, name } : { address }
+  }
+  return name ? { ...address, name } : { ...address }
 }
 
 /**

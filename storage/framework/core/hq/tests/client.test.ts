@@ -113,4 +113,68 @@ describe('readers', () => {
     expect(await createHqClient({ services, ...respond({ error: 'not found' }, 404) }).issues.list()).toMatchObject({ ok: false, reason: 'http', status: 404 })
     expect(await createHqClient({ services, ...respond({ logs: 'nope' }) }).logs.list()).toMatchObject({ reason: 'bad_response' })
   })
+
+  test('analytics.summary reads AnalyticsHQ site summary with date bounds', async () => {
+    const { fetch, calls } = respond({
+      pageviews: 1420,
+      visitors: 612,
+      topPages: [{ path: '/', pageviews: 800 }, { path: '/docs', pageviews: 420 }],
+    })
+    const client = createHqClient({
+      services: { analyticshq: { url: 'https://analyticshq.test/', readKey: 'ahq_read_1', project: 'site-1' } },
+      fetch,
+    })
+    const result = await client.analytics.summary({ from: '2026-12-01', to: '2026-12-04' })
+    expect(calls[0]!.url).toBe('https://analyticshq.test/api/v1/sites/site-1/summary?from=2026-12-01&to=2026-12-04')
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer ahq_read_1')
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        pageviews: 1420,
+        visitors: 612,
+        topPages: [{ path: '/', pageviews: 800 }, { path: '/docs', pageviews: 420 }],
+      },
+    })
+    expect(await createHqClient({ services: { analyticshq: { url: 'https://analyticshq.test', readKey: 'k' } }, fetch }).analytics.summary())
+      .toMatchObject({ ok: false, reason: 'not_configured' })
+    expect(await createHqClient({ services: { analyticshq: { url: 'https://analyticshq.test', readKey: 'k', project: 's' } }, ...respond({ pageviews: 'many' }) }).analytics.summary())
+      .toMatchObject({ ok: false, reason: 'bad_response' })
+  })
+
+  test('uptime.monitors reads StatusHQ monitors and normalises snake_case fields', async () => {
+    const { fetch, calls } = respond({
+      monitors: [
+        { id: 92, name: 'Stacks routes', url: 'https://stacksjs.com', status: 'up', uptime_percent: 99.98, last_checked_at: '2026-12-04T12:00:00Z' },
+        { id: '93', name: 'Cron heartbeat', url: null, status: 'paused', uptimePercent: null, lastCheckedAt: null },
+      ],
+    })
+    const client = createHqClient({
+      services: { statushq: { url: 'https://statushq.test', readKey: 'shq_read_1' } },
+      fetch,
+    })
+    const result = await client.uptime.monitors()
+    expect(calls[0]!.url).toBe('https://statushq.test/api/v1/monitors')
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        { id: '92', name: 'Stacks routes', url: 'https://stacksjs.com', status: 'up', uptimePercent: 99.98, lastCheckedAt: '2026-12-04T12:00:00Z' },
+        { id: '93', name: 'Cron heartbeat', url: null, status: 'paused', uptimePercent: null, lastCheckedAt: null },
+      ],
+    })
+    expect(await createHqClient({ services: { statushq: { url: 'https://statushq.test', readKey: 'k' } }, ...respond({ monitors: [{ id: 1, name: 'x', status: 'bogus' }] }) }).uptime.monitors())
+      .toMatchObject({ ok: false, reason: 'bad_response' })
+  })
+
+  test('comms.summary reads CommsHQ delivery and contact counts', async () => {
+    const { fetch, calls } = respond({ sent: 1200, delivered: 1185, bounced: 4, contacts: 350 })
+    const client = createHqClient({
+      services: { commshq: { url: 'https://commshq.test', readKey: 'chq_read_1' } },
+      fetch,
+    })
+    const result = await client.comms.summary()
+    expect(calls[0]!.url).toBe('https://commshq.test/api/v1/summary')
+    expect(result).toEqual({ ok: true, data: { sent: 1200, delivered: 1185, bounced: 4, contacts: 350 } })
+    expect(await createHqClient({ services: { commshq: { url: 'https://commshq.test', readKey: 'k' } }, ...respond({ sent: -1, delivered: 0, bounced: 0, contacts: 0 }) }).comms.summary())
+      .toMatchObject({ ok: false, reason: 'bad_response' })
+  })
 })

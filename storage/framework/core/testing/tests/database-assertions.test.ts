@@ -185,11 +185,21 @@ describe('assertNotSoftDeleted', () => {
 })
 
 describe('factory', () => {
-  it('exposes make/makeMany/create/createMany and nothing else', () => {
-    // The absent member is the point: there is no `.count()` / `.state()`
-    // chain, because a return type that depends on an earlier call in the
-    // chain cannot be typed honestly.
-    expect(Object.keys(factory('User')).sort()).toEqual(['create', 'createMany', 'make', 'makeMany'])
+  it('exposes make/makeMany/create/createMany and the chainable builder API', () => {
+    const builder = factory('User')
+    expect(typeof builder.make).toBe('function')
+    expect(typeof builder.makeMany).toBe('function')
+    expect(typeof builder.create).toBe('function')
+    expect(typeof builder.createMany).toBe('function')
+    expect(typeof builder.count).toBe('function')
+    expect(typeof builder.state).toBe('function')
+    expect(typeof builder.sequence).toBe('function')
+    expect(typeof builder.has).toBe('function')
+    expect(typeof builder.for).toBe('function')
+    expect(typeof builder.hasAttached).toBe('function')
+    expect(typeof builder.recycle).toBe('function')
+    expect(typeof builder.afterMaking).toBe('function')
+    expect(typeof builder.afterCreating).toBe('function')
   })
 
   it('builds a fresh builder per call, so two models never share state', () => {

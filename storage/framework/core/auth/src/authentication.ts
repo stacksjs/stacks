@@ -15,7 +15,7 @@ import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { formatDate, User } from '@stacksjs/orm'
 import { getCurrentRequest, request } from '@stacksjs/router'
 import { requestToken } from './request-token'
-import { sessionLogout, sessionUser } from './session-auth'
+import { sessionDestroyAll, sessionLogout, sessionUser } from './session-auth'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
 import { Buffer } from 'node:buffer'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -31,6 +31,10 @@ import { schedulePasswordRehash } from './password-rehash'
 import { IMPERSONATION_HEADER } from './impersonation'
 import type { ImpersonationGrant } from './impersonation'
 import { authenticatedImpersonationService, clearRequestImpersonation, resolveRequestImpersonation } from './impersonation-auth'
+import type { AuthGuard, AuthGuardFactory } from './guards'
+import { StatefulAuthGuard } from './guards'
+import type { RememberTokenStore } from './remember-me'
+import { extractRememberCookie, getDefaultRememberTokenStore, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
 
 /**
  * The signed-in user on a request is the User model row this class resolves
@@ -70,6 +74,12 @@ interface RequestAuthState {
   authUser?: UserModel
   currentToken?: PersonalAccessToken
   clientSecret?: string
+  /** Whether the current request user was authenticated via remember-me cookie. */
+  viaRemember?: boolean
+  /** Freshly rotated remember-me Set-Cookie header when authenticated via remember cookie. */
+  rotatedRememberCookie?: string
+  /** Request-scoped default guard override set by `Auth.shouldUse()`. */
+  defaultGuard?: string
   /**
    * The bearer this request already resolved with `getUserFromToken`, so the
    * auth middleware and the action that asks again share one lookup (and one
@@ -165,6 +175,85 @@ export class Auth {
   // every concurrent request in the process — a cross-request leak
   // where one request's user could surface in another's `Auth.user()`
   // call if the second request raced the first's middleware.
+
+  private static customGuards = new Map<string, AuthGuard | AuthGuardFactory>()
+  private static resolvedGuards = new Map<string, AuthGuard>()
+  private static defaultGuardName: string | undefined
+
+  private static isDefaultApiGuard(): boolean {
+    return this.defaultGuard() === 'api'
+  }
+
+  private static async findUserById(userId: number): Promise<UserModel | null | undefined> {
+    if (isInTransaction()) {
+      const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } } = User.getDefinition()
+      let query = db.primary.selectFrom(definition.table || 'users')
+        .where(definition.primaryKey || 'id', '=', userId).selectAll()
+      if (definition.traits?.useSoftDeletes) query = query.whereNull('deleted_at')
+      const row = await query.executeTakeFirst()
+      return row ? await User.make(row) as UserModel : null
+    }
+    return await User.find(userId)
+  }
+
+  private static createApiGuard(): AuthGuard<UserModel> {
+    return {
+      name: 'api',
+      check: () => this.apiCheck(),
+      guest: async () => !(await this.apiCheck()),
+      user: () => this.apiUser(),
+      id: async () => (await this.apiUser())?.id,
+      validate: (credentials: AuthCredentials) => this.apiValidate(credentials),
+      setUser: (user: UserModel | undefined) => this.apiSetUser(user),
+      login: (credentials: AuthCredentials | UserModel, options?: TokenCreateOptions) => {
+        if (credentials && typeof credentials === 'object' && 'id' in credentials && !('password' in credentials))
+          return this.loginUsingId(Number((credentials as { id?: number | string }).id), options)
+        return this.login(credentials as AuthCredentials, options)
+      },
+      loginUsingId: (id: number | string, options?: TokenCreateOptions) => this.loginUsingId(Number(id), options),
+      once: (credentials: AuthCredentials) => this.apiOnce(credentials),
+      onceUsingId: (id: number | string) => this.apiOnceUsingId(id),
+      logout: () => this.apiLogout(),
+      viaRemember: () => this.apiViaRemember(),
+    }
+  }
+
+  private static createWebGuard(): StatefulAuthGuard<UserModel> {
+    return new StatefulAuthGuard<UserModel>('web', {
+      provider: {
+        retrieveById: async (id: number | string) => {
+          const numericId = Number(id)
+          if (!Number.isFinite(numericId))
+            return null
+          return (await this.findUserById(numericId)) ?? null
+        },
+        retrieveByCredentials: async (credentials: AuthCredentials) => {
+          const username = config.auth.username || 'email'
+          const rawEmail = credentials[username]
+          if (!rawEmail)
+            return null
+          return (await findAuthUserByEmail(normalizeAuthEmail(rawEmail))) ?? null
+        },
+        validateCredentials: async (user: UserModel, credentials: AuthCredentials) => {
+          const passwordField = config.auth.password || 'password'
+          const authPass = credentials[passwordField] || ''
+          const hashToVerify = (user as { password?: string })?.password || DUMMY_BCRYPT_HASH
+          return await verifyHash(authPass, hashToVerify)
+        },
+      },
+      resolveRequestUser: async (req) => {
+        const sessionId = req.cookie?.('session_id')
+        if (!sessionId)
+          return undefined
+        return await sessionUser(sessionId)
+      },
+      onLogout: async () => {
+        const sessionId = getCurrentRequest()?.cookie?.('session_id')
+        if (sessionId)
+          await sessionLogout(sessionId)
+      },
+    })
+  }
 
   // ============================================================================
   // INTERNAL HELPERS
@@ -364,7 +453,11 @@ export class Auth {
     if (!verified) return false
     schedulePasswordRehash(verified.user.id!, verified.plaintext, verified.hash)
     const state = authStateOrNull()
-    if (state) state.authUser = verified.user
+    if (state) {
+      state.authUser = verified.user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
     return true
   }
 
@@ -420,6 +513,12 @@ export class Auth {
    * Similar to Laravel's Auth::validate()
    */
   public static async validate(credentials: AuthCredentials): Promise<boolean> {
+    if (!this.isDefaultApiGuard())
+      return this.guard().validate(credentials)
+    return this.apiValidate(credentials)
+  }
+
+  private static async apiValidate(credentials: AuthCredentials): Promise<boolean> {
     const verified = await this.verifyCredentials(credentials)
     return verified !== null
   }
@@ -458,7 +557,11 @@ export class Auth {
     })
     if (!result) return null
     const state = authStateOrNull()
-    if (state) state.authUser = result.user
+    if (state) {
+      state.authUser = result.user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
     return result
   }
 
@@ -473,21 +576,7 @@ export class Auth {
   public static async loginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
-    let user: UserModel | null | undefined
-    if (isInTransaction()) {
-      // Model queries use a separate executor. Borrowing another pooled
-      // connection while holding the owner lock can starve the winner when
-      // other login attempts occupy the pool waiting for that same lock.
-      const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } } = User.getDefinition()
-      let query = db.primary.selectFrom(definition.table || 'users')
-        .where(definition.primaryKey || 'id', '=', userId).selectAll()
-      if (definition.traits?.useSoftDeletes) query = query.whereNull('deleted_at')
-      const row = await query.executeTakeFirst()
-      // make uses the same instance constructor/read proxies as find, without
-      // another query. Preserve casts, hidden attributes and model methods.
-      user = row ? await User.make(row) as UserModel : null
-    }
-    else user = await User.find(userId)
+    const user = await this.findUserById(userId)
     if (!user)
       return null
 
@@ -497,7 +586,11 @@ export class Auth {
     if (record) await recordSignIn(user.id as number)
     // A failed mint must not authenticate a guest or replace the request's
     // previous principal. Publish the new user only after issuance succeeds.
-    if (state) state.authUser = user
+    if (state) {
+      state.authUser = user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
     return { user, token: plainTextToken, refreshToken, expiresIn }
   }
 
@@ -514,6 +607,12 @@ export class Auth {
    * cookie, then database session. Revoke only the credential used to sign in.
    */
   public static async logout(): Promise<void> {
+    if (!this.isDefaultApiGuard())
+      return this.guard().logout()
+    return this.apiLogout()
+  }
+
+  private static async apiLogout(): Promise<void> {
     const bearerToken = this.getBearerToken()
 
     if (bearerToken)
@@ -529,6 +628,8 @@ export class Auth {
       state.authUser = undefined
       state.currentToken = undefined
       state.resolvedToken = undefined
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
     }
     // Middleware and request macros keep their own cached user/token markers.
     // Clear them only after revocation succeeds, just like the Auth state.
@@ -536,6 +637,57 @@ export class Auth {
     if (currentRequest) {
       currentRequest._authenticatedUser = undefined
       currentRequest._currentAccessToken = undefined
+    }
+  }
+
+  /**
+   * Invalidate and log out all other sessions and tokens for the currently
+   * authenticated user after re-verifying their current password.
+   *
+   * Mirrors Laravel's `Auth::logoutOtherDevices($currentPassword)`.
+   * Throws `HttpError(401)` if unauthenticated and `HttpError(422)` if the
+   * provided password does not match the user's stored password hash.
+   */
+  public static async logoutOtherDevices(
+    currentPassword: string,
+    options: {
+      user?: UserModel
+      exceptTokenId?: number
+      exceptSessionId?: string
+    } = {},
+  ): Promise<{ keptTokenId: number | null, keptSessionId: string | null }> {
+    const user = options.user ?? (await this.user())
+    if (!user || !user.id)
+      throw new HttpError(401, 'Unauthenticated.')
+
+    let storedHash: string | undefined = typeof (user as { password?: unknown }).password === 'string'
+      ? (user as { password?: string }).password
+      : undefined
+
+    if (!storedHash) {
+      const row = await db.primary.selectFrom('users')
+        .where('id', '=', user.id)
+        .select('password')
+        .executeTakeFirst()
+      if (row && typeof (row as { password?: unknown }).password === 'string') {
+        storedHash = (row as { password: string }).password
+      }
+    }
+
+    const hashToVerify = storedHash || DUMMY_BCRYPT_HASH
+    const passwordMatches = await verifyHash(currentPassword || '', hashToVerify)
+    if (!storedHash || !passwordMatches)
+      throw new HttpError(422, 'The provided password does not match your current password.')
+
+    const keepTokenId = options.exceptTokenId ?? (await this.currentAccessToken())?.id
+    const keepSessionId = options.exceptSessionId ?? getCurrentRequest()?.cookie?.('session_id') ?? undefined
+
+    await revokeTokenPairs(Number(user.id), DEFAULT_TOKENABLE_TYPE, keepTokenId)
+    await sessionDestroyAll(Number(user.id), keepSessionId ? { exceptId: keepSessionId } : {})
+
+    return {
+      keptTokenId: keepTokenId ?? null,
+      keptSessionId: keepSessionId ?? null,
     }
   }
 
@@ -548,12 +700,23 @@ export class Auth {
    * Similar to Laravel's Auth::user()
    */
   public static async user(): Promise<UserModel | undefined> {
+    if (!this.isDefaultApiGuard())
+      return this.guard().user()
+    return this.apiUser()
+  }
+
+  private static async apiUser(): Promise<UserModel | undefined> {
     const state = authStateOrNull()
-    const impersonating = getCurrentRequest()?.headers.has(IMPERSONATION_HEADER) ?? false
+    const currentRequest = getCurrentRequest()
+    const impersonating = currentRequest?.headers.has(IMPERSONATION_HEADER) ?? false
     if (state?.authUser && !impersonating)
       return state.authUser
     if (impersonating) {
-      if (state) state.authUser = undefined
+      if (state) {
+        state.authUser = undefined
+        state.viaRemember = false
+        state.rotatedRememberCookie = undefined
+      }
       clearRequestImpersonation()
     }
 
@@ -562,12 +725,35 @@ export class Auth {
     // Public pages have no middleware to prime this state. Resolve the same
     // credentials as guarded pages, without falling back from an invalid
     // explicit token to a different user's session.
-    const sessionId = !bearerToken ? getCurrentRequest()?.cookie?.('session_id') : undefined
-    const user = bearerToken
+    const sessionId = !bearerToken ? currentRequest?.cookie?.('session_id') : undefined
+    let user = bearerToken
       ? await this.getUserFromToken(bearerToken)
       : sessionId ? await sessionUser(sessionId) : undefined
-    if (user && state && !impersonating)
-      state.authUser = user
+
+    if (user) {
+      if (state && !impersonating) {
+        state.authUser = user
+        state.viaRemember = false
+      }
+      return user
+    }
+
+    // Fallback to remember-me cookie when no explicit bearer token or session matched.
+    if (!bearerToken && !impersonating && currentRequest) {
+      const rememberCookie = extractRememberCookie(currentRequest)
+      if (rememberCookie) {
+        const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore())
+        if (verified.valid && verified.userId !== undefined) {
+          const numericId = Number(verified.userId)
+          user = Number.isFinite(numericId) ? (await this.findUserById(numericId)) ?? undefined : undefined
+          if (user && state) {
+            state.authUser = user
+            state.viaRemember = true
+            state.rotatedRememberCookie = verified.rotated?.setCookie
+          }
+        }
+      }
+    }
 
     return user
   }
@@ -577,7 +763,13 @@ export class Auth {
    * Similar to Laravel's Auth::check()
    */
   public static async check(): Promise<boolean> {
-    const user = await this.user()
+    if (!this.isDefaultApiGuard())
+      return this.guard().check()
+    return this.apiCheck()
+  }
+
+  private static async apiCheck(): Promise<boolean> {
+    const user = await this.apiUser()
     return user !== undefined
   }
 
@@ -594,7 +786,11 @@ export class Auth {
    * Similar to Laravel's Auth::id()
    */
   public static async id(): Promise<number | undefined> {
-    const user = await this.user()
+    if (!this.isDefaultApiGuard()) {
+      const uid = await this.guard().id()
+      return uid !== undefined ? Number(uid) : undefined
+    }
+    const user = await this.apiUser()
     return user?.id
   }
 
@@ -603,8 +799,20 @@ export class Auth {
    * Similar to Laravel's Auth::setUser()
    */
   public static setUser(user: UserModel | undefined): void {
+    if (!this.isDefaultApiGuard()) {
+      this.guard().setUser(user)
+      return
+    }
+    this.apiSetUser(user)
+  }
+
+  private static apiSetUser(user: UserModel | undefined): void {
     const state = authStateOrNull()
-    if (state) state.authUser = user
+    if (state) {
+      state.authUser = user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
   }
 
   // ============================================================================
@@ -1247,28 +1455,170 @@ export class Auth {
    * Similar to Laravel's Auth::once()
    */
   public static async once(credentials: AuthCredentials): Promise<boolean> {
+    if (!this.isDefaultApiGuard())
+      return this.guard().once(credentials)
+    return this.apiOnce(credentials)
+  }
+
+  private static async apiOnce(credentials: AuthCredentials): Promise<boolean> {
     const verified = await this.verifyCredentials(credentials)
     if (!verified)
       return false
 
     const state = authStateOrNull()
-    if (state) state.authUser = verified.user
+    if (state) {
+      state.authUser = verified.user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
     return true
   }
 
   /**
-   * Get the auth guard name (for compatibility)
+   * Authenticate a user for a single request by ID without creating a session or token.
+   * Mirrors Laravel's `Auth::onceUsingId($id)`.
    */
-  public static guard(_name?: string): typeof Auth {
-    // Currently we only support the API guard
-    return this
+  public static async onceUsingId(id: number | string): Promise<UserModel | false> {
+    if (!this.isDefaultApiGuard())
+      return this.guard().onceUsingId(id)
+    return this.apiOnceUsingId(id)
+  }
+
+  private static async apiOnceUsingId(id: number | string): Promise<UserModel | false> {
+    const numericId = Number(id)
+    if (!Number.isFinite(numericId))
+      return false
+
+    const user = await this.findUserById(numericId)
+    if (!user)
+      return false
+
+    const state = authStateOrNull()
+    if (state) {
+      state.authUser = user
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+    }
+    return user
   }
 
   /**
-   * Check if user was authenticated via remember token (always false for API)
+   * Register a named guard instance or lazy guard factory (e.g. `'admin'`, `'partner'`, `'web'`).
+   */
+  public static registerGuard<TUser = any>(
+    name: string,
+    guardOrFactory: AuthGuard<TUser> | AuthGuardFactory<TUser>,
+  ): void {
+    this.customGuards.set(name, guardOrFactory)
+    this.resolvedGuards.delete(name)
+  }
+
+  /**
+   * Unregister a previously registered custom guard.
+   */
+  public static unregisterGuard(name: string): void {
+    this.customGuards.delete(name)
+    this.resolvedGuards.delete(name)
+  }
+
+  /**
+   * Reset all custom guards, cached guard instances, and default guard override (useful for tests).
+   */
+  public static resetGuards(): void {
+    this.customGuards.clear()
+    this.resolvedGuards.clear()
+    this.defaultGuardName = undefined
+    const state = authStateOrNull()
+    if (state)
+      state.defaultGuard = undefined
+  }
+
+  /**
+   * Switch the active default guard for the current request scope (or process when outside a request).
+   * Mirrors Laravel's `Auth::shouldUse($name)`.
+   */
+  public static shouldUse(name: string | undefined): void {
+    const state = authStateOrNull()
+    if (state)
+      state.defaultGuard = name
+    else
+      this.defaultGuardName = name
+  }
+
+  /**
+   * Resolve the active default guard name.
+   */
+  public static defaultGuard(): string {
+    const state = authStateOrNull()
+    const configured = (config.auth as { defaultGuard?: string } | undefined)?.defaultGuard
+    return state?.defaultGuard ?? this.defaultGuardName ?? configured ?? 'api'
+  }
+
+  /**
+   * Resolve a named auth guard (defaulting to the active default guard / `'api'`).
+   * Supports independent `'api'`, `'web'`, and any custom guard registered via `Auth.registerGuard()`.
+   */
+  public static guard<TUser = UserModel>(name?: string): AuthGuard<TUser> {
+    const target = name ?? this.defaultGuard()
+
+    const cached = this.resolvedGuards.get(target)
+    if (cached)
+      return cached as AuthGuard<TUser>
+
+    const custom = this.customGuards.get(target)
+    if (custom) {
+      const instance = typeof custom === 'function' ? custom(target) : custom
+      this.resolvedGuards.set(target, instance)
+      return instance as AuthGuard<TUser>
+    }
+
+    if (target === 'api') {
+      const apiGuard = this.createApiGuard()
+      this.resolvedGuards.set('api', apiGuard)
+      return apiGuard as unknown as AuthGuard<TUser>
+    }
+
+    if (target === 'web') {
+      const webGuard = this.createWebGuard()
+      this.resolvedGuards.set('web', webGuard)
+      return webGuard as unknown as AuthGuard<TUser>
+    }
+
+    throw new Error(`Auth guard [${target}] is not defined.`)
+  }
+
+  /**
+   * Configure the remember-me token store used by `Auth`.
+   */
+  public static useRememberTokenStore(store: RememberTokenStore): void {
+    setDefaultRememberTokenStore(store)
+  }
+
+  /**
+   * Return the active remember-me token store.
+   */
+  public static getRememberTokenStore(): RememberTokenStore {
+    return getDefaultRememberTokenStore()
+  }
+
+  /**
+   * Return the rotated remember-me `Set-Cookie` header produced during the current request, if any.
+   */
+  public static rotatedRememberCookie(): string | undefined {
+    return authStateOrNull()?.rotatedRememberCookie
+  }
+
+  /**
+   * Check whether the current user was authenticated via a remember-me cookie.
    */
   public static viaRemember(): boolean {
-    return false
+    if (!this.isDefaultApiGuard())
+      return this.guard().viaRemember()
+    return this.apiViaRemember()
+  }
+
+  private static apiViaRemember(): boolean {
+    return authStateOrNull()?.viaRemember === true
   }
 
   /**
@@ -1283,6 +1633,9 @@ export class Auth {
       state.currentToken = undefined
       state.clientSecret = undefined
       state.resolvedToken = undefined
+      state.viaRemember = false
+      state.rotatedRememberCookie = undefined
+      state.defaultGuard = undefined
     }
   }
 }

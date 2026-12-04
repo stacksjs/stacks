@@ -1,6 +1,9 @@
-import type { EmailAddress, EmailAttachment, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { mail } from './email'
+import type { MarkdownEmailOptions } from './markdown'
+import { renderMarkdownEmail } from './markdown'
+import type { MimeAttachment } from './mime'
 import { template as renderTemplate } from './template'
 
 /**
@@ -48,12 +51,10 @@ export type MailableAddressInput = string | string[] | EmailAddress | EmailAddre
 export interface MailableSendOptions {
   /** Optional driver name to use for this send (overrides the default). */
   driver?: string
+  /** Bypass `shouldQueue` and send synchronously right now. */
+  immediate?: boolean
 }
 
-/**
- * Internal stash for template rendering — populated by {@link Mailable.template}
- * and consumed in {@link Mailable.send} after `build()` resolves.
- */
 /**
  * Read-only snapshot of a Mailable's build state — produced by
  * {@link Mailable.inspect}. Used by the preview server (#1900) so the
@@ -73,7 +74,12 @@ export interface MailableInspection<TProps extends Record<string, unknown> = Rec
   text?: string
   html?: string
   template?: { name: EmailTemplateReference, props: TProps }
-  attachments: EmailAttachment[]
+  markdown?: { source: string, data?: Record<string, unknown>, options?: MarkdownEmailOptions }
+  attachments: MimeAttachment[]
+  shouldQueue?: boolean
+  queue?: string
+  connection?: string
+  delay?: number
 }
 
 interface TemplateRef<TProps extends Record<string, unknown> = Record<string, unknown>> {
@@ -130,6 +136,12 @@ type TemplateArgs<T extends Record<string, unknown>> =
  * ```
  */
 export abstract class Mailable<TProps extends Record<string, unknown> = Record<string, unknown>> {
+  /**
+   * When `true`, calling `.send()` automatically queues the mailable via
+   * `mail.queue()` / `mail.later()` instead of sending synchronously.
+   */
+  public shouldQueue?: boolean
+
   /** Recipient list — homogeneous string[] or EmailAddress[] to match `EmailMessage.to`. */
   protected _to: string[] | EmailAddress[] = []
   protected _cc: string[] | EmailAddress[] = []
@@ -140,7 +152,11 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   protected _text?: string
   protected _html?: string
   protected _template?: TemplateRef<TProps>
-  protected _attachments: EmailAttachment[] = []
+  protected _markdown?: { source: string, data?: Record<string, unknown>, options?: MarkdownEmailOptions }
+  protected _attachments: MimeAttachment[] = []
+  protected _queue?: string
+  protected _connection?: string
+  protected _delay?: number
 
   /**
    * Subclass hook — populate this Mailable with recipient/subject/body via
@@ -299,6 +315,48 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   }
 
   /**
+   * Render Markdown (inline source or a `.md` template name under
+   * `resources/emails/` / `resources/views/emails/`) into responsive
+   * inline-styled HTML and a clean plain-text fallback.
+   *
+   * Supports headings, bold/italic, links, lists, blockquotes, code blocks,
+   * GFM tables, `{{ var }}` interpolation, and Laravel-style components
+   * (`@component('mail::button', ...)`, `@component('mail::panel')`, etc.).
+   */
+  markdown(
+    markdownSourceOrTemplate: string,
+    data?: Record<string, unknown>,
+    options?: MarkdownEmailOptions,
+  ): this {
+    this._markdown = { source: markdownSourceOrTemplate, data, options }
+    return this
+  }
+
+  /**
+   * Target a specific queue name when this mailable is queued.
+   */
+  onQueue(queueName: string): this {
+    this._queue = queueName
+    return this
+  }
+
+  /**
+   * Target a specific queue connection when this mailable is queued.
+   */
+  onConnection(conn: string): this {
+    this._connection = conn
+    return this
+  }
+
+  /**
+   * Delay queued delivery by the given number of seconds.
+   */
+  delay(seconds: number): this {
+    this._delay = seconds
+    return this
+  }
+
+  /**
    * Read-only snapshot of the Mailable's build state — recipients,
    * subject, template binding, body, attachments. Used by the
    * `buddy mail:preview` dev server (stacksjs/stacks#1900) to render
@@ -320,7 +378,12 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
       text: this._text,
       html: this._html,
       template: this._template,
+      markdown: this._markdown,
       attachments: this._attachments,
+      shouldQueue: this.shouldQueue,
+      queue: this._queue,
+      connection: this._connection,
+      delay: this._delay,
     }
   }
 
@@ -337,10 +400,11 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     // Bun.file is sync-friendly but reading bytes is async — defer the read
     // to send time by stashing an out-of-band path entry in `pendingFileAttachments`
     // so arbitrary `attachData()` strings can never trigger a local file read.
-    const placeholder: EmailAttachment = {
+    const placeholder: MimeAttachment = {
       filename: name || basename(path),
       content: new Uint8Array(0),
       encoding: 'binary',
+      disposition: 'attachment',
     }
     pendingFileAttachments.set(placeholder, path)
     this._attachments.push(placeholder)
@@ -362,22 +426,59 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
       content: buffer,
       contentType: mime,
       encoding: typeof buffer === 'string' ? 'utf8' : 'binary',
+      disposition: 'attachment',
     })
     return this
   }
 
   /**
-   * Build the Mailable (calling the subclass `build()`), then dispatch
-   * through the existing Mail singleton. Returns the driver's
-   * {@link EmailResult}.
-   *
-   * @example
-   * ```ts
-   * const result = await new WelcomeMail(user).send()
-   * if (!result.success) console.error(result.message)
-   * ```
+   * Embed a local image/file inline for use in HTML via `<img src="cid:..." />`.
+   * Returns the `cid:<id>` URI string to reference in the HTML body.
    */
-  async send(options: MailableSendOptions = {}): Promise<EmailResult> {
+  embed(filePath: string, cid?: string): string {
+    const filename = basename(filePath)
+    const contentId = normalizeCid(cid, filename)
+    // Same out-of-band path stash as `attach()`: the bytes are read at send
+    // time, and no attachment string can ever name a local file to read.
+    const placeholder: MimeAttachment = {
+      filename,
+      content: new Uint8Array(0),
+      encoding: 'binary',
+      cid: contentId,
+      disposition: 'inline',
+    }
+    pendingFileAttachments.set(placeholder, filePath)
+    this._attachments.push(placeholder)
+    return `cid:${contentId}`
+  }
+
+  /**
+   * Embed an in-memory buffer inline for use in HTML via `<img src="cid:..." />`.
+   * Returns the `cid:<id>` URI string to reference in the HTML body.
+   */
+  embedData(
+    buffer: Uint8Array | string,
+    filename: string,
+    mimeType: string,
+    cid?: string,
+  ): string {
+    const contentId = normalizeCid(cid, filename)
+    this._attachments.push({
+      filename,
+      content: buffer,
+      contentType: mimeType,
+      encoding: typeof buffer === 'string' ? 'utf8' : 'binary',
+      cid: contentId,
+      disposition: 'inline',
+    })
+    return `cid:${contentId}`
+  }
+
+  /**
+   * Run `build()`, validate required fields, render templates/markdown,
+   * materialize attachments, and return the ready-to-send {@link EmailMessage}.
+   */
+  protected async buildMessage(): Promise<EmailMessage> {
     await Promise.resolve(this.build())
 
     if (this._to.length === 0)
@@ -386,11 +487,21 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     if (!this._subject)
       throw new Error('[Mailable] no subject - call this.subject(...) inside build()')
 
-    // Render the template (if provided) into html + text. Direct html/text
-    // setters take precedence so apps can override the rendered output if
-    // they want to (e.g. a quick raw-HTML retry path).
+    // Render markdown or template (if provided) into html + text. Direct
+    // html/text setters take precedence so apps can override the rendered output.
     let html = this._html
     let text = this._text
+
+    if (this._markdown) {
+      const mdSource = await resolveMarkdownSource(this._markdown.source)
+      const rendered = renderMarkdownEmail(mdSource, this._markdown.data, {
+        subject: this._subject,
+        ...this._markdown.options,
+      })
+      if (!html) html = rendered.html
+      if (!text) text = rendered.text
+    }
+
     if (this._template) {
       const rendered = await renderTemplate(this._template.name, {
         variables: this._template.props as Record<string, string | number | boolean | undefined | null>,
@@ -420,8 +531,89 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
       message.replyTo = this._replyTo
     }
 
+    return message
+  }
+
+  /**
+   * Build the Mailable (calling the subclass `build()`), then dispatch
+   * through the existing Mail singleton. If `this.shouldQueue` is `true`
+   * (and `options.immediate` is not set), the message is automatically
+   * queued via `mail.queue()` / `mail.later()`.
+   */
+  async send(options: MailableSendOptions = {}): Promise<EmailResult> {
+    const message = await this.buildMessage()
     const transport = options.driver ? mail.use(options.driver) : mail
+
+    if (this.shouldQueue && !options.immediate) {
+      await this.dispatchQueued(transport, message)
+      return {
+        success: true,
+        message: 'Email queued successfully',
+        provider: 'queue',
+      }
+    }
+
     return transport.send(message)
+  }
+
+  /**
+   * Queue this Mailable for asynchronous delivery.
+   */
+  async queue(queueName?: string, options: MailableSendOptions = {}): Promise<EmailResult> {
+    const message = await this.buildMessage()
+    const transport = options.driver ? mail.use(options.driver) : mail
+    await this.dispatchQueued(transport, message, queueName)
+    return {
+      success: true,
+      message: 'Email queued successfully',
+      provider: 'queue',
+    }
+  }
+
+  /**
+   * Queue this Mailable for delivery after `delaySeconds`.
+   */
+  async later(
+    delaySeconds: number,
+    queueName?: string,
+    options: MailableSendOptions = {},
+  ): Promise<EmailResult> {
+    const message = await this.buildMessage()
+    const transport = options.driver ? mail.use(options.driver) : mail
+    const targetQueue = queueName ?? this._queue
+    await transport.later(delaySeconds, message, {
+      ...(targetQueue ? { queue: targetQueue } : {}),
+      ...(this._connection ? { connection: this._connection } : {}),
+    })
+    return {
+      success: true,
+      message: 'Email queued successfully',
+      provider: 'queue',
+    }
+  }
+
+  private async dispatchQueued(
+    transport: typeof mail,
+    message: EmailMessage,
+    explicitQueue?: string,
+  ): Promise<void> {
+    const targetQueue = explicitQueue ?? this._queue
+    const queueOpts = {
+      ...(targetQueue ? { queue: targetQueue } : {}),
+      ...(this._connection ? { connection: this._connection } : {}),
+    }
+
+    if (this._delay && this._delay > 0) {
+      await transport.later(this._delay, message, queueOpts)
+    }
+    else if (targetQueue) {
+      await transport.queueOn(targetQueue, message, {
+        ...(this._connection ? { connection: this._connection } : {}),
+      })
+    }
+    else {
+      await transport.queue(message, queueOpts)
+    }
   }
 }
 
@@ -452,9 +644,53 @@ function basename(p: string): string {
   return idx === -1 ? p : p.slice(idx + 1)
 }
 
-const pendingFileAttachments = new WeakMap<EmailAttachment, string>()
+const pendingFileAttachments = new WeakMap<MimeAttachment, string>()
 
-async function materializeAttachments(atts: EmailAttachment[]): Promise<EmailAttachment[]> {
+function normalizeCid(cid: string | undefined, filename: string): string {
+  if (cid) {
+    return cid.replace(/^cid:/i, '').replace(/^<|>$/g, '').trim()
+  }
+  const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'embed'
+  const unique = `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`
+  return `${safeBase}.${unique}@stacks.cid`
+}
+
+async function resolveMarkdownSource(sourceOrTemplate: string): Promise<string> {
+  // If it contains newlines, markdown markers, or component tags, treat as inline markdown
+  if (
+    sourceOrTemplate.includes('\n')
+    || sourceOrTemplate.includes('#')
+    || sourceOrTemplate.includes('*')
+    || sourceOrTemplate.includes('[')
+    || sourceOrTemplate.includes('@component')
+    || sourceOrTemplate.includes('`')
+  ) {
+    return sourceOrTemplate
+  }
+
+  // Try loading a `.md` template file if it exists on disk
+  try {
+    const cleanName = sourceOrTemplate.replace(/\.md$/, '')
+    const { path: p } = await import('@stacksjs/path')
+    const candidates = [
+      p.resourcesPath(`emails/${cleanName}.md`),
+      p.resourcesPath(`views/emails/${cleanName}.md`),
+    ]
+    for (const candidate of candidates) {
+      const file = Bun.file(candidate)
+      if (await file.exists()) {
+        return await file.text()
+      }
+    }
+  }
+  catch {
+    // Path package or file unavailable — treat as raw markdown text
+  }
+
+  return sourceOrTemplate
+}
+
+async function materializeAttachments(atts: MimeAttachment[]): Promise<MimeAttachment[]> {
   return Promise.all(atts.map(async (att) => {
     const filePath = pendingFileAttachments.get(att)
     if (filePath !== undefined) {

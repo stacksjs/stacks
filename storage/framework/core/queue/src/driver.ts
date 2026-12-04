@@ -1,14 +1,18 @@
 import { env } from '@stacksjs/env'
 
+export type QueueDriver = 'sync' | 'database' | 'redis' | 'memory' | 'sqs'
+
+const ALLOWED_DRIVERS: ReadonlySet<string> = new Set(['sync', 'database', 'redis', 'memory', 'sqs'])
+
 /** One driver policy for dispatchers and workers, including production durability. */
-export function resolveQueueDriver(driver: string | undefined = env.QUEUE_DRIVER, environment: string | undefined = env.APP_ENV): 'sync' | 'database' | 'redis' {
+export function resolveQueueDriver(driver: string | undefined = env.QUEUE_DRIVER, environment: string | undefined = env.APP_ENV): QueueDriver {
   const production = environment === 'production'
   const selected = driver || (production ? 'database' : 'sync')
-  if (!['sync', 'database', 'redis'].includes(selected))
-    throw new Error(['sqs', 'memory', 'beanstalkd'].includes(selected)
-      ? `[queue] Driver "${selected}" is not implemented yet. Set QUEUE_DRIVER to one of: redis, database, sync.`
-      : `[queue] Unknown QUEUE_DRIVER "${selected}". Allowed values: redis, database, sync.`)
-  if (production && selected === 'sync')
-    throw new Error('[queue] Production requires a durable database or redis queue; sync executes inline.')
-  return selected as 'sync' | 'database' | 'redis'
+  if (!ALLOWED_DRIVERS.has(selected))
+    throw new Error(['beanstalkd'].includes(selected)
+      ? `[queue] Driver "${selected}" is not implemented yet. Set QUEUE_DRIVER to one of: redis, database, sqs, memory, sync.`
+      : `[queue] Unknown QUEUE_DRIVER "${selected}". Allowed values: redis, database, sqs, memory, sync.`)
+  if (production && (selected === 'sync' || selected === 'memory'))
+    throw new Error(`[queue] Production requires a durable database, redis, or sqs queue; "${selected}" is not durable across process restarts.`)
+  return selected as QueueDriver
 }

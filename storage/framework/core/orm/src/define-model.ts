@@ -1,18 +1,99 @@
-import { createModel, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
+import { createModel, assertSafeIdentifier, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { log } from '@stacksjs/logging/runtime'
-import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { getDatabaseDialect, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as modelEvents from '@stacksjs/events'
 import { type CursorPaginator, type Paginator, type SimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '@stacksjs/pagination'
 import { enrichPaginatorUrls, resolveCursorArgs, resolvePageArgs } from './paginator-request'
-import { dateTimeWriteKeys, hasWriteValidators, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
+import { dateTimeWriteKeys, hasWriteValidators, isUniqueViolation, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
 import type { BelongsToForeignKeys } from './model-types'
 import type { GdprTraitOptions, PersonalAttribute } from './gdpr/types'
+import {
+  clearObservers,
+  getObservers,
+  observe,
+  ObserverCancelledError,
+  runObserverHook,
+  type ModelObserver,
+  type ModelObserverConstructor,
+  type ModelObserverInput,
+  type ObserverHookName,
+} from './observers'
+import {
+  resolveOptimisticLockingConfig,
+  StaleObjectError,
+  type OptimisticLockingOptions,
+} from './optimistic-lock'
+import {
+  MissingTenantError,
+  resolveTenancyConfig,
+  Tenancy,
+  type BelongsToTenantOptions,
+  type TenantId,
+} from './tenancy'
+import {
+  applyMultiAttributeSet,
+  builtInCasters,
+  castAttributes,
+  enumCast,
+  InvalidEnumCastError,
+  isMultiAttributeCaster,
+  resolveModelCasts,
+  type CastDefinition,
+  type CasterInterface,
+  type CastsAttributes,
+  type CastType,
+  type EnumCastDefinition,
+} from './casts'
+import {
+  handleDiscardedAttributeViolationUsing,
+  handleLazyLoadingViolationUsing,
+  handleMissingAttributeViolationUsing,
+  preventAccessingMissingAttributes,
+  preventLazyLoading,
+  preventsAccessingMissingAttributes,
+  preventSilentlyDiscardingAttributes,
+  preventsLazyLoading,
+  preventsSilentlyDiscardingAttributes,
+  shouldBeStrict,
+  triggerDiscardedAttributeViolation,
+  triggerLazyLoadingViolation,
+  triggerMissingAttributeViolation,
+} from './strict-mode'
+import {
+  attachRelationAggregates,
+  buildRelationExistsClause,
+  executeOrmSql,
+  executeOrmWrite,
+  getDeclaredRelationNames,
+  loadMissingRelations,
+  loadRelations,
+  loadRelationTree,
+  mergeWithArgs,
+  parseAggregateSpecs,
+  touchInstance,
+  touchParents,
+  type AggregateKind,
+  type OrmReadMode,
+  type RelationAggregateSpec,
+  type WithConstraint,
+  type WithInput,
+  type WithTreeNode,
+} from './relations-runtime'
+
+export { builtInCasters, enumCast, InvalidEnumCastError }
+export type { CastDefinition, CasterInterface, CastsAttributes, CastType, EnumCastDefinition }
+export { clearObservers, getObservers, observe, ObserverCancelledError }
+export type { ModelObserver, ModelObserverConstructor, ModelObserverInput, ObserverHookName }
+export { StaleObjectError }
+export type { OptimisticLockingOptions }
+export { MissingTenantError, Tenancy }
+export type { BelongsToTenantOptions, TenantId }
 
 // Cache only the loaded namespace; listener state stays in the live event bus.
 /**
@@ -184,6 +265,50 @@ export function withoutValidation<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 /**
+ * Search-sync suppression scope (`withoutSyncingToSearch(fn)`).
+ * Suppresses automatic search-index upsert/delete hooks for the entire
+ * synchronous + async duration of `fn` without disabling other lifecycle events.
+ */
+const searchSyncSuppression = new AsyncLocalStorage<{ suppressed: boolean }>()
+
+function searchSyncIsSuppressed(): boolean {
+  return searchSyncSuppression.getStore()?.suppressed === true
+}
+
+/**
+ * Run a callback with search-index synchronization suppressed.
+ *
+ * @example
+ * ```ts
+ * await withoutSyncingToSearch(async () => {
+ *   for (const row of bulkRows) await Post.create(row)
+ * })
+ * ```
+ */
+export function withoutSyncingToSearch<T>(fn: () => T | Promise<T>): Promise<T> {
+  try {
+    return Promise.resolve(searchSyncSuppression.run({ suppressed: true }, fn as () => Promise<T>))
+  }
+  catch (error) {
+    return Promise.reject(error)
+  }
+}
+
+export type GlobalScopeFn = (query: any) => any
+
+/** Per-model global scopes keyed by model definition object. */
+const modelGlobalScopes = new WeakMap<object, Map<string, GlobalScopeFn>>()
+
+function getOrCreateGlobalScopes(definition: object): Map<string, GlobalScopeFn> {
+  let scopes = modelGlobalScopes.get(definition)
+  if (!scopes) {
+    scopes = new Map<string, GlobalScopeFn>()
+    modelGlobalScopes.set(definition, scopes)
+  }
+  return scopes
+}
+
+/**
  * Thrown when a direct write fails a declared `validation.rule`.
  *
  * Carries `status = 422` and a per-field `errors` map, matching the shape the
@@ -213,49 +338,6 @@ export class ModelValidationError extends Error {
   }
 }
 
-// Extended model definition that provides proper contextual typing for factory callbacks.
-// BrowserModelDefinition from bun-query-builder uses BrowserTypedAttribute<unknown> which
-// prevents TypeScript from providing contextual types for callback parameters.
-/**
- * Built-in cast types for model attributes.
- *
- * ### Timezone contract (stacksjs/stacks#1876 O-5, D-5)
- *
- * `datetime` and `date` casts persist values in **UTC** regardless of
- * which driver is connected. The `set` direction uses
- * `Date.toISOString()`, which always emits `Z`-suffixed UTC. The
- * `get` direction parses the stored string back into a JavaScript
- * `Date`, which represents an instant on the universal timeline —
- * timezone presentation is the caller's responsibility (typically via
- * `Intl.DateTimeFormat` at the render layer, or a Temporal-API
- * adapter).
- *
- * **Why UTC-only:** Per-driver behavior diverges sharply on
- * timezone-aware columns. PostgreSQL has `timestamptz` (timezone-
- * aware); MySQL stores `TIMESTAMP` as UTC but presents in the
- * session timezone; SQLite has no timezone concept at all and stores
- * ISO strings verbatim. The ORM normalizes them to a single
- * convention (UTC on the wire) so multi-driver apps behave the same
- * across environments. Apps that need original-timezone preservation
- * should store the user's TZ as a separate column and convert at
- * the render layer.
- */
-export type CastType = 'string' | 'number' | 'boolean' | 'json' | 'datetime' | 'date' | 'array' | 'integer' | 'float'
-
-/**
- * Custom caster interface for user-defined attribute transformations.
- */
-export interface CasterInterface {
-  get(value: unknown): unknown
-  set(value: unknown): unknown
-}
-
-// Track which JSON-cast columns have already logged a parse failure so
-// a corrupted row doesn't spam the log on every read
-// (stacksjs/stacks#1876 O-4). Set is keyed by `${typeof v}:${preview}`
-// so genuinely different corruptions each get logged once.
-const jsonParseFailureSeen = new Set<string>()
-
 // Model attribute names are stable and repeated across every instance. Keep
 // their default snake_case conversion so camelCase reads and writes do not
 // rerun the full tokenizer on every Proxy trap. The cap keeps dynamic property
@@ -274,157 +356,6 @@ function toColumnName(attribute: string): string {
     columnNameCacheSize++
   }
   return column
-}
-
-function logJsonParseFailure(raw: unknown, err: unknown): void {
-  const preview = typeof raw === 'string' ? raw.slice(0, 80) : String(raw)
-  const key = `${typeof raw}:${preview}`
-  if (jsonParseFailureSeen.has(key)) return
-  jsonParseFailureSeen.add(key)
-  const message = err instanceof Error ? err.message : String(err)
-  // eslint-disable-next-line no-console
-  console.error(`[orm] JSON cast failed to parse value (returning null): ${message} - value preview: ${JSON.stringify(preview)}`)
-}
-
-export const builtInCasters: Record<CastType, CasterInterface> = {
-  string: {
-    get: (v) => v != null ? String(v) : null,
-    set: (v) => v != null ? String(v) : null,
-  },
-  number: {
-    get: (v) => v != null ? Number(v) : null,
-    set: (v) => v != null ? Number(v) : null,
-  },
-  integer: {
-    get: (v) => v != null ? Math.trunc(Number(v)) : null,
-    set: (v) => v != null ? Math.trunc(Number(v)) : null,
-  },
-  float: {
-    get: (v) => v != null ? Number.parseFloat(String(v)) : null,
-    set: (v) => v != null ? Number.parseFloat(String(v)) : null,
-  },
-  boolean: {
-    get: (v) => v === 1 || v === '1' || v === true || v === 'true',
-    set: (v) => (v === true || v === 1 || v === '1' || v === 'true') ? 1 : 0,
-  },
-  json: {
-    get: (v) => {
-      if (v == null) return null
-      if (typeof v === 'string') {
-        try {
-          return JSON.parse(v)
-        }
-        catch (err) {
-          // Previously the catch returned the unparsed string, so callers
-          // expecting `typeof row.config === 'object'` silently
-          // type-cast wrong and crashed downstream
-          // (stacksjs/stacks#1876 O-4). Now: log the corruption once
-          // per distinct shape so it's visible, and return null (the
-          // typed default) so consumers don't accidentally string-`.length`
-          // a malformed JSON column.
-          logJsonParseFailure(v, err)
-          return null
-        }
-      }
-      return v
-    },
-    set: (v) => {
-      if (v == null) return null
-      return typeof v === 'string' ? v : JSON.stringify(v)
-    },
-  },
-  /*
-   * `parseSqlDateTime` and `sqlDateTime` own this boundary, rather than
-   * `new Date` and `toISOString`.
-   *
-   * The framework writes a naive UTC literal, and `new Date('2026-10-15T21:22:38.565')`
-   * on a string with no offset is parsed as LOCAL time. Where the driver hands
-   * back a string, which is every datetime on SQLite because the columns are
-   * text, that shifted every read by the process offset: 8 hours in UTC+8,
-   * silently, with no error anywhere. The docstring above claimed a UTC-only
-   * contract the code did not provide (stacksjs/stacks#2902).
-   *
-   * A `Date` is passed through: drivers that decode the column themselves,
-   * Postgres through Bun.SQL among them, already produce the right instant and
-   * re-reading it would be wrong.
-   *
-   * `set` writes the framework's canonical literal too. `toISOString()` appends
-   * a `Z` that `sqlDateTime` deliberately omits, which MySQL rejects in strict
-   * mode, and which made the ORM the one writer disagreeing with the rest.
-   */
-  datetime: {
-    get: (v) => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string),
-    set: (v) => v instanceof Date ? sqlDateTime(v) : v,
-  },
-  date: {
-    // Date-only field, persisted as YYYY-MM-DD derived from the UTC
-    // calendar day. A noon-local Date in UTC-5 stored as a `date`
-    // becomes the next day's UTC date — that's the trade-off of the
-    // UTC-only contract. Callers that need local-calendar-day
-    // semantics should convert to UTC at the boundary themselves
-    // (e.g. `new Date(Date.UTC(y, m, d))` from local Y/M/D parts).
-    get: (v) => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string),
-    // Still the UTC calendar day: a date column stores no time to round-trip.
-    set: (v) => v instanceof Date ? v.toISOString().split('T')[0] : v,
-  },
-  array: {
-    get: (v) => {
-      if (v == null) return []
-      if (Array.isArray(v)) return v
-      if (typeof v === 'string') { try { return JSON.parse(v) } catch { return [] } }
-      return []
-    },
-    set: (v) => {
-      if (v == null) return null
-      return Array.isArray(v) ? JSON.stringify(v) : v
-    },
-  },
-}
-
-function resolveCaster(cast: CastType | CasterInterface): CasterInterface {
-  return typeof cast === 'string' ? builtInCasters[cast] : cast
-}
-
-interface ResolvedModelCast {
-  attr: string
-  definition: CastType | CasterInterface
-  caster: CasterInterface
-}
-
-const resolvedModelCastsByDefinition = new WeakMap<object, ResolvedModelCast[]>()
-
-function resolveModelCasts(casts: Record<string, CastType | CasterInterface>): ResolvedModelCast[] {
-  const attrs = Object.keys(casts)
-  const cached = resolvedModelCastsByDefinition.get(casts)
-  if (cached && cached.length === attrs.length) {
-    let unchanged = true
-    for (let index = 0; index < attrs.length; index++) {
-      const attr = attrs[index]!
-      if (cached[index]?.attr !== attr || cached[index]?.definition !== casts[attr]) {
-        unchanged = false
-        break
-      }
-    }
-    if (unchanged) return cached
-  }
-
-  const resolved = attrs.map(attr => {
-    const definition = casts[attr]!
-    return { attr, definition, caster: resolveCaster(definition) }
-  })
-  resolvedModelCastsByDefinition.set(casts, resolved)
-  return resolved
-}
-
-function castAttributes(row: any, casts: Record<string, CastType | CasterInterface>, direction: 'get' | 'set'): any {
-  if (!row || typeof row !== 'object') return row
-  const result = { ...row }
-  for (const { attr, caster } of resolveModelCasts(casts)) {
-    if (attr in result) {
-      result[attr] = caster[direction].call(caster, result[attr])
-    }
-  }
-  return result
 }
 
 /**
@@ -696,6 +627,25 @@ function keepWrapped<R>(result: R, raw: object, wrapped: object): R {
  * and `2026-11-17T10:00:00Z` through `row.update`, and a rule a static write
  * enforced could be skipped by loading the row first.
  */
+const persistedChangesByTarget = new WeakMap<object, Record<string, unknown>>()
+const activeAccessorReads = new WeakMap<object, Set<string>>()
+
+function computeDirtyAttributes(target: WrappedModelInstance): Record<string, unknown> {
+  if (typeof target.getChanges === 'function')
+    return target.getChanges()
+  return {}
+}
+
+const IGNORED_STRICT_PROPS = new Set([
+  'then', 'catch', 'finally', 'toJSON', 'toArray', 'valueOf', 'toString',
+  'constructor', 'prototype', '__proto__', 'inspect', 'asymmetricMatch',
+  '$$typeof', 'nodeType', 'length', 'splice', 'callee',
+])
+
+function isIgnoredStrictProperty(prop: string): boolean {
+  return prop.startsWith('_') || IGNORED_STRICT_PROPS.has(prop)
+}
+
 function prepareInstanceWrite(target: WrappedModelInstance): void {
   const def = target._definition
   if (!def) return
@@ -705,8 +655,7 @@ function prepareInstanceWrite(target: WrappedModelInstance): void {
     const missing = missingDeclaredDefaults(def, target._attributes)
     if (missing) Object.assign(target._attributes, missing)
   }
-  if (typeof target.getChanges !== 'function') return
-  const changes = target.getChanges()
+  const changes = computeDirtyAttributes(target)
   if (!changes || Object.keys(changes).length === 0) return
   if (!validationIsSuppressed() && hasWriteValidators(def)) {
     const result = validateWriteBody(changes, def, target._exists === false ? 'creating' : 'updating')
@@ -721,9 +670,330 @@ function prepareInstanceWrite(target: WrappedModelInstance): void {
   }
 }
 
+interface InstanceSerializationState {
+  hidden: Set<string> | null
+  visible: Set<string> | null
+  appends: Set<string>
+}
+
+const serializationStateByTarget = new WeakMap<object, InstanceSerializationState>()
+const retrievedObserverFired = new WeakSet<object>()
+let suppressRetrievedObserverDepth = 0
+
+function withoutRetrievedObserver<T>(fn: () => T): T {
+  suppressRetrievedObserverDepth++
+  let out: T
+  try {
+    out = fn()
+  }
+  catch (err) {
+    suppressRetrievedObserverDepth--
+    throw err
+  }
+  if (out && typeof (out as PromiseLike<unknown>).then === 'function') {
+    return (out as unknown as Promise<unknown>).finally(() => {
+      suppressRetrievedObserverDepth--
+    }) as unknown as T
+  }
+  suppressRetrievedObserverDepth--
+  return out
+}
+
+function getOrCreateSerializationState(rawTarget: object): InstanceSerializationState {
+  let state = serializationStateByTarget.get(rawTarget)
+  if (!state) {
+    state = { hidden: null, visible: null, appends: new Set() }
+    serializationStateByTarget.set(rawTarget, state)
+  }
+  return state
+}
+
+function normalizeAttrList(attrs: string | readonly string[]): string[] {
+  return Array.isArray(attrs) ? attrs.map(String) : [String(attrs)]
+}
+
+function matchesAttrSet(set: Set<string>, key: string): boolean {
+  if (set.has(key)) return true
+  const col = toColumnName(key)
+  if (set.has(col)) return true
+  const camel = key.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+  return set.has(camel)
+}
+
+function serializeModelInstance(
+  rawTarget: object,
+  target: WrappedModelInstance,
+  recv: any,
+): Record<string, unknown> {
+  const state = serializationStateByTarget.get(rawTarget)
+  const defAppends = Array.isArray((target._definition as { appends?: unknown } | undefined)?.appends)
+    ? ((target._definition as { appends: string[] }).appends)
+    : []
+  const defaultHiddenList = hiddenAttributeNames(target._definition as BQBModelDefinition | undefined)
+
+  if (!state && defAppends.length === 0 && defaultHiddenList.length === 0 && typeof (target as { toJSON?: () => Record<string, unknown> }).toJSON === 'function') {
+    return (target as { toJSON: () => Record<string, unknown> }).toJSON()
+  }
+
+  const out: Record<string, unknown> = {}
+  const attrs = target._attributes ?? {}
+  const defaultHidden = new Set(defaultHiddenList)
+  const effectiveHidden = state?.hidden ?? defaultHidden
+  const effectiveVisible = state?.visible ?? null
+
+  const isKeyIncluded = (key: string): boolean => {
+    if (effectiveVisible !== null) return matchesAttrSet(effectiveVisible, key)
+    return !matchesAttrSet(effectiveHidden, key)
+  }
+
+  for (const [k, v] of Object.entries(attrs)) {
+    if (isKeyIncluded(k)) out[k] = v
+  }
+
+  const rels = target._relations
+  if (rels && typeof rels === 'object') {
+    for (const [relName, relVal] of Object.entries(rels)) {
+      if (!isKeyIncluded(relName)) continue
+      if (Array.isArray(relVal)) {
+        out[relName] = relVal.map(item => (item && typeof (item as { toJSON?: () => unknown }).toJSON === 'function') ? (item as { toJSON: () => unknown }).toJSON() : item)
+      }
+      else if (relVal && typeof (relVal as { toJSON?: () => unknown }).toJSON === 'function') {
+        out[relName] = (relVal as { toJSON: () => unknown }).toJSON()
+      }
+      else {
+        out[relName] = relVal
+      }
+    }
+  }
+
+  const allAppends = new Set<string>([...defAppends, ...(state?.appends ?? [])])
+  for (const attr of allAppends) {
+    if (effectiveVisible !== null && !matchesAttrSet(effectiveVisible, attr)) continue
+    if (effectiveVisible === null && state?.hidden && matchesAttrSet(state.hidden, attr)) continue
+    out[attr] = recv[attr]
+  }
+
+  return out
+}
+
+function notifyRetrievedInstance(instance: any): void {
+  if (suppressRetrievedObserverDepth > 0) return
+  if (!instance || typeof instance !== 'object') return
+  const raw = (instance as { _attributes?: Record<string, unknown>, _definition?: Record<string, any>, _exists?: boolean })
+  if (!raw._attributes || !raw._definition || raw._exists === false) return
+  if (retrievedObserverFired.has(raw._attributes)) return
+  if (getObservers(raw._definition).length === 0) return
+  retrievedObserverFired.add(raw._attributes)
+  void runObserverHook(raw._definition, 'retrieved', instance, eventsAreSuppressed)
+}
+
+async function executeAtomicIncrement(
+  table: string,
+  columnDeltas: Record<string, number>,
+  extra: Record<string, unknown>,
+  whereSql: string,
+  whereParams: unknown[],
+  hasTimestamps: boolean,
+): Promise<number> {
+  assertSafeIdentifier(table, { context: 'increment table' })
+  const entries = Object.entries(columnDeltas)
+  if (entries.length === 0) return 0
+
+  const setClauses: string[] = []
+  const params: unknown[] = []
+
+  for (const [rawCol, delta] of entries) {
+    const col = toColumnName(rawCol)
+    assertSafeIdentifier(col, { context: 'increment column' })
+    const amount = Number(delta)
+    if (!Number.isFinite(amount))
+      throw new TypeError(`[ORM] Increment amount for '${rawCol}' must be a finite number`)
+    if (amount >= 0) {
+      setClauses.push(`${col} = COALESCE(${col}, 0) + ?`)
+      params.push(amount)
+    }
+    else {
+      setClauses.push(`${col} = COALESCE(${col}, 0) - ?`)
+      params.push(Math.abs(amount))
+    }
+  }
+
+  const extraColumns = new Set<string>()
+  if (extra && typeof extra === 'object') {
+    for (const [k, v] of Object.entries(extra)) {
+      const col = toColumnName(k)
+      assertSafeIdentifier(col, { context: 'increment extra column' })
+      setClauses.push(`${col} = ?`)
+      params.push(v)
+      extraColumns.add(col)
+    }
+  }
+
+  if (hasTimestamps && !extraColumns.has('updated_at')) {
+    setClauses.push('updated_at = ?')
+    params.push(sqlDateTime())
+  }
+
+  const sql = `UPDATE ${table} SET ${setClauses.join(', ')}${whereSql ? ` WHERE ${whereSql}` : ''}`
+  return await executeOrmWrite(sql, [...params, ...whereParams])
+}
+
+async function executeInstanceIncrement(
+  target: WrappedModelInstance,
+  columnDeltas: Record<string, number>,
+  extra: Record<string, unknown> = {},
+): Promise<number> {
+  const def = target._definition as BQBModelDefinition | undefined
+  if (!def?.table)
+    throw new Error('[ORM] increment/decrement requires a model with a table definition')
+  const pk = def.primaryKey || 'id'
+  const pkVal = target._attributes?.[pk] ?? target.id
+  if (pkVal == null)
+    throw new Error(`[ORM] Cannot increment/decrement unsaved ${def.name} instance without primary key '${pk}'`)
+
+  assertSafeIdentifier(pk, { context: 'increment primary key' })
+  const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
+  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, `${pk} = ?`, [pkVal], hasTimestamps)
+
+  if (affected > 0 && target._attributes) {
+    for (const [rawCol, delta] of Object.entries(columnDeltas)) {
+      const col = toColumnName(rawCol)
+      const current = Number(target._attributes[col] ?? target._attributes[rawCol] ?? 0)
+      const next = current + Number(delta)
+      target._attributes[col] = next
+      if (target._original && typeof target._original === 'object')
+        target._original[col] = next
+    }
+    if (extra && typeof extra === 'object') {
+      for (const [k, v] of Object.entries(extra)) {
+        const col = toColumnName(k)
+        target._attributes[col] = v
+        if (target._original && typeof target._original === 'object')
+          target._original[col] = v
+      }
+    }
+  }
+
+  return affected
+}
+
+async function executeOptimisticInstanceUpdate(
+  rawTarget: object,
+  target: WrappedModelInstance,
+  recv: any,
+  versionCol: string,
+): Promise<unknown> {
+  const def = target._definition as (BQBModelDefinition & { hooks?: Record<string, (...a: any[]) => any>, touches?: readonly string[] }) | undefined
+  if (!def?.table)
+    throw new Error('[ORM] Optimistic locking requires a table definition')
+
+  const pk = def.primaryKey || 'id'
+  const pkVal = target._attributes?.[pk] ?? target.id
+  if (pkVal == null)
+    throw new Error(`[ORM] Cannot update ${def.name} without primary key '${pk}'`)
+
+  assertSafeIdentifier(def.table, { context: 'optimistic lock table' })
+  assertSafeIdentifier(pk, { context: 'optimistic lock primary key' })
+  assertSafeIdentifier(versionCol, { context: 'optimistic lock version column' })
+
+  const setters = def.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
+  if (setters && typeof target.isDirty === 'function') {
+    for (const [key, fn] of Object.entries(setters)) {
+      if (typeof fn !== 'function') continue
+      if (!target.isDirty(key)) continue
+      target._attributes[key] = await fn(target._attributes as Record<string, unknown>)
+    }
+  }
+
+  // Run observer before-hooks (`saving`, `updating`) + model `beforeUpdate` hooks
+  if (!(await runObserverHook(def, 'saving', recv, eventsAreSuppressed)))
+    return false
+  if (!(await runObserverHook(def, 'updating', recv, eventsAreSuppressed)))
+    return false
+  if (typeof def.hooks?.beforeUpdate === 'function') {
+    try {
+      await def.hooks.beforeUpdate(recv)
+    }
+    catch (err) {
+      if (err instanceof ObserverCancelledError) return false
+      throw err
+    }
+  }
+
+  const expectedVersion = Number(target._original?.[versionCol] ?? target._attributes?.[versionCol] ?? 1)
+  const nextVersion = expectedVersion + 1
+  const dirtyBeforeSave = computeDirtyAttributes(target)
+
+  const setClauses: string[] = []
+  const params: unknown[] = []
+  const writtenCols = new Set<string>()
+
+  for (const [k, v] of Object.entries(dirtyBeforeSave)) {
+    const col = toColumnName(k)
+    if (col === pk || col === versionCol) continue
+    assertSafeIdentifier(col, { context: 'optimistic lock update column' })
+    setClauses.push(`${col} = ?`)
+    params.push(v)
+    writtenCols.add(col)
+  }
+
+  const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
+  const now = hasTimestamps && !writtenCols.has('updated_at') ? sqlDateTime() : undefined
+  if (now !== undefined) {
+    setClauses.push('updated_at = ?')
+    params.push(now)
+  }
+
+  setClauses.push(`${versionCol} = ${versionCol} + 1`)
+
+  const sql = `UPDATE ${def.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`
+  const affected = await executeOrmWrite(sql, [...params, pkVal, expectedVersion])
+
+  if (affected === 0)
+    throw new StaleObjectError(def.name, pkVal, expectedVersion, versionCol)
+
+  target._attributes[versionCol] = nextVersion
+  if (now !== undefined) target._attributes.updated_at = now
+  target._original = { ...target._attributes }
+  persistedChangesByTarget.set(rawTarget, { ...dirtyBeforeSave, [versionCol]: nextVersion })
+
+  await runObserverHook(def, 'updated', recv, eventsAreSuppressed)
+  await runObserverHook(def, 'saved', recv, eventsAreSuppressed)
+  if (typeof def.hooks?.afterUpdate === 'function')
+    await def.hooks.afterUpdate(recv)
+
+  return recv
+}
+
+function applyTenancyDefaultsToPayload(
+  definition: Record<string, any>,
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
+  if (!tenancyCfg || Tenancy.isSuspended()) return payload
+
+  const col = tenancyCfg.column
+  const camelCol = col.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+  const alreadyProvided = (payload[col] !== undefined && payload[col] !== null)
+    || (payload[camelCol] !== undefined && payload[camelCol] !== null)
+
+  if (alreadyProvided) return payload
+
+  const tenantId = Tenancy.current()
+  if (tenantId !== null) {
+    return { ...payload, [col]: tenantId }
+  }
+
+  if (tenancyCfg.required) {
+    throw new MissingTenantError(String(definition.name ?? 'Model'), col)
+  }
+
+  return payload
+}
+
 function wrapModelInstance<T extends object>(
   instance: T,
-  casts?: Record<string, CastType | CasterInterface>,
+  casts?: Record<string, CastDefinition>,
 ): T {
   if (!instance || typeof instance !== 'object') return instance
 
@@ -734,15 +1004,15 @@ function wrapModelInstance<T extends object>(
   const attrs = candidate._attributes
   if (!attrs || typeof attrs !== 'object') return instance
 
-  // Apply read-side casts to attribute values once at wrap-time so every
+  // Apply single-column & enum read-side casts once at wrap-time so every
   // downstream access (`car.charges_enabled`, `{ ...car }`, `car.toJSON()`)
-  // sees the same correctly-typed value. SQLite stores booleans as 0/1
-  // strings — without this, `!!"0"` is `true` and ownership / capability
-  // checks silently invert.
+  // sees the same correctly-typed value. Multi-attribute `CastsAttributes`
+  // resolve dynamically in the Proxy `get` trap so they always reflect the
+  // latest values of all constituent columns.
   if (casts) {
-    for (const { attr, caster } of resolveModelCasts(casts)) {
-      if (Object.hasOwn(attrs, attr)) {
-        attrs[attr] = caster.get.call(caster, attrs[attr])
+    for (const entry of resolveModelCasts(casts)) {
+      if (entry.kind !== 'multi' && Object.hasOwn(attrs, entry.attr)) {
+        attrs[entry.attr] = (entry.caster as CasterInterface).get.call(entry.caster, attrs[entry.attr])
       }
     }
   }
@@ -752,42 +1022,311 @@ function wrapModelInstance<T extends object>(
     : defaultModelInstanceProxyHandler
 
   if (!handler) {
+    const resolvedCasts = casts ? resolveModelCasts(casts) : null
+    const castByAttr = resolvedCasts
+      ? new Map(resolvedCasts.map(entry => [entry.attr, entry]))
+      : null
+
     handler = {
     get(rawTarget, prop, recv) {
       const target = rawTarget as T & WrappedModelInstance
 
       if (prop === STACKS_PROXY_TAG) return true
 
-      // save(): setters first, then the builder's save.
-      //
-      // A setter that answers in place is applied in place and the save
-      // answers in place. One that answers with a promise (a hash made off
-      // the thread) is waited for, and that save is a promise. Either way the
-      // value written is the setter's answer: the builder used to be handed
-      // the promise itself, which surfaced deep in the SQLite driver as
-      // "Binding expected string, TypedArray, boolean...", and a sync save()
-      // then had to refuse with "use saveAsync()".
-      //
-      // The setters run here and the builder's own pass is switched off for
-      // the length of its synchronous start, where it reads them: the
-      // definition is shared by every instance of the model, so it is put
-      // back before anything can wait.
-      //
-      // saveAsync() is the same save, always as a promise. It is kept for
-      // code written when it was the only one that waited.
+      // Dirty & persisted change tracking (Eloquent parity):
+      //   - `getDirty()`   -> unpersisted attribute changes since last save/load
+      //   - `getChanges()` -> attribute changes persisted by the most recent save/update
+      //   - `wasChanged()` -> whether any (or specific) attributes changed in the last save/update
+      if (prop === 'getDirty') {
+        return function () {
+          return computeDirtyAttributes(target)
+        }
+      }
+      if (prop === 'getChanges') {
+        return function () {
+          return { ...(persistedChangesByTarget.get(rawTarget) ?? {}) }
+        }
+      }
+      if (prop === 'wasChanged') {
+        return function (attributes?: string | string[]) {
+          const changes = persistedChangesByTarget.get(rawTarget)
+          if (!changes) return false
+          const keys = Object.keys(changes)
+          if (keys.length === 0) return false
+          if (attributes === undefined) return true
+          const list = Array.isArray(attributes) ? attributes : [attributes]
+          return list.some(key => Object.hasOwn(changes, key) || Object.hasOwn(changes, toColumnName(key)))
+        }
+      }
+
+      // Instance identity comparison: `instance.is(other)` / `instance.isNot(other)`
+      if (prop === 'is') {
+        return function (other: unknown): boolean {
+          if (!other || typeof other !== 'object') return false
+          const otherObj = other as WrappedModelInstance
+          const selfDef = target._definition
+          const otherDef = otherObj._definition
+          const selfTable = selfDef?.table
+          const otherTable = otherDef?.table
+          if (!selfTable || !otherTable || selfTable !== otherTable) return false
+          const pk = selfDef?.primaryKey || 'id'
+          const otherPk = otherDef?.primaryKey || 'id'
+          if (pk !== otherPk) return false
+          const selfId = target._attributes?.[pk] ?? target.id
+          const otherId = otherObj._attributes?.[otherPk] ?? otherObj.id
+          if (selfId === null || selfId === undefined || otherId === null || otherId === undefined) return false
+          return selfId === otherId
+        }
+      }
+      if (prop === 'isNot') {
+        return function (other: unknown): boolean {
+          return !(recv as { is: (o: unknown) => boolean }).is(other)
+        }
+      }
+
+      // Instance visibility & appends mutators (reflected in `toJSON()`)
+      if (prop === 'makeVisible') {
+        return function (attrs: string | readonly string[]) {
+          const st = getOrCreateSerializationState(rawTarget)
+          const list = normalizeAttrList(attrs)
+          if (st.hidden === null)
+            st.hidden = new Set(hiddenAttributeNames(target._definition as BQBModelDefinition | undefined))
+          for (const attr of list) {
+            st.hidden.delete(attr)
+            st.hidden.delete(toColumnName(attr))
+            if (st.visible !== null) st.visible.add(attr)
+          }
+          return recv
+        }
+      }
+      if (prop === 'makeHidden') {
+        return function (attrs: string | readonly string[]) {
+          const st = getOrCreateSerializationState(rawTarget)
+          const list = normalizeAttrList(attrs)
+          if (st.hidden === null)
+            st.hidden = new Set(hiddenAttributeNames(target._definition as BQBModelDefinition | undefined))
+          for (const attr of list) {
+            st.hidden.add(attr)
+            if (st.visible !== null) {
+              st.visible.delete(attr)
+              st.visible.delete(toColumnName(attr))
+            }
+          }
+          return recv
+        }
+      }
+      if (prop === 'setVisible') {
+        return function (attrs: string | readonly string[]) {
+          const st = getOrCreateSerializationState(rawTarget)
+          st.visible = new Set(normalizeAttrList(attrs))
+          return recv
+        }
+      }
+      if (prop === 'setHidden') {
+        return function (attrs: string | readonly string[]) {
+          const st = getOrCreateSerializationState(rawTarget)
+          st.hidden = new Set(normalizeAttrList(attrs))
+          st.visible = null
+          return recv
+        }
+      }
+      if (prop === 'append') {
+        return function (attrs: string | readonly string[]) {
+          const st = getOrCreateSerializationState(rawTarget)
+          for (const attr of normalizeAttrList(attrs)) st.appends.add(attr)
+          return recv
+        }
+      }
+      if (prop === 'toJSON' || prop === 'toArray') {
+        return function () {
+          return serializeModelInstance(rawTarget, target, recv)
+        }
+      }
+
+      // Instance fresh(relations?): reloads from DB with optional relation eager-loading
+      if (prop === 'fresh') {
+        return function (relations?: WithInput | WithInput[]) {
+          const def = target._definition as BQBModelDefinition | undefined
+          const loadAfter = (freshRaw: unknown) => {
+            if (!freshRaw) return null
+            const wrappedFresh = wrapModelInstance(freshRaw as object, casts)
+            if (relations === undefined || (Array.isArray(relations) && relations.length === 0))
+              return wrappedFresh
+            const relArgs = Array.isArray(relations) ? relations : [relations]
+            return loadRelations([wrappedFresh], ...relArgs).then(() => wrappedFresh)
+          }
+
+          if (typeof (target as { fresh?: () => unknown }).fresh === 'function') {
+            const out = (target as { fresh: () => unknown }).fresh()
+            if (out && typeof (out as PromiseLike<unknown>).then === 'function')
+              return (out as Promise<unknown>).then(loadAfter)
+            return loadAfter(out)
+          }
+
+          const pk = def?.primaryKey || 'id'
+          const pkVal = target._attributes?.[pk] ?? target.id
+          if (pkVal == null || !def?.table) return null
+          assertSafeIdentifier(def.table, { context: 'fresh table' })
+          assertSafeIdentifier(pk, { context: 'fresh primary key' })
+          return executeOrmSql(`SELECT * FROM ${def.table} WHERE ${pk} = ? LIMIT 1`, [pkVal]).then((rows) => {
+            if (!rows[0]) return null
+            return loadAfter({ ...target, _attributes: { ...rows[0] }, _original: { ...rows[0] }, _exists: true, _relations: {} })
+          })
+        }
+      }
+
+      // Atomic instance increments / decrements
+      if (prop === 'increment') {
+        return function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
+          return executeInstanceIncrement(target, { [column]: Math.abs(amount) }, extra)
+        }
+      }
+      if (prop === 'decrement') {
+        return function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
+          return executeInstanceIncrement(target, { [column]: -Math.abs(amount) }, extra)
+        }
+      }
+      if (prop === 'incrementEach') {
+        return function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
+          return executeInstanceIncrement(target, columns, extra)
+        }
+      }
+      if (prop === 'decrementEach') {
+        return function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
+          const negated: Record<string, number> = {}
+          for (const [k, v] of Object.entries(columns)) negated[k] = -Math.abs(Number(v))
+          return executeInstanceIncrement(target, negated, extra)
+        }
+      }
+
+      // Lazy eager loading: `instance.load('posts')` / `instance.loadMissing('posts.comments')`
+      if (prop === 'load') {
+        return async function (...relations: WithInput[]) {
+          await loadRelations([recv], ...relations)
+          return recv
+        }
+      }
+      if (prop === 'loadMissing') {
+        return async function (...relations: WithInput[]) {
+          await loadMissingRelations([recv], ...relations)
+          return recv
+        }
+      }
+
+      // Timestamp touching: `instance.touch(attribute?)`
+      if (prop === 'touch') {
+        return function (attribute?: string) {
+          return touchInstance(recv, target._definition, attribute)
+        }
+      }
+
+      // Instance restore(): fire `restoring`/`restored` observers, delegate to target.restore(),
+      // then trigger search re-sync if configured
+      if (prop === 'restore' && typeof (target as any).restore === 'function') {
+        return function (...args: unknown[]) {
+          const def = target._definition as BQBModelDefinition | undefined
+          return settle(function* () {
+            const allowed = yield* wait(runObserverHook(def, 'restoring', recv, eventsAreSuppressed))
+            if (!allowed) return false
+
+            const out = yield* wait((target as any).restore(...args))
+            yield* wait(runObserverHook(def, 'restored', recv, eventsAreSuppressed))
+
+            const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
+            if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
+              const indexName = searchCfg.index ?? def?.table ?? snakeCase(`${def?.name ?? 'model'}s`)
+              runAfterWrite(`Search index restore for ${def?.name ?? 'Model'}`, async () => {
+                if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
+                  const id = target._attributes?.[def?.primaryKey || 'id'] ?? target.id
+                  if (id != null) await removeInline(indexName, Number(id), String(def?.name ?? 'Model'))
+                  return
+                }
+                const doc = await projectDocumentFromTrait(recv, searchCfg)
+                if (doc) await indexInline(indexName, doc, String(def?.name ?? 'Model'), searchCfg)
+              })
+            }
+            return keepWrapped(out, rawTarget, recv)
+          })
+        }
+      }
+
+      // Strict mode fill() guard + multi-attribute cast expansion
+      if (prop === 'fill' && typeof target.fill === 'function') {
+        return function (data: Record<string, unknown>) {
+          if (data && typeof data === 'object' && !Array.isArray(data)) {
+            let expanded = data
+            if (casts && Object.keys(casts).length > 0) {
+              expanded = castAttributes(data, casts, 'set', recv)
+            }
+            if (preventsSilentlyDiscardingAttributes()) {
+              const defAttrs = target._definition?.attributes as Record<string, { fillable?: boolean, guarded?: boolean }> | undefined
+              if (defAttrs) {
+                const { allowed, guarded } = resolveMassAssignmentRuleSet(defAttrs)
+                const discarded: string[] = []
+                for (const key of Object.keys(expanded)) {
+                  const col = toColumnName(key)
+                  if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
+                  if (guarded.has(col)) {
+                    discarded.push(key)
+                    continue
+                  }
+                  if (col.endsWith('_id')) continue
+                  if (!allowed.has(col)) discarded.push(key)
+                }
+                if (discarded.length > 0)
+                  triggerDiscardedAttributeViolation(recv, String(target._definition?.name ?? 'Model'), discarded)
+              }
+            }
+            ;(target.fill as (_data: Record<string, unknown>) => unknown)(expanded)
+          }
+          return recv
+        }
+      }
+
+      // save(): setters, optimistic locking, tenancy auto-fill, observer cancellation handling
       if (prop === 'save' || prop === 'saveAsync') {
         const save = (): unknown => writeResult(Boolean(target._definition?.__writesWait), () => settle(function* (): Generator<unknown, unknown, unknown> {
           prepareInstanceWrite(target)
+          markContextWrote()
           const def = target._definition
+          const isNew = target._exists === false
+
+          // Auto-fill tenant column and optimistic-lock version column on insert
+          if (isNew && target._attributes && def) {
+            const withTenant = applyTenancyDefaultsToPayload(def, target._attributes)
+            if (withTenant !== target._attributes) Object.assign(target._attributes, withTenant)
+            const optLock = resolveOptimisticLockingConfig(def.traits as Record<string, unknown> | undefined)
+            if (optLock && (target._attributes[optLock.column] === undefined || target._attributes[optLock.column] === null)) {
+              target._attributes[optLock.column] = 1
+            }
+          }
+
+          // Optimistic locking conditional UPDATE on existing rows
+          const optLock = !isNew ? resolveOptimisticLockingConfig(def?.traits as Record<string, unknown> | undefined) : null
+          if (optLock) {
+            return yield* wait(executeOptimisticInstanceUpdate(rawTarget, target, recv, optLock.column))
+          }
+
           const setters = def?.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
-          if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function')
-            return yield* wait(keepWrapped(target.save(), rawTarget, recv))
+          if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
+            const dirtyBeforeSave = computeDirtyAttributes(target)
+            try {
+              const saved = yield* wait(keepWrapped(target.save(), rawTarget, recv))
+              persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
+              return saved
+            }
+            catch (err) {
+              if (err instanceof ObserverCancelledError) return false
+              throw err
+            }
+          }
 
           for (const [key, fn] of Object.entries(setters)) {
             if (typeof fn !== 'function') continue
             if (!target.isDirty(key)) continue
             ;target._attributes[key] = yield* wait(fn(target._attributes as Record<string, unknown>))
           }
+          const dirtyBeforeSave = computeDirtyAttributes(target)
           const original = def.set
           def.set = {}
           let saved: unknown
@@ -797,45 +1336,61 @@ function wrapModelInstance<T extends object>(
           finally {
             def.set = original
           }
-          return yield* wait(saved)
+          try {
+            const result = yield* wait(saved)
+            persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
+            return result
+          }
+          catch (err) {
+            if (err instanceof ObserverCancelledError) return false
+            throw err
+          }
         }))
         return prop === 'save' ? save : async () => save()
       }
 
-      // update(): fill, then the save above, so the write is validated and
-      // normalized like every other. The builder's own update() fills and
-      // calls its own save(), which skips both.
+      if (prop === 'saveOrFail') {
+        return function () {
+          return settle(function* () {
+            const result = yield* wait((recv as WrappedModelInstance).save())
+            if (result === false || result === null || result === undefined || result === 0)
+              throw new Error(`[ORM] Failed to save ${String(target._definition?.name ?? 'Model')} instance`)
+            return result
+          })
+        }
+      }
+
+      // update(): fill (via proxy so multi-attr casts & strict-mode discard check apply),
+      // then the save above, so the write is validated and normalized like every other.
       if (prop === 'update' && typeof target.fill === 'function') {
         return function (data: Record<string, unknown>) {
-          ;(target.fill as (_data: Record<string, unknown>) => unknown)(data)
+          ;(recv as WrappedModelInstance).fill!(data)
           return (recv as WrappedModelInstance).save()
+        }
+      }
+
+      if (prop === 'updateOrFail') {
+        return function (data: Record<string, unknown>) {
+          return settle(function* () {
+            const result = yield* wait((recv as WrappedModelInstance).update(data))
+            if (result === false || result === null || result === undefined || result === 0)
+              throw new Error(`[ORM] Failed to update ${String(target._definition?.name ?? 'Model')} instance`)
+            return result
+          })
         }
       }
 
       if (prop === 'updateAsync') {
         return async function (data: Record<string, unknown>) {
-          // fill() then saveAsync() — same flow as instance.update() but
-          // async-aware. The proxy `set` trap does the per-key write,
-          // which means our `set:` hook bookkeeping survives.
           if (data && typeof data === 'object' && !Array.isArray(data)) {
             for (const [k, v] of Object.entries(data)) {
               ;(recv)[k] = v
             }
           }
-          // Re-fetch saveAsync via the same proxy (so 'this'-binding
-          // matches what the user would call directly).
           return (recv).saveAsync()
         }
       }
 
-      // Quiet variants — wrap save / saveAsync / update / updateAsync /
-      // delete in `withoutEvents()` so listeners don't fire for the
-      // surrounding call. Eloquent's `saveQuietly` / `deleteQuietly`
-      // pattern, useful for bulk imports / backfills where firing every
-      // per-row event would either overwhelm a queue or trigger a
-      // feedback loop (e.g., an `updated` listener that itself updates).
-      // The quiet variants go through the wrapped save/update for the same
-      // reason: skipping events is not skipping validation.
       if (prop === 'saveQuietly') {
         return function () {
           return withoutEvents(() => (recv as WrappedModelInstance).save())
@@ -871,46 +1426,83 @@ function wrapModelInstance<T extends object>(
           const attrs = target._attributes as Record<string, unknown> | undefined
           if (!attrs) return null
 
-          // `useSearch: true` used to short-circuit to `null` here
-          // (`typeof true === 'boolean'`), which silently no-op'd both the live
-          // observer hook and `./buddy search-engine:update`. See
-          // stacksjs/stacks#1917. Both forms now share one projection with the
-          // bulk path, so the two cannot disagree (stacksjs/stacks#2955).
-          return searchDocumentFromRow(
+          const searchCfg = search === true ? {} : search
+          const doc = searchDocumentFromRow(
             attrs,
-            search === true ? {} : search,
+            searchCfg,
             hiddenAttributeNames(def),
             target._relations as Record<string, unknown> | undefined,
           )
+          if ((searchCfg as SearchableTraitConfig).softDelete && !('__soft_deleted' in doc))
+            doc.__soft_deleted = Boolean(attrs.deleted_at)
+          return doc
         }
       }
 
       if (typeof prop === 'string' && !isModelInstanceInternalKey(prop)) {
         const a = target._attributes
+
+        // 1) User-defined `get:` accessors on direct property access (e.g. `instance.fullName`).
+        //    Guarded against re-entrancy so `get: { name: m => String(m.name).toUpperCase() }`
+        //    reads the raw column inside the accessor without recursing infinitely.
+        const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
+        if (getters) {
+          const getterFn = typeof getters[prop] === 'function' ? getters[prop] : undefined
+          if (getterFn) {
+            let active = activeAccessorReads.get(rawTarget)
+            if (!active?.has(prop)) {
+              if (!active) {
+                active = new Set<string>()
+                activeAccessorReads.set(rawTarget, active)
+              }
+              active.add(prop)
+              try {
+                const computed = getterFn(recv)
+                if (computed !== undefined || !(a && Object.hasOwn(a, prop)))
+                  return computed
+              }
+              finally {
+                active.delete(prop)
+              }
+            }
+          }
+        }
+
+        // 2) Multi-attribute `CastsAttributes` value-object read (may span multiple columns
+        //    even when `prop` itself is not a real column in `_attributes`).
+        const castEntry = castByAttr?.get(prop)
+        if (castEntry && castEntry.kind === 'multi') {
+          let active = activeAccessorReads.get(rawTarget)
+          if (!active?.has(prop)) {
+            if (!active) {
+              active = new Set<string>()
+              activeAccessorReads.set(rawTarget, active)
+            }
+            active.add(prop)
+            try {
+              const multi = castEntry.caster as CastsAttributes
+              return multi.get.call(multi, recv, prop, a?.[prop], a ?? {})
+            }
+            finally {
+              active.delete(prop)
+            }
+          }
+        }
+
+        // 3) Direct attribute on `_attributes`
         if (a && Object.hasOwn(a, prop)) return a[prop]
-        // Eloquent-style relation access: after `Booking.query().with('user').first()`
-        // the renter is reachable as `booking.user` instead of forcing every
-        // call site through `booking.getRelation('user')`. If the relation
-        // wasn't eager-loaded, this still returns undefined — callers should
-        // either load it via `.with(name)` or use the explicit accessor.
+
+        // 4) Eloquent-style relation access on `_relations`
         const rels = target._relations
         if (rels && Object.hasOwn(rels, prop)) {
           const related = rels[prop]
-          const childCastsFor = (item: unknown): Record<string, CastType | CasterInterface> | undefined =>
-            (item as { _definition?: { casts?: Record<string, CastType | CasterInterface> } } | null | undefined)?._definition?.casts
+          const childCastsFor = (item: unknown): Record<string, CastDefinition> | undefined =>
+            (item as { _definition?: { casts?: Record<string, CastDefinition> } } | null | undefined)?._definition?.casts
           if (Array.isArray(related)) return related.map(x => wrapModelInstance(x as object, childCastsFor(x)))
-          // A relation is a row, a list of rows, or nothing. `wrapModelInstance`
-          // returns anything non-object unchanged, so the guard is only here to
-          // satisfy its `T extends object`.
           return related && typeof related === 'object' ? wrapModelInstance(related, childCastsFor(related)) : related
         }
 
-        // Trait instance methods (taggable/categorizable/commentable/
-        // likeable/billable/twoFactor) — see TRAIT_INSTANCE_METHOD_BINDINGS.
-        // `_definition.__traitMethods` is stamped per-model by
-        // `defineModel()`, so a relation-traversed instance of a
-        // *different* model (reached via `_relations` above) still
-        // resolves its *own* model's trait bag here, not the parent's.
+        // 5) Trait instance methods
         const binding = TRAIT_INSTANCE_METHOD_BINDINGS[prop]
         if (binding) {
           const traitBags = target._definition?.__traitMethods as TraitMethods | undefined
@@ -923,28 +1515,38 @@ function wrapModelInstance<T extends object>(
           }
         }
 
-        // Attributes are stored under their column name, but models declare
-        // them in camelCase and every other surface accepts that spelling:
-        // `create({ pollIntervalMinutes })` writes, `where('pollIntervalMinutes')`
-        // queries, and `ModelRow` types the property as present. Only property
-        // reads disagreed, returning undefined for every multi-word attribute
-        // while typechecking clean — so the mistake was invisible and the value
-        // usually vanished into a `|| default`.
-        //
-        // Resolved last, so it can never shadow a real attribute, relation, or
-        // trait method: it only answers where the read was already undefined.
-        // `ownKeys` deliberately still reports column names only, which keeps
-        // spreads, `Object.keys`, and JSON responses byte-identical.
+        // 6) camelCase -> snake_case attribute alias
         if (a) {
           const column = toColumnName(prop)
           if (column !== prop && Object.hasOwn(a, column))
             return a[column]
         }
+
+        // 7) Strict mode checks on existing instances when property was not found
+        if (target._exists !== false && !(prop in (target as object))) {
+          if (preventsLazyLoading() && getDeclaredRelationNames(target._definition).has(prop)) {
+            triggerLazyLoadingViolation(recv, String(target._definition?.name ?? 'Model'), prop)
+            return undefined
+          }
+          if (preventsAccessingMissingAttributes() && !isIgnoredStrictProperty(prop)) {
+            triggerMissingAttributeViolation(recv, String(target._definition?.name ?? 'Model'), prop)
+            return undefined
+          }
+        }
       }
       const v = Reflect.get(target, prop, target)
       if (typeof v === 'function' && typeof prop === 'string' && INSTANCE_WRITES[prop]) {
         return function (...args: unknown[]) {
-          return writeResult(Boolean(target._definition?.__writesWait), () => keepWrapped((v as (...inner: unknown[]) => unknown).apply(target, args), rawTarget, recv))
+          markContextWrote()
+          return writeResult(Boolean(target._definition?.__writesWait), () => settle(function* () {
+            try {
+              return yield* wait(keepWrapped((v as (...inner: unknown[]) => unknown).apply(target, args), rawTarget, recv))
+            }
+            catch (err) {
+              if (err instanceof ObserverCancelledError) return false
+              throw err
+            }
+          }))
         }
       }
       return typeof v === 'function' ? v.bind(target) : v
@@ -952,29 +1554,39 @@ function wrapModelInstance<T extends object>(
     set(rawTarget, prop, value, recv) {
       const target = rawTarget as T & WrappedModelInstance
 
-      // Writes to existing attribute keys go through to `_attributes` so
-      // `inst.status = 'x'; await inst.save()` actually persists. Without
-      // this, the default-set lands the value as an own property on the
-      // underlying instance — invisible to save() (which iterates
-      // `_attributes`) AND triggering a Proxy invariant violation on the
-      // next read because our getOwnPropertyDescriptor still claims the
-      // value comes from `_attributes`.
-      //
-      // We delegate to the instance's `set(key, value)` method when present
-      // because it also snapshots `_original` for dirty tracking — without
-      // that snapshot, getChanges() returns `{}` and save() becomes a no-op.
       if (typeof prop === 'string' && !isModelInstanceInternalKey(prop)) {
         const a = target._attributes
         const setter = target.set
+
+        // Multi-attribute or enum cast on direct property assignment (`inst.address = ...`)
+        const castEntry = castByAttr?.get(prop)
+        if (castEntry && a) {
+          if (castEntry.kind === 'multi') {
+            const out = applyMultiAttributeSet(castEntry.caster as CastsAttributes, recv, prop, value, a)
+            if (out.isMap) {
+              for (const [col, colVal] of Object.entries(out.columns)) {
+                if (typeof setter === 'function') setter.call(target, col, colVal)
+                else a[col] = colVal
+              }
+              return true
+            }
+            if (typeof setter === 'function') setter.call(target, prop, out.value)
+            else a[prop] = out.value
+            return true
+          }
+          if (castEntry.kind === 'enum') {
+            const validated = (castEntry.caster as CasterInterface).set.call(castEntry.caster, value)
+            if (typeof setter === 'function') setter.call(target, prop, validated)
+            else a[prop] = validated
+            return true
+          }
+        }
+
         if (a && Object.hasOwn(a, prop)) {
           if (typeof setter === 'function') setter.call(target, prop, value)
           else a[prop] = value
           return true
         }
-        // `inst.pollIntervalMinutes = 5` must land on `poll_interval_minutes`.
-        // Falling through to the new-attribute branch below would add a second
-        // key under the camelCase name, which save() then tries to write as a
-        // column that does not exist.
         if (a) {
           const column = toColumnName(prop)
           if (column !== prop && Object.hasOwn(a, column)) {
@@ -983,8 +1595,6 @@ function wrapModelInstance<T extends object>(
             return true
           }
         }
-        // New attribute key not yet in _attributes — still write through
-        // so `inst.newField = x` followed by save() works.
         if (a && !(prop in (target as object))) {
           if (typeof setter === 'function') setter.call(target, prop, value)
           else a[prop] = value
@@ -1001,7 +1611,9 @@ function wrapModelInstance<T extends object>(
         if (a && Object.hasOwn(a, prop)) return true
         const rels = target._relations
         if (rels && Object.hasOwn(rels, prop)) return true
-        // Keep `in` agreeing with what `get` will actually resolve.
+        const getters = target._definition?.get as Record<string, unknown> | undefined
+        if (getters && typeof getters[prop] === 'function') return true
+        if (castByAttr?.has(prop)) return true
         if (a) {
           const column = toColumnName(prop)
           if (column !== prop && Object.hasOwn(a, column)) return true
@@ -1048,15 +1660,60 @@ function wrapModelInstance<T extends object>(
 }
 
 /**
- * Wrap every read method on the static model so that returned ModelInstances
- * (singletons or arrays) get the attribute-access proxy. Affects find,
- * first, get, all, paginate, etc.
- *
- * Also wraps chainable `where(...)` / `query()` entry points so that the
- * resulting ModelQueryBuilder applies the same proxy at each terminator
- * — `Car.where(...).first()` should return a proxied instance, not a raw
- * one.
+ * Per-query-builder state for Stacks ORM extensions (nested/constrained `with()`,
+ * relation aggregates, global scope exclusions, read-replica routing).
  */
+interface ExtendedQbState {
+  definition?: Record<string, any>
+  model?: Record<string, any>
+  withTree: Map<string, WithTreeNode>
+  aggregates: RelationAggregateSpec[]
+  excludedGlobalScopes: Set<string> | 'all'
+  globalScopesApplied: boolean
+  readMode: OrmReadMode
+  lockMode: 'update' | 'share' | null
+}
+
+const qbExtendedStates = new WeakMap<object, ExtendedQbState>()
+
+function getOrCreateQbState(
+  rawQb: object,
+  definition?: Record<string, any>,
+  model?: Record<string, any>,
+): ExtendedQbState {
+  let state = qbExtendedStates.get(rawQb)
+  if (!state) {
+    state = {
+      definition,
+      model,
+      withTree: new Map(),
+      aggregates: [],
+      excludedGlobalScopes: new Set(),
+      globalScopesApplied: false,
+      readMode: 'auto',
+      lockMode: null,
+    }
+    qbExtendedStates.set(rawQb, state)
+  }
+  else {
+    if (!state.definition && definition) state.definition = definition
+    if (!state.model && model) state.model = model
+  }
+  return state
+}
+
+function applyActiveGlobalScopes(state: ExtendedQbState, wrappedQb: any): void {
+  if (state.globalScopesApplied || !state.definition) return
+  state.globalScopesApplied = true
+  if (state.excludedGlobalScopes === 'all') return
+  const scopes = modelGlobalScopes.get(state.definition)
+  if (!scopes || scopes.size === 0) return
+  for (const [name, fn] of scopes.entries()) {
+    if (state.excludedGlobalScopes.has(name)) continue
+    fn(wrappedQb)
+  }
+}
+
 const QB_TERMINATORS: Record<string, true> = Object.assign(Object.create(null), {
   get: true,
   first: true,
@@ -1065,14 +1722,15 @@ const QB_TERMINATORS: Record<string, true> = Object.assign(Object.create(null), 
   find: true,
   findOrFail: true,
   all: true,
-  // Pagination terminators (stacksjs/stacks#1905 P1) — each one routes
-  // its bqb-shaped return through the matching canonical adapter below
-  // so userland sees `{ data, current_page, per_page, total, ... }`
-  // instead of bqb's internal `{ data, meta: { perPage, page, ... } }`.
   paginate: true,
   simplePaginate: true,
   cursorPaginate: true,
 })
+const QB_SCOPE_APPLY_METHODS = new Set([
+  ...Object.keys(QB_TERMINATORS),
+  'count', 'exists', 'doesntExist', 'sum', 'avg', 'min', 'max', 'pluck',
+  'sole', 'chunk', 'toSql', 'update', 'delete', 'forceDelete', 'increment', 'decrement',
+])
 const PAGINATE_ADAPTERS: Record<string, (r: any) => any> = {
   paginate: toPaginator,
   simplePaginate: toSimplePaginator,
@@ -1080,53 +1738,635 @@ const PAGINATE_ADAPTERS: Record<string, (r: any) => any> = {
 }
 const STACKS_QB_PROXY_TAG = Symbol.for('stacks.queryBuilderProxy')
 
-function finalizeQueryResult(result: any, propName: string, casts?: Record<string, CastType | CasterInterface>, waits = false): any {
+function extractInstancesFromResult(result: any): any[] {
+  if (!result) return []
+  if (Array.isArray(result)) return result.filter(Boolean)
+  if (Array.isArray(result.data)) return result.data.filter(Boolean)
+  if (typeof result === 'object') return [result]
+  return []
+}
+
+function hydrateRowsForModel(
+  rawRows: Record<string, unknown>[],
+  model: Record<string, any> | undefined,
+  casts?: Record<string, CastDefinition>,
+): any[] {
+  if (!model || typeof model.make !== 'function')
+    return rawRows
+  return rawRows.map((row) => {
+    const inst = (model.make as (d?: Record<string, unknown>) => any)(row)
+    if (inst && typeof inst === 'object') {
+      ;(inst as any)._exists = true
+      if ((inst as any)._attributes) {
+        Object.assign((inst as any)._attributes, row)
+        ;(inst as any)._original = null
+      }
+    }
+    return wrapModelInstance(inst, casts)
+  })
+}
+
+function finalizeQueryResult(
+  result: any,
+  propName: string,
+  casts?: Record<string, CastDefinition>,
+  waits = false,
+  state?: ExtendedQbState,
+): any {
   if (QB_TERMINATORS[propName]) {
-    if (Array.isArray(result)) return result.map(item => wrapModelInstance(item, casts))
-    // Convert bun-query-builder's pagination shape after wrapping its rows.
-    const adapter = PAGINATE_ADAPTERS[propName]
-    if (adapter && result && Array.isArray(result.data)) {
-      const wrappedData = result.data.map((item: any) => wrapModelInstance(item, casts))
-      const canonical = adapter({ ...result, data: wrappedData })
-      return enrichPaginatorUrls(canonical)
+    let wrapped: any
+    if (Array.isArray(result)) {
+      wrapped = result.map(item => wrapModelInstance(item, casts))
     }
-    // Preserve custom query results that expose their rows under `data`.
-    if (result && Array.isArray(result.data)) {
-      return { ...result, data: result.data.map((item: any) => wrapModelInstance(item, casts)) }
+    else {
+      const adapter = PAGINATE_ADAPTERS[propName]
+      if (adapter && result && Array.isArray(result.data)) {
+        const wrappedData = result.data.map((item: any) => wrapModelInstance(item, casts))
+        const canonical = adapter({ ...result, data: wrappedData })
+        wrapped = enrichPaginatorUrls(canonical)
+      }
+      else if (result && Array.isArray(result.data)) {
+        wrapped = { ...result, data: result.data.map((item: any) => wrapModelInstance(item, casts)) }
+      }
+      else {
+        wrapped = wrapModelInstance(result, casts)
+      }
     }
-    return wrapModelInstance(result, casts)
+
+    for (const item of extractInstancesFromResult(wrapped)) {
+      notifyRetrievedInstance(item)
+    }
+
+    // Only turn into a Promise when Stacks-level eager loads or aggregates were requested;
+    // otherwise preserve synchronous in-place reads!
+    if (state && state.definition && (state.withTree.size > 0 || state.aggregates.length > 0)) {
+      const items = extractInstancesFromResult(wrapped)
+      if (items.length > 0) {
+        return (async () => {
+          if (state.withTree.size > 0)
+            await loadRelationTree(items, state.definition!, state.withTree, { missingOnly: false })
+          if (state.aggregates.length > 0)
+            await attachRelationAggregates(items, state.definition!, state.aggregates)
+          return wrapped
+        })()
+      }
+    }
+
+    return wrapped
   }
   if (result && typeof result === 'object' && typeof result.get === 'function')
-    return wrapQueryBuilder(result, casts, waits)
+    return wrapQueryBuilder(result, casts, waits, state?.definition, state?.model)
   return result
 }
 
-function wrapQueryBuilder(qb: any, casts?: Record<string, CastType | CasterInterface>, waits = false): any {
+function extractSqlWhereClause(sql: string): string | null {
+  const match = sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
+  return match ? match[1]!.trim() : null
+}
+
+function extractSqlOrderClause(sql: string): Array<{ col: string, dir: 'asc' | 'desc' }> {
+  const match = sql.match(/\bORDER\s+BY\s+([\s\S]+?)(?:\s+LIMIT|\s+OFFSET|$)/i)
+  if (!match) return []
+  return match[1]!.split(',').map((part) => {
+    const tokens = part.trim().split(/\s+/)
+    const col = (tokens[0] ?? '').replace(/[`"]/g, '')
+    const dir = tokens[1]?.toLowerCase() === 'desc' ? 'desc' : 'asc'
+    return { col, dir }
+  }).filter(item => Boolean(item.col))
+}
+
+function wrapQueryBuilder(
+  qb: any,
+  casts?: Record<string, CastDefinition>,
+  waits = false,
+  definition?: Record<string, any>,
+  model?: Record<string, any>,
+): any {
   if (!qb || typeof qb !== 'object') return qb
-  // Skip re-wrapping. Without this guard, chains like
-  // `Model.query().where().with().orderBy().first()` build O(N) nested
-  // Proxies — each `.where()` returns a wrapped builder, the next
-  // `.with()` wraps the wrapper, and so on. The stack of traps fires
-  // once per layer on every property access, which shows up as visible
-  // overhead in tight loops.
   if (qb[STACKS_QB_PROXY_TAG]) return qb
+
+  const state = getOrCreateQbState(qb, definition, model)
+
   return new Proxy(qb, {
     get(target, prop, recv) {
       if (prop === STACKS_QB_PROXY_TAG) return true
+      const propName = typeof prop === 'string' ? prop : ''
+
+      // Constrained & nested dot-path `.with(...)`
+      if (propName === 'with') {
+        return function (...args: unknown[]) {
+          mergeWithArgs(state.withTree, args)
+          return recv
+        }
+      }
+
+      // Relation aggregates: withCount / withSum / withAvg / withMin / withMax / withExists
+      if (
+        propName === 'withCount'
+        || propName === 'withSum'
+        || propName === 'withAvg'
+        || propName === 'withMin'
+        || propName === 'withMax'
+        || propName === 'withExists'
+      ) {
+        const kind = propName.slice(4).toLowerCase() as AggregateKind
+        return function (...args: unknown[]) {
+          state.aggregates.push(...parseAggregateSpecs(kind, args))
+          return recv
+        }
+      }
+
+      // Relationship existence queries: has / doesntHave / whereHas / whereDoesntHave / orWhereHas / orWhereDoesntHave
+      if (
+        propName === 'has'
+        || propName === 'doesntHave'
+        || propName === 'whereHas'
+        || propName === 'whereDoesntHave'
+        || propName === 'orWhereHas'
+        || propName === 'orWhereDoesntHave'
+      ) {
+        return function (...args: any[]) {
+          if (!state.definition)
+            throw new Error(`[ORM] ${propName}() requires a model definition`)
+          const relation = String(args[0] ?? '')
+          let callback: WithConstraint | undefined
+          let operator = '>='
+          let count = 1
+          const isOr = propName === 'orWhereHas' || propName === 'orWhereDoesntHave'
+          const negate = propName === 'doesntHave' || propName === 'whereDoesntHave' || propName === 'orWhereDoesntHave'
+
+          if (propName === 'has') {
+            if (typeof args[1] === 'string') {
+              operator = args[1]
+              count = args[2] !== undefined ? Number(args[2]) : 1
+            }
+            else if (typeof args[1] === 'number') {
+              count = args[1]
+            }
+          }
+          else if (!negate) {
+            // whereHas(rel, cb?, op?, count?) / orWhereHas(rel, cb?, op?, count?)
+            if (typeof args[1] === 'function') {
+              callback = args[1]
+              if (typeof args[2] === 'string') {
+                operator = args[2]
+                count = args[3] !== undefined ? Number(args[3]) : 1
+              }
+              else if (typeof args[2] === 'number') {
+                count = args[2]
+              }
+            }
+            else if (typeof args[1] === 'string') {
+              operator = args[1]
+              count = args[2] !== undefined ? Number(args[2]) : 1
+            }
+            else if (typeof args[1] === 'number') {
+              count = args[1]
+            }
+          }
+          else {
+            // doesntHave(rel) / whereDoesntHave(rel, cb?) / orWhereDoesntHave(rel, cb?)
+            if (typeof args[1] === 'function')
+              callback = args[1]
+          }
+
+          const clause = buildRelationExistsClause(state.definition, relation, {
+            callback,
+            operator,
+            count,
+            negate,
+          })
+          if (isOr) target.orWhereRaw(clause.sql, clause.params)
+          else target.whereRaw(clause.sql, clause.params)
+          return recv
+        }
+      }
+
+      // Global scope exclusions & multi-tenancy bypass
+      if (propName === 'withoutGlobalScope') {
+        return function (name: string) {
+          if (state.excludedGlobalScopes !== 'all')
+            state.excludedGlobalScopes.add(name)
+          return recv
+        }
+      }
+      if (propName === 'withoutGlobalScopes') {
+        return function (names?: string[]) {
+          if (!names) {
+            state.excludedGlobalScopes = 'all'
+          }
+          else if (state.excludedGlobalScopes !== 'all') {
+            for (const name of names) state.excludedGlobalScopes.add(name)
+          }
+          return recv
+        }
+      }
+      if (propName === 'withoutTenancy') {
+        return function () {
+          if (state.excludedGlobalScopes !== 'all')
+            state.excludedGlobalScopes.add('tenant')
+          return recv
+        }
+      }
+
+      // Row-level locking: `.lockForUpdate()` / `.sharedLock()`
+      if (propName === 'lockForUpdate') {
+        return function () {
+          state.lockMode = 'update'
+          state.readMode = 'primary'
+          return recv
+        }
+      }
+      if (propName === 'sharedLock') {
+        return function () {
+          state.lockMode = 'share'
+          state.readMode = 'primary'
+          return recv
+        }
+      }
+      if (propName === 'getLockMode') {
+        return function () {
+          return state.lockMode
+        }
+      }
+
+      // Conditional builder methods: `.when(cond, cb, defaultCb?)`, `.unless(cond, cb, defaultCb?)`, `.tap(cb)`
+      if (propName === 'when') {
+        return function (
+          condition: unknown,
+          callback: (query: any, value: any) => any,
+          defaultCallback?: (query: any, value: any) => any,
+        ) {
+          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          if (resolved) {
+            const out = callback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          if (typeof defaultCallback === 'function') {
+            const out = defaultCallback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          return recv
+        }
+      }
+      if (propName === 'unless') {
+        return function (
+          condition: unknown,
+          callback: (query: any, value: any) => any,
+          defaultCallback?: (query: any, value: any) => any,
+        ) {
+          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          if (!resolved) {
+            const out = callback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          if (typeof defaultCallback === 'function') {
+            const out = defaultCallback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          return recv
+        }
+      }
+      if (propName === 'tap') {
+        return function (callback: (query: any) => unknown) {
+          callback(recv)
+          return recv
+        }
+      }
+
+      // Single-column value / strict sole value / findSole / findMany
+      if (propName === 'value') {
+        return function (column: string) {
+          return settle(function* () {
+            const row = yield* wait(recv.first())
+            if (!row || typeof row !== 'object') return null
+            const col = toColumnName(column)
+            const val = (row as Record<string, unknown>)[column]
+            if (val !== undefined) return val
+            const snakeVal = (row as Record<string, unknown>)[col]
+            return snakeVal !== undefined ? snakeVal : null
+          })
+        }
+      }
+      if (propName === 'soleValue') {
+        return function (column: string) {
+          return settle(function* () {
+            const rows = (yield* wait(recv.limit(2).get())) as unknown[]
+            const modelName = String(state.definition?.name ?? 'Model')
+            if (!rows || rows.length === 0)
+              throw new ModelNotFoundError(modelName)
+            if (rows.length > 1)
+              throw new MultipleRecordsFoundError(modelName, rows.length)
+            const row = rows[0] as Record<string, unknown>
+            const col = toColumnName(column)
+            const val = row[column]
+            if (val !== undefined) return val
+            const snakeVal = row[col]
+            return snakeVal !== undefined ? snakeVal : null
+          })
+        }
+      }
+      if (propName === 'findSole') {
+        return function (id: number | string) {
+          return settle(function* () {
+            const pk = state.definition?.primaryKey || 'id'
+            const modelName = String(state.definition?.name ?? 'Model')
+            const rows = (yield* wait(recv.where(pk, id).limit(2).get())) as unknown[]
+            if (!rows || rows.length === 0)
+              throw new ModelNotFoundError(modelName, id)
+            if (rows.length > 1)
+              throw new MultipleRecordsFoundError(modelName, rows.length)
+            return rows[0]
+          })
+        }
+      }
+      if (propName === 'findMany') {
+        return function (ids: ReadonlyArray<number | string>) {
+          if (!Array.isArray(ids) || ids.length === 0) return []
+          const pk = state.definition?.primaryKey || 'id'
+          return recv.whereIn(pk, ids).get()
+        }
+      }
+
+      // Query-builder atomic increment / decrement / incrementEach / decrementEach
+      if (propName === 'increment' || propName === 'decrement' || propName === 'incrementEach' || propName === 'decrementEach') {
+        return async function (...incArgs: unknown[]): Promise<number> {
+          if (!state.definition?.table)
+            throw new Error(`[ORM] ${propName}() requires a model table definition`)
+          applyActiveGlobalScopes(state, recv)
+          const built = typeof target.toSql === 'function' ? target.toSql() as { sql: string, params: unknown[] } : { sql: '', params: [] }
+          const whereSql = extractSqlWhereClause(built.sql) ?? ''
+          const whereParams = built.params ?? []
+          const hasTimestamps = Boolean(state.definition.traits?.useTimestamps || state.definition.traits?.timestampable)
+
+          if (propName === 'increment') {
+            const col = String(incArgs[0] ?? '')
+            const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
+            const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
+            return await executeAtomicIncrement(state.definition.table, { [col]: Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+          }
+          if (propName === 'decrement') {
+            const col = String(incArgs[0] ?? '')
+            const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
+            const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
+            return await executeAtomicIncrement(state.definition.table, { [col]: -Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+          }
+          const colsMap = (incArgs[0] && typeof incArgs[0] === 'object' ? incArgs[0] : {}) as Record<string, number>
+          const extra = (incArgs[1] && typeof incArgs[1] === 'object' ? incArgs[1] : {}) as Record<string, unknown>
+          if (propName === 'decrementEach') {
+            const negated: Record<string, number> = {}
+            for (const [k, v] of Object.entries(colsMap)) negated[k] = -Math.abs(Number(v))
+            return await executeAtomicIncrement(state.definition.table, negated, extra, whereSql, whereParams, hasTimestamps)
+          }
+          return await executeAtomicIncrement(state.definition.table, colsMap, extra, whereSql, whereParams, hasTimestamps)
+        }
+      }
+
+      // SQL preview including row-level lock clauses for Postgres/MySQL
+      if (propName === 'toSql') {
+        return function (options?: { dialect?: string }) {
+          applyActiveGlobalScopes(state, recv)
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          const dialect = options?.dialect ?? getDatabaseDialect()
+          let sql = built.sql
+          if (state.lockMode && dialect !== 'sqlite') {
+            const clause = state.lockMode === 'update' ? 'FOR UPDATE' : 'FOR SHARE'
+            if (!/\bFOR\s+(?:UPDATE|SHARE)\b/i.test(sql))
+              sql = `${sql} ${clause}`
+          }
+          return { ...built, sql }
+        }
+      }
+
+      // Read-replica / primary connection routing toggles
+      if (propName === 'onWriteConnection') {
+        return function () {
+          state.readMode = 'primary'
+          return recv
+        }
+      }
+      if (propName === 'useReadReplica') {
+        return function () {
+          state.readMode = 'replica'
+          return recv
+        }
+      }
+
+      // Local scopes: `qb.scope('published', ...args)`
+      if (propName === 'scope') {
+        return function (name: string, ...scopeArgs: unknown[]) {
+          const scopeFn = state.definition?.scopes?.[name]
+          if (typeof scopeFn !== 'function')
+            throw new Error(`[ORM] Unknown scope '${name}' on model '${state.definition?.name ?? 'Model'}'`)
+          const out = scopeFn(recv, ...scopeArgs)
+          return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+        }
+      }
+
+      // Chunking by ID (keyset pagination)
+      if (propName === 'chunkById') {
+        return async function (
+          size: number,
+          callback: (items: any[]) => void | boolean | Promise<void | boolean>,
+          column?: string,
+        ): Promise<boolean> {
+          if (!Number.isSafeInteger(size) || size < 1)
+            throw new RangeError('[ORM] chunkById() size must be a positive integer')
+          if (!state.model || !state.definition)
+            throw new Error('[ORM] chunkById() requires a model context')
+
+          applyActiveGlobalScopes(state, recv)
+          const pk = column ?? state.definition.primaryKey ?? 'id'
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          const existingWhere = extractSqlWhereClause(built.sql)
+          const existingParams = built.params ?? []
+          let lastId: unknown
+
+          for (;;) {
+            let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+            if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+            if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
+            pageQb = pageQb.orderBy(pk, 'asc').limit(size)
+
+            const rows: any[] = (await pageQb.get()) ?? []
+            if (rows.length === 0) break
+
+            if (state.withTree.size > 0)
+              await loadRelationTree(rows, state.definition, state.withTree, { missingOnly: false })
+            if (state.aggregates.length > 0)
+              await attachRelationAggregates(rows, state.definition, state.aggregates)
+
+            const keepGoing = await callback(rows)
+            if (keepGoing === false) return false
+            if (rows.length < size) break
+            const nextLast = rows.at(-1)?.[pk] ?? rows.at(-1)?._attributes?.[pk]
+            if (nextLast === undefined || nextLast === null || nextLast === lastId) break
+            lastId = nextLast
+          }
+
+          return true
+        }
+      }
+
+      // Lazy AsyncIterable (offset-chunked, preserves any explicit orderBy)
+      if (propName === 'lazy') {
+        return function (chunkSize: number = 1000): AsyncIterable<any> {
+          if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
+            throw new RangeError('[ORM] lazy() chunkSize must be a positive integer')
+          return {
+            async *[Symbol.asyncIterator]() {
+              if (!state.model || !state.definition) return
+              applyActiveGlobalScopes(state, recv)
+              const built = target.toSql() as { sql: string, params: unknown[] }
+              const existingWhere = extractSqlWhereClause(built.sql)
+              const existingParams = built.params ?? []
+              const existingOrders = extractSqlOrderClause(built.sql)
+              const pk = state.definition.primaryKey || 'id'
+              let offset = 0
+
+              for (;;) {
+                let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+                if (existingOrders.length > 0) {
+                  for (const ord of existingOrders) pageQb = pageQb.orderBy(ord.col, ord.dir)
+                }
+                else {
+                  pageQb = pageQb.orderBy(pk, 'asc')
+                }
+                pageQb = pageQb.limit(chunkSize).offset(offset)
+
+                const rows: any[] = (await pageQb.get()) ?? []
+                if (rows.length === 0) break
+
+                if (state.withTree.size > 0)
+                  await loadRelationTree(rows, state.definition, state.withTree, { missingOnly: false })
+                if (state.aggregates.length > 0)
+                  await attachRelationAggregates(rows, state.definition, state.aggregates)
+
+                for (const row of rows) yield row
+                if (rows.length < chunkSize) break
+                offset += rows.length
+              }
+            },
+          }
+        }
+      }
+
+      // LazyById AsyncIterable (keyset-chunked, constant cost at any depth)
+      if (propName === 'lazyById') {
+        return function (chunkSize: number = 1000, column?: string): AsyncIterable<any> {
+          if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
+            throw new RangeError('[ORM] lazyById() chunkSize must be a positive integer')
+          return {
+            async *[Symbol.asyncIterator]() {
+              if (!state.model || !state.definition) return
+              applyActiveGlobalScopes(state, recv)
+              const pk = column ?? state.definition.primaryKey ?? 'id'
+              const built = target.toSql() as { sql: string, params: unknown[] }
+              const existingWhere = extractSqlWhereClause(built.sql)
+              const existingParams = built.params ?? []
+              let lastId: unknown
+
+              for (;;) {
+                let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+                if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
+                pageQb = pageQb.orderBy(pk, 'asc').limit(chunkSize)
+
+                const rows: any[] = (await pageQb.get()) ?? []
+                if (rows.length === 0) break
+
+                if (state.withTree.size > 0)
+                  await loadRelationTree(rows, state.definition, state.withTree, { missingOnly: false })
+                if (state.aggregates.length > 0)
+                  await attachRelationAggregates(rows, state.definition, state.aggregates)
+
+                for (const row of rows) yield row
+                if (rows.length < chunkSize) break
+                const nextLast = rows.at(-1)?.[pk] ?? rows.at(-1)?._attributes?.[pk]
+                if (nextLast === undefined || nextLast === null || nextLast === lastId) break
+                lastId = nextLast
+              }
+            },
+          }
+        }
+      }
+
       const v = Reflect.get(target, prop, recv)
+
+      // Dynamic named local scopes on builder: e.g. `Post.where(...).published()`
+      if (v === undefined && propName && state.definition?.scopes && typeof state.definition.scopes[propName] === 'function') {
+        return function (...scopeArgs: unknown[]) {
+          const out = state.definition!.scopes[propName](recv, ...scopeArgs)
+          return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+        }
+      }
+
       if (typeof v !== 'function') return v
-      const propName = String(prop)
+
       // eslint-disable-next-line pickier/no-unused-vars
       return function (this: any, ...args: any[]) {
-        // P2 — when the caller invokes a pagination terminator without
-        // explicit args, fill them from the active request's query
-        // string (`?page=N&per_page=M`). This is the no-op path outside
-        // any request scope, so CLI / queue / cron callers still see
-        // the same defaults as before.
+        if (QB_SCOPE_APPLY_METHODS.has(propName)) {
+          applyActiveGlobalScopes(state, recv)
+        }
+
+        // Dry-run capture when inside `DB.pretend(...)`
+        if (isPretending() && QB_SCOPE_APPLY_METHODS.has(propName) && typeof target.toSql === 'function') {
+          const built = recv.toSql() as { sql: string, params: unknown[] }
+          recordPretendedQuery(built.sql, built.params ?? [])
+          if (propName === 'first' || propName === 'firstOrFail' || propName === 'find' || propName === 'findOrFail' || propName === 'sole')
+            return null
+          if (propName === 'count' || propName === 'sum' || propName === 'avg' || propName === 'update' || propName === 'delete' || propName === 'forceDelete')
+            return 0
+          if (propName === 'exists') return false
+          if (propName === 'doesntExist') return true
+          return []
+        }
+
+        // Execute with SQL row-level lock clause on Postgres / MySQL
+        const currentDialect = getDatabaseDialect()
+        if (state.lockMode && currentDialect !== 'sqlite' && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all') && typeof target.toSql === 'function') {
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          let sql = (propName === 'first' || propName === 'firstOrFail') && !/\bLIMIT\b/i.test(built.sql)
+            ? `${built.sql} LIMIT 1`
+            : built.sql
+          const clause = state.lockMode === 'update' ? 'FOR UPDATE' : 'FOR SHARE'
+          if (!/\bFOR\s+(?:UPDATE|SHARE)\b/i.test(sql))
+            sql = `${sql} ${clause}`
+          return executeOrmSql(sql, built.params ?? [], { readMode: 'primary' }).then((rawRows) => {
+            const hydrated = hydrateRowsForModel(rawRows, state.model, casts)
+            if (propName === 'first')
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            if (propName === 'firstOrFail') {
+              if (!hydrated[0]) throw new ModelNotFoundError(String(state.definition?.name ?? 'Model'))
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            }
+            return finalizeQueryResult(hydrated, propName, casts, waits, state)
+          })
+        }
+
+        // Route read queries to a configured read replica when requested or auto-routed
+        const useReplica = ((state.readMode === 'replica' && hasReadReplicas()) || (state.readMode === 'auto' && shouldRouteCurrentReadToReplica()))
+          && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all')
+        if (useReplica && typeof target.toSql === 'function') {
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          const sql = (propName === 'first' || propName === 'firstOrFail') && !/\bLIMIT\b/i.test(built.sql)
+            ? `${built.sql} LIMIT 1`
+            : built.sql
+          return executeOrmSql(sql, built.params ?? [], { readMode: state.readMode }).then((rawRows) => {
+            const hydrated = hydrateRowsForModel(rawRows, state.model, casts)
+            if (propName === 'first')
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            if (propName === 'firstOrFail') {
+              if (!hydrated[0]) throw new ModelNotFoundError(String(state.definition?.name ?? 'Model'))
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            }
+            return finalizeQueryResult(hydrated, propName, casts, waits, state)
+          })
+        }
+
         let callArgs = args
         if (propName === 'paginate') {
-          // Stacks uses (perPage, page), while the upstream model builder
-          // uses (page, perPage). Its named options avoid positional swaps.
           const { perPage, page } = resolvePageArgs(args[0], args[1])
           callArgs = [{ perPage, page }]
         }
@@ -1136,54 +2376,92 @@ function wrapQueryBuilder(qb: any, casts?: Record<string, CastType | CasterInter
         }
         else if (propName === 'cursorPaginate') {
           const { perPage, cursor } = resolveCursorArgs(args[0], args[1])
-          callArgs = [perPage, cursor, args[2], args[3]] // pass thru column + direction
+          callArgs = [perPage, cursor, args[2], args[3]]
         }
 
-        // A query delete runs the model's delete hooks for each row: a write.
+        if (propName === 'delete' || propName === 'forceDelete' || propName === 'update' || propName === 'increment' || propName === 'decrement') {
+          markContextWrote()
+        }
         if (propName === 'delete' || propName === 'forceDelete')
           return writeResult(waits, () => v.apply(target, callArgs))
         const result = v.apply(target, callArgs)
         if (!QB_TERMINATORS[propName] && result === target)
           return recv
         if (result && typeof (result).then === 'function') {
-          return (result as Promise<any>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits))
+          return (result as Promise<any>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits, state))
         }
-        return finalizeQueryResult(result, propName, casts, waits)
+        return finalizeQueryResult(result, propName, casts, waits, state)
       }
     },
   })
 }
 
-function wrapReadsWithProxy(baseModel: Record<string, unknown>, casts?: Record<string, CastType | CasterInterface>, waits = false) {
+function wrapReadsWithProxy(
+  baseModel: Record<string, unknown>,
+  casts?: Record<string, CastDefinition>,
+  waits = false,
+  definition?: Record<string, any>,
+) {
   const applyReadResult = (result: any) => Array.isArray(result)
     ? result.map(item => wrapModelInstance(item, casts))
     : wrapModelInstance(result, casts)
+
+  const hasActiveGlobalScopes = (): boolean => {
+    if (!definition) return false
+    const scopes = modelGlobalScopes.get(definition)
+    return Boolean(scopes && scopes.size > 0)
+  }
 
   const directReads = ['find', 'first', 'last', 'all', 'firstOrFail', 'findOrFail', 'findMany']
   for (const method of directReads) {
     const original = baseModel[method]
     if (typeof original !== 'function') continue
     baseModel[method] = function (...args: any[]) {
+      // When global scopes are registered on this model, route direct static
+      // reads through `query()` so global scopes apply consistently everywhere.
+      if (hasActiveGlobalScopes() && typeof baseModel.query === 'function') {
+        const qb = (baseModel.query as () => any)()
+        const pk = definition?.primaryKey || 'id'
+        if (method === 'findMany') {
+          const ids = args[0]
+          if (!Array.isArray(ids) || ids.length === 0) return []
+          return qb.whereIn(pk, ids).get()
+        }
+        if (method === 'all') return qb.get()
+        if (typeof qb[method] === 'function') return qb[method](...args)
+      }
       const result = (original as Function).apply(this, args)
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(applyReadResult)
-      return applyReadResult(result)
+      const finalizeDirect = (res: any) => {
+        const wrapped = applyReadResult(res)
+        for (const item of extractInstancesFromResult(wrapped)) {
+          notifyRetrievedInstance(item)
+        }
+        return wrapped
+      }
+      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      return finalizeDirect(result)
     }
   }
 
-  // Writes also return ModelInstances. Wrapping them too means
-  // `const car = await Car.create(...); car.slug` works without the
-  // caller having to remember that create() comes back un-proxied.
   const writeReturningInstance = ['create', 'createMany', 'firstOrCreate', 'updateOrCreate']
   for (const method of writeReturningInstance) {
     const original = baseModel[method]
     if (typeof original !== 'function') continue
     baseModel[method] = function (...args: any[]) {
+      markContextWrote()
       const result = (original as Function).apply(this, args)
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(applyReadResult)
-      return applyReadResult(result)
+      const finalizeDirect = (res: any) => {
+        const wrapped = applyReadResult(res)
+        for (const item of extractInstancesFromResult(wrapped)) {
+          notifyRetrievedInstance(item)
+        }
+        return wrapped
+      }
+      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      return finalizeDirect(result)
     }
   }
-  // `make()` builds an unsaved instance. Nothing is written, so nothing waits.
+
   const make = baseModel.make
   if (typeof make === 'function') {
     baseModel.make = function (...args: any[]) {
@@ -1194,24 +2472,43 @@ function wrapReadsWithProxy(baseModel: Record<string, unknown>, casts?: Record<s
   const queryBuilderEntrypoints = [
     'query', 'where', 'orWhere', 'whereIn', 'whereNotIn', 'whereNull', 'whereNotNull',
     'whereLike', 'whereBetween', 'whereNotBetween', 'orderBy', 'orderByDesc',
-    'select', 'with', 'limit', 'take', 'skip', 'latest', 'oldest',
+    'select', 'limit', 'take', 'skip', 'latest', 'oldest',
   ]
   for (const method of queryBuilderEntrypoints) {
     const original = baseModel[method]
     if (typeof original !== 'function') continue
     baseModel[method] = function (...args: any[]) {
       const qb = (original as Function).apply(this, args)
-      return wrapQueryBuilder(qb, casts, waits)
+      return wrapQueryBuilder(qb, casts, waits, definition, baseModel)
     }
   }
 
-  // Static pagination enters the same wrapper as chained model reads, so it
-  // shares argument order, request defaults, casts and the canonical envelope.
+  // `Model.with(...)` routes through `Model.query().with(...)` so nested dot
+  // paths, constrained eager loading, polymorphic relations, and hasOneOfMany all work.
+  baseModel.with = function (...args: unknown[]) {
+    const qb = (baseModel.query as () => any)()
+    return qb.with(...args)
+  }
+
+  // Static pagination enters the same wrapper as chained model reads.
   for (const method of ['paginate', 'simplePaginate', 'cursorPaginate']) {
     if (typeof baseModel[method] !== 'function') continue
     baseModel[method] = (...args: unknown[]) => {
       const query = (baseModel.query as () => Record<string, unknown>)()
       return (query[method] as (...values: unknown[]) => unknown)(...args)
+    }
+  }
+
+  // Static aggregates (`count`, `sum`, `avg`, `min`, `max`, `pluck`) respect global scopes when registered.
+  for (const agg of ['count', 'sum', 'avg', 'min', 'max', 'pluck'] as const) {
+    const orig = baseModel[agg]
+    if (typeof orig !== 'function') continue
+    baseModel[agg] = function (...args: unknown[]) {
+      if (hasActiveGlobalScopes() && typeof baseModel.query === 'function') {
+        const qb = (baseModel.query as () => any)()
+        if (typeof qb[agg] === 'function') return qb[agg](...args)
+      }
+      return (orig as Function).apply(this, args)
     }
   }
 }
@@ -1229,6 +2526,21 @@ export class ModelNotFoundError extends Error {
     this.name = 'ModelNotFoundError'
     this.model = model
     this.id = id
+  }
+}
+
+/**
+ * Thrown by `sole()` / `soleValue()` / `findSole()` when more than one row matches.
+ */
+export class MultipleRecordsFoundError extends Error {
+  readonly model: string
+  readonly count: number
+
+  constructor(model: string, count: number = 2) {
+    super(`[ORM] Expected exactly one ${model} record, but found multiple (${count >= 2 ? '2+' : count})`)
+    this.name = 'MultipleRecordsFoundError'
+    this.model = model
+    this.count = count
   }
 }
 
@@ -1339,33 +2651,28 @@ function applyMassAssignmentRules(
   const attrs = (definition).attributes as Record<string, { fillable?: boolean, guarded?: boolean }> | undefined
   if (!attrs) return data
 
-  // Explicit `fillable` narrows the allowlist; otherwise every declared,
-  // non-guarded attribute is assignable. Deny-by-default either way.
   const { allowed, guarded } = resolveMassAssignmentRuleSet(attrs)
+  const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+  const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+  const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
 
   for (const key in data) {
     if (!Object.hasOwn(data, key)) continue
 
-    // The allowlist above is keyed by COLUMN name (`snakeCase(k)`), so the
-    // payload key has to be normalised the same way before any comparison.
-    // Without this the guard rejected every camelCase attribute, including
-    // ones explicitly marked `fillable: true`: a model declaring
-    // `predictionMarketId` built an allowlist holding
-    // `prediction_market_id`, then tested the raw `predictionMarketId`
-    // against it and threw 'not in the fillable allowlist' for a field the
-    // developer had just allowed.
-    //
-    // The FK escape hatch had the same blind spot: `predictionMarketId`
-    // ends in `Id`, not `_id`, so belongsTo writes in camelCase fell
-    // through to the throw as well. Models written in snake_case were
-    // unaffected, which is why this survived.
     const col = toColumnName(key)
 
     if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
+    if (optLockCfg && col === optLockCfg.column) continue
+    if (tenancyCfg && col === tenancyCfg.column) continue
 
     // Guarded wins for every column, FK included.
     if (guarded.has(col))
       throw new MassAssignmentException(definition.name, key, 'guarded')
+
+    // Multi-attribute value-object cast keys (e.g. `address`) expand into real
+    // columns in `castAttributes`; validate their expanded columns there.
+    if (casts && Object.hasOwn(casts, key) && isMultiAttributeCaster(casts[key]))
+      continue
 
     // Non-guarded foreign keys remain assignable so belongsTo writes work
     // even when the FK column isn't separately declared as an attribute.
@@ -1545,9 +2852,87 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         applyMassAssignmentRules(definition, data)
         const finalData = (yield* wait(applyDefinedSetters(definition, data)))
 
-        yield* wait(getWhere('update').call(baseModel, pk, id).update(finalData))
-        const f = baseModel.find as Function | undefined
-        return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : null
+        const hasObservers = getObservers(definition).length > 0
+        const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+        const findFn = baseModel.find as Function | undefined
+
+        let existingForHooks: any
+        if (hasObservers && typeof findFn === 'function') {
+          existingForHooks = yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))
+          if (existingForHooks) {
+            const savingOk = yield* wait(runObserverHook(definition, 'saving', existingForHooks, eventsAreSuppressed))
+            if (!savingOk) return null
+            const updatingOk = yield* wait(runObserverHook(definition, 'updating', existingForHooks, eventsAreSuppressed))
+            if (!updatingOk) return null
+          }
+        }
+
+        markContextWrote()
+        if (optLockCfg && definition.table) {
+          const versionCol = optLockCfg.column
+          assertSafeIdentifier(definition.table, { context: 'static optimistic update table' })
+          assertSafeIdentifier(pk, { context: 'static optimistic update pk' })
+          assertSafeIdentifier(versionCol, { context: 'static optimistic update version' })
+          const expectedVersionRaw = finalData[versionCol]
+          const setClauses: string[] = []
+          const params: unknown[] = []
+          for (const [k, v] of Object.entries(finalData)) {
+            const col = toColumnName(k)
+            if (col === pk || col === versionCol) continue
+            assertSafeIdentifier(col, { context: 'static optimistic update col' })
+            setClauses.push(`${col} = ?`)
+            params.push(v)
+          }
+          if ((definition.traits?.useTimestamps || definition.traits?.timestampable) && !('updated_at' in finalData)) {
+            setClauses.push('updated_at = ?')
+            params.push(sqlDateTime())
+          }
+          setClauses.push(`${versionCol} = ${versionCol} + 1`)
+          if (expectedVersionRaw !== undefined && expectedVersionRaw !== null) {
+            const expectedVersion = Number(expectedVersionRaw)
+            const affected = yield* wait(executeOrmWrite(
+              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`,
+              [...params, id, expectedVersion],
+            ))
+            if (affected === 0)
+              throw new StaleObjectError(definition.name, id, expectedVersion, versionCol)
+          }
+          else {
+            yield* wait(executeOrmWrite(
+              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ?`,
+              [...params, id],
+            ))
+          }
+        }
+        else {
+          yield* wait(getWhere('update').call(baseModel, pk, id).update(finalData))
+        }
+
+        const updated = typeof findFn === 'function' ? (yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))) : null
+        if (updated && hasObservers) {
+          yield* wait(runObserverHook(definition, 'updated', updated, eventsAreSuppressed))
+          yield* wait(runObserverHook(definition, 'saved', updated, eventsAreSuppressed))
+        }
+        if (updated && (definition as { touches?: readonly string[] }).touches?.length) {
+          yield* wait(touchParents(definition as Record<string, any>, updated))
+        }
+        const updateSearchCfg = resolveSearchConfig(definition.traits?.useSearch, definition)
+        if (updated && updateSearchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
+          const idxName = updateSearchCfg.index ?? definition.table ?? snakeCase(`${definition.name}s`)
+          runAfterWrite(`Search index update for ${definition.name}`, async () => {
+            if (typeof updateSearchCfg.shouldBeSearchable === 'function' && !(await updateSearchCfg.shouldBeSearchable(updated))) {
+              await removeInline(idxName, Number(id), definition.name)
+              return
+            }
+            const doc = await projectDocumentFromTrait(updated, updateSearchCfg)
+            if (!doc) {
+              await removeInline(idxName, Number(id), definition.name)
+              return
+            }
+            await indexInline(idxName, doc, definition.name, updateSearchCfg)
+          })
+        }
+        return updated
       })
     }
   }
@@ -1627,11 +3012,264 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     baseModel.delete = function (id: number | string): boolean {
       return settle(function* (): Generator<unknown, boolean, unknown> {
         if (id == null) throw new Error(`[ORM] ${definition.name}.delete requires an id as the first argument`)
-        const existed = (yield* wait(getFind('delete').call(baseModel, id)))
+        const existed = (yield* wait(withoutRetrievedObserver(() => getFind('delete').call(baseModel, id))))
         if (!existed) return false
+        const hasObservers = getObservers(definition).length > 0
+        if (hasObservers) {
+          const deletingOk = yield* wait(runObserverHook(definition, 'deleting', existed, eventsAreSuppressed))
+          if (!deletingOk) return false
+        }
+        markContextWrote()
         yield* wait(getWhere('delete').call(baseModel, pk, id).delete())
+        if (hasObservers) {
+          yield* wait(runObserverHook(definition, 'deleted', existed, eventsAreSuppressed))
+        }
+        if ((definition as { touches?: readonly string[] }).touches?.length) {
+          yield* wait(touchParents(definition as Record<string, any>, existed))
+        }
         return true
       })
+    }
+  }
+
+  // Model.upsert(rows, uniqueBy, updateColumns?) — atomic INSERT ... ON CONFLICT DO UPDATE / ON DUPLICATE KEY UPDATE
+  if (typeof baseModel.upsert !== 'function') {
+    baseModel.upsert = async function (
+      rows: Record<string, unknown>[],
+      uniqueBy: string | readonly string[],
+      updateColumns?: readonly string[],
+    ): Promise<number> {
+      if (!Array.isArray(rows) || rows.length === 0) return 0
+      const uniqueCols = (Array.isArray(uniqueBy) ? uniqueBy : [uniqueBy]).map(c => toColumnName(String(c)))
+      if (uniqueCols.length === 0)
+        throw new Error(`[ORM] ${definition.name}.upsert requires at least one uniqueBy column`)
+
+      assertSafeIdentifier(definition.table, { context: 'upsert table' })
+      for (const col of uniqueCols) assertSafeIdentifier(col, { context: 'upsert uniqueBy column' })
+
+      const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+      const traits = (definition as { traits?: Record<string, unknown> }).traits
+      const hasTimestamps = Boolean(traits?.useTimestamps || traits?.timestampable)
+      const hasUuid = Boolean(traits?.useUuid)
+      const now = sqlDateTime()
+
+      const preparedRows: Record<string, unknown>[] = []
+      const allColumnsSet = new Set<string>()
+
+      for (const rawRow of rows) {
+        applyMassAssignmentRules(definition, rawRow)
+        let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
+        if (casts && Object.keys(casts).length > 0)
+          processed = castAttributes(processed, casts, 'set')
+        processed = withDeclaredDefaults(definition, processed)
+        const snakeRow: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(processed)) {
+          const col = toColumnName(k)
+          assertSafeIdentifier(col, { context: 'upsert column' })
+          snakeRow[col] = v
+          allColumnsSet.add(col)
+        }
+        if (hasUuid && !snakeRow.uuid) {
+          snakeRow.uuid = crypto.randomUUID()
+          allColumnsSet.add('uuid')
+        }
+        if (hasTimestamps) {
+          if (snakeRow.created_at === undefined) {
+            snakeRow.created_at = now
+            allColumnsSet.add('created_at')
+          }
+          if (snakeRow.updated_at === undefined) {
+            snakeRow.updated_at = now
+            allColumnsSet.add('updated_at')
+          }
+        }
+        const withTenant = applyTenancyDefaultsToPayload(definition as Record<string, any>, snakeRow)
+        if (withTenant !== snakeRow) {
+          for (const [tk, tv] of Object.entries(withTenant)) {
+            const col = toColumnName(tk)
+            snakeRow[col] = tv
+            allColumnsSet.add(col)
+          }
+        }
+        const optLock = resolveOptimisticLockingConfig(traits)
+        if (optLock && snakeRow[optLock.column] === undefined) {
+          snakeRow[optLock.column] = 1
+          allColumnsSet.add(optLock.column)
+        }
+        preparedRows.push(snakeRow)
+      }
+
+      const columns = [...allColumnsSet]
+      const uniqueSet = new Set(uniqueCols)
+      const resolvedUpdateCols = updateColumns !== undefined
+        ? updateColumns.map(c => toColumnName(String(c)))
+        : columns.filter(c => !uniqueSet.has(c) && c !== pk && c !== 'created_at')
+
+      for (const col of resolvedUpdateCols) assertSafeIdentifier(col, { context: 'upsert updateColumn' })
+
+      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
+      const valuesSql = preparedRows.map(() => rowPlaceholder).join(', ')
+      const params: unknown[] = []
+      for (const row of preparedRows) {
+        for (const col of columns) params.push(row[col] ?? null)
+      }
+
+      const dialect = getDatabaseDialect()
+      let sql: string
+      if (dialect === 'mysql') {
+        if (resolvedUpdateCols.length === 0) {
+          sql = `INSERT IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+        }
+        else {
+          const setClause = resolvedUpdateCols.map(c => `${c} = VALUES(${c})`).join(', ')
+          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON DUPLICATE KEY UPDATE ${setClause}`
+        }
+      }
+      else {
+        const conflictTarget = `(${uniqueCols.join(', ')})`
+        if (resolvedUpdateCols.length === 0) {
+          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO NOTHING`
+        }
+        else {
+          const setClause = resolvedUpdateCols.map(c => `${c} = excluded.${c}`).join(', ')
+          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}`
+        }
+      }
+
+      return await executeOrmWrite(sql, params)
+    }
+  }
+
+  // Model.insertOrIgnore(rows) — insert ignoring unique/PK conflicts, returning inserted row count.
+  if (typeof baseModel.insertOrIgnore !== 'function') {
+    baseModel.insertOrIgnore = async function (
+      rowsOrRow: Record<string, unknown> | Record<string, unknown>[],
+    ): Promise<number> {
+      const rows = Array.isArray(rowsOrRow) ? rowsOrRow : [rowsOrRow]
+      if (rows.length === 0) return 0
+
+      assertSafeIdentifier(definition.table, { context: 'insertOrIgnore table' })
+      const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+      const traits = (definition as { traits?: Record<string, unknown> }).traits
+      const hasTimestamps = Boolean(traits?.useTimestamps || traits?.timestampable)
+      const hasUuid = Boolean(traits?.useUuid)
+      const optLock = resolveOptimisticLockingConfig(traits)
+      const now = sqlDateTime()
+
+      const preparedRows: Record<string, unknown>[] = []
+      const allColumnsSet = new Set<string>()
+
+      for (const rawRow of rows) {
+        applyMassAssignmentRules(definition, rawRow)
+        let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
+        if (casts && Object.keys(casts).length > 0)
+          processed = castAttributes(processed, casts, 'set')
+        processed = withDeclaredDefaults(definition, processed)
+        processed = applyTenancyDefaultsToPayload(definition as Record<string, any>, processed)
+        const snakeRow: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(processed)) {
+          const col = toColumnName(k)
+          assertSafeIdentifier(col, { context: 'insertOrIgnore column' })
+          snakeRow[col] = v
+          allColumnsSet.add(col)
+        }
+        if (hasUuid && !snakeRow.uuid) {
+          snakeRow.uuid = crypto.randomUUID()
+          allColumnsSet.add('uuid')
+        }
+        if (hasTimestamps) {
+          if (snakeRow.created_at === undefined) {
+            snakeRow.created_at = now
+            allColumnsSet.add('created_at')
+          }
+          if (snakeRow.updated_at === undefined) {
+            snakeRow.updated_at = now
+            allColumnsSet.add('updated_at')
+          }
+        }
+        if (optLock && snakeRow[optLock.column] === undefined) {
+          snakeRow[optLock.column] = 1
+          allColumnsSet.add(optLock.column)
+        }
+        preparedRows.push(snakeRow)
+      }
+
+      const columns = [...allColumnsSet]
+      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
+      const valuesSql = preparedRows.map(() => rowPlaceholder).join(', ')
+      const params: unknown[] = []
+      for (const row of preparedRows) {
+        for (const col of columns) params.push(row[col] ?? null)
+      }
+
+      const dialect = getDatabaseDialect()
+      let sql: string
+      if (dialect === 'mysql')
+        sql = `INSERT IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+      else if (dialect === 'postgres')
+        sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT DO NOTHING`
+      else
+        sql = `INSERT OR IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+
+      return await executeOrmWrite(sql, params)
+    }
+  }
+
+  // Model.firstOrNew(where, defaults?) — returns existing persisted model or unsaved instance.
+  if (typeof baseModel.firstOrNew !== 'function') {
+    baseModel.firstOrNew = function (
+      attrs: Record<string, unknown>,
+      defaults: Record<string, unknown> = {},
+    ) {
+      return settle(function* () {
+        if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
+          throw new Error(`[ORM] ${definition.name}.firstOrNew requires a where-attrs object`)
+        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        for (const [k, v] of Object.entries(attrs)) {
+          q = q.where(k, v)
+        }
+        const existing = typeof q.first === 'function' ? (yield* wait(q.first())) : (yield* wait(q))
+        if (existing) return existing
+
+        const merged = applyTenancyDefaultsToPayload(definition as Record<string, any>, withDeclaredDefaults(definition, { ...attrs, ...defaults }))
+        // eslint-disable-next-line pickier/no-unused-vars
+        const make = baseModel.make as ((data?: Record<string, unknown>) => any) | undefined
+        if (typeof make === 'function') {
+          const instance = make.call(baseModel, merged)
+          if (instance && typeof instance === 'object') {
+            ;(instance as any)._exists = false
+          }
+          return instance
+        }
+        return merged
+      })
+    }
+  }
+
+  // Model.createOrFirst(where, defaults?) — race-safe insert-first catching unique conflicts.
+  if (typeof baseModel.createOrFirst !== 'function') {
+    baseModel.createOrFirst = async function (
+      attrs: Record<string, unknown>,
+      defaults: Record<string, unknown> = {},
+    ) {
+      if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
+        throw new Error(`[ORM] ${definition.name}.createOrFirst requires a where-attrs object`)
+
+      const payload = { ...attrs, ...defaults }
+      applyMassAssignmentRules(definition, payload)
+      try {
+        return await (getCreate('createOrFirst').call(baseModel, payload))
+      }
+      catch (err) {
+        if (!isUniqueViolation(err)) throw err
+        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        for (const [k, v] of Object.entries(attrs)) {
+          q = q.where(k, v)
+        }
+        const existing = typeof q.first === 'function' ? await q.first() : await q
+        if (existing) return existing
+        throw err
+      }
     }
   }
 
@@ -1820,17 +3458,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     // raw driver response via `.raw()`.
     if (typeof baseModel.search !== 'function') {
       baseModel.search = function (query: string, params?: SearchEngineSearchParams) {
-        /*
-         * The fields the model declared searchable, handed to the builder.
-         *
-         * Without this the driver has nothing to search *by* and falls back to
-         * `id`, which Typesense refuses outright - so `Model.search('anything')`
-         * was a guaranteed 400 for every model that did not pass `query_by` by
-         * hand. The trait already knows the answer: `searchable` is what
-         * `useSearch` was given, and it is what the index settings are built
-         * from a few lines above. It just was not reaching the query.
-         */
-        return createSearchQueryBuilder(baseModel, indexName, query, params, searchConfig.searchable)
+        return createSearchQueryBuilder(baseModel, indexName, query, params, searchConfig.searchable, Boolean(searchConfig.softDelete))
       }
     }
 
@@ -1839,9 +3467,6 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     // documents indexed.
     if (typeof baseModel.makeAllSearchable !== 'function') {
       baseModel.makeAllSearchable = async function (chunkSize: number = 500, options: { index?: string } = {}): Promise<number> {
-        // `index` writes somewhere other than the model's own index - the
-        // versioned collection a `search:reindex --swap` builds before the
-        // alias is pointed at it.
         const target = options.index ?? indexName
         if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
           throw new RangeError('[ORM] Search indexing chunk size must be a positive integer')
@@ -1851,25 +3476,25 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         await ensureSearchIndex(engine, target, searchConfig)
         let total = 0
         const write = async (rows: any[]) => {
-          const docs = await projectDocumentsFromTrait(rows, searchConfig)
+          let eligible = rows
+          if (typeof searchConfig.shouldBeSearchable === 'function') {
+            const kept: any[] = []
+            for (const row of rows) {
+              if (await searchConfig.shouldBeSearchable(wrapModelInstance(row)))
+                kept.push(row)
+            }
+            eligible = kept
+          }
+          const docs = await projectDocumentsFromTrait(eligible, searchConfig)
           if (docs.length > 0) await engine.addDocuments(target, docs)
           total += docs.length
         }
 
-        /*
-         * Keyset pages, not OFFSET ones. `chunk()` paged with OFFSET and a
-         * count per page, so page n cost a scan of every row before it and a
-         * rebuild of millions of rows went quadratic; the last value of the
-         * primary key seen is an index seek whatever the page. Works for any
-         * primary key with a total order: integers and UUIDs alike.
-         *
-         * An indexing or query failure propagates. Nothing retries the whole
-         * table, which could exhaust memory while hiding the rejected document.
-         */
         type KeysetQuery = {
           where: (column: string, operator: string, value: unknown) => KeysetQuery
           orderBy: (column: string, direction: 'asc') => KeysetQuery
           limit: (count: number) => KeysetQuery
+          withTrashed?: () => KeysetQuery
           get: () => Promise<any[]>
         }
         const query = baseModel.query as (() => Partial<KeysetQuery>) | undefined
@@ -1879,6 +3504,8 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           let last: unknown
           for (;;) {
             let q = (last === undefined ? probe : query!.call(baseModel)) as KeysetQuery
+            if (searchConfig.softDelete && typeof q.withTrashed === 'function')
+              q = q.withTrashed()
             if (last !== undefined) q = q.where(pk, '>', last)
             const rows = await q.orderBy(pk, 'asc').limit(chunkSize).get()
             if (!rows || rows.length === 0) break
@@ -2137,19 +3764,36 @@ async function projectDocumentFromTrait(
   model: any,
   config: SearchableTraitConfig,
 ): Promise<Record<string, unknown> | null | undefined> {
+  const attrs = model?._attributes ?? (typeof model?.toJSON === 'function' ? model.toJSON() : model)
+  const attachSoftDelete = (doc: Record<string, unknown> | null | undefined) => {
+    if (doc && config.softDelete && !('__soft_deleted' in doc))
+      doc.__soft_deleted = Boolean(attrs?.deleted_at)
+    return doc
+  }
+
   if (typeof config.shape === 'function') {
     const document = await config.shape(model)
-    return document == null ? document : searchProjectionRecord(document)
+    return document == null ? document : attachSoftDelete(searchProjectionRecord(document))
   }
   const fromHook = (model as { toSearchableObject?: () => Record<string, unknown> | null })?.toSearchableObject?.()
-  if (fromHook !== undefined) return fromHook
+  if (fromHook !== undefined) return attachSoftDelete(fromHook)
 
-  // A plain row with no hook gets the same projection a model instance does,
-  // so the document never depends on whether the row arrived wrapped.
-  const attrs = model?._attributes ?? (typeof model?.toJSON === 'function' ? model.toJSON() : model)
   if (!attrs || typeof attrs !== 'object')
     return null
-  return searchDocumentFromRow(attrs, config, config.hidden ?? new Set<string>(), model?._relations)
+  return attachSoftDelete(searchDocumentFromRow(attrs, config, config.hidden ?? new Set<string>(), model?._relations))
+}
+
+function mergeSoftDeleteFilter(
+  filter: SearchFilter | undefined,
+  softDeleted: boolean,
+): SearchFilter {
+  if (filter == null)
+    return { __soft_deleted: softDeleted }
+  if (typeof filter === 'string')
+    return `(${filter}) AND __soft_deleted = ${softDeleted}`
+  if (Array.isArray(filter))
+    return [...filter, `__soft_deleted = ${softDeleted}`]
+  return { ...filter, __soft_deleted: softDeleted }
 }
 
 /**
@@ -2165,6 +3809,7 @@ function createSearchQueryBuilder(
   query: string,
   initialParams?: SearchEngineSearchParams,
   searchableFields?: readonly string[],
+  softDeleteEnabled: boolean = false,
 ): {
   get: () => Promise<unknown[]>
   paginate: (perPage: number, page?: number) => Promise<{ hits: unknown[], total: number, page: number, perPage: number }>
@@ -2172,51 +3817,53 @@ function createSearchQueryBuilder(
   with: (params: SearchEngineSearchParams) => ReturnType<typeof createSearchQueryBuilder>
   where: (filter: SearchFilter) => ReturnType<typeof createSearchQueryBuilder>
   near: (field: string, point: GeoPoint, options?: Omit<SearchGeoParams, 'field' | 'near'>) => ReturnType<typeof createSearchQueryBuilder>
+  withTrashed: () => ReturnType<typeof createSearchQueryBuilder>
+  onlyTrashed: () => ReturnType<typeof createSearchQueryBuilder>
 } {
-  // `query_by` from the model's `searchable` unless the caller named their own.
-  // Explicit params win: a caller narrowing the search to one field is making a
-  // deliberate choice, and the default is only there so the common case works.
   const defaultQueryBy = searchableFields && searchableFields.length > 0
     ? { query_by: [...searchableFields].join(',') }
     : {}
 
-  // The shared search contract (`SearchEngineSearchParams`): `q`, `limit` /
-  // `offset`, and a filter that is engine syntax (string or array) or a
-  // portable `{ field: value }` object. Every driver reads these names.
   let params: SearchEngineSearchParams = { q: query, ...defaultQueryBy, ...(initialParams ?? {}) }
+  let trashedMode: 'exclude' | 'with' | 'only' = 'exclude'
+
+  const effectiveParams = (extra?: Partial<SearchEngineSearchParams>): SearchEngineSearchParams => {
+    const merged: SearchEngineSearchParams = { ...params, ...(extra ?? {}) }
+    if (softDeleteEnabled && trashedMode !== 'with') {
+      merged.filter = mergeSoftDeleteFilter(merged.filter, trashedMode === 'only')
+    }
+    return merged
+  }
 
   const builder = {
-    /** Merge extra search params (filters, facets, attributesToRetrieve, etc.). */
     with(extra: SearchEngineSearchParams) {
       params = { ...params, ...extra }
       return builder
     },
-    /**
-     * Set the filter: a string or array in the engine's own syntax, passed
-     * through as written, or a `{ field: value }` object every driver
-     * translates and escapes - the form to use for anything from user input.
-     */
     where(filter: SearchFilter) {
       params = { ...params, filter }
       return builder
     },
-    /**
-     * Only hits near a point, nearest first: `.near('location', { lat, lng },
-     * { radiusKm: 5 })`. The field must be declared as a geopoint in the
-     * model's `useSearch.schema`. Combines with `.where()` and a `sort`.
-     */
     near(field: string, point: GeoPoint, options: Omit<SearchGeoParams, 'field' | 'near'> = {}) {
       params = { ...params, geo: { ...options, field, near: point } }
       return builder
     },
-    /** Execute and return the hit array. */
+    /** Include soft-deleted records in search results (`useSearch: { softDelete: true }`). */
+    withTrashed() {
+      trashedMode = 'with'
+      return builder
+    },
+    /** Restrict search results to soft-deleted records (`useSearch: { softDelete: true }`). */
+    onlyTrashed() {
+      trashedMode = 'only'
+      return builder
+    },
     async get(): Promise<unknown[]> {
       const { useSearchEngine } = await import('@stacksjs/search-engine')
       const engine = useSearchEngine()
-      const result = await engine.search(indexName, params)
+      const result = await engine.search(indexName, effectiveParams())
       return (result as { hits?: unknown[] })?.hits ?? []
     },
-    /** Execute with pagination. */
     async paginate(perPage: number, page: number = 1) {
       if (!Number.isInteger(perPage) || perPage < 1)
         throw new TypeError(`[orm/search] paginate() needs a positive integer page size, got ${perPage}`)
@@ -2224,11 +3871,10 @@ function createSearchQueryBuilder(
         throw new TypeError(`[orm/search] paginate() pages are 1-based, got ${page}`)
       const { useSearchEngine } = await import('@stacksjs/search-engine')
       const engine = useSearchEngine()
-      const result = await engine.search(indexName, {
-        ...params,
+      const result = await engine.search(indexName, effectiveParams({
         limit: perPage,
         offset: (page - 1) * perPage,
-      }) as { hits?: unknown[], estimatedTotalHits?: number, nbHits?: number, total?: number }
+      })) as { hits?: unknown[], estimatedTotalHits?: number, nbHits?: number, total?: number }
       return {
         hits: result.hits ?? [],
         total: Number(result.estimatedTotalHits ?? result.nbHits ?? result.total ?? 0),
@@ -2236,10 +3882,9 @@ function createSearchQueryBuilder(
         perPage,
       }
     },
-    /** Return the raw driver response (escape hatch for driver-specific fields). */
     async raw(): Promise<unknown> {
       const { useSearchEngine } = await import('@stacksjs/search-engine')
-      return await useSearchEngine().search(indexName, params)
+      return await useSearchEngine().search(indexName, effectiveParams())
     },
   }
 
@@ -2490,15 +4135,33 @@ function wrapWritesWithEncryption(baseModel: Record<string, unknown>, encryptedK
  * them here so all create flows are setter-aware.
  */
 function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, definition: BQBModelDefinition): void {
+  const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+
+  const prepareCreatePayload = (data: Record<string, unknown>) => settle(function* () {
+    applyMassAssignmentRules(definition, data)
+    let prepared: Record<string, unknown> = yield* wait(applyDefinedSetters(definition, data))
+    prepared = withDeclaredDefaults(definition, prepared)
+    prepared = applyTenancyDefaultsToPayload(definition as Record<string, any>, prepared)
+    if (optLockCfg && (prepared[optLockCfg.column] === undefined || prepared[optLockCfg.column] === null)) {
+      prepared = { ...prepared, [optLockCfg.column]: 1 }
+    }
+    return prepared
+  })
+
   const origCreate = baseModel.create
   if (typeof origCreate === 'function') {
     baseModel.create = function (this: unknown, data: Record<string, unknown>, ...rest: unknown[]) {
       const self = this
-      return settle(function* () {
-        applyMassAssignmentRules(definition, data)
-        const finalData = (yield* wait(applyDefinedSetters(definition, data)))
-        return (yield* wait((origCreate as Function).call(self, withDeclaredDefaults(definition, finalData), ...rest)))
-      })
+      return withoutRetrievedObserver(() => settle(function* () {
+        const finalData = (yield* wait(prepareCreatePayload(data))) as Record<string, unknown>
+        try {
+          return (yield* wait((origCreate as Function).call(self, finalData, ...rest)))
+        }
+        catch (err) {
+          if (err instanceof ObserverCancelledError) return null
+          throw err
+        }
+      }))
     }
   }
 
@@ -2509,14 +4172,13 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
   if (typeof origCreateMany === 'function') {
     baseModel.createMany = function (this: unknown, items: Record<string, unknown>[], ...rest: unknown[]) {
       const self = this
-      return settle(function* () {
+      return withoutRetrievedObserver(() => settle(function* () {
         const finalItems: Record<string, unknown>[] = []
         for (const data of items) {
-          applyMassAssignmentRules(definition, data)
-          finalItems.push(withDeclaredDefaults(definition, (yield* wait(applyDefinedSetters(definition, data)))))
+          finalItems.push((yield* wait(prepareCreatePayload(data))) as Record<string, unknown>)
         }
         return (yield* wait((origCreateMany as Function).call(self, finalItems, ...rest)))
-      })
+      }))
     }
   }
 
@@ -2617,7 +4279,7 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
   }
 }
 
-function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Record<string, CastType | CasterInterface>) {
+function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Record<string, CastDefinition>) {
   // Read-side casts are handled inside `wrapModelInstance` so the proxy
   // (and its `toJSON`/`update`/etc. methods) survives. Wrapping reads here
   // again would `{ ...row }` the proxy and discard everything but the bare
@@ -2691,13 +4353,60 @@ export type StacksModelAttribute = Omit<BQBModelAttribute, 'factory'> & {
   personal?: PersonalAttribute
 }
 
-export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attributes' | 'indexes' | 'traits' | 'dashboard'> {
+export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attributes' | 'indexes' | 'traits' | 'dashboard' | 'morphTo' | 'morphToMany' | 'morphedByMany' | 'scopes'> {
   name: string
   table: string
   primaryKey?: string
   /** Generated PostgreSQL prerequisites; SQLite keeps the portable model schema. */
   databaseExtensions?: readonly 'vector'[]
   autoIncrement?: boolean
+  /**
+   * Parent relations whose `updated_at` timestamp should be touched whenever
+   * this child model is created, updated, deleted, or touched.
+   */
+  touches?: readonly string[]
+  /**
+   * Polymorphic belongs-to declarations (e.g. `['commentable']` or
+   * `{ commentable: { typeColumn: 'commentable_type', idColumn: 'commentable_id' } }`).
+   */
+  morphTo?: readonly string[] | Readonly<Record<string, boolean | readonly string[] | {
+    readonly typeColumn?: string
+    readonly idColumn?: string
+    readonly morphMap?: Record<string, string>
+  }>>
+  /** Polymorphic many-to-many declarations (e.g. `['Tag']` or `{ tags: { model: 'Tag', name: 'taggable' } }`). */
+  morphToMany?: readonly (string | object)[] | Readonly<Record<string, string | object>>
+  /** Inverse polymorphic many-to-many declarations (e.g. `['Post']` or `{ posts: { model: 'Post', name: 'taggable' } }`). */
+  morphedByMany?: readonly (string | object)[] | Readonly<Record<string, string | object>>
+  /** Has-one-of-many declarations (e.g. `{ latestOrder: { model: 'Order', aggregate: 'max', column: 'id' } }`). */
+  hasOneOfMany?: Readonly<Record<string, string | {
+    readonly model: string
+    readonly aggregate?: 'max' | 'min'
+    readonly column?: string
+    readonly foreignKey?: string
+    readonly localKey?: string
+    readonly where?: (query: any) => any
+  }>>
+  /** Shorthand for `hasOneOfMany` with `aggregate: 'max'`. */
+  latestOfMany?: Readonly<Record<string, string | {
+    readonly model: string
+    readonly column?: string
+    readonly foreignKey?: string
+    readonly localKey?: string
+    readonly where?: (query: any) => any
+  }>>
+  /** Shorthand for `hasOneOfMany` with `aggregate: 'min'`. */
+  oldestOfMany?: Readonly<Record<string, string | {
+    readonly model: string
+    readonly column?: string
+    readonly foreignKey?: string
+    readonly localKey?: string
+    readonly where?: (query: any) => any
+  }>>
+  /** Local query scopes (callable via `Model.scope('name', ...args)` or `Model.name(...args)`). */
+  scopes?: Readonly<Record<string, (query: any, ...args: any[]) => any>>
+  /** Callback invoked for each record before deletion during `prunable()`. */
+  pruning?: (model: any) => void | Promise<void>
   /**
    * Generic dashboard exposure and sidebar presentation for this model.
    *
@@ -2770,9 +4479,13 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     gdpr?: GdprTraitOptions
     broadcastOn?: (model: any) => string[]
     broadcastWith?: (model: any) => Record<string, unknown>
+    /** Optimistic concurrency locking (`traits: { optimisticLocking: true | { column?: 'version' } }`). */
+    optimisticLocking?: boolean | OptimisticLockingOptions
+    /** Automatic multi-tenancy scoping & auto-fill (`traits: { belongsToTenant: true | { column?: 'tenant_id', required?: boolean } }`). */
+    belongsToTenant?: boolean | BelongsToTenantOptions
   }
   indexes?: Array<{ name: string, columns: string[], unique?: boolean, where?: string }>
-  casts?: Record<string, CastType | CasterInterface>
+  casts?: Record<string, CastDefinition>
   attributes: Record<string, StacksModelAttribute>
 }
 
@@ -2984,6 +4697,43 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TD
   withoutEvents: <T>(fn: () => T | Promise<T>) => Promise<T>
   /** Run `fn` with declared `validation.rule`s suppressed (bulk imports, backfills). */
   withoutValidation: <T>(fn: () => T | Promise<T>) => Promise<T>
+  /** Run `fn` with search-index synchronization suppressed. */
+  withoutSyncingToSearch: <T>(fn: () => T | Promise<T>) => Promise<T>
+  // Scopes
+  scope: (name: string, ...args: any[]) => any
+  addGlobalScope: (name: string, fn: GlobalScopeFn) => void
+  removeGlobalScope: (name: string) => void
+  getGlobalScopes: () => Record<string, GlobalScopeFn>
+  withoutGlobalScope: (name: string) => any
+  withoutGlobalScopes: (names?: string[]) => any
+  // Relation aggregates & existence queries
+  withCount: (...relations: any[]) => any
+  withSum: (relation: any, column: string) => any
+  withAvg: (relation: any, column: string) => any
+  withMin: (relation: any, column: string) => any
+  withMax: (relation: any, column: string) => any
+  withExists: (...relations: any[]) => any
+  has: (relation: string, operator?: string | number, count?: number) => any
+  doesntHave: (relation: string) => any
+  whereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => any
+  whereDoesntHave: (relation: string, callback?: WithConstraint) => any
+  orWhereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => any
+  orWhereDoesntHave: (relation: string, callback?: WithConstraint) => any
+  // Chunking, lazy iteration & upsert
+  chunkById: (size: number, callback: (items: any[]) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
+  lazy: (chunkSize?: number) => AsyncIterable<any>
+  lazyById: (chunkSize?: number, column?: string) => AsyncIterable<any>
+  upsert: (rows: Record<string, unknown>[], uniqueBy: string | readonly string[], updateColumns?: readonly string[]) => Promise<number>
+  // Read-replica / primary routing
+  onWriteConnection: () => any
+  useReadReplica: () => any
+  // Strict mode toggles
+  shouldBeStrict: (enabled?: boolean) => void
+  preventLazyLoading: (enabled?: boolean) => void
+  preventAccessingMissingAttributes: (enabled?: boolean) => void
+  preventSilentlyDiscardingAttributes: (enabled?: boolean) => void
+  handleLazyLoadingViolationUsing: typeof handleLazyLoadingViolationUsing
+  handleMissingAttributeViolationUsing: typeof handleMissingAttributeViolationUsing
 }
 
 /**
@@ -2995,6 +4745,7 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TD
 interface ModelStaticHelpers {
   withoutValidation: <T>(_fn: () => T | Promise<T>) => Promise<T>
   withoutEvents: <T>(_fn: () => T | Promise<T>) => Promise<T>
+  withoutSyncingToSearch: <T>(_fn: () => T | Promise<T>) => Promise<T>
 }
 
 /**
@@ -3042,6 +4793,8 @@ const KNOWN_TRAITS: ReadonlySet<string> = new Set([
   'broadcastOn',
   'broadcastWith',
   'gdpr',
+  'optimisticLocking',
+  'belongsToTenant',
 ])
 
 export function defineModel<const TDef extends ModelDefinition>(definition: TDef): StacksModelStatic<TDef> {
@@ -3056,9 +4809,11 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
       log.warn(`[orm] Model '${definition.name}' declares an unknown trait '${trait}'. It does nothing. Known traits: ${[...KNOWN_TRAITS].sort().join(', ')}.`)
   }
 
-  // Build event hooks from observer configuration and search indexing
+  // Build event hooks from observer configuration, class observers, search indexing, and parent touches
   const observeHooks = buildEventHooks(definition as unknown as BQBModelDefinition)
+  const classObserverHooks = buildClassObserverHooks(definition as unknown as BQBModelDefinition)
   const searchHooks = buildSearchHooks(definition as unknown as BQBModelDefinition)
+  const touchesHooks = buildTouchesHooks(definition as unknown as Record<string, any>)
 
   // The audit and activity trails. The static writes are wrapped further down
   // (applyAudit / applyActivityLog); instance writes fire only the lifecycle
@@ -3074,7 +4829,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   const auditTrailHooks = auditOpts ? auditHooks(definition.name, trailPrimaryKey, auditOpts, trailHidden) : undefined
   const activityTrailHooks = activityOptions ? activityLogHooks(definition.name, trailPrimaryKey, activityOptions, trailHidden) : undefined
 
-  const hooks = mergeModelHooks(observeHooks, searchHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
+  const hooks = mergeModelHooks(classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -3127,7 +4882,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // returning undefined / leaking private fields. Casts (when declared)
   // are applied at the same boundary so `chargesEnabled === true` instead
   // of `"0" === truthy`.
-  wrapReadsWithProxy(baseModel, definition.casts, writesWait)
+  wrapReadsWithProxy(baseModel, definition.casts, writesWait, definition as unknown as Record<string, any>)
 
   // Provide Laravel-style static CRUD sugar (update, delete, findOrFail,
   // exists, firstOrCreate, updateOrCreate). Must run before the cast
@@ -3243,6 +4998,92 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
     return withoutEvents(fn)
   }
 
+  withHelpers.withoutSyncingToSearch = function <T>(fn: () => T | Promise<T>): Promise<T> {
+    return withoutSyncingToSearch(fn)
+  }
+
+  // Local scopes: `Model.scope('published', ...args)` + dynamic `Model.published(...args)`
+  ;(baseModel as Record<string, unknown>).scope = function (name: string, ...args: unknown[]) {
+    return (baseModel.query as () => any)().scope(name, ...args)
+  }
+  if (definition.scopes && typeof definition.scopes === 'object') {
+    for (const [scopeName, scopeFn] of Object.entries(definition.scopes)) {
+      if (typeof scopeFn !== 'function') continue
+      if (scopeName in baseModel) continue
+      ;(baseModel as Record<string, unknown>)[scopeName] = function (...args: unknown[]) {
+        return (baseModel.query as () => any)().scope(scopeName, ...args)
+      }
+    }
+  }
+
+  // Global scopes: `Model.addGlobalScope(name, fn)` / `withoutGlobalScope(name)` / `withoutGlobalScopes(names?)` / `getGlobalScopes()`
+  ;(baseModel as Record<string, unknown>).addGlobalScope = function (name: string, fn: GlobalScopeFn) {
+    getOrCreateGlobalScopes(definition).set(name, fn)
+  }
+  ;(baseModel as Record<string, unknown>).removeGlobalScope = function (name: string) {
+    modelGlobalScopes.get(definition)?.delete(name)
+  }
+  ;(baseModel as Record<string, unknown>).getGlobalScopes = function (): Record<string, GlobalScopeFn> {
+    const scopes = modelGlobalScopes.get(definition)
+    return scopes ? Object.fromEntries(scopes.entries()) : {}
+  }
+  ;(baseModel as Record<string, unknown>).withoutGlobalScope = function (name: string) {
+    return (baseModel.query as () => any)().withoutGlobalScope(name)
+  }
+  ;(baseModel as Record<string, unknown>).withoutGlobalScopes = function (names?: string[]) {
+    return (baseModel.query as () => any)().withoutGlobalScopes(names)
+  }
+
+  // Class/object model observer registration: `Model.observe(observerOrClass)`
+  ;(baseModel as Record<string, unknown>).observe = function (observerOrClass: ModelObserverInput) {
+    return observe(definition, observerOrClass)
+  }
+
+  // Multi-tenancy trait (`traits: { belongsToTenant: true | { column?, required? } }`)
+  const tenancyConfig = resolveTenancyConfig((definition as { traits?: Record<string, unknown> }).traits)
+  if (tenancyConfig) {
+    getOrCreateGlobalScopes(definition).set('tenant', (qb: any) => {
+      if (Tenancy.isSuspended()) return
+      const tenantId = Tenancy.current()
+      if (tenantId !== null) {
+        qb.where(tenancyConfig.column, tenantId)
+      }
+      else if (tenancyConfig.required) {
+        throw new MissingTenantError(definition.name, tenancyConfig.column)
+      }
+    })
+  }
+  ;(baseModel as Record<string, unknown>).withoutTenancy = function <T>(fn?: () => T) {
+    if (typeof fn === 'function') return Tenancy.withoutTenancy(fn)
+    return (baseModel.query as () => any)().withoutTenancy()
+  }
+
+  // Relation aggregates, existence queries, chunking/lazy iteration, locking, conditional, and value statics
+  for (const queryDelegate of [
+    'withCount', 'withSum', 'withAvg', 'withMin', 'withMax', 'withExists',
+    'has', 'doesntHave', 'whereHas', 'whereDoesntHave', 'orWhereHas', 'orWhereDoesntHave',
+    'chunkById', 'lazy', 'lazyById',
+    'onWriteConnection', 'useReadReplica',
+    'lockForUpdate', 'sharedLock',
+    'when', 'unless', 'tap',
+    'value', 'soleValue', 'findSole',
+    'incrementEach', 'decrementEach',
+  ] as const) {
+    if (typeof (baseModel as Record<string, unknown>)[queryDelegate] === 'function') continue
+    ;(baseModel as Record<string, unknown>)[queryDelegate] = function (...args: unknown[]) {
+      return (baseModel.query as () => any)()[queryDelegate](...args)
+    }
+  }
+
+  // Strict mode toggles exposed on every Model static
+  ;(baseModel as Record<string, unknown>).shouldBeStrict = shouldBeStrict
+  ;(baseModel as Record<string, unknown>).preventLazyLoading = preventLazyLoading
+  ;(baseModel as Record<string, unknown>).preventAccessingMissingAttributes = preventAccessingMissingAttributes
+  ;(baseModel as Record<string, unknown>).preventSilentlyDiscardingAttributes = preventSilentlyDiscardingAttributes
+  ;(baseModel as Record<string, unknown>).handleLazyLoadingViolationUsing = handleLazyLoadingViolationUsing
+  ;(baseModel as Record<string, unknown>).handleMissingAttributeViolationUsing = handleMissingAttributeViolationUsing
+  ;(baseModel as Record<string, unknown>).handleDiscardedAttributeViolationUsing = handleDiscardedAttributeViolationUsing
+
   for (const method of ['create', 'createMany', 'update', 'firstOrCreate', 'updateOrCreate', 'forceCreate', 'forceUpdate', 'delete', 'forceDelete', 'softDelete', 'restore'] as const) {
     const orig = (baseModel)[method]
     if (typeof orig !== 'function') continue
@@ -3302,6 +5143,55 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   })
 
   return finalModel as unknown as StacksModelStatic<TDef>
+}
+
+function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] {
+  const optLockEnabled = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined) !== null
+  const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+  const wrapForObserver = (model: any) => (model && typeof model === 'object' ? wrapModelInstance(model, casts) : model)
+
+  return {
+    beforeCreate: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const savingOk = yield* wait(runObserverHook(definition, 'saving', wrapped, eventsAreSuppressed))
+      if (!savingOk) throw new ObserverCancelledError(definition.name, 'saving')
+      const creatingOk = yield* wait(runObserverHook(definition, 'creating', wrapped, eventsAreSuppressed))
+      if (!creatingOk) throw new ObserverCancelledError(definition.name, 'creating')
+    }),
+    afterCreate: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'created', wrapped, eventsAreSuppressed))
+      yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
+    }),
+    beforeUpdate: (model: any) => settle(function* () {
+      // Optimistic-lock updates run observer hooks directly in executeOptimisticInstanceUpdate.
+      if (optLockEnabled || getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const savingOk = yield* wait(runObserverHook(definition, 'saving', wrapped, eventsAreSuppressed))
+      if (!savingOk) throw new ObserverCancelledError(definition.name, 'saving')
+      const updatingOk = yield* wait(runObserverHook(definition, 'updating', wrapped, eventsAreSuppressed))
+      if (!updatingOk) throw new ObserverCancelledError(definition.name, 'updating')
+    }),
+    afterUpdate: (model: any) => settle(function* () {
+      if (optLockEnabled || getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'updated', wrapped, eventsAreSuppressed))
+      yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
+    }),
+    beforeDelete: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const deletingOk = yield* wait(runObserverHook(definition, 'deleting', wrapped, eventsAreSuppressed))
+      if (!deletingOk) throw new ObserverCancelledError(definition.name, 'deleting')
+    }),
+    afterDelete: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'deleted', wrapped, eventsAreSuppressed))
+    }),
+  }
 }
 
 function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] | undefined {
@@ -3619,6 +5509,28 @@ interface SearchableTraitConfig {
    * dev environments don't need a worker running.
    */
   queueable?: boolean
+  /**
+   * Conditional indexing predicate (Laravel Scout's `shouldBeSearchable()`).
+   * When this returns `false` on save/update, the model is removed from the
+   * search index instead of indexed.
+   */
+  shouldBeSearchable?: (model: any) => boolean | Promise<boolean>
+  /**
+   * Keep soft-deleted models in the search index with `__soft_deleted: true`
+   * instead of removing them, enabling `.withTrashed()` / `.onlyTrashed()`
+   * on `Model.search(...)` and re-indexing automatically on restore.
+   */
+  softDelete?: boolean
+}
+
+function buildTouchesHooks(definition: Record<string, any>): BQBModelDefinition['hooks'] | undefined {
+  const touches = definition?.touches
+  if (!Array.isArray(touches) || touches.length === 0) return undefined
+  return {
+    afterCreate: (model: any) => touchParents(definition, model),
+    afterUpdate: (model: any) => touchParents(definition, model),
+    afterDelete: (model: any) => touchParents(definition, model),
+  }
 }
 
 function resolveSearchConfig(useSearch: unknown, definition?: BQBModelDefinition): SearchableTraitConfig | null {
@@ -3692,9 +5604,20 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
    * for diagnostic visibility.
    */
   const syncDocument = async (model: any) => {
-    if (eventsAreSuppressed()) return
+    if (eventsAreSuppressed() || searchSyncIsSuppressed()) return
+    const wrapped = wrapModelInstance(model)
+    if (typeof searchConfig.shouldBeSearchable === 'function') {
+      const searchable = await searchConfig.shouldBeSearchable(wrapped)
+      if (!searchable) {
+        await removeDocument(model)
+        return
+      }
+    }
     const doc = await projectDocument(model)
-    if (!doc) return
+    if (!doc) {
+      await removeDocument(model)
+      return
+    }
 
     if (config.queueable) {
       try {
@@ -3711,7 +5634,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
   }
 
   const removeDocument = async (model: any) => {
-    if (eventsAreSuppressed()) return
+    if (eventsAreSuppressed() || searchSyncIsSuppressed()) return
     const id = model?.id ?? model?._attributes?.id
     if (id == null) return
 
@@ -3729,6 +5652,15 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
     await removeInline(indexName, Number(id), definition.name)
   }
 
+  const handleDelete = async (model: any) => {
+    const attrs = model?._attributes ?? model
+    if (searchConfig.softDelete && attrs?.deleted_at != null) {
+      await syncDocument(model)
+      return
+    }
+    await removeDocument(model)
+  }
+
   // The index is brought up to date after the write, not as part of it: the
   // row is written whether or not the search engine answers, and the caller
   // has its row without waiting for a network call. `modelWorkSettled()`
@@ -3736,7 +5668,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
   return {
     afterCreate: (model: any) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
     afterUpdate: (model: any) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
-    afterDelete: (model: any) => runAfterWrite(`Search index removal for ${definition.name}`, () => removeDocument(model)),
+    afterDelete: (model: any) => runAfterWrite(`Search index removal for ${definition.name}`, () => handleDelete(model)),
   }
 }
 
@@ -3897,7 +5829,16 @@ function applySoftDeletes(
   // restore() stays a quiet UPDATE.
   const observeOn = definition.traits?.observe != null && definition.traits?.observe !== false
   const fireRestoring = async (id: number | string): Promise<boolean> => {
-    if (!observeOn || eventsAreSuppressed()) return true
+    if (eventsAreSuppressed()) return true
+    if (getObservers(definition).length > 0) {
+      const pkCol = definition.primaryKey || 'id'
+      const candidate = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
+        : { [pkCol]: id }
+      const allowed = await runObserverHook(definition, 'restoring', candidate ?? { [pkCol]: id }, eventsAreSuppressed)
+      if (!allowed) return false
+    }
+    if (!observeOn) return true
     try {
       const { dispatchAsync } = modelEvents
       const results = (await dispatchAsync(`${modelName}:restoring` as Parameters<typeof dispatchAsync>[0], { id })) as unknown[]
@@ -3910,7 +5851,15 @@ function applySoftDeletes(
     return true
   }
   const fireRestored = async (id: number | string): Promise<void> => {
-    if (!observeOn || eventsAreSuppressed()) return
+    if (eventsAreSuppressed()) return
+    if (getObservers(definition).length > 0) {
+      const pkCol = definition.primaryKey || 'id'
+      const restored = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
+        : { [pkCol]: id }
+      await runObserverHook(definition, 'restored', restored ?? { [pkCol]: id }, eventsAreSuppressed)
+    }
+    if (!observeOn) return
     try {
       const { dispatch } = modelEvents
       await dispatch(`${modelName}:restored` as Parameters<typeof dispatch>[0], { id })
@@ -3935,46 +5884,100 @@ function applySoftDeletes(
   // `STACKS_ORM_CASCADE_SWALLOW=true` (the cascadeChildren callsite
   // honors the same env var — same boundary, same opt-out).
   const transactional = process.env.STACKS_ORM_CASCADE_SWALLOW !== 'true'
+  const searchConfig = resolveSearchConfig(definition.traits?.useSearch, definition)
+  const searchIndexName = searchConfig ? (searchConfig.index ?? definition.table ?? snakeCase(`${definition.name}s`)) : null
+  const pk = definition.primaryKey || 'id'
+
+  const syncSearchForId = (id: number | string, mode: 'upsert' | 'delete') => {
+    if (!searchConfig || !searchIndexName || eventsAreSuppressed() || searchSyncIsSuppressed()) return
+    runAfterWrite(`Search index ${mode} for ${definition.name}#${id}`, async () => {
+      if (mode === 'delete') {
+        await removeInline(searchIndexName, Number(id), definition.name)
+        return
+      }
+      const row = await (baseModel.query as () => any)().withTrashed().where(pk, id).first()
+      if (!row) return
+      if (typeof searchConfig.shouldBeSearchable === 'function' && !(await searchConfig.shouldBeSearchable(row))) {
+        await removeInline(searchIndexName, Number(id), definition.name)
+        return
+      }
+      const doc = await projectDocumentFromTrait(row, searchConfig)
+      if (!doc) {
+        await removeInline(searchIndexName, Number(id), definition.name)
+        return
+      }
+      await indexInline(searchIndexName, doc, definition.name, searchConfig)
+    })
+  }
 
   const softDeleteFn = async (id: number | string): Promise<boolean> => {
+    const hasObservers = getObservers(definition).length > 0 && !eventsAreSuppressed()
+    let targetForObserver: any
+    if (hasObservers) {
+      targetForObserver = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().where(pk, id).first())
+        : { [pk]: id }
+      const allowed = await runObserverHook(definition, 'deleting', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
+      if (!allowed) return false
+    }
+    let ok: boolean
     if (!options.cascade?.length || !transactional) {
-      const ok = await helpers.softDelete(id)
+      ok = await helpers.softDelete(id)
       if (ok && options.cascade?.length)
         await cascadeSoftDelete(parentDef, options, id, 'softDelete')
-      return ok
     }
-    const { db } = await import('@stacksjs/database/runtime')
-    return await db.transaction(async () => {
-      const ok = await helpers.softDelete(id)
-      if (ok)
-        await cascadeSoftDelete(parentDef, options, id, 'softDelete')
-      return ok
-    })
+    else {
+      const { db } = await import('@stacksjs/database/runtime')
+      ok = await db.transaction(async () => {
+        const inner = await helpers.softDelete(id)
+        if (inner)
+          await cascadeSoftDelete(parentDef, options, id, 'softDelete')
+        return inner
+      })
+    }
+    if (ok && hasObservers) {
+      await runObserverHook(definition, 'deleted', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
+    }
+    if (ok && searchConfig) {
+      syncSearchForId(id, searchConfig.softDelete ? 'upsert' : 'delete')
+    }
+    return ok
   }
 
   const restoreFn = async (id: number | string): Promise<boolean> => {
     const proceed = await fireRestoring(id)
     if (!proceed) return false
+    let ok: boolean
     if (!options.cascade?.length || !transactional) {
-      const ok = await helpers.restore(id)
+      ok = await helpers.restore(id)
       if (ok) {
         if (options.cascade?.length)
           await cascadeSoftDelete(parentDef, options, id, 'restore')
         await fireRestored(id)
       }
-      return ok
     }
-    const { db } = await import('@stacksjs/database/runtime')
-    const ok = await db.transaction(async () => {
-      const inner = await helpers.restore(id)
-      if (inner)
-        await cascadeSoftDelete(parentDef, options, id, 'restore')
-      return inner
-    })
-    // Fire `restored` AFTER the transaction commits — listeners that
-    // run side effects (queue jobs, audit log) should observe the
-    // restored state, not the in-flight transaction snapshot.
-    if (ok) await fireRestored(id)
+    else {
+      const { db } = await import('@stacksjs/database/runtime')
+      ok = await db.transaction(async () => {
+        const inner = await helpers.restore(id)
+        if (inner)
+          await cascadeSoftDelete(parentDef, options, id, 'restore')
+        return inner
+      })
+      if (ok) await fireRestored(id)
+    }
+    if (ok && searchConfig) {
+      // afterRestore search re-indexing hook
+      syncSearchForId(id, 'upsert')
+    }
+    return ok
+  }
+
+  const forceDeleteFn = async (id: number | string): Promise<boolean> => {
+    const ok = await helpers.forceDelete(id)
+    if (ok && searchConfig) {
+      syncSearchForId(id, 'delete')
+    }
     return ok
   }
 
@@ -3982,7 +5985,7 @@ function applySoftDeletes(
   // as `forceDelete` for the rare case callers want a real DELETE.
   baseModel.softDelete = softDeleteFn
   baseModel.restore = restoreFn
-  baseModel.forceDelete = helpers.forceDelete
+  baseModel.forceDelete = forceDeleteFn
   baseModel.withTrashed = helpers.withTrashed
   baseModel.onlyTrashed = helpers.onlyTrashed
   // Override the static `delete` so the natural call path soft-deletes.

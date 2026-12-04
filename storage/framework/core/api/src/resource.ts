@@ -56,6 +56,44 @@ export class ConditionalValue {
 /**
  * Pagination metadata structure
  */
+export interface ResourceResponseContext {
+  statusCode: number
+  readonly headers: Headers
+  status: (code: number) => ResourceResponseContext
+  setStatusCode: (code: number) => ResourceResponseContext
+  header: (name: string, value: string) => ResourceResponseContext
+  withHeaders: (headers: Record<string, string>) => ResourceResponseContext
+}
+
+function createResourceResponseContext(
+  initialStatus = 200,
+  initialHeaders: Record<string, string> = {},
+): ResourceResponseContext {
+  const headers = new Headers({ 'content-type': 'application/json', ...initialHeaders })
+  const ctx: ResourceResponseContext = {
+    statusCode: initialStatus,
+    headers,
+    status(code: number) {
+      ctx.statusCode = code
+      return ctx
+    },
+    setStatusCode(code: number) {
+      ctx.statusCode = code
+      return ctx
+    },
+    header(name: string, value: string) {
+      headers.set(name, value)
+      return ctx
+    },
+    withHeaders(extra: Record<string, string>) {
+      for (const [key, value] of Object.entries(extra))
+        headers.set(key, value)
+      return ctx
+    },
+  }
+  return ctx
+}
+
 export interface PaginationMeta {
   current_page: number
   from: number | null
@@ -197,6 +235,44 @@ export abstract class JsonResource<T = unknown> {
   }
 
   /**
+   * Customize the outgoing HTTP response (headers, status code).
+   * Override in subclasses to attach custom headers or status codes.
+   */
+  // eslint-disable-next-line unused-imports/no-unused-vars
+  withResponse(request: Request | undefined, response: ResourceResponseContext): void {
+    // Subclasses override this hook to customize status/headers.
+  }
+
+  /**
+   * Build a Web Standard `Response` object, invoking the `withResponse()` hook.
+   */
+  toHttpResponse(
+    request?: Request,
+    status = 200,
+    headers: Record<string, string> = {},
+  ): globalThis.Response {
+    const req = request ?? this.request
+    const payload = this.toResponse(req)
+    const responseCtx = createResourceResponseContext(status, headers)
+    this.withResponse(req, responseCtx)
+    return new globalThis.Response(JSON.stringify(payload), {
+      status: responseCtx.statusCode,
+      headers: responseCtx.headers,
+    })
+  }
+
+  /**
+   * Alias for `toHttpResponse()` (Laravel `$resource->response()`).
+   */
+  response(
+    request?: Request,
+    status = 200,
+    headers: Record<string, string> = {},
+  ): globalThis.Response {
+    return this.toHttpResponse(request, status, headers)
+  }
+
+  /**
    * Convert to JSON string
    */
   toJson(request?: Request): string {
@@ -216,7 +292,7 @@ export abstract class JsonResource<T = unknown> {
    */
   static collection<T, R extends JsonResource<T>>(
     this: new (resource: T) => R,
-    resources: T[],
+    resources: T[] | Record<string, T>,
   ): ResourceCollection<T, R> {
     return new ResourceCollection(resources, this)
   }
@@ -297,6 +373,121 @@ export abstract class JsonResource<T = unknown> {
   }
 
   /**
+   * Include an attribute when it exists on the underlying resource.
+   */
+  protected whenHas<V = unknown>(
+    attribute: string,
+    value?: V | ((attributeValue: any) => V),
+    defaultValue?: any,
+  ): V | MissingValue {
+    const resource = this.resource as Record<string, unknown>
+    const hasAttr = resource !== null
+      && typeof resource === 'object'
+      && Object.prototype.hasOwnProperty.call(resource, attribute)
+      && resource[attribute] !== undefined
+
+    if (!hasAttr) {
+      return defaultValue !== undefined ? defaultValue : MissingValue.instance
+    }
+
+    if (value !== undefined) {
+      return typeof value === 'function' ? (value as (attributeValue: any) => V)(resource[attribute]) : value
+    }
+
+    return resource[attribute] as V
+  }
+
+  /**
+   * Include a value when a pivot relationship table is loaded on the resource.
+   */
+  protected whenPivotLoaded<V = unknown>(
+    table: string,
+    value: V | ((pivot: any) => V),
+    defaultValue?: any,
+  ): V | MissingValue {
+    const resource = this.resource as Record<string, unknown>
+    if (resource === null || typeof resource !== 'object') {
+      return defaultValue !== undefined ? defaultValue : MissingValue.instance
+    }
+
+    const namedPivot = resource[table]
+    if (namedPivot !== null && namedPivot !== undefined && typeof namedPivot === 'object') {
+      return typeof value === 'function' ? (value as (pivot: any) => V)(namedPivot) : value
+    }
+
+    const pivot = resource.pivot as Record<string, unknown> | null | undefined
+    if (pivot !== null && pivot !== undefined && typeof pivot === 'object') {
+      const pivotTable = pivot.table
+        ?? pivot.pivotTable
+        ?? pivot.__table
+        ?? pivot._table
+        ?? (pivot.constructor as { table?: string } | undefined)?.table
+
+      if (pivotTable === undefined || pivotTable === table) {
+        return typeof value === 'function' ? (value as (pivot: any) => V)(pivot) : value
+      }
+    }
+
+    return defaultValue !== undefined ? defaultValue : MissingValue.instance
+  }
+
+  /**
+   * Include a value when a pivot relationship is loaded under a custom accessor name.
+   */
+  protected whenPivotLoadedAs<V = unknown>(
+    accessor: string,
+    table: string,
+    value: V | ((pivot: any) => V),
+    defaultValue?: any,
+  ): V | MissingValue {
+    const resource = this.resource as Record<string, unknown>
+    if (resource === null || typeof resource !== 'object') {
+      return defaultValue !== undefined ? defaultValue : MissingValue.instance
+    }
+
+    const pivot = resource[accessor] as Record<string, unknown> | null | undefined
+    if (pivot !== null && pivot !== undefined && typeof pivot === 'object') {
+      const pivotTable = pivot.table
+        ?? pivot.pivotTable
+        ?? pivot.__table
+        ?? pivot._table
+        ?? (pivot.constructor as { table?: string } | undefined)?.table
+
+      if (pivotTable === undefined || pivotTable === table) {
+        return typeof value === 'function' ? (value as (pivot: any) => V)(pivot) : value
+      }
+    }
+
+    return defaultValue !== undefined ? defaultValue : MissingValue.instance
+  }
+
+  /**
+   * Include an aggregated attribute (e.g. `orders_sum_total`, `reviews_avg_rating`)
+   * when it is present on the resource.
+   */
+  protected whenAggregated<V = unknown>(
+    attribute: string,
+    value?: V | ((aggregatedValue: any) => V),
+    defaultValue?: any,
+  ): V | MissingValue {
+    const resource = this.resource as Record<string, unknown>
+    const isPresent = resource !== null
+      && typeof resource === 'object'
+      && attribute in resource
+      && resource[attribute] !== undefined
+
+    if (!isPresent) {
+      return defaultValue !== undefined ? defaultValue : MissingValue.instance
+    }
+
+    if (value !== undefined) {
+      return typeof value === 'function' ? (value as (aggregatedValue: any) => V)(resource[attribute]) : value
+    }
+
+    return resource[attribute] as V
+  }
+
+  /**
    * Merge additional attributes conditionally
    *
    * @example
@@ -349,15 +540,16 @@ export abstract class JsonResource<T = unknown> {
  * Wraps an array of resources with collection-specific functionality.
  */
 export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonResource<T>> {
-  public resources: T[]
+  public resources: T[] | Record<string, T>
   public ResourceClass: new (resource: T) => R
   public additional: Record<string, any> = {}
+  public preserveKeys: boolean = false
   protected request?: Request
 
   /** Wrap the collection in a key */
   public static wrap: string | null = 'data'
 
-  constructor(resources: T[], ResourceClass: new (resource: T) => R) {
+  constructor(resources: T[] | Record<string, T>, ResourceClass: new (resource: T) => R) {
     this.resources = resources
     this.ResourceClass = ResourceClass
   }
@@ -379,16 +571,30 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   }
 
   /**
-   * Transform all resources
+   * Transform all resources (returns keyed record when `preserveKeys` is true).
    */
-  resolve(request?: Request): Record<string, any>[] {
-    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>[]
+  resolve(request?: Request): Record<string, any>[] | Record<string, Record<string, any>> {
+    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>[] | Record<string, Record<string, any>>
   }
 
   /** @internal Preserve the parent resource's request and serialization budget. */
-  resolveAt(request: Request | undefined, context: ResolutionContext): Record<string, any>[] {
+  resolveAt(request: Request | undefined, context: ResolutionContext): Record<string, any>[] | Record<string, Record<string, any>> {
     const req = request ?? this.request
-    const resources = this.resources.map((resource) => {
+    if (this.preserveKeys) {
+      const keyed: Record<string, R> = {}
+      const entries: Array<[string, T]> = Array.isArray(this.resources)
+        ? this.resources.map((item, idx) => [String(idx), item])
+        : Object.entries(this.resources)
+      for (const [key, resource] of entries) {
+        const instance = new this.ResourceClass(resource)
+        if (req) instance.withRequest(req)
+        keyed[key] = instance
+      }
+      return resolveValue(keyed, req, context) as Record<string, Record<string, any>>
+    }
+
+    const items: T[] = Array.isArray(this.resources) ? this.resources : Object.values(this.resources)
+    const resources = items.map((resource) => {
       const instance = new this.ResourceClass(resource)
       if (req) instance.withRequest(req)
       return instance
@@ -414,6 +620,44 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   }
 
   /**
+   * Customize the outgoing HTTP response (headers, status code).
+   * Override in subclasses to attach custom headers or status codes.
+   */
+  // eslint-disable-next-line unused-imports/no-unused-vars
+  withResponse(request: Request | undefined, response: ResourceResponseContext): void {
+    // Subclasses override this hook to customize status/headers.
+  }
+
+  /**
+   * Build a Web Standard `Response` object, invoking the `withResponse()` hook.
+   */
+  toHttpResponse(
+    request?: Request,
+    status = 200,
+    headers: Record<string, string> = {},
+  ): globalThis.Response {
+    const req = request ?? this.request
+    const payload = this.toResponse(req)
+    const responseCtx = createResourceResponseContext(status, headers)
+    this.withResponse(req, responseCtx)
+    return new globalThis.Response(JSON.stringify(payload), {
+      status: responseCtx.statusCode,
+      headers: responseCtx.headers,
+    })
+  }
+
+  /**
+   * Alias for `toHttpResponse()` (Laravel `$collection->response()`).
+   */
+  response(
+    request?: Request,
+    status = 200,
+    headers: Record<string, string> = {},
+  ): globalThis.Response {
+    return this.toHttpResponse(request, status, headers)
+  }
+
+  /**
    * Convert to JSON string
    */
   toJson(request?: Request): string {
@@ -429,21 +673,21 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
    * Get the count of resources
    */
   count(): number {
-    return this.resources.length
+    return Array.isArray(this.resources) ? this.resources.length : Object.keys(this.resources).length
   }
 
   /**
    * Check if collection is empty
    */
   isEmpty(): boolean {
-    return this.resources.length === 0
+    return this.count() === 0
   }
 
   /**
    * Check if collection is not empty
    */
   isNotEmpty(): boolean {
-    return this.resources.length > 0
+    return this.count() > 0
   }
 }
 

@@ -219,7 +219,38 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
 
 export { file, FileValidator } from './file-validator'
 export type { FileLike } from './file-validator'
-export { applyConditionals, shouldApplyConditional, withConditionals } from './conditional'
-export type { ConditionalAPI, ConditionalRecord, ValidatorWithConditionals } from './conditional'
-export { objectWithContext } from './object-with-context'
-export type { InferObjectShape, InferValidatorValue, ObjectWithContextValidator, ValidatorShape } from './object-with-context'
+export {
+  applyConditionals,
+  evaluateFieldConditions,
+  excludeIf,
+  excludeUnless,
+  isValuePresent,
+  prohibited,
+  prohibitedIf,
+  prohibitedUnless,
+  requiredIf,
+  requiredUnless,
+  requiredWith,
+  requiredWithAll,
+  requiredWithout,
+  requiredWithoutAll,
+  shouldApplyConditional,
+  withConditionals,
+} from './conditional'
+export type {
+  ConditionalAPI,
+  ConditionalRecord,
+  FieldCondition,
+  FieldConditionEvaluation,
+  MatchPredicate,
+  ValidatorWithConditionals,
+} from './conditional'
+export { expandWildcardTargets, objectWithContext, validateObjectWithContext } from './object-with-context'
+export type {
+  ExpandedWildcardTarget,
+  FieldRuleEntry,
+  InferObjectShape,
+  InferValidatorValue,
+  ObjectWithContextValidator,
+  ValidatorShape,
+} from './object-with-context'

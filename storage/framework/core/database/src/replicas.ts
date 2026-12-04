@@ -62,9 +62,11 @@ import type { ReadPolicyConfig, ReplicaConfig } from './driver-config'
 interface RoutingContext {
   writes: { occurred: boolean }
   inTransaction: boolean
+  forcePrimary?: boolean
 }
 
 const routingContext = new AsyncLocalStorage<RoutingContext>()
+const forcedPrimaryContext = new AsyncLocalStorage<boolean>()
 let databaseRoutingContextEnabled = false
 
 /**
@@ -132,6 +134,16 @@ export function contextInTransaction(): boolean {
   return routingContext.getStore()?.inTransaction ?? false
 }
 
+/** Run `fn` pinned to the primary/write connection, bypassing read replicas. */
+export function withPrimaryConnection<T>(fn: () => T): T {
+  return forcedPrimaryContext.run(true, fn)
+}
+
+/** Whether the current async context is explicitly pinned to the primary connection. */
+export function isPrimaryForced(): boolean {
+  return forcedPrimaryContext.getStore() === true || routingContext.getStore()?.forcePrimary === true
+}
+
 /**
  * Whether a read issued right now may go to a replica.
  *
@@ -148,6 +160,8 @@ export function shouldRouteToReplica(options: {
   if (!replicas?.length)
     return false
   if (!policy?.autoRoute)
+    return false
+  if (isPrimaryForced())
     return false
   // Rule 2: a transaction's statements belong on one connection.
   if (contextInTransaction())

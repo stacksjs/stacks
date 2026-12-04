@@ -21,6 +21,198 @@ registerQueryTracker()
 
 export type { ErrorResponseBody } from './error-body'
 
+interface ExceptionsModuleLike {
+  Exceptions: {
+    mapError: (err: unknown) => Error
+    shouldReport: (err: unknown) => boolean
+    shouldRenderJson: (request?: Request, error?: unknown) => boolean
+    isUsingProblemDetails: () => boolean
+    render: (err: unknown, request?: Request) => Promise<Response | undefined>
+    renderables?: Array<(error: Error, request?: Request) => Response | undefined | null | Promise<Response | undefined | null>>
+    shouldRenderJsonCallbacks?: Array<(request: Request | undefined, error: Error) => boolean>
+  }
+  createProblemDetailsResponse: (
+    error: unknown,
+    request?: Request,
+    options?: {
+      status?: number
+      includeDetail?: boolean
+      type?: string
+      title?: string
+      instance?: string
+      extensions?: Record<string, unknown>
+    },
+  ) => Response
+}
+
+interface PulseExceptionRecorderLike {
+  recordException: (input: { name: string, message: string, file?: string, line?: number }) => void
+}
+
+let cachedExceptionsModule: Promise<ExceptionsModuleLike | null> | undefined
+let cachedPulseExceptionRecorder: Promise<PulseExceptionRecorderLike | null> | undefined
+
+function loadExceptionsModule(): Promise<ExceptionsModuleLike | null> {
+  if (!cachedExceptionsModule) {
+    cachedExceptionsModule = import('@stacksjs/error-handling/exceptions')
+      .then((mod) => {
+        if (mod && mod.Exceptions && typeof mod.createProblemDetailsResponse === 'function')
+          return mod as unknown as ExceptionsModuleLike
+        return null
+      })
+      .catch(() => null)
+  }
+  return cachedExceptionsModule
+}
+
+function loadPulseExceptionRecorder(): Promise<PulseExceptionRecorderLike | null> {
+  if (!cachedPulseExceptionRecorder) {
+    const spec = '@stacksjs/debugbar'
+    cachedPulseExceptionRecorder = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        const pulse = mod?.Pulse as PulseExceptionRecorderLike | undefined
+        if (pulse && typeof pulse.recordException === 'function')
+          return pulse
+        return null
+      })
+      .catch(() => null)
+  }
+  return cachedPulseExceptionRecorder
+}
+
+function extractErrorLocation(error: Error): { file?: string, line?: number } {
+  const stack = error.stack
+  if (!stack) return {}
+  for (const rawLine of stack.split('\n').slice(1)) {
+    const match = rawLine.match(/\(?([^()\s]+):(\d+):\d+\)?/)
+    if (match) {
+      const lineNum = Number.parseInt(match[2]!, 10)
+      return {
+        file: match[1],
+        line: Number.isFinite(lineNum) ? lineNum : undefined,
+      }
+    }
+  }
+  return {}
+}
+
+async function recordExceptionToPulse(error: Error, shouldReport: boolean): Promise<void> {
+  if (!shouldReport)
+    return
+  try {
+    const pulse = await loadPulseExceptionRecorder()
+    if (!pulse) return
+    const loc = extractErrorLocation(error)
+    pulse.recordException({
+      name: error.name || 'Error',
+      message: error.message || 'Unknown error',
+      ...(loc.file ? { file: loc.file } : {}),
+      ...(loc.line !== undefined ? { line: loc.line } : {}),
+    })
+  }
+  catch {
+    // Telemetry must never interfere with error rendering.
+  }
+}
+
+function resolveStatusFromError(error: Error, explicitStatus?: number, preferErrorStatus = false): number {
+  const errObj = error as Error & { statusCode?: unknown, status?: unknown }
+  const errStatus = typeof errObj.statusCode === 'number' && Number.isInteger(errObj.statusCode) && errObj.statusCode >= 400 && errObj.statusCode <= 599
+    ? errObj.statusCode
+    : (typeof errObj.status === 'number' && Number.isInteger(errObj.status) && errObj.status >= 400 && errObj.status <= 599
+        ? errObj.status
+        : undefined)
+
+  if (preferErrorStatus && errStatus !== undefined)
+    return errStatus
+  if (typeof explicitStatus === 'number' && Number.isInteger(explicitStatus) && explicitStatus >= 400 && explicitStatus <= 599)
+    return explicitStatus
+  if (errStatus !== undefined)
+    return errStatus
+  return 500
+}
+
+function withErrorHeaders(response: Response, extra?: Record<string, string>): Response {
+  const headers = new Headers(response.headers)
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (!headers.has(k))
+        headers.set(k, v)
+    }
+  }
+  applySecurityHeaders(headers)
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+async function resolveDeclarativeExceptions(
+  error: Error,
+  request: Request | EnhancedRequest,
+  explicitStatus?: number,
+): Promise<{
+  error: Error
+  status: number
+  shouldReport: boolean
+  customResponse?: Response
+  wantsJsonOverride?: boolean
+  wantsProblemDetails: boolean
+  createProblemDetails?: ExceptionsModuleLike['createProblemDetailsResponse']
+}> {
+  const mod = await loadExceptionsModule()
+  const rawReq = request as unknown as Request
+  const accept = (request.headers.get('accept') ?? '').toLowerCase()
+
+  if (!mod) {
+    return {
+      error,
+      status: resolveStatusFromError(error, explicitStatus),
+      shouldReport: true,
+      wantsProblemDetails: accept.includes('application/problem+json'),
+    }
+  }
+
+  const { Exceptions, createProblemDetailsResponse } = mod
+  const mappedError = Exceptions.mapError(error)
+  const wasMapped = mappedError !== error
+  const status = resolveStatusFromError(mappedError, explicitStatus, wasMapped)
+  const shouldReport = Exceptions.shouldReport(mappedError)
+
+  const renderables = Exceptions.renderables
+  if (Array.isArray(renderables) && renderables.length > 0) {
+    for (const cb of renderables) {
+      const rendered = await cb(mappedError, rawReq)
+      if (rendered instanceof Response) {
+        return {
+          error: mappedError,
+          status: rendered.status,
+          shouldReport,
+          customResponse: rendered,
+          wantsProblemDetails: false,
+        }
+      }
+    }
+  }
+
+  const hasCustomShouldRenderJson = Array.isArray(Exceptions.shouldRenderJsonCallbacks)
+    && Exceptions.shouldRenderJsonCallbacks.length > 0
+  const wantsJsonOverride = hasCustomShouldRenderJson
+    ? Exceptions.shouldRenderJson(rawReq, mappedError)
+    : undefined
+  const wantsProblemDetails = Exceptions.isUsingProblemDetails() || accept.includes('application/problem+json')
+
+  return {
+    error: mappedError,
+    status,
+    shouldReport,
+    wantsJsonOverride,
+    wantsProblemDetails,
+    createProblemDetails: createProblemDetailsResponse,
+  }
+}
+
 function buildErrorJson(opts: ErrorBodyOptions): string {
   return JSON.stringify(errorBody(opts))
 }
@@ -206,31 +398,42 @@ export async function createErrorResponse(
     }
   },
 ): Promise<Response> {
-  const status = options?.status || 500
-  const errorHeaders = (error as Error & { headers?: Record<string, string> }).headers
-  log.debug(`[error] ${status} ${error.message}`)
+  const declarative = await resolveDeclarativeExceptions(error, request, options?.status)
+  const effectiveError = declarative.error
+  const status = declarative.status
+  const errorHeaders = (effectiveError as Error & { headers?: Record<string, string> }).headers
+
+  if (status >= 500) {
+    void recordExceptionToPulse(effectiveError, declarative.shouldReport)
+  }
+
+  if (declarative.customResponse) {
+    return declarative.customResponse
+  }
+
+  const wantsJson = declarative.wantsJsonOverride !== undefined
+    ? declarative.wantsJsonOverride
+    : isApiRequest(request)
+
+  if (declarative.wantsProblemDetails && (wantsJson || (request.headers.get('accept') ?? '').toLowerCase().includes('application/problem+json')) && declarative.createProblemDetails) {
+    const problemResponse = declarative.createProblemDetails(effectiveError, request as unknown as Request, {
+      status,
+      includeDetail: isDebugAllowed() || status < 500,
+    })
+    return withErrorHeaders(problemResponse, errorHeaders)
+  }
+
+  log.debug(`[error] ${status} ${effectiveError.message}`)
   const debugAllowed = isDebugAllowed()
 
   if (!debugAllowed) {
-    // Production OR staging: JSON-first. Only render the HTML production
-    // error page
-    // when the client explicitly opted into HTML (top-level browser nav).
-    // The old check required `Accept: application/json` literally, which
-    // missed `Accept: */*` (curl + fetch default) and silently leaked an
-    // HTML page to JSON-consuming clients.
-    if (isApiRequest(request)) {
-      // 4xx messages are meant for the caller (validation copy, dedupe vs.
-      // invalid, field-level errors), so surface `error.name` / `error.message`
-      // / `details` for client errors and keep masking 5xx to avoid leaking
-      // internals. Mirrors `createMiddlewareErrorResponse` so an
-      // `HttpError(4xx, …)` reads the same whether it's thrown from middleware
-      // or an action handler. See stacksjs/stacks#1946.
+    if (wantsJson) {
       const isClientError = status >= 400 && status < 500
-      const errDetails = (error as { details?: unknown }).details
+      const errDetails = (effectiveError as { details?: unknown }).details
       return new Response(
         buildErrorJson({
-          error: isClientError ? (error.name || 'Client Error') : 'Internal Server Error',
-          message: isClientError ? error.message : 'An unexpected error occurred.',
+          error: isClientError ? (effectiveError.name || 'Client Error') : 'Internal Server Error',
+          message: isClientError ? effectiveError.message : 'An unexpected error occurred.',
           status,
           details: isClientError && errDetails && typeof errDetails === 'object'
             ? errDetails as Record<string, unknown>
@@ -251,10 +454,8 @@ export async function createErrorResponse(
     const { createErrorHandler } = await import('@stacksjs/error-handling/error-page')
     const handler = createErrorHandler(getErrorHandlerConfig())
 
-    // Set framework info
     handler.setFramework('Stacks', process.env.STACKS_VERSION || '')
 
-    // Set request context with body
     const requestBody = getRequestBody(request)
     if (requestBody) {
       const url = new URL(request.url)
@@ -270,51 +471,36 @@ export async function createErrorResponse(
       handler.setRequest(request)
     }
 
-    // Set user context if authenticated
     const userContext = await getUserContext(request)
     if (userContext) {
       handler.setUser(userContext)
     }
 
-    // Set routing context if available
     if (options?.routingContext) {
       handler.setRouting(options.routingContext)
     }
     else if (options?.handlerPath) {
-      // Create basic routing context from handler path
       handler.setRouting({
         controller: options.handlerPath,
       })
     }
 
-    // Add tracked queries
     for (const query of getRecentQueries()) {
       handler.addQuery(query.query, query.time, query.connection)
     }
 
-    // Decide JSON vs HTML via the shared `isApiRequest()` predicate so
-    // every response path (errors, formatResult, 404s) makes the same call.
-    // The Ignition-style HTML page only renders for explicit top-level
-    // browser navigations; everything else — fetch, curl, API clients —
-    // gets JSON.
-    if (isApiRequest(request)) {
-      // Return JSON error for API requests. Outside development, strip
-      // the stack trace and recent-queries log — those leak file paths,
-      // function names, query shapes, and (potentially) parameter
-      // values that an attacker can use to fingerprint the deployment.
-      // Staging used to receive the dev payload here, which leaked
-      // details on shared infra (stacksjs/stacks#1859 H-10).
+    if (wantsJson) {
       const details: Record<string, unknown> = { handler: options?.handlerPath }
-      if ((error as { details?: unknown }).details !== undefined)
-        details.errorDetails = (error as { details?: unknown }).details
+      if ((effectiveError as { details?: unknown }).details !== undefined)
+        details.errorDetails = (effectiveError as { details?: unknown }).details
       if (isDebugAllowed()) {
-        details.stack = error.stack?.split('\n').slice(0, 10)
+        details.stack = effectiveError.stack?.split('\n').slice(0, 10)
         details.queries = getRecentQueries().slice(-10)
       }
       return new Response(
         buildErrorJson({
-          error: error.name || 'Error',
-          message: error.message,
+          error: effectiveError.name || 'Error',
+          message: effectiveError.message,
           status,
           details,
         }),
@@ -322,14 +508,10 @@ export async function createErrorResponse(
       )
     }
 
-    // Return HTML error page. CORS origin: prefer the configured APP_URL.
-    // Wildcard `*` for CORS on a 5xx response is safe-ish (no credentials),
-    // but it's better DX to reflect the configured origin so curl/Postman
-    // see consistent behavior with successful responses.
     const corsOrigin = process.env.APP_URL
       ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : `https://${process.env.APP_URL}`)
       : (isDebugAllowed() ? '*' : request.headers.get('origin') ?? 'null')
-    const html = await handler.render(error, status)
+    const html = await handler.render(effectiveError, status)
     return new Response(html, {
       status,
       headers: getErrorHeaders('text/html; charset=utf-8', {
@@ -339,7 +521,6 @@ export async function createErrorResponse(
     })
   }
   catch (renderError) {
-    // Fallback to simple error page if rendering fails
     console.error('[Error Handler] Failed to render error page:', renderError)
     const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     return new Response(`
@@ -347,8 +528,8 @@ export async function createErrorResponse(
         <head><title>Error</title></head>
         <body>
           <h1>Error</h1>
-          <p>${escapeHtml(error.message)}</p>
-          <pre>${escapeHtml(error.stack || '')}</pre>
+          <p>${escapeHtml(effectiveError.message)}</p>
+          <pre>${escapeHtml(effectiveError.stack || '')}</pre>
         </body>
       </html>
     `, {
@@ -373,59 +554,62 @@ export async function createMiddlewareErrorResponse(
   error: Error & { statusCode?: number, status?: number, headers?: Record<string, string> },
   request: Request | EnhancedRequest,
 ): Promise<Response> {
-  const status = error.statusCode ?? error.status ?? 500
+  const declarative = await resolveDeclarativeExceptions(error, request, error.statusCode ?? error.status)
+  const effectiveError = declarative.error as Error & { statusCode?: number, status?: number, headers?: Record<string, string> }
+  const status = declarative.status
   const isDevelopment = isDebugAllowed()
+
+  if (status >= 500) {
+    void recordExceptionToPulse(effectiveError, declarative.shouldReport)
+  }
+
+  if (declarative.customResponse) {
+    return declarative.customResponse
+  }
+
+  const wantsJson = declarative.wantsJsonOverride !== undefined
+    ? declarative.wantsJsonOverride
+    : isApiRequest(request)
+
+  if (declarative.wantsProblemDetails && (wantsJson || (request.headers.get('accept') ?? '').toLowerCase().includes('application/problem+json')) && declarative.createProblemDetails) {
+    const problemResponse = declarative.createProblemDetails(effectiveError, request as unknown as Request, {
+      status,
+      includeDetail: isDevelopment || status < 500,
+    })
+    return withErrorHeaders(problemResponse, effectiveError.headers)
+  }
 
   // For 4xx errors, answer in the shape the caller asked for.
   if (status >= 400 && status < 500) {
-    if (isApiRequest(request)) {
-      // Merge in any per-error headers (e.g. `Retry-After` from
-      // rate-limit 429s — stacksjs/stacks#1870 R-8). JSON headers
-      // win on collision so content-type stays correct.
-      const headers = getJsonHeaders(error.headers)
+    if (wantsJson) {
+      const headers = getJsonHeaders(effectiveError.headers)
       return new Response(
         buildErrorJson({
-          error: error.name || 'ClientError',
-          message: error.message,
+          error: effectiveError.name || 'ClientError',
+          message: effectiveError.message,
           status,
         }),
         { status, headers },
       )
     }
 
-    /*
-     * A browser navigation gets the page, not the JSON.
-     *
-     * `createErrorResponse` has always asked `isApiRequest` before choosing a
-     * shape, and its comment says this function mirrors it. It did not: every
-     * 4xx raised by middleware answered in JSON whatever the caller was, so a
-     * form post that failed the CSRF check put `{"error":"HttpError",...}` on
-     * screen instead of the 403 page. The same was true of every other 4xx a
-     * middleware raises before an action is ever reached - the 401 from auth,
-     * the 429 from the rate limiter, maintenance mode - which is the whole
-     * class of error a visitor is most likely to meet.
-     *
-     * In development the full error page is more use than the production one,
-     * and it is the same page `createErrorResponse` draws there, so defer to
-     * it rather than keeping a second opinion about what a developer sees.
-     */
     if (isDevelopment)
-      return await createErrorResponse(error, request, { status })
+      return await createErrorResponse(effectiveError, request, { status })
 
     const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
     return new Response(renderProductionErrorPage(status), {
       status,
-      headers: getErrorHeaders('text/html; charset=utf-8', error.headers),
+      headers: getErrorHeaders('text/html; charset=utf-8', effectiveError.headers),
     })
   }
 
   // For 5xx errors in development, show full error page
   if (isDevelopment) {
-    return await createErrorResponse(error, request, { status })
+    return await createErrorResponse(effectiveError, request, { status })
   }
 
   // Production 5xx: JSON for API clients, branded HTML page for browser navigations
-  if (!isApiRequest(request)) {
+  if (!wantsJson) {
     const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
     return new Response(renderProductionErrorPage(status), {
       status,

@@ -263,6 +263,24 @@ export class PendingBatch {
       throw new Error('Cannot dispatch an empty batch')
     }
 
+    // Testing fake mode: record batch without touching DB/Redis
+    const { isFaked, getFakeQueue } = await import('./testing')
+    if (isFaked()) {
+      getFakeQueue()?.recordBatch(
+        this.jobs.map(entry => ({
+          name: entry.job.name || entry.job.constructor.name || 'UnknownJob',
+          payload: entry.payload,
+        })),
+        {
+          batchId,
+          name: this.options.name,
+          queue: this.options.queue || 'default',
+          allowFailures: this.options.allowFailures,
+        },
+      )
+      return new DispatchedBatch(batchId)
+    }
+
     const driver = getQueueDriver()
 
     // Store batch record. Persistent handlers are JSON-serialized
@@ -585,6 +603,14 @@ export class Batch {
   static async prune(olderThanHours: number = 24): Promise<number> {
     return pruneBatchRecords(olderThanHours)
   }
+}
+
+/**
+ * Prune finished job batches older than `olderThanHours` hours (default 24h).
+ * Convenience wrapper around `Batch.prune` for `buddy queue:prune-batches`.
+ */
+export async function pruneJobBatches(olderThanHours: number = 24): Promise<number> {
+  return Batch.prune(olderThanHours)
 }
 
 // =============================================================================

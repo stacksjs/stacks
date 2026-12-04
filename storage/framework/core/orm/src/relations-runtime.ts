@@ -1,0 +1,1688 @@
+import {
+  db,
+  getDatabaseDialect,
+  hasReadReplicas,
+  isInTransaction,
+  isPretending,
+  markContextWrote,
+  mutationCount,
+  recordPretendedQuery,
+  shouldRouteCurrentReadToReplica,
+  sqlDateTime,
+} from '@stacksjs/database/runtime'
+import {
+  assertSafeIdentifier,
+  assertSafeOperator,
+  getDatabase,
+  getModel,
+  getModelRegistry,
+  toDialectPlaceholders,
+} from '@stacksjs/query-builder'
+import { snakeCase } from '@stacksjs/strings'
+
+// =============================================================================
+// Global Morph Map
+// =============================================================================
+
+const MORPH_MAP_KEY = Symbol.for('stacks.orm.morphMap')
+
+function morphMapStore(): Map<string, string> {
+  const host = globalThis as unknown as Record<symbol, Map<string, string> | undefined>
+  return host[MORPH_MAP_KEY] ??= new Map<string, string>()
+}
+
+/** Register short aliases for polymorphic `*_type` columns (e.g. `{ post: 'Post', video: 'Video' }`). */
+export function registerMorphMap(map: Record<string, string>): void {
+  const store = morphMapStore()
+  for (const [alias, modelName] of Object.entries(map)) {
+    store.set(alias, modelName)
+  }
+}
+
+/** Return the current morph map as a plain object. */
+export function getMorphMap(): Record<string, string> {
+  return Object.fromEntries(morphMapStore().entries())
+}
+
+/** Clear all registered morph-map aliases. */
+export function clearMorphMap(): void {
+  morphMapStore().clear()
+}
+
+// =============================================================================
+// Low-level ORM SQL execution (transaction- and replica-aware)
+// =============================================================================
+
+export type OrmReadMode = 'auto' | 'primary' | 'replica'
+
+function normalizeRows(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[]
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
+    return (raw as { rows: Record<string, unknown>[] }).rows
+  return []
+}
+
+export async function executeOrmSql(
+  sql: string,
+  params: unknown[] = [],
+  options: { readMode?: OrmReadMode } = {},
+): Promise<Record<string, unknown>[]> {
+  if (isPretending()) {
+    recordPretendedQuery(sql, params)
+    return []
+  }
+
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+  const readMode = options.readMode ?? 'auto'
+
+  if (isInTransaction()) {
+    const adapted = toDialectPlaceholders(sql, dialect)
+    return normalizeRows(await db.unsafe(adapted, params).execute())
+  }
+
+  if ((readMode === 'replica' && hasReadReplicas()) || (readMode === 'auto' && shouldRouteCurrentReadToReplica())) {
+    const adapted = toDialectPlaceholders(sql, dialect)
+    return normalizeRows(await db.read.unsafe(adapted, params).execute())
+  }
+
+  if (dialect === 'sqlite') {
+    try {
+      const sqliteDb = getDatabase()
+      if (sqliteDb && typeof sqliteDb.query === 'function')
+        return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+    }
+    catch {
+      // Fall through to db.unsafe
+    }
+  }
+
+  const adapted = toDialectPlaceholders(sql, dialect)
+  const target = readMode === 'primary' ? db.primary : db
+  return normalizeRows(await target.unsafe(adapted, params).execute())
+}
+
+export async function executeOrmWrite(sql: string, params: unknown[] = []): Promise<number> {
+  if (isPretending()) {
+    recordPretendedQuery(sql, params)
+    return 0
+  }
+
+  markContextWrote()
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+
+  if (isInTransaction()) {
+    const adapted = toDialectPlaceholders(sql, dialect)
+    return mutationCount(await db.unsafe(adapted, params).execute())
+  }
+
+  if (dialect === 'sqlite') {
+    try {
+      const sqliteDb = getDatabase()
+      if (sqliteDb && typeof sqliteDb.run === 'function') {
+        const res = sqliteDb.run(sql, ...(params as any[]))
+        return mutationCount(res)
+      }
+    }
+    catch {
+      // Fall through to db.unsafe
+    }
+  }
+
+  const adapted = toDialectPlaceholders(sql, dialect)
+  return mutationCount(await db.unsafe(adapted, params).execute())
+}
+
+// =============================================================================
+// Naming & Model Registry Helpers
+// =============================================================================
+
+function singularizeSimple(name: string): string {
+  if (name.endsWith('ies') && name.length > 3)
+    return `${name.slice(0, -3)}y`
+  if (name.endsWith('ses') || name.endsWith('xes') || name.endsWith('zes') || name.endsWith('ches') || name.endsWith('shes'))
+    return name.slice(0, -2)
+  if (name.endsWith('s') && !name.endsWith('ss') && name.length > 1)
+    return name.slice(0, -1)
+  return name
+}
+
+function pluralizeSimple(name: string): string {
+  if (name.endsWith('y') && !/[aeiou]y$/i.test(name))
+    return `${name.slice(0, -1)}ies`
+  if (/(?:s|x|z|ch|sh)$/i.test(name))
+    return `${name}es`
+  return `${name}s`
+}
+
+export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Record<string, string>): any | undefined {
+  if (!nameOrAlias) return undefined
+
+  const mapped = localMorphMap?.[nameOrAlias] ?? morphMapStore().get(nameOrAlias)
+  const lookup = mapped ?? nameOrAlias
+
+  const direct = getModel(lookup)
+  if (direct) return direct
+
+  const registry = getModelRegistry()
+  const lower = lookup.toLowerCase()
+  const snake = snakeCase(lookup)
+  const singular = singularizeSimple(snake)
+
+  for (const [key, model] of Object.entries(registry)) {
+    const def = (model as any)?.getDefinition?.() ?? (model as any)?.definition ?? model
+    const modelName = String(def?.name ?? key)
+    const table = String(def?.table ?? '')
+    if (
+      modelName === lookup
+      || modelName.toLowerCase() === lower
+      || snakeCase(modelName) === snake
+      || snakeCase(modelName) === singular
+      || table === lookup
+      || table === snake
+      || singularizeSimple(table) === singular
+    ) {
+      return model
+    }
+  }
+
+  return undefined
+}
+
+function getDefinitionOf(model: any): Record<string, any> | undefined {
+  if (!model) return undefined
+  return model.getDefinition?.() ?? model.definition ?? model
+}
+
+function modelHasSoftDeletes(def: Record<string, any> | undefined): boolean {
+  const traits = def?.traits
+  return Boolean(traits?.useSoftDeletes || traits?.softDeletable)
+}
+
+// =============================================================================
+// Relation Metadata Resolution
+// =============================================================================
+
+export type OrmRelationType =
+  | 'hasMany'
+  | 'hasOne'
+  | 'belongsTo'
+  | 'belongsToMany'
+  | 'hasManyThrough'
+  | 'hasOneThrough'
+  | 'morphMany'
+  | 'morphOne'
+  | 'morphTo'
+  | 'morphToMany'
+  | 'morphedByMany'
+  | 'hasOneOfMany'
+
+export interface ResolvedOrmRelation {
+  name: string
+  type: OrmRelationType
+  relatedModelName?: string
+  relatedTable?: string
+  relatedPrimaryKey?: string
+  foreignKey: string
+  localKey: string
+  // belongsToMany / morphToMany / morphedByMany
+  pivotTable?: string
+  pivotFkParent?: string
+  pivotFkRelated?: string
+  // through
+  throughModelName?: string
+  throughTable?: string
+  throughForeignKey?: string
+  throughLocalKey?: string
+  targetForeignKey?: string
+  // morph
+  morphTypeColumn?: string
+  morphIdColumn?: string
+  morphTypeValues?: string[]
+  morphMap?: Record<string, string>
+  // hasOneOfMany / latestOfMany / oldestOfMany
+  ofManyAggregate?: 'max' | 'min'
+  ofManyColumn?: string
+  ofManyWhere?: (q: any) => any
+  // withDefault option on belongsTo / hasOne
+  withDefault?: boolean | Record<string, unknown> | ((related: any, parent: any) => any)
+}
+
+function relationNameMatches(declaredKey: string, modelName: string | undefined, requested: string): boolean {
+  if (declaredKey === requested) return true
+  const reqSnake = snakeCase(requested)
+  const keySnake = snakeCase(declaredKey)
+  if (keySnake === reqSnake) return true
+  if (modelName) {
+    const modelSnake = snakeCase(modelName)
+    if (requested === modelName || reqSnake === modelSnake || reqSnake === pluralizeSimple(modelSnake) || reqSnake === `${modelSnake}s`)
+      return true
+  }
+  return false
+}
+
+export function resolveOrmRelation(definition: Record<string, any>, relationName: string): ResolvedOrmRelation | null {
+  const pk = definition.primaryKey || 'id'
+  const parentSnake = snakeCase(definition.name || singularizeSimple(definition.table || 'model'))
+
+  // 1. hasOneOfMany / latestOfMany / oldestOfMany
+  for (const [kind, defaultAgg] of [
+    ['hasOneOfMany', 'max'],
+    ['latestOfMany', 'max'],
+    ['oldestOfMany', 'min'],
+  ] as const) {
+    const bag = definition[kind]
+    if (!bag || typeof bag !== 'object') continue
+    for (const [key, entry] of Object.entries(bag as Record<string, any>)) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, undefined, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const fk = (typeof entry === 'object' && entry?.foreignKey) || `${parentSnake}_id`
+      const localKey = (typeof entry === 'object' && entry?.localKey) || pk
+      const aggregate: 'max' | 'min' = (typeof entry === 'object' && entry?.aggregate) || defaultAgg
+      const column: string = (typeof entry === 'object' && entry?.column) || relatedPk
+      const whereFn = typeof entry === 'object' && typeof entry?.where === 'function' ? entry.where : undefined
+      return {
+        name: key,
+        type: 'hasOneOfMany',
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey: fk,
+        localKey,
+        ofManyAggregate: aggregate,
+        ofManyColumn: column,
+        ofManyWhere: whereFn,
+      }
+    }
+  }
+
+  // 2. morphTo
+  const morphTo = definition.morphTo
+  if (morphTo) {
+    const entries: Array<[string, any]> = Array.isArray(morphTo)
+      ? morphTo.map((item) => typeof item === 'string' ? [item, {}] : [item.name ?? 'morphable', item])
+      : typeof morphTo === 'object'
+        ? Object.entries(morphTo as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      if (!relationNameMatches(key, undefined, relationName)) continue
+      const base = snakeCase(key)
+      const typeCol = (typeof entry === 'object' && !Array.isArray(entry) && entry?.typeColumn) || `${base}_type`
+      const idCol = (typeof entry === 'object' && !Array.isArray(entry) && entry?.idColumn) || `${base}_id`
+      const morphMap = typeof entry === 'object' && !Array.isArray(entry) ? entry?.morphMap : undefined
+      return {
+        name: key,
+        type: 'morphTo',
+        foreignKey: idCol,
+        localKey: 'id',
+        morphTypeColumn: typeCol,
+        morphIdColumn: idCol,
+        morphMap,
+      }
+    }
+  }
+
+  // 3. morphToMany
+  const morphToMany = definition.morphToMany
+  if (morphToMany) {
+    const entries: Array<[string, any]> = Array.isArray(morphToMany)
+      ? morphToMany.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof morphToMany === 'object'
+        ? Object.entries(morphToMany as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
+      const morphName = (typeof entry === 'object' && entry?.name) || `${relatedSnake}able`
+      const pivotTable = (typeof entry === 'object' && entry?.table) || pluralizeSimple(morphName)
+      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
+      const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${morphName}_id`
+      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${relatedSnake}_id`
+      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
+      const morphTypeValues = explicitType
+        ? [explicitType]
+        : [...new Set([definition.name, definition.table, parentSnake].filter(Boolean))]
+      return {
+        name: key,
+        type: 'morphToMany',
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey: pivotFkParent,
+        localKey: pk,
+        pivotTable,
+        pivotFkParent,
+        pivotFkRelated,
+        morphTypeColumn,
+        morphTypeValues,
+      }
+    }
+  }
+
+  // 4. morphedByMany
+  const morphedByMany = definition.morphedByMany
+  if (morphedByMany) {
+    const entries: Array<[string, any]> = Array.isArray(morphedByMany)
+      ? morphedByMany.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof morphedByMany === 'object'
+        ? Object.entries(morphedByMany as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
+      const morphName = (typeof entry === 'object' && entry?.name) || `${parentSnake}able`
+      const pivotTable = (typeof entry === 'object' && entry?.table) || pluralizeSimple(morphName)
+      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
+      const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${parentSnake}_id`
+      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${morphName}_id`
+      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
+      const morphTypeValues = explicitType
+        ? [explicitType]
+        : [...new Set([modelName, relDef?.name, relatedTable, relatedSnake].filter(Boolean))]
+      return {
+        name: key,
+        type: 'morphedByMany',
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey: pivotFkParent,
+        localKey: pk,
+        pivotTable,
+        pivotFkParent,
+        pivotFkRelated,
+        morphTypeColumn,
+        morphTypeValues,
+      }
+    }
+  }
+
+  // 5. morphMany / morphOne
+  for (const kind of ['morphMany', 'morphOne'] as const) {
+    const bag = definition[kind]
+    if (!bag) continue
+    const entries: Array<[string, any]> = Array.isArray(bag)
+      ? bag.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'morphMany' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof bag === 'object'
+        ? Object.entries(bag as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const morphName = (typeof entry === 'object' && entry?.morphName) || snakeCase(key)
+      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
+      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${morphName}_id`
+      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
+      const morphTypeValues = explicitType
+        ? [explicitType]
+        : [...new Set([definition.name, definition.table, parentSnake].filter(Boolean))]
+      return {
+        name: key,
+        type: kind,
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey,
+        localKey: pk,
+        morphTypeColumn,
+        morphTypeValues,
+      }
+    }
+  }
+
+  // 6. hasMany / hasOne
+  for (const kind of ['hasMany', 'hasOne'] as const) {
+    const bag = definition[kind]
+    if (!bag) continue
+    const entries: Array<[string, any]> = Array.isArray(bag)
+      ? bag.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'hasMany' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof bag === 'object'
+        ? Object.entries(bag as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      let inferredFk: string | undefined
+      if (!(typeof entry === 'object' && entry?.foreignKey) && relDef?.belongsTo) {
+        const bt = relDef.belongsTo
+        const btEntries: any[] = Array.isArray(bt) ? bt : Object.values(bt as Record<string, any>)
+        const inverse = btEntries.find(e => (typeof e === 'object' && e?.model === definition.name && typeof e?.foreignKey === 'string'))
+        if (inverse) inferredFk = inverse.foreignKey
+      }
+      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || inferredFk || `${parentSnake}_id`
+      const localKey = (typeof entry === 'object' && entry?.localKey) || pk
+      const withDefault = kind === 'hasOne' && typeof entry === 'object' ? entry?.withDefault : undefined
+      return {
+        name: key,
+        type: kind,
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey,
+        localKey,
+        ...(withDefault !== undefined ? { withDefault } : {}),
+      }
+    }
+  }
+
+  // 7. belongsTo
+  const belongsTo = definition.belongsTo
+  if (belongsTo) {
+    const entries: Array<[string, any]> = Array.isArray(belongsTo)
+      ? belongsTo.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || snakeCase(modelName)
+          return [relName, item]
+        })
+      : typeof belongsTo === 'object'
+        ? Object.entries(belongsTo as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${snakeCase(modelName || key)}_id`
+      const ownerKey = (typeof entry === 'object' && entry?.ownerKey) || relatedPk
+      const withDefault = typeof entry === 'object' ? entry?.withDefault : undefined
+      return {
+        name: key,
+        type: 'belongsTo',
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey,
+        localKey: ownerKey,
+        ...(withDefault !== undefined ? { withDefault } : {}),
+      }
+    }
+  }
+
+  // 8. belongsToMany
+  const belongsToMany = definition.belongsToMany
+  if (belongsToMany) {
+    const entries: Array<[string, any]> = Array.isArray(belongsToMany)
+      ? belongsToMany.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof belongsToMany === 'object'
+        ? Object.entries(belongsToMany as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const relatedPk = relDef?.primaryKey ?? 'id'
+      const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
+      let pivotTable: string
+      if (typeof entry === 'object' && entry?.table) {
+        pivotTable = entry.table
+      }
+      else if (typeof entry === 'object' && entry?.through) {
+        const throughDef = getDefinitionOf(resolveRegisteredModel(entry.through))
+        pivotTable = throughDef?.table ?? pluralizeSimple(snakeCase(entry.through))
+      }
+      else {
+        pivotTable = [parentSnake, relatedSnake].sort().join('_')
+      }
+      const pivotFkParent = (typeof entry === 'object' && entry?.foreignKey) || `${parentSnake}_id`
+      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedKey) || `${relatedSnake}_id`
+      return {
+        name: key,
+        type: 'belongsToMany',
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relatedPk,
+        foreignKey: pivotFkParent,
+        localKey: pk,
+        pivotTable,
+        pivotFkParent,
+        pivotFkRelated,
+      }
+    }
+  }
+
+  // 9. hasManyThrough / hasOneThrough
+  for (const kind of ['hasManyThrough', 'hasOneThrough'] as const) {
+    const bag = definition[kind]
+    if (!bag) continue
+    const entries: Array<[string, any]> = Array.isArray(bag)
+      ? bag.map((item) => {
+          const modelName = typeof item === 'string' ? item : item?.model
+          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'hasManyThrough' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+          return [relName, item]
+        })
+      : typeof bag === 'object'
+        ? Object.entries(bag as Record<string, any>)
+        : []
+    for (const [key, entry] of entries) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!relationNameMatches(key, modelName, relationName)) continue
+      const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
+      const relDef = getDefinitionOf(relatedModel)
+      const throughModelName = typeof entry === 'object' ? entry?.through : undefined
+      const throughModel = throughModelName ? resolveRegisteredModel(throughModelName) : undefined
+      const throughDef = getDefinitionOf(throughModel)
+      const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
+      const throughTable = throughDef?.table ?? (throughModelName ? pluralizeSimple(snakeCase(throughModelName)) : '')
+      const throughSnake = snakeCase(throughModelName || singularizeSimple(throughTable))
+      return {
+        name: key,
+        type: kind,
+        relatedModelName: modelName,
+        relatedTable,
+        relatedPrimaryKey: relDef?.primaryKey ?? 'id',
+        foreignKey: (typeof entry === 'object' && entry?.firstKey) || `${parentSnake}_id`,
+        localKey: (typeof entry === 'object' && entry?.localKey) || pk,
+        throughModelName,
+        throughTable,
+        throughForeignKey: (typeof entry === 'object' && entry?.firstKey) || `${parentSnake}_id`,
+        throughLocalKey: (typeof entry === 'object' && entry?.secondLocalKey) || throughDef?.primaryKey || 'id',
+        targetForeignKey: (typeof entry === 'object' && entry?.secondKey) || `${throughSnake}_id`,
+      }
+    }
+  }
+
+  return null
+}
+
+/** Collect all declared relation names on a model definition (for strict lazy-loading checks). */
+export function getDeclaredRelationNames(definition: Record<string, any> | undefined): Set<string> {
+  const names = new Set<string>()
+  if (!definition) return names
+
+  const addEntry = (key: string | undefined, modelName: string | undefined, plural: boolean) => {
+    if (key) {
+      names.add(key)
+      names.add(snakeCase(key))
+    }
+    if (modelName) {
+      const s = snakeCase(modelName)
+      names.add(plural ? pluralizeSimple(s) : s)
+      names.add(plural ? `${s}s` : s)
+    }
+  }
+
+  const scan = (bag: unknown, plural: boolean) => {
+    if (!bag) return
+    if (Array.isArray(bag)) {
+      for (const item of bag) {
+        if (typeof item === 'string') addEntry(undefined, item, plural)
+        else if (item && typeof item === 'object') addEntry((item as any).relationName, (item as any).model, plural)
+      }
+    }
+    else if (typeof bag === 'object') {
+      for (const [k, v] of Object.entries(bag as Record<string, any>)) {
+        const modelName = typeof v === 'string' ? v : v?.model
+        addEntry(k, modelName, plural)
+      }
+    }
+  }
+
+  scan(definition.hasMany, true)
+  scan(definition.hasOne, false)
+  scan(definition.belongsTo, false)
+  scan(definition.belongsToMany, true)
+  scan(definition.hasManyThrough, true)
+  scan(definition.hasOneThrough, false)
+  scan(definition.morphMany, true)
+  scan(definition.morphOne, false)
+  scan(definition.morphToMany, true)
+  scan(definition.morphedByMany, true)
+
+  for (const kind of ['morphTo', 'hasOneOfMany', 'latestOfMany', 'oldestOfMany'] as const) {
+    const bag = definition[kind]
+    if (Array.isArray(bag)) {
+      for (const item of bag) {
+        const key = typeof item === 'string' ? item : item?.name
+        if (key) {
+          names.add(key)
+          names.add(snakeCase(key))
+        }
+      }
+    }
+    else if (bag && typeof bag === 'object') {
+      for (const key of Object.keys(bag)) {
+        names.add(key)
+        names.add(snakeCase(key))
+      }
+    }
+  }
+
+  return names
+}
+
+// =============================================================================
+// Constrained & Nested Dot-Path `with()` Parsing and Batch Eager Loading
+// =============================================================================
+
+export type WithConstraint = (query: any) => any
+export type WithInput = string | readonly string[] | Record<string, WithConstraint | undefined>
+
+export interface WithTreeNode {
+  name: string
+  constraint?: WithConstraint
+  children: Map<string, WithTreeNode>
+}
+
+export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]): void {
+  const insertPath = (dotPath: string, constraint?: WithConstraint) => {
+    const segments = dotPath.split('.').map(s => s.trim()).filter(Boolean)
+    if (segments.length === 0) return
+    let current = target
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i]!
+      let node = current.get(seg)
+      if (!node) {
+        node = { name: seg, children: new Map() }
+        current.set(seg, node)
+      }
+      if (i === segments.length - 1 && constraint) {
+        const prev = node.constraint
+        node.constraint = prev
+          ? (q: any) => {
+              const r1 = prev(q) ?? q
+              return constraint(r1) ?? r1
+            }
+          : constraint
+      }
+      current = node.children
+    }
+  }
+
+  for (const arg of args) {
+    if (typeof arg === 'string') {
+      insertPath(arg)
+    }
+    else if (Array.isArray(arg)) {
+      for (const item of arg) {
+        if (typeof item === 'string') insertPath(item)
+        else if (item && typeof item === 'object') mergeWithArgs(target, [item])
+      }
+    }
+    else if (arg && typeof arg === 'object') {
+      for (const [path, cb] of Object.entries(arg as Record<string, WithConstraint | undefined>)) {
+        insertPath(path, typeof cb === 'function' ? cb : undefined)
+      }
+    }
+  }
+}
+
+function getRawAttr(instance: any, col: string): unknown {
+  if (!instance) return undefined
+  if (instance._attributes && col in instance._attributes) return instance._attributes[col]
+  return instance[col]
+}
+
+function setInstanceRelation(instance: any, name: string, value: any): void {
+  if (typeof instance.setRelation === 'function') {
+    instance.setRelation(name, value)
+    return
+  }
+  instance._relations ??= {}
+  instance._relations[name] = value
+}
+
+function hasLoadedRelation(instance: any, name: string): boolean {
+  const rels = instance?._relations
+  return Boolean(rels && Object.hasOwn(rels, name))
+}
+
+function getLoadedRelation(instance: any, name: string): any {
+  const rels = instance?._relations
+  return rels ? rels[name] : undefined
+}
+
+function buildDefaultRelation(
+  rel: ResolvedOrmRelation,
+  targetModel: any,
+  parent: any,
+): any {
+  const spec = rel.withDefault
+  if (!spec) return null
+
+  const makeInstance = (attrs: Record<string, unknown> = {}) => {
+    if (targetModel && typeof targetModel.make === 'function') {
+      const inst = targetModel.make(attrs)
+      if (inst && typeof inst === 'object') {
+        ;(inst as any)._exists = false
+      }
+      return inst
+    }
+    return { ...attrs }
+  }
+
+  if (typeof spec === 'function') {
+    const base = makeInstance({})
+    const result = spec(base, parent)
+    if (result !== undefined && result !== null && result !== base) {
+      if (typeof result === 'object' && !('_attributes' in result) && targetModel && typeof targetModel.make === 'function') {
+        return makeInstance(result as Record<string, unknown>)
+      }
+      return result
+    }
+    return base
+  }
+
+  if (typeof spec === 'object') {
+    return makeInstance({ ...spec })
+  }
+
+  return makeInstance({})
+}
+
+function hydrateWithModel(relatedModel: any, rows: Record<string, unknown>[]): any[] {
+  if (!relatedModel || typeof relatedModel.make !== 'function') return rows
+  return rows.map((row) => {
+    const inst = relatedModel.make(row)
+    // Mark as existing DB record with clean original snapshot
+    if (inst && typeof inst === 'object') {
+      ;(inst as any)._exists = true
+      if ((inst as any)._attributes) {
+        Object.assign((inst as any)._attributes, row)
+        ;(inst as any)._original = null
+      }
+    }
+    return inst
+  })
+}
+
+/**
+ * Extract the WHERE clause and bound params produced by running a constraint
+ * callback against a model's query builder.
+ */
+function extractConstraintWhere(relatedModel: any, constraint?: WithConstraint): { whereSql: string, params: unknown[] } {
+  const baseQb = typeof relatedModel?.query === 'function' ? relatedModel.query() : null
+  if (!baseQb) return { whereSql: '', params: [] }
+  const constrained = constraint ? (constraint(baseQb) ?? baseQb) : baseQb
+  if (typeof constrained.toSql !== 'function') return { whereSql: '', params: [] }
+  const built = constrained.toSql() as { sql: string, params: unknown[] }
+  const match = built.sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
+  return {
+    whereSql: match ? match[1]!.trim() : '',
+    params: built.params ?? [],
+  }
+}
+
+async function runModelQuery(relatedModel: any, build: (qb: any) => any): Promise<any[]> {
+  let qb = relatedModel.query()
+  qb = build(qb) ?? qb
+  const res = await qb.get()
+  return Array.isArray(res) ? res : []
+}
+
+async function loadSingleNode(
+  instances: any[],
+  definition: Record<string, any>,
+  node: WithTreeNode,
+  missingOnly: boolean,
+): Promise<void> {
+  if (instances.length === 0) return
+
+  const rel = resolveOrmRelation(definition, node.name)
+  if (!rel)
+    throw new Error(`[ORM] Unknown relation '${node.name}' on model '${definition.name}'`)
+
+  const toLoad = missingOnly ? instances.filter(inst => !hasLoadedRelation(inst, node.name)) : instances
+  const loadedChildrenByModel = new Map<Record<string, any>, any[]>()
+
+  const collectForRecursion = (relDef: Record<string, any> | undefined, items: any[]) => {
+    if (!relDef || items.length === 0) return
+    let bucket = loadedChildrenByModel.get(relDef)
+    if (!bucket) {
+      bucket = []
+      loadedChildrenByModel.set(relDef, bucket)
+    }
+    bucket.push(...items)
+  }
+
+  // If some instances ALREADY had the relation loaded and we have nested children,
+  // still gather those already-loaded children for recursive `loadMissing('a.b')`!
+  if (missingOnly && node.children.size > 0) {
+    for (const inst of instances) {
+      if (!hasLoadedRelation(inst, node.name)) continue
+      const existing = getLoadedRelation(inst, node.name)
+      const list = Array.isArray(existing) ? existing : (existing ? [existing] : [])
+      for (const child of list) {
+        const childDef = child?._definition
+        if (childDef) collectForRecursion(childDef, [child])
+      }
+    }
+  }
+
+  if (toLoad.length > 0) {
+    if (rel.type === 'morphTo') {
+      const typeCol = rel.morphTypeColumn!
+      const idCol = rel.morphIdColumn!
+      // Group parent instances by target morph type
+      const byType = new Map<string, { instances: any[], ids: Set<unknown> }>()
+      for (const inst of toLoad) {
+        const typeVal = getRawAttr(inst, typeCol)
+        const idVal = getRawAttr(inst, idCol)
+        if (typeVal == null || idVal == null) {
+          setInstanceRelation(inst, node.name, null)
+          continue
+        }
+        const key = String(typeVal)
+        let group = byType.get(key)
+        if (!group) {
+          group = { instances: [], ids: new Set() }
+          byType.set(key, group)
+        }
+        group.instances.push(inst)
+        group.ids.add(idVal)
+      }
+
+      for (const [typeKey, group] of byType.entries()) {
+        const targetModel = resolveRegisteredModel(typeKey, rel.morphMap)
+        if (!targetModel) {
+          for (const inst of group.instances) setInstanceRelation(inst, node.name, null)
+          continue
+        }
+        const targetDef = getDefinitionOf(targetModel)!
+        const targetPk = targetDef.primaryKey || 'id'
+        const ids = [...group.ids]
+        const rows = await runModelQuery(targetModel, (q) => {
+          let qb = q.whereIn(targetPk, ids)
+          if (node.constraint) qb = node.constraint(qb) ?? qb
+          return qb
+        })
+        const byId = new Map<string, any>()
+        for (const r of rows) byId.set(String(getRawAttr(r, targetPk)), r)
+        for (const inst of group.instances) {
+          const target = byId.get(String(getRawAttr(inst, idCol))) ?? null
+          setInstanceRelation(inst, node.name, target)
+        }
+        collectForRecursion(targetDef, rows)
+      }
+    }
+    else if (rel.type === 'hasOneOfMany') {
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const targetPk = targetDef.primaryKey || 'id'
+      const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+      if (parentIds.length === 0) {
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, null)
+      }
+      else {
+        assertSafeIdentifier(rel.relatedTable!, { context: 'hasOneOfMany relatedTable' })
+        assertSafeIdentifier(rel.foreignKey, { context: 'hasOneOfMany foreignKey' })
+        assertSafeIdentifier(rel.ofManyColumn!, { context: 'hasOneOfMany column' })
+        assertSafeIdentifier(targetPk, { context: 'hasOneOfMany primaryKey' })
+
+        const combinedConstraint = (q: any) => {
+          let cur = q
+          if (rel.ofManyWhere) cur = rel.ofManyWhere(cur) ?? cur
+          if (node.constraint) cur = node.constraint(cur) ?? cur
+          return cur
+        }
+        const { whereSql, params: whereParams } = extractConstraintWhere(targetModel, combinedConstraint)
+        const aggFn = rel.ofManyAggregate === 'min' ? 'MIN' : 'MAX'
+        const placeholders = parentIds.map(() => '?').join(', ')
+        const extraWhere = whereSql ? ` AND (${whereSql})` : ''
+        const subSql = `SELECT ${rel.foreignKey} AS __fk, ${aggFn}(${rel.ofManyColumn!}) AS __agg FROM ${rel.relatedTable!} WHERE ${rel.foreignKey} IN (${placeholders})${extraWhere} GROUP BY ${rel.foreignKey}`
+        const fullSql = `SELECT r.* FROM ${rel.relatedTable!} r INNER JOIN (${subSql}) __om ON r.${rel.foreignKey} = __om.__fk AND r.${rel.ofManyColumn!} = __om.__agg WHERE r.${rel.foreignKey} IN (${placeholders})${extraWhere.replace(/\b([a-z_][a-z0-9_]*)\b(?=\s*(=|!=|<>|<|>|<=|>=|IN|IS|LIKE))/gi, (m) => m.toUpperCase() === 'AND' || m.toUpperCase() === 'OR' || m.toUpperCase() === 'NOT' ? m : `r.${m}`)}`
+        const allParams = [...parentIds, ...whereParams, ...parentIds, ...whereParams]
+        const rawRows = await executeOrmSql(fullSql, allParams)
+        const hydrated = hydrateWithModel(targetModel, rawRows)
+
+        // Deterministic tie-breaking by primary key if multiple rows share the same agg column value
+        const winners = new Map<string, any>()
+        for (const row of hydrated) {
+          const fkVal = String(getRawAttr(row, rel.foreignKey))
+          const prev = winners.get(fkVal)
+          if (!prev) {
+            winners.set(fkVal, row)
+          }
+          else {
+            const curPk = Number(getRawAttr(row, targetPk))
+            const prevPk = Number(getRawAttr(prev, targetPk))
+            if ((rel.ofManyAggregate === 'min' && curPk < prevPk) || (rel.ofManyAggregate !== 'min' && curPk > prevPk))
+              winners.set(fkVal, row)
+          }
+        }
+        for (const inst of toLoad) {
+          const parentId = getRawAttr(inst, rel.localKey)
+          setInstanceRelation(inst, node.name, parentId != null ? (winners.get(String(parentId)) ?? null) : null)
+        }
+        collectForRecursion(targetDef, [...winners.values()])
+      }
+    }
+    else if (rel.type === 'morphToMany' || rel.type === 'morphedByMany') {
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const targetPk = targetDef.primaryKey || 'id'
+      const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+      if (parentIds.length === 0) {
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
+      }
+      else {
+        assertSafeIdentifier(rel.pivotTable!, { context: 'morph pivot table' })
+        assertSafeIdentifier(rel.pivotFkParent!, { context: 'morph pivot parent FK' })
+        assertSafeIdentifier(rel.pivotFkRelated!, { context: 'morph pivot related FK' })
+        assertSafeIdentifier(rel.morphTypeColumn!, { context: 'morph type column' })
+
+        const parentPlaceholders = parentIds.map(() => '?').join(', ')
+        const typeValues = rel.morphTypeValues ?? []
+        const typePlaceholders = typeValues.map(() => '?').join(', ')
+        const typeClause = typeValues.length > 0 ? ` AND ${rel.morphTypeColumn!} IN (${typePlaceholders})` : ''
+        const pivotRows = await executeOrmSql(
+          `SELECT * FROM ${rel.pivotTable!} WHERE ${rel.pivotFkParent!} IN (${parentPlaceholders})${typeClause}`,
+          [...parentIds, ...typeValues],
+        )
+
+        const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
+        if (relatedIds.length === 0) {
+          for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
+        }
+        else {
+          const relatedRows = await runModelQuery(targetModel, (q) => {
+            let qb = q.whereIn(targetPk, relatedIds)
+            if (node.constraint) qb = node.constraint(qb) ?? qb
+            return qb
+          })
+          const byId = new Map<string, any>()
+          for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
+
+          const byParent = new Map<string, any[]>()
+          for (const pRow of pivotRows) {
+            const pKey = String(pRow[rel.pivotFkParent!])
+            const rObj = byId.get(String(pRow[rel.pivotFkRelated!]))
+            if (!rObj) continue
+            let arr = byParent.get(pKey)
+            if (!arr) {
+              arr = []
+              byParent.set(pKey, arr)
+            }
+            arr.push(rObj)
+          }
+
+          for (const inst of toLoad) {
+            const pId = getRawAttr(inst, rel.localKey)
+            setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
+          }
+          collectForRecursion(targetDef, relatedRows)
+        }
+      }
+    }
+    else if (rel.type === 'belongsToMany') {
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const targetPk = targetDef.primaryKey || 'id'
+      const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+      if (parentIds.length === 0) {
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
+      }
+      else {
+        assertSafeIdentifier(rel.pivotTable!, { context: 'belongsToMany pivot table' })
+        assertSafeIdentifier(rel.pivotFkParent!, { context: 'belongsToMany pivot parent FK' })
+        assertSafeIdentifier(rel.pivotFkRelated!, { context: 'belongsToMany pivot related FK' })
+        const placeholders = parentIds.map(() => '?').join(', ')
+        const pivotRows = await executeOrmSql(
+          `SELECT * FROM ${rel.pivotTable!} WHERE ${rel.pivotFkParent!} IN (${placeholders})`,
+          parentIds,
+        )
+        const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
+        if (relatedIds.length === 0) {
+          for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
+        }
+        else {
+          const relatedRows = await runModelQuery(targetModel, (q) => {
+            let qb = q.whereIn(targetPk, relatedIds)
+            if (node.constraint) qb = node.constraint(qb) ?? qb
+            return qb
+          })
+          const byId = new Map<string, any>()
+          for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
+          const byParent = new Map<string, any[]>()
+          for (const pRow of pivotRows) {
+            const pKey = String(pRow[rel.pivotFkParent!])
+            const rObj = byId.get(String(pRow[rel.pivotFkRelated!]))
+            if (!rObj) continue
+            let arr = byParent.get(pKey)
+            if (!arr) {
+              arr = []
+              byParent.set(pKey, arr)
+            }
+            arr.push(rObj)
+          }
+          for (const inst of toLoad) {
+            const pId = getRawAttr(inst, rel.localKey)
+            setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
+          }
+          collectForRecursion(targetDef, relatedRows)
+        }
+      }
+    }
+    else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+      if (parentIds.length === 0 || !rel.throughTable) {
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? null : [])
+      }
+      else {
+        assertSafeIdentifier(rel.throughTable, { context: 'through table' })
+        assertSafeIdentifier(rel.throughForeignKey!, { context: 'through foreign key' })
+        assertSafeIdentifier(rel.throughLocalKey!, { context: 'through local key' })
+        const placeholders = parentIds.map(() => '?').join(', ')
+        const throughRows = await executeOrmSql(
+          `SELECT ${rel.throughForeignKey!}, ${rel.throughLocalKey!} FROM ${rel.throughTable} WHERE ${rel.throughForeignKey!} IN (${placeholders})`,
+          parentIds,
+        )
+        const throughKeys = [...new Set(throughRows.map(r => r[rel.throughLocalKey!]).filter(v => v != null))]
+        if (throughKeys.length === 0) {
+          for (const inst of toLoad) setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? null : [])
+        }
+        else {
+          const relatedRows = await runModelQuery(targetModel, (q) => {
+            let qb = q.whereIn(rel.targetForeignKey!, throughKeys)
+            if (node.constraint) qb = node.constraint(qb) ?? qb
+            return qb
+          })
+          const throughToParent = new Map<string, unknown>()
+          for (const tr of throughRows) throughToParent.set(String(tr[rel.throughLocalKey!]), tr[rel.throughForeignKey!])
+          const byParent = new Map<string, any[]>()
+          for (const r of relatedRows) {
+            const pId = throughToParent.get(String(getRawAttr(r, rel.targetForeignKey!)))
+            if (pId == null) continue
+            const pKey = String(pId)
+            let arr = byParent.get(pKey)
+            if (!arr) {
+              arr = []
+              byParent.set(pKey, arr)
+            }
+            arr.push(r)
+          }
+          for (const inst of toLoad) {
+            const pId = getRawAttr(inst, rel.localKey)
+            const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
+            setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? (list[0] ?? null) : list)
+          }
+          collectForRecursion(targetDef, relatedRows)
+        }
+      }
+    }
+    else if (rel.type === 'belongsTo') {
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const fkIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.foreignKey)).filter(v => v != null))]
+      if (fkIds.length === 0) {
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, buildDefaultRelation(rel, targetModel, inst))
+      }
+      else {
+        const relatedRows = await runModelQuery(targetModel, (q) => {
+          let qb = q.whereIn(rel.localKey, fkIds)
+          if (node.constraint) qb = node.constraint(qb) ?? qb
+          return qb
+        })
+        const byId = new Map<string, any>()
+        for (const r of relatedRows) byId.set(String(getRawAttr(r, rel.localKey)), r)
+        for (const inst of toLoad) {
+          const fk = getRawAttr(inst, rel.foreignKey)
+          const matched = fk != null ? (byId.get(String(fk)) ?? null) : null
+          setInstanceRelation(inst, node.name, matched ?? buildDefaultRelation(rel, targetModel, inst))
+        }
+        collectForRecursion(targetDef, relatedRows)
+      }
+    }
+    else {
+      // hasMany, hasOne, morphMany, morphOne
+      const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      if (!targetModel)
+        throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+      const targetDef = getDefinitionOf(targetModel)!
+      const isSingle = rel.type === 'hasOne' || rel.type === 'morphOne'
+      const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+      if (parentIds.length === 0) {
+        for (const inst of toLoad) {
+          setInstanceRelation(inst, node.name, isSingle ? buildDefaultRelation(rel, targetModel, inst) : [])
+        }
+      }
+      else {
+        const relatedRows = await runModelQuery(targetModel, (q) => {
+          let qb = q.whereIn(rel.foreignKey, parentIds)
+          if (rel.morphTypeColumn && rel.morphTypeValues && rel.morphTypeValues.length > 0) {
+            qb = rel.morphTypeValues.length === 1
+              ? qb.where(rel.morphTypeColumn, rel.morphTypeValues[0])
+              : qb.whereIn(rel.morphTypeColumn, rel.morphTypeValues)
+          }
+          if (node.constraint) qb = node.constraint(qb) ?? qb
+          return qb
+        })
+        const byParent = new Map<string, any[]>()
+        for (const r of relatedRows) {
+          const fkVal = String(getRawAttr(r, rel.foreignKey))
+          let arr = byParent.get(fkVal)
+          if (!arr) {
+            arr = []
+            byParent.set(fkVal, arr)
+          }
+          arr.push(r)
+        }
+        for (const inst of toLoad) {
+          const pId = getRawAttr(inst, rel.localKey)
+          const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
+          setInstanceRelation(
+            inst,
+            node.name,
+            isSingle ? (list[0] ?? buildDefaultRelation(rel, targetModel, inst)) : list,
+          )
+        }
+        collectForRecursion(targetDef, relatedRows)
+      }
+    }
+  }
+
+  // Recursively load nested children
+  if (node.children.size > 0) {
+    for (const [childDef, childInstances] of loadedChildrenByModel.entries()) {
+      await loadRelationTree(childInstances, childDef, node.children, { missingOnly })
+    }
+  }
+}
+
+export async function loadRelationTree(
+  instances: any[],
+  definition: Record<string, any>,
+  tree: Map<string, WithTreeNode>,
+  options: { missingOnly?: boolean } = {},
+): Promise<void> {
+  if (instances.length === 0 || tree.size === 0) return
+  for (const node of tree.values()) {
+    await loadSingleNode(instances, definition, node, Boolean(options.missingOnly))
+  }
+}
+
+/** Batch-eager-load relations onto a collection of already-fetched model instances. */
+export async function loadRelations<T extends object>(instances: T[], ...relations: WithInput[]): Promise<T[]> {
+  if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
+  const tree = new Map<string, WithTreeNode>()
+  mergeWithArgs(tree, relations)
+  const firstDef = (instances[0] as any)?._definition
+  if (!firstDef) return instances
+  await loadRelationTree(instances, firstDef, tree, { missingOnly: false })
+  return instances
+}
+
+/** Batch-eager-load only missing relations onto a collection of already-fetched model instances. */
+export async function loadMissingRelations<T extends object>(instances: T[], ...relations: WithInput[]): Promise<T[]> {
+  if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
+  const tree = new Map<string, WithTreeNode>()
+  mergeWithArgs(tree, relations)
+  const firstDef = (instances[0] as any)?._definition
+  if (!firstDef) return instances
+  await loadRelationTree(instances, firstDef, tree, { missingOnly: true })
+  return instances
+}
+
+// =============================================================================
+// Relation Aggregates (withCount, withSum, withAvg, withMin, withMax, withExists)
+// =============================================================================
+
+export type AggregateKind = 'count' | 'sum' | 'avg' | 'min' | 'max' | 'exists'
+
+export interface RelationAggregateSpec {
+  kind: AggregateKind
+  relation: string
+  column?: string
+  alias: string
+  constraint?: WithConstraint
+}
+
+function parseRelationAndAlias(raw: string, kind: AggregateKind, column?: string): { relation: string, alias: string } {
+  const match = raw.trim().match(/^(\S+)\s+as\s+(\S+)$/i)
+  if (match) {
+    const relation = match[1]!
+    const alias = match[2]!
+    assertSafeIdentifier(alias, { context: `with${kind} alias` })
+    return { relation, alias }
+  }
+  const relation = raw.trim()
+  const base = snakeCase(relation)
+  let alias: string
+  if (kind === 'count') alias = `${base}_count`
+  else if (kind === 'exists') alias = `${base}_exists`
+  else alias = `${base}_${kind}_${snakeCase(column || 'id')}`
+  assertSafeIdentifier(alias, { context: `with${kind} alias` })
+  return { relation, alias }
+}
+
+export function parseAggregateSpecs(kind: AggregateKind, args: unknown[]): RelationAggregateSpec[] {
+  const specs: RelationAggregateSpec[] = []
+  if (kind === 'count' || kind === 'exists') {
+    for (const arg of args) {
+      if (typeof arg === 'string') {
+        const { relation, alias } = parseRelationAndAlias(arg, kind)
+        specs.push({ kind, relation, alias })
+      }
+      else if (Array.isArray(arg)) {
+        for (const item of arg) {
+          if (typeof item === 'string') {
+            const { relation, alias } = parseRelationAndAlias(item, kind)
+            specs.push({ kind, relation, alias })
+          }
+          else if (item && typeof item === 'object') {
+            specs.push(...parseAggregateSpecs(kind, [item]))
+          }
+        }
+      }
+      else if (arg && typeof arg === 'object') {
+        for (const [k, cb] of Object.entries(arg as Record<string, WithConstraint | undefined>)) {
+          const { relation, alias } = parseRelationAndAlias(k, kind)
+          specs.push({ kind, relation, alias, constraint: typeof cb === 'function' ? cb : undefined })
+        }
+      }
+    }
+    return specs
+  }
+
+  // sum / avg / min / max: (relation | { relation: cb }, column)
+  const [relArg, columnArg] = args
+  const column = typeof columnArg === 'string' ? columnArg : undefined
+  if (!column)
+    throw new TypeError(`[ORM] with${kind.charAt(0).toUpperCase() + kind.slice(1)}() requires a column name as the second argument`)
+  assertSafeIdentifier(column, { context: `with${kind} column` })
+
+  if (typeof relArg === 'string') {
+    const { relation, alias } = parseRelationAndAlias(relArg, kind, column)
+    specs.push({ kind, relation, column, alias })
+  }
+  else if (relArg && typeof relArg === 'object' && !Array.isArray(relArg)) {
+    for (const [k, cb] of Object.entries(relArg as Record<string, WithConstraint | undefined>)) {
+      const { relation, alias } = parseRelationAndAlias(k, kind, column)
+      specs.push({ kind, relation, column, alias, constraint: typeof cb === 'function' ? cb : undefined })
+    }
+  }
+
+  return specs
+}
+
+export async function attachRelationAggregates(
+  instances: any[],
+  definition: Record<string, any>,
+  specs: RelationAggregateSpec[],
+): Promise<void> {
+  if (instances.length === 0 || specs.length === 0) return
+
+  const setAggAttr = (inst: any, alias: string, value: unknown) => {
+    if (inst?._attributes && typeof inst._attributes === 'object') {
+      inst._attributes[alias] = value
+    }
+    else if (inst && typeof inst === 'object') {
+      inst[alias] = value
+    }
+  }
+
+  const defaultValueFor = (kind: AggregateKind): unknown => {
+    if (kind === 'count') return 0
+    if (kind === 'exists') return false
+    return null
+  }
+
+  const parseAggVal = (kind: AggregateKind, raw: unknown): unknown => {
+    if (kind === 'count') return Number(raw ?? 0)
+    if (kind === 'exists') return Number(raw ?? 0) > 0
+    if (raw == null) return null
+    if (kind === 'sum' || kind === 'avg') return Number(raw)
+    return raw
+  }
+
+  for (const spec of specs) {
+    const rel = resolveOrmRelation(definition, spec.relation)
+    if (!rel)
+      throw new Error(`[ORM] Unknown relation '${spec.relation}' on model '${definition.name}'`)
+
+    const parentKeyCol = rel.type === 'belongsTo' ? rel.foreignKey : rel.localKey
+    const parentKeys = [...new Set(instances.map(i => getRawAttr(i, parentKeyCol)).filter(v => v != null))]
+    if (parentKeys.length === 0) {
+      for (const inst of instances) setAggAttr(inst, spec.alias, defaultValueFor(spec.kind))
+      continue
+    }
+
+    const relatedModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+    const { whereSql: constraintWhere, params: constraintParams } = extractConstraintWhere(relatedModel, spec.constraint)
+
+    const aggExpr = spec.kind === 'count' || spec.kind === 'exists'
+      ? 'COUNT(*)'
+      : `${spec.kind.toUpperCase()}(r.${spec.column!})`
+
+    const placeholders = parentKeys.map(() => '?').join(', ')
+    let sql: string
+    let sqlParams: unknown[]
+
+    if (rel.type === 'belongsTo') {
+      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate table' })
+      assertSafeIdentifier(rel.localKey, { context: 'aggregate owner key' })
+      const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
+      sql = `SELECT r.${rel.localKey} AS __group_key, ${aggExpr} AS __agg_val FROM ${rel.relatedTable!} r WHERE r.${rel.localKey} IN (${placeholders})${extraWhere} GROUP BY r.${rel.localKey}`
+      sqlParams = [...parentKeys, ...constraintParams]
+    }
+    else if (rel.type === 'belongsToMany' || rel.type === 'morphToMany' || rel.type === 'morphedByMany') {
+      assertSafeIdentifier(rel.pivotTable!, { context: 'aggregate pivot table' })
+      assertSafeIdentifier(rel.pivotFkParent!, { context: 'aggregate pivot parent FK' })
+      assertSafeIdentifier(rel.pivotFkRelated!, { context: 'aggregate pivot related FK' })
+      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+      const relPk = rel.relatedPrimaryKey || 'id'
+      assertSafeIdentifier(relPk, { context: 'aggregate related PK' })
+
+      const whereParts = [`p.${rel.pivotFkParent!} IN (${placeholders})`]
+      sqlParams = [...parentKeys]
+      if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
+        assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
+        whereParts.push(`p.${rel.morphTypeColumn} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+        sqlParams.push(...rel.morphTypeValues)
+      }
+      if (constraintWhere) {
+        whereParts.push(`(${constraintWhere})`)
+        sqlParams.push(...constraintParams)
+      }
+      sql = `SELECT p.${rel.pivotFkParent!} AS __group_key, ${aggExpr} AS __agg_val FROM ${rel.pivotTable!} p INNER JOIN ${rel.relatedTable!} r ON r.${relPk} = p.${rel.pivotFkRelated!} WHERE ${whereParts.join(' AND ')} GROUP BY p.${rel.pivotFkParent!}`
+    }
+    else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
+      assertSafeIdentifier(rel.throughTable!, { context: 'aggregate through table' })
+      assertSafeIdentifier(rel.throughForeignKey!, { context: 'aggregate through FK' })
+      assertSafeIdentifier(rel.throughLocalKey!, { context: 'aggregate through local key' })
+      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+      assertSafeIdentifier(rel.targetForeignKey!, { context: 'aggregate target FK' })
+      const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
+      sql = `SELECT t.${rel.throughForeignKey!} AS __group_key, ${aggExpr} AS __agg_val FROM ${rel.throughTable!} t INNER JOIN ${rel.relatedTable!} r ON r.${rel.targetForeignKey!} = t.${rel.throughLocalKey!} WHERE t.${rel.throughForeignKey!} IN (${placeholders})${extraWhere} GROUP BY t.${rel.throughForeignKey!}`
+      sqlParams = [...parentKeys, ...constraintParams]
+    }
+    else {
+      // hasMany, hasOne, morphMany, morphOne, hasOneOfMany
+      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+      assertSafeIdentifier(rel.foreignKey, { context: 'aggregate FK' })
+      const whereParts = [`r.${rel.foreignKey} IN (${placeholders})`]
+      sqlParams = [...parentKeys]
+      if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
+        assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
+        whereParts.push(`r.${rel.morphTypeColumn} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+        sqlParams.push(...rel.morphTypeValues)
+      }
+      if (constraintWhere) {
+        whereParts.push(`(${constraintWhere})`)
+        sqlParams.push(...constraintParams)
+      }
+      sql = `SELECT r.${rel.foreignKey} AS __group_key, ${aggExpr} AS __agg_val FROM ${rel.relatedTable!} r WHERE ${whereParts.join(' AND ')} GROUP BY r.${rel.foreignKey}`
+    }
+
+    const aggRows = await executeOrmSql(sql, sqlParams)
+    const map = new Map<string, unknown>()
+    for (const row of aggRows) {
+      map.set(String(row.__group_key), parseAggVal(spec.kind, row.__agg_val))
+    }
+
+    for (const inst of instances) {
+      const pKey = getRawAttr(inst, parentKeyCol)
+      const val = pKey != null && map.has(String(pKey)) ? map.get(String(pKey)) : defaultValueFor(spec.kind)
+      setAggAttr(inst, spec.alias, val)
+    }
+  }
+}
+
+// =============================================================================
+// Relationship Existence SQL Builder (has / doesntHave / whereHas / orWhereHas)
+// =============================================================================
+
+export interface ExistsClauseResult {
+  sql: string
+  params: unknown[]
+}
+
+/**
+ * Build a SQL `EXISTS (...)`, `NOT EXISTS (...)`, or `(SELECT COUNT(*) ...) <op> ?`
+ * clause for relationship existence queries on `ModelQueryBuilder`.
+ * Supports nested dot-paths (e.g. `posts.comments`).
+ */
+export function buildRelationExistsClause(
+  parentDefinition: Record<string, any>,
+  relationPath: string,
+  options: {
+    callback?: WithConstraint
+    operator?: string
+    count?: number
+    negate?: boolean
+    outerTableAlias?: string
+  } = {},
+): ExistsClauseResult {
+  const segments = relationPath.split('.').map(s => s.trim()).filter(Boolean)
+  if (segments.length === 0)
+    throw new Error('[ORM] Relation name cannot be empty in has/whereHas')
+
+  const head = segments[0]!
+  const rest = segments.slice(1).join('.')
+
+  const rel = resolveOrmRelation(parentDefinition, head)
+  if (!rel)
+    throw new Error(`[ORM] Unknown relation '${head}' on model '${parentDefinition.name}'`)
+
+  const outerTable = options.outerTableAlias ?? parentDefinition.table
+  assertSafeIdentifier(outerTable, { context: 'whereHas outer table' })
+
+  const relatedModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+  const relatedDef = getDefinitionOf(relatedModel)
+  const relatedTable = rel.relatedTable!
+  assertSafeIdentifier(relatedTable, { context: 'whereHas related table' })
+
+  // Use an alias if self-referencing to prevent ambiguous table references
+  const isSelfRef = relatedTable === outerTable
+  const innerRef = isSelfRef ? `${relatedTable}_rel` : relatedTable
+  const fromClause = isSelfRef ? `${relatedTable} AS ${innerRef}` : relatedTable
+
+  const whereParts: string[] = []
+  const params: unknown[] = []
+  let joinClause = ''
+
+  if (rel.type === 'belongsTo') {
+    assertSafeIdentifier(rel.localKey, { context: 'whereHas owner key' })
+    assertSafeIdentifier(rel.foreignKey, { context: 'whereHas FK' })
+    whereParts.push(`${innerRef}.${rel.localKey} = ${outerTable}.${rel.foreignKey}`)
+  }
+  else if (rel.type === 'belongsToMany' || rel.type === 'morphToMany' || rel.type === 'morphedByMany') {
+    assertSafeIdentifier(rel.pivotTable!, { context: 'whereHas pivot table' })
+    assertSafeIdentifier(rel.pivotFkParent!, { context: 'whereHas pivot parent FK' })
+    assertSafeIdentifier(rel.pivotFkRelated!, { context: 'whereHas pivot related FK' })
+    const relPk = rel.relatedPrimaryKey || 'id'
+    assertSafeIdentifier(relPk, { context: 'whereHas related PK' })
+    joinClause = ` INNER JOIN ${rel.pivotTable!} ON ${rel.pivotTable!}.${rel.pivotFkRelated!} = ${innerRef}.${relPk}`
+    whereParts.push(`${rel.pivotTable!}.${rel.pivotFkParent!} = ${outerTable}.${rel.localKey}`)
+    if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
+      assertSafeIdentifier(rel.morphTypeColumn, { context: 'whereHas morph type' })
+      whereParts.push(`${rel.pivotTable!}.${rel.morphTypeColumn} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+      params.push(...rel.morphTypeValues)
+    }
+  }
+  else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
+    assertSafeIdentifier(rel.throughTable!, { context: 'whereHas through table' })
+    assertSafeIdentifier(rel.throughForeignKey!, { context: 'whereHas through FK' })
+    assertSafeIdentifier(rel.throughLocalKey!, { context: 'whereHas through local key' })
+    assertSafeIdentifier(rel.targetForeignKey!, { context: 'whereHas target FK' })
+    joinClause = ` INNER JOIN ${rel.throughTable!} ON ${rel.throughTable!}.${rel.throughLocalKey!} = ${innerRef}.${rel.targetForeignKey!}`
+    whereParts.push(`${rel.throughTable!}.${rel.throughForeignKey!} = ${outerTable}.${rel.localKey}`)
+  }
+  else {
+    // hasMany, hasOne, morphMany, morphOne, hasOneOfMany
+    assertSafeIdentifier(rel.foreignKey, { context: 'whereHas FK' })
+    assertSafeIdentifier(rel.localKey, { context: 'whereHas local key' })
+    whereParts.push(`${innerRef}.${rel.foreignKey} = ${outerTable}.${rel.localKey}`)
+    if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
+      assertSafeIdentifier(rel.morphTypeColumn, { context: 'whereHas morph type' })
+      whereParts.push(`${innerRef}.${rel.morphTypeColumn} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+      params.push(...rel.morphTypeValues)
+    }
+  }
+
+  // If nested dot path (e.g. `posts.comments`), recurse into nested EXISTS; otherwise apply callback
+  if (rest) {
+    if (!relatedDef)
+      throw new Error(`[ORM] Cannot resolve nested relation '${rest}' — model '${rel.relatedModelName}' is not registered`)
+    if (modelHasSoftDeletes(relatedDef))
+      whereParts.push(`${innerRef}.deleted_at IS NULL`)
+    const nested = buildRelationExistsClause(relatedDef, rest, {
+      callback: options.callback,
+      operator: '>=',
+      count: 1,
+      negate: false,
+      outerTableAlias: innerRef,
+    })
+    whereParts.push(nested.sql)
+    params.push(...nested.params)
+  }
+  else if (relatedModel) {
+    const { whereSql, params: cbParams } = extractConstraintWhere(relatedModel, options.callback)
+    if (whereSql) {
+      whereParts.push(`(${whereSql})`)
+      params.push(...cbParams)
+    }
+  }
+
+  const whereStr = whereParts.join(' AND ')
+  const op = options.operator ?? '>='
+  const count = options.count ?? 1
+
+  if (options.negate) {
+    return {
+      sql: `NOT EXISTS (SELECT 1 FROM ${fromClause}${joinClause} WHERE ${whereStr})`,
+      params,
+    }
+  }
+
+  if (op === '>=' && count === 1) {
+    return {
+      sql: `EXISTS (SELECT 1 FROM ${fromClause}${joinClause} WHERE ${whereStr})`,
+      params,
+    }
+  }
+
+  assertSafeOperator(op, 'has/whereHas count operator')
+  return {
+    sql: `(SELECT COUNT(*) FROM ${fromClause}${joinClause} WHERE ${whereStr}) ${op} ?`,
+    params: [...params, count],
+  }
+}
+
+// =============================================================================
+// Parent Timestamp Touching (`touch()` & `touches`)
+// =============================================================================
+
+export async function touchInstance(
+  instance: any,
+  definition: Record<string, any>,
+  attribute: string = 'updated_at',
+): Promise<boolean> {
+  const pk = definition.primaryKey || 'id'
+  const id = getRawAttr(instance, pk)
+  if (id == null) return false
+
+  const col = snakeCase(attribute)
+  assertSafeIdentifier(definition.table, { context: 'touch table' })
+  assertSafeIdentifier(col, { context: 'touch column' })
+  assertSafeIdentifier(pk, { context: 'touch primaryKey' })
+
+  const now = sqlDateTime()
+  await executeOrmWrite(`UPDATE ${definition.table} SET ${col} = ? WHERE ${pk} = ?`, [now, id])
+
+  if (instance?._attributes && typeof instance._attributes === 'object') {
+    instance._attributes[col] = now
+  }
+
+  await touchParents(definition, instance)
+  return true
+}
+
+export async function touchParents(
+  definition: Record<string, any>,
+  rowOrInstance: any,
+): Promise<void> {
+  const touches = definition?.touches as readonly string[] | undefined
+  if (!Array.isArray(touches) || touches.length === 0 || !rowOrInstance) return
+
+  const now = sqlDateTime()
+  for (const relationName of touches) {
+    const rel = resolveOrmRelation(definition, relationName)
+    if (!rel) continue
+
+    if (rel.type === 'belongsTo') {
+      const parentId = getRawAttr(rowOrInstance, rel.foreignKey)
+      if (parentId == null) continue
+      const parentModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
+      const parentDef = getDefinitionOf(parentModel)
+      const parentTable = parentDef?.table ?? rel.relatedTable
+      const parentPk = parentDef?.primaryKey ?? rel.localKey
+      if (!parentTable) continue
+      assertSafeIdentifier(parentTable, { context: 'touches parent table' })
+      assertSafeIdentifier(parentPk, { context: 'touches parent pk' })
+      await executeOrmWrite(`UPDATE ${parentTable} SET updated_at = ? WHERE ${parentPk} = ?`, [now, parentId])
+      // Also cascade if the parent itself declares `touches`
+      if (parentDef?.touches?.length && parentModel?.find) {
+        const parentRow = await parentModel.find(parentId)
+        if (parentRow) await touchParents(parentDef, parentRow)
+      }
+    }
+    else if (rel.type === 'morphTo') {
+      const typeVal = getRawAttr(rowOrInstance, rel.morphTypeColumn!)
+      const idVal = getRawAttr(rowOrInstance, rel.morphIdColumn!)
+      if (typeVal == null || idVal == null) continue
+      const parentModel = resolveRegisteredModel(String(typeVal), rel.morphMap)
+      const parentDef = getDefinitionOf(parentModel)
+      if (!parentDef?.table) continue
+      const parentPk = parentDef.primaryKey || 'id'
+      assertSafeIdentifier(parentDef.table, { context: 'touches morph parent table' })
+      assertSafeIdentifier(parentPk, { context: 'touches morph parent pk' })
+      await executeOrmWrite(`UPDATE ${parentDef.table} SET updated_at = ? WHERE ${parentPk} = ?`, [now, idVal])
+    }
+  }
+}

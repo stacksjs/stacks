@@ -1,6 +1,36 @@
 import type { LoadedConfig, StacksOptions } from '@stacksjs/types'
 import { defaults } from './defaults'
 import { overrides, overridesReady } from './overrides'
+import {
+  configArray,
+  configBoolean,
+  configFloat,
+  configGet,
+  configHas,
+  configInteger,
+  configSet,
+  configString,
+  ConfigTypeError,
+  type ConfigTypedGetters,
+} from './typed-getters'
+
+export type RuntimeConfig = LoadedConfig & ConfigTypedGetters
+
+const CONFIG_METHOD_NAMES = new Set(['get', 'has', 'set', 'string', 'integer', 'float', 'boolean', 'array'])
+
+function resolveConfigMethod(prop: string): unknown {
+  switch (prop) {
+    case 'get': return configGet
+    case 'has': return configHas
+    case 'set': return configSet
+    case 'string': return configString
+    case 'integer': return configInteger
+    case 'float': return configFloat
+    case 'boolean': return configBoolean
+    case 'array': return configArray
+    default: return undefined
+  }
+}
 
 // Runtime config primitives shared by the broad package entrypoints and narrow consumers.
 
@@ -119,12 +149,19 @@ function readMerged(prop: string): unknown {
 // The combined effect: `config.ports.api` re-evaluates `readMerged` every
 // time, so once `overridesReady` resolves, the ports values from
 // `config/ports.ts` are immediately visible.
-const proxyTarget = function configProxyTarget() { /* unused */ } as unknown as LoadedConfig
+// Use an arrow function rather than a `function` declaration so the target has
+// no non-configurable `prototype` property — otherwise `Object.keys(config)`
+// throws a Proxy invariant TypeError when `ownKeys` omits `'prototype'`.
+const proxyTarget = (() => { /* unused */ }) as unknown as RuntimeConfig
 // `LoadedConfig`: the framework's sections plus the app's own namespaces,
 // which an app types by augmenting `ConfigNamespaces` (stacksjs/stacks#3582).
-export const config: LoadedConfig = new Proxy(proxyTarget, {
-  get(_t, prop: string) {
-    return readMerged(prop)
+export const config: RuntimeConfig = new Proxy(proxyTarget, {
+  get(_t, prop: string | symbol) {
+    if (typeof prop === 'string' && CONFIG_METHOD_NAMES.has(prop)) {
+      if (!(prop in (overrides as object)) && !(prop in (defaults as object)))
+        return resolveConfigMethod(prop)
+    }
+    return readMerged(prop as string)
   },
   /*
    * Writes land in `overrides`, which is the half `readMerged` prefers.
@@ -144,18 +181,22 @@ export const config: LoadedConfig = new Proxy(proxyTarget, {
    * intermittency this fixes, and which failed the socials suite on CI while
    * passing on every developer's machine.
    */
-  set(_t, prop: string, value: unknown) {
+  set(_t, prop: string | symbol, value: unknown) {
     ;(overrides as unknown as Record<string | symbol, unknown>)[prop] = value
+    if (typeof prop === 'string')
+      mergedSections.delete(prop)
 
     return true
   },
-  deleteProperty(_t, prop: string) {
+  deleteProperty(_t, prop: string | symbol) {
     delete (overrides as unknown as Record<string | symbol, unknown>)[prop]
+    if (typeof prop === 'string')
+      mergedSections.delete(prop)
 
     return true
   },
   has(_t, prop) {
-    return prop in overrides || prop in defaults
+    return prop in overrides || prop in defaults || (typeof prop === 'string' && CONFIG_METHOD_NAMES.has(prop))
   },
   ownKeys() {
     return Array.from(new Set([
@@ -183,7 +224,7 @@ export const config: LoadedConfig = new Proxy(proxyTarget, {
   preventExtensions() {
     return false
   },
-}) as LoadedConfig
+}) as RuntimeConfig
 
 // Database config is now initialized lazily in database/utils.ts when first accessed.
 // This avoids the static import cycle config → database → orm → config that
@@ -211,7 +252,7 @@ export const config: LoadedConfig = new Proxy(proxyTarget, {
  * console.log(config.ports.api) // guaranteed to be the user value
  * ```
  */
-export async function awaitConfig(): Promise<LoadedConfig> {
+export async function awaitConfig(): Promise<RuntimeConfig> {
   await overridesReady
   return config
 }
@@ -232,7 +273,7 @@ const globalScope = globalThis as Record<symbol, unknown>
  * resolves can still race the connection setup. The database driver flips
  * this signal to `true` once it has a working connection.
  */
-export async function awaitDatabaseConfig(): Promise<LoadedConfig> {
+export async function awaitDatabaseConfig(): Promise<RuntimeConfig> {
   await overridesReady
   // Database init is push-driven — we wait up to ~5s for the driver to
   // flip the readiness flag. Past that, we assume the user is running in
@@ -257,7 +298,7 @@ export function markDatabaseReady(): void {
   globalScope[DB_READY] = true
 }
 
-export function getConfig(): LoadedConfig {
+export function getConfig(): RuntimeConfig {
   return config
 }
 
@@ -364,7 +405,21 @@ overridesReady.then(() => {
   // exports — they'll just keep the framework defaults.
 })
 
-export { defaults, overrides, overridesReady }
+export {
+  configArray,
+  configBoolean,
+  configFloat,
+  configGet,
+  configHas,
+  configInteger,
+  configSet,
+  configString,
+  ConfigTypeError,
+  defaults,
+  overrides,
+  overridesReady,
+  type ConfigTypedGetters,
+}
 
 /**
  * What `determineAppEnv` answers.

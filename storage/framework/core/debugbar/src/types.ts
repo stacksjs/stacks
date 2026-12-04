@@ -8,6 +8,12 @@ export type DebugbarProcess = 'views' | 'api'
 /** `page` is a full document, `fragment` an stx router navigation, `api` everything else. */
 export type DebugbarRequestKind = 'page' | 'fragment' | 'api'
 
+/** Execution category for Telescope-scope debugbar entries. */
+export type DebugbarEntryType = 'request' | 'job' | 'schedule' | 'command'
+
+/** Outcome status for Telescope-scope debugbar entries. */
+export type DebugbarEntryStatus = 'ok' | 'error' | 'failed'
+
 export type MessageLevel = 'debug' | 'info' | 'warning' | 'error'
 
 export interface MessageEntry {
@@ -171,14 +177,34 @@ export interface DebugbarSummary {
   exceptions: number
   route?: string
   user?: { id: number | string, name?: string, email?: string }
+  /** Telescope-scope execution category (defaults to `'request'` when absent). */
+  type?: DebugbarEntryType
+  /** Telescope-scope outcome status. */
+  entryStatus?: DebugbarEntryStatus
+  /** Human-readable name (job class, scheduled task, command, or route). */
+  name?: string
+  /** Optional searchable tags attached to this entry. */
+  tags?: string[]
+  /** Top-level error summary when the entry failed or errored. */
+  error?: string
 }
 
-/** One finished request, as written to disk and served to the bar. */
+/** One finished execution (HTTP request, job, scheduled task, or CLI command), as written to disk and served to the bar. */
 export interface DebugbarRecord {
   id: string
   version: 1
   /** ISO-8601. */
   startedAt: string
+  /** Execution category (defaults to `'request'` when absent for backward compatibility). */
+  type?: DebugbarEntryType
+  /** Outcome status (`'ok' | 'error' | 'failed'`). */
+  status?: DebugbarEntryStatus
+  /** Searchable tags attached to this entry. */
+  tags?: string[]
+  /** Human-readable execution name (e.g. job name, schedule name, command name). */
+  name?: string
+  /** Error summary when the execution failed or threw. */
+  error?: string
   summary: DebugbarSummary
   /** One entry per collector that had something to say, keyed by its name. */
   collectors: Record<string, unknown>

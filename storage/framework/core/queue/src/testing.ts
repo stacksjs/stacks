@@ -12,24 +12,49 @@ import type { JobOptions } from '@stacksjs/types'
 export interface DispatchedJob<T = any> {
   name: string
   data: T
-  options: Partial<JobOptions>
+  options: Partial<JobOptions> & { delay?: number, encrypted?: boolean }
   dispatchedAt: Date
   queue: string
+}
+
+export interface DispatchedChainStep {
+  name: string
+  payload?: unknown
+  options?: Record<string, unknown>
+}
+
+export interface DispatchedChain {
+  chainId: string
+  jobs: DispatchedChainStep[]
+  queue: string
+  connection?: string
+  dispatchedAt: Date
+}
+
+export interface DispatchedBatchRecord {
+  batchId: string
+  name?: string
+  jobs: Array<{ name: string, payload?: unknown }>
+  queue: string
+  allowFailures?: boolean
+  dispatchedAt: Date
 }
 
 /**
  * Fake queue for testing
  */
-class FakeQueue {
+export class FakeQueue {
   private dispatchedJobs: DispatchedJob[] = []
   private pushedJobs: DispatchedJob[] = []
   private processedJobs: DispatchedJob[] = []
   private failedJobs: Array<{ job: DispatchedJob, error: Error }> = []
+  private dispatchedChains: DispatchedChain[] = []
+  private dispatchedBatches: DispatchedBatchRecord[] = []
 
   /**
    * Record a dispatched job
    */
-  dispatch<T>(name: string, data: T, options: Partial<JobOptions> = {}): void {
+  dispatch<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
     this.dispatchedJobs.push({
       name,
       data,
@@ -42,7 +67,7 @@ class FakeQueue {
   /**
    * Record a pushed job (for delayed jobs)
    */
-  push<T>(name: string, data: T, options: Partial<JobOptions> = {}): void {
+  push<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
     this.pushedJobs.push({
       name,
       data,
@@ -203,13 +228,137 @@ class FakeQueue {
   }
 
   /**
-   * Reset all recorded jobs
+   * Record a dispatched job chain (`Bus.chain(...)`).
+   */
+  recordChain(
+    jobs: DispatchedChainStep[],
+    options: { chainId?: string, queue?: string, connection?: string } = {},
+  ): DispatchedChain {
+    const record: DispatchedChain = {
+      chainId: options.chainId ?? crypto.randomUUID(),
+      jobs: jobs.map(j => ({ ...j })),
+      queue: options.queue || 'default',
+      connection: options.connection,
+      dispatchedAt: new Date(),
+    }
+    this.dispatchedChains.push(record)
+    return record
+  }
+
+  /**
+   * Get all dispatched chains.
+   */
+  chained(): DispatchedChain[] {
+    return [...this.dispatchedChains]
+  }
+
+  /**
+   * Assert that a chain matching `expectedChain` (names or job objects) was dispatched in order.
+   */
+  assertChained(
+    expectedChain: Array<string | { name?: string }>,
+    callback?: (chain: DispatchedChain) => boolean,
+  ): void {
+    const expectedNames = expectedChain.map(item =>
+      typeof item === 'string' ? item : (item.name || 'UnknownJob'),
+    )
+
+    const matching = this.dispatchedChains.filter((chain) => {
+      if (chain.jobs.length !== expectedNames.length)
+        return false
+      for (let i = 0; i < expectedNames.length; i++) {
+        if (chain.jobs[i]?.name !== expectedNames[i])
+          return false
+      }
+      return callback ? callback(chain) : true
+    })
+
+    if (matching.length === 0) {
+      const actual = this.dispatchedChains
+        .map(c => `[${c.jobs.map(j => j.name).join(' -> ')}]`)
+        .join(', ')
+      throw new Error(
+        `Expected job chain [${expectedNames.join(' -> ')}] to be dispatched`
+        + (actual ? `, but found: ${actual}` : ', but no chains were dispatched.'),
+      )
+    }
+  }
+
+  /**
+   * Assert that no chains were dispatched.
+   */
+  assertNothingChained(): void {
+    if (this.dispatchedChains.length > 0) {
+      throw new Error(`Expected no job chains to be dispatched, but ${this.dispatchedChains.length} chain(s) were dispatched.`)
+    }
+  }
+
+  /**
+   * Record a dispatched batch (`Batch.create(...)` / `jobBatch(...)`).
+   */
+  recordBatch(
+    jobs: Array<{ name: string, payload?: unknown }>,
+    options: { batchId?: string, name?: string, queue?: string, allowFailures?: boolean } = {},
+  ): DispatchedBatchRecord {
+    const record: DispatchedBatchRecord = {
+      batchId: options.batchId ?? crypto.randomUUID(),
+      name: options.name,
+      jobs: jobs.map(j => ({ ...j })),
+      queue: options.queue || 'default',
+      allowFailures: options.allowFailures,
+      dispatchedAt: new Date(),
+    }
+    this.dispatchedBatches.push(record)
+    return record
+  }
+
+  /**
+   * Get all dispatched batches.
+   */
+  batched(): DispatchedBatchRecord[] {
+    return [...this.dispatchedBatches]
+  }
+
+  /**
+   * Assert that at least one batch (optionally matching `callback`) was dispatched.
+   */
+  assertBatched(callback?: (batch: DispatchedBatchRecord) => boolean): void {
+    if (this.dispatchedBatches.length === 0) {
+      throw new Error('Expected a job batch to be dispatched, but none were dispatched.')
+    }
+    if (callback && !this.dispatchedBatches.some(callback)) {
+      throw new Error('Expected a dispatched batch matching the callback, but none matched.')
+    }
+  }
+
+  /**
+   * Assert exact number of dispatched batches.
+   */
+  assertBatchCount(count: number): void {
+    if (this.dispatchedBatches.length !== count) {
+      throw new Error(`Expected ${count} batch(es) to be dispatched, but ${this.dispatchedBatches.length} were dispatched.`)
+    }
+  }
+
+  /**
+   * Assert no batches were dispatched.
+   */
+  assertNothingBatched(): void {
+    if (this.dispatchedBatches.length > 0) {
+      throw new Error(`Expected no batches to be dispatched, but ${this.dispatchedBatches.length} batch(es) were dispatched.`)
+    }
+  }
+
+  /**
+   * Reset all recorded jobs, chains, and batches
    */
   reset(): void {
     this.dispatchedJobs = []
     this.pushedJobs = []
     this.processedJobs = []
     this.failedJobs = []
+    this.dispatchedChains = []
+    this.dispatchedBatches = []
   }
 }
 
@@ -258,7 +407,7 @@ export class QueueTester {
   /**
    * Dispatch a job for testing
    */
-  dispatch<T>(name: string, data: T, options: Partial<JobOptions> = {}): this {
+  dispatch<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): this {
     this.queue.dispatch(name, data, options)
     return this
   }
@@ -266,7 +415,7 @@ export class QueueTester {
   /**
    * Push a delayed job for testing
    */
-  push<T>(name: string, data: T, options: Partial<JobOptions> = {}): this {
+  push<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): this {
     this.queue.push(name, data, options)
     return this
   }
@@ -308,6 +457,33 @@ export class QueueTester {
    */
   dispatched(name?: string): DispatchedJob[] {
     return this.queue.dispatched(name)
+  }
+
+  /**
+   * Assert a job chain was dispatched in order
+   */
+  assertChained(
+    expectedChain: Array<string | { name?: string }>,
+    callback?: (chain: DispatchedChain) => boolean,
+  ): this {
+    this.queue.assertChained(expectedChain, callback)
+    return this
+  }
+
+  /**
+   * Assert a batch was dispatched
+   */
+  assertBatched(callback?: (batch: DispatchedBatchRecord) => boolean): this {
+    this.queue.assertBatched(callback)
+    return this
+  }
+
+  /**
+   * Assert exact batch count
+   */
+  assertBatchCount(count: number): this {
+    this.queue.assertBatchCount(count)
+    return this
   }
 
   /**

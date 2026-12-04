@@ -1,6 +1,9 @@
 const ENGINE_NAMES: Record<string, string> = {
   algolia: 'Algolia',
+  collection: 'Collection (in-memory)',
+  database: 'Database',
   meilisearch: 'Meilisearch',
+  null: 'Null',
   opensearch: 'OpenSearch',
   typesense: 'Typesense',
 }

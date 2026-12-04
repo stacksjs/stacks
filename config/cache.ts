@@ -10,9 +10,9 @@ import { env } from '@stacksjs/env'
  */
 export default {
   /**
-   * The cache driver the default `cache` uses: 'memory', 'redis',
-   * 'singlestore', or 'sqlite' (entries kept in a file, across restarts and
-   * deploys).
+   * The cache driver the default `cache` uses: 'memory', 'lru', 'redis',
+   * 'singlestore', 'sqlite' (entries kept in a file, across restarts and
+   * deploys), or 'failover'.
    */
   driver: 'memory',
 

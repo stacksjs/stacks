@@ -27,5 +27,11 @@ export * from './drivers'
 
 export * from './key'
 
+export { AtomicLock, CacheAtomicLock, LOCK_KEY_PREFIX, LockTimeoutException } from './lock'
+export type { LockStore } from './lock'
+
+export { createMemoizedCache, MemoizedCache, runWithCacheMemoScope } from './memo'
+export type { MemoizableStore } from './memo'
+
 export { CACHE_OPERATION_CHANNEL, onCacheOperation } from './observer'
 export type { CacheOperation } from './observer'

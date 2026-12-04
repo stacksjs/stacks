@@ -1,0 +1,403 @@
+import * as bunQueryBuilder from 'bun-query-builder'
+import { assertSafeIdentifier } from './index'
+
+export type WithExistsConstraint = (qb: any) => any
+export type WithExistsInput = string | readonly string[] | Record<string, WithExistsConstraint | undefined>
+
+interface ParsedWithExistsSpec {
+  relation: string
+  alias: string
+  constraint?: WithExistsConstraint
+}
+
+interface ResolvedQbRelation {
+  type: 'hasMany' | 'hasOne' | 'belongsTo' | 'belongsToMany' | 'morphMany' | 'morphOne'
+  relatedTable: string
+  foreignKey: string
+  localKey: string
+  pivotTable?: string
+  pivotFkParent?: string
+  pivotFkRelated?: string
+  morphTypeColumn?: string
+  morphTypeValue?: string
+}
+
+function toSnakeCase(str: string): string {
+  return str
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/[-\s]+/g, '_')
+    .toLowerCase()
+}
+
+function singularizeSimple(name: string): string {
+  if (name.endsWith('ies') && name.length > 3)
+    return `${name.slice(0, -3)}y`
+  if (name.endsWith('ses') || name.endsWith('xes') || name.endsWith('zes') || name.endsWith('ches') || name.endsWith('shes'))
+    return name.slice(0, -2)
+  if (name.endsWith('s') && !name.endsWith('ss') && name.length > 1)
+    return name.slice(0, -1)
+  return name
+}
+
+function parseWithExistsInputs(inputs: unknown[]): ParsedWithExistsSpec[] {
+  const specs: ParsedWithExistsSpec[] = []
+  const parseName = (raw: string): { relation: string, alias: string } => {
+    const match = raw.trim().match(/^(\S+)\s+as\s+(\S+)$/i)
+    if (match) {
+      const relation = match[1]!
+      const alias = match[2]!
+      assertSafeIdentifier(alias, { context: 'withExists alias' })
+      return { relation, alias }
+    }
+    const relation = raw.trim()
+    const alias = `${toSnakeCase(relation)}_exists`
+    assertSafeIdentifier(alias, { context: 'withExists alias' })
+    return { relation, alias }
+  }
+
+  for (const input of inputs) {
+    if (typeof input === 'string') {
+      specs.push(parseName(input))
+    }
+    else if (Array.isArray(input)) {
+      for (const item of input) {
+        if (typeof item === 'string')
+          specs.push(parseName(item))
+      }
+    }
+    else if (input && typeof input === 'object') {
+      for (const [key, constraint] of Object.entries(input as Record<string, WithExistsConstraint | undefined>)) {
+        const parsed = parseName(key)
+        specs.push({ ...parsed, constraint: typeof constraint === 'function' ? constraint : undefined })
+      }
+    }
+  }
+  return specs
+}
+
+function resolveModelRegistryRelation(table: string, relation: string): ResolvedQbRelation | null {
+  const getRegistry = (bunQueryBuilder as { getModelRegistry?: () => Record<string, any> }).getModelRegistry
+  if (typeof getRegistry !== 'function') return null
+  const registry = getRegistry()
+  const models = Object.values(registry)
+  const parentModel = models.find((m: any) => {
+    const def = m?.getDefinition?.() ?? m?.definition ?? m
+    return def?.table === table
+  })
+  if (!parentModel) return null
+
+  const def = parentModel?.getDefinition?.() ?? parentModel?.definition ?? parentModel
+  const pk = def.primaryKey || 'id'
+  const normRel = toSnakeCase(relation)
+
+  const findRelatedDef = (modelName: string) => {
+    const m = registry[modelName] ?? models.find((x: any) => (x?.getDefinition?.() ?? x?.definition ?? x)?.name === modelName)
+    return m?.getDefinition?.() ?? m?.definition ?? m
+  }
+
+  const checkList = (entries: unknown, type: 'hasMany' | 'hasOne' | 'belongsTo'): ResolvedQbRelation | null => {
+    if (!entries) return null
+    const pairs: Array<[string, any]> = Array.isArray(entries)
+      ? entries.map((e) => {
+          const modelName = typeof e === 'string' ? e : e?.model
+          const relName = typeof e === 'object' && e?.relationName
+            ? e.relationName
+            : (type === 'hasMany' ? `${toSnakeCase(modelName)}s` : toSnakeCase(modelName))
+          return [relName, e]
+        })
+      : Object.entries(entries as Record<string, any>)
+
+    for (const [key, entry] of pairs) {
+      const modelName = typeof entry === 'string' ? entry : entry?.model
+      if (!modelName) continue
+      const candidates = new Set([
+        key,
+        toSnakeCase(key),
+        toSnakeCase(modelName),
+        `${toSnakeCase(modelName)}s`,
+        singularizeSimple(toSnakeCase(key)),
+        modelName.toLowerCase(),
+      ])
+      if (!candidates.has(relation) && !candidates.has(normRel)) continue
+
+      const relDef = findRelatedDef(modelName)
+      const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
+      const relatedPk = relDef?.primaryKey ?? 'id'
+
+      if (type === 'belongsTo') {
+        const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(modelName)}_id`
+        return { type, relatedTable, foreignKey: fk, localKey: relatedPk }
+      }
+      const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(def.name)}_id`
+      return { type, relatedTable, foreignKey: fk, localKey: pk }
+    }
+    return null
+  }
+
+  return checkList(def.hasMany, 'hasMany')
+    ?? checkList(def.hasOne, 'hasOne')
+    ?? checkList(def.belongsTo, 'belongsTo')
+    ?? (() => {
+      const btm = def.belongsToMany
+      if (!btm) return null
+      const pairs: Array<[string, any]> = Array.isArray(btm)
+        ? btm.map((e) => {
+            const modelName = typeof e === 'string' ? e : e?.model
+            return [`${toSnakeCase(modelName)}s`, e]
+          })
+        : Object.entries(btm as Record<string, any>)
+      for (const [key, entry] of pairs) {
+        const modelName = typeof entry === 'string' ? entry : entry?.model
+        if (!modelName) continue
+        const candidates = new Set([key, toSnakeCase(key), `${toSnakeCase(modelName)}s`, toSnakeCase(modelName)])
+        if (!candidates.has(relation) && !candidates.has(normRel)) continue
+        const relDef = findRelatedDef(modelName)
+        const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
+        const p1 = singularizeSimple(table)
+        const p2 = singularizeSimple(relatedTable)
+        const pivotTable = (typeof entry === 'object' && entry?.table) || [p1, p2].sort().join('_')
+        const pivotFkParent = (typeof entry === 'object' && entry?.foreignKey) || `${p1}_id`
+        const pivotFkRelated = (typeof entry === 'object' && entry?.relatedKey) || `${p2}_id`
+        return {
+          type: 'belongsToMany',
+          relatedTable,
+          foreignKey: pivotFkParent,
+          localKey: pk,
+          pivotTable,
+          pivotFkParent,
+          pivotFkRelated,
+        }
+      }
+      return null
+    })()
+}
+
+function resolveQbRelation(qb: any, table: string, relation: string): ResolvedQbRelation {
+  const fromModels = resolveModelRegistryRelation(table, relation)
+  if (fromModels) return fromModels
+
+  if (typeof qb?.getRelationshipType === 'function' && typeof qb?.getRelationshipTarget === 'function') {
+    const relType = qb.getRelationshipType(table, relation)
+    const target = qb.getRelationshipTarget(table, relation)
+    if (relType && target) {
+      if (relType === 'belongsTo') {
+        return {
+          type: 'belongsTo',
+          relatedTable: target,
+          foreignKey: `${singularizeSimple(target)}_id`,
+          localKey: 'id',
+        }
+      }
+      if (relType === 'belongsToMany') {
+        const p1 = singularizeSimple(table)
+        const p2 = singularizeSimple(target)
+        return {
+          type: 'belongsToMany',
+          relatedTable: target,
+          foreignKey: `${p1}_id`,
+          localKey: 'id',
+          pivotTable: [p1, p2].sort().join('_'),
+          pivotFkParent: `${p1}_id`,
+          pivotFkRelated: `${p2}_id`,
+        }
+      }
+      return {
+        type: relType === 'hasOne' ? 'hasOne' : 'hasMany',
+        relatedTable: target,
+        foreignKey: `${singularizeSimple(table)}_id`,
+        localKey: 'id',
+      }
+    }
+  }
+
+  // Conventional fallback: treat relation name as related table with `<singular(table)>_id`.
+  assertSafeIdentifier(relation, { context: 'withExists relation' })
+  return {
+    type: 'hasMany',
+    relatedTable: relation,
+    foreignKey: `${singularizeSimple(table)}_id`,
+    localKey: 'id',
+  }
+}
+
+function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation, alias: string): string {
+  assertSafeIdentifier(table, { context: 'withExists table' })
+  assertSafeIdentifier(rel.relatedTable, { context: 'withExists relatedTable' })
+  assertSafeIdentifier(rel.foreignKey, { context: 'withExists foreignKey' })
+  assertSafeIdentifier(rel.localKey, { context: 'withExists localKey' })
+  assertSafeIdentifier(alias, { context: 'withExists alias' })
+
+  if (rel.type === 'belongsTo') {
+    return `EXISTS (SELECT 1 FROM ${rel.relatedTable} WHERE ${rel.relatedTable}.${rel.localKey} = ${table}.${rel.foreignKey}) AS ${alias}`
+  }
+  if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
+    assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
+    assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
+    assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
+    return `EXISTS (SELECT 1 FROM ${rel.pivotTable} WHERE ${rel.pivotTable}.${rel.pivotFkParent} = ${table}.${rel.localKey}) AS ${alias}`
+  }
+  return `EXISTS (SELECT 1 FROM ${rel.relatedTable} WHERE ${rel.relatedTable}.${rel.foreignKey} = ${table}.${rel.localKey}) AS ${alias}`
+}
+
+async function applyConstrainedWithExists(
+  qb: any,
+  rows: Record<string, unknown>[],
+  specs: Array<{ spec: ParsedWithExistsSpec, rel: ResolvedQbRelation }>,
+): Promise<void> {
+  if (rows.length === 0 || specs.length === 0) return
+
+  for (const { spec, rel } of specs) {
+    const parentKeyCol = rel.type === 'belongsTo' ? rel.foreignKey : rel.localKey
+    const parentKeys = [...new Set(rows.map(r => r?.[parentKeyCol]).filter(v => v != null))]
+    if (parentKeys.length === 0) {
+      for (const row of rows) row[spec.alias] = false
+      continue
+    }
+
+    let sub: any
+    let matchCol: string
+    if (rel.type === 'belongsTo') {
+      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, parentKeys)
+      matchCol = rel.localKey
+    }
+    else if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
+      sub = qb.selectFrom(rel.relatedTable)
+        .innerJoin(rel.pivotTable, `${rel.pivotTable}.${rel.pivotFkRelated}`, '=', `${rel.relatedTable}.id`)
+        .whereIn(`${rel.pivotTable}.${rel.pivotFkParent}`, parentKeys)
+        .select([`${rel.pivotTable}.${rel.pivotFkParent} as __exists_parent_key`])
+      matchCol = '__exists_parent_key'
+    }
+    else {
+      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.foreignKey, parentKeys)
+      matchCol = rel.foreignKey
+    }
+
+    if (spec.constraint) {
+      const constrained = spec.constraint(sub)
+      if (constrained && typeof constrained === 'object') sub = constrained
+    }
+
+    const matchedRows = await sub.execute()
+    const present = new Set<unknown>()
+    if (Array.isArray(matchedRows)) {
+      for (const matched of matchedRows) {
+        if (matched && matched[matchCol] != null)
+          present.add(matched[matchCol])
+      }
+    }
+
+    for (const row of rows) {
+      row[spec.alias] = present.has(row[parentKeyCol])
+    }
+  }
+}
+
+const WITH_EXISTS_ENHANCED = Symbol.for('stacks.qb.withExistsEnhanced')
+
+/**
+ * Attach `.withExists(...)` onto a `SelectQueryBuilder` instance so raw query
+ * builder queries can project boolean `<relation>_exists` flags matching
+ * `withCount` / `withSum` / `withAvg` / `withMin` / `withMax`.
+ */
+export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb: T): T {
+  if (!qb || typeof qb !== 'object' || (qb as Record<symbol, unknown>)[WITH_EXISTS_ENHANCED])
+    return qb
+
+  const originalSelectFrom = qb.selectFrom
+  if (typeof originalSelectFrom !== 'function')
+    return qb
+
+  qb.selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
+    const selectBuilder = originalSelectFrom.call(this, table, ...rest)
+    if (!selectBuilder || typeof selectBuilder !== 'object')
+      return selectBuilder
+
+    const sqlAliases: string[] = []
+    const sqlExpressions: string[] = []
+    const constrainedSpecs: Array<{ spec: ParsedWithExistsSpec, rel: ResolvedQbRelation }> = []
+    let terminalsPatched = false
+    let sqlFlushed = false
+
+    const flushSqlExpressions = () => {
+      if (sqlFlushed || sqlExpressions.length === 0) return
+      sqlFlushed = true
+      selectBuilder.selectRaw(qb.raw(sqlExpressions.join(', ')))
+    }
+
+    const normalizeRows = (result: unknown): unknown => {
+      const applyAliases = (row: unknown) => {
+        if (!row || typeof row !== 'object') return
+        const rec = row as Record<string, unknown>
+        for (const alias of sqlAliases) {
+          if (alias in rec)
+            rec[alias] = Boolean(rec[alias])
+        }
+      }
+
+      if (constrainedSpecs.length > 0) {
+        const rows = Array.isArray(result) ? result : (result && typeof result === 'object' ? [result] : [])
+        return applyConstrainedWithExists(qb, rows as Record<string, unknown>[], constrainedSpecs).then(() => {
+          for (const row of rows) applyAliases(row)
+          return result
+        })
+      }
+
+      if (Array.isArray(result)) {
+        for (const row of result) applyAliases(row)
+      }
+      else {
+        applyAliases(result)
+      }
+      return result
+    }
+
+    const patchTerminals = () => {
+      if (terminalsPatched) return
+      terminalsPatched = true
+      for (const inspectMethod of ['toSQL', 'toSql'] as const) {
+        const origInspect = selectBuilder[inspectMethod]
+        if (typeof origInspect !== 'function') continue
+        selectBuilder[inspectMethod] = function (this: unknown, ...args: unknown[]) {
+          flushSqlExpressions()
+          return origInspect.apply(this, args)
+        }
+      }
+      for (const terminal of ['execute', 'executeTakeFirst', 'executeTakeFirstOrThrow', 'get', 'first', 'firstOrFail'] as const) {
+        const orig = selectBuilder[terminal]
+        if (typeof orig !== 'function') continue
+        selectBuilder[terminal] = function (this: unknown, ...args: unknown[]) {
+          flushSqlExpressions()
+          const out = orig.apply(this, args)
+          if (out && typeof (out as PromiseLike<unknown>).then === 'function')
+            return (out as Promise<unknown>).then(normalizeRows)
+          return normalizeRows(out)
+        }
+      }
+    }
+
+    selectBuilder.withExists = function (...inputs: unknown[]) {
+      const specs = parseWithExistsInputs(inputs)
+      if (specs.length === 0) return selectBuilder
+      patchTerminals()
+
+      for (const spec of specs) {
+        const rel = resolveQbRelation(qb, table, spec.relation)
+        if (spec.constraint) {
+          constrainedSpecs.push({ spec, rel })
+        }
+        else {
+          const expr = buildExistsSqlExpression(table, rel, spec.alias)
+          sqlExpressions.push(expr)
+          sqlAliases.push(spec.alias)
+        }
+      }
+      return selectBuilder
+    }
+
+    return selectBuilder
+  }
+
+  Object.defineProperty(qb, WITH_EXISTS_ENHANCED, { value: true, enumerable: false })
+  return qb
+}

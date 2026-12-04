@@ -119,10 +119,7 @@ export interface IssueReader {
   list: (query?: IssueQuery) => Promise<HqResult<Issue[]>>
 }
 
-/**
- * The three readers below are contracts only. No service exposes a read-key
- * endpoint for them yet; the package README lists what each must add.
- */
+/** AnalyticsHQ `GET /api/v1/sites/{site}/summary`. */
 export interface AnalyticsQuery {
   /** ISO dates, inclusive. */
   from?: string
@@ -139,6 +136,7 @@ export interface AnalyticsReader {
   summary: (query?: AnalyticsQuery) => Promise<HqResult<AnalyticsSummary>>
 }
 
+/** StatusHQ `GET /api/v1/monitors`. */
 export interface UptimeMonitor {
   id: string
   name: string
@@ -153,6 +151,7 @@ export interface UptimeReader {
   monitors: () => Promise<HqResult<UptimeMonitor[]>>
 }
 
+/** CommsHQ `GET /api/v1/summary`. */
 export interface CommsSummary {
   sent: number
   delivered: number
@@ -198,10 +197,14 @@ export interface HqClient {
   getUsage: (service: HqServiceName) => Promise<HqResult<UsageReport[]>>
   logs: LogReader
   issues: IssueReader
+  analytics: AnalyticsReader
+  uptime: UptimeReader
+  comms: CommsReader
   support: SupportReader
 }
 
 const STATES: ReadonlySet<string> = new Set<UsageState>(['ok', 'warn', 'over', 'sampled'])
+const MONITOR_STATUSES: ReadonlySet<string> = new Set<UptimeMonitor['status']>(['up', 'down', 'paused', 'unknown'])
 
 type Row = Record<string, unknown>
 
@@ -274,6 +277,61 @@ function toSupportConversation(value: unknown): SupportConversationSummary | nul
     updatedAt: value.updated_at,
     unreadCount: value.unread_count as number,
   }
+}
+
+function nonNegativeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function toTopPage(value: unknown): { path: string, pageviews: number } | null {
+  if (!isRow(value) || typeof value.path !== 'string')
+    return null
+  const pageviews = nonNegativeNumber(value.pageviews)
+  return pageviews === null ? null : { path: value.path, pageviews }
+}
+
+function toAnalyticsSummary(value: unknown): AnalyticsSummary | null {
+  if (!isRow(value))
+    return null
+  const pageviews = nonNegativeNumber(value.pageviews)
+  const visitors = nonNegativeNumber(value.visitors)
+  const topPages = all(value.topPages ?? [], toTopPage)
+  if (pageviews === null || visitors === null || topPages === null)
+    return null
+  return { pageviews, visitors, topPages }
+}
+
+function toUptimeMonitor(value: unknown): UptimeMonitor | null {
+  if (!isRow(value) || value.id == null || typeof value.name !== 'string')
+    return null
+  const status = typeof value.status === 'string' && MONITOR_STATUSES.has(value.status)
+    ? value.status as UptimeMonitor['status']
+    : null
+  if (!status)
+    return null
+  const rawPercent = value.uptimePercent ?? value.uptime_percent
+  if (!(rawPercent === null || rawPercent === undefined || (typeof rawPercent === 'number' && Number.isFinite(rawPercent))))
+    return null
+  return {
+    id: String(value.id),
+    name: value.name,
+    url: text(value.url),
+    status,
+    uptimePercent: rawPercent === undefined ? null : rawPercent,
+    lastCheckedAt: text(value.lastCheckedAt ?? value.last_checked_at),
+  }
+}
+
+function toCommsSummary(value: unknown): CommsSummary | null {
+  if (!isRow(value))
+    return null
+  const sent = nonNegativeNumber(value.sent)
+  const delivered = nonNegativeNumber(value.delivered)
+  const bounced = nonNegativeNumber(value.bounced)
+  const contacts = nonNegativeNumber(value.contacts)
+  if (sent === null || delivered === null || bounced === null || contacts === null)
+    return null
+  return { sent, delivered, bounced, contacts }
 }
 
 /** Every element must convert, or the whole body is not the documented shape. */
@@ -416,6 +474,27 @@ export function createHqClient(options: HqClientOptions): HqClient {
           params.set('status', query.status)
         return read('bughq', config => project(config, '/issues', params), body => isRow(body) ? all(body.issues, toIssue) : null)
       },
+    },
+
+    analytics: {
+      summary: (query = {}) => {
+        const params = new URLSearchParams()
+        if (query.from)
+          params.set('from', query.from)
+        if (query.to)
+          params.set('to', query.to)
+        return read('analyticshq', config => config.project
+          ? `/api/v1/sites/${encodeURIComponent(config.project)}/summary${params.size ? `?${params}` : ''}`
+          : null, toAnalyticsSummary)
+      },
+    },
+
+    uptime: {
+      monitors: () => read('statushq', () => '/api/v1/monitors', body => isRow(body) ? all(body.monitors, toUptimeMonitor) : null),
+    },
+
+    comms: {
+      summary: () => read('commshq', () => '/api/v1/summary', toCommsSummary),
     },
   }
 }

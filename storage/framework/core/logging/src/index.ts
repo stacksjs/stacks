@@ -4,9 +4,87 @@ import type { Logger } from '@stacksjs/clarity'
 import { captureError, flushErrorReporters } from '@stacksjs/error-handling/reporters'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import process from 'node:process'
+import type { ChannelLogger, LogChannelConfig } from './channels'
+import {
+  channel,
+  clearChannels,
+  clearSharedContext,
+  createScopedDefaultLogger,
+  deriveWithContext,
+  deriveWithoutContext,
+  emptyScope,
+  getChannel,
+  getSharedContext,
+  hasChannel,
+  listChannels,
+  registerChannel,
+  setAmbientContextResolver,
+  shareContext,
+  stack,
+  unregisterChannel,
+} from './channels'
 import { keepDailyLogsFor, resolveRetentionDays } from './retention'
+import type { LogProcessor, ScrubOptions, ScrubPattern } from './scrub'
+import {
+  addProcessor,
+  addScrubKeys,
+  clearProcessors,
+  DEFAULT_SCRUB_KEYS,
+  getProcessors,
+  getScrubKeys,
+  isScrubbingEnabled,
+  isSensitiveKey,
+  REDACTED_VALUE,
+  resetScrubKeys,
+  runProcessors,
+  scrubRecord,
+  scrubValue,
+  setScrubbing,
+} from './scrub'
 
 export { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs } from './retention'
+export {
+  channel,
+  clearChannels,
+  clearSharedContext,
+  getChannel,
+  getSharedContext,
+  hasChannel,
+  listChannels,
+  registerChannel,
+  shareContext,
+  stack,
+  unregisterChannel,
+} from './channels'
+export type { ChannelLogFormat, ChannelLogger, LogChannelConfig } from './channels'
+export {
+  addProcessor,
+  addScrubKeys,
+  clearProcessors,
+  DEFAULT_SCRUB_KEYS,
+  getProcessors,
+  getScrubKeys,
+  isScrubbingEnabled,
+  isSensitiveKey,
+  REDACTED_VALUE,
+  resetScrubKeys,
+  runProcessors,
+  scrubRecord,
+  scrubValue,
+  setScrubbing,
+} from './scrub'
+export type { LogProcessor, ScrubOptions, ScrubPattern } from './scrub'
+export {
+  createDiscordTransport,
+  createSlackTransport,
+  createWebhookTransport,
+} from './transports'
+export type {
+  AlertFetch,
+  DiscordTransportOptions,
+  SlackTransportOptions,
+  WebhookTransportOptions,
+} from './transports'
 
 const EXIT_CODE_SUCCESS = 0
 const EXIT_CODE_FATAL_ERROR = 1
@@ -212,18 +290,27 @@ export function transports(): readonly LogTransport[] {
  * must not become a second one. Cheap when nothing is attached, which is the
  * common case and the reason for the length check at every call site.
  */
-function dispatch(level: LogLevel, message: string, args: unknown[]): void {
+function dispatch(
+  level: LogLevel,
+  message: string,
+  args: unknown[],
+  contextOverride?: { value: LogContext | undefined },
+): void {
   if (_transports.length === 0) return
 
   let record: LogRecord
   try {
-    record = {
+    const rawRecord: LogRecord = {
       level,
       message,
       args,
-      context: getLogContext(),
+      context: contextOverride ? contextOverride.value : getLogContext(),
       timestamp: new Date().toISOString(),
     }
+    const processed = runProcessors(rawRecord)
+    if (!processed)
+      return
+    record = scrubRecord(processed)
   }
   catch {
     // Building the record must never take a log call down with it.
@@ -231,7 +318,7 @@ function dispatch(level: LogLevel, message: string, args: unknown[]): void {
   }
 
   for (const transport of _transports) {
-    if (transport.level && LEVEL_RANK[level] < LEVEL_RANK[transport.level])
+    if (transport.level && LEVEL_RANK[record.level] < LEVEL_RANK[transport.level])
       continue
     try {
       transport.log(record)
@@ -468,13 +555,55 @@ export function withLogContext<T>(context: LogContext, fn: () => T): T {
  * ambient one.
  */
 export function getLogContext(): LogContext | undefined {
+  const shared = getSharedContext()
+  const appCtx = activeAppContext()
   const store = logContextStorage.getStore()
   const trace = activeTraceId()
 
-  if (!trace)
-    return store
+  if (!shared && !appCtx && !store && !trace)
+    return undefined
 
-  return { trace_id: trace, ...store }
+  return {
+    ...(trace ? { trace_id: trace } : {}),
+    ...shared,
+    ...appCtx,
+    ...store,
+  }
+}
+
+setAmbientContextResolver(() => getLogContext())
+
+/**
+ * Visible (non-hidden) keys from the unified `@stacksjs/utils` `Context`
+ * facade, read through its process-global symbols to avoid a circular
+ * dependency between `@stacksjs/logging` and `@stacksjs/utils`.
+ *
+ * Hidden keys (`store.hidden`) are deliberately never read here so secrets
+ * carried for downstream services/jobs cannot leak into logs.
+ */
+function activeAppContext(): Record<string, unknown> | undefined {
+  try {
+    const g = globalThis as Record<symbol, unknown>
+    const storage = g[Symbol.for('stacks.utils.contextStorage')] as
+      | { getStore: () => { data?: Record<string, unknown> } | undefined }
+      | undefined
+    const scoped = storage?.getStore?.()
+    const data = scoped
+      ? scoped.data
+      : (g[Symbol.for('stacks.utils.contextFallback')] as { data?: Record<string, unknown> } | undefined)?.data
+
+    if (!data || typeof data !== 'object')
+      return undefined
+
+    const keys = Object.keys(data)
+    if (keys.length === 0)
+      return undefined
+
+    return { ...data }
+  }
+  catch {
+    return undefined
+  }
 }
 
 /**
@@ -837,11 +966,12 @@ export function formatMessage(...args: unknown[]): string {
     // (stacksjs/stacks#2047). `null` is kept: it's usually a deliberate value.
     .filter(arg => arg !== undefined)
     .map((arg) => {
-      if (arg instanceof Error)
-        return renderNormalizedError(normalizeError(arg))
-      if (typeof arg === 'object' && arg !== null)
-        return safeJsonStringify(normalizeContextValue(arg), 2)
-      return String(arg)
+      const safeArg = isScrubbingEnabled() ? scrubValue(arg) : arg
+      if (safeArg instanceof Error)
+        return renderNormalizedError(normalizeError(safeArg))
+      if (typeof safeArg === 'object' && safeArg !== null)
+        return safeJsonStringify(normalizeContextValue(safeArg), 2)
+      return String(safeArg)
     }).join(' ')
 
   // Prepend request ID / trace ID if available
@@ -923,6 +1053,28 @@ export interface Log {
    * await log.exit(`No index to write to`, 1)
    */
   exit: (msg?: string, exitCode?: number) => Promise<never>
+  /** Register additional sensitive key names or RegExp patterns to scrub. */
+  addScrubKeys: (...keys: ScrubPattern[]) => void
+  /** Enable or disable global sensitive-key scrubbing. */
+  setScrubbing: (enabled: boolean) => void
+  /** Register a global structured log processor invoked before delivery. */
+  addProcessor: (fn: LogProcessor) => () => void
+  /** Remove all registered global log processors. */
+  clearProcessors: () => void
+  /** Register a named logging channel with its own level, transports, and processors. */
+  registerChannel: (name: string, config: LogChannelConfig) => void
+  /** Get a channel-scoped logger writing exclusively to the named channel. */
+  channel: (name: string) => ChannelLogger
+  /** Create an ad-hoc composite logger fanning out to multiple named channels. */
+  stack: (channelNames: readonly string[]) => ChannelLogger
+  /** Merge keys into persistent shared log context attached to all subsequent logs. */
+  shareContext: (ctx: LogContext) => void
+  /** Clear persistent shared log context. */
+  clearSharedContext: () => void
+  /** Return a child logger with merged extra context. */
+  withContext: (ctx: LogContext) => ChannelLogger
+  /** Return a child logger suppressing all context or only the specified keys. */
+  withoutContext: (keys?: string | readonly string[]) => ChannelLogger
 }
 
 export type ErrorMessage = string
@@ -1023,8 +1175,9 @@ export const log: Log = {
       return
     }
     // Normalize so Errors in the context survive clarity's JSON.stringify
-    // (stacksjs/stacks#1956).
-    const normalized = normalizeContextValue(context) as Record<string, unknown>
+    // (stacksjs/stacks#1956), and scrub sensitive keys when enabled.
+    const safeContext = isScrubbingEnabled() ? scrubValue(context) : context
+    const normalized = normalizeContextValue(safeContext) as Record<string, unknown>
     await writeLine('warning', `${message} ${safeJsonStringify(normalized)}`, logger => logger.warn(message, normalized))
   },
 
@@ -1068,7 +1221,8 @@ export const log: Log = {
     const mergedCtx = { ...getLogContext(), ...context }
     if (Object.keys(mergedCtx).length > 0) {
       try {
-        line = `${line} ${safeJsonStringify(normalizeContext(mergedCtx))}`
+        const safeCtx = isScrubbingEnabled() ? scrubValue(mergedCtx) : mergedCtx
+        line = `${line} ${safeJsonStringify(normalizeContext(safeCtx))}`
       }
       catch {
         // Non-serializable context — skip rather than throw on the error path.
@@ -1223,6 +1377,54 @@ export const log: Log = {
       // Best-effort — never let flush fail crash a shutdown path.
     }
   },
+
+  addScrubKeys,
+  setScrubbing,
+  addProcessor,
+  clearProcessors,
+  registerChannel,
+  channel,
+  stack,
+  shareContext,
+  clearSharedContext,
+  withContext: (ctx: LogContext): ChannelLogger => createScopedDefaultLogger(
+    defaultLoggerBridge,
+    deriveWithContext(emptyScope(), ctx),
+  ),
+  withoutContext: (keys?: string | readonly string[]): ChannelLogger => createScopedDefaultLogger(
+    defaultLoggerBridge,
+    deriveWithoutContext(emptyScope(), keys),
+  ),
+}
+
+const defaultLoggerBridge = {
+  emit: async (level: LogLevel, message: string, args: unknown[], context?: LogContext): Promise<void> => {
+    const suppressed = level === 'debug' ? currentLevel() !== 'debug' : suppressedAtCurrentLevel(level)
+    if (suppressed && _transports.length === 0)
+      return
+
+    dispatch(level, message, args, { value: context })
+    if (suppressed)
+      return
+
+    const safeCtx = context && isScrubbingEnabled() ? scrubValue(context) : context
+    const suffix = safeCtx && Object.keys(safeCtx).length > 0
+      ? ` ${safeJsonStringify(normalizeContext(safeCtx))}`
+      : ''
+    const line = `${message}${suffix}`
+
+    if (level === 'debug')
+      await writeLine('debug', line, logger => logger.debug(line))
+    else if (level === 'info')
+      await writeLine('info', line, logger => logger.info(line))
+    else if (level === 'success')
+      await writeLine('success', line, logger => logger.success(line))
+    else if (level === 'warning')
+      await writeLine('warning', line, logger => logger.warn(line))
+    else
+      await writeLine('error', line, logger => logger.error(line))
+  },
+  flush: () => log.flush(),
 }
 
 // A narrow runtime facade can suppress default-level debug calls without
@@ -1324,6 +1526,7 @@ interface StructuredFields { [key: string]: unknown }
 function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields: StructuredFields): void {
   const ctx = getLogContext()
   const payload = {
+    ...(ctx ?? {}),
     event,
     traceId: ctx?.requestId ?? (typeof ctx?.trace_id === 'string' ? ctx.trace_id : undefined),
     ...fields,

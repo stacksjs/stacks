@@ -12,9 +12,13 @@ export * from 'ts-broadcasting'
 // Aliases are provided below for convenience.
 
 // Server instance management
-export { getServer, setServer, createServer, createBroadcastHub, stopServer } from './server-instance'
+export { broadcastToCluster, createBroadcastHub, createServer, getClusterFanout, getServer, setClusterFanout, setServer, stopServer } from './server-instance'
 export { createBroadcastResponse } from './stream'
 export type { BroadcastStreamMetadata, BroadcastStreamOptions } from './stream'
+
+// Multi-node Redis Pub/Sub WebSocket cluster fan-out
+export { createBunRedisClusterTransport, createMemoryClusterBroker, createRedisClusterFanout } from './redis-cluster'
+export type { ClusterEnvelope, ClusterPubSubTransport, MemoryClusterBroker, RedisClusterFanout, RedisClusterFanoutOptions } from './redis-cluster'
 
 // Stacks-specific exports
 export { emit, emitToUser, emitToUsers } from './emit'

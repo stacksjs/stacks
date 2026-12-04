@@ -1,10 +1,74 @@
 import type { BroadcastServer, ConnectionAuthorizationResult, ServerConfig, User } from 'ts-broadcasting'
 import { Broadcast, BroadcastServer as Server } from 'ts-broadcasting'
+import type { ClusterEnvelope, RedisClusterFanout } from './redis-cluster'
 import { recordBroadcast } from './replay-buffer'
 import { getWsAuthenticator } from './ws'
 
 let serverInstance: BroadcastServer | null = null
 let removeReplayHook: (() => void) | null = null
+let clusterFanout: RedisClusterFanout | null = null
+let removeClusterListener: (() => void) | null = null
+let forwardingFromCluster = false
+
+/**
+ * Attach (or detach with `null`) a Redis Pub/Sub cluster fan-out coordinator
+ * to this server node.
+ *
+ * Outgoing local broadcasts are automatically published to remote nodes, and
+ * incoming remote envelopes are forwarded to local WebSocket subscribers
+ * without re-publishing back to the cluster.
+ */
+export function setClusterFanout(fanout: RedisClusterFanout | null): void {
+  removeClusterListener?.()
+  removeClusterListener = null
+  clusterFanout = fanout
+
+  if (fanout) {
+    removeClusterListener = fanout.onRemoteMessage((envelope) => {
+      if (!serverInstance) return
+      forwardingFromCluster = true
+      try {
+        serverInstance.broadcast(envelope.channel, envelope.event, envelope.data, envelope.exclude)
+      }
+      finally {
+        forwardingFromCluster = false
+      }
+    })
+  }
+}
+
+/**
+ * Return the currently attached cluster fan-out coordinator, if any.
+ */
+export function getClusterFanout(): RedisClusterFanout | null {
+  return clusterFanout
+}
+
+/**
+ * Broadcast an event locally (if a server is active) AND publish it across the
+ * configured cluster fan-out coordinator so remote nodes deliver it to their
+ * subscribers.
+ */
+export async function broadcastToCluster(
+  channel: string,
+  event: string,
+  data?: unknown,
+  exclude?: string | string[],
+): Promise<ClusterEnvelope | null> {
+  if (serverInstance) {
+    // Emit locally with forwarding guard so the broadcast hook does not double-publish
+    forwardingFromCluster = true
+    try {
+      serverInstance.broadcast(channel, event, data, exclude)
+    }
+    finally {
+      forwardingFromCluster = false
+    }
+  }
+
+  if (!clusterFanout) return null
+  return clusterFanout.emit(channel, event, data, exclude)
+}
 
 /**
  * Set the global broadcast server instance.
@@ -36,6 +100,9 @@ export function setServer(server: BroadcastServer | null): void {
   if (server) {
     removeReplayHook = server.addBroadcastHook(({ channel, event, data }) => {
       const seq = recordBroadcast(channel, event, data)
+      if (clusterFanout && !forwardingFromCluster) {
+        void clusterFanout.emit(channel, event, data).catch(() => {})
+      }
       return seq === null ? undefined : { seq }
     })
   }

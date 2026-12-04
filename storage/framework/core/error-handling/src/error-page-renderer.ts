@@ -24,6 +24,7 @@ export async function renderDevErrorPage(opts: {
   routing?: RoutingContext
   user?: UserContext
   queries?: QueryInfo[]
+  context?: Record<string, unknown>
 }): Promise<string> {
   const viewModel = await buildErrorPageViewModel(opts)
   const renderTemplate = await getRenderTemplate()

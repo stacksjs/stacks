@@ -189,6 +189,25 @@ export interface StacksRequestMarkers {
    * request it observes.
    */
   _afterResponse?: Array<(outcome: { status: number, durationMs: number }) => void>
+
+  /**
+   * Models resolved by Route Model Binding for the current route's parameters
+   * (e.g. `{ post: PostModel }` for `/posts/{post:slug}`).
+   */
+  boundModels?: Record<string, unknown>
+
+  /** Matched route name stamped at dispatch time for `request.routeIs(...)`. */
+  _routeName?: string
+
+  /** Staged flash input from `request.flashInput*()` serialized onto outgoing `Set-Cookie`. */
+  _pendingFlashInput?: Record<string, unknown>
+
+  /** Trust-proxies middleware normalized peer / forwarded metadata. */
+  _trustedProxy?: boolean
+  _trustedClientIp?: string
+  _forwardedProto?: string
+  _forwardedHost?: string
+  _forwardedPort?: number
 }
 
 /**
@@ -222,8 +241,34 @@ export interface StacksRequestMacros {
   filled?: (key: string | string[]) => boolean
   /** Merge additional values into the request input. */
   merge?: (data: Record<string, unknown>) => void
+  /** Merge additional values only for keys that are currently missing. */
+  mergeIfMissing?: (data: Record<string, unknown>) => void
   /** Get every merged input key. */
   keys?: () => string[]
+  /** Whether the key(s) are empty / not filled (inverse of `filled`). */
+  isNotFilled?: (key: string | string[]) => boolean
+  /** Whether at least one of the listed keys is filled. */
+  anyFilled?: (keys: string[]) => boolean
+  /** Run a callback when an input key is missing. */
+  whenMissing?: (key: string, callback: () => void, defaultCallback?: (value: unknown) => void) => void
+  /** Whether the client expects a JSON response (`(ajax && !pjax) || wantsJson`). */
+  expectsJson?: () => boolean
+  /** Whether the client explicitly prefers JSON in its `Accept` header. */
+  wantsJson?: () => boolean
+  /** Whether the request's `Accept` header accepts any of the supplied content types. */
+  accepts?: (contentTypes: string | string[]) => boolean
+  /** Whether the request was issued via XMLHttpRequest (`X-Requested-With: XMLHttpRequest`). */
+  ajax?: () => boolean
+  /** Match the request pathname against one or more wildcard patterns (e.g. `'admin/*'`). */
+  is?: (...patterns: string[]) => boolean
+  /** Match the current route's name against one or more wildcard patterns (e.g. `'posts.*'`). */
+  routeIs?: (...patterns: string[]) => boolean
+  /** Current full URL with additional/updated query parameters merged in. */
+  fullUrlWithQuery?: (query: Record<string, unknown>) => string
+  /** Current full URL with the specified query parameter(s) removed. */
+  fullUrlWithoutQuery?: (keys: string | string[]) => string
+  /** Verify whether this request carries a valid HMAC URL signature. */
+  hasValidSignature?: (options?: { absolute?: boolean }) => boolean
 
   /** Coerce input to integer. */
   integer?: (key: string, defaultValue?: number) => number
@@ -307,6 +352,11 @@ export interface StacksRequestMacros {
    * perform the ability. Equivalent to Laravel's `$this->authorize(...)`.
    */
   authorize?: (ability: string, ...args: unknown[]) => Promise<void>
+
+  /**
+   * Retrieve a route-model-bound instance by parameter name (e.g. `req.getModel<Post>('post')`).
+   */
+  getModel?: <T = unknown>(name: string) => T | undefined
 }
 
 /**
@@ -322,5 +372,19 @@ declare module '@stacksjs/bun-router' {
     tokenCan?: StacksRequestMacros['tokenCan']
     can?: StacksRequestMacros['can']
     validate?: StacksRequestMacros['validate']
+    getModel?: StacksRequestMacros['getModel']
+    mergeIfMissing?: StacksRequestMacros['mergeIfMissing']
+    whenMissing?: StacksRequestMacros['whenMissing']
+    isNotFilled?: StacksRequestMacros['isNotFilled']
+    anyFilled?: StacksRequestMacros['anyFilled']
+    expectsJson?: StacksRequestMacros['expectsJson']
+    wantsJson?: StacksRequestMacros['wantsJson']
+    accepts?: StacksRequestMacros['accepts']
+    ajax?: StacksRequestMacros['ajax']
+    is?: StacksRequestMacros['is']
+    routeIs?: StacksRequestMacros['routeIs']
+    fullUrlWithQuery?: StacksRequestMacros['fullUrlWithQuery']
+    fullUrlWithoutQuery?: StacksRequestMacros['fullUrlWithoutQuery']
+    hasValidSignature?: StacksRequestMacros['hasValidSignature']
   }
 }

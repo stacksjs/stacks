@@ -11,7 +11,7 @@ import type { DebugbarConfig } from '@stacksjs/types'
 import type { ResponseSnapshot } from './collectors'
 import type { EnvironmentInputs } from './state'
 import type { DebugbarStore } from './storage'
-import type { DebugbarProcess, DebugbarRecord, DebugbarRequestKind, DebugbarSummary, QueriesSection, ResolvedDebugbarConfig, RouteSection, ViewSection } from './types'
+import type { DebugbarEntryStatus, DebugbarProcess, DebugbarRecord, DebugbarRequestKind, DebugbarSummary, QueriesSection, ResolvedDebugbarConfig, RouteSection, ViewSection } from './types'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -177,11 +177,31 @@ export function finishCollection(active: DebugbarRuntime, collection: Collection
     try {
       const { sections, labels } = await runCollectors(collection, snapshot)
       const custom = Object.fromEntries(Object.entries(labels).filter(([name]) => !builtInNames.has(name)))
+      const summary = summarize(collection, snapshot, sections)
+      const entryStatus: DebugbarEntryStatus = summary.exceptions > 0 || summary.status >= 500
+        ? 'error'
+        : summary.status >= 400
+          ? 'failed'
+          : 'ok'
+      const rawTags = collection.get<string[]>('tags')
+      const tags = Array.isArray(rawTags) && rawTags.length > 0 ? rawTags : undefined
+      const exceptions = Array.isArray(sections.exceptions) ? sections.exceptions as Array<{ message?: string }> : []
+      const firstError = exceptions[0]?.message
       const record: DebugbarRecord = {
         id: collection.id,
         version: 1,
         startedAt: new Date(collection.startedAt).toISOString(),
-        summary: summarize(collection, snapshot, sections),
+        type: 'request',
+        status: entryStatus,
+        ...(tags ? { tags } : {}),
+        ...(firstError ? { error: firstError } : {}),
+        summary: {
+          ...summary,
+          type: 'request',
+          entryStatus,
+          ...(tags ? { tags } : {}),
+          ...(firstError ? { error: firstError } : {}),
+        },
         collectors: sections,
         ...(Object.keys(custom).length > 0 && { labels: custom }),
       }

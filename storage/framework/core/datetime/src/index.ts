@@ -1,4 +1,5 @@
 export { DateTime, now } from './now'
+export type { DiffForHumansOptions } from './now'
 export { format } from './format'
 export { parse } from './parse'
 
@@ -19,5 +20,11 @@ export { isoInZone, zonedTimeToUtc, zoneOffsetMinutes } from './zone'
 export { addCalendarMonths, addDays, daysBetween, isCalendarDate, isTimeZone, minutesUntil, startOfIsoWeek, todayIn } from './calendar'
 
 export { localDateTime } from './local'
+
+export { CarbonInterval, DateInterval } from './interval'
+export type { IntervalHumanOptions, IntervalParts } from './interval'
+
+export { CarbonPeriod, DatePeriod } from './period'
+export type { PeriodDateInput, PeriodFilter, PeriodIntervalInput } from './period'
 
 export * from './schedule'

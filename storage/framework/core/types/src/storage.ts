@@ -86,7 +86,7 @@ export interface StorageOptions {
    * @default 'local'
    * @see https://stacksjs.com/docs/storage
    */
-  driver: 'local' | 'public' | 's3'
+  driver: 'local' | 'public' | 's3' | 'gcs' | 'sftp' | 'azure'
 
   /**
    * **Root Directory**
@@ -139,6 +139,77 @@ export interface StorageOptions {
      * MinIO among them. Leave unset for AWS S3.
      */
     usePathStyleEndpoint?: boolean
+  }
+
+  /**
+   * **Google Cloud Storage Configuration**
+   */
+  gcs?: {
+    /** GCS bucket name */
+    bucket: string
+    /** Key prefix for all GCS objects */
+    prefix?: string
+    /** Service account credentials */
+    credentials?: {
+      clientEmail: string
+      privateKey: string
+      tokenUri?: string
+      projectId?: string
+    }
+    /** Pre-minted OAuth2 access token */
+    accessToken?: string
+    /** OAuth2 scope */
+    scope?: string
+    /** Public base URL override */
+    url?: string
+    /** Custom GCS API endpoint */
+    endpoint?: string
+  }
+
+  /**
+   * **SFTP Configuration**
+   */
+  sftp?: {
+    /** SFTP server hostname */
+    host?: string
+    /** SFTP server port (default: 22) */
+    port?: number
+    /** SSH username */
+    username?: string
+    /** SSH password (when not using key-based auth) */
+    password?: string
+    /** Path to an SSH private key file */
+    privateKeyPath?: string
+    /** Remote root directory */
+    root?: string
+    /** Optional relative prefix beneath root */
+    prefix?: string
+    /** Public base URL */
+    url?: string
+    /** StrictHostKeyChecking policy */
+    strictHostKeyChecking?: 'yes' | 'no' | 'accept-new'
+    /** Default visibility for newly written files */
+    visibility?: Visibility
+  }
+
+  /**
+   * **Azure Blob Storage Configuration**
+   */
+  azure?: {
+    /** Storage account name */
+    account: string
+    /** Base64 account key */
+    accountKey?: string
+    /** Pre-minted SAS token */
+    sasToken?: string
+    /** Blob container name */
+    container: string
+    /** Key prefix for all blobs */
+    prefix?: string
+    /** Public base URL override */
+    url?: string
+    /** Custom Blob service endpoint (e.g. Azurite) */
+    endpoint?: string
   }
 
   /**

@@ -46,10 +46,10 @@
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import process from 'node:process'
 import type { EventName, StacksEvents } from './index'
-import { listen } from './index'
+import { listen, off } from './index'
 import { resolveModulePath } from '@stacksjs/path/module-resolution'
 
 /**
@@ -84,7 +84,37 @@ export type SubscriptionPayload<T extends EventSubscription> = T extends EventNa
  * from the name rather than being `unknown` for the handler to assert its way
  * out of.
  */
-export interface ListenerModule<T extends EventSubscription = EventSubscription> {
+/**
+ * Queue configuration options for asynchronous event listeners (`ShouldQueue`).
+ */
+export interface QueuedListenerOptions<TPayload = unknown> {
+  /** When `true`, dispatching the event enqueues this listener via `@stacksjs/queue`. */
+  shouldQueue?: boolean
+  /** Target queue name (defaults to `'default'`). */
+  queue?: string
+  /** Delay in seconds before the queued listener executes. */
+  delay?: number
+  /** Maximum retry attempts when queued. */
+  tries?: number
+  /** Backoff delay(s) in seconds between retries. */
+  backoff?: number | number[]
+  /** Wait until the surrounding database transaction commits before queueing. */
+  afterCommit?: boolean
+  /**
+   * Optional runtime predicate deciding whether this listener should be queued
+   * for a given event payload. Returning `false` skips execution altogether.
+   */
+  shouldQueueWhen?: (_payload: TPayload, _eventName?: EventName) => boolean | Promise<boolean>
+}
+
+/**
+ * Marker interface matching Laravel's `ShouldQueue` contract for event listeners.
+ */
+export interface ShouldQueue<TPayload = unknown> extends QueuedListenerOptions<TPayload> {
+  shouldQueue: true
+}
+
+export interface ListenerModule<T extends EventSubscription = EventSubscription> extends QueuedListenerOptions<SubscriptionPayload<T>> {
   /**
    * Event name to subscribe to, or several. Required.
    *
@@ -104,7 +134,7 @@ export interface ListenerModule<T extends EventSubscription = EventSubscription>
    * possible without the emitter's payload having to carry its own name.
    */
   handle: (_payload: SubscriptionPayload<T>, _eventName?: EventName) => void | Promise<void>
-  /** Optional human-readable name for logging. Defaults to filename. */
+  /** Optional human-readable name for logging and queue display. Defaults to filename. */
   name?: string
 }
 
@@ -135,6 +165,151 @@ export function defineListener<const T extends EventSubscription>(
   listener: ListenerModule<T>,
 ): ListenerModule<T> {
   return listener
+}
+
+/**
+ * Enqueue a `shouldQueue: true` listener onto `@stacksjs/queue`, preserving
+ * `Context`, respecting `shouldQueueWhen`, `afterCommit`, and `queue.fake()`.
+ */
+async function dispatchQueuedListener(
+  listener: {
+    name?: string
+    handle: (_payload: any, _eventName?: EventName) => unknown | Promise<unknown>
+    shouldQueue?: boolean
+    queue?: string
+    delay?: number
+    tries?: number
+    backoff?: number | number[]
+    afterCommit?: boolean
+    shouldQueueWhen?: (_payload: any, _eventName?: EventName) => boolean | Promise<boolean>
+  },
+  payload: unknown,
+  eventName: EventName,
+  modulePath?: string,
+): Promise<void> {
+  if (typeof listener.shouldQueueWhen === 'function') {
+    const allowed = await listener.shouldQueueWhen(payload, eventName)
+    if (!allowed)
+      return
+  }
+
+  const listenerName = listener.name
+    || (modulePath ? basename(modulePath, extname(modulePath)) : 'QueuedListener')
+
+  let queueMod: typeof import('@stacksjs/queue')
+  try {
+    queueMod = await import('@stacksjs/queue')
+  }
+  catch {
+    // Graceful fallback if `@stacksjs/queue` is unavailable in a minimal runtime
+    await listener.handle(payload, eventName)
+    return
+  }
+
+  if (queueMod.isFaked()) {
+    queueMod.getFakeQueue()?.dispatch(
+      listenerName,
+      {
+        event: eventName,
+        payload,
+        ...(modulePath ? { listenerPath: modulePath } : {}),
+      },
+      {
+        queue: listener.queue,
+        delay: listener.delay,
+        tries: listener.tries,
+        backoff: listener.backoff,
+      },
+    )
+    return
+  }
+
+  const driver = queueMod.resolveQueueDriver()
+
+  // Cross-process durable drivers serialize the file path so a separate worker
+  // process can import and run the listener module with hydrated Context.
+  if (modulePath && (driver === 'database' || driver === 'redis' || driver === 'sqs')) {
+    const builder = queueMod.job('__stacks_queued_listener__' as never, {
+      listenerPath: modulePath,
+      event: eventName,
+      payload,
+    } as never)
+    if (listener.queue) builder.onQueue(listener.queue)
+    if (listener.delay && listener.delay > 0) builder.delay(listener.delay)
+    if (listener.tries) builder.tries(listener.tries)
+    if (listener.backoff !== undefined) {
+      builder.backoff(Array.isArray(listener.backoff) ? listener.backoff : [listener.backoff])
+    }
+    if (listener.afterCommit === true) builder.afterCommit()
+    else if (listener.afterCommit === false) builder.withoutCommit()
+
+    await builder.dispatch()
+    return
+  }
+
+  // Inline / memory / sync drivers use `new Job(...)`, which automatically
+  // captures Context, respects active DB transactions / `afterCommit`, and
+  // registers an inline fallback handler for the memory worker.
+  const queuedJob = new queueMod.Job<{ payload: unknown, event: EventName }>({
+    name: listenerName,
+    queue: listener.queue,
+    tries: listener.tries,
+    backoff: listener.backoff,
+    afterCommit: listener.afterCommit,
+    handle: async (data) => {
+      await listener.handle(data.payload, data.event)
+    },
+  })
+
+  if (listener.delay && listener.delay > 0) {
+    await queuedJob.dispatchAfter(listener.delay, { payload, event: eventName })
+  }
+  else {
+    await queuedJob.dispatch({ payload, event: eventName })
+  }
+}
+
+function createListenerCallback(
+  listener: {
+    name?: string
+    handle: (_payload: any, _eventName?: EventName) => unknown | Promise<unknown>
+    shouldQueue?: boolean
+    queue?: string
+    delay?: number
+    tries?: number
+    backoff?: number | number[]
+    afterCommit?: boolean
+    shouldQueueWhen?: (_payload: any, _eventName?: EventName) => boolean | Promise<boolean>
+  },
+  eventName: string,
+  modulePath?: string,
+): (_payload: unknown) => unknown | Promise<unknown> {
+  if (listener.shouldQueue === true) {
+    return (payload: unknown) => dispatchQueuedListener(listener, payload, eventName as EventName, modulePath)
+  }
+  return (payload: unknown) => listener.handle(payload as never, eventName as EventName)
+}
+
+/**
+ * Programmatically register a `defineListener(...)` module onto the singleton
+ * event bus, honoring `shouldQueue`, `shouldQueueWhen`, `queue`, `delay`,
+ * `tries`, `backoff`, and `afterCommit`. Returns an unsubscribe function.
+ */
+export function registerListener<T extends EventSubscription>(
+  listener: ListenerModule<T>,
+  modulePath?: string,
+): () => void {
+  const bindings: Array<{ event: string, handler: (_payload: unknown) => unknown | Promise<unknown> }> = []
+  for (const event of eventsOf(listener.listensTo)) {
+    const handler = createListenerCallback(listener, event, modulePath)
+    listen(event as never, handler as never)
+    bindings.push({ event, handler })
+  }
+  return () => {
+    for (const { event, handler } of bindings) {
+      off(event as never, handler as never)
+    }
+  }
 }
 
 interface DiscoverOptions {
@@ -224,13 +399,25 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
 
         // The name is passed as a second argument so one handler can serve
         // several events. Exact listeners receive `(payload)`, whereas wildcard
-        // and glob listeners receive `(firedEvent, payload)`.
+        // and glob listeners receive `(firedEvent, payload)`. When `shouldQueue: true`,
+        // the handler dispatches onto `@stacksjs/queue` instead of running inline.
         const isPattern = event === '*' || event.includes('*')
+        const baseCallback = createListenerCallback(exported, event, filepath)
         listen(
           event as never,
           (isPattern
-            ? (firedEvent: unknown, payload: unknown) => exported.handle(payload as never, String(firedEvent) as EventName)
-            : (payload: unknown) => exported.handle(payload as never, event as EventName)) as never,
+            ? (firedEvent: unknown, payload: unknown) => {
+                if (exported.shouldQueue === true) {
+                  return dispatchQueuedListener(
+                    exported,
+                    payload,
+                    String(firedEvent) as EventName,
+                    filepath,
+                  )
+                }
+                return exported.handle(payload as never, String(firedEvent) as EventName)
+              }
+            : baseCallback) as never,
         )
         registered++
       }
@@ -567,19 +754,25 @@ async function registerFromMap(
 
       const handle = resolved.handle
       const validations = resolved.validations
+      const queuedMeta = resolved.queued
       const isPattern = event === '*' || event.includes('*')
+      const invokeResolved = (actualEvent: string, payload: unknown): unknown => {
+        warnOnPayloadMismatch(actualEvent, name, payload, validations, logger)
+        if (queuedMeta?.shouldQueue === true) {
+          return dispatchQueuedListener(
+            { ...queuedMeta, name: queuedMeta.name ?? name, handle },
+            payload,
+            actualEvent as EventName,
+            resolved.id,
+          )
+        }
+        return handle(payload, actualEvent)
+      }
       listen(
         event as never,
         (isPattern
-          ? (firedEvent: unknown, payload: unknown) => {
-              const actualEvent = String(firedEvent)
-              warnOnPayloadMismatch(actualEvent, name, payload, validations, logger)
-              return handle(payload, actualEvent)
-            }
-          : (payload: unknown) => {
-              warnOnPayloadMismatch(event, name, payload, validations, logger)
-              return handle(payload, event)
-            }) as never,
+          ? (firedEvent: unknown, payload: unknown) => invokeResolved(String(firedEvent), payload)
+          : (payload: unknown) => invokeResolved(event, payload)) as never,
       )
       registered++
     }
@@ -753,7 +946,12 @@ function listenerRoots(base: string): string[] {
 async function resolveListener(
   base: string,
   name: string,
-): Promise<{ id: string, handle: (_payload: unknown, _event?: string) => unknown, validations?: PayloadValidations } | null> {
+): Promise<{
+  id: string
+  handle: (_payload: unknown, _event?: string) => unknown
+  validations?: PayloadValidations
+  queued?: QueuedListenerOptions<unknown> & { name?: string }
+} | null> {
   const candidates: string[] = []
 
   // The registry first: it is exact, it is the same list the compiler checked
@@ -782,10 +980,23 @@ async function resolveListener(
       if (typeof handle !== 'function')
         continue
 
+      const modRecord = exported as QueuedListenerOptions<unknown> & { name?: string, validations?: PayloadValidations }
       return {
         id: candidate,
         handle: handle.bind(exported) as (_payload: unknown, _event?: string) => unknown,
-        validations: (exported as { validations?: PayloadValidations })?.validations,
+        validations: modRecord?.validations,
+        queued: modRecord?.shouldQueue === true
+          ? {
+              name: modRecord.name,
+              shouldQueue: true,
+              queue: modRecord.queue,
+              delay: modRecord.delay,
+              tries: modRecord.tries,
+              backoff: modRecord.backoff,
+              afterCommit: modRecord.afterCommit,
+              shouldQueueWhen: modRecord.shouldQueueWhen,
+            }
+          : undefined,
       }
     }
     catch {

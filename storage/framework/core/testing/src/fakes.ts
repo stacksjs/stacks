@@ -1,0 +1,306 @@
+import type {
+  FakeStubs,
+  HttpRequest,
+  HttpResponse,
+  RecordedPredicate,
+  ResponseSequence,
+} from '@stacksjs/http'
+import type {
+  NotifiableTarget,
+  NotificationFakeHandle,
+  NotificationPredicate,
+  RecordedNotification,
+} from '@stacksjs/notifications'
+import type {
+  DispatchedBatchRecord,
+  DispatchedChain,
+  DispatchedJob,
+  FakeQueue,
+} from '@stacksjs/queue'
+import type { DiskName, FakeStorageDisk } from '@stacksjs/storage'
+import { afterEach } from 'bun:test'
+import { Http } from '@stacksjs/http'
+import { Notification, restoreNotifications as restoreNotificationsCore } from '@stacksjs/notifications'
+import { fake as fakeQueueCore, getFakeQueue, restore as restoreQueueCore } from '@stacksjs/queue'
+import { Storage } from '@stacksjs/storage'
+
+function registerAfterEach(fn: () => void): void {
+  try {
+    afterEach(fn)
+  }
+  catch {
+    // Imported outside of `bun test` (e.g. a standalone script or typecheck):
+    // manual `restore*()` calls still work without throwing on module load.
+  }
+}
+
+// =============================================================================
+// HTTP Fake
+// =============================================================================
+
+export interface HttpFakeHandle {
+  assertSent: (predicate: RecordedPredicate) => void
+  assertNotSent: (predicate: RecordedPredicate) => void
+  assertSentCount: (count: number) => void
+  assertNothingSent: () => void
+  assertSentInOrder: (predicates: RecordedPredicate[]) => void
+  recorded: (predicate?: RecordedPredicate) => Array<[HttpRequest, HttpResponse]>
+  preventStrayRequests: (prevent?: boolean) => HttpFakeHandle
+  allowStrayRequests: (patterns?: string[]) => HttpFakeHandle
+  response: (body?: unknown, status?: number, headers?: Record<string, string>) => HttpResponse
+  fakeSequence: (urlPattern?: string) => ResponseSequence
+  restore: () => void
+}
+
+let httpIsFaked = false
+
+function createHttpFakeHandle(): HttpFakeHandle {
+  const handle: HttpFakeHandle = {
+    assertSent: predicate => Http.assertSent(predicate),
+    assertNotSent: predicate => Http.assertNotSent(predicate),
+    assertSentCount: count => Http.assertSentCount(count),
+    assertNothingSent: () => Http.assertNothingSent(),
+    assertSentInOrder: predicates => Http.assertSentInOrder(predicates),
+    recorded: predicate => Http.recorded(predicate),
+    preventStrayRequests: (prevent = true) => {
+      Http.preventStrayRequests(prevent)
+      return handle
+    },
+    allowStrayRequests: (patterns) => {
+      Http.allowStrayRequests(patterns)
+      return handle
+    },
+    response: (body, status = 200, headers = {}) => Http.response(body, status, headers),
+    fakeSequence: (urlPattern = '*') => Http.fakeSequence(urlPattern),
+    restore: () => restoreHttp(),
+  }
+  return handle
+}
+
+/**
+ * Intercept outbound HTTP requests via `@stacksjs/http`'s `Http.fake()` and
+ * automatically restore real HTTP behavior after each test.
+ */
+export function httpFake(stubs?: FakeStubs): HttpFakeHandle {
+  Http.fake(stubs)
+  httpIsFaked = true
+  return createHttpFakeHandle()
+}
+
+/**
+ * Restore real outbound HTTP requests and clear any recorded stubs/history.
+ */
+export function restoreHttp(): void {
+  if (!httpIsFaked)
+    return
+  Http.restore()
+  httpIsFaked = false
+}
+
+// =============================================================================
+// Storage Fake
+// =============================================================================
+
+const trackedFakedDisks = new Set<string>()
+let anyStorageFaked = false
+
+/**
+ * Swap a storage disk (or the default disk) with an isolated in-memory
+ * `FakeStorageDisk`, automatically restored after each test.
+ */
+export function storageFake(disk?: DiskName): FakeStorageDisk {
+  const diskName = disk ?? Storage.getDefaultDisk()
+  const fakeDisk = Storage.fake(disk)
+  trackedFakedDisks.add(diskName)
+  anyStorageFaked = true
+  return fakeDisk
+}
+
+/**
+ * Swap a storage disk (or the default disk) with an in-memory `FakeStorageDisk`
+ * that persists across repeated `storagePersistentFake()` calls until restored.
+ * Automatically restored after each test.
+ */
+export function storagePersistentFake(disk?: DiskName): FakeStorageDisk {
+  const diskName = disk ?? Storage.getDefaultDisk()
+  const fakeDisk = Storage.persistentFake(disk)
+  trackedFakedDisks.add(diskName)
+  anyStorageFaked = true
+  return fakeDisk
+}
+
+/**
+ * Restore a previously faked storage disk, or all faked storage disks when
+ * `disk` is omitted.
+ */
+export function restoreStorage(disk?: DiskName): void {
+  if (disk !== undefined) {
+    Storage.restore(disk)
+    trackedFakedDisks.delete(disk)
+    if (trackedFakedDisks.size === 0)
+      anyStorageFaked = false
+    return
+  }
+
+  if (!anyStorageFaked && trackedFakedDisks.size === 0)
+    return
+
+  Storage.restore()
+  trackedFakedDisks.clear()
+  anyStorageFaked = false
+}
+
+// =============================================================================
+// Notification Fake
+// =============================================================================
+
+let notificationsFaked = false
+
+/**
+ * Intercept notifications in memory via `Notification.fake()` and
+ * automatically restore after each test.
+ */
+export function notificationFake(): NotificationFakeHandle {
+  const handle = Notification.fake()
+  notificationsFaked = true
+  return {
+    ...handle,
+    restore: () => restoreNotifications(),
+  }
+}
+
+/**
+ * Restore real notification delivery and clear recorded fake notifications.
+ */
+export function restoreNotifications(): void {
+  if (!notificationsFaked)
+    return
+  restoreNotificationsCore()
+  notificationsFaked = false
+}
+
+// =============================================================================
+// Bus / Queue Fake
+// =============================================================================
+
+export interface BusFakeHandle {
+  assertDispatched: (name: string, callback?: (job: DispatchedJob) => boolean) => void
+  assertNotDispatched: (name: string, callback?: (job: DispatchedJob) => boolean) => void
+  assertDispatchedTimes: (name: string, times: number) => void
+  assertNothingDispatched: () => void
+  assertChained: (expectedChain: Array<string | { name?: string }>, callback?: (chain: DispatchedChain) => boolean) => void
+  assertNothingChained: () => void
+  assertBatched: (callback?: (batch: DispatchedBatchRecord) => boolean) => void
+  assertBatchCount: (count: number) => void
+  assertNothingBatched: () => void
+  assertPushed: (name: string, callback?: (job: DispatchedJob) => boolean) => void
+  assertPushedOn: (queue: string, name: string) => void
+  assertPushedWithDelay: (name: string, delay: number) => void
+  dispatched: (name?: string) => DispatchedJob[]
+  chained: () => DispatchedChain[]
+  batched: () => DispatchedBatchRecord[]
+  restore: () => void
+}
+
+let busIsFaked = false
+
+function requireFakeQueue(): FakeQueue {
+  const queue = getFakeQueue()
+  if (!queue) {
+    throw new Error(
+      'Queue/Bus fake assertion was called without busFake() / queueFake(). '
+      + 'Call busFake() or queueFake() before dispatching jobs.',
+    )
+  }
+  return queue
+}
+
+function createBusFakeHandle(): BusFakeHandle {
+  return {
+    assertDispatched: (name, callback) => requireFakeQueue().assertDispatched(name, callback),
+    assertNotDispatched: (name, callback) => {
+      const queue = requireFakeQueue()
+      if (!callback) {
+        queue.assertNotDispatched(name)
+        return
+      }
+      const matching = queue.dispatched(name).filter(callback)
+      if (matching.length > 0) {
+        throw new Error(
+          `Expected job "${name}" matching predicate not to be dispatched, but ${matching.length} matched.`,
+        )
+      }
+    },
+    assertDispatchedTimes: (name, times) => requireFakeQueue().assertDispatchedTimes(name, times),
+    assertNothingDispatched: () => requireFakeQueue().assertNothingDispatched(),
+    assertChained: (expectedChain, callback) => requireFakeQueue().assertChained(expectedChain, callback),
+    assertNothingChained: () => requireFakeQueue().assertNothingChained(),
+    assertBatched: callback => requireFakeQueue().assertBatched(callback),
+    assertBatchCount: count => requireFakeQueue().assertBatchCount(count),
+    assertNothingBatched: () => requireFakeQueue().assertNothingBatched(),
+    assertPushed: (name, callback) => requireFakeQueue().assertPushed(name, callback),
+    assertPushedOn: (queueName, name) => requireFakeQueue().assertPushedOn(queueName, name),
+    assertPushedWithDelay: (name, delay) => requireFakeQueue().assertPushedWithDelay(name, delay),
+    dispatched: name => requireFakeQueue().dispatched(name),
+    chained: () => requireFakeQueue().chained(),
+    batched: () => requireFakeQueue().batched(),
+    restore: () => restoreBus(),
+  }
+}
+
+/**
+ * Intercept dispatched jobs, chains, and batches via `@stacksjs/queue`'s
+ * `fake()`, automatically restoring after each test.
+ */
+export function busFake(): BusFakeHandle {
+  fakeQueueCore()
+  busIsFaked = true
+  return createBusFakeHandle()
+}
+
+/**
+ * Alias for {@link busFake} — intercepts queued jobs, chains, and batches
+ * with `afterEach` auto-restore.
+ */
+export function queueFake(): BusFakeHandle {
+  return busFake()
+}
+
+/**
+ * Restore real queue/bus dispatching and clear recorded jobs/chains/batches.
+ */
+export function restoreBus(): void {
+  if (!busIsFaked)
+    return
+  restoreQueueCore()
+  busIsFaked = false
+}
+
+/** Alias for {@link restoreBus}. */
+export function restoreQueue(): void {
+  restoreBus()
+}
+
+// Re-export useful types for consumers
+export type {
+  DispatchedBatchRecord,
+  DispatchedChain,
+  DispatchedJob,
+  FakeStorageDisk,
+  FakeStubs,
+  HttpRequest,
+  HttpResponse,
+  NotifiableTarget,
+  NotificationFakeHandle,
+  NotificationPredicate,
+  RecordedNotification,
+  RecordedPredicate,
+  ResponseSequence,
+}
+
+registerAfterEach(() => {
+  restoreHttp()
+  restoreStorage()
+  restoreNotifications()
+  restoreBus()
+})

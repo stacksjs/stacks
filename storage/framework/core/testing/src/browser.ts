@@ -52,9 +52,9 @@
  * another reason, and every pending command fails at once.
  */
 import { randomUUID } from 'node:crypto'
-import { closeSync, existsSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs'
 import { availableParallelism, freemem, loadavg, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { chromeHasUpdater as hasChromeUpdater, findChrome as discoverChrome, prepareMacChrome as prepareChrome } from '../../../defaults/ai/skills/stacks-browse/scripts/chrome'
@@ -1707,4 +1707,630 @@ export function formatPageAudit(report: PageAuditReport): string {
 /** True when the report found nothing: no duplicates, failures or errors, and the page settled. */
 export function pageAuditClean(report: PageAuditReport): boolean {
   return report.settled && !Object.keys(report.duplicates).length && !report.failed.length && !report.errors.length
+}
+
+// ---------------------------------------------------------------------------
+// Dusk-style Browser E2E DSL
+// ---------------------------------------------------------------------------
+
+/**
+ * Low-level page operations consumed by {@link Browser}.
+ *
+ * The production implementation wraps a {@link Cdp} session via
+ * {@link createCdpBrowserDriver}; unit tests can inject an in-memory driver to
+ * exercise every DSL method without launching Chrome.
+ */
+export interface BrowserDriver {
+  navigate: (url: string) => Promise<void>
+  evaluate: <T = string>(expression: string) => Promise<T>
+  click: (selector: string, text?: string) => Promise<void>
+  press: (buttonTextOrSelector: string) => Promise<void>
+  clickLink: (text: string) => Promise<void>
+  type: (selector: string, text: string) => Promise<void>
+  clear: (selector: string) => Promise<void>
+  select: (selector: string, value: string) => Promise<void>
+  check: (selector: string, checked: boolean) => Promise<void>
+  attach: (selector: string, filePath: string) => Promise<void>
+  keys: (selector: string, keys: readonly string[]) => Promise<void>
+  screenshot: (filePath: string) => Promise<void>
+  getUrl: () => Promise<string>
+  getTitle: () => Promise<string>
+  getBodyText: () => Promise<string>
+  getElementText: (selector: string) => Promise<string | null>
+  isVisible: (selector: string) => Promise<boolean>
+  exists: (selector: string) => Promise<boolean>
+  getInputValue: (selector: string) => Promise<string | null>
+  isChecked: (selector: string) => Promise<boolean | null>
+  close?: () => Promise<void>
+}
+
+export interface BrowserOptions {
+  /** Base URL used to resolve relative paths passed to `visit('/login')`. */
+  baseUrl?: string
+  /** Default timeout in milliseconds for `waitFor*` methods. Default 5000ms. */
+  defaultTimeoutMs?: number
+  /** Polling interval in milliseconds for `waitFor*` methods. Default 50ms. */
+  pollIntervalMs?: number
+  /** Optional teardown callback invoked by `browser.close()`. */
+  close?: () => Promise<void>
+}
+
+const KEY_CODES: Record<string, { code: string, keyCode: number, text?: string }> = {
+  Enter: { code: 'Enter', keyCode: 13, text: '\r' },
+  Tab: { code: 'Tab', keyCode: 9 },
+  Escape: { code: 'Escape', keyCode: 27 },
+  Backspace: { code: 'Backspace', keyCode: 8 },
+  Delete: { code: 'Delete', keyCode: 46 },
+  Space: { code: 'Space', keyCode: 32, text: ' ' },
+  ArrowUp: { code: 'ArrowUp', keyCode: 38 },
+  ArrowDown: { code: 'ArrowDown', keyCode: 40 },
+  ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
+  ArrowRight: { code: 'ArrowRight', keyCode: 39 },
+  Home: { code: 'Home', keyCode: 36 },
+  End: { code: 'End', keyCode: 35 },
+}
+
+/**
+ * Wrap a {@link Cdp} DevTools session as a {@link BrowserDriver} for {@link Browser}.
+ */
+export function createCdpBrowserDriver(cdp: Cdp, onClose?: () => Promise<void>): BrowserDriver {
+  const focusElement = async (selector: string): Promise<void> => {
+    const found = await cdp.evaluate<boolean>(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      if (!el) return false
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+      if (typeof el.focus === 'function') el.focus()
+      return true
+    })()`)
+    if (!found)
+      throw new Error(`Browser element not found: ${selector}`)
+  }
+
+  return {
+    async navigate(url: string): Promise<void> {
+      await navigate(cdp, url)
+    },
+
+    async evaluate<T = string>(expression: string): Promise<T> {
+      return await cdp.evaluate<T>(expression)
+    },
+
+    async click(selector: string, text?: string): Promise<void> {
+      await click(cdp, text !== undefined ? { selector, text } : selector)
+    },
+
+    async press(buttonTextOrSelector: string): Promise<void> {
+      const buttonSelector = await cdp.evaluate<string | null>(`(() => {
+        const target = ${JSON.stringify(buttonTextOrSelector)}
+        const candidates = [...document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')]
+        const byText = candidates.find(el => {
+          const label = (el.tagName === 'INPUT' ? el.value : el.textContent) || ''
+          return label.trim() === target
+        })
+        if (byText) {
+          byText.click()
+          return '__clicked__'
+        }
+        try {
+          const direct = document.querySelector(target)
+          if (direct) {
+            direct.click()
+            return '__clicked__'
+          }
+        }
+        catch {}
+        return null
+      })()`)
+      if (!buttonSelector)
+        throw new Error(`Unable to locate button or control: ${JSON.stringify(buttonTextOrSelector)}`)
+    },
+
+    async clickLink(text: string): Promise<void> {
+      const clicked = await cdp.evaluate<boolean>(`(() => {
+        const target = ${JSON.stringify(text)}
+        const links = [...document.querySelectorAll('a')]
+        const match = links.find(a => (a.textContent || '').trim() === target)
+          || links.find(a => (a.textContent || '').includes(target))
+        if (!match) return false
+        match.click()
+        return true
+      })()`)
+      if (!clicked)
+        throw new Error(`Unable to locate link with text: ${JSON.stringify(text)}`)
+    },
+
+    async type(selector: string, text: string): Promise<void> {
+      await focusElement(selector)
+      await cdp.evaluate<void>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return
+        if ('value' in el) {
+          el.value = String(el.value || '') + ${JSON.stringify(text)}
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          el.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        else if (el.isContentEditable) {
+          el.textContent = (el.textContent || '') + ${JSON.stringify(text)}
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+      })()`)
+    },
+
+    async clear(selector: string): Promise<void> {
+      await focusElement(selector)
+      await cdp.evaluate<void>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return
+        if ('value' in el) {
+          el.value = ''
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          el.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        else if (el.isContentEditable) {
+          el.textContent = ''
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+      })()`)
+    },
+
+    async select(selector: string, value: string): Promise<void> {
+      const selected = await cdp.evaluate<boolean>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el || el.tagName !== 'SELECT') return false
+        const val = ${JSON.stringify(value)}
+        const opt = [...el.options].find(o => o.value === val || o.text.trim() === val)
+        if (!opt) return false
+        el.value = opt.value
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+        return true
+      })()`)
+      if (!selected)
+        throw new Error(`Unable to select option ${JSON.stringify(value)} on ${selector}`)
+    },
+
+    async check(selector: string, checked: boolean): Promise<void> {
+      const updated = await cdp.evaluate<boolean>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return false
+        if (el.checked !== ${JSON.stringify(checked)}) {
+          el.checked = ${JSON.stringify(checked)}
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          el.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        return true
+      })()`)
+      if (!updated)
+        throw new Error(`Unable to locate checkbox/radio: ${selector}`)
+    },
+
+    async attach(selector: string, filePath: string): Promise<void> {
+      const doc = await cdp.send<{ root: { nodeId: number } }>('DOM.getDocument', { depth: 1 })
+      const queried = await cdp.send<{ nodeId: number }>('DOM.querySelector', {
+        nodeId: doc.root.nodeId,
+        selector,
+      })
+      if (!queried?.nodeId)
+        throw new Error(`Unable to locate file input: ${selector}`)
+      await cdp.send('DOM.setFileInputFiles', {
+        nodeId: queried.nodeId,
+        files: [resolve(filePath)],
+      })
+    },
+
+    async keys(selector: string, keyList: readonly string[]): Promise<void> {
+      await focusElement(selector)
+      for (const rawKey of keyList) {
+        const mapped = KEY_CODES[rawKey]
+        if (mapped) {
+          await cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: rawKey === 'Space' ? ' ' : rawKey,
+            code: mapped.code,
+            windowsVirtualKeyCode: mapped.keyCode,
+            nativeVirtualKeyCode: mapped.keyCode,
+            ...(mapped.text ? { text: mapped.text } : {}),
+          })
+          await cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: rawKey === 'Space' ? ' ' : rawKey,
+            code: mapped.code,
+            windowsVirtualKeyCode: mapped.keyCode,
+            nativeVirtualKeyCode: mapped.keyCode,
+          })
+        }
+        else {
+          for (const char of rawKey) {
+            await cdp.send('Input.dispatchKeyEvent', {
+              type: 'keyDown',
+              key: char,
+              text: char,
+            })
+            await cdp.send('Input.dispatchKeyEvent', {
+              type: 'keyUp',
+              key: char,
+            })
+          }
+        }
+      }
+    },
+
+    async screenshot(filePath: string): Promise<void> {
+      const result = await cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'png' })
+      const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0))
+      const dir = dirname(filePath)
+      if (dir && dir !== '.')
+        mkdirSync(dir, { recursive: true })
+      await Bun.write(filePath, bytes)
+    },
+
+    async getUrl(): Promise<string> {
+      return await cdp.evaluate<string>('location.href')
+    },
+
+    async getTitle(): Promise<string> {
+      return await cdp.evaluate<string>('document.title')
+    },
+
+    async getBodyText(): Promise<string> {
+      return await cdp.evaluate<string>('(document.body && (document.body.innerText || document.body.textContent)) || ""')
+    },
+
+    async getElementText(selector: string): Promise<string | null> {
+      return await cdp.evaluate<string | null>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return null
+        return el.innerText ?? el.textContent ?? ''
+      })()`)
+    },
+
+    async isVisible(selector: string): Promise<boolean> {
+      return await cdp.evaluate<boolean>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return false
+        const style = getComputedStyle(el)
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false
+        const rect = el.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0
+      })()`)
+    },
+
+    async exists(selector: string): Promise<boolean> {
+      return await cdp.evaluate<boolean>(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)
+    },
+
+    async getInputValue(selector: string): Promise<string | null> {
+      return await cdp.evaluate<string | null>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el) return null
+        return 'value' in el ? String(el.value ?? '') : (el.textContent ?? '')
+      })()`)
+    },
+
+    async isChecked(selector: string): Promise<boolean | null> {
+      return await cdp.evaluate<boolean | null>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)})
+        if (!el || !('checked' in el)) return null
+        return Boolean(el.checked)
+      })()`)
+    },
+
+    close: onClose,
+  }
+}
+
+function normalizeBrowserPath(raw: string): string {
+  if (!raw.startsWith('/'))
+    return `/${raw}`
+  return raw
+}
+
+function parseBrowserUrl(rawUrl: string): URL {
+  try {
+    return new URL(rawUrl)
+  }
+  catch {
+    return new URL(rawUrl.startsWith('/') ? `http://localhost${rawUrl}` : `http://localhost/${rawUrl}`)
+  }
+}
+
+/**
+ * Dusk-style high-level browser E2E testing DSL built on top of {@link Cdp}
+ * (or any injectable {@link BrowserDriver}).
+ */
+export class Browser {
+  private readonly driver: BrowserDriver
+  private readonly baseUrl: string
+  private readonly defaultTimeoutMs: number
+  private readonly pollIntervalMs: number
+  private readonly onClose?: () => Promise<void>
+
+  constructor(target: Cdp | BrowserDriver, options: BrowserOptions = {}) {
+    this.driver = target instanceof Cdp
+      ? createCdpBrowserDriver(target, options.close)
+      : target
+    this.baseUrl = (options.baseUrl ?? '').replace(/\/$/, '')
+    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 5000
+    this.pollIntervalMs = options.pollIntervalMs ?? 50
+    this.onClose = options.close
+  }
+
+  /** Launch a headless Chrome session and wrap it in a {@link Browser}. */
+  static async launch(options: LaunchOptions & BrowserOptions = {}): Promise<Browser> {
+    const launched = await launch(options)
+    return new Browser(launched.cdp, {
+      baseUrl: options.baseUrl,
+      defaultTimeoutMs: options.defaultTimeoutMs,
+      pollIntervalMs: options.pollIntervalMs,
+      close: launched.close,
+    })
+  }
+
+  private resolveUrl(url: string): string {
+    if (/^https?:\/\//i.test(url) || url.startsWith('data:') || url.startsWith('about:'))
+      return url
+    if (!this.baseUrl)
+      return url
+    return `${this.baseUrl}${url.startsWith('/') ? url : `/${url}`}`
+  }
+
+  // --- Navigation & Input ---
+
+  async visit(url: string): Promise<this> {
+    await this.driver.navigate(this.resolveUrl(url))
+    return this
+  }
+
+  async type(selector: string, text: string): Promise<this> {
+    await this.driver.type(selector, text)
+    return this
+  }
+
+  async clear(selector: string): Promise<this> {
+    await this.driver.clear(selector)
+    return this
+  }
+
+  async press(buttonTextOrSelector: string): Promise<this> {
+    await this.driver.press(buttonTextOrSelector)
+    return this
+  }
+
+  async click(selector: string): Promise<this> {
+    await this.driver.click(selector)
+    return this
+  }
+
+  async clickLink(text: string): Promise<this> {
+    await this.driver.clickLink(text)
+    return this
+  }
+
+  async select(selector: string, value: string): Promise<this> {
+    await this.driver.select(selector, value)
+    return this
+  }
+
+  async check(selector: string): Promise<this> {
+    await this.driver.check(selector, true)
+    return this
+  }
+
+  async uncheck(selector: string): Promise<this> {
+    await this.driver.check(selector, false)
+    return this
+  }
+
+  async attach(selector: string, filePath: string): Promise<this> {
+    await this.driver.attach(selector, filePath)
+    return this
+  }
+
+  async keys(selector: string, ...keyList: string[]): Promise<this> {
+    await this.driver.keys(selector, keyList)
+    return this
+  }
+
+  // --- Waiting ---
+
+  async waitFor(selector: string, timeoutMs: number = this.defaultTimeoutMs): Promise<this> {
+    await waitFor(() => this.driver.isVisible(selector), timeoutMs, {
+      intervalMs: this.pollIntervalMs,
+      label: `selector "${selector}" to become visible`,
+    })
+    return this
+  }
+
+  async waitForText(text: string, timeoutMs: number = this.defaultTimeoutMs): Promise<this> {
+    await waitFor(async () => {
+      const body = await this.driver.getBodyText()
+      return body.includes(text)
+    }, timeoutMs, {
+      intervalMs: this.pollIntervalMs,
+      label: `text ${JSON.stringify(text)}`,
+    })
+    return this
+  }
+
+  async waitUntilMissing(selector: string, timeoutMs: number = this.defaultTimeoutMs): Promise<this> {
+    await waitFor(async () => !(await this.driver.isVisible(selector)), timeoutMs, {
+      intervalMs: this.pollIntervalMs,
+      label: `selector "${selector}" to disappear`,
+    })
+    return this
+  }
+
+  async pause(ms: number): Promise<this> {
+    if (ms > 0)
+      await Bun.sleep(ms)
+    return this
+  }
+
+  // --- Assertions ---
+
+  async assertSee(text: string): Promise<this> {
+    const body = await this.driver.getBodyText()
+    if (!body.includes(text)) {
+      throw new Error(`Did not see expected text ${JSON.stringify(text)} on the page.`)
+    }
+    return this
+  }
+
+  async assertDontSee(text: string): Promise<this> {
+    const body = await this.driver.getBodyText()
+    if (body.includes(text)) {
+      throw new Error(`Saw unexpected text ${JSON.stringify(text)} on the page.`)
+    }
+    return this
+  }
+
+  async assertSeeIn(selector: string, text: string): Promise<this> {
+    const content = await this.driver.getElementText(selector)
+    if (content === null) {
+      throw new Error(`Element "${selector}" was not found on the page.`)
+    }
+    if (!content.includes(text)) {
+      throw new Error(`Did not see expected text ${JSON.stringify(text)} within "${selector}" (found ${JSON.stringify(content)}).`)
+    }
+    return this
+  }
+
+  async assertPathIs(expectedPath: string): Promise<this> {
+    const current = parseBrowserUrl(await this.driver.getUrl()).pathname
+    const normalized = normalizeBrowserPath(expectedPath)
+    const matched = normalized.includes('*')
+      ? matchesUrlPattern(normalized, current)
+      : current === normalized
+    if (!matched) {
+      throw new Error(`Expected current path to be "${normalized}", got "${current}".`)
+    }
+    return this
+  }
+
+  async assertPathBeginsWith(prefix: string): Promise<this> {
+    const current = parseBrowserUrl(await this.driver.getUrl()).pathname
+    const normalized = normalizeBrowserPath(prefix)
+    if (!current.startsWith(normalized)) {
+      throw new Error(`Expected current path "${current}" to begin with "${normalized}".`)
+    }
+    return this
+  }
+
+  async assertQueryStringHas(key: string, value?: string): Promise<this> {
+    const parsed = parseBrowserUrl(await this.driver.getUrl())
+    if (!parsed.searchParams.has(key)) {
+      throw new Error(`Expected query string to contain key "${key}", got "${parsed.search}".`)
+    }
+    if (value !== undefined) {
+      const actual = parsed.searchParams.get(key)
+      if (actual !== value) {
+        throw new Error(`Expected query parameter "${key}" to equal ${JSON.stringify(value)}, got ${JSON.stringify(actual)}.`)
+      }
+    }
+    return this
+  }
+
+  async assertQueryStringMissing(key: string): Promise<this> {
+    const parsed = parseBrowserUrl(await this.driver.getUrl())
+    if (parsed.searchParams.has(key)) {
+      throw new Error(`Expected query string not to contain key "${key}", but found ${JSON.stringify(parsed.searchParams.get(key))}.`)
+    }
+    return this
+  }
+
+  async assertTitle(expectedTitle: string): Promise<this> {
+    const actual = await this.driver.getTitle()
+    if (actual !== expectedTitle) {
+      throw new Error(`Expected page title to be ${JSON.stringify(expectedTitle)}, got ${JSON.stringify(actual)}.`)
+    }
+    return this
+  }
+
+  async assertTitleContains(text: string): Promise<this> {
+    const actual = await this.driver.getTitle()
+    if (!actual.includes(text)) {
+      throw new Error(`Expected page title ${JSON.stringify(actual)} to contain ${JSON.stringify(text)}.`)
+    }
+    return this
+  }
+
+  async assertVisible(selector: string): Promise<this> {
+    if (!(await this.driver.isVisible(selector))) {
+      throw new Error(`Expected element "${selector}" to be visible, but it was not.`)
+    }
+    return this
+  }
+
+  async assertMissing(selector: string): Promise<this> {
+    if (await this.driver.isVisible(selector)) {
+      throw new Error(`Expected element "${selector}" to be missing, but it was visible.`)
+    }
+    return this
+  }
+
+  async assertInputValue(selector: string, expectedValue: string): Promise<this> {
+    const actual = await this.driver.getInputValue(selector)
+    if (actual === null) {
+      throw new Error(`Input element "${selector}" was not found on the page.`)
+    }
+    if (actual !== expectedValue) {
+      throw new Error(`Expected input "${selector}" to have value ${JSON.stringify(expectedValue)}, got ${JSON.stringify(actual)}.`)
+    }
+    return this
+  }
+
+  async assertChecked(selector: string): Promise<this> {
+    const checked = await this.driver.isChecked(selector)
+    if (checked === null) {
+      throw new Error(`Checkbox/radio element "${selector}" was not found on the page.`)
+    }
+    if (!checked) {
+      throw new Error(`Expected "${selector}" to be checked, but it was not.`)
+    }
+    return this
+  }
+
+  async assertNotChecked(selector: string): Promise<this> {
+    const checked = await this.driver.isChecked(selector)
+    if (checked === null) {
+      throw new Error(`Checkbox/radio element "${selector}" was not found on the page.`)
+    }
+    if (checked) {
+      throw new Error(`Expected "${selector}" not to be checked, but it was.`)
+    }
+    return this
+  }
+
+  // --- Capture & Lifecycle ---
+
+  async screenshot(filePath: string): Promise<this> {
+    await this.driver.screenshot(filePath)
+    return this
+  }
+
+  async close(): Promise<void> {
+    if (this.onClose) {
+      await this.onClose()
+      return
+    }
+    if (this.driver.close)
+      await this.driver.close()
+  }
+}
+
+/**
+ * Launch a {@link Browser}, execute `callback(browser)`, and always close the
+ * session in `finally`.
+ */
+export async function browse<T>(
+  callback: (browser: Browser) => Promise<T>,
+  options: LaunchOptions & BrowserOptions = {},
+): Promise<T> {
+  const browser = await Browser.launch(options)
+  try {
+    return await callback(browser)
+  }
+  finally {
+    await browser.close()
+  }
 }

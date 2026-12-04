@@ -505,5 +505,62 @@ export function queue(buddy: CLI): void {
       process.exit(ExitCode.Success)
     })
 
+  buddy
+    .command('queue:forget <id>', 'Delete a failed queue job by ID or UUID')
+    .example('buddy queue:forget 42')
+    .example('buddy queue:forget 550e8400-e29b-41d4-a716-446655440000')
+    .action(async (id: string) => {
+      log.debug('Running `buddy queue:forget` ...', { id })
+      const perf = await intro('buddy queue:forget')
+
+      try {
+        const { forgetFailedJob } = await import('@stacksjs/queue')
+        const removed = await forgetFailedJob(id)
+
+        if (!removed) {
+          await log.error(`No failed job found with ID "${id}".`)
+          process.exit(ExitCode.FatalError)
+        }
+
+        log.success(`Failed job "${id}" deleted successfully.`)
+        await outro(`Deleted failed job ${id}`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to forget failed job:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('queue:prune-failed', 'Prune stale entries from the failed jobs table')
+    .option('--hours [hours]', 'Number of hours to retain failed jobs (0 prunes all)', { default: '24' })
+    .example('buddy queue:prune-failed')
+    .example('buddy queue:prune-failed --hours 48')
+    .example('buddy queue:prune-failed --hours 0')
+    .action(async (options: { hours?: string | number }) => {
+      log.debug('Running `buddy queue:prune-failed` ...', options)
+      const perf = await intro('buddy queue:prune-failed')
+
+      try {
+        const hours = Number(options.hours ?? 24)
+        if (!Number.isFinite(hours) || hours < 0) {
+          await log.error(`Invalid --hours value "${options.hours}": expected a non-negative number.`)
+          process.exit(ExitCode.InvalidArgument)
+        }
+
+        const { pruneFailedJobs } = await import('@stacksjs/queue')
+        const pruned = await pruneFailedJobs(hours)
+
+        log.success(`Pruned ${pruned} failed job(s)${hours > 0 ? ` older than ${hours} hour(s)` : ''}.`)
+        await outro(`Pruned ${pruned} failed job(s)`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to prune failed jobs:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
   onUnknownSubcommand(buddy, "queue")
 }

@@ -14,12 +14,14 @@
 import type { ErrorPageViewModel } from '../../error-page-view-model'
 
 declare const hintsHtml: ErrorPageViewModel['hintsHtml']
+declare const hasSolutions: ErrorPageViewModel['hasSolutions']
 declare const hasQueries: ErrorPageViewModel['hasQueries']
 declare const hasHeaders: ErrorPageViewModel['hasHeaders']
 declare const hasBody: ErrorPageViewModel['hasBody']
 declare const hasRouting: ErrorPageViewModel['hasRouting']
 declare const hasRouteParams: ErrorPageViewModel['hasRouteParams']
 declare const hasUser: ErrorPageViewModel['hasUser']
+declare const hasContext: ErrorPageViewModel['hasContext']
 declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
 </script>
 <div class="mx-auto px-6 py-0 sm:py-0 max-w-7xl">
@@ -35,6 +37,9 @@ declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
 @include('./partials/separator', { extraClass: '-mt-5 -z-10' })
 
 <div class="flex flex-col gap-8 mx-auto pt-14 px-6 max-w-7xl">
+  @if(hasSolutions)
+  @include('./partials/solutions')
+  @endif
   @if(hintsHtml)
   <div>{!! hintsHtml !!}</div>
   @endif
@@ -61,6 +66,9 @@ declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
   @endif
   @if(hasUser)
   @include('./partials/user')
+  @endif
+  @if(hasContext)
+  @include('./partials/context')
   @endif
   @if(hasEnvironment)
   @include('./partials/environment')

@@ -15,6 +15,7 @@ import type { ErrorPageViewModel } from '../../../error-page-view-model'
 
 declare const exceptionClass: ErrorPageViewModel['exceptionClass']
 declare const fileLine: ErrorPageViewModel['fileLine']
+declare const topFrameEditorUrl: ErrorPageViewModel['topFrameEditorUrl']
 declare const message: ErrorPageViewModel['message']
 declare const frameworkLabel: ErrorPageViewModel['frameworkLabel']
 declare const frameworkVersion: ErrorPageViewModel['frameworkVersion']
@@ -27,7 +28,11 @@ declare const hasRequest: ErrorPageViewModel['hasRequest']
   <div class="flex flex-col gap-5 mb-8">
     <h1 class="font-semibold text-3xl text-neutral-950 dark:text-white">{{ exceptionClass }}</h1>
     @if(fileLine)
-    <div class="-mt-3 font-mono text-rose-600 text-xs dark:text-rose-500">{{ fileLine }}</div>
+      @if(topFrameEditorUrl)
+      <a href="{{ topFrameEditorUrl }}" data-editor-link class="-mt-3 w-fit font-mono text-rose-600 text-xs dark:text-rose-500 hover:underline">{{ fileLine }}</a>
+      @else
+      <div class="-mt-3 font-mono text-rose-600 text-xs dark:text-rose-500">{{ fileLine }}</div>
+      @endif
     @endif
     <p class="font-light text-neutral-800 text-xl dark:text-neutral-300">{{ message }}</p>
   </div>

@@ -25,3 +25,19 @@ export * from './size'
 export * from './observer'
 export * from './pipe'
 export * from './pipeline'
+
+// Laravel 11/12 Support Utilities & Unified Context
+export * from './context'
+export * from './defer'
+export * from './once'
+export * from './sleep'
+export * from './benchmark'
+export * from './lottery'
+export * from './conditionable'
+export * from './number'
+export * from './uri'
+export * from './process'
+
+// Concurrency & Resilience
+export * from './concurrency'
+export * from './circuit-breaker'

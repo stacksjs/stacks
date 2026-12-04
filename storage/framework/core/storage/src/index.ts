@@ -24,8 +24,8 @@ export { serveFile } from './static-serve'
 export type { ServeFileOptions } from './static-serve'
 
 // Laravel-style Storage facade and UploadedFile
-export { Storage, StorageManager } from './facade'
-export type { AzureDiskConfig, DiskConfig, FilesystemConfig, LocalDiskConfig, S3DiskConfig } from './facade'
+export { FakeStorageDisk, Storage, StorageManager } from './facade'
+export type { AzureDiskConfig, DiskConfig, FilesystemConfig, GcsDiskConfig, LocalDiskConfig, S3DiskConfig, SftpDiskConfig } from './facade'
 export type { FilenameStrategy, PutFileOptions, UploadedFileLike } from './put-file'
 export { UploadedFile, uploadedFile, uploadedFiles, type StoreOptions } from './uploaded-file'
 export { lockstepTee, SCAN_STAGING_DIR, scanningPutStream, type ScannedPutStreamOptions } from './scan-stream'
@@ -42,7 +42,7 @@ export { localDiskRoot, locateFile } from './locate'
 export type { LocatedFile, LocateOptions } from './locate'
 
 // Filesystem type helpers
-export { azureDisk, backblazeDisk, configFromEnv, filebaseDisk, gcsDisk, hetznerDisk, localDisk, r2Disk, s3Disk } from './types/filesystem'
+export { azureDisk, backblazeDisk, configFromEnv, filebaseDisk, gcsDisk, hetznerDisk, localDisk, nativeGcsDisk, r2Disk, s3Disk, sftpDisk } from './types/filesystem'
 // Disk-name autocomplete: userland augments `KnownDisks` to get
 // completion on `Storage.disk('…')` (stacksjs/stacks#1924).
 export type { DiskName, KnownDisks } from './types/filesystem'

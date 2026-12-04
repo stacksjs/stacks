@@ -38,9 +38,22 @@ interface CacheEntry<T = unknown> {
   updatedAt: number
   status: 'idle' | 'fetching' | 'success' | 'error'
   inflight: Promise<T> | null
+  /** Active AbortController for the in-flight fetch (used by cancelQueries). */
+  controller: AbortController | null
   /** Set by invalidate() — subscribers refetch on next notify when true. */
   invalidated: boolean
   subscribers: Set<() => unknown>
+}
+
+export interface PrefetchQueryOptions {
+  /** Skip prefetching if cached data is younger than `staleTime` ms. Default `0`. */
+  staleTime?: number
+}
+
+export interface QueryDocumentLike {
+  readonly visibilityState: DocumentVisibilityState
+  addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void
+  removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void
 }
 
 /**
@@ -74,6 +87,20 @@ export interface QueryClient {
    * matched keys refetch.
    */
   invalidate: (matcher: QueryMatcher) => Promise<void>
+  /**
+   * Warm the cache ahead of time without mounting a subscriber.
+   * Respects `staleTime`, dedupes in-flight fetches, and never throws.
+   */
+  prefetchQuery: <T = unknown>(
+    key: QueryKey,
+    fetcher: (ctx: { signal: AbortSignal }) => Promise<T>,
+    options?: PrefetchQueryOptions,
+  ) => Promise<void>
+  /**
+   * Cancel in-flight fetches for matching keys (or all queries when `matcher` is omitted)
+   * using their `AbortController`.
+   */
+  cancelQueries: (matcher?: QueryMatcher) => Promise<void>
   /** Remove every cache entry. Mostly for tests. */
   clear: () => void
   /**
@@ -136,6 +163,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         updatedAt: 0,
         status: 'idle',
         inflight: null,
+        controller: null,
         invalidated: false,
         subscribers: new Set(),
       }
@@ -198,7 +226,91 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
       await Promise.all(refetches)
     },
 
+    async prefetchQuery<T>(
+      key: QueryKey,
+      fetcher: (ctx: { signal: AbortSignal }) => Promise<T>,
+      prefetchOptions: PrefetchQueryOptions = {},
+    ): Promise<void> {
+      const e = entry<T>(key)
+      const staleTime = prefetchOptions.staleTime ?? 0
+
+      if (e.data !== undefined && Date.now() - e.updatedAt < staleTime)
+        return
+
+      if (e.inflight) {
+        try { await e.inflight }
+        catch { /* prefetch swallows errors */ }
+        return
+      }
+
+      cancelGc(e.hash)
+      const controller = new AbortController()
+      e.controller = controller
+      e.status = 'fetching'
+
+      const p = fetcher({ signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted || e.controller !== controller)
+            return result
+          e.data = result
+          e.error = null
+          e.updatedAt = Date.now()
+          e.status = 'success'
+          e.invalidated = false
+          return result
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted || e.controller !== controller)
+            return undefined as T
+          e.error = err instanceof Error ? err : new Error(String(err))
+          e.status = 'error'
+          e.invalidated = false
+          throw e.error
+        })
+        .finally(() => {
+          if (e.controller === controller) {
+            e.controller = null
+            e.inflight = null
+            notify(e.hash)
+          }
+          if (e.subscribers.size === 0 && e.inflight === null)
+            scheduleGc(e.hash)
+        })
+
+      e.inflight = p
+      try { await p }
+      catch { /* prefetch intentionally never throws */ }
+    },
+
+    async cancelQueries(matcher?: QueryMatcher): Promise<void> {
+      const matches: (key: QueryKey) => boolean = matcher === undefined
+        ? () => true
+        : Array.isArray(matcher)
+          ? (key: QueryKey) => prefixMatches(matcher as QueryKey, key)
+          : (matcher as { predicate: (key: QueryKey) => boolean }).predicate
+
+      for (const e of entries.values()) {
+        if (!matches(e.key)) continue
+        if (e.controller) {
+          const ctrl = e.controller
+          e.controller = null
+          e.inflight = null
+          e.status = e.data !== undefined ? 'success' : 'idle'
+          ctrl.abort()
+          notify(e.hash)
+          if (e.subscribers.size === 0)
+            scheduleGc(e.hash)
+        }
+      }
+    },
+
     clear(): void {
+      for (const e of entries.values()) {
+        if (e.controller) {
+          e.controller.abort()
+          e.controller = null
+        }
+      }
       for (const t of gcTimers.values()) clearTimeout(t)
       gcTimers.clear()
       entries.clear()
@@ -253,10 +365,24 @@ export interface UseQueryOptions<T> {
    */
   refetchOnReconnect?: boolean
   /**
+   * Refetch automatically every N milliseconds, or `false` to disable.
+   */
+  refetchInterval?: number | false
+  /**
+   * When `refetchInterval` is active, continue polling while the document
+   * tab is hidden (`visibilityState === 'hidden'`). Defaults to `false`.
+   */
+  refetchIntervalInBackground?: boolean
+  /**
    * Event target for the focus/online listeners. Defaults to the global
    * `window`. Inject a target in non-DOM environments (and tests).
    */
   window?: EventTarget
+  /**
+   * Document target for visibility checks when `refetchInterval` is used.
+   * Defaults to global `document`.
+   */
+  document?: QueryDocumentLike
   /** Override the default global client (mostly for tests). */
   client?: QueryClient
 }
@@ -327,12 +453,15 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     }
 
     const controller = new AbortController()
+    e.controller = controller
     e.status = 'fetching'
     isFetching.value = true
     if (e.data === undefined) isLoading.value = true
 
     const p = opts.queryFn({ signal: controller.signal })
       .then((result) => {
+        if (controller.signal.aborted || e.controller !== controller)
+          return result
         e.data = result
         e.error = null
         e.updatedAt = Date.now()
@@ -341,14 +470,19 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
         return result
       })
       .catch((err: unknown) => {
+        if (controller.signal.aborted || e.controller !== controller)
+          return undefined as T
         e.error = err instanceof Error ? err : new Error(String(err))
         e.status = 'error'
         e.invalidated = false
         throw e.error
       })
       .finally(() => {
-        e.inflight = null
-        client._notify(e.hash)
+        if (e.controller === controller) {
+          e.controller = null
+          e.inflight = null
+          client._notify(e.hash)
+        }
       })
 
     e.inflight = p
@@ -378,7 +512,64 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     for (const [evt, fn] of winListeners) target.addEventListener(evt, fn)
   }
 
+  // Polling via `refetchInterval` (visibility-aware unless `refetchIntervalInBackground: true`).
+  const docTarget: QueryDocumentLike | undefined = opts.document
+    ?? (typeof document !== 'undefined' ? document : undefined)
+  let pollTimer: ReturnType<typeof setInterval> | null = null
+  let unsubscribed = false
+
+  const intervalMs = typeof opts.refetchInterval === 'number' && opts.refetchInterval > 0
+    ? opts.refetchInterval
+    : false
+  const allowBackground = opts.refetchIntervalInBackground === true
+
+  function stopInterval(): void {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  function startInterval(): void {
+    if (unsubscribed || !enabled || intervalMs === false)
+      return
+    if (!allowBackground && docTarget && docTarget.visibilityState === 'hidden')
+      return
+    if (pollTimer !== null)
+      return
+    pollTimer = setInterval(() => {
+      if (unsubscribed) return
+      if (!allowBackground && docTarget && docTarget.visibilityState === 'hidden')
+        return
+      if (e.status !== 'fetching')
+        void doFetch(true)
+    }, intervalMs)
+  }
+
+  const onVisibilityChange = (): void => {
+    if (unsubscribed || !enabled || intervalMs === false || allowBackground || !docTarget)
+      return
+    if (docTarget.visibilityState === 'hidden') {
+      stopInterval()
+    }
+    else if (docTarget.visibilityState === 'visible') {
+      if (e.status !== 'fetching')
+        void doFetch(false)
+      startInterval()
+    }
+  }
+
+  if (enabled && intervalMs !== false) {
+    startInterval()
+    if (!allowBackground && docTarget)
+      docTarget.addEventListener('visibilitychange', onVisibilityChange)
+  }
+
   function unsubscribe(): void {
+    unsubscribed = true
+    stopInterval()
+    if (!allowBackground && docTarget && intervalMs !== false)
+      docTarget.removeEventListener('visibilitychange', onVisibilityChange)
     unsubscribeCache()
     if (target) {
       for (const [evt, fn] of winListeners) target.removeEventListener(evt, fn)

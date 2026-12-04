@@ -1,0 +1,429 @@
+/**
+ * Transactional Outbox Pattern.
+ *
+ * Persists domain events / integration messages in the `outbox_messages` table
+ * inside the caller's database transaction so state changes and outgoing
+ * messages commit or roll back atomically. A relay loop (`Outbox.relay`)
+ * subsequently claims due pending rows and delivers them with at-least-once
+ * semantics, exponential backoff retries, and dead-letter (`failed`) marking.
+ */
+
+import { toDialectPlaceholders } from '@stacksjs/query-builder'
+import { mutationCount } from './affected-rows'
+import { db, getDatabaseDialect } from './utils'
+
+export type OutboxStatus = 'pending' | 'processing' | 'published' | 'failed'
+
+export interface OutboxMessage<TPayload = unknown> {
+  id: string
+  topic: string
+  payload: TPayload
+  idempotencyKey: string | null
+  status: OutboxStatus
+  attempts: number
+  maxAttempts: number
+  availableAt: string
+  publishedAt: string | null
+  lastError: string | null
+  createdAt: string
+}
+
+export interface OutboxRecordInput<TPayload = unknown> {
+  topic: string
+  payload: TPayload
+  idempotencyKey?: string | null
+  maxAttempts?: number
+  availableAt?: Date | string
+  id?: string
+}
+
+export interface OutboxRelayOptions<TPayload = unknown> {
+  handler: (message: OutboxMessage<TPayload>) => void | Promise<void>
+  batchSize?: number
+  topic?: string
+  now?: Date | string
+  baseBackoffMs?: number
+  maxBackoffMs?: number
+  db?: unknown
+}
+
+export interface OutboxRelayResult {
+  claimed: number
+  published: number
+  retried: number
+  failed: number
+  errors: Array<{ id: string, error: string }>
+}
+
+export interface OutboxPruneOptions {
+  now?: Date | string
+  includeFailed?: boolean
+  db?: unknown
+}
+
+interface OutboxRow {
+  id: string
+  topic: string
+  payload: string
+  idempotency_key: string | null
+  status: string
+  attempts: number
+  max_attempts: number
+  available_at: string
+  published_at: string | null
+  last_error: string | null
+  created_at: string
+}
+
+function normalizeRows(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[]
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
+    return (raw as { rows: Record<string, unknown>[] }).rows
+  return []
+}
+
+function isBunSqliteHandle(handle: unknown): handle is { query: (sql: string) => { all: (...params: unknown[]) => unknown[] }, run: (sql: string, ...params: unknown[]) => unknown } {
+  return Boolean(
+    handle
+    && typeof handle === 'object'
+    && typeof (handle as Record<string, unknown>).query === 'function'
+    && typeof (handle as Record<string, unknown>).run === 'function'
+    && typeof (handle as Record<string, unknown>).unsafe !== 'function',
+  )
+}
+
+async function execQuery(handle: unknown, sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  if (isBunSqliteHandle(handle)) {
+    return handle.query(sql).all(...params) as Record<string, unknown>[]
+  }
+  const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+  const adapted = toDialectPlaceholders(sql, dialect)
+  return normalizeRows(await target.unsafe(adapted, params).execute())
+}
+
+async function execWrite(handle: unknown, sql: string, params: unknown[] = []): Promise<number> {
+  if (isBunSqliteHandle(handle)) {
+    const res = handle.run(sql, ...params)
+    return mutationCount(res)
+  }
+  const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
+  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+  const adapted = toDialectPlaceholders(sql, dialect)
+  return mutationCount(await target.unsafe(adapted, params).execute())
+}
+
+function toIsoTimestamp(value?: Date | string): string {
+  if (!value) return new Date().toISOString()
+  if (value instanceof Date) return value.toISOString()
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString()
+}
+
+function serializePayload(payload: unknown): string {
+  if (typeof payload === 'string') return payload
+  return JSON.stringify(payload ?? null)
+}
+
+function deserializePayload<TPayload = unknown>(raw: string): TPayload {
+  try {
+    return JSON.parse(raw) as TPayload
+  }
+  catch {
+    return raw as unknown as TPayload
+  }
+}
+
+function rowToMessage<TPayload = unknown>(row: OutboxRow): OutboxMessage<TPayload> {
+  return {
+    id: String(row.id),
+    topic: String(row.topic),
+    payload: deserializePayload<TPayload>(String(row.payload ?? 'null')),
+    idempotencyKey: row.idempotency_key ?? null,
+    status: (row.status as OutboxStatus) ?? 'pending',
+    attempts: Number(row.attempts ?? 0),
+    maxAttempts: Number(row.max_attempts ?? 5),
+    availableAt: String(row.available_at),
+    publishedAt: row.published_at ?? null,
+    lastError: row.last_error ?? null,
+    createdAt: String(row.created_at),
+  }
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  const msg = String((error as { message?: unknown })?.message ?? error ?? '')
+  const code = String((error as { code?: unknown, errno?: unknown })?.code ?? (error as { errno?: unknown })?.errno ?? '')
+  return (
+    code === 'SQLITE_CONSTRAINT_UNIQUE'
+    || code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+    || code === '23505'
+    || code === 'ER_DUP_ENTRY'
+    || code === '1062'
+    || /UNIQUE constraint failed|duplicate key value violates unique|Duplicate entry/i.test(msg)
+  )
+}
+
+/**
+ * Ensure the `outbox_messages` table and scheduling index exist.
+ */
+export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
+  const dialect = isBunSqliteHandle(dbHandle) ? 'sqlite' : getDatabaseDialect()
+
+  if (dialect === 'mysql') {
+    await execWrite(dbHandle, `CREATE TABLE IF NOT EXISTS outbox_messages (
+      id VARCHAR(64) PRIMARY KEY,
+      topic VARCHAR(255) NOT NULL,
+      payload LONGTEXT NOT NULL,
+      idempotency_key VARCHAR(255) UNIQUE NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      attempts INT NOT NULL DEFAULT 0,
+      max_attempts INT NOT NULL DEFAULT 5,
+      available_at VARCHAR(64) NOT NULL,
+      published_at VARCHAR(64) NULL,
+      last_error TEXT NULL,
+      created_at VARCHAR(64) NOT NULL
+    )`)
+    try {
+      await execWrite(dbHandle, 'CREATE INDEX idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
+    }
+    catch {
+      // Index already exists on MySQL
+    }
+    return
+  }
+
+  await execWrite(dbHandle, `CREATE TABLE IF NOT EXISTS outbox_messages (
+    id TEXT PRIMARY KEY,
+    topic TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    idempotency_key TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    available_at TEXT NOT NULL,
+    published_at TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL
+  )`)
+
+  await execWrite(dbHandle, 'CREATE INDEX IF NOT EXISTS idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
+}
+
+/**
+ * Transactional Outbox service.
+ */
+export const Outbox = {
+  /**
+   * Ensure the `outbox_messages` table exists.
+   */
+  ensureTable: ensureOutboxTable,
+
+  /**
+   * Record a message in `outbox_messages`.
+   *
+   * When invoked inside `db.transaction(...)` (or passed an explicit `tx`),
+   * the insert participates in the surrounding transaction and rolls back
+   * atomically if the transaction aborts.
+   *
+   * When `idempotencyKey` matches an existing row, the existing message is
+   * returned without creating a duplicate.
+   */
+  async record<TPayload = unknown>(
+    input: OutboxRecordInput<TPayload>,
+    tx?: unknown,
+  ): Promise<OutboxMessage<TPayload>> {
+    if (!input?.topic || typeof input.topic !== 'string')
+      throw new Error('[outbox] Outbox.record() requires a non-empty topic')
+
+    const id = input.id ?? crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    const availableAt = toIsoTimestamp(input.availableAt ?? createdAt)
+    const maxAttempts = Math.max(1, Math.floor(input.maxAttempts ?? 5))
+    const idempotencyKey = input.idempotencyKey ?? null
+    const serialized = serializePayload(input.payload)
+
+    if (idempotencyKey !== null) {
+      const existing = await execQuery(
+        tx,
+        'SELECT * FROM outbox_messages WHERE idempotency_key = ? LIMIT 1',
+        [idempotencyKey],
+      )
+      if (existing.length > 0)
+        return rowToMessage<TPayload>(existing[0] as unknown as OutboxRow)
+    }
+
+    try {
+      await execWrite(
+        tx,
+        `INSERT INTO outbox_messages (
+          id, topic, payload, idempotency_key, status, attempts, max_attempts, available_at, published_at, last_error, created_at
+        ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL, NULL, ?)`,
+        [id, input.topic, serialized, idempotencyKey, maxAttempts, availableAt, createdAt],
+      )
+    }
+    catch (error) {
+      if (idempotencyKey !== null && isUniqueConstraintError(error)) {
+        const existing = await execQuery(
+          tx,
+          'SELECT * FROM outbox_messages WHERE idempotency_key = ? LIMIT 1',
+          [idempotencyKey],
+        )
+        if (existing.length > 0)
+          return rowToMessage<TPayload>(existing[0] as unknown as OutboxRow)
+      }
+      throw error
+    }
+
+    return {
+      id,
+      topic: input.topic,
+      payload: input.payload,
+      idempotencyKey,
+      status: 'pending',
+      attempts: 0,
+      maxAttempts,
+      availableAt,
+      publishedAt: null,
+      lastError: null,
+      createdAt,
+    }
+  },
+
+  /**
+   * Claim due pending messages and deliver them via `handler(msg)`.
+   *
+   * - Successful delivery marks the row `published` with `published_at`.
+   * - Failures increment `attempts`, capture `last_error`, and either
+   *   reschedule with exponential backoff (`status = 'pending'`) or
+   *   transition to dead-letter (`status = 'failed'`) once `attempts >= max_attempts`.
+   */
+  async relay<TPayload = unknown>(options: OutboxRelayOptions<TPayload>): Promise<OutboxRelayResult> {
+    const {
+      handler,
+      batchSize = 50,
+      topic,
+      baseBackoffMs = 1000,
+      maxBackoffMs = 3_600_000,
+      db: dbHandle,
+    } = options
+
+    if (typeof handler !== 'function')
+      throw new Error('[outbox] Outbox.relay() requires a handler function')
+
+    const nowDate = options.now instanceof Date
+      ? options.now
+      : options.now
+        ? new Date(options.now)
+        : new Date()
+    const nowIso = nowDate.toISOString()
+    const limit = Math.max(1, Math.floor(batchSize))
+
+    const whereClause = topic
+      ? `status = 'pending' AND available_at <= ? AND topic = ?`
+      : `status = 'pending' AND available_at <= ?`
+    const selectParams = topic ? [nowIso, topic, limit] : [nowIso, limit]
+
+    const candidates = await execQuery(
+      dbHandle,
+      `SELECT * FROM outbox_messages WHERE ${whereClause} ORDER BY available_at ASC, created_at ASC LIMIT ?`,
+      selectParams,
+    )
+
+    const result: OutboxRelayResult = {
+      claimed: 0,
+      published: 0,
+      retried: 0,
+      failed: 0,
+      errors: [],
+    }
+
+    for (const rawRow of candidates) {
+      const row = rawRow as unknown as OutboxRow
+      // Atomic claim prevents duplicate concurrent processing.
+      const claimedCount = await execWrite(
+        dbHandle,
+        `UPDATE outbox_messages SET status = 'processing', attempts = attempts + 1 WHERE id = ? AND status = 'pending'`,
+        [row.id],
+      )
+      if (claimedCount === 0) continue
+
+      result.claimed++
+      const attemptNumber = Number(row.attempts ?? 0) + 1
+      const maxAttempts = Number(row.max_attempts ?? 5)
+      const message = rowToMessage<TPayload>({
+        ...row,
+        status: 'processing',
+        attempts: attemptNumber,
+      })
+
+      try {
+        await handler(message)
+        const publishedAt = new Date(nowDate.getTime()).toISOString()
+        await execWrite(
+          dbHandle,
+          `UPDATE outbox_messages SET status = 'published', published_at = ?, last_error = NULL WHERE id = ?`,
+          [publishedAt, row.id],
+        )
+        result.published++
+      }
+      catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err)
+        result.errors.push({ id: row.id, error: errorMessage })
+
+        if (attemptNumber >= maxAttempts) {
+          await execWrite(
+            dbHandle,
+            `UPDATE outbox_messages SET status = 'failed', last_error = ? WHERE id = ?`,
+            [errorMessage, row.id],
+          )
+          result.failed++
+        }
+        else {
+          const delayMs = Math.min(maxBackoffMs, baseBackoffMs * (2 ** Math.max(0, attemptNumber - 1)))
+          const nextAvailable = new Date(nowDate.getTime() + delayMs).toISOString()
+          await execWrite(
+            dbHandle,
+            `UPDATE outbox_messages SET status = 'pending', available_at = ?, last_error = ? WHERE id = ?`,
+            [nextAvailable, errorMessage, row.id],
+          )
+          result.retried++
+        }
+      }
+    }
+
+    return result
+  },
+
+  /**
+   * Delete published (and optionally failed) outbox rows older than `olderThanHours`.
+   */
+  async prune(olderThanHours: number = 24, options: OutboxPruneOptions = {}): Promise<number> {
+    const nowMs = options.now ? new Date(options.now).getTime() : Date.now()
+    const cutoffIso = new Date(nowMs - Math.max(0, olderThanHours) * 3_600_000).toISOString()
+
+    if (options.includeFailed) {
+      return await execWrite(
+        options.db,
+        `DELETE FROM outbox_messages WHERE (status = 'published' AND COALESCE(published_at, created_at) <= ?) OR (status = 'failed' AND created_at <= ?)`,
+        [cutoffIso, cutoffIso],
+      )
+    }
+
+    return await execWrite(
+      options.db,
+      `DELETE FROM outbox_messages WHERE status = 'published' AND COALESCE(published_at, created_at) <= ?`,
+      [cutoffIso],
+    )
+  },
+
+  /**
+   * Count messages currently in `pending` status (optionally filtered by topic).
+   */
+  async pendingCount(topic?: string, dbHandle?: unknown): Promise<number> {
+    const rows = topic
+      ? await execQuery(dbHandle, `SELECT COUNT(*) AS count FROM outbox_messages WHERE status = 'pending' AND topic = ?`, [topic])
+      : await execQuery(dbHandle, `SELECT COUNT(*) AS count FROM outbox_messages WHERE status = 'pending'`)
+    const first = rows[0]
+    return Number(first?.count ?? first?.['COUNT(*)'] ?? 0)
+  },
+}

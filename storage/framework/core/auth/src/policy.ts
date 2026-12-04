@@ -98,6 +98,20 @@ export abstract class BasePolicy<T = any> {
   }
 
   /**
+   * Helper to deny an action with HTTP 404 Not Found status
+   */
+  protected denyAsNotFound(message?: string, code?: string): AuthorizationResponse {
+    return AuthorizationResponse.denyAsNotFound(message, code)
+  }
+
+  /**
+   * Helper to deny an action with a custom HTTP status code
+   */
+  protected denyWithStatus(status: number, message?: string, code?: string): AuthorizationResponse {
+    return AuthorizationResponse.denyWithStatus(status, message, code)
+  }
+
+  /**
    * Helper to deny if condition is true
    */
   protected denyIf(condition: boolean, message?: string): AuthorizationResponse | boolean {

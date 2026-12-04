@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os'
 import { basename, resolve as resolvePath, sep } from 'node:path'
 import process from 'node:process'
 import { fs, globSync } from '@stacksjs/storage'
+import { registerFactoryBeforeWriteHook } from './factory'
 
 /**
  * Resolve the driver at call time off the live `config` proxy.
@@ -569,6 +570,7 @@ function describeCriteria(criteria: RowCriteria): string {
 
 /** Rows in `table` matching every pair in `criteria`. */
 async function matching(table: string, criteria: RowCriteria): Promise<Record<string, unknown>[]> {
+  await ensureLazyDatabaseRefreshed()
   let query = db.selectFrom(table).selectAll()
   for (const [column, value] of Object.entries(criteria))
     query = query.where(column, '=', value as never)
@@ -727,95 +729,217 @@ export function useTransaction(): void {
   afterEach(tx.rollback)
 }
 
+// =============================================================================
+// Lazily Refresh Database
+// =============================================================================
+
+export interface LazyRefreshDatabaseOptions {
+  /** Custom refresh implementation. Defaults to {@link refreshDatabase}. */
+  refresh?: () => Promise<void>
+  /**
+   * When `true`, runs the full `refresh()` at most once per suite (on the first
+   * DB touch) and isolates each DB-touching test with a savepoint rollback in
+   * `afterEach`. When `false` (default), runs `refresh()` lazily once per test
+   * that actually touches the database.
+   */
+  useTransaction?: boolean
+  /**
+   * Whether to register `beforeEach` / `afterEach` hooks automatically via
+   * `bun:test`. Defaults to `true`.
+   */
+  registerHooks?: boolean
+}
+
+export interface LazyDatabaseController {
+  /** Trigger the deferred database refresh if pending for the current test. */
+  ensureRefreshed: () => Promise<void>
+  /** Whether the database has been refreshed for the current test. */
+  isRefreshed: () => boolean
+  /** Total number of times the underlying `refresh()` has executed. */
+  refreshCount: () => number
+  /** Mark a new test as pending lazy refresh (called by `beforeEach`). */
+  beginTest: () => void
+  /** Clean up after a test (rolls back transaction if active; called by `afterEach`). */
+  endTest: () => Promise<void>
+  /** Unregister this controller as the active lazy-refresh handler. */
+  reset: () => Promise<void>
+}
+
+let activeLazyController: LazyDatabaseController | null = null
+
 /**
- * Rows built from a model's own declared attribute factories.
- *
- * `docs/` documented a `Factory` class in four places, with four mutually
- * incompatible signatures - `new Factory(User, attrs)`, `new Factory({
- * definition() })`, `new Factory<User>({ definition() })` and
- * `Factory.define(fn)` - and none of them ever existed. That is a fair sign
- * nobody had one, and a fifth invented shape would not help.
- *
- * What DOES exist is the factory a model already declares:
- *
- * ```ts
- * attributes: {
- *   email: { factory: faker => faker.internet.email() },
- * }
- * ```
- *
- * so this exposes that, rather than asking a test to restate it. The rows come
- * out of the same generator `buddy seed` uses, which is the point: password
- * columns are hashed, unique columns are disambiguated across the batch, and
- * relation columns are filled. A test factory that reimplemented this would
- * differ from the seeder in exactly the ways that are invisible until a test
- * passes for the wrong reason.
+ * Ensure the lazy database refresh (if registered via
+ * {@link lazilyRefreshDatabase}) has executed before a database query runs.
+ * Safe to call repeatedly — concurrent calls coalesce onto one refresh, and
+ * subsequent calls within the same test are immediate no-ops.
+ */
+export async function ensureLazyDatabaseRefreshed(): Promise<void> {
+  if (!activeLazyController)
+    return
+  await activeLazyController.ensureRefreshed()
+}
+
+/** Whether a lazy database refresh is currently armed and waiting for first DB use. */
+export function isLazyDatabasePending(): boolean {
+  return activeLazyController !== null && !activeLazyController.isRefreshed()
+}
+
+/** Disable any active {@link lazilyRefreshDatabase} controller. */
+export function resetLazyRefreshDatabase(): void {
+  activeLazyController = null
+}
+
+// Wire factory().create() / createMany() to trigger lazy DB refresh automatically.
+registerFactoryBeforeWriteHook(async () => {
+  await ensureLazyDatabaseRefreshed()
+})
+
+/**
+ * Defer {@link refreshDatabase} until the first database query or factory write
+ * actually touches the database in a test. Pure unit tests in the same suite
+ * pay zero database setup overhead.
  *
  * @example
  * ```ts
- * const attrs = await factory('User').make()                 // not persisted
- * const user = await factory('User').create()                // one row
- * const admins = await factory('User').createMany(3, { role: 'admin' })
+ * import { describe, it } from 'bun:test'
+ * import { lazilyRefreshDatabase, assertDatabaseHas, factory } from '@stacksjs/testing/database'
+ *
+ * describe('Users', () => {
+ *   lazilyRefreshDatabase()
+ *
+ *   it('pure math test never touches DB', () => {
+ *     expect(1 + 1).toBe(2)
+ *   })
+ *
+ *   it('creates a user lazily refreshing DB first', async () => {
+ *     await factory('User').create({ email: 'a@b.com' })
+ *     await assertDatabaseHas('users', { email: 'a@b.com' })
+ *   })
+ * })
  * ```
  */
-export interface ModelFactory {
-  /** Attributes for one row, without writing anything. */
-  make: (overrides?: RowCriteria) => Promise<Record<string, unknown>>
-  /** Attributes for `count` rows, without writing anything. */
-  makeMany: (count: number, overrides?: RowCriteria) => Promise<Record<string, unknown>[]>
-  /** Insert one row and return it as inserted. */
-  create: (overrides?: RowCriteria) => Promise<Record<string, unknown>>
-  /** Insert `count` rows and return them as inserted. */
-  createMany: (count: number, overrides?: RowCriteria) => Promise<Record<string, unknown>[]>
-}
+export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}): LazyDatabaseController {
+  const refreshFn = options.refresh ?? refreshDatabase
+  const transactional = options.useTransaction ?? false
+  const registerHooks = options.registerHooks ?? true
+  const tx = transactional ? useTransactionalTests() : null
 
-/**
- * A factory for `modelName`, e.g. `factory('User')`.
- *
- * There is deliberately no singular/plural mode switch: `make` and `create`
- * always return one row, `makeMany` and `createMany` always return an array.
- * A helper whose return type depends on whether `.count()` was called earlier
- * in the chain cannot be typed honestly, and the caller always knows which
- * one they want.
- */
-export function factory(modelName: string): ModelFactory {
-  async function tableFor(): Promise<string> {
-    // The table name follows the model name by the framework's own convention,
-    // which `assertDatabaseHas` and friends already rely on.
-    const { plural, snakeCase } = await import('@stacksjs/strings')
-    return plural(snakeCase(modelName))
+  let suiteRefreshed = false
+  let testRefreshed = false
+  let txActive = false
+  let totalRefreshes = 0
+  let inFlight: Promise<void> | null = null
+  let isRefreshing = false
+
+  const controller: LazyDatabaseController = {
+    beginTest() {
+      testRefreshed = false
+      txActive = false
+      inFlight = null
+      activeLazyController = controller
+    },
+
+    async endTest() {
+      if (tx && txActive) {
+        try {
+          await tx.rollback()
+        }
+        finally {
+          txActive = false
+        }
+      }
+      testRefreshed = false
+      inFlight = null
+    },
+
+    async ensureRefreshed() {
+      if (testRefreshed || isRefreshing)
+        return
+      if (inFlight)
+        return inFlight
+
+      inFlight = (async () => {
+        isRefreshing = true
+        try {
+          if (transactional) {
+            if (!suiteRefreshed) {
+              await refreshFn()
+              suiteRefreshed = true
+              totalRefreshes++
+            }
+            if (tx && !txActive) {
+              await tx.begin()
+              txActive = true
+            }
+          }
+          else {
+            await refreshFn()
+            totalRefreshes++
+          }
+          testRefreshed = true
+        }
+        finally {
+          isRefreshing = false
+          inFlight = null
+        }
+      })()
+
+      await inFlight
+    },
+
+    isRefreshed() {
+      return testRefreshed
+    },
+
+    refreshCount() {
+      return totalRefreshes
+    },
+
+    async reset() {
+      await controller.endTest()
+      suiteRefreshed = false
+      if (activeLazyController === controller)
+        activeLazyController = null
+    },
   }
 
-  async function build(count: number, overrides: RowCriteria): Promise<Record<string, unknown>[]> {
-    const { makeModelRecords } = await import('@stacksjs/database')
-    return makeModelRecords(modelName, count, overrides)
-  }
+  activeLazyController = controller
 
-  async function insert(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
-    const { db } = await import('@stacksjs/database')
-    const table = await tableFor()
-    const inserted: Record<string, unknown>[] = []
-    for (const row of rows) {
-      // One at a time, returning each row: a batch insert gives back a count,
-      // and a test that just created a user needs its id.
-      const result = await db.insertInto(table).values(row).returningAll().executeTakeFirst()
-      inserted.push((result ?? row) as Record<string, unknown>)
+  if (registerHooks) {
+    try {
+      beforeEach(() => {
+        controller.beginTest()
+      })
+      afterEach(async () => {
+        await controller.endTest()
+      })
     }
-    return inserted
+    catch {
+      // Called outside `bun test` — caller can invoke `beginTest`/`endTest` manually.
+    }
   }
 
-  return {
-    async make(overrides = {}) {
-      return (await build(1, overrides))[0]!
-    },
-    async makeMany(count, overrides = {}) {
-      return build(count, overrides)
-    },
-    async create(overrides = {}) {
-      return (await insert(await build(1, overrides)))[0]!
-    },
-    async createMany(count, overrides = {}) {
-      return insert(await build(count, overrides))
-    },
-  }
+  return controller
 }
+
+export {
+  clearFactoryDefinitions,
+  defineFactory,
+  defineFactoryState,
+  Factory,
+  FACTORY_MODEL_SYMBOL,
+  FactoryBuilder,
+  factory,
+} from './factory'
+export type {
+  FactoryDefinitionFn,
+  FactoryDefinitionOptions,
+  FactoryHookFn,
+  FactoryPersister,
+  FactorySequenceItem,
+  FactoryStateFn,
+  FactoryStateInput,
+  ModelFactory,
+  PivotDataInput,
+  RowAttributes,
+} from './factory'

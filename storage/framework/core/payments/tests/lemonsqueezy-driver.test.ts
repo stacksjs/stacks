@@ -105,7 +105,7 @@ describe('LemonSqueezyDriver', () => {
       () => driver.subscribe(),
     ])
       await expect(call()).rejects.toBeInstanceOf(PaymentUnsupportedError)
-    expect([...driver.capabilities].sort()).toEqual(['checkout', 'customers', 'refund', 'subscriptions', 'webhooks'])
+    expect([...driver.capabilities].sort()).toEqual(['billingPortal', 'checkout', 'customers', 'invoices', 'refund', 'subscriptionQuantity', 'subscriptions', 'webhooks'])
   })
 
   describe('checkout', () => {

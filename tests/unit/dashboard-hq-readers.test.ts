@@ -2,6 +2,7 @@ import type { FakeHqService } from '@stacksjs/testing/hq'
 import { describe, expect, test } from 'bun:test'
 import { createHqClient } from '@stacksjs/hq/client'
 import { createFakeHqService } from '@stacksjs/testing/hq'
+import { hqWebAnalyticsProvider } from '../../storage/framework/defaults/app/Actions/Dashboard/Analytics/web-analytics-provider'
 import { DashboardProviderUnavailableError, hqUnavailableReason } from '../../storage/framework/defaults/app/Actions/Dashboard/dashboard-provider'
 import { hqLogsProvider } from '../../storage/framework/defaults/app/Actions/Dashboard/Infrastructure/log-provider'
 import { hqErrorsProvider } from '../../storage/framework/defaults/app/Actions/Monitoring/error-provider'
@@ -199,6 +200,43 @@ describe('dashboard hq errors reader', () => {
     const error = await provider.grouped(GROUP_QUERY).catch(caught => caught)
     expect(error).toBeInstanceOf(DashboardProviderUnavailableError)
     expect(error.reason).toBe('BugHQ is not connected. Run `buddy hq:connect bughq` to connect it.')
+  })
+})
+
+describe('dashboard hq web analytics reader', () => {
+  test('AnalyticsHQ summary fills the dashboard analytics payload and filters scope', async () => {
+    const analyticshq = createFakeHqService({ service: 'analyticshq' })
+    const { client, grant } = clientFor(analyticshq)
+    analyticshq.seedAnalyticsSummary(grant.project.id, {
+      pageviews: 1000,
+      visitors: 420,
+      topPages: [
+        { path: '/', pageviews: 600 },
+        { path: '/blog/launch', pageviews: 250 },
+        { path: '/docs/intro', pageviews: 150 },
+      ],
+    })
+
+    const all = await hqWebAnalyticsProvider(client, now).webAnalytics({ range: 'week', scope: 'all' })
+    expect(all.unavailable).toBeUndefined()
+    expect(all.overview.pageViews).toBe(1000)
+    expect(all.overview.uniqueVisitors).toBe(420)
+    expect(all.pages.map(page => [page.path, page.views, page.percentage])).toEqual([
+      ['/', 600, 60],
+      ['/blog/launch', 250, 25],
+      ['/docs/intro', 150, 15],
+    ])
+
+    const blog = await hqWebAnalyticsProvider(client, now).webAnalytics({ range: 'week', scope: 'blog' })
+    expect(blog.overview.pageViews).toBe(250)
+    expect(blog.pages.map(page => page.path)).toEqual(['/blog/launch'])
+  })
+
+  test('an unconfigured or unavailable AnalyticsHQ returns an empty payload with a reason', async () => {
+    const empty = await hqWebAnalyticsProvider(createHqClient({ services: {} }), now).webAnalytics({ range: 'month', scope: 'all' })
+    expect(empty.overview.pageViews).toBe(0)
+    expect(empty.pages).toEqual([])
+    expect(empty.unavailable).toBe('AnalyticsHQ is not connected. Run `buddy hq:connect analyticshq` to connect it.')
   })
 })
 

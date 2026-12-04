@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CommsHqDriver, resolveDefaultMailDriver } from '../src/drivers/commshq'
+import { CommsHqDriver, provisionCommsHqSignupForm, resolveDefaultMailDriver, upsertCommsHqContact } from '../src/drivers/commshq'
 
 describe('which mailer an app sends with', () => {
   test('an app that named a mailer keeps it, connected or not', () => {
@@ -59,5 +59,157 @@ describe('what is posted to CommsHQ', () => {
   test('nothing empty is sent', () => {
     const body = driver.body({ from: { name: 'A', address: 'a@example.com' }, to: 'b@example.com', subject: 'Hi', text: 'x' }, undefined)
     expect(Object.keys(body).sort()).toEqual(['from', 'subject', 'text', 'to'])
+  })
+
+  test('serializes attachments as base64 with contentType and optional contentId/cid', () => {
+    const binary = new Uint8Array([0x89, 0x50, 0x4E, 0x47])
+    const body = driver.body({
+      from: { name: 'Billing', address: 'billing@example.com' },
+      to: 'customer@example.com',
+      subject: 'Invoice #42',
+      text: 'See attached.',
+      attachments: [
+        {
+          filename: 'invoice.txt',
+          content: 'Hello Invoice',
+          contentType: 'text/plain',
+        },
+        {
+          filename: 'logo.png',
+          content: binary,
+          contentType: 'image/png',
+          contentId: 'logo-cid',
+        } as any,
+        {
+          filename: 'preencoded.bin',
+          content: 'AQID',
+          encoding: 'base64',
+          cid: 'inline-bin',
+        } as any,
+        {
+          filename: 'hex.dat',
+          content: '6869',
+          encoding: 'hex',
+        },
+      ],
+    }, '<p>See attached <img src="cid:logo-cid" /></p>')
+
+    expect(body.attachments).toEqual([
+      {
+        filename: 'invoice.txt',
+        content: Buffer.from('Hello Invoice', 'utf-8').toString('base64'),
+        contentType: 'text/plain',
+      },
+      {
+        filename: 'logo.png',
+        content: Buffer.from(binary).toString('base64'),
+        contentType: 'image/png',
+        contentId: 'logo-cid',
+      },
+      {
+        filename: 'preencoded.bin',
+        content: 'AQID',
+        contentType: 'application/octet-stream',
+        contentId: 'inline-bin',
+      },
+      {
+        filename: 'hex.dat',
+        content: Buffer.from('hi', 'utf-8').toString('base64'),
+        contentType: 'application/octet-stream',
+      },
+    ])
+  })
+
+  test('send() transmits attachments cleanly without throwing', async () => {
+    const prevKey = process.env.COMMSHQ_KEY
+    const prevUrl = process.env.COMMSHQ_URL
+    const prevFetch = globalThis.fetch
+    let capturedBody: Record<string, any> | undefined
+
+    process.env.COMMSHQ_KEY = 'chq_test_attachments_key'
+    process.env.COMMSHQ_URL = 'https://commshq.test'
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      capturedBody = JSON.parse(String(init?.body ?? '{}'))
+      return new Response(JSON.stringify({ id: 'msg_att_1' }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    try {
+      const result = await driver.send({
+        from: { name: 'App', address: 'noreply@example.com' },
+        to: 'user@example.com',
+        subject: 'Report',
+        text: 'Attached report',
+        attachments: [
+          {
+            filename: 'report.csv',
+            content: 'a,b\n1,2\n',
+            contentType: 'text/csv',
+          },
+        ],
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.messageId).toBe('msg_att_1')
+      expect(capturedBody?.attachments).toEqual([
+        {
+          filename: 'report.csv',
+          content: Buffer.from('a,b\n1,2\n', 'utf-8').toString('base64'),
+          contentType: 'text/csv',
+        },
+      ])
+    }
+    finally {
+      globalThis.fetch = prevFetch
+      if (prevKey === undefined)
+        delete process.env.COMMSHQ_KEY
+      else
+        process.env.COMMSHQ_KEY = prevKey
+      if (prevUrl === undefined)
+        delete process.env.COMMSHQ_URL
+      else
+        process.env.COMMSHQ_URL = prevUrl
+    }
+  })
+})
+
+describe('CommsHQ contacts and signup-form helpers', () => {
+  test('upserts a contact and provisions a hosted signup form with the send key', async () => {
+    const calls: Array<{ url: string, init?: RequestInit }> = []
+    const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+      calls.push({ url, init })
+      if (url.endsWith('/api/v1/app/contacts'))
+        return new Response(JSON.stringify({ id: 'c_1', email: 'chris@stacksjs.com', created: true, audience: true }), { status: 201 })
+      return new Response(JSON.stringify({ data: { id: 'f_1', submitUrl: 'https://commshq.test/forms/f_1/submit', audienceId: 'aud_1' } }), { status: 200 })
+    }
+
+    const contact = await upsertCommsHqContact(
+      { email: 'chris@stacksjs.com', firstName: 'Chris', audience: 'aud_1', properties: { plan: 'pro' } },
+      { url: 'https://commshq.test/', key: 'chq_send_123', fetch: fakeFetch },
+    )
+    expect(contact).toEqual({ ok: true, status: 201, data: { id: 'c_1', email: 'chris@stacksjs.com', created: true, audience: true } })
+    expect(calls[0]!.url).toBe('https://commshq.test/api/v1/app/contacts')
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer chq_send_123')
+
+    const form = await provisionCommsHqSignupForm(
+      { origin: 'https://stacksjs.com', listName: 'Stacks Newsletter' },
+      { url: 'https://commshq.test', key: 'chq_send_123', fetch: fakeFetch },
+    )
+    expect(form).toEqual({ ok: true, status: 200, data: { id: 'f_1', submitUrl: 'https://commshq.test/forms/f_1/submit', audienceId: 'aud_1' } })
+    expect(calls[1]!.url).toBe('https://commshq.test/api/v1/app/signup-form')
+  })
+
+  test('returns a typed error when key is missing or CommsHQ refuses the request', async () => {
+    const missing = await upsertCommsHqContact({ email: 'a@example.com' }, { key: '' })
+    expect(missing.ok).toBe(false)
+
+    const refused = await provisionCommsHqSignupForm(
+      { origin: 'http://insecure.example' },
+      {
+        url: 'https://commshq.test',
+        key: 'chq_send_123',
+        fetch: async () => new Response(JSON.stringify({ error: 'origin must be https' }), { status: 422 }),
+      },
+    )
+    expect(refused).toEqual({ ok: false, status: 422, error: 'origin must be https' })
   })
 })

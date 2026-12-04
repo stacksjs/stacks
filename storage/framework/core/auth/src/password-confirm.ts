@@ -1,0 +1,292 @@
+import { config } from '@stacksjs/config'
+import { verifyHash } from '@stacksjs/security'
+import { Auth } from './authentication'
+import { authCookieToken } from './cookie'
+import { DUMMY_BCRYPT_HASH } from './internal-constants'
+import { authenticatedUser } from './middleware'
+
+/** Default password confirmation window: 3 hours (10,800 seconds), matching Laravel. */
+export const DEFAULT_PASSWORD_CONFIRM_TIMEOUT_SECONDS = 10_800
+
+export interface PasswordConfirmationStore {
+  get: (key: string) => Promise<number | null> | number | null
+  set: (key: string, confirmedAtMs: number, ttlSeconds: number) => Promise<void> | void
+  delete: (key: string) => Promise<void> | void
+  clear?: () => Promise<void> | void
+}
+
+export interface ConfirmPasswordUser {
+  id?: string | number
+  password?: string | null
+}
+
+export interface ConfirmPasswordOptions {
+  /** Explicit identifier (user ID or session ID) to store confirmation under. Defaults to `user.id`. */
+  key?: string | number
+  /** Confirmation window in seconds. Defaults to 10800 (3 hours). */
+  timeoutSeconds?: number
+  /** Custom persistence store (defaults to built-in in-memory store). */
+  store?: PasswordConfirmationStore
+  /** Clock function returning epoch ms (defaults to `Date.now`). */
+  now?: () => number
+}
+
+export interface PasswordConfirmCheckOptions {
+  store?: PasswordConfirmationStore
+  now?: () => number
+}
+
+export interface PasswordConfirmMiddlewareOptions {
+  /** Confirmation window in seconds. Defaults to 10800 (3 hours). */
+  timeoutSeconds?: number
+  /** Redirect location for non-JSON / HTML requests when confirmation is missing or expired. Defaults to `/confirm-password`. */
+  redirectTo?: string
+  /** Optional custom resolver for the user or session key from the incoming request. */
+  resolveKey?: (request: Request) => Promise<string | number | null | undefined> | string | number | null | undefined
+  /** Custom persistence store (defaults to built-in in-memory store). */
+  store?: PasswordConfirmationStore
+  /** Clock function returning epoch ms (defaults to `Date.now`). */
+  now?: () => number
+}
+
+export type PasswordConfirmMiddleware = (
+  request: Request,
+  next: (request: Request) => Promise<Response> | Response,
+) => Promise<Response>
+
+class MemoryPasswordConfirmationStore implements PasswordConfirmationStore {
+  private entries = new Map<string, number>()
+
+  get(key: string): number | null {
+    return this.entries.get(key) ?? null
+  }
+
+  set(key: string, confirmedAtMs: number): void {
+    this.entries.set(key, confirmedAtMs)
+  }
+
+  delete(key: string): void {
+    this.entries.delete(key)
+  }
+
+  clear(): void {
+    this.entries.clear()
+  }
+}
+
+let defaultStore: PasswordConfirmationStore = new MemoryPasswordConfirmationStore()
+
+/** Replace the default password confirmation store (e.g., with a Redis or database-backed store). */
+export function setPasswordConfirmationStore(store: PasswordConfirmationStore): void {
+  defaultStore = store
+}
+
+/** Reset the default password confirmation store back to a fresh in-memory store. */
+export function resetPasswordConfirmationStore(): void {
+  defaultStore = new MemoryPasswordConfirmationStore()
+}
+
+function configuredTimeoutSeconds(override?: number): number {
+  if (override !== undefined) {
+    return override
+  }
+  const fromConfig = (config.auth as { passwordConfirmTimeout?: number } | undefined)?.passwordConfirmTimeout
+  return typeof fromConfig === 'number' && Number.isFinite(fromConfig) && fromConfig > 0
+    ? fromConfig
+    : DEFAULT_PASSWORD_CONFIRM_TIMEOUT_SECONDS
+}
+
+function normalizeConfirmationKey(key: string | number): string {
+  return String(key).trim()
+}
+
+/**
+ * Verify a user's current password and, if valid, record the `password_confirmed_at`
+ * timestamp in the confirmation store.
+ *
+ * Always performs a password hash verification even when no hash is present on the
+ * user object to avoid timing side-channels.
+ */
+export async function confirmPassword(
+  user: ConfirmPasswordUser | null | undefined,
+  password: string,
+  options: ConfirmPasswordOptions = {},
+): Promise<boolean> {
+  const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
+  const isValid = await verifyHash(password || '', hashToVerify)
+
+  if (!user || !user.password || !isValid) {
+    return false
+  }
+
+  const rawKey = options.key ?? user.id
+  if (rawKey === undefined || rawKey === null || String(rawKey).trim() === '') {
+    throw new Error('confirmPassword() requires a user id or explicit options.key')
+  }
+
+  const store = options.store ?? defaultStore
+  const nowMs = (options.now ?? Date.now)()
+  const timeoutSeconds = configuredTimeoutSeconds(options.timeoutSeconds)
+
+  await store.set(normalizeConfirmationKey(rawKey), nowMs, timeoutSeconds)
+  return true
+}
+
+/**
+ * Retrieve the recorded `password_confirmed_at` timestamp (epoch ms) for a user or session,
+ * or `null` if none is stored.
+ */
+export async function getPasswordConfirmedAt(
+  userIdOrSessionId: string | number,
+  options: PasswordConfirmCheckOptions = {},
+): Promise<number | null> {
+  const key = normalizeConfirmationKey(userIdOrSessionId)
+  if (!key) return null
+  const store = options.store ?? defaultStore
+  return await store.get(key)
+}
+
+/**
+ * Check whether the given user or session has confirmed their password within
+ * `timeoutSeconds` (defaults to 10800s / 3 hours).
+ */
+export async function hasConfirmedPassword(
+  userIdOrSessionId: string | number,
+  timeoutSeconds?: number,
+  options: PasswordConfirmCheckOptions = {},
+): Promise<boolean> {
+  const key = normalizeConfirmationKey(userIdOrSessionId)
+  if (!key) return false
+
+  const store = options.store ?? defaultStore
+  const confirmedAt = await store.get(key)
+  if (confirmedAt === null) {
+    return false
+  }
+
+  const windowMs = configuredTimeoutSeconds(timeoutSeconds) * 1000
+  const nowMs = (options.now ?? Date.now)()
+
+  if (windowMs <= 0 || nowMs - confirmedAt > windowMs) {
+    await store.delete(key)
+    return false
+  }
+
+  return true
+}
+
+/**
+ * Clear any recorded password confirmation for the given user or session.
+ */
+export async function clearPasswordConfirmation(
+  userIdOrSessionId: string | number,
+  options: Pick<PasswordConfirmCheckOptions, 'store'> = {},
+): Promise<void> {
+  const key = normalizeConfirmationKey(userIdOrSessionId)
+  if (!key) return
+  const store = options.store ?? defaultStore
+  await store.delete(key)
+}
+
+function expectsJsonResponse(request: Request): boolean {
+  const accept = (request.headers.get('accept') || '').toLowerCase()
+  if (accept.includes('application/json') || accept.includes('+json')) {
+    return true
+  }
+
+  const xRequestedWith = (request.headers.get('x-requested-with') || '').toLowerCase()
+  if (xRequestedWith === 'xmlhttprequest') {
+    return true
+  }
+
+  const contentType = (request.headers.get('content-type') || '').toLowerCase()
+  if (contentType.includes('application/json')) {
+    return true
+  }
+
+  try {
+    const pathname = new URL(request.url).pathname
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return true
+    }
+  }
+  catch {
+    // Ignore malformed URLs and fall back to HTML redirect.
+  }
+
+  return false
+}
+
+async function resolveDefaultConfirmationKey(request: Request): Promise<string | number | null> {
+  const user = await authenticatedUser(request)
+  if (user?.id !== undefined && user.id !== null) {
+    return user.id
+  }
+
+  const sessionCookie = authCookieToken(request, { name: 'session_id' })
+  if (sessionCookie) {
+    return sessionCookie
+  }
+
+  try {
+    const authUserId = await Auth.id()
+    if (authUserId !== undefined) {
+      return authUserId
+    }
+  }
+  catch {
+    // No active request auth context or DB unavailable.
+  }
+
+  return null
+}
+
+/**
+ * Middleware enforcing recent password confirmation (Laravel `password.confirm` parity).
+ *
+ * Returns `423 Locked` with `{ message: 'Password confirmation required.' }` for
+ * API/JSON requests, or a `302` redirect to `redirectTo` (default `/confirm-password`)
+ * for HTML requests when confirmation is missing or expired.
+ */
+export function createPasswordConfirmMiddleware(
+  options: PasswordConfirmMiddlewareOptions = {},
+): PasswordConfirmMiddleware {
+  const timeoutSeconds = options.timeoutSeconds
+  const redirectTo = options.redirectTo ?? '/confirm-password'
+
+  return async (request, next) => {
+    const key = options.resolveKey
+      ? await options.resolveKey(request)
+      : await resolveDefaultConfirmationKey(request)
+
+    if (key !== null && key !== undefined && String(key).trim() !== '') {
+      const confirmed = await hasConfirmedPassword(key, timeoutSeconds, {
+        store: options.store,
+        now: options.now,
+      })
+      if (confirmed) {
+        return await next(request)
+      }
+    }
+
+    if (expectsJsonResponse(request)) {
+      return Response.json(
+        { message: 'Password confirmation required.' },
+        {
+          status: 423,
+          headers: {
+            'Cache-Control': 'no-store',
+          },
+        },
+      )
+    }
+
+    return new Response(null, {
+      status: 302,
+      headers: {
+        'Location': redirectTo,
+        'Cache-Control': 'no-store',
+      },
+    })
+  }
+}

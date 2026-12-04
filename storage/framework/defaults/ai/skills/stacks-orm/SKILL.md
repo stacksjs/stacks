@@ -72,14 +72,11 @@ for (const post of Post.where('published', true).get()) titles.push(post.title)
 - **The `db` query builder too.** `db.selectFrom(...).get()` is the rows and
   `transaction(tx => ...)` is done when it returns, on the same rule (see
   `stacks-database`, "Values, not promises").
-- **Inside `db.transaction()`, write through `tx`, not through a model.** A
-  model call runs on its own connection. One that needs a row the open
-  transaction has locked waits for that transaction to finish, and if the
-  transaction's own callback is what is waiting for the model call, neither
-  can: it fails with `StatementTimeoutError` after `models.timeoutMs` (30
-  seconds by default, `0` for no limit). Postgres cancels the abandoned
-  statement; MySQL cannot, so there it may still be applied once the lock is
-  gone.
+- **Inside `db.transaction()`, `Model` calls join the active transaction on
+  SQLite, PostgreSQL, and MySQL** (via AsyncLocalStorage, `#3269`), so model
+  reads observe uncommitted `tx` writes and roll back together. For raw query-
+  builder writes — and on experimental Turso/libSQL where model transaction
+  binding is unmeasured — write through `tx`.
 - **The one model call that is a promise.** While a transaction with an
   `async` callback is open in the process, a model call that needs a lock it
   holds answers with a promise instead of waiting on the thread the commit
@@ -212,12 +209,12 @@ await transaction(async (tx) => {
 })
 ```
 
-The callback handle owns the transaction's connection. All statements that
-must commit or roll back together, including validation reads and readback,
-use `tx`. `Model.create`, model queries, instance updates and relation calls
-inside this callback are not automatically rebound to it. SQLite, PostgreSQL,
-MySQL and Turso have relevant executor/locking differences; do not assume a
-model call can observe an uncommitted raw write.
+The callback handle owns the transaction's connection. On SQLite, PostgreSQL,
+and MySQL, `Model.create`, model queries, and instance updates inside
+`transaction()` automatically join the active transaction via AsyncLocalStorage
+(`#3269`) and observe uncommitted `tx` writes (proven by
+`core/orm/tests/model-writes-in-transaction.test.ts`). Use `tx` for raw query-
+builder writes and when targeting experimental Turso/libSQL.
 
 `savepoint` supplies a nested rollback point and `transactional` wraps a
 function. Options include retries, isolation, read-only mode, `onRollback` and

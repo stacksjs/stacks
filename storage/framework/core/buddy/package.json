@@ -141,6 +141,7 @@
     "@stacksjs/orm": "0.75.792",
     "@stacksjs/path": "0.75.792",
     "@stacksjs/payments": "0.75.792",
+    "@stacksjs/queue": "0.75.792",
     "@stacksjs/realtime": "0.75.792",
     "@stacksjs/router": "0.75.792",
     "@stacksjs/rpx": "^0.11.54",

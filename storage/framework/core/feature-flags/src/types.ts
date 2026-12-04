@@ -32,8 +32,33 @@ export interface FeatureEvaluation<Scope = FeatureScope> extends FeatureContext<
   source: FeatureEvaluationSource
 }
 
+export interface FeatureLookupPair {
+  name: string
+  scope: string
+}
+
+export interface FeatureLookupResult {
+  name: string
+  scope: string
+  value: FeatureValue | undefined
+}
+
+export type FeatureLoadInput =
+  | readonly string[]
+  | Record<string, FeatureScope | readonly FeatureScope[]>
+
+export interface DiscoverableFeature {
+  name?: string
+  resolve: (scope: any, context?: FeatureContext<any>) => FeatureValue | Promise<FeatureValue>
+}
+
 export interface FeatureDriver {
   get: (name: string, scopeKey: string) => Promise<FeatureValue | undefined>
+  /**
+   * Fetch multiple `(name, scope)` pairs in one batch to avoid N+1 queries.
+   * Optional: managers fall back to parallel `get()` calls when absent.
+   */
+  getMany?: (pairs: readonly FeatureLookupPair[]) => Promise<FeatureLookupResult[]>
   set: (name: string, scopeKey: string, value: FeatureValue) => Promise<void>
   /**
    * Store `value` unless one is already stored, and return the stored value.

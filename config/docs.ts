@@ -121,6 +121,7 @@ const config: BunPressOptions = {
             { text: 'Authentication', link: '/guide/auth' },
             { text: 'Personal Data and GDPR', link: '/guide/gdpr' },
             { text: 'Malware Scanning', link: '/guide/malware-scanning' },
+            { text: 'Desktop Apps', link: '/packages/desktop' },
             { text: 'Mobile Apps', link: '/guide/mobile' },
             { text: 'Package Discovery', link: '/guide/package-discovery' },
             { text: 'Scaling the Database', link: '/guide/database-scaling' },

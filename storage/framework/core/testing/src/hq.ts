@@ -68,6 +68,28 @@ export interface FakeHqConversation {
   unread_count: number
 }
 
+export interface FakeHqAnalyticsSummary {
+  pageviews: number
+  visitors: number
+  topPages: { path: string, pageviews: number }[]
+}
+
+export interface FakeHqMonitor {
+  id: string
+  name: string
+  url: string | null
+  status: 'up' | 'down' | 'paused' | 'unknown'
+  uptimePercent: number | null
+  lastCheckedAt: string | null
+}
+
+export interface FakeHqCommsSummary {
+  sent: number
+  delivered: number
+  bounced: number
+  contacts: number
+}
+
 export interface FakeHqService {
   service: string
   origin: string
@@ -88,6 +110,12 @@ export interface FakeHqService {
   issues: () => FakeHqIssue[]
   /** Seed support summaries explicitly. No customer conversation is created by a connect. */
   seedConversation: (conversation: FakeHqConversation) => void
+  /** Seed an AnalyticsHQ site summary for `GET /api/v1/sites/{site}/summary`. */
+  seedAnalyticsSummary: (siteId: string, summary: FakeHqAnalyticsSummary) => void
+  /** Seed StatusHQ monitors for `GET /api/v1/monitors`. */
+  seedMonitors: (monitors: FakeHqMonitor[]) => void
+  /** Seed a CommsHQ summary for `GET /api/v1/summary`. */
+  seedCommsSummary: (summary: FakeHqCommsSummary) => void
   /** Every request received, as `METHOD /path`. */
   requests: () => string[]
 }
@@ -123,6 +151,9 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
   const logs: FakeHqLog[] = []
   const issues: FakeHqIssue[] = []
   const conversations: FakeHqConversation[] = []
+  const analyticsSummaries = new Map<string, FakeHqAnalyticsSummary>()
+  let seededMonitors: FakeHqMonitor[] | null = null
+  let seededCommsSummary: FakeHqCommsSummary | null = null
   const requests: string[] = []
   const user = { id: 'fake-user' }
 
@@ -283,6 +314,38 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
       return options.storeIngest === false ? json({ ok: true, sampled: true }) : json({ ok: true }, 201)
     }
 
+    const hasAnyReadKey = (request: Request): boolean => {
+      const key = bearer(request)
+      return Boolean(key) && [...projects.values()].some(project => project.grant.readKey === key)
+    }
+
+    const analyticsReader = /^\/api\/v1\/sites\/([^/]+)\/summary$/.exec(path)
+    if (method === 'GET' && analyticsReader) {
+      const id = decodeURIComponent(analyticsReader[1]!)
+      if (!readable(request, id))
+        return json({ error: 'not found' }, 404)
+      const summary = analyticsSummaries.get(id)
+      if (!summary)
+        return json({ error: 'not found' }, 404)
+      return json(summary)
+    }
+
+    if (method === 'GET' && path === '/api/v1/monitors') {
+      if (!hasAnyReadKey(request))
+        return json({ error: 'unauthorized' }, 401)
+      if (seededMonitors === null)
+        return json({ error: 'not found' }, 404)
+      return json({ monitors: seededMonitors })
+    }
+
+    if (method === 'GET' && path === '/api/v1/summary') {
+      if (!hasAnyReadKey(request))
+        return json({ error: 'unauthorized' }, 401)
+      if (seededCommsSummary === null)
+        return json({ error: 'not found' }, 404)
+      return json(seededCommsSummary)
+    }
+
     const supportReader = /^\/api\/v1\/projects\/([^/]+)\/conversations$/.exec(path)
     if (method === 'GET' && supportReader) {
       const id = decodeURIComponent(supportReader[1]!)
@@ -356,6 +419,9 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
     logs: () => [...logs],
     issues: () => [...issues],
     seedConversation: conversation => conversations.push({ ...conversation }),
+    seedAnalyticsSummary: (siteId, summary) => analyticsSummaries.set(siteId, { ...summary, topPages: summary.topPages.map(page => ({ ...page })) }),
+    seedMonitors: monitors => { seededMonitors = monitors.map(monitor => ({ ...monitor })) },
+    seedCommsSummary: summary => { seededCommsSummary = { ...summary } },
     requests: () => [...requests],
   }
 }

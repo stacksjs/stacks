@@ -1,4 +1,15 @@
+import type { ErrorSolution } from './solutions'
 import { ERROR_PAGE_CSS } from './error-page-styles'
+
+export type EditorName =
+  | 'vscode'
+  | 'vscode-insiders'
+  | 'cursor'
+  | 'zed'
+  | 'phpstorm'
+  | 'webstorm'
+  | 'sublime'
+  | 'idea'
 
 export interface ParsedFrame {
   file: string
@@ -37,6 +48,74 @@ interface UserContext {
 
 export interface CodeSnippetResult {
   lines: Array<{ number: number, content: string, highlight: boolean }>
+}
+
+const SENSITIVE_HEADER_PATTERN = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token|x-xsrf-token)$|secret|token|password|api[-_]?key/i
+const SENSITIVE_BODY_KEY_PATTERN = /passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|authorization|credit[-_]?card|card[-_]?number|cvv|cvc|ssn/i
+
+function redactHeadersForMarkdown(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? '[REDACTED]' : value
+  }
+  return out
+}
+
+function redactValueForMarkdown(value: unknown, depth = 0): unknown {
+  if (depth > 8 || value === null || typeof value !== 'object')
+    return value
+  if (Array.isArray(value))
+    return value.map(item => redactValueForMarkdown(item, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = SENSITIVE_BODY_KEY_PATTERN.test(key)
+      ? '[REDACTED]'
+      : redactValueForMarkdown(val, depth + 1)
+  }
+  return out
+}
+
+/**
+ * Build a clickable editor deep-link URL for a source file and line number.
+ *
+ * Supports: `vscode`, `vscode-insiders`, `cursor`, `zed`, `phpstorm`,
+ * `webstorm`, `sublime`, and `idea`.
+ * Falls back to `process.env.STACKS_EDITOR` and then `'vscode'`.
+ */
+export function buildEditorUrl(file: string, line: number = 1, editor?: string): string {
+  if (!file)
+    return ''
+
+  const resolvedEditor = (editor || (typeof process !== 'undefined' ? process.env.STACKS_EDITOR : undefined) || 'vscode')
+    .trim()
+    .toLowerCase()
+  const safeLine = Number.isFinite(line) && line > 0 ? Math.floor(line) : 1
+  const normalizedPath = file.startsWith('file://') ? file.slice('file://'.length) : file
+  const encodedFilePath = normalizedPath
+    .split('/')
+    .map(segment => encodeURIComponent(segment))
+    .join('/')
+  const pathWithLeadingSlash = encodedFilePath.startsWith('/') ? encodedFilePath : `/${encodedFilePath}`
+
+  switch (resolvedEditor) {
+    case 'vscode-insiders':
+      return `vscode-insiders://file${pathWithLeadingSlash}:${safeLine}`
+    case 'cursor':
+      return `cursor://file${pathWithLeadingSlash}:${safeLine}`
+    case 'zed':
+      return `zed://file${pathWithLeadingSlash}:${safeLine}`
+    case 'phpstorm':
+      return `phpstorm://open?file=${encodeURIComponent(normalizedPath)}&line=${safeLine}`
+    case 'webstorm':
+      return `webstorm://open?file=${encodeURIComponent(normalizedPath)}&line=${safeLine}`
+    case 'idea':
+      return `idea://open?file=${encodeURIComponent(normalizedPath)}&line=${safeLine}`
+    case 'sublime':
+      return `subl://open?url=file://${pathWithLeadingSlash}&line=${safeLine}`
+    case 'vscode':
+    default:
+      return `vscode://file${pathWithLeadingSlash}:${safeLine}`
+  }
 }
 
 /**
@@ -89,24 +168,29 @@ export function renderCodeSnippet(snippet: CodeSnippetResult): string {
   </div>`
 }
 
-export function renderTraceFrame(frame: ParsedFrame, index: number, snippetLines: number): string {
+export function renderTraceFrame(frame: ParsedFrame, index: number, snippetLines: number, editor?: string): string {
   const snippet = readCodeSnippet(frame.absoluteFile, frame.line, snippetLines)
   const snippetHtml = snippet ? renderCodeSnippet(snippet) : ''
   const expanded = index === 0 ? ' expanded' : ''
+  const editorUrl = buildEditorUrl(frame.absoluteFile || frame.file, frame.line, editor)
+  const fileLabel = `${escapeHtml(frame.file)}:${frame.line}`
+  const fileHtml = editorUrl
+    ? `<a class="trace-frame-file" href="${escapeHtml(editorUrl)}" data-editor-link onclick="event.stopPropagation()">${fileLabel}</a>`
+    : `<span class="trace-frame-file">${fileLabel}</span>`
 
   return `<div class="trace-frame${expanded}" data-frame>
     <div class="trace-frame-header" onclick="this.parentElement.classList.toggle('expanded')">
       <span class="trace-frame-fn">${escapeHtml(frame.function || '<anonymous>')}</span>
-      <span class="trace-frame-file">${escapeHtml(frame.file)}:${frame.line}</span>
+      ${fileHtml}
     </div>
     ${snippetHtml ? `<div class="trace-frame-body">${snippetHtml}</div>` : ''}
   </div>`
 }
 
-export function renderVendorGroup(frames: ParsedFrame[], snippetLines: number): string {
+export function renderVendorGroup(frames: ParsedFrame[], snippetLines: number, editor?: string): string {
   const count = frames.length
   const label = count === 1 ? '1 framework frame' : `${count} framework frames`
-  const inner = frames.map((f, i) => renderTraceFrame(f, i + 1, snippetLines)).join('')
+  const inner = frames.map((f, i) => renderTraceFrame(f, i + 1, snippetLines, editor)).join('')
 
   return `<div class="trace-vendor" data-vendor-group>
     <div class="trace-vendor-toggle" onclick="this.parentElement.classList.toggle('expanded')">
@@ -140,15 +224,15 @@ export function groupTraceFrames(frames: ParsedFrame[]): Array<ParsedFrame | Par
   return groups
 }
 
-export function renderExceptionTrace(frames: ParsedFrame[], snippetLines: number): string {
+export function renderExceptionTrace(frames: ParsedFrame[], snippetLines: number, editor?: string): string {
   if (frames.length === 0) return ''
 
   const groups = groupTraceFrames(frames)
   const rendered = groups.map((group, i) => {
     if (Array.isArray(group)) {
-      return renderVendorGroup(group, snippetLines)
+      return renderVendorGroup(group, snippetLines, editor)
     }
-    return renderTraceFrame(group, i, snippetLines)
+    return renderTraceFrame(group, i, snippetLines, editor)
   }).join('')
 
   return `<section class="trace">
@@ -157,11 +241,33 @@ export function renderExceptionTrace(frames: ParsedFrame[], snippetLines: number
   </section>`
 }
 
+export function renderErrorSolutions(solutions: readonly ErrorSolution[]): string {
+  if (!solutions || solutions.length === 0) return ''
+
+  const items = solutions.map((sol) => {
+    const commandHtml = sol.command
+      ? `<pre class="solution-command"><code>${escapeHtml(sol.command)}</code></pre>`
+      : ''
+    const linksHtml = sol.links && sol.links.length > 0
+      ? `<div class="solution-links">${sol.links.map(l => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noreferrer noopener">${escapeHtml(l.label)} →</a>`).join(' ')}</div>`
+      : ''
+    return `<div class="solution-card">
+      <div class="solution-title">${escapeHtml(sol.title)}</div>
+      <p class="solution-description">${escapeHtml(sol.description)}</p>
+      ${commandHtml}
+      ${linksHtml}
+    </div>`
+  }).join('')
+
+  return `<section class="solutions" data-error-solutions>${items}</section>`
+}
+
 export function renderContextTabs(opts: {
   request?: RequestContext
   routing?: RoutingContext
   user?: UserContext
   queries?: QueryInfo[]
+  context?: Record<string, unknown>
   showEnvironment?: boolean
 }): string {
   const tabs: Array<{ id: string, label: string, html: string }> = []
@@ -224,6 +330,21 @@ export function renderContextTabs(opts: {
     }
   }
 
+  if (opts.context && Object.keys(opts.context).length > 0) {
+    const rows = Object.entries(opts.context)
+      .map(([k, v]) => {
+        const display = typeof v === 'string' ? v : JSON.stringify(v)
+        return `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(display ?? '')}</td></tr>`
+      })
+      .join('')
+
+    tabs.push({
+      id: 'context',
+      label: 'Context',
+      html: `<table class="kv-table">${rows}</table>`,
+    })
+  }
+
   if (opts.queries && opts.queries.length > 0) {
     tabs.push({
       id: 'queries',
@@ -272,6 +393,11 @@ export function buildErrorMarkdown(opts: {
   file?: string
   line?: number
   request?: RequestContext
+  routing?: RoutingContext
+  user?: UserContext
+  queries?: QueryInfo[]
+  context?: Record<string, unknown>
+  solutions?: ErrorSolution[]
   framework?: { name: string, version?: string }
   frames: ParsedFrame[]
 }): string {
@@ -296,6 +422,69 @@ export function buildErrorMarkdown(opts: {
 
   if (opts.request) {
     lines.push(`\`${opts.request.method}\` ${opts.request.url}`, '')
+
+    const redactedHeaders = redactHeadersForMarkdown(opts.request.headers ?? {})
+    const headerEntries = Object.entries(redactedHeaders)
+    if (headerEntries.length > 0) {
+      lines.push('## Request headers', '')
+      for (const [key, value] of headerEntries) {
+        lines.push(`- **${key}**: \`${value}\``)
+      }
+      lines.push('')
+    }
+
+    if (opts.request.body !== undefined) {
+      const redactedBody = redactValueForMarkdown(opts.request.body)
+      lines.push('## Request body', '', '```json', JSON.stringify(redactedBody, null, 2), '```', '')
+    }
+  }
+
+  if (opts.routing && (opts.routing.controller || opts.routing.routeName || opts.routing.middleware?.length)) {
+    lines.push('## Routing', '')
+    if (opts.routing.controller) lines.push(`- **Controller**: \`${opts.routing.controller}\``)
+    if (opts.routing.routeName) lines.push(`- **Route name**: \`${opts.routing.routeName}\``)
+    if (opts.routing.middleware?.length) lines.push(`- **Middleware**: ${opts.routing.middleware.map(m => `\`${m}\``).join(', ')}`)
+    lines.push('')
+  }
+
+  if (opts.user && (opts.user.id !== undefined || opts.user.email || opts.user.name)) {
+    lines.push('## User', '')
+    if (opts.user.id !== undefined) lines.push(`- **ID**: \`${opts.user.id}\``)
+    if (opts.user.name) lines.push(`- **Name**: ${opts.user.name}`)
+    if (opts.user.email) lines.push(`- **Email**: ${opts.user.email}`)
+    lines.push('')
+  }
+
+  if (opts.context && Object.keys(opts.context).length > 0) {
+    const redactedCtx = redactValueForMarkdown(opts.context) as Record<string, unknown>
+    lines.push('## Context', '')
+    for (const [key, value] of Object.entries(redactedCtx)) {
+      const rendered = typeof value === 'string' ? value : JSON.stringify(value)
+      lines.push(`- **${key}**: \`${rendered}\``)
+    }
+    lines.push('')
+  }
+
+  if (opts.queries && opts.queries.length > 0) {
+    lines.push(`## SQL Queries (${opts.queries.length})`, '')
+    for (const q of opts.queries.slice(0, 50)) {
+      const meta = [
+        q.connection ? q.connection : undefined,
+        q.time !== undefined ? `${q.time.toFixed(2)}ms` : undefined,
+      ].filter(Boolean).join(' • ')
+      lines.push(`- \`${q.query}\`${meta ? ` (${meta})` : ''}`)
+    }
+    lines.push('')
+  }
+
+  if (opts.solutions && opts.solutions.length > 0) {
+    lines.push('## Suggested Solutions', '')
+    for (const sol of opts.solutions) {
+      lines.push(`### ${sol.title}`, '', sol.description, '')
+      if (sol.command) {
+        lines.push('```sh', sol.command, '```', '')
+      }
+    }
   }
 
   if (opts.frames.length > 0) {

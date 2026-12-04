@@ -1,12 +1,15 @@
 import type { SearchEngineDriver } from '@stacksjs/types'
 import { overridesReady, searchEngine } from '@stacksjs/config'
 
-export type SearchDriver = 'meilisearch' | 'algolia' | 'opensearch' | 'typesense'
+export type SearchDriver = 'meilisearch' | 'algolia' | 'opensearch' | 'typesense' | 'database' | 'collection' | 'null'
 
 function importDriverModule(driver: string | undefined) {
   if (driver === 'algolia') return import('./drivers/algolia.ts')
   if (driver === 'opensearch') return import('./drivers/opensearch.ts')
   if (driver === 'typesense') return import('./drivers/typesense.ts')
+  if (driver === 'database') return import('./drivers/database.ts')
+  if (driver === 'collection') return import('./drivers/collection.ts')
+  if (driver === 'null') return import('./drivers/null.ts')
   return import('./drivers/meilisearch.ts')
 }
 
@@ -26,6 +29,7 @@ function importDriverModule(driver: string | undefined) {
  * and loses both problems.
  */
 let resolvedDriver: SearchEngineDriver | undefined
+let overrideDriver: SearchEngineDriver | undefined
 
 const driverReady: Promise<SearchEngineDriver> = (async () => {
   await overridesReady
@@ -35,6 +39,28 @@ const driverReady: Promise<SearchEngineDriver> = (async () => {
   resolvedDriver = driverModule.default
   return resolvedDriver
 })()
+
+/**
+ * Override the active search engine driver at runtime (useful for tests or
+ * switching to the in-memory `collection`, SQL `database`, or `null` driver).
+ */
+export async function setSearchEngineDriver(driver: SearchDriver | SearchEngineDriver | undefined): Promise<void> {
+  if (driver === undefined) {
+    overrideDriver = undefined
+    return
+  }
+  if (typeof driver === 'string') {
+    const mod = await importDriverModule(driver)
+    overrideDriver = mod.default
+    return
+  }
+  overrideDriver = driver
+}
+
+/** Restore the search engine driver resolved from `config/search-engine.ts`. */
+export function resetSearchEngineDriver(): void {
+  overrideDriver = undefined
+}
 
 /**
  * The search engine driver named by the user's config.
@@ -51,8 +77,9 @@ const driverReady: Promise<SearchEngineDriver> = (async () => {
 export function useSearchEngine(): SearchEngineDriver {
   return new Proxy({} as SearchEngineDriver, {
     get(_target, prop: string | symbol) {
-      if (resolvedDriver)
-        return Reflect.get(resolvedDriver as object, prop)
+      const active = overrideDriver ?? resolvedDriver
+      if (active)
+        return Reflect.get(active as object, prop)
 
       // Not a promise, and not a member anything should find by guessing.
       // Every name used to come back as a function, `then` included, so
@@ -62,13 +89,14 @@ export function useSearchEngine(): SearchEngineDriver {
         return undefined
 
       return (...args: unknown[]) => driverReady.then((driver) => {
-        const member = Reflect.get(driver as object, prop)
+        const target = overrideDriver ?? driver
+        const member = Reflect.get(target as object, prop)
         // A method the driver does not have is an error, as it is once the
         // driver has loaded. It used to resolve to `undefined`, so a call made
         // early "succeeded" having done nothing.
         if (typeof member !== 'function')
           throw new TypeError(`The ${searchEngine.driver ?? 'configured'} search engine driver has no method "${prop}"`)
-        return member.apply(driver, args)
+        return member.apply(target, args)
       })
     },
   })
@@ -76,7 +104,8 @@ export function useSearchEngine(): SearchEngineDriver {
 
 /** Resolves once the configured driver is loaded and bound. */
 export function searchEngineReady(): Promise<SearchEngineDriver> {
-  return driverReady
+  if (overrideDriver) return Promise.resolve(overrideDriver)
+  return driverReady.then(driver => overrideDriver ?? driver)
 }
 
 export function useAlgolia(): Promise<typeof import('./drivers/algolia').default> {
@@ -94,6 +123,21 @@ export function useOpensearch(): Promise<typeof import('./drivers/opensearch').d
 export function useTypesense(): Promise<typeof import('./drivers/typesense').default> {
   return import('./drivers/typesense').then(m => m.default)
 }
+
+export function useDatabaseSearch(): Promise<typeof import('./drivers/database').default> {
+  return import('./drivers/database').then(m => m.default)
+}
+
+export function useCollectionSearch(): Promise<typeof import('./drivers/collection').default> {
+  return import('./drivers/collection').then(m => m.default)
+}
+
+export function useNullSearch(): Promise<typeof import('./drivers/null').default> {
+  return import('./drivers/null').then(m => m.default)
+}
+
+export { clearCollectionStore } from './drivers/collection'
+export { configureDatabaseSearch } from './drivers/database'
 
 export * from './documents'
 export * from './errors'

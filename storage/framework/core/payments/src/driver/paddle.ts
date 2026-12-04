@@ -1,8 +1,12 @@
 import type {
+  BillingPortalSession,
   CheckoutRequest,
   CheckoutSession,
   CreatePaymentOptions,
   Customer,
+  DriverCouponOptions,
+  DriverInvoice,
+  DriverQuantityUpdateOptions,
   Money,
   Payer,
   PaymentDriver,
@@ -76,6 +80,10 @@ const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
   'paymentMethods',
   'subscriptions',
   'webhooks',
+  'billingPortal',
+  'invoices',
+  'subscriptionQuantity',
+  'coupons',
 ])
 
 /** The transaction custom_data key the checkout page reads its success page from. */
@@ -169,6 +177,8 @@ export function paddleSignature(timestamp: number, payload: string, secret: stri
 interface PaddleTransaction {
   id: string
   status: string
+  invoice_number?: string | null
+  created_at?: string
   customer_id?: string | null
   currency_code?: string
   custom_data?: Record<string, unknown> | null
@@ -178,6 +188,15 @@ interface PaddleTransaction {
     line_items?: Array<{ id: string, totals?: { total?: string } }>
   }
   payments?: Array<{ status?: string, error_code?: string | null }>
+}
+
+interface PaddlePortalSession {
+  id: string
+  customer_id: string
+  urls?: {
+    general?: { overview?: string }
+    subscriptions?: Array<{ id: string, cancel_subscription?: string, update_subscription_payment_method?: string }>
+  }
 }
 
 interface PaddleAdjustment {
@@ -231,7 +250,7 @@ export class PaddleDriver implements PaymentDriver {
   }
 
   private async request<T>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     options: { body?: unknown, query?: Record<string, string> } = {},
   ): Promise<T> {
@@ -455,6 +474,7 @@ export class PaddleDriver implements PaymentDriver {
         items,
         customer_id: customer.id,
         ...(request.currency ? { currency_code: request.currency.toUpperCase() } : {}),
+        ...(request.discountCode ? { discount_id: request.discountCode } : {}),
         collection_mode: 'automatic',
         custom_data: {
           ...request.metadata,
@@ -527,6 +547,126 @@ export class PaddleDriver implements PaymentDriver {
     const customer = await this.customer(payer)
     const subscriptions = await this.request<PaddleSubscription[]>('GET', '/subscriptions', { query: { customer_id: customer.id } })
     return (subscriptions ?? []).map(summarizePaddleSubscription)
+  }
+
+  /**
+   * Mint a Paddle Customer Portal session URL for the payer.
+   */
+  async createBillingPortalSession(
+    payer: Payer,
+    options: { returnUrl?: string, subscriptionIds?: string[] } = {},
+  ): Promise<BillingPortalSession> {
+    const customer = await this.customer(payer)
+    const session = await this.request<PaddlePortalSession>(
+      'POST',
+      `/customers/${encodeURIComponent(customer.id)}/portal-sessions`,
+      {
+        body: options.subscriptionIds?.length ? { subscription_ids: options.subscriptionIds } : {},
+      },
+    )
+    const url = session.urls?.general?.overview
+    if (!url) {
+      throw new Error('Paddle portal session response did not include an overview URL.')
+    }
+    return { id: session.id, url, raw: session }
+  }
+
+  /**
+   * List billed/completed Paddle transactions (invoices) for a payer.
+   */
+  async listInvoices(payer: Payer, options: { limit?: number } = {}): Promise<DriverInvoice[]> {
+    const customer = await this.customer(payer)
+    const query: Record<string, string> = {
+      customer_id: customer.id,
+      status: 'completed,billed',
+    }
+    if (options.limit) {
+      query.per_page = String(Math.min(Math.max(Math.floor(options.limit), 1), 200))
+    }
+    const transactions = await this.request<PaddleTransaction[]>('GET', '/transactions', { query })
+    return (transactions ?? []).map(txn => ({
+      id: txn.id,
+      number: txn.invoice_number ?? null,
+      status: txn.status,
+      created: txn.created_at ? new Date(txn.created_at) : new Date(0),
+      total: {
+        amount: Number(txn.details?.totals?.grand_total ?? 0),
+        currency: (txn.details?.totals?.currency_code ?? txn.currency_code ?? 'usd').toLowerCase(),
+      },
+      invoiceUrl: txn.checkout?.url ?? null,
+      invoicePdf: null,
+      raw: txn,
+    }))
+  }
+
+  /**
+   * Update seat/item quantity on a Paddle subscription.
+   */
+  async updateSubscriptionQuantity(
+    subscriptionId: string,
+    quantity: number,
+    options: DriverQuantityUpdateOptions = {},
+  ): Promise<SubscriptionSummary> {
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new TypeError(`Subscription quantity must be a positive integer, got ${quantity}`)
+    }
+    const current = await this.request<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
+    const items = current.items ?? []
+    if (items.length === 0) {
+      throw new Error(`Paddle subscription ${subscriptionId} has no items to update.`)
+    }
+
+    let matched = false
+    const updatedItems = items.map((item, idx) => {
+      const priceId = item.price?.id
+      if (!priceId) throw new Error(`Paddle subscription ${subscriptionId} item is missing a price id.`)
+      const isTarget = options.priceId ? priceId === options.priceId : idx === 0
+      if (isTarget) {
+        matched = true
+        return { price_id: priceId, quantity }
+      }
+      return { price_id: priceId, quantity: item.quantity ?? 1 }
+    })
+
+    if (!matched) {
+      throw new Error(`Paddle subscription ${subscriptionId} does not contain price "${options.priceId}".`)
+    }
+
+    const prorationBillingMode = options.proration === 'none'
+      ? 'do_not_bill'
+      : options.proration === 'always_invoice'
+        ? 'full_immediately'
+        : 'prorated_immediately'
+
+    const updated = await this.request<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+      body: {
+        items: updatedItems,
+        proration_billing_mode: prorationBillingMode,
+      },
+    })
+    return summarizePaddleSubscription(updated)
+  }
+
+  /**
+   * Apply a Paddle discount (`dsc_...`) to an active subscription.
+   */
+  async applyCoupon(
+    subscriptionId: string,
+    discountId: string,
+    options: DriverCouponOptions = {},
+  ): Promise<SubscriptionSummary> {
+    if (!discountId || !discountId.trim()) {
+      throw new TypeError('Paddle applyCoupon requires a discount id (dsc_...).')
+    }
+    const updated = await this.request<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+      body: {
+        discount: {
+          id: discountId,
+          effective_from: options.effectiveFrom ?? 'next_billing_period',
+        },
+      },
+    })
+    return summarizePaddleSubscription(updated)
   }
 
   async verifyWebhook(request: WebhookRequest): Promise<PaymentEvent[]> {

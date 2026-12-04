@@ -1,8 +1,10 @@
 export * from './bughq'
+export * from './exceptions'
 export * from './handler'
 export * from './http'
 export * from './model'
 export * from './reporters'
+export * from './solutions'
 export * from './utils'
 export * from './unique-violation'
 
@@ -44,6 +46,22 @@ export type {
   StackFrame,
   UserContext,
 } from './error-page'
+
+export {
+  buildEditorUrl,
+  buildErrorMarkdown,
+} from './error-page-template'
+export type { EditorName } from './error-page-template'
+export {
+  buildErrorPageViewModel,
+  readVisibleContext,
+} from './error-page-view-model'
+export type {
+  ErrorPageViewModel,
+  FrameViewModel,
+  KeyValueRow,
+  TraceGroupViewModel,
+} from './error-page-view-model'
 
 export {
   createErrorHandler,

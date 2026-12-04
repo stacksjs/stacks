@@ -427,7 +427,17 @@ export interface EmailOptions {
    */
   newsletter?: { doubleOptIn?: boolean, signup?: boolean }
 
-  default: 'log' | 'capture' | 'ses' | 'sendgrid' | 'mailgun' | 'mailtrap' | 'smtp'
+  default: 'log' | 'capture' | 'ses' | 'sendgrid' | 'mailgun' | 'mailtrap' | 'smtp' | 'commshq' | 'stacks-mail' | 'mail' | 'failover' | 'round-robin'
+
+  /**
+   * Ordered list of mail driver names tried when `default` is `'failover'`.
+   */
+  failover?: string[]
+
+  /**
+   * Pool of mail driver names rotated across when `default` is `'round-robin'`.
+   */
+  roundRobin?: string[]
 
   /**
    * Suppression-list enforcement policy (stacksjs/stacks#1880).

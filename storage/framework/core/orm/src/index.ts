@@ -16,7 +16,26 @@ import '@stacksjs/validation/runtime'
 import { isCompiledBinary } from '@stacksjs/path'
 
 export * from './utils/prunable'
-export type { PrunableOptions } from './utils/prunable'
+export type { PrunableOptions, PruneAllOptions, PruneAllResult, PruneModelResult } from './utils/prunable'
+export * from './strict-mode'
+export * from './observers'
+export * from './optimistic-lock'
+export * from './tenancy'
+export {
+  clearMorphMap,
+  getMorphMap,
+  loadMissingRelations,
+  loadRelations,
+  registerMorphMap,
+} from './relations-runtime'
+export type {
+  AggregateKind,
+  OrmReadMode,
+  RelationAggregateSpec,
+  ResolvedOrmRelation,
+  WithConstraint,
+  WithInput,
+} from './relations-runtime'
 export {
   collectEncryptedAttributes,
   decryptRow,

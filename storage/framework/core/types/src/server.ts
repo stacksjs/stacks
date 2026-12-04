@@ -196,6 +196,20 @@ export interface ServerConfig {
    * Bun's default ceiling; actions still validate their own file limits.
    */
   maxRequestBodySize?: number
+  /**
+   * Idle connection timeout in seconds passed to Bun.serve.
+   */
+  idleTimeout?: number
+  /**
+   * Maximum duration in milliseconds to wait for an incoming request handler
+   * before timing out.
+   */
+  requestTimeout?: number
+  /**
+   * Timeout in milliseconds for upstream API proxy requests forwarded by the
+   * views server.
+   */
+  proxyTimeoutMs?: number
   /** Headers on matching response paths. Keys are exact paths or prefixes ending in /*. */
   headers?: Record<string, Record<string, string>>
   /** Which requests reach the API process. See {@link ApiProxyOptions}. */

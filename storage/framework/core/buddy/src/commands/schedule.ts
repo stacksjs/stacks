@@ -1,7 +1,7 @@
 import type { CLI, ScheduleOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions'
-import { intro, log, outro } from '@stacksjs/cli'
+import { bold, cyan, dim, green, intro, log, outro, promptsAreInteractive, select, yellow } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
@@ -17,6 +17,7 @@ export function schedule(buddy: CLI): void {
     inProcess: 'Run a background task in this process instead of spawning it (how the scheduler starts one)',
     enable: 'Resume a paused scheduled task',
     disable: 'Pause a scheduled task without editing source',
+    test: 'Select and run a scheduled task immediately, displaying status, duration, and output',
   }
 
   buddy
@@ -312,4 +313,76 @@ export function schedule(buddy: CLI): void {
         }
       })
   }
+
+  buddy
+    .command('schedule:test [name]', descriptions.test)
+    .option('--in-process', descriptions.inProcess, { default: false })
+    .option('--json', 'Output task execution result as JSON', { default: false })
+    .example('buddy schedule:test')
+    .example('buddy schedule:test nightly-cleanup')
+    .example('buddy schedule:test nightly-cleanup --json')
+    .action(async (name: string | undefined, options: { inProcess?: boolean, json?: boolean } = {}) => {
+      try {
+        try {
+          const { injectGlobalAutoImports } = await import('@stacksjs/server')
+          await injectGlobalAutoImports()
+        }
+        catch {
+          // Server globals are optional when running standalone or in tests
+        }
+
+        const { listScheduledTasks, runScheduledTaskByName, runScheduler, Schedule } = await import('@stacksjs/scheduler')
+        await runScheduler()
+        await Promise.resolve()
+
+        const tasks = listScheduledTasks()
+        if (tasks.length === 0) {
+          await Schedule.gracefulShutdown()
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ tasks: [], ran: null }, null, 2)}\n`)
+          }
+          else {
+            log.info('No scheduled tasks registered.')
+            await log.flush()
+          }
+          process.exit(ExitCode.Success)
+        }
+
+        let targetName = name
+        if (!targetName) {
+          if (!promptsAreInteractive()) {
+            await Schedule.gracefulShutdown()
+            await log.error('No task name provided and terminal is non-interactive. Pass a task name: buddy schedule:test <name>')
+            process.exit(ExitCode.InvalidArgument)
+          }
+
+          targetName = await select<string>({
+            message: 'Which scheduled command would you like to run?',
+            choices: tasks.map(t => ({
+              value: t.name,
+              label: t.name,
+              hint: t.pattern ?? 'custom',
+            })),
+          })
+        }
+
+        const result = await runScheduledTaskByName(targetName, { inProcess: options.inProcess === true })
+        await Schedule.gracefulShutdown()
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+        }
+        else {
+          const badge = result.status === 'skipped' ? yellow('SKIPPED') : green('DONE')
+          process.stdout.write(`${bold('Scheduled task:')} ${cyan(result.name)}  ${badge} ${dim(`(${result.durationMs}ms)`)}\n`)
+          if (result.output)
+            process.stdout.write(`${result.output}\n`)
+        }
+        process.exit(ExitCode.Success)
+      }
+      catch (err) {
+        await log.error(`[schedule:test] failed: ${err instanceof Error ? err.message : String(err)}`)
+        process.exit(ExitCode.FatalError)
+      }
+    })
 }

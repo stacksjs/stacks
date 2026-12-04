@@ -153,6 +153,93 @@ export function selectPluralForm(
   return first.done ? '' : first.value
 }
 
+export interface ExplicitPluralRule {
+  min: number
+  max: number
+  template: string
+}
+
+const EXPLICIT_EXACT_RE = /^\{(-?\d+(?:\.\d+)?)\}\s*([\s\S]*)$/
+const EXPLICIT_RANGE_RE = /^\[(\*|-?\d+(?:\.\d+)?)\s*,\s*(\*|-?\d+(?:\.\d+)?)\]\s*([\s\S]*)$/
+
+/**
+ * Parse a single Laravel-style explicit plural condition segment:
+ * - `{0} None` (exact match)
+ * - `[1,19] Some` (inclusive range)
+ * - `[20,*] Many` (open upper bound)
+ * - `[*,0] Negative` (open lower bound)
+ *
+ * Returns `null` when the segment has no explicit condition prefix.
+ */
+export function parseExplicitPluralRule(segment: string): ExplicitPluralRule | null {
+  const trimmed = segment.trim()
+
+  const exactMatch = EXPLICIT_EXACT_RE.exec(trimmed)
+  if (exactMatch) {
+    const num = Number(exactMatch[1])
+    if (Number.isFinite(num)) {
+      return { min: num, max: num, template: exactMatch[2]!.trim() }
+    }
+  }
+
+  const rangeMatch = EXPLICIT_RANGE_RE.exec(trimmed)
+  if (rangeMatch) {
+    const rawMin = rangeMatch[1]!
+    const rawMax = rangeMatch[2]!
+    const min = rawMin === '*' ? Number.NEGATIVE_INFINITY : Number(rawMin)
+    const max = rawMax === '*' ? Number.POSITIVE_INFINITY : Number(rawMax)
+    if (!Number.isNaN(min) && !Number.isNaN(max)) {
+      return { min, max, template: rangeMatch[3]!.trim() }
+    }
+  }
+
+  return null
+}
+
+/**
+ * Select the appropriate plural template from a full plural message string.
+ *
+ * Supports both Laravel `trans_choice` explicit count/range expressions
+ * (e.g. `{0} None|[1,19] Some|[20,*] Many`, `[*,0] Negative|{1} One|[2,*] Multiple`)
+ * and standard CLDR positional pipe syntax (`one | other`, `zero | one | other`).
+ */
+export function selectPluralMessage(
+  message: string,
+  count: number,
+  locale: string,
+  separator = '|',
+): string {
+  const segments = message.split(separator).map(s => s.trim())
+  const explicitRules: ExplicitPluralRule[] = []
+  const positionalSegments: string[] = []
+
+  for (const segment of segments) {
+    const rule = parseExplicitPluralRule(segment)
+    if (rule) {
+      explicitRules.push(rule)
+    }
+    else {
+      positionalSegments.push(segment)
+    }
+  }
+
+  // First check explicit Laravel count/range rules in declaration order.
+  for (const rule of explicitRules) {
+    if (count >= rule.min && count <= rule.max) {
+      return rule.template
+    }
+  }
+
+  // Fall back to CLDR positional selection for any non-explicit segments.
+  if (positionalSegments.length > 0) {
+    const forms = parsePluralForms(positionalSegments.join(separator), separator)
+    return selectPluralForm(forms, count, locale)
+  }
+
+  // All segments had explicit rules and none matched: fall back to the last rule's template.
+  return explicitRules.length > 0 ? explicitRules[explicitRules.length - 1]!.template : ''
+}
+
 /**
  * Languages given their own rule with {@link addPluralRule}. Every language
  * the runtime has CLDR plural data for is supported as well; ask

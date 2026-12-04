@@ -1,0 +1,255 @@
+/**
+ * Chainable Database Validation Rule Builders (`Rule.unique`, `Rule.exists`).
+ *
+ * Works seamlessly alongside `schema.*` rules in `validate()`,
+ * `validateObjectWithContext()`, `objectWithContext().validateAsync()`,
+ * and `FormRequest`.
+ *
+ * Supports an injectable database query runner (`Rule.useDatabaseRunner()`)
+ * for deterministic unit testing and defaults to `@stacksjs/database/runtime`.
+ */
+
+import type { RequiredMarker, ValidationNames, ValidationResult, ValidationRule, Validator } from '@stacksjs/ts-validation'
+
+export type DbRuleCondition =
+  | { type: 'eq', column: string, value: unknown }
+  | { type: 'neq', column: string, value: unknown }
+  | { type: 'null', column: string }
+  | { type: 'notNull', column: string }
+
+export interface DbRuleQuerySpec {
+  kind: 'unique' | 'exists'
+  table: string
+  column: string
+  value: unknown
+  ignore?: { id: unknown, idColumn: string }
+  conditions: DbRuleCondition[]
+}
+
+export type DbRuleQueryRunner = (spec: DbRuleQuerySpec) => Promise<boolean>
+
+export interface DbRuleQueryScope {
+  where: (column: string, value: unknown) => DbRuleQueryScope
+  whereNot: (column: string, value: unknown) => DbRuleQueryScope
+  whereNull: (column: string) => DbRuleQueryScope
+  whereNotNull: (column: string) => DbRuleQueryScope
+  withoutTrashed: (deletedAtColumn?: string) => DbRuleQueryScope
+}
+
+let customDatabaseRunner: DbRuleQueryRunner | null = null
+
+async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
+  const { db } = await import('@stacksjs/database/runtime')
+  let query: any = db.selectFrom(spec.table).where(spec.column, '=', spec.value)
+  if (spec.ignore !== undefined)
+    query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)
+
+  for (const cond of spec.conditions) {
+    if (cond.type === 'eq')
+      query = query.where(cond.column, '=', cond.value)
+    else if (cond.type === 'neq')
+      query = query.where(cond.column, '!=', cond.value)
+    else if (cond.type === 'null')
+      query = query.where(cond.column, 'is', null)
+    else if (cond.type === 'notNull')
+      query = query.where(cond.column, 'is not', null)
+  }
+
+  const existing = await query.selectAll().executeTakeFirst()
+  return Boolean(existing)
+}
+
+abstract class BaseDbRule implements Validator<any> {
+  readonly name: ValidationNames = 'custom'
+  readonly ruleKind: 'unique' | 'exists'
+  isRequired: boolean = false
+  protected readonly table: string
+  protected readonly column?: string
+  protected readonly conditions: DbRuleCondition[] = []
+  protected customMessage?: string
+  protected localRunner?: DbRuleQueryRunner
+  protected readonly rules: ValidationRule<any>[] = []
+
+  constructor(kind: 'unique' | 'exists', table: string, column?: string) {
+    this.ruleKind = kind
+    this.table = table
+    this.column = column
+  }
+
+  where(column: string, value: unknown): this
+  where(callback: (scope: DbRuleQueryScope) => void): this
+  where(columnOrCallback: string | ((scope: DbRuleQueryScope) => void), value?: unknown): this {
+    if (typeof columnOrCallback === 'function') {
+      const scope: DbRuleQueryScope = {
+        where: (col, val) => { this.conditions.push({ type: 'eq', column: col, value: val }); return scope },
+        whereNot: (col, val) => { this.conditions.push({ type: 'neq', column: col, value: val }); return scope },
+        whereNull: (col) => { this.conditions.push({ type: 'null', column: col }); return scope },
+        whereNotNull: (col) => { this.conditions.push({ type: 'notNull', column: col }); return scope },
+        withoutTrashed: (col = 'deleted_at') => { this.conditions.push({ type: 'null', column: col }); return scope },
+      }
+      columnOrCallback(scope)
+      return this
+    }
+    this.conditions.push({ type: 'eq', column: columnOrCallback, value })
+    return this
+  }
+
+  whereNot(column: string, value: unknown): this {
+    this.conditions.push({ type: 'neq', column, value })
+    return this
+  }
+
+  whereNull(column: string): this {
+    this.conditions.push({ type: 'null', column })
+    return this
+  }
+
+  whereNotNull(column: string): this {
+    this.conditions.push({ type: 'notNull', column })
+    return this
+  }
+
+  withoutTrashed(deletedAtColumn = 'deleted_at'): this {
+    return this.whereNull(deletedAtColumn)
+  }
+
+  message(msg: string): this {
+    this.customMessage = msg
+    return this
+  }
+
+  using(runner: DbRuleQueryRunner): this {
+    this.localRunner = runner
+    return this
+  }
+
+  required(): this & RequiredMarker {
+    this.isRequired = true
+    return this as this & RequiredMarker
+  }
+
+  optional(): this {
+    this.isRequired = false
+    return this
+  }
+
+  getRules(): ValidationRule<any>[] {
+    return this.rules
+  }
+
+  test(value: unknown): boolean {
+    return this.validate(value).valid
+  }
+
+  /**
+   * Synchronous phase only checks required-ness; actual DB lookup runs in `validateAsync()`.
+   */
+  validate(value: unknown): ValidationResult {
+    const empty = value === undefined || value === null || value === ''
+    if (this.isRequired && empty) {
+      return {
+        valid: false,
+        errors: [{ message: 'value is required', rule: 'required' } as { message: string }],
+      }
+    }
+    return { valid: true, errors: [] }
+  }
+
+  abstract buildSpec(value: unknown, fieldName?: string): DbRuleQuerySpec
+  abstract validateAsync(value: unknown, fieldName?: string): Promise<ValidationResult>
+
+  protected async runQuery(spec: DbRuleQuerySpec): Promise<boolean> {
+    const runner = this.localRunner ?? customDatabaseRunner ?? defaultDatabaseRunner
+    return await runner(spec)
+  }
+}
+
+export class UniqueRule extends BaseDbRule {
+  private ignoreSpec?: { id: unknown, idColumn: string }
+
+  constructor(table: string, column?: string) {
+    super('unique', table, column)
+  }
+
+  ignore(id: unknown, idColumn = 'id'): this {
+    this.ignoreSpec = { id, idColumn }
+    return this
+  }
+
+  buildSpec(value: unknown, fieldName?: string): DbRuleQuerySpec {
+    return {
+      kind: 'unique',
+      table: this.table,
+      column: this.column ?? fieldName ?? 'value',
+      value,
+      ignore: this.ignoreSpec ? { ...this.ignoreSpec } : undefined,
+      conditions: this.conditions.map(c => ({ ...c })),
+    }
+  }
+
+  async validateAsync(value: unknown, fieldName?: string): Promise<ValidationResult> {
+    if (value === undefined || value === null || value === '')
+      return { valid: true, errors: [] }
+
+    const spec = this.buildSpec(value, fieldName)
+    const existsInDb = await this.runQuery(spec)
+    if (existsInDb) {
+      const msg = this.customMessage ?? `The ${spec.column} has already been taken.`
+      return {
+        valid: false,
+        errors: [{ message: msg, rule: 'unique' } as { message: string }],
+      }
+    }
+    return { valid: true, errors: [] }
+  }
+}
+
+export class ExistsRule extends BaseDbRule {
+  constructor(table: string, column?: string) {
+    super('exists', table, column)
+  }
+
+  buildSpec(value: unknown, fieldName?: string): DbRuleQuerySpec {
+    return {
+      kind: 'exists',
+      table: this.table,
+      column: this.column ?? fieldName ?? 'id',
+      value,
+      conditions: this.conditions.map(c => ({ ...c })),
+    }
+  }
+
+  async validateAsync(value: unknown, fieldName?: string): Promise<ValidationResult> {
+    if (value === undefined || value === null || value === '')
+      return { valid: true, errors: [] }
+
+    const spec = this.buildSpec(value, fieldName)
+    const existsInDb = await this.runQuery(spec)
+    if (!existsInDb) {
+      const msg = this.customMessage ?? `The selected ${spec.column} does not exist.`
+      return {
+        valid: false,
+        errors: [{ message: msg, rule: 'exists' } as { message: string }],
+      }
+    }
+    return { valid: true, errors: [] }
+  }
+}
+
+export class Rule {
+  static unique(table: string, column?: string): UniqueRule {
+    return new UniqueRule(table, column)
+  }
+
+  static exists(table: string, column?: string): ExistsRule {
+    return new ExistsRule(table, column)
+  }
+
+  /**
+   * Register a custom database query runner for `Rule.unique` / `Rule.exists`
+   * (pass `null` to restore the default `@stacksjs/database/runtime` runner).
+   */
+  static useDatabaseRunner(runner: DbRuleQueryRunner | null): void {
+    customDatabaseRunner = runner
+  }
+}
