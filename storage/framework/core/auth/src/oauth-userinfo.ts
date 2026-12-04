@@ -41,7 +41,7 @@ export interface OAuthUserInfoOptions extends OAuthDelegatedAccessRequirement {
 
 function bearerOf(request: Request): string | null {
   const header = request.headers.get('authorization') || ''
-  const match = /^Bearer ([\x21-\x7E]{1,4096})$/.exec(header)
+  const match = /^Bearer\s+([\x21-\x7E]{1,4096})$/i.exec(header.trim())
   return match ? match[1]! : null
 }
 
@@ -52,6 +52,12 @@ function bearerOf(request: Request): string | null {
  * no id_token, so a relying party signs a person in with this answer.
  */
 export async function oauthUserInfoResponse(request: Request, options: OAuthUserInfoOptions): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'invalid_request', error_description: 'Method not allowed' }), {
+      status: 405,
+      headers: { 'Allow': 'GET, POST', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' },
+    })
+  }
   const bearer = bearerOf(request)
   if (!bearer)
     return oauthBearerAuthorizationErrorResponse({ ok: false, reason: 'invalid_token' })

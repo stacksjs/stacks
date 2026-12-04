@@ -534,7 +534,7 @@ try {
       client_secret: string
     }
     assert.equal(managedClientBody.client.name, 'HTTP managed client')
-    assert.match(managedClientBody.client_secret, /^[a-f0-9]{80}$/)
+    assert.match(managedClientBody.client_secret, /^[a-f0-9]{64}$/)
 
     const managedClientsResponse = await fetch(`${issuer}/auth/oauth/clients`, {
       headers: { cookie: browserCookies, accept: 'application/json' },

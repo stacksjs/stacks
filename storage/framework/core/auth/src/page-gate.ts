@@ -56,17 +56,31 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
 
   async function signedInUser(ctx: StxPageContext): Promise<unknown> {
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
-    if (!token)
-      return undefined
+    if (token) {
+      try {
+        const user = await validate(token)
+        if (user)
+          return user
+      }
+      catch {
+        // A malformed token that makes the lookup throw is an invalid token,
+        // not an authenticated visitor. Fail closed.
+      }
+    }
 
-    try {
-      return await validate(token)
+    // Also recognize database-backed browser sessions started via startBrowserSession().
+    const sessionId = ctx.cookies.session_id
+    if (sessionId && !options.validate) {
+      try {
+        const { sessionUser } = await import('./session-auth')
+        return await sessionUser(sessionId)
+      }
+      catch {
+        return undefined
+      }
     }
-    catch {
-      // A malformed token that makes the lookup throw is an invalid token,
-      // not an authenticated visitor. Fail closed.
-      return undefined
-    }
+
+    return undefined
   }
 
   const auth = Object.assign(async (_req: Request, ctx: StxPageContext) => {
@@ -80,7 +94,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
       // Only a VALID session bounces a visitor off a guest page — a stale
       // or forged cookie no longer locks a signed-out browser out of /login.
       if (await signedInUser(ctx))
-        return Response.redirect(home, 302)
+        return new Response(null, { status: 302, headers: { Location: home } })
 
       return null
   }, { priority: 1 })

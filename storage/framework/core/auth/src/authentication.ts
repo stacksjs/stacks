@@ -292,17 +292,13 @@ export class Auth {
       .select(['id', 'secret'])
       .executeTakeFirst()
 
-    // Always run a `timingSafeEqual` against a fixed buffer so the
-    // missing-client and wrong-secret branches spend the same CPU.
-    // Without the dummy compare, an attacker could probe valid client
-    // IDs by observing response-time differences between "client
-    // missing" (fast) and "client found, secret wrong" (slow). See
-    // stacksjs/stacks#1861 L-2.
+    // Always run a bcrypt comparison on the missing-client branch so the
+    // missing-client and wrong-secret branches spend comparable CPU (~250ms)
+    // and cannot be used as a client-ID enumeration oracle. See #1861 L-2.
+    const dummyClientHash = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
     const provided = Buffer.from(clientSecret)
     if (!client?.secret) {
-      const dummy = Buffer.alloc(Math.max(provided.length, 1))
-      const padded = provided.length > 0 ? provided : Buffer.alloc(1)
-      timingSafeEqual(dummy, padded)
+      await verifyHash(clientSecret.slice(0, 72), dummyClientHash).catch(() => false)
       return null
     }
 
@@ -311,11 +307,13 @@ export class Auth {
     // bcrypt hashes always start with `$2`. Rows inserted before
     // stacksjs/stacks#1861 M-1 hold the plaintext secret and don't
     // match that prefix; rows inserted after hold the bcrypt hash.
-    // verifyHash handles the secure compare for the hashed path;
-    // legacy plaintext rows fall through to the existing
-    // timing-safe byte comparison so they keep working until the
-    // operator re-issues the client secret.
+    // Reject >72-byte candidate secrets so bcrypt truncation cannot match
+    // secrets with arbitrary trailing suffixes.
     if (stored.startsWith('$2')) {
+      if (provided.length > 72) {
+        await verifyHash(clientSecret.slice(0, 32), dummyClientHash).catch(() => false)
+        return null
+      }
       return await verifyHash(clientSecret, stored) ? client as unknown as OAuthClientRow : null
     }
 

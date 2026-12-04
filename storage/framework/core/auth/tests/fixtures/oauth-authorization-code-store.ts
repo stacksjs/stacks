@@ -162,7 +162,7 @@ try {
     client_secret: string
   }
   assert.equal(storedByActionBody.client.name, 'Action-managed client')
-  assert.match(storedByActionBody.client_secret, /^[a-f0-9]{80}$/)
+  assert.match(storedByActionBody.client_secret, /^[a-f0-9]{64}$/)
 
   const listedByAction = await OAuthClientsAction.handle(actionRequest() as never)
   assert.equal(listedByAction.status, 200)
@@ -181,7 +181,7 @@ try {
   assert.equal(rotatedByAction.headers.get('cache-control'), 'no-store')
   assert.equal(rotatedByAction.headers.get('pragma'), 'no-cache')
   const rotatedByActionBody = await rotatedByAction.json() as { client_secret: string }
-  assert.match(rotatedByActionBody.client_secret, /^[a-f0-9]{80}$/)
+  assert.match(rotatedByActionBody.client_secret, /^[a-f0-9]{64}$/)
   assert.notEqual(rotatedByActionBody.client_secret, storedByActionBody.client_secret)
 
   const updatedByAction = await OAuthClientUpdateAction.handle(actionRequest({

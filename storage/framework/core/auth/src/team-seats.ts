@@ -91,11 +91,22 @@ export async function assertTeamSeatAvailable(teamId: number, connection: typeof
 export async function confirmUserPassword(userId: number | string, password: unknown): Promise<boolean> {
   if (typeof password !== 'string' || password.length === 0)
     return false
-  const row = await (db as any)
+  const { RateLimiter } = await import('./rate-limiter')
+  const rlKey = `confirm-password:${userId}`
+  if (await RateLimiter.isRateLimited(rlKey))
+    return false
+
+  const row = await (db.primary as any)
     .selectFrom('users')
     .where('id', '=', userId)
     .select(['password'])
     .executeTakeFirst() as { password?: unknown } | undefined
   const hash = typeof row?.password === 'string' ? row.password : ''
-  return hash ? await verifyHash(password, hash) : false
+  const ok = hash ? await verifyHash(password, hash) : false
+  if (!ok) {
+    await RateLimiter.recordFailedAttempt(rlKey)
+    return false
+  }
+  await RateLimiter.resetAttempts(rlKey)
+  return true
 }

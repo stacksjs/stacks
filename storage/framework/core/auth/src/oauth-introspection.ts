@@ -127,11 +127,16 @@ async function loadToken(
 
   if (request.tokenTypeHint === 'refresh_token') {
     const row = await load(refresh)
-    return row ? { row, tokenType: 'refresh_token' } : null
+    if (row) return { row, tokenType: 'refresh_token' }
+    // RFC 7662 §2.1: if the hint doesn't match, servers MUST still search the other type.
+    const fallback = await load(access)
+    return fallback ? { row: fallback, tokenType: 'Bearer' } : null
   }
   if (request.tokenTypeHint === 'access_token') {
     const row = await load(access)
-    return row ? { row, tokenType: 'Bearer' } : null
+    if (row) return { row, tokenType: 'Bearer' }
+    const fallback = await load(refresh)
+    return fallback ? { row: fallback, tokenType: 'refresh_token' } : null
   }
   const accessRow = await load(access)
   if (accessRow) return { row: accessRow, tokenType: 'Bearer' }
@@ -143,7 +148,14 @@ async function loadToken(
 export async function introspectOAuthToken(
   input: OAuthIntrospectionEndpointInput,
 ): Promise<OAuthIntrospectionResult> {
-  const authenticated = await withAuthenticatedOAuthTokenClient(
+  const authenticated = await introspectWithClientAuth(input)
+  return authenticated ?? inactive
+}
+
+async function introspectWithClientAuth(
+  input: OAuthIntrospectionEndpointInput,
+): Promise<OAuthIntrospectionResult | null> {
+  return withAuthenticatedOAuthTokenClient(
     String(input.request.clientId),
     input.request.clientSecret,
     async (client) => {
@@ -202,7 +214,6 @@ export async function introspectOAuthToken(
       }
     },
   )
-  return authenticated ?? inactive
 }
 
 function introspectionResponse(result: OAuthIntrospectionResult): Response {
@@ -251,7 +262,10 @@ export async function handleOAuthIntrospectionRequest(
 
   try {
     const request = parseOAuthIntrospectionRequest(input.body, input.authorization)
-    return introspectionResponse(await introspectOAuthToken({ provider, request }))
+    const result = await introspectWithClientAuth({ provider, request })
+    if (result === null)
+      return oauthTokenErrorResponse('invalid_client', responseOptions)
+    return introspectionResponse(result)
   }
   catch (error) {
     if (error instanceof OAuthTokenRequestError)

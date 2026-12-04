@@ -159,10 +159,18 @@ function defaultStore(): SocialSignInStore {
 
     async findUserIdByEmail(email, tx) {
       if (tx) {
-        const row = await on(tx).selectFrom('users').select(['id'])
+        const exact = await on(tx).selectFrom('users').select(['id'])
           .where('email', '=', email).executeTakeFirst() as { id?: number | string } | undefined
-        if (row?.id !== undefined)
-          return Number(row.id)
+        if (exact?.id !== undefined)
+          return Number(exact.id)
+        const normalized = email.trim().toLowerCase()
+        if (normalized !== email) {
+          const lower = await on(tx).selectFrom('users').select(['id'])
+            .where('email', '=', normalized).executeTakeFirst() as { id?: number | string } | undefined
+          if (lower?.id !== undefined)
+            return Number(lower.id)
+        }
+        return undefined
       }
       const user = await findAuthUserByEmail(email)
       return user ? Number(user.id) : undefined

@@ -52,14 +52,24 @@ function expireMinutes(): number {
 function safeRedirect(candidate: string | null | undefined): string {
   const fallback = config.auth.magicLink?.redirectDefault ?? '/'
   // Browsers normalize backslashes and strip tabs/newlines before navigating.
-  // Test the parsed destination, not just its relative-looking prefix. The
-  // configured fallback must satisfy the same local-path contract.
-  const isLocal = (value: unknown): value is string => {
-    if (typeof value !== 'string' || !value.startsWith('/')) return false
-    try { return new URL(value, 'https://stacks.invalid').origin === 'https://stacks.invalid' }
-    catch { return false }
+  // Reject control characters and backslashes upfront and return the parsed
+  // relative URL rather than the raw candidate string.
+  const normalizeLocal = (value: unknown): string | null => {
+    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//'))
+      return null
+    if (/[\x00-\x1F\x7F\\]/.test(value))
+      return null
+    try {
+      const resolved = new URL(value, 'https://stacks.invalid')
+      if (resolved.origin !== 'https://stacks.invalid')
+        return null
+      return `${resolved.pathname}${resolved.search}${resolved.hash}`
+    }
+    catch {
+      return null
+    }
   }
-  return isLocal(candidate) ? candidate : isLocal(fallback) ? fallback : '/'
+  return normalizeLocal(candidate) ?? normalizeLocal(fallback) ?? '/'
 }
 
 async function linkBase(siteId: number | undefined): Promise<string> {

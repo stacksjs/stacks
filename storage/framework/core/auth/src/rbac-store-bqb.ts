@@ -230,14 +230,13 @@ export function createBqbRbacStore(): RbacStore {
     },
 
     async deleteRole(id: number): Promise<void> {
-      // Cascade-clean the pivots so a deleted role doesn't leave orphan
-      // rows in `user_roles` / `role_permissions`. We don't use DB-level
-      // FK CASCADE because the existing Stacks migrations are FK-free
-      // (app-layer integrity is the convention) — replicating that here
-      // keeps the table-level contract consistent.
-      await (db.deleteFrom('user_roles')).where('role_id', '=', id).execute()
-      await (db.deleteFrom('role_permissions')).where('role_id', '=', id).execute()
-      await (db.deleteFrom('roles')).where('id', '=', id).execute()
+      // Cascade-clean the pivots atomically so a deleted role never leaves
+      // orphan rows in `user_roles` / `role_permissions`.
+      await db.transaction(async (trx) => {
+        await trx.deleteFrom('user_roles').where('role_id', '=', id).execute()
+        await trx.deleteFrom('role_permissions').where('role_id', '=', id).execute()
+        await trx.deleteFrom('roles').where('id', '=', id).execute()
+      })
     },
 
     async getAllRoles(guardName?: string): Promise<RoleRecord[]> {
@@ -274,9 +273,11 @@ export function createBqbRbacStore(): RbacStore {
     },
 
     async deletePermission(id: number): Promise<void> {
-      await (db.deleteFrom('user_permissions')).where('permission_id', '=', id).execute()
-      await (db.deleteFrom('role_permissions')).where('permission_id', '=', id).execute()
-      await (db.deleteFrom('permissions')).where('id', '=', id).execute()
+      await db.transaction(async (trx) => {
+        await trx.deleteFrom('user_permissions').where('permission_id', '=', id).execute()
+        await trx.deleteFrom('role_permissions').where('permission_id', '=', id).execute()
+        await trx.deleteFrom('permissions').where('id', '=', id).execute()
+      })
     },
 
     async getAllPermissions(guardName?: string): Promise<PermissionRecord[]> {
@@ -341,12 +342,13 @@ export function createBqbRbacStore(): RbacStore {
 
     async getUserPermissions(userId: number): Promise<PermissionRecord[]> {
       // Resolve direct grants and every role-derived grant in one set-based
-      // read. The public RBAC layer keeps the fallback for custom stores that
-      // implement only the original three primitives.
+      // read, joining `roles` so orphaned pivot rows from a deleted role
+      // cannot keep granting permissions.
       const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
         .leftJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
         .leftJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
         .leftJoin('user_roles', 'user_roles.role_id', '=', 'role_permissions.role_id')
+        .leftJoin('roles', 'roles.id', '=', 'user_roles.role_id')
         .select([
           'permissions.id as id',
           'permissions.name as name',
@@ -354,13 +356,27 @@ export function createBqbRbacStore(): RbacStore {
           'permissions.description as description',
           'permissions.created_at as created_at',
           'permissions.updated_at as updated_at',
+          'user_permissions.user_id as direct_user_id',
+          'roles.id as live_role_id',
         ])
         .where('user_permissions.user_id', '=', userId)
         .orWhere('user_roles.user_id', '=', userId)
-        .distinct()
         .orderBy('permissions.id', 'asc')
         .execute()
-      return rows.map(row => toRecord<PermissionRecord>(row)!).filter(Boolean)
+      const seen = new Set<number>()
+      const out: PermissionRecord[] = []
+      for (const row of rows) {
+        const isDirect = row.direct_user_id != null && Number(row.direct_user_id) === userId
+        const isLiveRole = row.live_role_id != null
+        if (!isDirect && !isLiveRole)
+          continue
+        const record = toRecord<PermissionRecord>(row)
+        if (record && !seen.has(record.id)) {
+          seen.add(record.id)
+          out.push(record)
+        }
+      }
+      return out
     },
 
     async getUserDirectPermissions(userId: number): Promise<PermissionRecord[]> {

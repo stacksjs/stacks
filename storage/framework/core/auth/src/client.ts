@@ -54,7 +54,8 @@ export async function createPersonalAccessClient(): Promise<Result<string, Creat
     })
   }
 
-  const secret = randomBytes(40).toString('hex')
+  // 32 bytes -> 64 hex chars (256 bits), safely under bcrypt's 72-byte truncation limit.
+  const secret = randomBytes(32).toString('hex')
   const hashedSecret = await makeHash(secret, { algorithm: 'bcrypt' })
 
   await db.insertInto('oauth_clients')

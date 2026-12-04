@@ -658,6 +658,7 @@ export async function tokenCant(scope: string): Promise<boolean> {
  * }
  */
 export async function tokenCanAll(scopes: string[]): Promise<boolean> {
+  if (scopes.length === 0) return false
   const accessToken = await currentAccessToken()
   if (!accessToken) return false
 
@@ -1438,7 +1439,8 @@ export async function findClient(clientId: number): Promise<OAuthClient | null> 
  * })
  */
 export async function createClient(options: CreateClientOptions): Promise<CreateClientResult> {
-  const secret = generateSecureToken(40)
+  // 32 bytes -> 64 hex chars (256 bits), safely under bcrypt's 72-byte truncation limit.
+  const secret = generateSecureToken(32)
   const hashedSecret = await makeHash(secret, { algorithm: 'bcrypt' })
 
   // The configured connection owns SQL rendering. DB_CONNECTION can be

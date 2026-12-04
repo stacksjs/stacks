@@ -152,19 +152,42 @@ export async function createOAuthGrant(input: CreateOAuthGrantInput): Promise<OA
   }
 }
 
-/** Revoke one consent grant. Replays are idempotent and report no new change. */
+/** Revoke one consent grant and cascade to its tokens and pending codes. Replays are idempotent. */
 export async function revokeOAuthGrant(id: string): Promise<boolean> {
   if (!/^[a-f0-9]{32}$/.test(id))
     return false
 
   const sql = sqlHelpers(getDatabaseDialect())
   const now = sqlDateTime(new Date())
-  const result = await db.unsafe(`
-    UPDATE oauth_grants
-    SET revoked_at = ${sql.param(1)}, updated_at = ${sql.param(2)}
-    WHERE id = ${sql.param(3)} AND revoked_at IS NULL
-  `, [now, now, id]).execute()
-  const revoked = mutationCount(result) === 1
+  const revoked = await db.transaction(async (rawTrx) => {
+    const trx = rawTrx as unknown as { unsafe: (statement: string, params?: unknown[]) => Promise<unknown> }
+    const result = await trx.unsafe(`
+      UPDATE oauth_grants
+      SET revoked_at = ${sql.param(1)}, updated_at = ${sql.param(2)}
+      WHERE id = ${sql.param(3)} AND revoked_at IS NULL
+    `, [now, now, id])
+    if (mutationCount(result) !== 1)
+      return false
+
+    await trx.unsafe(`
+      UPDATE oauth_auth_codes
+      SET consumed_at = ${sql.param(1)}
+      WHERE grant_id = ${sql.param(2)} AND consumed_at IS NULL
+    `, [now, id])
+    await trx.unsafe(`
+      UPDATE oauth_refresh_tokens
+      SET revoked = ${sql.boolTrue}
+      WHERE access_token_id IN (
+        SELECT id FROM oauth_access_tokens WHERE oauth_grant_id = ${sql.param(1)}
+      )
+    `, [id])
+    await trx.unsafe(`
+      UPDATE oauth_access_tokens
+      SET revoked = ${sql.boolTrue}, updated_at = ${sql.param(1)}
+      WHERE oauth_grant_id = ${sql.param(2)}
+    `, [now, id])
+    return true
+  })
   if (revoked)
     markContextWrote()
   return revoked

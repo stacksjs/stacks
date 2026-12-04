@@ -397,6 +397,14 @@ export async function withAuthenticatedOAuthTokenClient<T>(
     return null
 
   const sql = sqlHelpers(getDatabaseDialect())
+  const DUMMY_CLIENT_SECRET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+  const verifyClientSecretHash = async (secret: string, storedHash: string): Promise<boolean> => {
+    if (storedHash.startsWith('$2') && Buffer.byteLength(secret, 'utf8') > 72) {
+      await verifyHash(secret.slice(0, 32), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
+      return false
+    }
+    return verifyHash(secret, storedHash)
+  }
   const lock = sql.isPostgres ? ' FOR SHARE' : sql.isMysql ? ' LOCK IN SHARE MODE' : ''
   return db.transaction(async (rawTrx) => {
     const trx = rawTrx as unknown as UnsafeTransaction
@@ -408,15 +416,26 @@ export async function withAuthenticatedOAuthTokenClient<T>(
     `, [id]) as unknown as StoredOAuthClient[]
     const row = rows[0]
     const client = oauthAuthorizationClientFromStored(row, id)
-    if (!row || !client || client.revoked)
+    if (!row || !client || client.revoked) {
+      if (clientSecret)
+        await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
       return null
-    if (client.type === 'public')
-      return clientSecret === undefined ? complete(client) : null
-    if (!clientSecret || !row.secret)
+    }
+    if (client.type === 'public') {
+      if (clientSecret !== undefined) {
+        await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
+        return null
+      }
+      return complete(client)
+    }
+    if (!clientSecret || !row.secret) {
+      if (clientSecret)
+        await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
       return null
+    }
 
     let verified = false
-    try { verified = await verifyHash(clientSecret, row.secret) }
+    try { verified = await verifyClientSecretHash(clientSecret, row.secret) }
     catch {
       return null
     }
@@ -447,7 +466,7 @@ export async function registerDynamicOAuthClient(provider: ResolvedOAuthProvider
 
 async function persistOAuthClient(provider: ResolvedOAuthProviderConfig, ownerId: number | null, input: OAuthClientRegistrationInput): Promise<RegisteredOAuthClientResult> {
   const client = validateOAuthClientRegistration(provider, input)
-  const plainTextSecret = client.requiresSecret ? randomBytes(40).toString('hex') : undefined
+  const plainTextSecret = client.requiresSecret ? randomBytes(32).toString('hex') : undefined
   const storedSecret = plainTextSecret ? await makeHash(plainTextSecret, { algorithm: 'bcrypt' }) : null
   const sql = sqlHelpers(getDatabaseDialect())
   const createdAt = new Date()
@@ -538,7 +557,7 @@ export async function rotateOAuthClientSecret(ownerId: number, clientId: number)
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !Number.isSafeInteger(clientId) || clientId <= 0)
     return null
 
-  const plainTextSecret = randomBytes(40).toString('hex')
+  const plainTextSecret = randomBytes(32).toString('hex')
   const storedSecret = await makeHash(plainTextSecret, { algorithm: 'bcrypt' })
   const sql = sqlHelpers(getDatabaseDialect())
   const lock = sql.isSqlite ? '' : ' FOR UPDATE'

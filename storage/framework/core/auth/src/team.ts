@@ -2,7 +2,7 @@ import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
 import { Auth } from './authentication'
 import { sessionUser } from './session-auth'
-import { authCookieName } from './cookie-auth'
+import { authCookieName, shouldSecureAuthCookie } from './cookie-auth'
 import { teamRolePriority } from './team-roles'
 
 /**
@@ -107,14 +107,17 @@ export function getActiveTeamPreference(request: TeamAuthRequest): number | null
 export function buildActiveTeamCookie(teamId: number, opts: { maxAgeSeconds?: number, secure?: boolean } = {}): string {
   const maxAge = Math.max(0, Math.floor(opts.maxAgeSeconds ?? 60 * 60 * 24 * 365))
   const parts = [`${ACTIVE_TEAM_COOKIE}=${encodeURIComponent(String(teamId))}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`]
-  if (opts.secure)
+  if (opts.secure ?? shouldSecureAuthCookie())
     parts.push('Secure')
   return parts.join('; ')
 }
 
 /** Clear the active-team cookie {@link buildActiveTeamCookie} sets. */
-export function clearActiveTeamCookie(): string {
-  return `${ACTIVE_TEAM_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+export function clearActiveTeamCookie(opts: { secure?: boolean } = {}): string {
+  const parts = [`${ACTIVE_TEAM_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
+  if (opts.secure ?? shouldSecureAuthCookie())
+    parts.push('Secure')
+  return parts.join('; ')
 }
 
 /**
@@ -235,13 +238,13 @@ export async function resolveTeamContext(
   const allowAny = opts.allowAnyTeam ? !!opts.allowAnyTeam(user) : false
   const activeTeamId = getActiveTeamPreference(request)
   const picked = selectActiveTeam({
-    memberships: memberships.map((m: any) => ({ team_id: Number(m.team_id), role: String(m.role) })),
+    memberships: memberships.map((m: any) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) })),
     activeTeamId,
     allowAnyTeam: allowAny,
   })
 
   // Switchable teams: the user's own teams, or every team for an operator.
-  const roleByTeam = new Map<number, string>(memberships.map((m: any) => [Number(m.team_id), String(m.role)]))
+  const roleByTeam = new Map<number, string | null>(memberships.map((m: any) => [Number(m.team_id), m.role == null ? null : String(m.role)]))
   /*
    * `Record<string, unknown>` rows, because the framework has no application
    * schema at its own build time: `teams` is a table an app declares. The two
@@ -307,10 +310,16 @@ async function resolveTokenUser(request: TeamAuthRequest) {
   const cookieName = authCookieName()
   // Guard the bearerToken() call: partial request objects must resolve
   // to "unauthenticated", not crash the auth path.
-  const bearer = (typeof request.bearerToken === 'function' ? request.bearerToken() : undefined)
-    ?? request.cookies?.get(cookieName)
-  if (!bearer)
-    return undefined
+  const bearerHeader = typeof request.bearerToken === 'function' ? request.bearerToken() : undefined
+  const token = bearerHeader ?? request.cookies?.get(cookieName)
+  if (token) {
+    const user = await Auth.getUserFromToken(token)
+    if (user)
+      return user
+    // An explicit Bearer credential that fails must not fall back to cookies.
+    if (bearerHeader)
+      return undefined
+  }
 
-  return Auth.getUserFromToken(bearer)
+  return resolveSessionUser(request)
 }

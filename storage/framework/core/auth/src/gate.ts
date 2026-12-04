@@ -479,6 +479,8 @@ export async function any(abilities: readonly Ability[], user: UserModel | null,
  * if (await all(['view', 'update'], user, post)) { ... }
  */
 export async function all(abilities: readonly Ability[], user: UserModel | null, ...args: any[]): Promise<boolean> {
+  if (abilities.length === 0)
+    return false
   for (const ability of abilities) {
     if (!(await check(ability, user, ...args))) {
       return false
@@ -608,7 +610,7 @@ async function runPolicy(
       return AuthorizationResponse.deny()
   }
 
-  const method = RESERVED_POLICY_MEMBERS.has(ability)
+  const method = RESERVED_POLICY_MEMBERS.has(ability) || ability in Object.prototype
     ? undefined
     : policyInstance[ability] as PolicyMethod | undefined
 

@@ -150,6 +150,8 @@ export async function revokeAccountCredentials(userId: number, options: RevokeAc
         .set({ created_at: stampValue } as never)
         .where('id', '=', options.exceptTokenId)
         .where('tokenable_id', '=', userId)
+        .where('tokenable_type', '=', DEFAULT_TOKENABLE_TYPE)
+        .where('revoked', '=', false)
         .execute()
       if (mutationCount(rebound) === 1) {
         await db.updateTable('oauth_refresh_tokens')
@@ -202,9 +204,17 @@ export async function changePassword(userId: number, currentPassword: string, ne
   if (!user)
     return { success: false, reason: 'user-not-found' }
 
-  const storedHash = typeof user.password === 'string' ? user.password : ''
-  if (typeof currentPassword !== 'string' || !storedHash || !await verifyHash(currentPassword, storedHash))
+  const { RateLimiter } = await import('../rate-limiter')
+  const rlKey = `password-change:${userId}`
+  if (await RateLimiter.isRateLimited(rlKey))
     return { success: false, reason: 'invalid-current-password' }
+
+  const storedHash = typeof user.password === 'string' ? user.password : ''
+  if (typeof currentPassword !== 'string' || !storedHash || !await verifyHash(currentPassword, storedHash)) {
+    await RateLimiter.recordFailedAttempt(rlKey)
+    return { success: false, reason: 'invalid-current-password' }
+  }
+  await RateLimiter.resetAttempts(rlKey)
 
   // Hash outside the locked section; bcrypt is the slow part.
   const hashed = await makeHash(newPassword, { algorithm: 'bcrypt' })

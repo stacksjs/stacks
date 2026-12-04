@@ -33,7 +33,7 @@ export function defineRolePermissions<const TRole extends string, const TPermiss
   const roleCan = (role: TRole | null | undefined, permission: TPermission): boolean => forRole(role).includes(permission)
   const can = (subject: { role: TRole } | null | undefined, permission: TPermission): boolean => roleCan(subject?.role, permission)
   const canAny = (subject: { role: TRole } | null | undefined, permissions: readonly TPermission[]): boolean => permissions.some(permission => can(subject, permission))
-  const canAll = (subject: { role: TRole } | null | undefined, permissions: readonly TPermission[]): boolean => permissions.every(permission => can(subject, permission))
+  const canAll = (subject: { role: TRole } | null | undefined, permissions: readonly TPermission[]): boolean => permissions.length > 0 && permissions.every(permission => can(subject, permission))
 
   return Object.freeze({ roleCan, can, canAny, canAll, forRole })
 }

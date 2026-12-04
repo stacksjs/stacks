@@ -444,7 +444,9 @@ export async function removeAllRoles(user: UserModel | { id: number } | number):
  */
 export async function syncRoles(user: UserModel | { id: number } | number, roleNames: string[], guardName: string = 'web'): Promise<void> {
   const userId = getUserId(user)
-  const currentRoles = await getUserRoles(userId)
+  // Bypass the process-local cache so roles assigned on another guard by a
+  // sibling worker within the 30s cache window are never silently wiped.
+  const currentRoles = await getStore().getUserRoles(userId)
   const preservedRoleIds = currentRoles
     .filter(role => role.guard_name !== guardName)
     .map(role => role.id)
@@ -491,6 +493,7 @@ export async function hasAnyRole(user: UserModel | { id: number } | number, role
  * Check if a user has all of the given roles
  */
 export async function hasAllRoles(user: UserModel | { id: number } | number, roleNames: string[], guardName: string = 'web'): Promise<boolean> {
+  if (roleNames.length === 0) return false
   const roles = await getUserRoles(user)
   return roleNames.every(name => roles.some(r => r.name === name && r.guard_name === guardName))
 }
@@ -625,6 +628,7 @@ export async function hasAnyPermission(user: UserModel | { id: number } | number
  * Check if a user has all of the given permissions
  */
 export async function hasAllPermissions(user: UserModel | { id: number } | number, permissionNames: string[], guardName: string = 'web'): Promise<boolean> {
+  if (permissionNames.length === 0) return false
   const permissions = await getUserPermissions(user)
   return permissionNames.every(name => permissions.some(p => p.name === name && p.guard_name === guardName))
 }
