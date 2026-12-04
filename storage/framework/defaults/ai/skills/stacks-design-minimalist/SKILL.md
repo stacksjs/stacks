@@ -1,6 +1,7 @@
 ---
 name: stacks-design-minimalist
 description: Use for editorial/minimalist UI preset (Notion/Linear warm monochrome, flat bento, typographic contrast) composing with stacks-design-taste in stx + ts-css.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

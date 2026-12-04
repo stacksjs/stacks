@@ -1,6 +1,7 @@
 ---
 name: stacks-software-factory
 description: Use when designing recurring agent pipelines - ticket sources, tasks, triggers, runners, Git host, review brakes, and observability.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

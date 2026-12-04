@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Config"
+  short_description: "config/ files, bunfig.toml preload, tsconfig/tsgo, workspaces, .env, async overrides, driver..."

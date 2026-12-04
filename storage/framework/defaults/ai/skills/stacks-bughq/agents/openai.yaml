@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Bughq"
+  short_description: "BugHQ error monitoring - buddy hq:connect bughq, createBugHqReporter, production secrets,..."
+policy:
+  allow_implicit_invocation: false

@@ -4,6 +4,7 @@ description: Use when building an end-to-end Stacks feature - vertical tracer bu
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[feature name or spec]"
 ---
 
 # Adding a New Feature to Stacks

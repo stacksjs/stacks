@@ -1,9 +1,11 @@
 ---
 name: stacks-retro
 description: Use after a session to turn real friction and git history into concrete environment improvements (AGENTS.md, skills, checks, tooling).
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[since commit or session]"
 ---
 
 # /stacks-retro - session retrospective

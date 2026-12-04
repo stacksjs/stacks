@@ -1,9 +1,11 @@
 ---
 name: stacks-pr
 description: Use when writing concise PR descriptions with observable behavior, concrete verification evidence, and rollback/compatibility risks.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[base branch or PR number]"
 ---
 
 # PR

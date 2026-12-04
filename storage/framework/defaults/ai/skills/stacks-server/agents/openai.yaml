@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Server"
+  short_description: "dev/production HTTP server lifecycle, worker readiness, middleware, and config"

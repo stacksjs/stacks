@@ -1,9 +1,11 @@
 ---
 name: stacks-security-audit
 description: Use for OWASP Top 10, STRIDE threat modeling, attack-surface mapping, and dependency audits with concrete exploit scenarios.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
-allowed-tools: Read Edit Write Bash Grep Glob
+allowed-tools: Read Grep Glob Bash
+argument-hint: "[files, routes, or scope]"
 ---
 
 # /stacks-security-audit - Security Analysis

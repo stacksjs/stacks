@@ -1,6 +1,6 @@
 ---
 name: stacks-email
-description: Use for email delivery and inbox handling - SES/SendGrid/Mailgun/Mailtrap/SMTP drivers, Mail facade, EmailSDK, inbound MIME parsing. Covers @stacksjs/email and config/email.ts.
+description: Use for email delivery, app/Mail/ Mailables, stx email templates, SES/SendGrid/Mailgun/SMTP drivers, EmailSDK, inbound MIME. Covers @stacksjs/email.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -384,3 +384,7 @@ provider API result means accepted by that provider, not received by the user.
 The default email webhook bundle is subject to route selection and the email
 feature gate. A preview/scaffold workflow never needs a production transport;
 see `stacks-mail` for make:mail and mail:preview.
+
+## Related Skills
+
+- [stacks-mail](../stacks-mail/SKILL.md) - `app/Mail/` Mailable classes, stx templates, and mail previews.

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Software Factory"
+  short_description: "designing recurring agent pipelines - ticket sources, tasks, triggers, runners, Git host,..."
+policy:
+  allow_implicit_invocation: false

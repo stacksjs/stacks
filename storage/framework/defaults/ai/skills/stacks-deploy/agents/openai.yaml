@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Deploy"
+  short_description: "deploying Stacks apps - AWS, Hetzner, or SSH targets, build-to-deploy hooks, server vs..."

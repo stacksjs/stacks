@@ -4,7 +4,7 @@ description: "Use for a retrospective on Stacks work - proposing concrete improv
 ---
 # Retro
 
-`stacks-retro` · Engineering craft · model-invoked
+`stacks-retro` · Engineering craft · user-invoked
 
 A retrospective that proposes changes to the environment rather than to the
 person. Navigation pointers, automated checks, review rules, `AGENTS.md` no-ops,

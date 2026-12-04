@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Push"
+  short_description: "push notifications - Expo Push, FCM v1, APNs, Live Activities, batch/multicast, topics, and..."

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Guard"
+  short_description: "safety rails - detecting destructive commands (rm -rf, DROP TABLE, force-push, prod..."
+policy:
+  allow_implicit_invocation: false

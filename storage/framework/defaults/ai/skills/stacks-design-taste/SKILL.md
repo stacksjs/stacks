@@ -1,9 +1,10 @@
 ---
 name: stacks-design-taste
-description: Use when building visually important Stacks UIs (landing pages, heroes, portfolios, marketing, redesigns) - anti-slop direction and pre-flight check in stx + ts-css.
+description: Use for visually important Stacks UIs (landing pages, heroes, portfolios, brutalist/minimalist/soft/codex presets, brandkit/imagegen) in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[page, section, or visual brief]"
 ---
 
 # Stacks Design Taste: Anti-Slop Frontend Skill
@@ -372,3 +373,8 @@ Load these reference files only when the task touches their scope:
 
 - [Design Engineering Directives and Motion Recipes](references/directives-and-motion.md) - Detailed bias-correction directives, context-aware CSS/composable motion recipes, and dial definitions (4. DESIGN ENGINEERING DIRECTIVES (Bias Correction), 5. CONTEXT-AWARE PROACTIVITY (Motion in Stacks), 7. DIAL DEFINITIONS (Technical Reference)).
 - [AI Tells Catalogue, Reference Vocabulary, and Appendices](references/ai-tells-and-appendices.md) - Forbidden AI tells, pattern vocabulary, Stacks foundation note, and pure CSS glassmorphism appendix (9. AI TELLS (Forbidden Patterns), 10. REFERENCE VOCABULARY (Pattern Names the Agent Should Know), Appendix A - Stacks foundation note, Appendix B - Glassmorphism: honest web approximation (pure CSS)).
+
+## Aesthetic Presets and Image Generation Siblings
+
+- Presets: [stacks-design-brutalist](../stacks-design-brutalist/SKILL.md), [stacks-design-minimalist](../stacks-design-minimalist/SKILL.md), [stacks-design-soft](../stacks-design-soft/SKILL.md), [stacks-design-output](../stacks-design-output/SKILL.md), [stacks-design-taste-codex](../stacks-design-taste-codex/SKILL.md)
+- Image-only reference generation: [stacks-brandkit](../stacks-brandkit/SKILL.md), [stacks-imagegen-web](../stacks-imagegen-web/SKILL.md), [stacks-imagegen-mobile](../stacks-imagegen-mobile/SKILL.md)

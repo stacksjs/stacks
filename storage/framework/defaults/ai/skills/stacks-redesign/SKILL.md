@@ -4,6 +4,7 @@ description: Use when auditing and upgrading an existing Stacks UI - eliminating
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[view or component path]"
 ---
 
 # Redesign an Existing Stacks UI

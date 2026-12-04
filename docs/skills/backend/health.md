@@ -4,7 +4,7 @@ description: "Use when implementing health checks in a Stacks application - serv
 ---
 # Health
 
-`stacks-health` · Native Stacks · model-invoked
+`stacks-health` · Native Stacks · user-invoked
 
 Use when implementing health checks in a Stacks application - service monitoring, health endpoints, or diagnostic checks. Covers @stacksjs/health (currently WIP - Oh Dear integration planned).
 
@@ -24,7 +24,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-health

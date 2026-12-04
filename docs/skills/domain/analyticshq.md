@@ -4,7 +4,7 @@ description: "Use when configuring, connecting, or tracking product and web anal
 ---
 # AnalyticsHQ
 
-`stacks-analyticshq` · Native Stacks · model-invoked
+`stacks-analyticshq` · Native Stacks · user-invoked
 
 Use when configuring, connecting, or tracking product and web analytics with AnalyticsHQ in a Stacks application. Covers `config/services.ts`, `config/analytics.ts`, `buddy hq:connect analyticshq`, web cookieless collection, app-mode mobile/server event ingest, and site usage APIs.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-analyticshq

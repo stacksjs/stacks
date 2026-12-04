@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Cold Email"
-  short_description: "writing and planning B2B cold outbound that gets replies, from cold emails and follow-ups..."
+  short_description: "writing and planning B2B cold outbound that gets replies, from cold emails and follow-ups to..."
 policy:
   allow_implicit_invocation: false

@@ -1,6 +1,7 @@
 ---
 name: stacks-path
 description: Use for framework-aware project path helpers (appPath, configPath, storagePath, modelsPath) and path utilities. Covers @stacksjs/path.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

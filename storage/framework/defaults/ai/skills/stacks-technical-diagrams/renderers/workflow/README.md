@@ -129,10 +129,10 @@ backed by rendered nodes receive Semantic Legend controls.
 
 | Constant | Value |
 |----------|-------|
-| viewBox | default `[720, auto]` — auto height = 52 + lanes×104 + (lanes−1)×20 + 124 |
+| viewBox | default `[720, auto]` - auto height = 52 + lanes×104 + (lanes−1)×20 + 124 |
 | Lane frame | x 40, width 640, height 104, gap 20; first lane top at y 52 |
 | Lane title strip | top 30px of each lane; node boxes must stay below it |
-| Column centers (`col` 0–5) | x = 88, 220, 300, 430, 500, 625 |
+| Column centers (`col` 0-5) | x = 88, 220, 300, 430, 500, 625 |
 | Phase headers | Optional `phases[]` render above the first lane, spanning `fromCol..toCol` |
 | Lane groups | Optional `groups[]` frame parallel work or branch work inside one lane |
 | Exception lanes | Set `lane.variant: "exception"` for retry, denial, fallback, or failure paths |
@@ -272,8 +272,8 @@ at the active quality profile.
   instead of deleting meaning.
 - Use labels for decisions, approvals, protocols, async traces, return paths,
   and any other relationship meaning not fully implied by its endpoints.
-- Prefer route presets — `drop` (bend between lanes; `bias` 0–1 picks where),
-  `outside-right`, `return-left`, `bottom-channel`, and `up-channel` — before
+- Prefer route presets - `drop` (bend between lanes; `bias` 0-1 picks where),
+  `outside-right`, `return-left`, `bottom-channel`, and `up-channel` - before
   using raw `via` points. `straight` and the default `auto` cover the rest.
 - Keep workflow examples compact enough to render well in narrow chat/browser
   previews.
@@ -361,4 +361,4 @@ contract is authoritative when present and also checks explicit routes. Do not
 remove the marker-only path as dead code without retiring that export format.
 Showcase also
 rejects any route segment below 8px and any interior turn segment below 16px;
-ordinary 8–15px endpoint stubs remain valid for fixed lane gaps.
+ordinary 8-15px endpoint stubs remain valid for fixed lane gaps.

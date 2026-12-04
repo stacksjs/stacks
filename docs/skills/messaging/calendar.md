@@ -4,7 +4,7 @@ description: "Use when exporting calendar links or ICS bodies, building subscrib
 ---
 # Calendar
 
-`stacks-calendar` · Native Stacks · model-invoked
+`stacks-calendar` · Native Stacks · user-invoked
 
 Use when exporting calendar links or ICS bodies, building subscribable event feeds, or expanding supported recurrence rules. Covers @stacksjs/calendar-api.
 
@@ -21,7 +21,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-calendar

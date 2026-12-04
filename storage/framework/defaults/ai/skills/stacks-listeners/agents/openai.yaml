@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Listeners"
+  short_description: "event listeners in app/Listeners/ - structure, app/Events.ts registration,..."
+policy:
+  allow_implicit_invocation: false

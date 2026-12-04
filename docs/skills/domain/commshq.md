@@ -4,7 +4,7 @@ description: "Use when configuring, connecting, or sending transactional and aud
 ---
 # CommsHQ
 
-`stacks-commshq` · Native Stacks · model-invoked
+`stacks-commshq` · Native Stacks · user-invoked
 
 Use when configuring, connecting, or sending transactional and audience emails through CommsHQ or the self-hosted Stacks Mail Server in a Stacks application. Covers `config/services.ts`, `config/email.ts`, `CommsHqDriver`, `StacksMailDriver`, `buddy hq:connect commshq`, automatic DKIM domain verification, and `/api/v1/send`.
 
@@ -21,7 +21,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-commshq

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Investigate"
+  short_description: "debugging bugs, test failures, flakes, or slowness - build a tight red feedback loop before..."

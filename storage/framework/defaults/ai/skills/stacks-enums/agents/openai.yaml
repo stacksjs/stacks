@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Enums"
+  short_description: "framework enum constants - NpmScript commands, Action identifiers, and build/CLI enums"
+policy:
+  allow_implicit_invocation: false

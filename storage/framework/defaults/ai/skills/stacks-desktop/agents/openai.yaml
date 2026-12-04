@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Desktop"
+  short_description: "desktop apps - Craft native windows, menu-bar apps, WKWebView, MapKit, launchers,..."

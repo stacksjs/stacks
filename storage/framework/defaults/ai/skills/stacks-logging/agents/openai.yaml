@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Logging"
+  short_description: "logging - log facade (info/warn/error/debug/success), dump/dd, timing, and file logs"

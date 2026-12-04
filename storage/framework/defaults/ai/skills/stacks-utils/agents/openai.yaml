@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Utils"
+  short_description: "utility helpers - arrays, collections, objects, strings, slugs, datetime, path, shell,..."

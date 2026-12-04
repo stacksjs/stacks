@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Jobs"
+  short_description: "background jobs in app/Jobs/ - handle(), queue/tries/backoff/timeout/rate config, dispatch..."
+policy:
+  allow_implicit_invocation: false

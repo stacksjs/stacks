@@ -56,11 +56,15 @@ Two more rules the validator does not catch but the parsers do:
 - **Keep descriptions within the prompt budget.** Claude Code, Codex, and
   Antigravity inject every model-invoked skill's `name` and `description` on
   every turn and cap or truncate listings past their metadata budget (~1-2% of
-  context). Keep each model-invoked description concise (target 110-185 chars,
-  hard cap 220 chars) so the full pack stays under 24,000 chars.
-- **Keep `SKILL.md` focused (~500 lines max).** Push large catalogs, method
-  tables, and optional deep guides into `references/*.md` (with a top Table of
-  Contents) linked from `SKILL.md` so Tier-3 disclosure loads them on demand.
+  context, ~16,000 chars). Keep each model-invoked description concise (target
+  110-165 chars, hard cap 220 chars) so the full model-invoked pack stays under
+  16,000 chars.
+- **Keep `SKILL.md` under 500 lines.** Push large catalogs, method tables, and
+  optional deep guides into `references/*.md` (with a top Table of Contents)
+  linked from `SKILL.md` so Tier-3 disclosure loads them on demand.
+- **Scope `allowed-tools` and add `argument-hint`.** Non-code skills (brainstorming,
+  grilling, review plans, image-only specs) declare read-only `allowed-tools`,
+  and slash-invoked workflows carry `argument-hint` for autocomplete clarity.
 - **Keep the em-dash out of everything.** The project-wide rule in `AGENTS.md`
   applies to skills as much as to UI copy.
 

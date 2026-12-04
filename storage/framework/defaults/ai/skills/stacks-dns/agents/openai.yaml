@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks DNS"
+  short_description: "DNS management - Route53 hosted zones, domain records, nameservers, and DNS config"

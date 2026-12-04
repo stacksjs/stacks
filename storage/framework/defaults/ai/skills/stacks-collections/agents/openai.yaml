@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Collections"
+  short_description: "Laravel-style fluent collection chains - map, filter, reduce, group, sort, chunk"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Objects"
+  short_description: "type-safe object helpers - deepMerge, map/transform, strict keys, typed entries/pick, and..."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Design Soft"
+  short_description: "high-end soft luxury UI preset (generous whitespace, diffused shadows, spring motion)..."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Env"
+  short_description: "env vars - typed env proxy, auto-coercion, .env loading, X25519/AES-256-GCM encryption, and..."

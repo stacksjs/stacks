@@ -40,9 +40,9 @@ count, so the layout never needs hand-measured sizes. An attribute's `key` accep
 the primary key and a foreign key to the same parent, and stating one role would
 hide the other. Each role draws its own badge, tinted in its legend's family, a
 role named twice draws once, and the key column is measured from the widest badge
-run in the table — never narrower than the shared width, wider when the badges
+run in the table - never narrower than the shared width, wider when the badges
 need it. Every `fk`
-role — alone or inside a list — must also name its target as `"entity.attribute"`
+role - alone or inside a list - must also name its target as `"entity.attribute"`
 in `references`, and that target is checked against the declared entities and
 attributes.
 
@@ -95,8 +95,8 @@ renderer:
   vertically than horizontally.
 - Automatic ports on one side spread up to 24 units apart, because a cardinality
   glyph is 14 units tall: at the shared 14-unit spread two crow's feet on one table
-  edge read as a single smudge. That spacing is a cap, not a floor — a side only
-  fits `(extent - 32) / (ends - 1)` — so a table with more relationship ends than
+  edge read as a single smudge. That spacing is a cap, not a floor - a side only
+  fits `(extent - 32) / (ends - 1)` - so a table with more relationship ends than
   its side has room for fails with `layout/marker-capacity`, which names the
   table, the side, the spacing, and the three ways out.
 - Relationships that would share one corridor get a deterministic lane offset,
@@ -106,7 +106,7 @@ renderer:
   that side: one bus line with a short branch per relationship, instead of a
   sheaf of parallel lanes. The trunk bridges one port step of uncovered bus, so
   the port spread above still reads as one line. The trunk is only a preferred
-  route — a branch that would break the endpoint contract or clip an entity falls
+  route - a branch that would break the endpoint contract or clip an entity falls
   back to the ordinary families and stays unbundled, and anything authored
   (`route`, `via`, `labelAt`) keeps its own line. Logical routes still traverse
   the trunk, so every gate, label, and the layout report see the full geometry.
@@ -136,7 +136,7 @@ which already draw separate glyphs, and rerun finalize to check the new layout.
 ## Domain bands
 
 `tag` names a table's functional domain, and a domain is drawn as a band when the
-tables carrying that tag fill a solid rectangle of grid cells — every cell of
+tables carrying that tag fill a solid rectangle of grid cells - every cell of
 their bounding box holds one of them. A single row, a single column, and a filled
 rectangular block are all that same claim (an L or diagonal is not); a one-table
 domain is that claim at its smallest. The
@@ -158,8 +158,8 @@ a band whose padding would cover an unrelated table, which happens when
 not reach, which a `layout.origin` closer to the edge than the padding produces.
 
 The header carries the table title alone. It is centered on the table's own
-center line and held inside the interval it is measured against — the sigil porch
-on the left, the padding on the right — so it does not run past either while the
+center line and held inside the interval it is measured against - the sigil porch
+on the left, the padding on the right - so it does not run past either while the
 shared text model's advance estimate holds. A title that cannot fit the header at
 a readable size raises `erd/header-text-capacity`; widen the table or shorten the
 title. Existing header and entity dimensions are preserved unless the author
@@ -183,7 +183,7 @@ sized to hold it: the shared measurement decides whether the reserved strip
 fits, and the drawing area grows a band at a time until it does. A route or a
 relationship label that still collides with the placed band is a real capacity
 failure and raises the diagnostic instead of dropping the key, and an authored
-`meta.viewBox` — a fixed drawing area — names the capacity it lacks
+`meta.viewBox` - a fixed drawing area - names the capacity it lacks
 (`legend/vertical-overflow`, `legend/label-too-wide`, or `legend/content-overlap`,
 each with the fix that resolves it).
 
@@ -200,11 +200,11 @@ legend.
 A canvas taller than one screen is a normal schema, not a defect. An automatic
 canvas declares `data-reader-fit="intrinsic-height"` and
 `data-reader-min-text="7.5"`, which is the Reader's permission to narrow a tall
-schema down to the point where the page fits — never below that declared minimum,
+schema down to the point where the page fits - never below that declared minimum,
 so the field rows stay readable and anything taller than that scrolls; an
 authored `meta.viewBox` keeps the authored fit contract. Field rows, their types,
 and the key glyph carry `data-detail="context"` on the text itself, because the
-Reader sizes the diagram from the texts that declare a level — a field that is
+Reader sizes the diagram from the texts that declare a level - a field that is
 only context inside a row group would be shrunk past the readable floor on a tall
 schema.
 
@@ -260,7 +260,7 @@ inferred relationships, and domain rules; never use them to hide the full table.
 
 Group tables by functional domain before assigning grid cells. Give members of one
 domain the same concise `tag` and keep them in one contiguous, non-interleaved run
-— a row with adjacent columns or a column with adjacent rows; that run is what the
+- a row with adjacent columns or a column with adjacent rows; that run is what the
 band is measured from. Give each domain a column of its own when the whole schema
 has to be visible at once: the domain then reads top to bottom, the relationships
 between neighbouring domains run left to right, and the canvas stays wide enough

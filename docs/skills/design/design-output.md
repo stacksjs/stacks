@@ -4,7 +4,7 @@ description: "Use when generating stx components or design deliverables in a Sta
 ---
 # Design: full output
 
-`stacks-design-output` · Design · model-invoked
+`stacks-design-output` · Design · user-invoked
 
 An enforcement layer for when an agent keeps truncating. It bans placeholder
 comments and elisions so you get whole, runnable stx files rather than skeletons

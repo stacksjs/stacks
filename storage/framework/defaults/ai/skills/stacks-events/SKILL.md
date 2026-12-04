@@ -1,6 +1,6 @@
 ---
 name: stacks-events
-description: Use for event dispatching, listeners, model events, wildcards, and event emitters. Covers @stacksjs/events, app/Events.ts, app/Listener.ts.
+description: Use for events and listeners - dispatching, app/Events.ts, app/Listeners/, model events, wildcards, Console.ts listeners. Covers @stacksjs/events.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -111,3 +111,7 @@ before combining them with an application's named events.
 - Retained tests: `native-emitter.test.ts`, `priority-and-collect.test.ts`,
   `scope.test.ts`, `register.test.ts`, `shared-emitter.test.ts` under
   `storage/framework/core/events/tests/`.
+
+## Related Skills
+
+- [stacks-listeners](../stacks-listeners/SKILL.md) - listener classes under `app/Listeners/` and `Console.ts`.

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Support"
+  short_description: "HQ.support integration - customer sessions, support conversations, event forwarding, and stx..."

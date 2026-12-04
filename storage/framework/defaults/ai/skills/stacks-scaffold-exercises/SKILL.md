@@ -1,6 +1,7 @@
 ---
 name: stacks-scaffold-exercises
 description: Use when scaffolding course exercises, problem/solution stubs, and explainers verified with Bun and Pickier.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

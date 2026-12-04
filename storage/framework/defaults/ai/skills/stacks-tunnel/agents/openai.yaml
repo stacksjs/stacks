@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Tunnel"
+  short_description: "local/cloud webhook tunnels, AWS EC2 custom tunnels, tunnel callbacks, and buddy share"

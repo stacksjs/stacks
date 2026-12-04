@@ -1,6 +1,7 @@
 ---
 name: stacks-mail
 description: Use for mail classes in app/Mail/ - Mailable, template() with stx/HTML, interpolation, layouts, and previews. See stacks-email for transport drivers.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

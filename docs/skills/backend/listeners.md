@@ -4,7 +4,7 @@ description: "Use when creating event listeners in app/Listeners/ - the listener
 ---
 # Listeners
 
-`stacks-listeners` · Backend and API · model-invoked
+`stacks-listeners` · Backend and API · user-invoked
 
 The other half of events: writing listeners in `app/Listeners/`, registering them,
 the listener-to-action mapping, and how to tell whether one actually ran.

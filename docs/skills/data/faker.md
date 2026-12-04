@@ -4,7 +4,7 @@ description: "Use when working with fake data generation in a Stacks application
 ---
 # Faker
 
-`stacks-faker` · Native Stacks · model-invoked
+`stacks-faker` · Native Stacks · user-invoked
 
 Use when working with fake data generation in a Stacks application - seeding databases, generating test data, model factories, or using faker utilities. Covers @stacksjs/faker (wrapper around ts-mocker) and its integration with the database seeder.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-faker

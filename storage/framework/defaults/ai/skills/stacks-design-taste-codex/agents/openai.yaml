@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Design Taste Codex"
+  short_description: "the strict Codex-tuned variant of stacks-design-taste - high layout variance, deterministic..."
+policy:
+  allow_implicit_invocation: false

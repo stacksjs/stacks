@@ -4,7 +4,7 @@ description: "Use when executing shell commands in a Stacks application - runnin
 ---
 # Shell
 
-`stacks-shell` · Native Stacks · model-invoked
+`stacks-shell` · Native Stacks · user-invoked
 
 Use when executing shell commands in a Stacks application - running system commands, process management, or using the shell operator. Covers @stacksjs/shell which wraps Bun's native $ operator.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-shell

@@ -37,7 +37,7 @@ origin. `parent`, `status` (`ok`, `error`, `cancelled`, `incomplete`),
 | `waterfall/duplicate-id` | an id declared twice |
 
 An `incomplete` span without an end is drawn to the last recorded instant of
-the trace with a dashed body and an open edge, labelled `incomplete, ≥ X` — a
+the trace with a dashed body and an open edge, labelled `incomplete, ≥ X` - a
 lower bound, never a measured duration. Several root spans are allowed.
 
 ## Layout
@@ -61,7 +61,7 @@ does not own. Red is reserved for `status: "error"`.
 Each bar carries its exact duration just after its end; the canvas reserves
 room past the axis for the widest label, so short operations stay labelled. The
 header states the wall-clock total and range. The Semantic Passport shows the
-exact start–end, duration, and share as "N% of T wall-clock"; parent durations
+exact start-end, duration, and share as "N% of T wall-clock"; parent durations
 are inclusive and are never added to their children. No critical path or
 waiting time is drawn: the input has no dependency model to support one.
 

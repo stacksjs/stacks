@@ -1,4 +1,4 @@
-# Atomic output — design and protocol
+# Atomic output - design and protocol
 
 `renderers/shared/atomic-output.mjs` is the durability layer that every
 `finalize`, `deliver`, `compare`, and `migrate` operation depends on. It
@@ -34,35 +34,35 @@ provide a transaction across multiple files.
 The `captureRegularFileBinding` function returns a snapshot with:
 
 - `status: 'captured'` on success.
-- `binding` — an opaque token that must be passed back to
+- `binding` - an opaque token that must be passed back to
   `verifyRegularFileBinding`, `releaseRegularFileBinding`,
   `quarantineRemoveRegularFileBinding`, or `backupPublicRegularFileBinding`
   to scope cleanup to the captured descriptor.
-- `identity` — `{ device, inode, mode, links }` where `device` and `inode`
+- `identity` - `{ device, inode, mode, links }` where `device` and `inode`
   are `BigInt` (so Windows identity fits), `mode` is a `Number`
   containing permission bits (`mode & 0o777`), and `links` is the current
   hard-link count.
-- `content.sha256` — the lowercase hex digest of the file body, always
+- `content.sha256` - the lowercase hex digest of the file body, always
   returned when status is `captured`.
-- `content.bytes` — the current byte length, always returned when status
+- `content.bytes` - the current byte length, always returned when status
   is `captured`.
-- `content.buffer` — the file bytes as a `Buffer`, only present when
+- `content.buffer` - the file bytes as a `Buffer`, only present when
   `includeContent: true` was passed.
-- `mode` — `Number`, duplicated from `identity.mode` for callers that
+- `mode` - `Number`, duplicated from `identity.mode` for callers that
   don't unpack the identity object.
 
 The `verifyRegularFileBinding` function re-derives the same identity at
 any later moment and returns one of:
 
-- `status: 'match'` — every check still passes; the captured entry still
+- `status: 'match'` - every check still passes; the captured entry still
   satisfies the requested binding.
-- `status: 'different'` — at least one check fails (link count, identity,
+- `status: 'different'` - at least one check fails (link count, identity,
   mode, content); the entry at that path is no longer the one we captured.
-- `status: 'unknown'` — the verifier could not determine the answer
+- `status: 'unknown'` - the verifier could not determine the answer
   (descriptor unavailable, link-count not surfaced by the filesystem,
   size unavailable on the captured handle, etc.). The caller must treat
   this as a failed verification, not as a pass.
-- `status: 'unsupported'` — the entry type is wrong for the operation
+- `status: 'unsupported'` - the entry type is wrong for the operation
   (a hardlinked target, a non-regular entry, etc.). The caller must
   treat this as a failed verification, not as a pass.
 
@@ -74,27 +74,27 @@ into a private directory (`.archify-remove-*`) before deleting it. Failed
 cleanup can retain a recovery path for the caller to report. The return
 status covers the full outcome space:
 
-- `status: 'removed'` — the entry was successfully moved into quarantine
+- `status: 'removed'` - the entry was successfully moved into quarantine
   and unlinked.
-- `status: 'preserved'` — the quarantine step discovered that the entry
+- `status: 'preserved'` - the quarantine step discovered that the entry
   at the target path had been replaced by another claimant; the displaced
   copy was restored to the original path, leaving the replacement intact.
   Callers may accept this and report `committed-with-warning`.
-- `status: 'recovery-required'` — quarantine setup, move, or unlink
+- `status: 'recovery-required'` - quarantine setup, move, or unlink
   failed; the entry is left in the recovery directory. Callers must
   surface the recovery path and abort any unrelated mutation.
-- `status: 'different'` — the entry's identity changed after capture
+- `status: 'different'` - the entry's identity changed after capture
   (or after the restore step). Callers must abort.
-- `status: 'unknown'` — the verifier could not establish the answer.
+- `status: 'unknown'` - the verifier could not establish the answer.
   Callers must abort.
-- `status: 'unsupported'` — the entry type is wrong for removal.
+- `status: 'unsupported'` - the entry type is wrong for removal.
   Callers must abort.
 
 ## Why hard link, not rename
 
 `fs.renameSync` swaps the destination's directory entry to point at the
 candidate. After the rename, the destination's inode is the candidate's
-inode — so the verify-after-commit check works the same way.
+inode - so the verify-after-commit check works the same way.
 
 The publication path uses `fs.linkSync` + `quarantineRemoveRegularFileBinding`
 instead because:
@@ -120,7 +120,7 @@ an interrupted rename.
 
 ## Why `fs.constants.O_NOFOLLOW` (sometimes)
 
-On POSIX, opening a path with `O_NOFOLLOW` rejects symlinks — opening a
+On POSIX, opening a path with `O_NOFOLLOW` rejects symlinks - opening a
 symlink to a regular file would race a TOCTOU attacker who swaps the
 target between our lstat and our open. On Windows, `O_NOFOLLOW` is
 ignored at the syscall level, so we set `0` and rely on the handle-based

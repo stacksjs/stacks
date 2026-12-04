@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks REPL"
+  short_description: "interactive TypeScript REPL and tinker sessions"
+policy:
+  allow_implicit_invocation: false

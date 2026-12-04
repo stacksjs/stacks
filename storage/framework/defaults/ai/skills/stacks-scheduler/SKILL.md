@@ -1,6 +1,6 @@
 ---
 name: stacks-scheduler
-description: Use for scheduled tasks, recurring app jobs, and cron automation. Covers @stacksjs/scheduler, @stacksjs/cron, and app/Scheduler.ts.
+description: Use for scheduled tasks, recurring jobs, cron expressions, and OS cron registration. Covers @stacksjs/scheduler, @stacksjs/cron, and app/Scheduler.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -439,3 +439,7 @@ Source: `storage/framework/core/scheduler/src/schedule.ts` and
 `cron-expression.test.ts`, `schedule-options.test.ts`,
 `scheduler-lock.test.ts`, `run-missed.test.ts`,
 `notification.test.ts` under `core/scheduler/tests/`.
+
+## Related Skills
+
+- [stacks-cron](../stacks-cron/SKILL.md) - low-level cron syntax and OS-level cron registration.

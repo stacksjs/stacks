@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Alias"
+  short_description: "debugging source aliases, package/subpath resolution, or checkout vs published imports"
+policy:
+  allow_implicit_invocation: false

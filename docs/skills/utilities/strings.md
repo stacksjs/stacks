@@ -4,7 +4,7 @@ description: "Use when working with string utilities in Stacks - case conversion
 ---
 # Strings
 
-`stacks-strings` · Native Stacks · model-invoked
+`stacks-strings` · Native Stacks · user-invoked
 
 Use when working with string utilities in Stacks - case conversion (camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, Train-Case, etc.), pluralization, string validation (email, URL, UUID, credit card, etc.), slug generation, random strings, template interpolation, or the Str facade. Covers @stacksjs/strings.
 
@@ -29,7 +29,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-strings

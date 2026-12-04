@@ -66,7 +66,7 @@ muted text color.
 
 | Constant | Value |
 |----------|-------|
-| viewBox | automatic height fits content + legend (minimum 327px readable band); taller when late content needs more room; automatic width packs to 560–800px for 2–3 short-label participants (4+ default 920; long labels still widen). Schema minimum `[480, 480]` |
+| viewBox | automatic height fits content + legend (minimum 327px readable band); taller when late content needs more room; automatic width packs to 560-800px for 2-3 short-label participants (4+ default 920; long labels still widen). Schema minimum `[480, 480]` |
 | Participant boxes | `spread` (default): viewBox-relative width from 86px up to 190px; `fixed`: 86px wide; both 60px tall at y 72 |
 | Participant columns | `fixed`: centers at x = 62 + index×108; `spread`: columns distribute across the available viewBox width with at least a 16px card gutter |
 | Participant count | the last box must end at or before width − 40; layouts that cannot fit fail closed |
@@ -142,5 +142,5 @@ intermediate lifelines. Collinear corridors remain outside the proper-X rule,
 but a separate gate warns in `standard` and fails in `showcase` when unrelated
 messages overlap for at least 8px. Shared semantic endpoints, point touches,
 and shorter overlaps remain valid. Showcase also rejects any route segment
-below 8px and any interior turn segment below 16px; ordinary 8–15px endpoint
+below 8px and any interior turn segment below 16px; ordinary 8-15px endpoint
 stubs remain valid.

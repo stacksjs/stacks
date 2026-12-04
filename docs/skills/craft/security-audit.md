@@ -4,7 +4,7 @@ description: "Use when performing security analysis on a Stacks application."
 ---
 # Security audit
 
-`stacks-security-audit` · Engineering craft · model-invoked
+`stacks-security-audit` · Engineering craft · user-invoked
 
 Security analysis that has to show its work. OWASP Top 10, STRIDE threat
 modelling, attack-surface mapping and a dependency audit, with the rule that

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Test Fixtures"
+  short_description: "replacing unsafe test casts with typed fixture builders on public seams while keeping..."
+policy:
+  allow_implicit_invocation: false

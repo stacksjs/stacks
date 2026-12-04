@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks SMS"
+  short_description: "SMS delivery, SmsBuilder, templates, OTP/2FA phone verification, E.164, and Twilio/Vonage..."

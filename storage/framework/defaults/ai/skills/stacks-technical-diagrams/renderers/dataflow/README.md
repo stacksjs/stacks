@@ -59,8 +59,8 @@ without a database node keeps it visual-only.
 | Constant | Value |
 |----------|-------|
 | viewBox | omitted width fits all stage frames and nodes, including authored widths, with 24px right padding and a 480px minimum (five default-width stages need 1068); height defaults to 720 and fits content in fully automatic showcase; schema minimum `[360, 360]` |
-| Stages (2–5) | centers at x = 100 + stage×215; stage band 168 wide, header at y 46 |
-| Row tops (`row` 0–4) | y = 128, 242, 356, 470, 584 (plus `yOffset`) |
+| Stages (2-5) | centers at x = 100 + stage×215; stage band 168 wide, header at y 46 |
+| Row tops (`row` 0-4) | y = 128, 242, 356, 470, 584 (plus `yOffset`) |
 | Default node | 112×58 |
 | Node area | x within `[24, width − 24]`; y within `[104, height − 74 − node height]` |
 | Node spacing | ≥10px between any two nodes (checked across stages and rows) |
@@ -145,7 +145,7 @@ element's id or label. The renderer additionally fails when it can detect
 layout problems, including missing stages, duplicate node IDs, nodes outside
 the readable diagram area (`dataflow/node-above-area` / `dataflow/node-below-area`;
 the below-area diagnostic offers `meta.viewBox[1]` raises only while the raised
-page still fits the target viewport, and names the height range that does —
+page still fits the target viewport, and names the height range that does -
 page containment is the modeled axis, while projected text readability is
 reported separately by the delivery checks (`viewer/projected-text-readability`)),
 node overlap, labels colliding with nodes or other
@@ -173,4 +173,4 @@ the proper-X rule, but a separate gate warns in `standard` and fails in
 `showcase` when unrelated flows overlap for at least 8px. Shared semantic
 endpoints, point touches, and shorter overlaps remain valid. Showcase also
 rejects any route segment below 8px and any interior turn segment below 16px;
-ordinary 8–15px endpoint stubs remain valid.
+ordinary 8-15px endpoint stubs remain valid.

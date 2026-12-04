@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Ad Creative"
-  short_description: "the user wants to generate, iterate, or scale ad creative - headlines, descriptions,..."
+  short_description: "the user wants to generate, iterate, or scale ad creative - headlines, descriptions, primary..."
 policy:
   allow_implicit_invocation: false

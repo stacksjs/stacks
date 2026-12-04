@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks WHOIS"
+  short_description: "WHOIS domain queries, batch lookups, TLD discovery, parsing, and SOCKS proxy support"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Lint"
+  short_description: "linting or formatting a Stacks project - always use Pickier via ./buddy lint or bunx --bun..."

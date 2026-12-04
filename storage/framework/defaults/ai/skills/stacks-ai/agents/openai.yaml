@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks AI"
+  short_description: "AI features - Anthropic/OpenAI/Ollama/Bedrock drivers, embeddings, RAG, vision, audio, MCP..."

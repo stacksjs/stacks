@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Office Hours"
+  short_description: "structured product brainstorming (startup diagnostic or builder generative mode) producing..."
+policy:
+  allow_implicit_invocation: false

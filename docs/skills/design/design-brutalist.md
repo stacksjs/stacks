@@ -4,7 +4,7 @@ description: "Use when a Stacks UI should feel industrial and brutalist."
 ---
 # Design: brutalist
 
-`stacks-design-brutalist` · Design · model-invoked
+`stacks-design-brutalist` · Design · user-invoked
 
 An aesthetic preset for industrial and brutalist work: Swiss typography, sharp
 high contrast, rigid modular grids, monospace telemetry and experimental

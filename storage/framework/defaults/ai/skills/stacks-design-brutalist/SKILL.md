@@ -1,6 +1,7 @@
 ---
 name: stacks-design-brutalist
 description: Use for industrial/brutalist UI preset (Swiss print, high contrast, rigid grids, telemetry) composing with stacks-design-taste in stx + ts-css.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

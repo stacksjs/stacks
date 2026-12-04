@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Registry"
+  short_description: "framework extension metadata, package discovery, and the extension registry"
+policy:
+  allow_implicit_invocation: false

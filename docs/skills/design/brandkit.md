@@ -4,7 +4,7 @@ description: "Use when defining or exploring a brand identity for a Stacks proje
 ---
 # Brand kit
 
-`stacks-brandkit` · Design · model-invoked
+`stacks-brandkit` · Design · user-invoked
 
 Explores a brand identity as reference images before any code exists: logo
 directions, palettes, typography specimens, identity boards and application

@@ -1,6 +1,7 @@
 ---
 name: stacks-design-soft
 description: Use for high-end soft luxury UI preset (generous whitespace, diffused shadows, spring motion) composing with stacks-design-taste in stx + ts-css.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

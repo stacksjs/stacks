@@ -1,9 +1,11 @@
 ---
 name: stacks-guard
 description: Use for safety rails - detecting destructive commands (rm -rf, DROP TABLE, force-push, prod migrate:fresh), PreToolUse hooks, and freeze mode.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[install | freeze | scan]"
 ---
 
 # /stacks-guard - Safety Rails

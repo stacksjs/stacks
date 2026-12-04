@@ -1,6 +1,7 @@
 ---
 name: stacks-loghq
 description: Use for LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard logs, archive APIs. Covers config/logging.ts and config/services.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

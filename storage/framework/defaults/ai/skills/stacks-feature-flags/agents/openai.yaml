@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Feature Flags"
+  short_description: "per-user/team feature rollouts, persisted flags, percentage experiments, and weighted variants"

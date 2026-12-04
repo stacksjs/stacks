@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Arrays"
+  short_description: "array and statistics helpers - average, median, percentile, unique, flatten, partition,..."
+policy:
+  allow_implicit_invocation: false

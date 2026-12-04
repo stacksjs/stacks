@@ -4,6 +4,7 @@ description: Use when reviewing a PR, branch, or uncommitted diff on two separat
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[branch, commit, or PR]"
 ---
 
 # /stacks-review - code review

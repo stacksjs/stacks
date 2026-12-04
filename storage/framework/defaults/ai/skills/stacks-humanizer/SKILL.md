@@ -4,6 +4,7 @@ description: Use for broad editorial rewrites removing AI writing tells while pr
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[file path or pasted text]"
 ---
 
 # Humanizer

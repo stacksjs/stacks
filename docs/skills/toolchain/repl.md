@@ -4,7 +4,7 @@ description: "Use when working with the Stacks REPL - interactive TypeScript ses
 ---
 # REPL
 
-`stacks-repl` · Native Stacks · model-invoked
+`stacks-repl` · Native Stacks · user-invoked
 
 Use when working with the Stacks REPL - interactive TypeScript sessions, tinker sessions, debugging, or exploring the framework interactively. Covers @stacksjs/repl and @stacksjs/tinker.
 
@@ -27,7 +27,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-repl

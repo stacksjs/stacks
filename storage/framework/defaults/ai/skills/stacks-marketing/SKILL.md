@@ -4,6 +4,7 @@ description: Use for marketing strategy, copywriting, SEO/GEO, ads, email/SMS, C
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[campaign, page, or marketing goal]"
 ---
 
 # Marketing workflows

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Imagegen Mobile"
+  short_description: "generating mobile app screen/flow REFERENCE IMAGES only (never code) in clean phone mockups..."
+policy:
+  allow_implicit_invocation: false

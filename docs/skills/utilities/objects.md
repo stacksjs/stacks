@@ -4,7 +4,7 @@ description: "Use when working with object manipulation in Stacks - deep merging
 ---
 # Objects
 
-`stacks-objects` · Native Stacks · model-invoked
+`stacks-objects` · Native Stacks · user-invoked
 
 Use when working with object manipulation in Stacks - deep merging with type safety, object mapping/transformation, strict key checking, typed entries/keys, property picking, clearing undefined values, or the DeepMerge utility type. Covers @stacksjs/objects.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-objects

@@ -1,9 +1,11 @@
 ---
 name: stacks-office-hours
 description: Use for structured product brainstorming (startup diagnostic or builder generative mode) producing design docs, never code.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
-allowed-tools: Read Edit Write Bash Grep Glob
+allowed-tools: Read Grep Glob
+argument-hint: "[idea or product question]"
 ---
 
 # /stacks-office-hours - Product Brainstorming

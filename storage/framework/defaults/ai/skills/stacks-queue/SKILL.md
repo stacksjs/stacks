@@ -1,6 +1,6 @@
 ---
 name: stacks-queue
-description: Use for queue internals - workers, leases/heartbeats, unique locks, batches, failed jobs, Redis/DB/sync drivers, and testing. Covers @stacksjs/queue and config/queue.ts.
+description: Use for background jobs and queues - app/Jobs/, handle(), dispatch helpers, workers, leases, batches, failed jobs, Redis/DB drivers. Covers @stacksjs/queue.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -389,3 +389,7 @@ All public imports use `@stacksjs/queue`. The old bun-queue subpath does not
 have a complete published runtime entry. `Job` is Stacks' file-based Job;
 `BunJob` is the underlying bun-queue type. `fake()` affects the entire
 process; always call `restore()` in teardown.
+
+## Related Skills
+
+- [stacks-jobs](../stacks-jobs/SKILL.md) - `app/Jobs/` job class structure, `handle()`, and dispatch helpers.

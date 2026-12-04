@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Error Handling"
+  short_description: "Result (Ok/Err), handleError, dev/prod error pages, ModelNotFoundException, HTTP error..."

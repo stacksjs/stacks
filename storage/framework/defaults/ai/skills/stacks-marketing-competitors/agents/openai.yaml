@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Competitors"
-  short_description: "the user wants to create competitor comparison or alternative pages for SEO and..."
+  short_description: "the user wants to create competitor comparison or alternative pages for SEO and buyer-facing use"
 policy:
   allow_implicit_invocation: false

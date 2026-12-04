@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Security"
+  short_description: "password hashing, app keys, AES/sealed secrets, firewall/IP/rate rules, WAF, and GDPR requests"

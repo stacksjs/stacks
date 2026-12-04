@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Migrations"
+  short_description: "database migrations - generating from models, running, fresh/seed, status gates, and 261..."

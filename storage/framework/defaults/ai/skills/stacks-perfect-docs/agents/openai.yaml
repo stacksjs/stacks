@@ -1,3 +1,3 @@
 interface:
   display_name: "Stacks Perfect Docs"
-  short_description: "Target architecture and automated checks for a documentation site"
+  short_description: "restructuring or auditing a docs site - quick starts, Learn/Guides/Reference, learning-graph..."

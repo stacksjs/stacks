@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Loghq"
+  short_description: "LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard..."
+policy:
+  allow_implicit_invocation: false

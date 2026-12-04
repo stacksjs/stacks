@@ -1,6 +1,7 @@
 ---
 name: stacks-design-output
 description: Use when generating complete, runnable stx components with zero placeholders or truncation. Composes with stacks-design-taste.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

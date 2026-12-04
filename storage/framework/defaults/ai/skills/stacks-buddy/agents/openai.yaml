@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Buddy"
+  short_description: "the buddy/bud/stacks CLI - commands, flags, make:* scaffolding,..."

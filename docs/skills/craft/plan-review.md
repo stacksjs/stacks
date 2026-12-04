@@ -4,7 +4,7 @@ description: "Use for architecture review of Stacks changes."
 ---
 # Plan review
 
-`stacks-plan-review` · Engineering craft · model-invoked
+`stacks-plan-review` · Engineering craft · user-invoked
 
 Architecture review at two levels: are we building the right thing, and are we
 building it right. Scope expansion and reduction, data flow through the request

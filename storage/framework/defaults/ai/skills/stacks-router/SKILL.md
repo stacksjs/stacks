@@ -1,6 +1,6 @@
 ---
 name: stacks-router
-description: Use for routing API - HTTP methods, groups, middleware, named routes, model binding, request/response helpers, rate limits. Covers @stacksjs/router and routes/.
+description: Use for routing, routes/ files, app/Routes.ts, HTTP methods, groups, middleware, model binding, request/response helpers, rate limits. Covers @stacksjs/router.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -487,3 +487,7 @@ invalid UTF-8, cancels oversized streams and grows one buffer geometrically so
 many small chunks do not create an unbounded chunk-object list. Pair it with
 `parseBody(false)` where the handler owns wire parsing. Media-type policy stays
 with the protocol; `readJsonBody` additionally requires application/json.
+
+## Related Skills
+
+- [stacks-routes](../stacks-routes/SKILL.md) - route file organization under `routes/` and `app/Routes.ts`.

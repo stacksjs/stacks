@@ -1,6 +1,7 @@
 ---
 name: stacks-configuration
 description: Use for project-level config - bunfig.toml preload order, tsconfig/tsgo chain, workspaces, .env, scripts, and bootstrap. Covers Bun >= 1.3.0 project setup.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

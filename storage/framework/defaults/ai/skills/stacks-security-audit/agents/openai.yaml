@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Security Audit"
+  short_description: "OWASP Top 10, STRIDE threat modeling, attack-surface mapping, and dependency audits with..."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Search Engine"
+  short_description: "full-text search with Meilisearch/Algolia, indexing, settings, and useSearch model trait"

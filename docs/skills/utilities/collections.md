@@ -4,7 +4,7 @@ description: "Use when working with collection data structures in Stacks - chain
 ---
 # Collections
 
-`stacks-collections` · Native Stacks · model-invoked
+`stacks-collections` · Native Stacks · user-invoked
 
 Use when working with collection data structures in Stacks - chaining array operations, Laravel-style collection methods, mapping, filtering, reducing, or grouping. Covers @stacksjs/collections which wraps ts-collect.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-collections

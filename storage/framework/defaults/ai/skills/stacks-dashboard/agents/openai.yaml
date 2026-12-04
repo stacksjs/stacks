@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Dashboard"
+  short_description: "the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels,..."

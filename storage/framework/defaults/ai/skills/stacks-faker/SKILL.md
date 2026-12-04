@@ -1,6 +1,7 @@
 ---
 name: stacks-faker
 description: Use for fake data generation, model factories, and database seeding. Covers @stacksjs/faker (ts-mocker).
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

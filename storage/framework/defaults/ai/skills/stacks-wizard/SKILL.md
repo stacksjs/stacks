@@ -4,6 +4,7 @@ description: Use when human-in-the-loop setup is required (cloud creds, DNS/doma
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, bash
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[service or setup goal]"
 ---
 
 # Wizard

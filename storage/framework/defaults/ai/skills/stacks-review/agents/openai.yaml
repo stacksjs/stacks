@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Review"
+  short_description: "reviewing a PR, branch, or uncommitted diff on two separate axes - Standards (repo rules +..."

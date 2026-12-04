@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Router"
+  short_description: "routing, routes/ files, app/Routes.ts, HTTP methods, groups, middleware, model binding,..."

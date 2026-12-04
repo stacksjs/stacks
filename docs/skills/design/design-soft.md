@@ -4,7 +4,7 @@ description: "Use when a Stacks UI should feel high-end, \"expensive\", soft, an
 ---
 # Design: soft
 
-`stacks-design-soft` · Design · model-invoked
+`stacks-design-soft` · Design · user-invoked
 
 An aesthetic preset for work that should feel expensive: generous whitespace,
 premium type, soft diffused shadows and spring-like motion. Composes with

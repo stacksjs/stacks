@@ -4,7 +4,7 @@ description: "Use when designing a landing page, portfolio, hero, or marketing s
 ---
 # Image generation: web
 
-`stacks-imagegen-web` · Design · model-invoked
+`stacks-imagegen-web` · Design · user-invoked
 
 Generates premium website reference images and nothing else, one horizontal frame
 per section. It enforces composition variety, varied CTAs and hero scales, a

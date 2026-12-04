@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Middleware"
+  short_description: "HTTP middleware - defining classes, parameterized middleware, groups, and execution pipeline"

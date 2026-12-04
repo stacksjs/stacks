@@ -4,6 +4,7 @@ description: Use when restructuring or auditing a docs site - quick starts, Lear
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[docs path or audit scope]"
 ---
 
 # Perfect Docs

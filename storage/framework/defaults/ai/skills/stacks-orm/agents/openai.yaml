@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks ORM"
+  short_description: "querying/writing models, transactions, relationships, inferred ModelRow types, and model..."

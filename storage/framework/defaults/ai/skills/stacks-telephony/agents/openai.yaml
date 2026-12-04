@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Telephony"
+  short_description: "voice/phone numbers - US/Canada provisioning, Twilio calls, signed webhooks, TwiML, and..."

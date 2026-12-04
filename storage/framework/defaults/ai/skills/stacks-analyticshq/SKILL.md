@@ -1,6 +1,7 @@
 ---
 name: stacks-analyticshq
 description: Use for AnalyticsHQ setup, buddy hq:connect analyticshq, cookieless web tracking, mobile/server ingest, and usage APIs. Covers config/services.ts and config/analytics.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

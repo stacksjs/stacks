@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Image To Code"
+  short_description: "image-first UI delivery - generate visual reference images, analyze layout/tokens, then..."

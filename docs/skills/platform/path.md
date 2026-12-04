@@ -4,7 +4,7 @@ description: "Use when working with file paths in Stacks - 100+ framework-aware 
 ---
 # Path
 
-`stacks-path` · Native Stacks · model-invoked
+`stacks-path` · Native Stacks · user-invoked
 
 Use when working with file paths in Stacks - 100+ framework-aware path builder functions for every directory in the project (actions, app, config, database, models, routes, storage, etc.), plus Node.js path utilities (join, resolve, basename, dirname, etc.). Covers @stacksjs/path.
 
@@ -22,7 +22,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-path

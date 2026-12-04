@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Humanizer"
+  short_description: "broad editorial rewrites removing AI writing tells while preserving claims and author voice"

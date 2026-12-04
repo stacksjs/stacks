@@ -4,6 +4,7 @@ description: Use for red-green-refactor development in Stacks - vertical slices,
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[feature or bug slice]"
 ---
 
 # Test-driven development

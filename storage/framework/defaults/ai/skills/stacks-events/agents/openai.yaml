@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Events"
+  short_description: "events and listeners - dispatching, app/Events.ts, app/Listeners/, model events, wildcards,..."

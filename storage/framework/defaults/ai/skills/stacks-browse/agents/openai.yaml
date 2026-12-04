@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Browse"
+  short_description: "headless browser QA over Chrome DevTools Protocol with Bun (no Playwright/Puppeteer) -..."

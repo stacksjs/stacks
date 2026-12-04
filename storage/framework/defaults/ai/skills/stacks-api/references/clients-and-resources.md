@@ -12,7 +12,7 @@ Disclosed reference for `stacks-api`. Return to [SKILL.md](../SKILL.md) for the 
 
 ## Typed client (zero generation)
 
-Register routes with `createTypedRouter()` and the compiler can see both ends —
+Register routes with `createTypedRouter()` and the compiler can see both ends -
 no `buddy generate:openapi`, no committed file to go stale.
 
 ```typescript
@@ -44,12 +44,12 @@ const created = await client.post('/v1/projects', { name: 'apollo', budget: 1200
 An unknown path is a compile error. A body that does not match the action's
 `validations` is a compile error. The result is the action's own return type.
 
-**How it infers.** Input comes from the action's `validations` — the same object
+**How it infers.** Input comes from the action's `validations` - the same object
 the validator runs, so the two cannot drift. Output comes from `handle`'s return
 type. An action returning a `Response` or a stream is typed `unknown`, honestly:
 it took over the wire format.
 
-**Per-route settings are an argument**, not a chained call — chaining
+**Per-route settings are an argument**, not a chained call - chaining
 `.middleware()` would return the route and lose the accumulated type:
 
 ```typescript
@@ -66,7 +66,7 @@ type wrong; one applied only in the type is a second place for the URL to live.
 Write the full path.
 
 **The string form is untouched.** `route.get('/x', 'Actions/Foo')` stays exactly
-as it is — lazy import, hot-reload friendly — and simply produces no inferred
+as it is - lazy import, hot-reload friendly - and simply produces no inferred
 types. A route wanting inference opts in by using the builder instead. Routes
 registered either way still land in the generated OpenAPI document.
 

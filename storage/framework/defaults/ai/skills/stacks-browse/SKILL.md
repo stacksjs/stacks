@@ -4,6 +4,7 @@ description: Use for headless browser QA over Chrome DevTools Protocol with Bun 
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, a Chromium-family browser on the machine
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[URL or QA scenario]"
 ---
 
 # /stacks-browse - Headless Browser QA (zero dependencies)

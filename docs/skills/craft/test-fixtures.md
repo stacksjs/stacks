@@ -4,7 +4,7 @@ description: "Replace unsafe assertions with valid typed fixtures while preservi
 ---
 # Test Fixtures
 
-`stacks-test-fixtures` · Engineering craft · model-invoked
+`stacks-test-fixtures` · Engineering craft · user-invoked
 
 Replace unsafe assertions with valid typed fixtures while preserving malformed-input tests.
 
@@ -24,7 +24,7 @@ authorization for that action. User decisions are never supplied by an agent.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-test-fixtures

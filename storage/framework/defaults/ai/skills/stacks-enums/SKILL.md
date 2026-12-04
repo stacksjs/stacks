@@ -1,6 +1,7 @@
 ---
 name: stacks-enums
 description: Use for framework enum constants - NpmScript commands, Action identifiers, and build/CLI enums. Covers @stacksjs/enums.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

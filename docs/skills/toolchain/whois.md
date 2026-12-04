@@ -4,7 +4,7 @@ description: "Use when performing WHOIS lookups in Stacks - domain queries, batc
 ---
 # WHOIS
 
-`stacks-whois` · Native Stacks · model-invoked
+`stacks-whois` · Native Stacks · user-invoked
 
 Use when performing WHOIS lookups in Stacks - domain queries, batch lookups, SOCKS proxy support, TLD server discovery, response parsing, the WhoIsParser class, or the built-in SocksClient. Covers @stacksjs/whois.
 
@@ -31,7 +31,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-whois

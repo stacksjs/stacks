@@ -4,7 +4,7 @@ description: "Use when working with cron expressions in a Stacks application - p
 ---
 # Cron
 
-`stacks-cron` · Native Stacks · model-invoked
+`stacks-cron` · Native Stacks · user-invoked
 
 Use when working with cron expressions in a Stacks application - parsing cron syntax, registering OS-level cron jobs, or low-level scheduling. Covers @stacksjs/cron. For higher-level scheduling, see stacks-scheduler.
 
@@ -24,7 +24,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-cron

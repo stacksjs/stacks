@@ -1,6 +1,7 @@
 ---
 name: stacks-objects
 description: Use for type-safe object helpers - deepMerge, map/transform, strict keys, typed entries/pick, and DeepMerge types. Covers @stacksjs/objects.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

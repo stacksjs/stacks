@@ -4,7 +4,7 @@ description: "Use when defining or organizing route files in a Stacks applicatio
 ---
 # Routes
 
-`stacks-routes` · Backend and API · model-invoked
+`stacks-routes` · Backend and API · user-invoked
 
 Where route files live and how they get registered. The organisational half of
 routing: files under `routes/`, the `app/Routes.ts` registry, prefixes and

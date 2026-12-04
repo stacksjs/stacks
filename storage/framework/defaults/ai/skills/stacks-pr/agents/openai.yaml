@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks PR"
+  short_description: "writing concise PR descriptions with observable behavior, concrete verification evidence,..."
+policy:
+  allow_implicit_invocation: false

@@ -1,6 +1,7 @@
 ---
 name: stacks-calendar
 description: Use for calendar links, ICS export, subscribable event feeds, and recurrence expansion. Covers @stacksjs/calendar-api.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

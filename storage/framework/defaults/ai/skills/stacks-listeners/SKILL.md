@@ -1,6 +1,7 @@
 ---
 name: stacks-listeners
 description: Use for event listeners in app/Listeners/ - structure, app/Events.ts registration, listener-to-action mapping, and Console.ts CLI listeners.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

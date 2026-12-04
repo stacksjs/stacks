@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Plan Review"
+  short_description: "architecture review of planned Stacks changes - scope, data flow, seams/interfaces, test..."
+policy:
+  allow_implicit_invocation: false

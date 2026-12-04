@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Slug"
+  short_description: "URL slugification and DB-unique slug generation with collision handling"
+policy:
+  allow_implicit_invocation: false

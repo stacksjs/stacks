@@ -1,6 +1,7 @@
 ---
 name: stacks-test-fixtures
 description: Use when replacing unsafe test casts with typed fixture builders on public seams while keeping malformed-input tests.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

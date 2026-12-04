@@ -4,7 +4,7 @@ description: "Use for structured product brainstorming about Stacks features."
 ---
 # Office hours
 
-`stacks-office-hours` · Engineering craft · model-invoked
+`stacks-office-hours` · Engineering craft · user-invoked
 
 A product thinking partner that produces design documents and never code. Two
 modes: a diagnostic that pushes back hard on a new idea (demand signal, existing

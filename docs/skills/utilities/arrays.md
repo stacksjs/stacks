@@ -4,7 +4,7 @@ description: "Use when working with array utilities in Stacks - statistical oper
 ---
 # Arrays
 
-`stacks-arrays` · Native Stacks · model-invoked
+`stacks-arrays` · Native Stacks · user-invoked
 
 Use when working with array utilities in Stacks - statistical operations (average, median, mode, standard deviation, z-score, percentile, covariance), array manipulation (unique, flatten, partition, shuffle, sample, move), containment checks, or the Arr facade. Covers @stacksjs/arrays.
 
@@ -26,7 +26,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-arrays

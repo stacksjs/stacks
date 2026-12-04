@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Models"
+  short_description: "defining/extending models - defineModel, extendModel, attributes, relationships, traits,..."

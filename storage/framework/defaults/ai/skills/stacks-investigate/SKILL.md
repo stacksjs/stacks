@@ -4,6 +4,7 @@ description: Use when debugging bugs, test failures, flakes, or slowness - build
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[symptom, error, or failing test]"
 ---
 
 # /stacks-investigate - root cause debugging

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Queue"
+  short_description: "background jobs and queues - app/Jobs/, handle(), dispatch helpers, workers, leases,..."

@@ -1,6 +1,7 @@
 ---
 name: stacks-jobs
 description: Use for background jobs in app/Jobs/ - handle(), queue/tries/backoff/timeout/rate config, dispatch helpers, and Every schedules. See stacks-queue for internals.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

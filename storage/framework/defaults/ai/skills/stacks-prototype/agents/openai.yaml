@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Prototype"
+  short_description: "a design question needs throwaway runnable code - a shareable HTML state-model demo or..."
+policy:
+  allow_implicit_invocation: false

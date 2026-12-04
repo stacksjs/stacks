@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks UI"
+  short_description: "UI components, web fonts, pagination controls, a11y, and stx component plugin primitives"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Composables"
+  short_description: "reactive composables in stx - signals, queries, forms, consent, motion, browser APIs, and..."

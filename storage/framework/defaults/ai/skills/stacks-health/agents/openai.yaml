@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Health"
+  short_description: "health checks, service monitoring, and diagnostic endpoints"
+policy:
+  allow_implicit_invocation: false

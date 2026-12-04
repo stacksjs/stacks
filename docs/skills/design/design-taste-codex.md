@@ -4,7 +4,7 @@ description: "Use when you need the stricter, Codex-oriented variant of stacks-d
 ---
 # Design taste (Codex)
 
-`stacks-design-taste-codex` · Design · model-invoked
+`stacks-design-taste-codex` · Design · user-invoked
 
 The stricter variant of [Design taste](/skills/design/design-taste), tuned for
 award-level work and for the OpenAI Codex CLI as well as Claude Code. Higher

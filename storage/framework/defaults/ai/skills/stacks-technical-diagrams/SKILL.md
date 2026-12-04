@@ -4,6 +4,7 @@ description: Use for architecture, workflow, sequence, data-flow, state, ERD, cl
 license: Apache-2.0
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[system, ERD, flow, or explainer topic]"
 ---
 
 ## Stacks launcher and publication

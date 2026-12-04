@@ -1,6 +1,7 @@
 ---
 name: stacks-bughq
 description: Use for BugHQ error monitoring - buddy hq:connect bughq, createBugHqReporter, production secrets, and ingest/issue APIs. Covers config/services.ts and config/monitoring.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

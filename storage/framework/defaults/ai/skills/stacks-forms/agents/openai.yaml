@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Forms"
+  short_description: "persisted forms, conditional fields, uploads, payments, submissions, and CSV exports"

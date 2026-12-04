@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Analyticshq"
+  short_description: "AnalyticsHQ setup, buddy hq:connect analyticshq, cookieless web tracking, mobile/server..."
+policy:
+  allow_implicit_invocation: false

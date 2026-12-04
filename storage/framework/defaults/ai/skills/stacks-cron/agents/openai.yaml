@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Cron"
+  short_description: "cron expression parsing, OS-level cron registration, and low-level schedules"
+policy:
+  allow_implicit_invocation: false

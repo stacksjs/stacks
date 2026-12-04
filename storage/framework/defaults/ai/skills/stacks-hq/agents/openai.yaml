@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks HQ"
+  short_description: "HQ services (AnalyticsHQ, BugHQ, CommsHQ, LogHQ), plan metering, X-HQ-Usage, buddy..."

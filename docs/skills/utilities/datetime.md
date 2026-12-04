@@ -4,7 +4,7 @@ description: "Use when working with dates and times in Stacks - the DateTime cla
 ---
 # DateTime
 
-`stacks-datetime` · Native Stacks · model-invoked
+`stacks-datetime` · Native Stacks · user-invoked
 
 Use when working with dates and times in Stacks - the DateTime class with Carbon-like API (add/sub, comparison, formatting, start/end of day/month/year), date parsing, format tokens, timezone handling, wall-clock times in a named zone across DST, or YYYY-MM-DD calendar dates (today in a zone, day arithmetic, ISO weeks). Covers @stacksjs/datetime.
 
@@ -26,7 +26,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-datetime

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Scheduler"
+  short_description: "scheduled tasks, recurring jobs, cron expressions, and OS cron registration"

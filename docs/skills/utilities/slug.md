@@ -4,7 +4,7 @@ description: "Use when generating URL slugs in Stacks - creating unique slugs wi
 ---
 # Slug
 
-`stacks-slug` · Native Stacks · model-invoked
+`stacks-slug` · Native Stacks · user-invoked
 
 Use when generating URL slugs in Stacks - creating unique slugs with database collision detection, the uniqueSlug function with table/column configuration, or basic slugification. Covers @stacksjs/slug.
 
@@ -23,7 +23,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-slug

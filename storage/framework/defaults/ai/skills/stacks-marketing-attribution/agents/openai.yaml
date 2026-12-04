@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Attribution"
-  short_description: "the user wants to figure out which marketing actually drives conversions and revenue,..."
+  short_description: "the user wants to figure out which marketing actually drives conversions and revenue, choose..."
 policy:
   allow_implicit_invocation: false

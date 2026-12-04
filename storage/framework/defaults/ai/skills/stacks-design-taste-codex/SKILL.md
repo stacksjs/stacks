@@ -1,6 +1,7 @@
 ---
 name: stacks-design-taste-codex
 description: Use for the strict Codex-tuned variant of stacks-design-taste - high layout variance, deterministic scroll motion, AIDA structure, gapless bento in stx + ts-css.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

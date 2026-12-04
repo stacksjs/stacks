@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks I18N"
+  short_description: "translations, locale switching, pluralization, and date/number/currency formatting"

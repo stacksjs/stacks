@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Image"
+  short_description: "responsive image variants, format selection, signed transforms, and social cards"

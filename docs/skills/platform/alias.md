@@ -4,7 +4,7 @@ description: "Use when debugging source aliases, package/subpath resolution, or 
 ---
 # Alias
 
-`stacks-alias` · Native Stacks · model-invoked
+`stacks-alias` · Native Stacks · user-invoked
 
 Use when debugging source aliases, package/subpath resolution, or the boundary between checkout and published imports. Covers @stacksjs/alias and its active resolver consumers.
 
@@ -20,7 +20,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-alias

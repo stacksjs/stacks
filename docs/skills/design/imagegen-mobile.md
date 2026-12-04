@@ -4,7 +4,7 @@ description: "Use when designing a mobile app (onboarding, auth, home, profile, 
 ---
 # Image generation: mobile
 
-`stacks-imagegen-mobile` · Design · model-invoked
+`stacks-imagegen-mobile` · Design · user-invoked
 
 Generates premium mobile app screens and flows as reference images, shown inside
 clean iOS, Android or cross-platform phone mockups. Images only. Prioritises

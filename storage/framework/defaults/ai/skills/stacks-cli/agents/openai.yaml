@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks CLI"
+  short_description: "building CLI commands - argument/option parsing, colored output, tables, progress, prompts,..."

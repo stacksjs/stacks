@@ -4,7 +4,7 @@ description: "Use when a Stacks UI should feel editorial and minimalist (Notion/
 ---
 # Design: minimalist
 
-`stacks-design-minimalist` · Design · model-invoked
+`stacks-design-minimalist` · Design · user-invoked
 
 An aesthetic preset for editorial and minimalist surfaces, the Notion and Linear
 register: restrained warm monochrome, typographic contrast, flat bento grids,

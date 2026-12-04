@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Retro"
+  short_description: "after a session to turn real friction and git history into concrete environment improvements..."
+policy:
+  allow_implicit_invocation: false

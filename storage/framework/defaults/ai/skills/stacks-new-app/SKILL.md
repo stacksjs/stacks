@@ -4,6 +4,7 @@ description: Use when starting/structuring a fresh Stacks app with buddy new - f
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
+argument-hint: "[app name or setup step]"
 ---
 
 # From buddy new to a structured app

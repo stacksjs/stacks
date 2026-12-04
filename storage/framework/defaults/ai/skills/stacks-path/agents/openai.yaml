@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Path"
+  short_description: "framework-aware project path helpers (appPath, configPath, storagePath, modelsPath) and path..."
+policy:
+  allow_implicit_invocation: false

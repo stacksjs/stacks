@@ -4,7 +4,7 @@ description: "Use when setting up or modifying Stacks project-level configuratio
 ---
 # Configuration
 
-`stacks-configuration` · Platform · model-invoked
+`stacks-configuration` · Platform · user-invoked
 
 Project-level setup rather than feature config: the `bunfig.toml` preload order,
 the tsconfig chain and tsgo type checking, workspaces, `.env`, the package

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Development"
+  short_description: "dev environment setup - dev server, HMR, reverse proxy, local SSL, IDE tooling, and dev CLI..."

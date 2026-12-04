@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Chief Of Staff"
-  short_description: "Delegate work to fresh subagents and remember learnings in a dated wiki"
+  short_description: "Delegate work to fresh subagents and record durable knowledge in a dated wiki"
 policy:
   allow_implicit_invocation: false

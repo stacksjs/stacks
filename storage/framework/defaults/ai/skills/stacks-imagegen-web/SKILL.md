@@ -1,9 +1,10 @@
 ---
 name: stacks-imagegen-web
 description: Use when generating website section REFERENCE IMAGES only (never code) - hero, features, pricing, CTA frames for a later implementation step.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
-allowed-tools: Read Edit Write Bash Grep Glob
+allowed-tools: Read Grep Glob
 ---
 
 # stacks-imagegen-web

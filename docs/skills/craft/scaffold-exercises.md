@@ -4,7 +4,7 @@ description: "create exercise directory structures with sections, problems, solu
 ---
 # Scaffold Exercises
 
-`stacks-scaffold-exercises` · Engineering craft · model-invoked
+`stacks-scaffold-exercises` · Engineering craft · user-invoked
 
 create exercise directory structures with sections, problems, solutions, and explainers that pass linting. Use when user wants to scaffold exercises, create exercise stubs, or set up a new course section.
 
@@ -24,7 +24,7 @@ authorization for that action. User decisions are never supplied by an agent.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-scaffold-exercises

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Git"
+  short_description: "git conventions, bun-git-hooks, changelogs, commit types/scopes, GitHub API types, and..."

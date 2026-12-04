@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Charts"
+  short_description: "native dashboard charts, scales, tooltips, and canvas lifecycle"

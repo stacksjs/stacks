@@ -1,6 +1,7 @@
 ---
 name: stacks-slug
 description: Use for URL slugification and DB-unique slug generation with collision handling. Covers @stacksjs/slug.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

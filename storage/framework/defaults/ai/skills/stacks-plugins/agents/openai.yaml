@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Plugins"
+  short_description: "Stacks preload chain and Bun plugins - env plugin, framework preloader, globalThis..."

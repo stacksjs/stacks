@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Actions"
+  short_description: "Stacks server actions - app/Actions/, useApi CRUD, 803 default framework actions, and..."

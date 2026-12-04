@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Licensing"
+  short_description: "software licensing - issuing keys on payment webhooks, device activations, seats,..."

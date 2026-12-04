@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Scaffold Exercises"
+  short_description: "scaffolding course exercises, problem/solution stubs, and explainers verified with Bun and..."
+policy:
+  allow_implicit_invocation: false

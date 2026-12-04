@@ -4,7 +4,7 @@ description: "Use when configuring, connecting, or querying LogHQ structured log
 ---
 # LogHQ
 
-`stacks-loghq` · Native Stacks · model-invoked
+`stacks-loghq` · Native Stacks · user-invoked
 
 Use when configuring, connecting, or querying LogHQ structured log aggregation in a Stacks application. Covers `config/services.ts`, `config/logging.ts`, `createLogHqTransport`, `buddy hq:connect loghq`, dashboard log views, and LogHQ analytics/archive endpoints.
 
@@ -21,7 +21,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-loghq

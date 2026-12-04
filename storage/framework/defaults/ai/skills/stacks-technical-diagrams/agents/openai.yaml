@@ -1,4 +1,4 @@
 interface:
   display_name: "Stacks Technical Diagrams"
-  short_description: "Create validated diagrams, including native ERDs"
+  short_description: "architecture, workflow, sequence, data-flow, state, ERD, class, timeline, code-analysis, or..."
   default_prompt: "Use $stacks-technical-diagrams to map this Stacks application's entities and relationships."

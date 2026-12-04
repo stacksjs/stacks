@@ -4,7 +4,7 @@ description: "Use when creating background job classes in app/Jobs/ - job struct
 ---
 # Jobs
 
-`stacks-jobs` · Backend and API · model-invoked
+`stacks-jobs` · Backend and API · user-invoked
 
 Writing the job classes in `app/Jobs/`: the handle method, the queue, retry and
 timeout configuration, and the dispatch patterns. The queue internals live in

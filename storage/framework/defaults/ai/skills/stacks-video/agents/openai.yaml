@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Video"
+  short_description: "video renditions, HLS/DASH delivery, preview tracks, signed assets, and range responses"

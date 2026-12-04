@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Validation"
+  short_description: "runtime type guards, numeric checks, model schema builder, and request validation"

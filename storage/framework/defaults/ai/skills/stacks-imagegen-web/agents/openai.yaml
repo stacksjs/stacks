@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Imagegen Web"
+  short_description: "generating website section REFERENCE IMAGES only (never code) - hero, features, pricing, CTA..."
+policy:
+  allow_implicit_invocation: false

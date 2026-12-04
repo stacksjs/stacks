@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Auth"
+  short_description: "authn/z - passkeys, TOTP/2FA, RBAC, gates, policies, sessions, tokens, email verification,..."

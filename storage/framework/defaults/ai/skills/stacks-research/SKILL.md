@@ -1,9 +1,11 @@
 ---
 name: stacks-research
 description: Use when gathering primary-source API/docs facts and writing cited research notes for a Stacks decision.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
-allowed-tools: Read Edit Write Bash Grep Glob
+allowed-tools: Read Grep Glob Bash
+argument-hint: "[question or topic]"
 ---
 
 # Research

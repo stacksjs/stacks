@@ -4,7 +4,7 @@ description: "Use when working with the Stacks extension registry - framework ex
 ---
 # Registry
 
-`stacks-registry` · Native Stacks · model-invoked
+`stacks-registry` · Native Stacks · user-invoked
 
 Use when working with the Stacks extension registry - framework extension metadata, package discovery, or the registry system. Covers @stacksjs/registry.
 
@@ -18,7 +18,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-registry

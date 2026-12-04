@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Faker"
+  short_description: "fake data generation, model factories, and database seeding"
+policy:
+  allow_implicit_invocation: false

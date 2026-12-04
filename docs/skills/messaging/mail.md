@@ -4,7 +4,7 @@ description: "Use when creating mail classes in app/Mail/ - defining email conte
 ---
 # Mail
 
-`stacks-mail` · Messaging · model-invoked
+`stacks-mail` · Messaging · user-invoked
 
 Writing the mail classes in `app/Mail/`: the content, the stx or HTML template,
 and variable interpolation. The framework underneath is

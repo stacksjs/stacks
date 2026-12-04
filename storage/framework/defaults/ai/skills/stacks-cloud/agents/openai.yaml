@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Cloud"
+  short_description: "cloud infra - AWS (EC2/Lambda/CloudFormation/Route53/S3/SES/IAM), Hetzner, SSH/rpx/systemd..."

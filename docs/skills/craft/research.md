@@ -4,7 +4,7 @@ description: "investigate a question against high-trust primary sources and capt
 ---
 # Research
 
-`stacks-research` · Engineering craft · model-invoked
+`stacks-research` · Engineering craft · user-invoked
 
 investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
 
@@ -24,7 +24,7 @@ authorization for that action. User decisions are never supplied by an agent.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-research

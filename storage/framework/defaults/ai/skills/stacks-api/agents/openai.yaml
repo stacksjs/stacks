@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks API"
+  short_description: "API endpoints, HTTP fetcher client, API resources, middleware, and OpenAPI generation"

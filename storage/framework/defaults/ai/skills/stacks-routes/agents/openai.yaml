@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Routes"
+  short_description: "organizing route files in routes/, registering them in app/Routes.ts, prefixes, and default..."
+policy:
+  allow_implicit_invocation: false

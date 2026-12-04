@@ -4,7 +4,7 @@ description: "Use when working with framework constants in a Stacks application 
 ---
 # Enums
 
-`stacks-enums` · Native Stacks · model-invoked
+`stacks-enums` · Native Stacks · user-invoked
 
 Use when working with framework constants in a Stacks application - NpmScript commands, Action identifiers, or any enumerated constants used across the build system, CLI, and actions. Covers @stacksjs/enums.
 
@@ -21,7 +21,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-enums

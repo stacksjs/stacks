@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Notifications"
+  short_description: "multi-channel notifications (email, SMS, push, chat, database read/unread) and..."

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Realtime"
+  short_description: "WebSockets, Redis invalidation hints, durable SQL replay, public/private/presence channels,..."

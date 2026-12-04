@@ -4,7 +4,7 @@ description: "Use when configuring, connecting, or querying BugHQ error monitori
 ---
 # BugHQ
 
-`stacks-bughq` · Native Stacks · model-invoked
+`stacks-bughq` · Native Stacks · user-invoked
 
 Use when configuring, connecting, or querying BugHQ error monitoring in a Stacks application. Covers `config/services.ts`, `config/monitoring.ts`, `createBugHqReporter`, `buddy hq:connect bughq`, GitHub Actions production secrets, dashboard error views, and BugHQ ingest/issue APIs.
 
@@ -21,7 +21,7 @@ source and retained evidence; driver limits are explicit.
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked**. Call it directly by name, or reach it through its parent router skill.
 
 ```text
 /stacks-bughq

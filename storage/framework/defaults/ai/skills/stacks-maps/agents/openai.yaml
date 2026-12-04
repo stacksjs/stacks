@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Maps"
+  short_description: "geocoding, address typeahead, reverse geocoding, and delivery verification (MapsHQ,..."

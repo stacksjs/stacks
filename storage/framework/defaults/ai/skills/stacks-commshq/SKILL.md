@@ -1,6 +1,7 @@
 ---
 name: stacks-commshq
 description: Use for transactional/audience email via CommsHQ or Stacks Mail Server - CommsHqDriver, StacksMailDriver, DKIM, buddy hq:connect commshq. Covers config/email.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

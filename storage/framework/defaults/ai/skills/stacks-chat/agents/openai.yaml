@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Chat"
+  short_description: "chat messaging and inbox drivers - Slack, Discord, Teams webhooks/bots/blocks, plus reading..."

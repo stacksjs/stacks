@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Database"
+  short_description: "database connections, raw/typed SQL queries, seeding, and..."

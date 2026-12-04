@@ -4,7 +4,7 @@ description: "Use when a design question needs a runnable answer rather than an 
 ---
 # Prototype
 
-`stacks-prototype` · Engineering craft · model-invoked
+`stacks-prototype` · Engineering craft · user-invoked
 
 Throwaway code that answers exactly one design question. Two branches: a single
 shareable HTML file that lets a non-developer drive a state model by clicking

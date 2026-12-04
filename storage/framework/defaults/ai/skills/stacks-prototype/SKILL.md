@@ -1,6 +1,7 @@
 ---
 name: stacks-prototype
 description: Use when a design question needs throwaway runnable code - a shareable HTML state-model demo or contrasting stx view variants.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

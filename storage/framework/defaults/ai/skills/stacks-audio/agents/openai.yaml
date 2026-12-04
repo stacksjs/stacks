@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Audio"
+  short_description: "native audio derivatives, format processing, waveforms/transcripts, and signed delivery"

@@ -4,7 +4,7 @@ description: "Use for safety rails in a Stacks project - detecting destructive c
 ---
 # Guard
 
-`stacks-guard` · Engineering craft · model-invoked
+`stacks-guard` · Engineering craft · user-invoked
 
 Safety rails, in two layers. The catalogue tells the agent which commands are
 catastrophic, which merely warrant a warning, and which are worth noting. The

@@ -1,9 +1,10 @@
 ---
 name: stacks-brandkit
 description: Use when generating brand identity REFERENCE IMAGES only (never code) - logos, palettes, type specimens, and identity boards for a Stacks project.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
-allowed-tools: Read Edit Write Bash Grep Glob
+allowed-tools: Read Grep Glob
 ---
 
 # stacks-brandkit

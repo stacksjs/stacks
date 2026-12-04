@@ -1,5 +1,5 @@
 interface:
   display_name: "Stacks Marketing Churn Prevention"
-  short_description: "the user wants to reduce churn, build cancellation flows, set up save offers, recover..."
+  short_description: "the user wants to reduce churn, build cancellation flows, set up save offers, recover failed..."
 policy:
   allow_implicit_invocation: false

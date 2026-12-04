@@ -177,10 +177,10 @@ This is a vocabulary. Know these pattern names to communicate about them and rea
 
 There is no external-design-system install matrix for a Stacks app. The foundation is already in the project:
 
-* **Components:** `@stacksjs/ui/components` and plugin-resolved STX tags. Check the installed exports and native host capabilities. See [stacks-ui](../stacks-ui).
-* **Styling:** ts-css utilities + `dark:` variant. See [stacks-ts-css](../stacks-ts-css).
+* **Components:** `@stacksjs/ui/components` and plugin-resolved STX tags. Check the installed exports and native host capabilities. See [stacks-ui](../../stacks-ui/SKILL.md).
+* **Styling:** ts-css utilities + `dark:` variant. See [stacks-ts-css](../../stacks-ts-css/SKILL.md).
 * **Icons:** Iconify `i-{collection}-{name}` classes (hugeicons default). No install needed.
-* **Templating / reactivity / motion composables:** stx (see [stacks-stx](../stacks-stx)) and [stacks-composables](../stacks-composables).
+* **Templating / reactivity / motion composables:** stx (see [stacks-stx](../../stacks-stx/SKILL.md)) and [stacks-composables](../../stacks-composables/SKILL.md).
 
 Do NOT `npm install` Fluent, Carbon, Material, Radix, or shadcn into a Stacks app. Aesthetic directions (glassmorphism, bento, brutalism, editorial, aurora) are built with native CSS + ts-css, not a package.
 

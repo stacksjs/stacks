@@ -1,6 +1,7 @@
 ---
 name: stacks-collections
 description: Use for Laravel-style fluent collection chains - map, filter, reduce, group, sort, chunk. Covers @stacksjs/collections (ts-collect).
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

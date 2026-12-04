@@ -1,6 +1,7 @@
 ---
 name: stacks-shell
 description: Use for running shell commands and process execution via Bun's native $ operator wrapper. Covers @stacksjs/shell.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

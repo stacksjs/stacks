@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks TDD"
+  short_description: "red-green-refactor development in Stacks - vertical slices, public seam selection, bun..."

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Mail"
+  short_description: "mail classes in app/Mail/ - Mailable, template() with stx/HTML, interpolation, layouts, and..."
+policy:
+  allow_implicit_invocation: false

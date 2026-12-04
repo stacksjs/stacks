@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Shell"
+  short_description: "running shell commands and process execution via Bun's native $ operator wrapper"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Research"
+  short_description: "gathering primary-source API/docs facts and writing cited research notes for a Stacks decision."
+policy:
+  allow_implicit_invocation: false

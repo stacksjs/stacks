@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Design Minimalist"
+  short_description: "editorial/minimalist UI preset (Notion/Linear warm monochrome, flat bento, typographic..."
+policy:
+  allow_implicit_invocation: false

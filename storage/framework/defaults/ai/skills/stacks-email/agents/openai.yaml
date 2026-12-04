@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Email"
+  short_description: "email delivery, app/Mail/ Mailables, stx email templates, SES/SendGrid/Mailgun/SMTP drivers,..."

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Testing"
+  short_description: "writing/running tests - disposable SQLite/Postgres DBs, isolated processes, headless Chrome..."
