@@ -25,13 +25,16 @@ Checked against SOC 2 (the profile in config/compliance.ts).
   manual  mfa               Multi-factor authentication is required [CC6.1]
                             Two-factor sign-in and passkeys are each user's choice: nothing in config/auth.ts can require them yet (stacksjs/stacks#3601).
                             Fix: Require MFA by policy, or at the identity provider, and keep the evidence.
+  manual  access-review     Someone reviews who has access [CC6.2, CC6.3]
+                            An access review is a person checking every account, at least each quarter. `buddy access:review` lists each one with its roles, direct permissions, second factors and last sign-in.
+                            Fix: Run `buddy access:review --csv` each quarter, remove access nobody needs, and keep the file and the sign-off as evidence.
   pass    audit-trail       Changes to user accounts leave an audit trail [CC6.2, CC7.2]
   FAIL    backups           Database backups are copied offsite [A1.2]
                             No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.
                             Fix: Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.
   pass    log-retention     Logs are kept long enough to audit [CC7.2]
 
-8 passed, 1 failed, 1 to check by hand
+8 passed, 1 failed, 2 to check by hand
 ```
 
 ## Which standard it checks against
@@ -83,6 +86,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `database-tls` | The default connection is encrypted in transit. SQLite passes (it is a local file), as does a server on the same host. Postgres and MySQL need `DB_SSL=true`. Turso and DynamoDB need an `https://`, `wss://` or `libsql://` address. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
 | `idle-timeout` | `auth.idleTimeout` is set, so an unused session stops working. The detail gives the value. | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | Always `manual` for now: users can turn on two-factor sign-in and passkeys, but nothing can require them yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)). | CC6.1 | 164.312(d) |
+| `access-review` | Always `manual`: a person reviews every account at least each quarter. `buddy access:review` lists them with their roles, direct permissions, second factors and last sign-in. See [Access Reviews](/compliance/access-reviews). | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | Every loaded model with the `useAuth` trait (`User`, and CMS `Author` when the CMS is on) has `useAudit` or `useActivityLog`. | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `buddy db:backup` has an offsite destination: `DB_BACKUP_DESTINATION`, or `backups.destination` in `config/database.ts`. | A1.2 | 164.308(a)(7)(ii)(A) |
 | `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2, 2,192 days (6 years) for HIPAA. `0` keeps every file. Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
@@ -99,7 +103,7 @@ More checks arrive as the rest of the [compliance work](https://github.com/stack
   "profile": "soc2",
   "configured": "soc2",
   "generatedAt": "2026-12-04T15:41:31.350Z",
-  "summary": { "pass": 8, "fail": 1, "manual": 1 },
+  "summary": { "pass": 8, "fail": 1, "manual": 2 },
   "checks": [
     {
       "id": "backups",

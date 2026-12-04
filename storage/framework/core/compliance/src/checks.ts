@@ -155,6 +155,16 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     ),
   },
   {
+    id: 'access-review',
+    title: 'Someone reviews who has access',
+    soc2: ['CC6.2', 'CC6.3'],
+    hipaa: ['164.308(a)(4)(ii)(C)'],
+    run: () => manual(
+      'An access review is a person checking every account, at least each quarter. `buddy access:review` lists each one with its roles, direct permissions, second factors and last sign-in.',
+      'Run `buddy access:review --csv` each quarter, remove access nobody needs, and keep the file and the sign-off as evidence.',
+    ),
+  },
+  {
     id: 'audit-trail',
     title: 'Changes to user accounts leave an audit trail',
     soc2: ['CC6.2', 'CC7.2'],

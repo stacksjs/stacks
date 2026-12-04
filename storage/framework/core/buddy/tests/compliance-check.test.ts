@@ -96,7 +96,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'audit-trail', 'backups', 'log-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')

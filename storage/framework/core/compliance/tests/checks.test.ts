@@ -32,7 +32,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'audit-trail', 'backups', 'log-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -42,8 +42,8 @@ describe('the check catalog', () => {
   it('passes a clean app, leaving only what a person has to confirm', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
-    expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa'])
-    expect(report.summary).toEqual({ pass: 9, fail: 0, manual: 1 })
+    expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa', 'access-review'])
+    expect(report.summary).toEqual({ pass: 9, fail: 0, manual: 2 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -187,7 +187,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('8 passed, 1 failed, 1 to check by hand')
+    expect(text).toContain('8 passed, 1 failed, 2 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })
