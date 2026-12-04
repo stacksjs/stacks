@@ -121,6 +121,8 @@ export enum Action {
   CdnPurge = 'cdn/purge',
   /** [`webhooks/prune`](../../actions/src/webhooks/prune.ts) */
   WebhooksPrune = 'webhooks/prune',
+  /** [`audit/prune`](../../actions/src/audit/prune.ts) */
+  AuditPrune = 'audit/prune',
   /** [`dev/components`](../../actions/src/dev/components.ts) */
   DevComponents = 'dev/components',
   /** [`dev/dashboard`](../../actions/src/dev/dashboard.ts) */

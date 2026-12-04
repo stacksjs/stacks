@@ -70,9 +70,11 @@ export async function runScheduler(): Promise<Result<string, string>> {
   // it in app/Scheduler.ts keeps its own timing (#3360).
   try {
     const { config } = await import('@stacksjs/config')
+    const { resolveAuditRetentionDays } = await import('@stacksjs/logging/retention')
     scheduleFrameworkMaintenance({
       auth: config.auth as { pruneTokens?: boolean, tokenRotation?: number } | undefined,
       webhooks: (config.notification as { webhooks?: { retentionDays?: number | false } } | undefined)?.webhooks,
+      audit: { retentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: (config.logging as { auditRetentionDays?: unknown } | undefined)?.auditRetentionDays }) },
     })
   }
   catch (error) {
