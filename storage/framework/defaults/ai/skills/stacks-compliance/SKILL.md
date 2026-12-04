@@ -46,7 +46,9 @@ committed env files carry key names. Buddy gathers the inputs in
 `core/buddy/src/compliance-inputs.ts`, each from the code that acts on the
 setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
 (logging), `resolveAuditRetentionDays` (the daily audit prune),
-`resolveBackupDestination` (db:backup), `plaintextSecrets` with
+`resolveBackupDestination` and `resolveBackupKey` (db:backup), the newest
+manifest and restore-test receipt in the backups directory (`backupDir`),
+`plaintextSecrets` with
 `trackedEnvFiles` (env:check's rule), and the ORM model registry filtered by
 `frameworkModelFeature` (models a disabled feature never loads are skipped).
 
@@ -64,11 +66,20 @@ setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
+| `backup-encryption` | `DB_BACKUP_KEY` or `database.backups.key` parses; only its id is shown | CC6.1, CC6.7 | 164.312(a)(2)(iv), (e)(2)(ii) |
+| `backup-recent` | newest `<dump>.json` manifest under 26 hours old; `manual` when there is none | A1.2 | 164.308(a)(7)(ii)(A) |
+| `restore-test` | newest `receipts/*.json` passed and under 32 days old; `manual` when there is none | A1.3 | 164.308(a)(7)(ii)(D) |
 | `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `audit-retention` | audit prune retention (env, `logging.auditRetentionDays`, the app's profile) vs the same minimum; 0 passes | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
+
+`backup-recent` and `restore-test` read files, so they are evidence only on
+the server that keeps the backups; elsewhere they stay `manual` rather than
+fail. The profile's backup switches (`encryptedBackups`, `offsiteBackups`,
+`scheduledBackups`, `restoreTests`) resolve through `resolveBackupPolicy` in
+`core/buddy/src/database-backup.ts`; see `stacks-database` for the commands.
 
 ## Adding a check
 
@@ -92,4 +103,5 @@ The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
 covers the profile, access reviews, audit logging (the hash-chained audit
-tables and `buddy audit-log:*`) and the secure development settings.
+tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
+the restore test and its receipts) and the secure development settings.

@@ -317,6 +317,7 @@ Entity-centric API for single-table design:
 - `buddy make:migration <name>` -- create migration file
 - `buddy seed` -- seed database
 - `buddy generate:migrations` -- generate migration diffs from models
+- `buddy db:backup` / `db:backups` / `db:restore` / `db:restore-test` / `db:backup-key` -- dumps; see Backups below
 
 ## Turso / libSQL (`DB_CONNECTION=turso`, alias `libsql`)
 
@@ -482,3 +483,9 @@ A lease's unique owner scope must include the resource binding where applicable.
 
 Read [Audit hash chains](AUDIT-CHAINS.md) when writing, migrating, verifying,
 exporting, or pruning model and privileged-access audit records.
+
+## Backups
+
+Read [Database backups](BACKUPS.md) when changing `buddy db:backup`, its
+encryption, manifests, offsite copies, the restore test, or the backup policy a
+compliance profile sets.

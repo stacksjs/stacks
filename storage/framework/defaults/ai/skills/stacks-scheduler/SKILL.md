@@ -274,6 +274,17 @@ when `config/auth.ts` still sets the dead `tokenRotation`. `buddy dev` starts
 the scheduler only for an app with an app/Scheduler.ts or a job, so an app
 with neither prunes only where `schedule:run` runs.
 
+It also runs `<cwd>/buddy db:backup` daily at 02:30 and
+`<cwd>/buddy db:restore-test` monthly at 05:00 when
+`database.backups.schedule` and `database.backups.restoreTest` say so
+(stacksjs/stacks#3617). Under a compliance profile both default on, but only
+where `isDeployedEnvironment(APP_ENV)` holds: not `local`, `dev`,
+`development`, `test`, `testing` or unset. An explicit `true` applies everywhere. An app whose app/Scheduler.ts
+runs either command keeps its own timing: `frameworkMaintenancePlan` matches
+the scheduled names against `db:backup` and `db:restore-test`. `buddy deploy`
+turns the server's scheduler on when either is on, through
+`applyScheduledWork(sites, file, frameworkSchedulesWork)`.
+
 ## Queue-Level Scheduler (queue/src/scheduler.ts)
 
 A separate, queue-integrated scheduler that discovers jobs and dispatches them to the queue system:
