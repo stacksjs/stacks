@@ -15,7 +15,10 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { applyPreMigrationBackup, buddyInvocationFrom, preMigrationBackupCommand, projectDatabaseTarget } from '../src/commands/deploy'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { generateBackupKey } from '../src/backup-encryption'
+import { applyPreMigrationBackup, applySharedBackupDir, buddyInvocationFrom, deployBackupProblems, preMigrationBackupCommand, projectDatabaseTarget } from '../src/commands/deploy'
 
 const BACKUPS = projectDatabaseTarget('acme', 'backups')
 
@@ -328,5 +331,45 @@ describe('buddyInvocationFrom: the shell around the invocation', () => {
     expect(backup).toBe('./buddy db:backup --before-migrations --out /var/backups')
     expect(() => Bun.spawnSync(['bash', '-n', '-c', backup])).not.toThrow()
     expect(Bun.spawnSync(['bash', '-n', '-c', backup]).exitCode).toBe(0)
+  })
+})
+
+describe('the backups a release takes on the box (stacksjs/stacks#3617)', () => {
+  it('tells every server site where the shared dumps are, and leaves one that chose alone', () => {
+    const chosen = { ...sites(), api: { ...sites().api, env: { DB_BACKUP_DIR: '/mnt/dumps' } } }
+    const out = applySharedBackupDir(chosen, BACKUPS)
+
+    expect(out.main.env.DB_BACKUP_DIR).toBe('/var/www/acme-shared/backups')
+    expect(out.api.env.DB_BACKUP_DIR).toBe('/mnt/dumps')
+    // A static site runs nothing that could take or restore a dump.
+    expect(out.docs).toEqual(sites().docs)
+  })
+
+  it('refuses a release whose dumps the policy would stop, before it is uploaded', () => {
+    const policy = { encrypt: true, requireDestination: true }
+    const key = generateBackupKey()
+
+    expect(deployBackupProblems(policy, {}, { DB_BACKUP_KEY: key, DB_BACKUP_DESTINATION: 'disk://backups' }, 'production')).toEqual([])
+    expect(deployBackupProblems(policy, { backups: { key, destination: 's3://bucket/app' } }, {}, 'production')).toEqual([])
+    // Staging needs the key and not the offsite copy.
+    expect(deployBackupProblems(policy, {}, { DB_BACKUP_KEY: key }, 'staging')).toEqual([])
+
+    const missing = deployBackupProblems(policy, {}, {}, 'production')
+    expect(missing).toHaveLength(2)
+    expect(missing[0]).toContain('buddy db:backup-key')
+    expect(missing[1]).toContain('DB_BACKUP_DESTINATION')
+    // APP_ENV in the release says what the box will think it is.
+    expect(deployBackupProblems(policy, {}, { DB_BACKUP_KEY: key, APP_ENV: 'production' }, 'staging')).toHaveLength(1)
+    expect(deployBackupProblems(policy, {}, { DB_BACKUP_KEY: 'base64:short' }, 'staging')[0]).toContain('DB_BACKUP_KEY must be')
+    expect(deployBackupProblems({ encrypt: false, requireDestination: false }, {}, {}, 'production')).toEqual([])
+  })
+
+  it('is checked with the deploy\'s other refusals, against the release\'s environment', () => {
+    const source = readFileSync(join(import.meta.dir, '../src/commands/deploy.ts'), 'utf8')
+    expect(source).toContain('const backupProblems = deployBackupProblems(backupPolicy, (stacksConfig as { database?: unknown }).database, resolvedDeployEnv, environment)')
+    expect(source).toContain('backupPolicy.schedule || backupPolicy.restoreTest,')
+    const call = source.indexOf('applySharedBackupDir(\n      applyScheduledWork(')
+    expect(call).toBeGreaterThan(-1)
+    expect(call).toBeLessThan(source.indexOf('const backupProblems'))
   })
 })

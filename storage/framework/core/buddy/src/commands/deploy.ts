@@ -29,6 +29,9 @@ import { assertComputeResidency } from '@stacksjs/ts-cloud'
 import { resultFailed } from '../result'
 import { deploymentRetirements, explicitDeploymentEnvFile, validateDeploymentProviderInputs } from '../deployment-inputs'
 import { applyReleaseWriteCheck, releaseTreeStorageWarnings } from '../release-writes'
+import type { BackupPolicy } from '../database-backup'
+import { resolveBackupKey } from '../backup-encryption'
+import { backupPolicyProblems, resolveBackupDestination, resolveBackupPolicy } from '../database-backup'
 import { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataMessage } from '../unbacked-data'
 import { applySecurityWaf } from '../waf-config'
 import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment } from './deploy-preview'
@@ -1649,11 +1652,14 @@ export function declaresScheduledWork(schedulerFile: string): boolean {
  * that wants the scheduler somewhere else has said so, and one that has turned
  * it off has said that too.
  */
-export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string): Record<string, any> {
+export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, frameworkSchedulesWork = false): Record<string, any> {
   if (Object.values(sites).some(site => site?.scheduler !== undefined))
     return sites
 
-  if (!declaresScheduledWork(schedulerFile))
+  // The framework's own scheduled work counts too: a compliance profile's
+  // daily backup and monthly restore test (stacksjs/stacks#3617) need the
+  // scheduler running whether or not app/Scheduler.ts declares anything.
+  if (!frameworkSchedulesWork && !declaresScheduledWork(schedulerFile))
     return sites
 
   const appSites = Object.entries(sites).filter(([, site]) => typeof site?.start === 'string')
@@ -1985,6 +1991,56 @@ export function preMigrationBackupCommand(backupsDir: string, migrateCommand: un
     return undefined
 
   return `${invocation} db:backup --before-migrations --out ${backupsDir}`
+}
+
+/**
+ * Tell every server site where the project's dumps live (stacksjs/stacks#3617).
+ *
+ * The pre-migration dump has always gone to the shared backups directory, by
+ * `--out`. The scheduled backup, the restore test, and `db:backups` or
+ * `db:restore` run by hand on the box pass no `--out`, so without this each
+ * would use a directory inside the release: the restore test would find
+ * nothing to test, and a scheduled dump would be deleted with its release. A
+ * site that sets DB_BACKUP_DIR itself keeps its own.
+ */
+export function applySharedBackupDir(sites: Record<string, any>, backupsDir: string): Record<string, any> {
+  return Object.fromEntries(Object.entries(sites).map(([name, site]) =>
+    typeof site?.start !== 'string' || site.env?.DB_BACKUP_DIR
+      ? [name, site]
+      : [name, { ...site, env: { ...(site.env || {}), DB_BACKUP_DIR: backupsDir } }]))
+}
+
+/**
+ * Why the release's backups would break what the app, or its compliance
+ * profile, requires of them (stacksjs/stacks#3617): no backup key, a key that
+ * does not parse, or, in production, no offsite destination.
+ *
+ * Checked against the release's own environment before anything is uploaded.
+ * Otherwise the pre-migration dump finds out in preStart on the box, and fails
+ * a release that has already been shipped.
+ */
+export function deployBackupProblems(
+  policy: Pick<BackupPolicy, 'encrypt' | 'requireDestination'>,
+  databaseConfig: unknown,
+  releaseEnv: Record<string, string | undefined>,
+  environment: string,
+): string[] {
+  let hasKey = false
+  try {
+    hasKey = resolveBackupKey(databaseConfig, releaseEnv) !== null
+  }
+  catch (error) {
+    return [error instanceof Error ? error.message : String(error)]
+  }
+  let hasDestination = false
+  try {
+    hasDestination = resolveBackupDestination(databaseConfig, releaseEnv) !== null
+  }
+  catch (error) {
+    return [error instanceof Error ? error.message : String(error)]
+  }
+  const appEnv = (releaseEnv.APP_ENV ?? environment).trim().toLowerCase()
+  return backupPolicyProblems(policy, { hasKey, hasDestination, production: appEnv === 'production' })
 }
 
 /**
@@ -3259,6 +3315,10 @@ async function runSshDeploy(args: {
   if (!holdPublicTls)
     await ensureMailboxPasswords(log, args.envFile ?? (environment === 'staging' ? '.env.staging' : '.env.production'))
   const resolvedDeployEnv = await resolveDeployEnvValues(environment, tsCloudConfig, args.envFile)
+  // What the app, or its compliance profile, asks of backups: it decides
+  // whether the scheduler runs, and refuses a release whose dumps would fail.
+  const backupPolicy = await resolveBackupPolicy((stacksConfig as { database?: unknown }).database)
+  const backupsDir = projectDatabaseTarget(slug, 'backups')
   // Persistent-state paths are declared AFTER the env merge: which file (or
   // whether any file) the app opens is decided by the site's resolved
   // DB_CONNECTION/DB_DATABASE_PATH, not by config/cloud.ts. Requires a ts-cloud
@@ -3275,15 +3335,28 @@ async function runSshDeploy(args: {
   // the new release live, and what preStart itself wrote must predate that
   // mark (stacksjs/stacks#3367).
   const sitesWithResolvedEnv = applyReleaseWriteCheck(applyPreMigrationBackup(
-    applyScheduledWork(
-      applyPersistentStatePaths(
-        applyAutomaticMigrations(mergeSiteDeployEnv(sites, resolvedDeployEnv)),
-        slug,
+    applySharedBackupDir(
+      applyScheduledWork(
+        applyPersistentStatePaths(
+          applyAutomaticMigrations(mergeSiteDeployEnv(sites, resolvedDeployEnv)),
+          slug,
+        ),
+        p.projectPath('app/Scheduler.ts'),
+        backupPolicy.schedule || backupPolicy.restoreTest,
       ),
-      p.projectPath('app/Scheduler.ts'),
+      backupsDir,
     ),
-    projectDatabaseTarget(slug, 'backups'),
+    backupsDir,
   ))
+
+  // With the other preventable refusals: a release whose pre-migration dump
+  // would refuse to run is refused here, before anything is uploaded.
+  const backupProblems = deployBackupProblems(backupPolicy, (stacksConfig as { database?: unknown }).database, resolvedDeployEnv, environment)
+  if (backupProblems.length) {
+    for (const problem of backupProblems)
+      log.error(problem)
+    throw new Error('Refusing to deploy: the release\'s database backups would not meet the backup policy.')
+  }
 
   // Files the configuration will write inside the release, where the next
   // deploy cannot see them. A warning: what to keep is the app's call.

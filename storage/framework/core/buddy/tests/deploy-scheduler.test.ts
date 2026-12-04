@@ -123,6 +123,13 @@ describe('applyScheduledWork', () => {
     expect(applyScheduledWork(SITES, REAL).docs.scheduler).toBeUndefined()
   })
 
+  it('runs it for the framework\'s own work, such as a profile\'s backups (stacksjs/stacks#3617)', () => {
+    const empty = schedulerFile('export default function () {}')
+    const on = Object.entries(applyScheduledWork(SITES, empty, true)).filter(([, site]) => site.scheduler)
+
+    expect(on.map(([name]) => name)).toEqual(['main'])
+  })
+
   it('installs nothing for an app that schedules nothing', () => {
     const empty = schedulerFile('export default function () {}')
 
