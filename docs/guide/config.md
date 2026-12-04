@@ -357,15 +357,18 @@ export default {
 } satisfies ServerConfig
 ```
 
-That default leaves a plain `GET` route declared at the root on the API process
-unreachable, because the views server treats it as a page and 404s. Name it here
-and it is forwarded:
+The framework's own auth GETs (`/me`, `/me/data-export`, `/two-factor`,
+`/auth/passkeys`, `/auth/tokens`, `/auth/abilities`, `/auth/oauth/clients` and
+`/auth/oauth/connections`) are always forwarded, since its own browser code
+calls them. Beyond those, that default leaves a plain `GET` route declared at
+the root on the API process unreachable, because the views server treats it as a
+page and 404s. Name it here and it is forwarded:
 
 ```typescript
 export default {
   proxy: {
     // Exact paths, forwarded whatever the verb.
-    paths: ['/health', '/me'],
+    paths: ['/health'],
     // Prefixes, forwarded along with their whole subtree.
     // `/api/` is always forwarded and does not need listing.
     prefixes: ['/oauth/'],

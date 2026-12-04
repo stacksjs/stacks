@@ -19,6 +19,25 @@ export const DEFAULT_API_PREFIX = '/api/'
 export const DEFAULT_API_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH', 'DELETE']
 
 /**
+ * The JSON GETs the framework's auth defaults mount at the root
+ * (defaults/routes/auth.ts) and its own browser code calls: `useAuth()` reads
+ * `/me` after every sign-in, and a security settings page reads `/two-factor`
+ * and `/auth/passkeys`. Not forwarded, each answered the views server's 404
+ * page instead, so a signed-in visitor looked signed out. Exact paths, none of
+ * them a page any app would serve, and always forwarded.
+ */
+export const FRAMEWORK_API_PATHS: readonly string[] = [
+  '/me',
+  '/me/data-export',
+  '/two-factor',
+  '/auth/passkeys',
+  '/auth/tokens',
+  '/auth/abilities',
+  '/auth/oauth/clients',
+  '/auth/oauth/connections',
+]
+
+/**
  * What the views server forwards to the API process.
  *
  * ## Why this is configuration and not a route lookup
@@ -131,12 +150,14 @@ export function isApiBoundRequest(req: Request, pathname: string, rules?: ApiPro
  */
 export function isApiBoundPath(method: string, pathname: string, rules?: ApiProxyRules): boolean {
   const verb = method.toUpperCase()
+  const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  if (FRAMEWORK_API_PATHS.includes(normalizedPath))
+    return true
   if (!rules)
     return pathname.startsWith(DEFAULT_API_PREFIX) || DEFAULT_API_METHODS.includes(verb)
 
   if (rules.methods.has(verb))
     return true
-  const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   if (rules.paths.includes(normalizedPath))
     return true
 

@@ -148,3 +148,19 @@ describe('describeApiProxyRules', () => {
       .toBe('prefixes /api/ /oauth/, methods DELETE/PATCH/POST/PUT, paths /health')
   })
 })
+
+describe('the framework\'s own auth GETs', () => {
+  const get = (path: string, rules?: ReturnType<typeof resolveApiProxyRules>) => isApiBoundRequest(new Request(`http://localhost${path}`), path, rules)
+
+  test('are forwarded with or without app rules, so a signed-in visitor is not shown as signed out', () => {
+    for (const path of ['/me', '/two-factor', '/auth/passkeys', '/auth/tokens', '/me/'])
+      expect([get(path), get(path, resolveApiProxyRules())]).toEqual([true, true])
+  })
+
+  test('are exact: a page beneath one is still a page', () => {
+    expect(get('/me/profile', resolveApiProxyRules())).toBe(false)
+    expect(get('/auth/passkeys-guide', resolveApiProxyRules())).toBe(false)
+    expect(get('/two-factor-help', resolveApiProxyRules())).toBe(false)
+  })
+})
+

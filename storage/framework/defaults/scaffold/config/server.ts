@@ -17,14 +17,15 @@ export default {
    *
    * The views server renders stx pages and forwards everything else to the API
    * process. By default "everything else" means the `/api/**` prefix plus the
-   * mutating verbs (POST/PUT/PATCH/DELETE), which never match a page render.
+   * mutating verbs (POST/PUT/PATCH/DELETE), which never match a page render,
+   * plus the framework's own auth GETs such as `/me` and `/two-factor`.
    *
    * A plain `GET` route declared at the root on the API process is therefore
    * not reachable unless you say so here. That is what these options are for:
    *
    * ```ts
    * proxy: {
-   *   paths: ['/health', '/me'],
+   *   paths: ['/health'],
    *   prefixes: ['/oauth/'],
    * }
    * ```
