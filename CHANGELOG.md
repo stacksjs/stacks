@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.783...v0.75.784)
+
+## ✨ Features
+
+- **auth**: file team and account security changes in the activity feed ([8e2f0ad](https://github.com/stacksjs/stacks/commit/8e2f0ad)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **auth**: type the OAuth disconnect feed row's subject from the checked id ([d3eaa7a](https://github.com/stacksjs/stacks/commit/d3eaa7a)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.782...v0.75.783)
 
 ## 🐛 Bug Fixes
