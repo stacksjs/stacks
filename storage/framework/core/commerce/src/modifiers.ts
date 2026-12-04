@@ -362,6 +362,38 @@ export function selectCrossSellGroups<TItem extends CatalogItem & { popular?: bo
   return { sides, desserts, moreToExplore: explore }
 }
 
+/** Live progress & completion state for one modifier group inside a dish configurator. */
+export interface ModifierGroupProgress {
+  selectedCount: number
+  min: number
+  max: number
+  required: boolean
+  satisfied: boolean
+  remainingToMin: number
+  atMax: boolean
+}
+
+/** Compute live selection progress for a modifier group so UIs can show Required -> Done and X of Y counters. */
+export function modifierGroupProgress(
+  group: Pick<ModifierGroup, 'min' | 'max'>,
+  chosenIds: readonly number[] | undefined,
+): ModifierGroupProgress {
+  const selectedCount = Array.isArray(chosenIds) ? chosenIds.length : 0
+  const min = Math.max(0, Math.round(Number(group.min) || 0))
+  const max = Math.max(1, Math.round(Number(group.max) || 1))
+  const required = min > 0
+  const satisfied = selectedCount >= min
+  return {
+    selectedCount,
+    min,
+    max,
+    required,
+    satisfied,
+    remainingToMin: Math.max(0, min - selectedCount),
+    atMax: max > 1 && selectedCount >= max,
+  }
+}
+
 /** Evaluate whether a customer can earn platform credit for submitting a menu dish photo after delivery. */
 export function evaluateMenuPhotoReward(input: {
   enabled: boolean

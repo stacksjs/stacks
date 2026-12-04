@@ -36,6 +36,7 @@ import * as receipts from './receipts'
 import * as reservations from './reservations'
 import * as shippings from './shippings'
 import * as splits from './splits'
+import * as surplus from './surplus'
 import * as tax from './tax'
 import * as upsells from './upsells'
 import * as waitlists from './waitlists'
@@ -58,6 +59,7 @@ type RegisterModule = typeof register
 type ReleasesModule = typeof releases
 type ReservationsModule = typeof reservations
 type SplitsModule = typeof splits
+type SurplusModule = typeof surplus
 type CouponsModule = typeof coupons
 type CustomersModule = typeof customers
 type ErrorsModule = typeof errors
@@ -141,6 +143,8 @@ export interface CommerceNamespace {
   shippings: ShippingsModule
   /** Exact integer bill splitting, weighted cent allocation, and order-stable refund shares. */
   splits: SplitsModule
+  /** Surplus rescue bags ("Too Good To Go" pricing & pickup window helpers). */
+  surplus: SurplusModule
   tax: TaxModule
   /** Post-purchase offers: discounted, one-time additions to an order just placed. */
   upsells: UpsellsModule
@@ -186,6 +190,7 @@ export const commerce: CommerceNamespace = {
   restaurant,
   shippings,
   splits,
+  surplus,
   tax,
   upsells,
   waitlists,
@@ -233,6 +238,7 @@ export {
   restaurant,
   shippings,
   splits,
+  surplus,
   tax,
   upsells,
   waitlists,
@@ -346,6 +352,7 @@ export {
   firstUnansweredModifierGroup,
   formatPopularPresetCount,
   indexCatalogItems,
+  modifierGroupProgress,
   parseMoneyTextToCents,
   rankPopularModifierPresets,
   selectCrossSellGroups,
@@ -360,12 +367,14 @@ export type {
   MenuPhotoRewardEvaluation,
   ModifierGroup,
   ModifierGroupLayout,
+  ModifierGroupProgress,
   ModifierOption,
   PopularModifierPreset,
 } from './modifiers'
 export {
   DEFAULT_CART_MAX_AGE_MS,
   formatStoreNextAvailable,
+  summarizeCartLines,
   summarizeMerchantCarts,
   totalCartItemCount,
 } from './multi-cart'
@@ -376,9 +385,12 @@ export type {
   SummarizeCartsOptions,
 } from './multi-cart'
 export {
+  buildReservationQuery,
   evaluateReservationCashback,
+  filterUpcomingReservations,
   formatReservationTime,
   generateReservationSlots,
+  parseReservationQuery,
   priceRangeForTier,
   resolveDiningMetadata,
   validateReservationRequest,
@@ -387,6 +399,7 @@ export type {
   DiningMetadata,
   DiningMetadataInput,
   ReservationCashbackOffer,
+  ReservationLinkState,
   ReservationRequestInput,
   ReservationSlot,
   ReservationSlotInput,
@@ -395,6 +408,7 @@ export type {
 export {
   aggregateDishSentiment,
   bayesianRating,
+  evaluateLocalsSeal,
   scoreDiscoveryCandidate,
 } from './ranking'
 export type {
@@ -403,6 +417,9 @@ export type {
   DiscoveryRankingWeights,
   DishRatingInput,
   DishSentimentSummary,
+  LocalsSealInput,
+  LocalsSealPolicy,
+  LocalsSealResult,
 } from './ranking'
 export {
   buildCourierOfferSummary,
@@ -437,17 +454,30 @@ export type {
 } from './issues'
 export {
   evaluateMembershipPass,
+  evaluateMerchantReferral,
   evaluatePunchCard,
   evaluateReferralReward,
 } from './loyalty'
 export type {
   MembershipPassAdjustment,
   MembershipPassBenefits,
+  MerchantReferralConfig,
+  MerchantReferralEvaluation,
   PunchCardEvaluation,
   PunchCardState,
   ReferralRewardConfig,
   ReferralRewardEvaluation,
 } from './loyalty'
+export {
+  evaluateSurplusBag,
+  isPickupWindowExpired,
+  parsePickupMinutes,
+} from './surplus'
+export type {
+  SurplusBagDraft,
+  SurplusBagPolicy,
+  SurplusBagValidation,
+} from './surplus'
 export {
   evaluateKitchenTiming,
   isKitchenPaused,

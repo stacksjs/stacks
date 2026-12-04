@@ -217,3 +217,40 @@ export function resolveDiningMetadata(input: DiningMetadataInput): DiningMetadat
     phone: String(input.phone ?? '').trim(),
   }
 }
+
+export interface ReservationLinkState {
+  partySize: number
+  dayOffset: number
+}
+
+/** Encode party size and day offset into URL query params when handing off from Dine-out discovery to a restaurant page. */
+export function buildReservationQuery(state: Partial<ReservationLinkState>): string {
+  const party = Math.max(1, Math.min(20, Math.round(Number(state.partySize) || 2)))
+  const day = Math.max(0, Math.min(14, Math.round(Number(state.dayOffset) || 0)))
+  return `mode=dineout&party=${party}&day=${day}`
+}
+
+/** Parse party size and day offset query params with safe defaults for reservation booking widgets. */
+export function parseReservationQuery(input: { party?: string | number | null, day?: string | number | null }): ReservationLinkState {
+  const rawParty = Number(input.party)
+  const rawDay = Number(input.day)
+  return {
+    partySize: Number.isFinite(rawParty) && rawParty >= 1 && rawParty <= 20 ? Math.round(rawParty) : 2,
+    dayOffset: Number.isFinite(rawDay) && rawDay >= 0 && rawDay <= 14 ? Math.round(rawDay) : 0,
+  }
+}
+
+/** Filter a customer's reservation history down to active upcoming bookings (today or later, not cancelled). */
+export function filterUpcomingReservations<T extends { status?: string, reservedDate?: string }>(
+  reservations: readonly T[],
+  todayIso?: string,
+): T[] {
+  const cutoff = (todayIso ?? new Date().toISOString().slice(0, 10)).slice(0, 10)
+  return reservations.filter((r) => {
+    const status = String(r.status ?? '').toLowerCase()
+    if (status === 'cancelled' || status === 'canceled' || status === 'completed' || status === 'no_show')
+      return false
+    const date = String(r.reservedDate ?? '').slice(0, 10)
+    return !date || date >= cutoff
+  })
+}

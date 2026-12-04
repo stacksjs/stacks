@@ -10,6 +10,7 @@
 
 export interface MerchantCartLine {
   productId: number
+  name?: string
   quantity: number
   unitCents: number
   modifierDeltaCents?: number
@@ -32,6 +33,23 @@ export interface MerchantCartSummary {
   savedAt: number
   itemCount: number
   subtotalCents: number
+  /** Concise human-readable preview of dishes inside this cart (e.g. "2 × Wrap, Fries + 1 more"). */
+  lineSummary: string
+}
+
+/** Build a concise single-line preview of the dishes inside a merchant cart. */
+export function summarizeCartLines(lines: readonly MerchantCartLine[], maxItems = 2): string {
+  const clean = lines.filter(line => Number(line?.quantity ?? 0) > 0 && String(line?.name ?? '').trim().length > 0)
+  if (clean.length === 0)
+    return ''
+  const limit = Math.max(1, Math.round(maxItems))
+  const shown = clean.slice(0, limit).map((line) => {
+    const qty = Math.max(1, Math.round(Number(line.quantity)))
+    const name = String(line.name ?? '').trim()
+    return qty > 1 ? `${qty} × ${name}` : name
+  })
+  const overflow = clean.length - shown.length
+  return overflow > 0 ? `${shown.join(', ')} + ${overflow} more` : shown.join(', ')
 }
 
 export interface SummarizeCartsOptions {
@@ -84,6 +102,7 @@ export function summarizeMerchantCarts(
       savedAt,
       itemCount,
       subtotalCents,
+      lineSummary: summarizeCartLines(lines),
     })
   }
 

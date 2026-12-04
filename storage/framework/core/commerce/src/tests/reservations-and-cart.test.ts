@@ -3,13 +3,17 @@ import {
   applyModifierPreset,
   classifyModifierGroupLayout,
   evaluateMenuPhotoReward,
+  modifierGroupProgress,
   rankPopularModifierPresets,
   selectCrossSellGroups,
 } from '../modifiers'
-import { formatStoreNextAvailable, summarizeMerchantCarts, totalCartItemCount } from '../multi-cart'
+import { formatStoreNextAvailable, summarizeCartLines, summarizeMerchantCarts, totalCartItemCount } from '../multi-cart'
 import {
+  buildReservationQuery,
   evaluateReservationCashback,
+  filterUpcomingReservations,
   generateReservationSlots,
+  parseReservationQuery,
   resolveDiningMetadata,
   validateReservationRequest,
 } from '../reservations'
@@ -103,5 +107,34 @@ describe('commerce reservations, multi-cart, and enhanced dish modifiers', () =>
     expect(cross.moreToExplore.map(i => i.id)).toEqual([11])
 
     expect(evaluateMenuPhotoReward({ enabled: true, rewardCents: 300, orderDelivered: true, alreadySubmitted: false })).toEqual({ eligible: true, rewardCents: 300 })
+  })
+
+  test('modifierGroupProgress, summarizeCartLines, reservation query handoff, and upcoming reservation filtering', () => {
+    const reqEmpty = modifierGroupProgress({ min: 1, max: 1 }, [])
+    expect(reqEmpty.required).toBe(true)
+    expect(reqEmpty.satisfied).toBe(false)
+    expect(reqEmpty.remainingToMin).toBe(1)
+
+    const multiFull = modifierGroupProgress({ min: 0, max: 3 }, [10, 11, 12])
+    expect(multiFull.satisfied).toBe(true)
+    expect(multiFull.atMax).toBe(true)
+    expect(multiFull.selectedCount).toBe(3)
+
+    expect(summarizeCartLines([
+      { productId: 1, name: 'Chicken Caesar Wrap', quantity: 2, unitCents: 2529 },
+      { productId: 2, name: 'Roasted Potatoes', quantity: 1, unitCents: 750 },
+      { productId: 3, name: 'Matcha Latte', quantity: 1, unitCents: 650 },
+    ])).toBe('2 × Chicken Caesar Wrap, Roasted Potatoes + 1 more')
+
+    expect(buildReservationQuery({ partySize: 4, dayOffset: 1 })).toBe('mode=dineout&party=4&day=1')
+    expect(parseReservationQuery({ party: '6', day: '2' })).toEqual({ partySize: 6, dayOffset: 2 })
+    expect(parseReservationQuery({ party: 'bad', day: '-3' })).toEqual({ partySize: 2, dayOffset: 0 })
+
+    const upcoming = filterUpcomingReservations([
+      { id: 1, status: 'confirmed', reservedDate: '2026-12-06' },
+      { id: 2, status: 'cancelled', reservedDate: '2026-12-07' },
+      { id: 3, status: 'confirmed', reservedDate: '2026-12-01' },
+    ], '2026-12-04')
+    expect(upcoming.map(r => r.id)).toEqual([1])
   })
 })
