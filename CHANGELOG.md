@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.781...v0.75.782)
+
+## ✨ Features
+
+- **orm**: team, request id and changes on activity rows, and logActivity for explicit entries ([4711eaa](https://github.com/stacksjs/stacks/commit/4711eaa)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate types and agent docs for the activity columns ([d09da60](https://github.com/stacksjs/stacks/commit/d09da60)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.780...v0.75.781)
 
 ## 🐛 Bug Fixes
