@@ -54,6 +54,16 @@ export interface SaasOption {
     owner?: 'user' | 'team'
   }
   /**
+   * Keep a subscription's plan while its renewal payment is failing
+   * (`past_due`) and the provider retries it, instead of dropping the account
+   * to the free plan at the first failed charge. The provider ends the grace
+   * by moving the subscription to `canceled` or `unpaid` when its retries run
+   * out (Stripe: Billing settings, "Manage failed payments").
+   *
+   * @default false
+   */
+  pastDueEntitles?: boolean
+  /**
    * The meters a `UsageEvent` may record (stacksjs/stacks#3581). When unset,
    * the framework's five messaging meters (`contacts`, `email_sends`,
    * `sms_segments`, `ai_generations`, `storage_bytes`) plus every meter a plan

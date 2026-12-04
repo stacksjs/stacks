@@ -97,6 +97,24 @@ describe('entitlements()', () => {
     expect((await entitlements({ id: 5 })).planKey).toBe('free')
   })
 
+  test('a past-due subscription keeps its plan only when config/saas.ts says so', async () => {
+    await subscribe({ owner_type: 'team', owner_id: '11', user_id: 1, plan: 'pro_monthly', provider_status: 'past_due' })
+    expect((await entitlements({ type: 'team', id: 11 })).planKey).toBe('free')
+    saas.saas = { ...saas.saas, pastDueEntitles: true }
+    try {
+      invalidateEntitlements()
+      expect(await entitlements({ type: 'team', id: 11 })).toMatchObject({ planKey: 'pro', status: 'past_due' })
+      // Once retries run out the provider marks it unpaid, and the grace is over.
+      await db.updateTable('subscriptions').set({ provider_status: 'unpaid' }).where('owner_id', '=', '11').execute()
+      invalidateEntitlements()
+      expect((await entitlements({ type: 'team', id: 11 })).planKey).toBe('free')
+    }
+    finally {
+      saas.saas = { ...saas.saas, pastDueEntitles: undefined }
+      invalidateEntitlements()
+    }
+  })
+
   test('is cached, and follows a subscription change once invalidated', async () => {
     expect((await entitlements({ type: 'team', id: 8 })).planKey).toBe('free')
     await db.insertInto('subscriptions').values({ type: 'default', provider_id: 'sub_late', owner_type: 'team', owner_id: '8', plan: 'pro_monthly', provider_status: 'active', user_id: 1 }).execute()

@@ -1,7 +1,7 @@
 import type { SaasOption } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
-import { ENTITLING_STATUSES } from './billable/subscription'
+import { entitlingStatuses } from './billable/subscription'
 
 /**
  * Plans, limits and features from `config/saas.ts`, and what an account is
@@ -30,8 +30,12 @@ export interface Entitlements {
   /** Meter name to allowance; `null` is unlimited. */
   limits: Record<string, number | null>
   features: string[]
-  /** `free` is the free plan with no subscription; `none` is no plan at all. */
-  status: 'active' | 'trialing' | 'free' | 'none'
+  /**
+   * `free` is the free plan with no subscription; `none` is no plan at all.
+   * `past_due` is a paid plan whose renewal failed and is being retried,
+   * entitling only when `config/saas.ts` sets `pastDueEntitles`.
+   */
+  status: 'active' | 'trialing' | 'past_due' | 'free' | 'none'
   periodStart: Date | null
   periodEnd: Date | null
   subscriptionId: number | null
@@ -130,7 +134,7 @@ interface SubscriptionRow {
 }
 
 async function entitlingSubscription(owner: { type: string, id: string }): Promise<SubscriptionRow | undefined> {
-  const base = () => (db as any).selectFrom('subscriptions').whereIn('provider_status', [...ENTITLING_STATUSES])
+  const base = () => (db as any).selectFrom('subscriptions').whereIn('provider_status', [...entitlingStatuses()])
   const newest = async (query: any): Promise<SubscriptionRow | undefined> => await query.orderBy('id', 'desc').selectAll().executeTakeFirst()
   if (owner.type !== 'user')
     return await newest(base().where('owner_type', '=', owner.type).where('owner_id', '=', owner.id))
@@ -197,7 +201,7 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
     // rows may only carry a `type` that names the plan.
     const plan = findPlan(subscription.plan as string | undefined) ?? findPlan(subscription.type as string | undefined)
     value = fromPlan(plan, {
-      status: subscription.provider_status === 'trialing' ? 'trialing' : 'active',
+      status: subscription.provider_status === 'trialing' ? 'trialing' : subscription.provider_status === 'past_due' ? 'past_due' : 'active',
       periodStart: null,
       periodEnd: toDate(subscription.ends_at) ?? toDate(subscription.trial_ends_at),
       subscriptionId: Number(subscription.id),

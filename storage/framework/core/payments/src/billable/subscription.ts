@@ -1,5 +1,6 @@
 import type { UserModel } from '@stacksjs/orm'
 import type Stripe from 'stripe'
+import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
@@ -52,6 +53,17 @@ export interface SubscriptionManager {
  * ultimately asks, and the answer has to be the same everywhere it is asked.
  */
 export const ENTITLING_STATUSES = ['active', 'trialing'] as const
+
+/**
+ * `ENTITLING_STATUSES`, plus `past_due` when `config/saas.ts` sets
+ * `pastDueEntitles`: a renewal payment failed and the provider is still
+ * retrying it. The provider ends that grace itself, by moving the
+ * subscription to `canceled` or `unpaid` once its retries run out.
+ */
+export function entitlingStatuses(): readonly string[] {
+  const saas = (config as { saas?: { pastDueEntitles?: boolean } }).saas
+  return saas?.pastDueEntitles ? [...ENTITLING_STATUSES, 'past_due'] : ENTITLING_STATUSES
+}
 
 /** Statuses meaning payment was started but never completed. */
 export const INCOMPLETE_STATUSES = ['incomplete'] as const
@@ -306,7 +318,7 @@ export const manageSubscription: SubscriptionManager = (() => {
   }
 
   async function isValid(user: UserModel, type: string): Promise<boolean> {
-    return await hasSubscriptionInStatus(user, type, ENTITLING_STATUSES)
+    return await hasSubscriptionInStatus(user, type, entitlingStatuses())
   }
 
   async function storeSubscription(user: UserModel, type: string, lookupKey: string, options: Stripe.Subscription, owner?: { type: string, id: string | number }): Promise<SubscriptionsTable | undefined> {

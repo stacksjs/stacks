@@ -152,6 +152,8 @@ await can(user, 'webhooks')
 
 The account is a user, or whatever a subscription names as its owner: `manageSubscription.create(user, type, lookupKey, params, { owner: { type: 'team', id } })` bills `user` and entitles the team. Subscriptions stored before owners existed keep entitling their user. Results are cached per owner for a minute; every subscription write in the package and every `customer.subscription.*` webhook clears the cache, and `invalidateEntitlements(owner)` does it by hand.
 
+A renewal that fails puts a Stripe subscription in `past_due` while Stripe retries the charge. By default that entitles nothing, so the account falls to the free plan at the first failed payment. Set `pastDueEntitles: true` in `config/saas.ts` to keep the plan through the retries; `entitlements()` then reports `status: 'past_due'` so the app can ask for a new card, and the grace ends when Stripe moves the subscription to `canceled` or `unpaid`. `isValid` follows the same setting.
+
 Gate routes with the `feature:<name>` middleware. It checks the API key's owner when the `api` middleware verified a key, else the signed-in user, or their current team with `billing: { owner: 'team' }` in `config/saas.ts`:
 
 ```ts
