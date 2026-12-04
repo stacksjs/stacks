@@ -278,6 +278,8 @@ export async function updateNameservers(
   if (!domainName)
     domainName = config.app.url
 
+  domainName = domainName ? normalizeDomain(domainName) : domainName
+
   // Get current nameservers from Route53 Domains (returns empty for external domains)
   const domainNameservers = await getNameservers(domainName)
 

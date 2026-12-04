@@ -142,31 +142,30 @@ if (storage.hasFiles(docsDir)) {
   docsSpinner.start()
   try {
     const { rm } = await import('node:fs/promises')
-    const localBunpressCli = `${process.env.HOME}/Code/Tools/bunpress/packages/bunpress/bin/cli.ts`
     const installedBunpressCli = p.projectPath('node_modules/@stacksjs/bunpress/dist/bin/cli.js')
-    const hasLocalBunpress = await Bun.file(localBunpressCli).exists()
     const hasInstalledBunpress = await Bun.file(installedBunpressCli).exists()
-    const command = hasLocalBunpress
-      ? `bun ${localBunpressCli} build --dir ${docsDir} --outdir ${p.projectPath('dist/docs')}`
-      : hasInstalledBunpress
-        ? `bun ${installedBunpressCli} build --dir ${docsDir} --outdir ${p.projectPath('dist/docs')}`
-        : 'bunx @stacksjs/bunpress@0.1.5 build --dir ./docs --outdir ./dist/docs'
+    const bunpressArgs = hasInstalledBunpress
+      ? ['bun', installedBunpressCli, 'build', '--dir', docsDir, '--outdir', p.projectPath('dist/docs')]
+      : ['bunx', '@stacksjs/bunpress@0.1.5', 'build', '--dir', './docs', '--outdir', './dist/docs']
 
-    // Prefer the developer checkout in ~/Code/Tools/bunpress so deploys use
-    // the same docs engine being worked on locally. Always clear the old
-    // .bunpress output first so route shape changes cannot leave stale pages
-    // behind in production.
+    // Always clear the old .bunpress output first so route shape changes cannot
+    // leave stale pages behind in production.
     await rm(docsBuildDir, { recursive: true, force: true })
-    await runCommand(command, {
+    const docsProc = Bun.spawnSync(bunpressArgs, {
       cwd: p.projectPath(),
-      quiet: !isVerbose,
+      stdout: isVerbose ? 'inherit' : 'pipe',
+      stderr: isVerbose ? 'inherit' : 'pipe',
     })
-    docsSpinner.succeed(`Documentation built with BunPress${hasLocalBunpress ? ' (local checkout)' : ''}`)
+    if (docsProc.exitCode !== 0) {
+      const stderrText = new TextDecoder().decode(docsProc.stderr).trim()
+      throw new Error(stderrText || `BunPress exited with code ${docsProc.exitCode}`)
+    }
+    docsSpinner.succeed('Documentation built with BunPress')
   } catch (docsError: any) {
     // BunPress might not be installed - skip gracefully
     docsSpinner.stop()
     console.log(`⚠ Documentation build skipped: ${docsError.message}`)
-    if (isVerbose) log.debug('To build docs manually: cd ~/Code/Tools/bunpress && bun packages/bunpress/bin/cli.ts build --dir /path/to/docs --outdir /path/to/dist/docs')
+    if (isVerbose) log.debug('To build docs manually: bunx @stacksjs/bunpress build --dir ./docs --outdir ./dist/docs')
   }
 } else {
   if (isVerbose) log.debug('No docs directory found, skipping documentation build')
@@ -323,6 +322,9 @@ try {
 
     const ecrRepository = `${accountId}.dkr.ecr.${region}.amazonaws.com/${projectName}-${environment}-api`
     const imageTag = `${ecrRepository}:latest`
+    if (!/^[a-z0-9._:/-]+$/i.test(imageTag)) {
+      throw new Error(`Invalid Docker image tag: "${imageTag}"`)
+    }
 
     if (isVerbose) log.debug(`ECR repository: ${ecrRepository}`)
 
@@ -334,12 +336,11 @@ try {
     buildSpinner.start()
 
     try {
-      const { exec } = await import('node:child_process')
+      const { execFile } = await import('node:child_process')
       const { promisify } = await import('node:util')
-      const execAsync = promisify(exec)
+      const execFileAsync = promisify(execFile)
 
-      const buildCmd = `docker build --platform linux/amd64 -t ${imageTag} -f Dockerfile .`
-      const { stdout, stderr } = await execAsync(buildCmd, {
+      const { stdout, stderr } = await execFileAsync('docker', ['build', '--platform', 'linux/amd64', '-t', imageTag, '-f', 'Dockerfile', '.'], {
         cwd: p.projectPath(),
         env: process.env,
         maxBuffer: 1024 * 1024 * 10, // 10MB buffer for Docker output
@@ -443,12 +444,15 @@ try {
     pushSpinner.start()
 
     try {
-      const { exec } = await import('node:child_process')
+      const { execFile } = await import('node:child_process')
       const { promisify } = await import('node:util')
-      const execAsync = promisify(exec)
+      const execFileAsync = promisify(execFile)
 
-      const pushCmd = `docker push ${imageTag}`
-      await execAsync(pushCmd, { env: process.env })
+      await execFileAsync('docker', ['push', imageTag], {
+        env: process.env,
+        maxBuffer: 1024 * 1024 * 10,
+        timeout: 15 * 60 * 1000,
+      })
       pushSpinner.succeed(`Image pushed: ${imageTag}`)
     } catch (error: any) {
       pushSpinner.fail('Docker push failed')

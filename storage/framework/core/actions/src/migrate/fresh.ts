@@ -89,7 +89,14 @@ if ((migrateResult).isErr) {
   process.exit(1)
 }
 
-if (traitResult && !traitResult.success) {
+if (
+  (authResult && !authResult.success)
+  || (notifResult && !notifResult.success)
+  || (rbacResult && !rbacResult.success)
+  || (traitResult && !traitResult.success)
+  || (chainResult && !chainResult.success)
+  || !datetimeResult.success
+) {
   await log.flush()
   process.exit(1)
 }

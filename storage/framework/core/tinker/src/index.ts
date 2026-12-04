@@ -32,6 +32,8 @@ export interface TinkerConfig {
    * lines, frames out. With `eval` or `print`, evaluate that once and exit.
    */
   serve?: boolean
+  /** Optional setup script evaluated before `eval`/`print` or the interactive prompt */
+  setup?: string
   /** Evaluate a single expression and exit */
   eval?: string
   /** Evaluate and print a single expression, then exit */
@@ -285,6 +287,12 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
       terminal(`${renderValue(serialize(evaluation.value))}\n`)
   }
 
+  if (config.setup) {
+    const setupEval = await session.evaluate(config.setup)
+    if (!setupEval.ok)
+      report(setupEval, false)
+  }
+
   if (config.eval !== undefined || config.print !== undefined) {
     for (const warning of session.info.warnings)
       terminal(`\x1B[33m${warning}\x1B[0m\n`, 2)
@@ -357,7 +365,7 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
       }
       const evaluation = await session.evaluate(code)
       report(evaluation, true)
-      exitCode = evaluation.ok ? 0 : exitCode
+      exitCode = evaluation.ok ? 0 : 1
       reader.setPrompt('> ')
       reader.prompt()
     }

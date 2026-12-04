@@ -65,23 +65,23 @@ export interface ReplConfig extends TinkerConfig {
 export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: number }> {
   const { startTinker } = await import('@stacksjs/tinker')
 
-  // Build a chained eval string from loadFile + bootstrap + caller's
-  // `eval`. Only the original `eval` exits the REPL after running;
-  // bootstrap runs in interactive mode too (it just lands as setup).
-  let chainedEval = ''
+  // Build setup code from loadFile + bootstrap + showRoutes. Kept separate from
+  // `config.eval` so interactive sessions run setup and then open the prompt
+  // instead of exiting immediately.
+  let setupCode = ''
   if (config.loadFile) {
     const { readFileSync } = await import('node:fs')
     try {
-      chainedEval += `${readFileSync(config.loadFile, 'utf-8')}\n`
+      setupCode += `${readFileSync(config.loadFile, 'utf-8')}\n`
     }
     catch (err) {
       console.error(`Failed to load file: ${config.loadFile}`, err)
     }
   }
-  if (config.bootstrap) chainedEval += `${config.bootstrap}\n`
+  if (config.bootstrap) setupCode += `${config.bootstrap}\n`
   if (config.showRoutes) {
     // Print the route table once the REPL globals are wired up.
-    chainedEval += `try {
+    setupCode += `try {
       const { listRegisteredRoutes } = await import('@stacksjs/router')
       const rows = listRegisteredRoutes()
       if (rows.length === 0) {
@@ -92,11 +92,11 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
       }
     } catch (e) { console.warn('  (route introspection unavailable: ' + e.message + ')') }\n`
   }
-  if (config.eval) chainedEval += config.eval
 
   const tinkerConfig: TinkerConfig = {
     ...config,
-    eval: chainedEval || undefined,
+    setup: setupCode || config.setup || undefined,
+    eval: config.eval,
   }
 
   // Wrap startTinker so we always restore the terminal to cooked mode if

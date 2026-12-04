@@ -8,7 +8,7 @@ import { setEnvValue } from '@stacksjs/utils'
 
 // Bootstrap a `.env` from `.env.example` if the user hasn't created one yet —
 // the rest of the action writes the freshly-generated keys into that file.
-if (!existsSync('.env'))
+if (!existsSync(projectPath('.env')))
   await runCommand('cp .env.example .env', { cwd: projectPath() })
 
 // `APP_KEY` is the framework-wide symmetric secret (sessions, signed URLs,
@@ -30,10 +30,17 @@ const envText = (() => {
   catch { return '' }
 })()
 
+const envKeysText = (() => {
+  try { return readFileSync(projectPath('.env.keys'), 'utf-8') }
+  catch { return '' }
+})()
+
 const hasPublic = /^DOTENV_PUBLIC_KEY=.+$/m.test(envText)
 const hasPrivate = /^DOTENV_PRIVATE_KEY=.+$/m.test(envText)
-if (!hasPublic || !hasPrivate) {
+  || /^DOTENV_PRIVATE_KEY(?:_[A-Z0-9_]+)?=.+$/m.test(envKeysText)
+  || Boolean(process.env.DOTENV_PRIVATE_KEY)
+if (!hasPublic && !hasPrivate) {
   const { publicKey, privateKey } = generateKeypair()
-  if (!hasPublic) await (setEnvValue)('DOTENV_PUBLIC_KEY', publicKey)
-  if (!hasPrivate) await (setEnvValue)('DOTENV_PRIVATE_KEY', privateKey)
+  await (setEnvValue)('DOTENV_PUBLIC_KEY', publicKey)
+  await (setEnvValue)('DOTENV_PRIVATE_KEY', privateKey)
 }

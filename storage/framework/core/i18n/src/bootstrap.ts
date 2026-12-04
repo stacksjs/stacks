@@ -49,15 +49,19 @@ export function resolveRequestLocale(request?: Request): string {
   if (!available.size)
     available.add(defaultLocale)
 
-  const pick = (code: string): string => {
+  const matchAvailable = (code: string): string | null => {
     const normalized = code.trim().toLowerCase()
+    if (!normalized)
+      return null
     if (available.has(normalized))
       return normalized
     const short = normalized.split('-')[0]
     if (short && available.has(short))
       return short
-    return defaultLocale
+    return null
   }
+
+  const pick = (code: string): string => matchAvailable(code) ?? defaultLocale
 
   if (!request)
     return defaultLocale
@@ -89,10 +93,30 @@ export function resolveRequestLocale(request?: Request): string {
     return pick(match[1])
 
   const accept = request.headers.get('accept-language') ?? ''
-  for (const part of accept.split(',')) {
-    const tag = part.split(';')[0]?.trim()
-    if (tag)
-      return pick(tag)
+  if (accept) {
+    const weighted = accept
+      .split(',')
+      .map((part, index) => {
+        const segments = part.split(';').map(s => s.trim())
+        const tag = segments[0] ?? ''
+        let q = 1
+        for (const param of segments.slice(1)) {
+          const qMatch = /^q\s*=\s*([0-9.]+)$/i.exec(param)
+          if (qMatch?.[1]) {
+            const parsed = Number(qMatch[1])
+            q = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0
+          }
+        }
+        return { tag, q, index }
+      })
+      .filter(entry => entry.tag && entry.q > 0)
+      .sort((a, b) => (b.q - a.q) || (a.index - b.index))
+
+    for (const entry of weighted) {
+      const matched = matchAvailable(entry.tag)
+      if (matched)
+        return matched
+    }
   }
 
   return defaultLocale

@@ -47,9 +47,10 @@ if (!nameServers || nameServers.length === 0) {
   process.exit(1)
 }
 
-await updateNameservers(nameServers)
+await updateNameservers(nameServers, domain)
 
-const registrar: string = (await whois(domain, true)).parsedData.Registrar
+const whoisResult = await whois(domain, true).catch(() => null)
+const registrar: string = String(whoisResult?.parsedData?.Registrar ?? 'domain registrar')
 
 // usually for Route53 registered domains, we don't need to update create a hosted zone as it's already
 // done for us. But in case it's not, we still need to ensure it's created before we can deploy

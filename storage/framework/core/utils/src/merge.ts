@@ -60,7 +60,7 @@ export function mergeDefaults<T extends Record<string, any>>(
   obj: DeepPartial<T>,
   ...defaults: DeepPartial<T>[]
 ): T {
-  return merge<T>({} as DeepPartial<T>, ...defaults, obj)
+  return merge<T>({} as DeepPartial<T>, ...[...defaults].reverse(), obj)
 }
 
 /**

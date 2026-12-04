@@ -180,7 +180,7 @@ export class SlackInboxDriver implements InboxDriver {
       const bytes = await Bun.file(file.path).arrayBuffer()
       const name = file.name ?? file.path.split('/').pop() ?? 'file'
       const target = await this.api<{ upload_url: string, file_id: string }>('files.getUploadURLExternal', { filename: name, length: bytes.byteLength }, true)
-      const put = await this.fetch(target.upload_url, { method: 'POST', body: new Blob([bytes], { type: file.mimeType ?? 'application/octet-stream' }) })
+      const put = await this.fetch(target.upload_url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: new Blob([bytes], { type: file.mimeType ?? 'application/octet-stream' }) })
       if (!put.ok)
         throw new Error(`Slack did not take the upload of ${name}: ${put.status}`)
       uploaded.push({ id: target.file_id, title: name })
@@ -319,8 +319,8 @@ export class SlackInboxDriver implements InboxDriver {
     for (let attempt = 0; ; attempt++) {
       const body = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
       const response = post
-        ? await this.fetch(`${this.apiBase}/${method}`, { method: 'POST', headers: { 'authorization': `Bearer ${this.token}`, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(15_000) })
-        : await this.fetch(`${this.apiBase}/${method}?${body}`, { headers: { authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(15_000) })
+        ? await this.fetch(`${this.apiBase}/${method}`, { method: 'POST', redirect: 'error', headers: { 'authorization': `Bearer ${this.token}`, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(15_000) })
+        : await this.fetch(`${this.apiBase}/${method}?${body}`, { redirect: 'error', headers: { authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(15_000) })
       // Rate limited: Slack says how long to wait. Three tries, then give up.
       if (response.status === 429 && attempt < 3) {
         await Bun.sleep(Math.min(30, Number(response.headers.get('retry-after')) || 1) * 1000)

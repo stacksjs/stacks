@@ -39,6 +39,7 @@ async function send(path: string, body?: unknown): Promise<{ status: number, pay
   const response = await fetch(`http://buddy${path}`, {
     unix: daemonSocket(),
     method: body === undefined ? 'GET' : 'POST',
+    signal: AbortSignal.timeout(5_000),
     ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   } as RequestInit)
 

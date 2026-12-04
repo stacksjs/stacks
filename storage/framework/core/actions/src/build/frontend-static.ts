@@ -112,29 +112,42 @@ export async function buildFrontendStatic(options: BuildFrontendStaticOptions = 
       stxContent = stxContent.replace(/<script server>[\s\S]*?<\/script>\s*/, '')
     }
 
-    // 2. Replace {{ variable }} interpolations (simple top-level vars)
+    const escapeHtml = (input: string): string => input
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+
+    // 2. Replace {{ variable }} interpolations (HTML-escaped, own properties only)
     stxContent = stxContent.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, varName) => {
+      if (!Object.hasOwn(serverVars, varName))
+        return ''
       const val = serverVars[varName]
-      return val !== undefined && val !== null ? String(val) : ''
+      return val !== undefined && val !== null ? escapeHtml(String(val)) : ''
     })
 
     // 3. Process @foreach blocks
     const foreachRegex = /@foreach\s*\((\w+)\s+as\s+(\w+)\)([\s\S]*?)@endforeach/g
     stxContent = stxContent.replace(foreachRegex, (_, collectionName, itemVar, template) => {
-      const collection = serverVars[collectionName]
+      const collection = Object.hasOwn(serverVars, collectionName) ? serverVars[collectionName] : undefined
       if (!Array.isArray(collection) || collection.length === 0)
         return ''
 
       let rendered = ''
       for (const item of collection) {
         let itemHtml = template
-        // Replace {{ item.prop }}
+        // Replace {{ item.prop }} (HTML-escaped)
         itemHtml = itemHtml.replace(new RegExp(`\\{\\{\\s*${itemVar}\\.(\\w+)\\s*\\}\\}`, 'g'), (_match: string, prop: string) => {
+          if (!item || typeof item !== 'object' || !Object.hasOwn(item, prop))
+            return ''
           const val = (item as Record<string, any>)[prop]
-          return val !== undefined && val !== null ? String(val) : ''
+          return val !== undefined && val !== null ? escapeHtml(String(val)) : ''
         })
         // Replace {!! item.prop !!} (raw/unescaped HTML)
         itemHtml = itemHtml.replace(new RegExp(`\\{!!\\s*${itemVar}\\.(\\w+)\\s*!!\\}`, 'g'), (_match: string, prop: string) => {
+          if (!item || typeof item !== 'object' || !Object.hasOwn(item, prop))
+            return ''
           const val = (item as Record<string, any>)[prop]
           return val !== undefined && val !== null ? String(val) : ''
         })

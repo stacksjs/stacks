@@ -331,7 +331,9 @@ export async function generateCertificates(domain: string, verbose?: boolean): P
       verbose: verbose || false,
       subjectAltNames: [
         { type: 2, value: safeDomain },
-        { type: 2, value: `*.${safeDomain.split('.').slice(1).join('.')}` },
+        ...(safeDomain.split('.').length >= 3
+          ? [{ type: 2, value: `*.${safeDomain.split('.').slice(1).join('.')}` }]
+          : [{ type: 2, value: `*.${safeDomain}` }]),
         { type: 2, value: 'localhost' },
         { type: 2, value: '*.localhost' },
       ],
@@ -372,7 +374,14 @@ export async function generateCertificates(domain: string, verbose?: boolean): P
  * Complete SSL setup for development
  */
 export async function setupSSL(options: SSLSetupOptions = {}): Promise<boolean> {
-  const domain = options.domain || process.env.APP_URL?.replace(/^https?:\/\//, '') || 'stacks.localhost'
+  const rawUrl = options.domain || process.env.APP_URL || 'stacks.localhost'
+  let domain = rawUrl
+  try {
+    domain = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`).hostname
+  }
+  catch {
+    domain = rawUrl.replace(/^https?:\/\//i, '').split(/[/:?#]/)[0] || 'stacks.localhost'
+  }
 
   // Skip if domain is localhost
   if (domain === 'localhost' || domain.startsWith('localhost:')) {

@@ -108,8 +108,10 @@ async function loadDirectory(
       if (extensions.includes(ext)) {
         // File name (without extension) is the locale
         const locale = basename(entry.name, ext)
+        if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
+          continue
 
-        if (!translations[locale]) {
+        if (!Object.hasOwn(translations, locale)) {
           translations[locale] = {}
         }
 
@@ -117,11 +119,11 @@ async function loadDirectory(
 
         if (namespace) {
           // Nest under namespace
-          setNested(translations[locale], namespace, messages, namespaceSeparator)
+          setNested(translations[locale]!, namespace, messages, namespaceSeparator)
         }
         else {
           // Merge at root
-          translations[locale] = deepMerge(translations[locale], messages)
+          translations[locale] = deepMerge(translations[locale]!, messages)
         }
       }
     }
@@ -137,7 +139,10 @@ async function loadLocaleDirectory(
   translations: Translations,
   extensions: string[],
 ): Promise<void> {
-  if (!translations[locale]) {
+  if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
+    return
+
+  if (!Object.hasOwn(translations, locale)) {
     translations[locale] = {}
   }
 
@@ -151,16 +156,18 @@ async function loadLocaleDirectory(
 
     const fullPath = join(dir, entry.name)
     const namespace = basename(entry.name, ext)
+    if (!namespace || FORBIDDEN_NESTED_KEYS.has(namespace))
+      continue
 
     const messages = await loadFile(fullPath)
 
     // If the file is named after the locale (e.g., "en.json" in "en" folder), merge at root
     if (namespace === locale) {
-      translations[locale] = deepMerge(translations[locale], messages)
+      translations[locale] = deepMerge(translations[locale]!, messages)
     }
     else {
       // Otherwise, use filename as namespace
-      translations[locale][namespace] = messages
+      translations[locale]![namespace] = messages
     }
   }
 }
@@ -270,15 +277,19 @@ function deepMerge(target: TranslationMessages, source: TranslationMessages): Tr
   const result = { ...target }
 
   for (const key of Object.keys(source)) {
+    if (FORBIDDEN_NESTED_KEYS.has(key))
+      continue
     const sourceValue = source[key]
     if (sourceValue === undefined) continue
-    const targetValue = result[key]
+    const targetValue = Object.hasOwn(result, key) ? result[key] : undefined
 
     if (
       typeof sourceValue === 'object'
       && sourceValue !== null
+      && !Array.isArray(sourceValue)
       && typeof targetValue === 'object'
       && targetValue !== null
+      && !Array.isArray(targetValue)
     ) {
       result[key] = deepMerge(
         targetValue as TranslationMessages,

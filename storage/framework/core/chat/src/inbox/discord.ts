@@ -152,6 +152,8 @@ export class DiscordInboxDriver implements InboxDriver {
       const json = typeof init.body === 'string'
       const response = await this.fetch(`${this.apiBase}${path}`, {
         ...init,
+        redirect: 'error',
+        signal: init.signal ?? AbortSignal.timeout(15_000),
         headers: { ...this.headers(), ...(json ? { 'content-type': 'application/json' } : {}), ...(init.headers ?? {}) },
       })
       if (response.status === 429 && attempt < 3) {

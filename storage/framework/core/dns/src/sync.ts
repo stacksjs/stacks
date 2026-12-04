@@ -311,9 +311,10 @@ export async function dnsProviderForDomain(domain: string): Promise<DnsProvider 
 }
 
 function hostOf(domain: string, fqdn: string): string {
+  const normalizedDomain = normalizeName(domain)
   const name = normalizeName(fqdn)
-  if (name === normalizeName(domain)) return '@'
-  return name.endsWith(`.${normalizeName(domain)}`) ? name.slice(0, -(domain.length + 1)) : name
+  if (name === normalizedDomain) return '@'
+  return name.endsWith(`.${normalizedDomain}`) ? name.slice(0, -(normalizedDomain.length + 1)) : name
 }
 
 /**

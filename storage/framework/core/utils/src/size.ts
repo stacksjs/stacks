@@ -87,11 +87,10 @@ async function getAllJsFiles(dir: string): Promise<FileInfo[]> {
   const files: FileInfo[] = []
 
   try {
-    const entries = await Bun.$.throws(false)`find -- ${dir} -type f \\( -name "*.js" -o -name "*.mjs" -o -name "*.cjs" \\)`.text()
-
-    for (const entry of entries.split('\n').filter(Boolean)) {
-      const name = entry.replace(dir, '').replace(/^\//, '')
-      files.push({ name, path: entry })
+    const glob = new Bun.Glob('**/*.{js,mjs,cjs}')
+    for await (const relative of glob.scan({ cwd: dir, onlyFiles: true })) {
+      const normalizedDir = dir.replace(/\/+$/, '')
+      files.push({ name: relative, path: `${normalizedDir}/${relative}` })
     }
   }
   catch {

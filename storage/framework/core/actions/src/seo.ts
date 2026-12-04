@@ -230,8 +230,10 @@ export function resolveSeoOrigin(options: { seo?: SeoOptions, appUrl?: string, r
     return ''
 
   const url = new URL(options.request.url)
-  const host = options.request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || url.host
-  const proto = options.request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || url.protocol.replace(':', '')
+  const rawHost = options.request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ?? ''
+  const host = /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost) ? rawHost : url.host
+  const rawProto = options.request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase() ?? ''
+  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : url.protocol.replace(':', '')
   return `${proto}://${host}`
 }
 
@@ -554,8 +556,14 @@ export function createSiteSeoHandler(options: SiteSeoHandlerOptions = {}): (req:
       body = file === 'sitemap.xml'
         ? await buildSitemapXml({ root, seo, origin })
         : buildRobotsTxt({ seo, origin })
-      if (ttl > 0)
+      if (ttl > 0) {
+        if (cache.size >= 64) {
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined)
+            cache.delete(oldest)
+        }
         cache.set(key, { at: Date.now(), body })
+      }
     }
 
     return new Response(req.method === 'HEAD' ? null : body, {

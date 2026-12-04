@@ -153,14 +153,16 @@ export class DateTime {
 
   addMonths(n: number): DateTime {
     const d = new Date(this.date)
+    const day = d.getDate()
+    d.setDate(1)
     d.setMonth(d.getMonth() + n)
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+    d.setDate(Math.min(day, lastDay))
     return new DateTime(d)
   }
 
   addYears(n: number): DateTime {
-    const d = new Date(this.date)
-    d.setFullYear(d.getFullYear() + n)
-    return new DateTime(d)
+    return this.addMonths(n * 12)
   }
 
   subSeconds(n: number): DateTime { return this.addSeconds(-n) }
