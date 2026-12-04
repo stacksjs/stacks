@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.777...v0.75.778)
+
+## ✨ Features
+
+- **payments**: reportOverageSlice takes its reporter, and concurrent runs record a slice once ([99e7589](https://github.com/stacksjs/stacks/commit/99e7589)) _(by Chris Breuer)_
+- **support-elements**: add @stacksjs/support-elements core package ([f8418ce](https://github.com/stacksjs/stacks/commit/f8418ce)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.776...v0.75.777)
 
 ## ✨ Features
