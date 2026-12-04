@@ -19,6 +19,9 @@ export interface FrameworkSchema {
     subject_id: number
     causer: string
     properties: string
+    team_id: number
+    request_id: string
+    changes: string
     ip_address: string
     user_id: number
   }
@@ -34,6 +37,27 @@ export interface FrameworkSchema {
     value: number
     currency: string
     properties: string
+  }
+  api_keys: {
+    // columns
+    id: number
+    created_at: string
+    updated_at: string | null
+    uuid: string
+    owner_type: string
+    owner_id: string
+    name: string
+    kind: string
+    prefix: string
+    key_hash: string
+    hint: string
+    scopes: string
+    allowed_origins: string
+    allowed_ips: string
+    expires_at: string
+    last_used_at: string
+    revoked_at: string
+    suspended_at: string
   }
   auction_items: {
     // columns
@@ -337,6 +361,7 @@ export interface FrameworkSchema {
     shipping_city: string
     shipping_state: string
     shipping_zip: string
+    discount_code: string | null
     customer_id: number
     coupon_id: number
   }
@@ -357,8 +382,8 @@ export interface FrameworkSchema {
   categorizable_models: {
     // columns
     id: number
-    category_id: number
     categorizable_id: number
+    category_id: number
     categorizable_type: string
     created_at: string
     updated_at: string | null
@@ -619,6 +644,39 @@ export interface FrameworkSchema {
     automatic_delivery: number
     status: "active" | "inactive"
   }
+  discounts: {
+    // columns
+    id: number
+    uuid: string
+    created_at: string
+    updated_at: string | null
+    title: string
+    code: string | null
+    type: "percentage" | "fixed_amount" | "buy_x_get_y" | "volume" | "free_shipping"
+    value: number
+    scope: "product" | "order" | null
+    per_item: number
+    target: string | null
+    buy_quantity: number | null
+    buy_target: string | null
+    get_quantity: number | null
+    get_target: string | null
+    get_percent: number | null
+    max_applications: number | null
+    tiers: string | null
+    max_shipping: number | null
+    minimum_subtotal: number | null
+    minimum_quantity: number | null
+    max_amount: number | null
+    combines_with_product: number
+    combines_with_order: number
+    combines_with_shipping: number
+    usage_limit: number | null
+    usage_count: number
+    is_active: number
+    starts_at: string | null
+    ends_at: string | null
+  }
   email_idempotency: {
     // columns
     id: number
@@ -854,6 +912,21 @@ export interface FrameworkSchema {
     name: string
     color: string
   }
+  license_activations: {
+    // columns
+    id: number
+    created_at: string
+    updated_at: string | null
+    device_hash: string
+    device_name: string | null
+    platform: string | null
+    app_version: string | null
+    license_seat_id: number | null
+    first_seen_at: string
+    last_seen_at: string
+    released_at: string | null
+    license_key_id: number
+  }
   license_keys: {
     // columns
     id: number
@@ -862,11 +935,35 @@ export interface FrameworkSchema {
     updated_at: string | null
     key: string
     template: "Standard License" | "Premium License" | "Enterprise License"
-    expiry_date: string
-    status: "active" | "inactive" | "unassigned"
+    expiry_date: string | null
+    status: "active" | "inactive" | "unassigned" | "revoked" | "refunded"
+    tier: "standard" | "lifetime" | "team"
+    updates_until: string | null
+    max_devices: number
+    seats: number
+    email: string | null
+    purchase_reference: string | null
+    payment_reference: string | null
+    provider: string | null
+    amount_paid: number | null
+    amount_refunded: number
+    currency: string | null
+    revoked_at: string | null
     customer_id: number
     product_id: number
     order_id: number
+    team_id: number
+  }
+  license_seats: {
+    // columns
+    id: number
+    created_at: string
+    updated_at: string | null
+    email: string
+    assigned_at: string
+    license_key_id: number
+    team_member_id: number
+    user_id: number
   }
   logs: {
     // columns
@@ -1078,6 +1175,39 @@ export interface FrameworkSchema {
     customer_id: number
     coupon_id: number
   }
+  outbound_webhook_deliveries: {
+    // columns
+    id: string
+    endpoint_id: string
+    event: string
+    message_id: string
+    payload: string
+    payload_hash: string
+    attempt: number
+    status: string
+    status_code: number
+    duration_ms: number
+    response_excerpt: string
+    scheduled_at: number | bigint
+    completed_at: number | bigint
+    created_at: number | bigint
+  }
+  outbound_webhook_endpoints: {
+    // columns
+    id: string
+    owner_type: string
+    owner_id: string
+    url: string
+    events: string
+    secret: string
+    previous_secret: string
+    previous_secret_expires_at: number | bigint
+    status: string
+    failure_count: number
+    disabled_at: number | bigint
+    disabled_reason: string
+    created_at: number | bigint
+  }
   page_revisions: {
     // columns
     id: number
@@ -1209,6 +1339,49 @@ export interface FrameworkSchema {
     auction_id: number
     customer_id: number
   }
+  post_purchase_offer_responses: {
+    // columns
+    id: number
+    created_at: string
+    updated_at: string | null
+    status: "viewed" | "pending" | "accepted" | "declined" | "failed"
+    product_id: number
+    variant_id: number | null
+    quantity: number | null
+    unit_price: number | null
+    compare_at_price: number | null
+    amount: number | null
+    currency: string | null
+    payment_reference: string | null
+    payment_provider: string | null
+    failure_reason: string | null
+    order_item_id: number | null
+    responded_at: string | null
+    post_purchase_offer_id: number
+    order_id: number
+  }
+  post_purchase_offers: {
+    // columns
+    id: number
+    uuid: string
+    created_at: string
+    updated_at: string | null
+    name: string
+    headline: string | null
+    message: string | null
+    product_ids: string
+    discount_percent: number
+    min_quantity: number
+    default_quantity: number
+    max_quantity: number | null
+    trigger_product_ids: string | null
+    min_order_total: number | null
+    window_minutes: number
+    priority: number
+    is_active: number
+    starts_at: string | null
+    ends_at: string | null
+  }
   posts: {
     // columns
     id: number
@@ -1293,6 +1466,29 @@ export interface FrameworkSchema {
     category_id: number
     manufacturer_id: number
   }
+  quarantined_files: {
+    // columns
+    id: number
+    uuid: string
+    created_at: string
+    updated_at: string | null
+    quarantine_id: string
+    original_disk: string
+    original_path: string
+    original_name: string
+    quarantine_disk: string
+    storage_key: string
+    size: number
+    sha256: string
+    signature: string
+    verdict: string
+    driver: string
+    surface: string
+    uploader: string
+    status: string
+    quarantined_at: string
+    restored_at: string
+  }
   query_logs: {
     // columns
     id: number
@@ -1329,6 +1525,12 @@ export interface FrameworkSchema {
     window_start: string
     paused_at: string | null
     resume_at: string | null
+  }
+  queue_workers: {
+    // columns
+    worker_id: string
+    snapshot: string
+    heartbeat_at: number | bigint
   }
   receipts: {
     // columns
@@ -1395,7 +1597,7 @@ export interface FrameworkSchema {
     created_at: string
     updated_at: string | null
     deleted_at: string | null
-    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD"
+    method: string
     path: string
     status_code: number
     duration_ms: number
@@ -1616,6 +1818,8 @@ export interface FrameworkSchema {
     trial_ends_at: string
     ends_at: string
     last_used_at: string
+    owner_type: string
+    owner_id: string
     user_id: number
   }
   taggable_models: {
@@ -1729,7 +1933,7 @@ export interface FrameworkSchema {
     uuid: string
     created_at: string
     updated_at: string | null
-    meter: "contacts" | "email_sends" | "sms_segments" | "ai_generations" | "storage_bytes"
+    meter: "contacts" | "email_sends" | "sms_segments" | "ai_generations" | "storage_bytes" | "requests" | "seats"
     quantity: number
     idempotency_key: string
     metadata: unknown
@@ -1756,6 +1960,7 @@ export interface FrameworkSchema {
     updated_at: string | null
     email_verified_at: string | null
     password_changed_at: string | null
+    last_login_at: string | null
     two_factor_secret: string | null
     two_factor_enabled: number | null
     two_factor_last_used_step: number | null
