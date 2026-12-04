@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.767...v0.75.768)
+
+## ✨ Features
+
+- **skills**: sync all upstream skill ports and optimize for Claude, Codex, and Antigravity ([3e5e005](https://github.com/stacksjs/stacks/commit/3e5e005)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **cli**: await log.error before exiting in api-key revoke, cdn purge, webhook prune and make:hq-service ([5c12611](https://github.com/stacksjs/stacks/commit/5c12611)) _(by Chris Breuer)_ ([#3585](https://github.com/stacksjs/stacks/issues/3585))
+- **database**: named connections name their database beside the URL ([db162e6](https://github.com/stacksjs/stacks/commit/db162e6)) _(by Chris Breuer)_
+- **payments**: send decimal amounts to Stripe 23 as Stripe.Decimal ([2b94a85](https://github.com/stacksjs/stacks/commit/2b94a85)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **action-runner**: import @stacksjs/actions/run-action instead of root barrel ([4a1f2c5](https://github.com/stacksjs/stacks/commit/4a1f2c5)) _(by Chris Breuer)_
+- **desktop**: default macOS DMGs to ULMO (LZMA) and lazy-load build/S3 SDKs ([e1e6d4a](https://github.com/stacksjs/stacks/commit/e1e6d4a)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **auth**: the two-factor state fixture brings its own app key ([23a8c7f](https://github.com/stacksjs/stacks/commit/23a8c7f)) _(by Chris Breuer)_ ([#3598](https://github.com/stacksjs/stacks/issues/3598))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.766...v0.75.767)
 
 ## ✨ Features
