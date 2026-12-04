@@ -68,7 +68,7 @@ export class CommsHqDriver extends BaseEmailDriver {
   }
 
   /** What is posted for a message. Kept apart from `send` so it can be read without a network. */
-  public body(message: EmailMessage, html: string | undefined): CommsHqSendBody {
+  public body(message: EmailMessage, html: string | undefined, text?: string): CommsHqSendBody {
     const from: EmailAddress | undefined = message.from ?? (config.email?.from?.address
       ? { name: config.email.from.name, address: config.email.from.address }
       : undefined)
@@ -76,6 +76,7 @@ export class CommsHqDriver extends BaseEmailDriver {
     const cc = this.formatAddresses(message.cc)
     const bcc = this.formatAddresses(message.bcc)
     const safeHeaders = filterStringHeaders(message.headers)
+    const finalText = text ?? message.text
     return {
       ...(from ? { from: { name: from.name, address: from.address } } : {}),
       to: this.formatAddresses(message.to),
@@ -84,7 +85,7 @@ export class CommsHqDriver extends BaseEmailDriver {
       ...(replyTo.length ? { replyTo } : {}),
       subject: message.subject,
       ...(html ? { html } : {}),
-      ...(message.text ? { text: message.text } : {}),
+      ...(finalText ? { text: finalText } : {}),
       ...(safeHeaders && Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}),
       ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
     }
@@ -104,16 +105,19 @@ export class CommsHqDriver extends BaseEmailDriver {
         throw new Error('[commshq] Attachments are not supported by the CommsHQ send endpoint yet. Send this message with the smtp driver: mail.use(\'smtp\').')
 
       let html = message.html
+      let text = message.text
       if (message.template) {
         const rendered = await templateByName(message.template, options)
-        if (rendered && 'html' in rendered)
-          html = rendered.html
+        if (rendered && 'html' in rendered) {
+          html = rendered.html || html
+          text = text || rendered.text
+        }
       }
 
       const response = await fetch(`${url}/api/v1/send`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(this.body(message, html)),
+        body: JSON.stringify(this.body(message, html, text)),
         signal: AbortSignal.timeout(20_000),
       })
       const answer = await response.json().catch(() => null) as { id?: string, error?: string } | null

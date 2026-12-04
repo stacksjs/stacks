@@ -222,10 +222,18 @@ export function isTrustedSnsUrl(rawUrl: string, allowlist: RegExp = DEFAULT_SNS_
   return true
 }
 
+const MAX_CERT_BYTES = 64 * 1024
+
 async function defaultCertFetcher(url: string): Promise<string> {
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`SNS cert fetch returned ${res.status}`)
-  return await res.text()
+  const declared = Number(res.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > MAX_CERT_BYTES)
+    throw new Error('SNS cert exceeds maximum size')
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  if (bytes.byteLength > MAX_CERT_BYTES)
+    throw new Error('SNS cert exceeds maximum size')
+  return new TextDecoder().decode(bytes)
 }
 
 /**

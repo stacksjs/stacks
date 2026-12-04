@@ -62,17 +62,20 @@ export class SESDriver extends BaseEmailDriver {
 
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
+      let textContent: string | undefined
       if (message.template) {
         const templ = await templateByName(message.template, options)
         if (templ && 'html' in templ) {
           htmlContent = templ.html
+          textContent = templ.text
         }
       }
 
-      // Use template HTML if available, otherwise use direct HTML from message
+      // Use template HTML/text if available, otherwise use direct values from message
       const finalHtml = htmlContent || message.html
+      const finalText = message.text || textContent
 
-      if (!finalHtml && !message.text) {
+      if (!finalHtml && !finalText) {
         throw new Error('Email must have either HTML or text content')
       }
 
@@ -102,7 +105,7 @@ export class SESDriver extends BaseEmailDriver {
           replyTo: replyToAddresses.length > 0 ? replyToAddresses.join(', ') : undefined,
           customHeaders,
           subject: message.subject,
-          text: message.text,
+          text: finalText,
           html: finalHtml,
           attachments: message.attachments,
           messageIdDomain: config.email.domain,
@@ -127,8 +130,8 @@ export class SESDriver extends BaseEmailDriver {
       if (finalHtml) {
         body.Html = { Charset: config.email.charset || 'UTF-8', Data: finalHtml }
       }
-      if (message.text) {
-        body.Text = { Charset: config.email.charset || 'UTF-8', Data: message.text }
+      if (finalText) {
+        body.Text = { Charset: config.email.charset || 'UTF-8', Data: finalText }
       }
 
       const result = await client.sendEmail({

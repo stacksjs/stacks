@@ -159,15 +159,18 @@ export class SMTPDriver extends BaseEmailDriver {
 
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
+      let textContent: string | undefined
       if (message.template) {
         const templ = await templateByName(message.template, options)
         if (templ && 'html' in templ) {
           htmlContent = templ.html
+          textContent = templ.text
         }
       }
 
-      // Use template HTML if available, otherwise use direct HTML from message
+      // Use template HTML/text if available, otherwise use direct values from message
       const finalHtml = htmlContent || message.html
+      const finalText = message.text || textContent
 
       const fromAddress = message.from?.address || config.email.from?.address || ''
       const fromName = message.from?.name || config.email.from?.name || ''
@@ -188,7 +191,7 @@ export class SMTPDriver extends BaseEmailDriver {
         replyTo: replyToAddresses.length > 0 ? replyToAddresses.join(', ') : undefined,
         customHeaders: filterStringHeaders(message.headers),
         subject: message.subject,
-        text: message.text,
+        text: finalText,
         html: finalHtml,
         attachments: message.attachments,
         messageIdDomain: config.email.domain,
@@ -234,8 +237,14 @@ export class SMTPDriver extends BaseEmailDriver {
 
       const originalResolve = resolve
       const originalReject = reject
-      resolve = (value: string | PromiseLike<string>) => { clearTimeout(timeout); originalResolve(value) }
-      reject = (reason?: unknown) => { clearTimeout(timeout); originalReject(reason) }
+      resolve = (value: string | PromiseLike<string>) => {
+        clearTimeout(timeout)
+        originalResolve(value)
+      }
+      reject = (reason?: unknown) => {
+        clearTimeout(timeout)
+        originalReject(reason)
+      }
 
       let buffer = ''
       const _currentCommand = ''

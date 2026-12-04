@@ -47,15 +47,18 @@ export class MailgunDriver extends BaseEmailDriver {
 
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
+      let textContent: string | undefined
       if (message.template) {
         const templ = await templateByName(message.template, options)
         if (templ && 'html' in templ) {
           htmlContent = templ.html
+          textContent = templ.text
         }
       }
 
-      // Use template HTML if available, otherwise use direct HTML from message
+      // Use template HTML/text if available, otherwise use direct values from message
       const finalHtml = htmlContent || message.html
+      const finalText = message.text || textContent
 
       const formData = new FormData()
       const fromAddress = {
@@ -104,8 +107,8 @@ export class MailgunDriver extends BaseEmailDriver {
         formData.append('html', finalHtml)
       }
 
-      if (message.text)
-        formData.append('text', message.text)
+      if (finalText)
+        formData.append('text', finalText)
 
       // Handle attachments
       if (message.attachments) {
@@ -183,15 +186,19 @@ export class MailgunDriver extends BaseEmailDriver {
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => '')
-        throw new Error(`Mailgun API error: ${response.status} - ${errorText}`)
+        const err = new Error(`Mailgun API error: ${response.status} - ${errorText}`) as Error & { status?: number }
+        err.status = response.status
+        throw err
       }
 
-      const data = await response.json() as MailgunResponse
+      const data = await response.json().catch(() => ({ id: '', message: '' })) as MailgunResponse
       log.info(`[${this.name}] Email sent successfully`, { attempt, messageId: data.id })
       return data
     }
     catch (error) {
-      if (attempt < (config.services.mailgun?.maxRetries ?? 3)) {
+      const status = (error as { status?: number })?.status
+      const nonRetryable = typeof status === 'number' && status >= 400 && status < 500 && status !== 429
+      if (!nonRetryable && attempt < (config.services.mailgun?.maxRetries ?? 3)) {
         const retryTimeout = config.services.mailgun?.retryTimeout ?? 1000
         log.warn(`[${this.name}] Email send failed, retrying (${attempt}/${config.services.mailgun?.maxRetries ?? 3})`)
         await new Promise(resolve => setTimeout(resolve, retryTimeout))

@@ -70,6 +70,18 @@ export interface MimeMessageOptions {
  *     - multipart/mixed envelope wrapping the body (alternative or
  *       single-part) + one part per attachment
  */
+const PROTECTED_MIME_HEADERS = new Set([
+  'from',
+  'to',
+  'cc',
+  'bcc',
+  'subject',
+  'mime-version',
+  'date',
+  'content-type',
+  'content-transfer-encoding',
+])
+
 export function buildMimeMessage(options: MimeMessageOptions): string {
   const {
     from,
@@ -90,6 +102,8 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   for (const [name, value] of Object.entries(customHeaders ?? {})) {
     if (!isHeaderName(name))
       throw new Error('Email custom header name contains forbidden characters')
+    if (PROTECTED_MIME_HEADERS.has(name.toLowerCase()))
+      throw new Error(`Email custom header "${name}" cannot override a protected MIME header`)
     assertHeaderValue(value, name)
   }
   const lines: string[] = []
@@ -169,6 +183,11 @@ function pushBodyParts(
     lines.push('')
     lines.push(text)
   }
+  else {
+    lines.push('Content-Type: text/plain; charset=UTF-8')
+    lines.push('Content-Transfer-Encoding: 7bit')
+    lines.push('')
+  }
 }
 
 /**
@@ -186,9 +205,10 @@ function pushAttachmentPart(lines: string[], attachment: EmailAttachment): void 
   if (attachment.contentType)
     assertHeaderValue(attachment.contentType, 'attachment content type')
   const contentType = attachment.contentType || 'application/octet-stream'
-  const safeFilename = encodeRfc2047IfNeeded(
-    attachment.filename.replace(/\\/g, '\\\\').replace(/"/g, '\\"'),
-  )
+  const encoded = encodeRfc2047IfNeeded(attachment.filename)
+  const safeFilename = encoded.startsWith('=?UTF-8?B?')
+    ? encoded
+    : encoded.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   lines.push(`Content-Type: ${contentType}; name="${safeFilename}"`)
   lines.push(`Content-Disposition: attachment; filename="${safeFilename}"`)
   lines.push('Content-Transfer-Encoding: base64')

@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
+import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 import { SMTPDriver } from './smtp'
 
@@ -75,13 +76,14 @@ export class StacksMailDriver extends BaseEmailDriver {
       ?? '',
     ).trim()
 
-    const timeoutMs = this.options.timeoutMs ?? Number(process.env.STACKS_MAIL_TIMEOUT_MS || 10_000)
+    const rawTimeout = this.options.timeoutMs ?? Number(process.env.STACKS_MAIL_TIMEOUT_MS || 10_000)
+    const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : 10_000
     const fallbackToSmtp = this.options.fallbackToSmtp ?? (process.env.STACKS_MAIL_SMTP_FALLBACK !== 'false')
 
     return { apiUrl, apiKey, tenant, timeoutMs, fallbackToSmtp }
   }
 
-  public payload(message: EmailMessage, html: string | undefined): StacksMailSendPayload {
+  public payload(message: EmailMessage, html: string | undefined, text?: string): StacksMailSendPayload {
     const from: EmailAddress | undefined = message.from ?? (config.email?.from?.address
       ? { name: config.email.from.name, address: config.email.from.address }
       : undefined)
@@ -89,6 +91,8 @@ export class StacksMailDriver extends BaseEmailDriver {
     const cc = this.formatAddresses(message.cc)
     const bcc = this.formatAddresses(message.bcc)
     const { tenant } = this.settings()
+    const safeHeaders = filterStringHeaders(message.headers)
+    const finalText = text ?? message.text
 
     return {
       ...(from ? { from: { name: from.name, address: from.address } } : {}),
@@ -98,8 +102,8 @@ export class StacksMailDriver extends BaseEmailDriver {
       ...(replyTo.length ? { replyTo } : {}),
       subject: message.subject,
       ...(html ? { html } : {}),
-      ...(message.text ? { text: message.text } : {}),
-      ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}),
+      ...(finalText ? { text: finalText } : {}),
+      ...(safeHeaders && Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}),
       ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
       ...(tenant ? { tenant } : {}),
     }
@@ -128,12 +132,14 @@ export class StacksMailDriver extends BaseEmailDriver {
       }
 
       let html = message.html
-      if (message.template && !html) {
+      let text = message.text
+      if (message.template && (!html || !text)) {
         const rendered = await templateByName(message.template, options)
-        html = rendered.html
+        if (!html) html = rendered.html
+        if (!text) text = rendered.text
       }
 
-      const body = this.payload(message, html)
+      const body = this.payload(message, html, text)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       try {

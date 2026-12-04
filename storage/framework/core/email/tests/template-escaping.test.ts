@@ -74,18 +74,20 @@ describe('template variable HTML escaping (stacksjs/stacks#1871 M-1)', () => {
     expect(html).toContain('<i>i</i>')
   })
 
-  it('preserves the existing multi-pass replacement behaviour (documented quirk)', () => {
-    // The replacement loop is multi-pass — a variable whose value
-    // happens to look like another variable token gets resolved on the
-    // next iteration. Not great for security in general (and worth a
-    // follow-up), but out of scope for M-1 which is purely about HTML
-    // escaping of user-controlled values. This test pins the current
-    // behavior so a future single-pass refactor surfaces the change.
+  it('performs single-pass replacement so variable values cannot trigger nested token substitution', () => {
     const { html } = renderHtml('<p>{{ outer }}</p>', {
       outer: '{{ injection }}',
       injection: 'should-not-appear',
     })
-    expect(html).toContain('should-not-appear')
+    expect(html).not.toContain('should-not-appear')
+    expect(html).toContain('{{ injection }}')
+  })
+
+  it('preserves literal dollar replacement patterns like $$ and $& in variable values', () => {
+    const { html } = renderHtml('<p>{{ price }}</p>', {
+      price: '$$100 and $&',
+    })
+    expect(html).toBe('<p>$$100 and $&amp;</p>')
   })
 })
 

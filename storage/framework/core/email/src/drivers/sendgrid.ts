@@ -32,32 +32,35 @@ export class SendGridDriver extends BaseEmailDriver {
 
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
+      let textContent: string | undefined
       if (message.template) {
         const templ = await templateByName(message.template, options)
         if (templ && 'html' in templ) {
           htmlContent = templ.html
+          textContent = templ.text
         }
       }
 
-      // Use template HTML if available, otherwise use direct HTML from message
+      // Use template HTML/text if available, otherwise use direct values from message
       const finalHtml = htmlContent || message.html
+      const finalText = message.text || textContent
 
       // Prepare content array based on available content
       const content = []
+
+      // Add text content first (RFC 2046 multipart/alternative ordering; SendGrid recommends text/plain before text/html)
+      if (finalText) {
+        content.push({
+          type: 'text/plain',
+          value: finalText,
+        })
+      }
 
       // Add HTML content if available
       if (finalHtml) {
         content.push({
           type: 'text/html',
           value: finalHtml,
-        })
-      }
-
-      // Add text content if available
-      if (message.text) {
-        content.push({
-          type: 'text/plain',
-          value: message.text,
         })
       }
 
@@ -99,7 +102,7 @@ export class SendGridDriver extends BaseEmailDriver {
           attachments: message.attachments.map(attachment => ({
             filename: attachment.filename,
             content: typeof attachment.content === 'string'
-              ? attachment.content
+              ? Buffer.from(attachment.content, 'utf-8').toString('base64')
               : this.arrayBufferToBase64(attachment.content),
             type: attachment.contentType,
             disposition: 'attachment',

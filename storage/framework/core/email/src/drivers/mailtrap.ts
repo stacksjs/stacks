@@ -81,8 +81,9 @@ export class MailtrapDriver extends BaseEmailDriver {
       if (message.template)
         templ = await templateByName(message.template, options)
 
-      // Use template HTML if available, otherwise use direct HTML from message
+      // Use template HTML/text if available, otherwise use direct values from message
       const htmlContent = templ?.html || message.html
+      const textContent = message.text || templ?.text
 
       // Mailtrap's REST surface accepts a single reply_to object
       // (stacksjs/stacks#1871 M-4) and arbitrary outgoing headers via
@@ -103,12 +104,12 @@ export class MailtrapDriver extends BaseEmailDriver {
         ...(customHeaders ? { headers: customHeaders } : {}),
         subject: message.subject,
         ...(htmlContent && { html: htmlContent }),
-        ...(message.text && { text: message.text }),
+        ...(textContent && { text: textContent }),
         ...(message.attachments && {
           attachments: message.attachments.map(attachment => ({
             filename: attachment.filename,
             content: typeof attachment.content === 'string'
-              ? attachment.content
+              ? Buffer.from(attachment.content, 'utf-8').toString('base64')
               : this.arrayBufferToBase64(attachment.content),
             type: attachment.contentType || 'application/octet-stream',
           })),
@@ -180,6 +181,7 @@ export class MailtrapDriver extends BaseEmailDriver {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30_000),
       })
 
       if (!response.ok) {

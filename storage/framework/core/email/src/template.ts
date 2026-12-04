@@ -3,7 +3,7 @@ import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { fs } from '@stacksjs/storage'
 import { defaultsResourcesPath, resolveModulePath, resourcesPath, storagePath } from '@stacksjs/path'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { inlineCss, shouldInlineByDefault } from './css-inliner'
 
 export interface TemplateResult {
@@ -153,16 +153,10 @@ export function escapeHtml(input: string): string {
  * See stacksjs/stacks#1871 M-1.
  */
 function replaceVariables(html: string, variables: TemplateVariables): string {
-  let result = html
-
-  for (const [key, value] of Object.entries(variables)) {
-    // Replace {{ variable }} syntax (with optional whitespace)
-    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const regex = new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g')
-    result = result.replace(regex, renderTemplateValue(value))
-  }
-
-  return result
+  return html.replace(/\{\{\s*([^{}\s]+)\s*\}\}/g, (match, key: string) => {
+    if (!Object.prototype.hasOwnProperty.call(variables, key)) return match
+    return renderTemplateValue(variables[key])
+  })
 }
 
 /**
@@ -205,10 +199,21 @@ function stxProps(value: TemplateVariableValue): unknown {
  * copy of the same name, so projects can override a shipped .stx
  * template with their own .html one (stacksjs/stacks#1944).
  */
-const templateRoots: Array<(relativePath: string) => string> = [
-  relativePath => resourcesPath(join('emails', relativePath)),
-  relativePath => defaultsResourcesPath(join('emails', relativePath)),
+const templateRoots: Array<() => string> = [
+  () => resourcesPath('emails'),
+  () => defaultsResourcesPath('emails'),
 ]
+
+function resolveWithinRoot(baseDir: string, relativePath: string): string | null {
+  if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || relativePath.startsWith('/'))
+    return null
+  const rootDir = resolve(baseDir)
+  const fullPath = resolve(rootDir, relativePath)
+  const rel = relative(rootDir, fullPath)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel))
+    return null
+  return fullPath
+}
 
 /**
  * Resolve a template file path, preferring .stx over .html within
@@ -302,26 +307,27 @@ function resolveTemplatePath(templateName: string): { path: string, type: 'stx' 
     }
   }
 
-  for (const root of templateRoots) {
+  for (const rootDir of templateRoots) {
+    const base = rootDir()
     // If already has extension, use as-is
     if (templateName.endsWith('.stx')) {
-      const fullPath = root(templateName)
-      if (fs.existsSync(fullPath)) return { path: fullPath, type: 'stx' }
+      const fullPath = resolveWithinRoot(base, templateName)
+      if (fullPath && fs.existsSync(fullPath)) return { path: fullPath, type: 'stx' }
       continue
     }
 
     if (templateName.endsWith('.html')) {
-      const fullPath = root(templateName)
-      if (fs.existsSync(fullPath)) return { path: fullPath, type: 'html' }
+      const fullPath = resolveWithinRoot(base, templateName)
+      if (fullPath && fs.existsSync(fullPath)) return { path: fullPath, type: 'html' }
       continue
     }
 
     // Bare name: try .stx first, then .html within this root
-    const stxPath = root(`${templateName}.stx`)
-    if (fs.existsSync(stxPath)) return { path: stxPath, type: 'stx' }
+    const stxPath = resolveWithinRoot(base, `${templateName}.stx`)
+    if (stxPath && fs.existsSync(stxPath)) return { path: stxPath, type: 'stx' }
 
-    const htmlPath = root(`${templateName}.html`)
-    if (fs.existsSync(htmlPath)) return { path: htmlPath, type: 'html' }
+    const htmlPath = resolveWithinRoot(base, `${templateName}.html`)
+    if (htmlPath && fs.existsSync(htmlPath)) return { path: htmlPath, type: 'html' }
   }
 
   return null
@@ -337,9 +343,9 @@ function resolveTemplatePath(templateName: string): { path: string, type: 'stx' 
 function loadHtmlTemplate(templatePath: string): string | null {
   const path = templatePath.endsWith('.html') ? templatePath : `${templatePath}.html`
 
-  for (const root of templateRoots) {
-    const fullPath = root(path)
-    if (fs.existsSync(fullPath))
+  for (const rootDir of templateRoots) {
+    const fullPath = resolveWithinRoot(rootDir(), path)
+    if (fullPath && fs.existsSync(fullPath))
       return fs.readFileSync(fullPath, 'utf-8')
   }
 
