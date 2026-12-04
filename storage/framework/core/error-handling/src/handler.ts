@@ -23,15 +23,27 @@ export interface ErrorContext extends ErrorReportContext {}
 
 type ErrorMessage = string
 
+function safeStringifyValue(value: unknown): string {
+  if (typeof value === 'string')
+    return value
+  if (typeof value === 'bigint')
+    return `${value}n`
+  try {
+    return JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? `${v}n` : v)) ?? String(value)
+  }
+  catch {
+    return String(value)
+  }
+}
+
 export class ErrorHandler {
   static isTestEnvironment = false
   static shouldExitProcess = false
 
-  static handle(err: Error | ErrorMessage | unknown, options?: LogErrorOptions): Error {
-    if (!this.isTestEnvironment)
-      this.shouldExitProcess = options?.shouldExit === true
+  static handle(err: Error | ErrorMessage | unknown, options?: LogErrorOptions & { skipFileWrite?: boolean }): Error {
+    const shouldExit = !this.isTestEnvironment && options?.shouldExit === true
     if (options?.silent !== true)
-      this.writeErrorToConsole(err)
+      this.writeErrorToConsole(err, shouldExit)
 
     let errorMessage: string
 
@@ -46,12 +58,7 @@ export class ErrorHandler {
       errorMessage = err
     }
     else {
-      try {
-        errorMessage = JSON.stringify(err) ?? String(err)
-      }
-      catch {
-        errorMessage = String(err)
-      }
+      errorMessage = safeStringifyValue(err)
     }
 
     // An Error that already says the right thing is passed through as-is.
@@ -70,7 +77,8 @@ export class ErrorHandler {
     }
 
     captureError(error)
-    this.writeErrorToFile(error).catch(e => console.error(e))
+    if (options?.skipFileWrite !== true)
+      this.writeErrorToFile(error).catch(e => console.error(e))
 
     return error
   }
@@ -102,7 +110,7 @@ export class ErrorHandler {
     }
   }
 
-  static writeErrorToConsole(err: string | Error | unknown): void {
+  static writeErrorToConsole(err: string | Error | unknown, shouldExit = this.shouldExitProcess): void {
     let errorString: string
 
     if (err instanceof Error) {
@@ -112,12 +120,7 @@ export class ErrorHandler {
       errorString = err
     }
     else {
-      try {
-        errorString = JSON.stringify(err) ?? String(err)
-      }
-      catch {
-        errorString = String(err)
-      }
+      errorString = safeStringifyValue(err)
     }
 
     console.error(errorString)
@@ -133,7 +136,7 @@ export class ErrorHandler {
       }
     }
 
-    if (this.shouldExitProcess) {
+    if (shouldExit) {
       process.exit(ExitCode.FatalError)
     }
   }
@@ -172,6 +175,9 @@ export async function writeToLogFile(message: string, options?: WriteOptions): P
  * actually went wrong once the process is gone, so unwrap them by hand.
  */
 function serializableContext(value: unknown, seen = new Set<unknown>()): unknown {
+  if (typeof value === 'bigint')
+    return `${value}n`
+
   if (value instanceof Error) {
     return {
       name: value.name,
@@ -222,7 +228,7 @@ export function handleError(
   }
 
   // Get the error message from the error object first
-  const errMsg = err instanceof Error ? err.message : (typeof err === 'string' ? err : JSON.stringify(err))
+  const errMsg = err instanceof Error ? err.message : safeStringifyValue(err)
 
   if (errorOptions?.message) {
     // If options is provided with a message, put the context message first
@@ -251,20 +257,24 @@ export function handleError(
     console.error('Failed to write error log:', err)
   })
 
-  // Create a new Error with the combined message
-  const error = cause ? new Error(errorMessage, { cause }) : new Error(errorMessage)
+  // Create a new Error with the combined message, preserving cause & stack from either `cause` or `err`
+  const inheritedCause = cause ?? (err instanceof Error ? err.cause : undefined)
+  const error = inheritedCause !== undefined
+    ? new Error(errorMessage, { cause: inheritedCause })
+    : new Error(errorMessage)
   if (err instanceof Error) {
     Object.assign(error, err)
   }
 
   // A new Error() stack starts here, inside the handler, which is never where
-  // the interesting frames are. Keep the cause's stack so the trace still
-  // points at the throw site, with the label as its first line.
-  if (cause?.stack)
-    error.stack = `${error.name}: ${errorMessage}\n${cause.stack.split('\n').slice(1).join('\n')}`
+  // the interesting frames are. Keep the cause's or original error's stack so
+  // the trace still points at the throw site, with the label as its first line.
+  const sourceStack = cause?.stack ?? (err instanceof Error ? err.stack : undefined)
+  if (sourceStack)
+    error.stack = `${error.name}: ${errorMessage}\n${sourceStack.split('\n').slice(1).join('\n')}`
 
   if (contextData)
     captureError(error, contextData)
 
-  return ErrorHandler.handle(error, errorOptions)
+  return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true })
 }

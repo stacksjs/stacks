@@ -196,16 +196,21 @@ function redactSensitiveUrl(rawUrl: string): string {
   }
 }
 
-function redactSensitiveBody(value: unknown, depth = 0): unknown {
+function redactSensitiveBody(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+  if (typeof value === 'bigint')
+    return `${value}n`
   if (depth > 8 || value === null || typeof value !== 'object')
     return value
+  if (seen.has(value))
+    return '[Circular]'
+  seen.add(value)
   if (Array.isArray(value))
-    return value.map(item => redactSensitiveBody(item, depth + 1))
+    return value.map(item => redactSensitiveBody(item, depth + 1, seen))
   const out: Record<string, unknown> = {}
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     out[key] = SENSITIVE_BODY_KEY_PATTERN.test(key)
       ? '[REDACTED]'
-      : redactSensitiveBody(val, depth + 1)
+      : redactSensitiveBody(val, depth + 1, seen)
   }
   return out
 }
@@ -302,7 +307,7 @@ export async function buildErrorPageViewModel(opts: {
   }))
 
   const bodyContent = redactedRequest?.body
-    ? JSON.stringify(redactedRequest.body, null, 2)
+    ? JSON.stringify(redactedRequest.body, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v), 2)
     : '// No request body'
 
   const routeParamsJson = redactedRequest?.queryParams && Object.keys(redactedRequest.queryParams).length > 0

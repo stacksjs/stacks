@@ -136,7 +136,8 @@ export function isApiBoundPath(method: string, pathname: string, rules?: ApiProx
 
   if (rules.methods.has(verb))
     return true
-  if (rules.paths.includes(pathname))
+  const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  if (rules.paths.includes(normalizedPath))
     return true
 
   return rules.prefixes.some(prefix => matchesPrefix(pathname, prefix))

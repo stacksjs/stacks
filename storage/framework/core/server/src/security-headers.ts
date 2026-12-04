@@ -151,7 +151,8 @@ export function pageContentSecurityPolicy(directives: CspDirectives, nonce: stri
   const parts: string[] = []
   for (const [name, sources] of Object.entries(merged)) {
     if (sources === false) continue
-    const list = name === 'script-src' ? [...sources, `'nonce-${nonce}'`] : sources
+    const skipNonce = name === 'script-src' && sources.some(s => s.trim().toLowerCase() === "'none'")
+    const list = name === 'script-src' && !skipNonce ? [...sources, `'nonce-${nonce}'`] : sources
     parts.push(list.length > 0 ? `${name} ${list.join(' ')}` : name)
   }
   if (reportUri)

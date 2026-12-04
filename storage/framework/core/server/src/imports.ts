@@ -221,7 +221,7 @@ async function writeGeneratedFile(outputPath: string, contents: string, guard?: 
       throw error
   }
 
-  const temp = `${outputPath}.${process.pid}.tmp`
+  const temp = `${outputPath}.${process.pid}.${crypto.randomUUID()}.tmp`
   try {
     await Bun.write(temp, contents)
     guard?.beforeWrite(outputPath)
@@ -1476,9 +1476,11 @@ export async function injectGlobalAutoImports(): Promise<void> {
   // can still be reached via explicit `import` from user code.
   const importWithTimeout = async (pkg: string) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = import(pkg)
+    pending.catch(() => {})
     try {
       return await Promise.race([
-        import(pkg),
+        pending,
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error(`auto-import timed out: ${pkg}`)), 4000)
         }),

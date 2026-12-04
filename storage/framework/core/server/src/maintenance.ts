@@ -632,7 +632,7 @@ function isConfiguredAllowed(path: string): boolean {
   return false
 }
 
-export function isAlwaysAllowed(path: string): boolean {
+export function isAlwaysAllowed(path: string, method = 'GET'): boolean {
   if (ALWAYS_ALLOWED_PATHS.has(path))
     return true
 
@@ -641,6 +641,12 @@ export function isAlwaysAllowed(path: string): boolean {
 
   if (ALWAYS_ALLOWED_PREFIXES.some(p => path.startsWith(p)))
     return true
+
+  const upperMethod = method.toUpperCase()
+  if (upperMethod !== 'GET' && upperMethod !== 'HEAD')
+    return false
+  if (path.startsWith('/api/'))
+    return false
 
   const lower = path.toLowerCase()
 
@@ -723,7 +729,7 @@ function applyMaintenanceGate(req: Request, payload: MaintenancePayload | null):
   const url = new URL(req.url)
   const path = url.pathname
 
-  if (isAlwaysAllowed(path))
+  if (isAlwaysAllowed(path, req.method))
     return null
 
   // Secret bypass URL: visiting `/the-secret` sets the bypass cookie

@@ -35,7 +35,8 @@ function hasSqlState(e: UniqueViolation | undefined, state: string): boolean {
 export function isUniqueViolation(err: unknown): boolean {
   const e = err as UniqueViolation
   return e?.code === 'SQLITE_CONSTRAINT_UNIQUE'
-    || e?.code === 'SQLITE_CONSTRAINT'
+    || e?.code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+    || (e?.code === 'SQLITE_CONSTRAINT' && /unique|primary key/i.test(e?.message ?? ''))
     || hasSqlState(e, '23505')
     || e?.errno === 1062
     || /unique|duplicate/i.test(e?.message ?? '')

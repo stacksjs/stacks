@@ -129,7 +129,7 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
     if (!rule.prefix)
       continue
     const matches = slashBoundaryRules.has(rule)
-      ? (path === rule.from || path.startsWith(`${rule.from}/`))
+      ? (rule.from === '/' ? path.startsWith('/') : (path === rule.from || path.startsWith(`${rule.from}/`)))
       : path.startsWith(rule.from)
     if (!matches)
       continue
@@ -140,7 +140,12 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
   if (!best)
     return undefined
 
-  return `${best.to}${path.slice(best.from.length)}`
+  const remainder = best.from === '/' ? (path === '/' ? '' : path) : path.slice(best.from.length)
+  if (!remainder)
+    return best.to
+  if (best.to === '/' && remainder.startsWith('/'))
+    return remainder
+  return `${best.to.endsWith('/') && remainder.startsWith('/') ? best.to.slice(0, -1) : best.to}${remainder}`
 }
 
 /** A one-line summary for the dev server's boot output. */

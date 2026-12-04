@@ -57,11 +57,15 @@ function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** Whether the page already loads one of the tags' scripts. */
+/** Whether the page already loads one of the tags' scripts (external or inline). */
 function alreadyCarries(html: string, tags: AnalyticsHeadTag[]): boolean {
-  return tags.some(([, attributes]) => {
+  return tags.some(([, attributes, content]) => {
     const src = attributes.src
-    return Boolean(src) && (html.includes(src!) || html.includes(escapeAttribute(src!)))
+    if (src)
+      return html.includes(src) || html.includes(escapeAttribute(src))
+    if (typeof content === 'string' && content.trim().length > 0)
+      return html.includes(content.trim())
+    return false
   })
 }
 
@@ -104,11 +108,17 @@ export interface InjectAnalyticsHeadOptions {
   onWarning?: (message: string) => void
 }
 
+const MAX_WARNED_KEYS = 500
 const warned = new Set<string>()
 
 function warnOnce(key: string, message: string, onWarning: (message: string) => void): void {
   if (warned.has(key))
     return
+  if (warned.size >= MAX_WARNED_KEYS) {
+    const oldest = warned.values().next().value
+    if (oldest !== undefined)
+      warned.delete(oldest)
+  }
   warned.add(key)
   onWarning(message)
 }

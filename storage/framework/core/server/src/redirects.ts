@@ -209,12 +209,19 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   // Append the part of the path the prefix did not claim, so a subtree rule
   // lands on the matching page rather than the target's root.
   if (rule.subtree) {
-    const remainder = pathname.slice(rule.from.length)
+    const remainder = rule.from === '/' ? (pathname === '/' ? '' : pathname) : pathname.slice(rule.from.length)
     if (remainder) {
       // Collapse leading slashes/backslashes so `/old///evil.com` or a root
       // target `/` cannot construct a protocol-relative `//evil.com` redirect.
       const safeRemainder = remainder.replace(/\\/g, '/').replace(/^\/+/, '/')
-      location = location.replace(/\/$/, '') + safeRemainder
+      const qIdx = location.indexOf('?')
+      if (qIdx !== -1) {
+        const base = location.slice(0, qIdx).replace(/\/$/, '')
+        location = `${base}${safeRemainder}${location.slice(qIdx)}`
+      }
+      else {
+        location = location.replace(/\/$/, '') + safeRemainder
+      }
     }
   }
 
@@ -268,8 +275,12 @@ function matchSubtree(pathname: string, rules: RedirectRules): RedirectRule | un
     if (!rule.subtree)
       continue
     // A boundary check, not a string prefix: `/dashboards` must not be claimed
-    // by a rule for `/dashboard`.
-    if (pathname !== rule.from && !pathname.startsWith(`${rule.from}/`))
+    // by a rule for `/dashboard`. A root wildcard `/*` (`rule.from === '/'`)
+    // claims every path under `/`.
+    const matches = rule.from === '/'
+      ? pathname.startsWith('/')
+      : (pathname === rule.from || pathname.startsWith(`${rule.from}/`))
+    if (!matches)
       continue
     if (!best || rule.from.length > best.from.length)
       best = rule

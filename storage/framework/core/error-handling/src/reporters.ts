@@ -76,15 +76,20 @@ export function captureError(value: unknown, context?: ErrorReportContext): Erro
   const event: ErrorReport = { error, ...(context ? { context } : {}) }
 
   for (const reporter of registered) {
-    try {
-      reporter.report(event)
-    }
-    catch (cause) {
+    const onReporterFailure = (cause: unknown): void => {
       if (broken.has(reporter))
-        continue
+        return
       broken.add(reporter)
       const reason = cause instanceof Error ? cause.message : String(cause)
       process.stderr.write(`[error-reporting] Reporter "${reporter.name}" threw: ${reason}. Further throws from it are silent.\n`)
+    }
+    try {
+      const result = reporter.report(event) as unknown
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function')
+        void Promise.resolve(result).catch(onReporterFailure)
+    }
+    catch (cause) {
+      onReporterFailure(cause)
     }
   }
 

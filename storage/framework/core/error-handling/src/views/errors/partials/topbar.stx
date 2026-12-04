@@ -35,6 +35,6 @@ declare const enableCopyMarkdown: ErrorPageViewModel['enableCopyMarkdown']
   >
     <span data-copy-label>Copy as Markdown</span>
   </button>
-  <script type="application/json" data-markdown>{{ markdownJson }}</script>
+  <script type="application/json" data-markdown>{!! markdownJson !!}</script>
   @endif
 </div>
