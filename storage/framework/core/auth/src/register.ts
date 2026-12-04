@@ -12,6 +12,7 @@ import { Auth } from './authentication'
 import { normalizeAuthEmail } from './credential-user'
 import { displayNameMessage, displayNameProblem, normalizeDisplayName } from './display-name'
 import { isUniqueViolation } from './rbac-store-bqb'
+import { recordSignIn } from './last-login'
 import { attributeReferral } from './referrals'
 
 /**
@@ -219,6 +220,8 @@ export async function register(credentials: NewUser & { referralCode?: string },
     ...tokenOptions,
     name: 'user-auth-token',
   })
+  // Registration signs the new account in, so it counts as its first sign-in.
+  await recordSignIn(userId)
 
   return { token: plainTextToken, refreshToken, expiresIn }
 }

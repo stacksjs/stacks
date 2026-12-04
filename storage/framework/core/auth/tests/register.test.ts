@@ -44,6 +44,7 @@ const realSecurity = { ...await import('@stacksjs/security') }
 const realOrm = { ...await import('@stacksjs/orm') }
 const realAuthentication = { ...await import('../src/authentication') }
 const realEmailVerification = { ...await import('../src/email-verification') }
+const realLastLogin = { ...await import('../src/last-login') }
 // Read at module scope (top-level await is fine here, inside a `describe` it is
 // not). #2281's cases toggle `auth.registration` on the live config object,
 // which `duplicateEmailError` reads per call.
@@ -55,6 +56,7 @@ afterAll(() => {
   mock.module('@stacksjs/orm', () => realOrm)
   mock.module('../src/authentication', () => realAuthentication)
   mock.module('../src/email-verification', () => realEmailVerification)
+  mock.module('../src/last-login', () => realLastLogin)
 })
 
 // ─── Shared recording state ─────────────────────────────────────────
@@ -90,6 +92,7 @@ function resetState(): void {
   insertedValues = null
   inserts = []
   failInsertInto = null
+  signInsRecorded.length = 0
   userFindId = null
   lookupSql = ''
   lookupParams = []
@@ -179,11 +182,25 @@ mock.module('../src/authentication', () => ({
     // whole session — `createToken` is a wrapper that discards the refresh
     // token and expiry, which left every new account unable to refresh
     // (stacksjs/stacks#2212).
-    createTokenForUser: async () => ({
-      plainTextToken: 'tok_test',
-      refreshToken: 'refresh_test',
-      expiresIn: 3600,
-    }),
+    createTokenForUser: async () => {
+      ops.push('mint')
+      return {
+        plainTextToken: 'tok_test',
+        refreshToken: 'refresh_test',
+        expiresIn: 3600,
+      }
+    },
+  },
+}))
+
+// Registration signs the new account in, so it is the account's first sign-in
+// for an access review (stacksjs/stacks#3606).
+const signInsRecorded: unknown[] = []
+mock.module('../src/last-login', () => ({
+  recordSignIn: async (userId: unknown) => {
+    ops.push('record-sign-in')
+    signInsRecorded.push(userId)
+    return true
   },
 }))
 
@@ -313,7 +330,9 @@ describe('register() transactional create (#1953)', () => {
     // Post-commit fetch must use the id read back inside the trx, not
     // an email lookup that resolves arbitrarily once duplicates exist.
     expect(userFindId).toBe(7)
-    expect(ops).toEqual(['hash', 'select', 'insert', 'select', 'find'])
+    // The sign-in is recorded for the new id, once its session exists.
+    expect(ops).toEqual(['hash', 'select', 'insert', 'select', 'find', 'mint', 'record-sign-in'])
+    expect(signInsRecorded).toEqual([7])
   })
 
   test('stores one canonical email form', async () => {

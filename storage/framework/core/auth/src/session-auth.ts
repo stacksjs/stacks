@@ -10,6 +10,7 @@ import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
+import { recordSignIn } from './last-login'
 import { schedulePasswordRehash } from './password-rehash'
 import { sessionCredentialIdentifier } from './session-credential'
 
@@ -198,6 +199,7 @@ export async function sessionLogin(
         || parseSqlDateTime(stored.expires_at)?.getTime() !== expiresAt.getTime()
         || (parseSqlDateTime(stored.expires_at)?.getTime() ?? 0) <= Date.now())
         throw new Error('Session insert did not persist a usable credential for the verified user.')
+      await recordSignIn(user.id!)
       return true
     })
   }
