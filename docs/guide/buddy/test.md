@@ -271,22 +271,21 @@ describe('Authentication', () => {
 // tests/unit/components/Button.test.ts
 import { describe, expect, it } from 'bun:test'
 import { mount } from '@stacksjs/stx/testing'
-import Button from '@/components/Button.stx'
 
 describe('Button Component', () => {
-  it('renders correctly', () => {
-    const wrapper = mount(Button, {
+  it('renders correctly', async () => {
+    const wrapper = await mount('<button>{{ label }}</button>', {
       props: { label: 'Click me' },
     })
 
     expect(wrapper.text()).toContain('Click me')
   })
 
-  it('emits click event', async () => {
-    const wrapper = mount(Button)
+  it('triggers click event', async () => {
+    const wrapper = await mount('<button type="button">Submit</button>')
     await wrapper.trigger('click')
 
-    expect(wrapper.emitted('click')).toBeTruthy()
+    expect(wrapper.html()).toContain('Submit')
   })
 })
 ```
@@ -351,20 +350,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
 
-      - uses: actions/checkout@v3
-      - uses: oven-sh/setup-bun@v1
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Run tests
-
-        run: buddy test
+        run: ./buddy test
 
       - name: Type check
-
-        run: buddy test:types
+        run: ./buddy test:types
 ```
 
 ## Troubleshooting
@@ -377,7 +373,7 @@ Error: No tests found
 
 **Solutions**:
 
-1. Ensure test files match pattern: `_.test.ts` or `_.spec.ts`
+1. Ensure test files match pattern: `*.test.ts` or `*.spec.ts`
 2. Check test directory structure
 3. Verify file paths in configuration
 

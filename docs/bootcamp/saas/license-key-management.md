@@ -165,7 +165,7 @@ async function validateLicenseKey(
 
 ```ts
 // routes/api.ts
-router.post('/api/licenses/validate', async (request) => {
+route.post('/api/licenses/validate', async (request) => {
   const { key, product_id, machine_id } = await request.json()
 
   const validation = await validateLicenseKey(key, product_id)

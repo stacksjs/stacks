@@ -18,7 +18,7 @@ Where Laravel splits advanced capabilities into paid products or separate packag
 | Eloquent ORM + hand-written migrations | `defineModel()` + auto-derived migrations (`./buddy migrate`) | MIT (Open Source) |
 | Blade / Livewire / Inertia | `stx` templates (server blocks, fine-grained signals, components) | MIT (Open Source) |
 | Laravel Nova / Filament | Built-in Admin Dashboard (`./buddy dev:dashboard`) | MIT (Open Source) |
-| Laravel Spark / Cashier | `@stacksjs/commerce` + `@stacksjs/payments` (Stripe, Paddle, Adyen) | MIT (Open Source) |
+| Laravel Spark / Cashier | `@stacksjs/commerce` + `@stacksjs/payments` (Stripe, Paddle, Lemon Squeezy, Adyen) | MIT (Open Source) |
 | Laravel Forge / Vapor / Cloud | `@stacksjs/cloud` + `ts-cloud` (`./buddy deploy`) | MIT (Open Source) |
 | Laravel Pulse / Telescope / Debugbar | `@stacksjs/debugbar` + query monitoring | MIT (Open Source) |
 | Laravel Horizon | `@stacksjs/queue` (`sync`, `database`, `redis`) | MIT (Open Source) |
@@ -104,7 +104,7 @@ export default new Action({
 
 ### Routing & Middleware
 
-Routes in `routes/api.ts` and `routes/web.ts` mirror Laravel's fluent router API:
+Routes in `routes/api.ts` (and any route files registered in `app/Routes.ts`) mirror Laravel's fluent router API:
 
 ```ts
 import { route } from '@stacksjs/router'
@@ -119,7 +119,7 @@ CSRF protection is **enabled by default** on state-changing browser requests (`P
 
 ### The `app/` Override Model
 
-Stacks ships 113 built-in models, 785 default actions, and a full admin dashboard in `@stacksjs/defaults`. You never need to eject the framework to customize behavior: create a file at the matching path in `app/` (for example `app/Actions/Cms/PostIndexAction.ts`) and your file takes precedence automatically.
+Stacks ships 115+ built-in models, 800+ default actions, and a full admin dashboard in `@stacksjs/defaults`. You never need to eject the framework to customize behavior: create a file at the matching path in `app/` (for example `app/Actions/Cms/PostIndexAction.ts`) and your file takes precedence automatically.
 
 ## Next Steps
 

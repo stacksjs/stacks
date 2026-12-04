@@ -189,7 +189,7 @@ function generateTrackingCode(): string {
 
 ```ts
 // routes/web.ts
-router.get('/ref/:code', async (request) => {
+route.get('/ref/:code', async (request) => {
   const { code } = request.params
 
   const link = await AffiliateLink

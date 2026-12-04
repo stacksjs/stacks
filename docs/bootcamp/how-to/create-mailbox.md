@@ -401,7 +401,7 @@ async function sendTrackableEmail(userId: number, emailType: string) {
 }
 
 // Tracking endpoint
-router.get('/api/email/track/:id', async (request) => {
+route.get('/api/email/track/:id', async (request) => {
   const { id } = request.params
 
   await EmailTracking.where('id', '=', id).update({
@@ -428,7 +428,7 @@ async function trackClickUrl(originalUrl: string, trackingId: string): string {
   return `${process.env.APP_URL}/api/email/click/${trackingId}?url=${encodedUrl}`
 }
 
-router.get('/api/email/click/:id', async (request) => {
+route.get('/api/email/click/:id', async (request) => {
   const { id } = request.params
   const url = new URL(request.url)
   const redirectUrl = url.searchParams.get('url')
@@ -459,7 +459,7 @@ export default {
 
 ```ts
 // Preview emails in browser during development
-router.get('/dev/email-preview/:template', async (request) => {
+route.get('/dev/email-preview/:template', async (request) => {
   if (process.env.NODE_ENV !== 'development') {
     return Response.json({ error: 'Not found' }, { status: 404 })
   }

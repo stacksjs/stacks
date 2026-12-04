@@ -74,13 +74,13 @@ Find duplicates per table before migrating (users/email shown; repeat for the ot
 
 ```bash
 sqlite3 database/stacks.sqlite \
-  "SELECT email, COUNT(_) c, GROUP_CONCAT(id) ids FROM users GROUP BY email HAVING c > 1;"
+  "SELECT email, COUNT(*) c, GROUP_CONCAT(id) ids FROM users GROUP BY email HAVING c > 1;"
 ```
 
 Find stub-era migration files that need restoring:
 
 ```bash
-grep -l "SELECT 1" database/migrations/_unique-index_.sql
+grep -l "SELECT 1" database/migrations/*unique-index*.sql
 ```
 
 Confirm which unique indexes are actually live:
@@ -105,7 +105,7 @@ Worked example for `users.email`:
      "DELETE FROM users WHERE id NOT IN (SELECT MIN(id) FROM users GROUP BY email);"
    ```
 
-4. Restore any stub-era files the `grep` above flagged by copying the real `CREATE UNIQUE INDEX` statement from the framework repo into your app's matching `database/migrations/_.sql` file.
+4. Restore any stub-era files the `grep` above flagged by copying the real `CREATE UNIQUE INDEX` statement from the framework repo into your app's matching `database/migrations/*.sql` file.
 5. Re-run `./buddy migrate`.
 
 ### Behavior note

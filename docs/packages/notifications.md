@@ -562,7 +562,7 @@ try {
 ```typescript
 // Configure bounce webhook
 // POST /webhooks/email-bounce
-router.post('/webhooks/email-bounce', async (req) => {
+route.post('/webhooks/email-bounce', async (req) => {
   const { email, bounceType, timestamp } = req.body
 
   // Mark email as bounced in database

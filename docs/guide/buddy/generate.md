@@ -282,11 +282,11 @@ Generates types for your STX components:
 ```typescript
 // Generated types
 declare module '@stacksjs/components' {
-  export const Button: DefineComponent<{
+  export interface ButtonProps {
     variant?: 'primary' | 'secondary'
     size?: 'sm' | 'md' | 'lg'
     disabled?: boolean
-  }>
+  }
 }
 ```
 
@@ -364,8 +364,8 @@ Error: No components found
 **Solution**: Ensure components exist in the expected location:
 
 ```
-app/
-  Components/
+resources/
+  components/
     Button.stx
     Modal.stx
 ```
@@ -397,12 +397,10 @@ Ensure routes are properly annotated:
 ```typescript
 // Annotate your API routes
 /**
-
  * @openapi
  * /api/users:
- * get:
- * summary: List users
-
+ *   get:
+ *     summary: List users
  */
 ```
 
@@ -436,6 +434,6 @@ After modifying:
 
 ## Related Commands
 
-- [buddy make:model](/guide/buddy/generate) - Create new model
+- [buddy make:model](/guide/buddy/make) - Create new model
 - [buddy build](/guide/buddy/build) - Build project
 - [buddy dev](/guide/buddy/dev) - Development server

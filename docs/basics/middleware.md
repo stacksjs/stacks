@@ -3,6 +3,54 @@ title: Middleware
 description: Learn how to create and use middleware in Stacks applications
 ---
 
+# Middleware
+
+Middleware inspects, modifies, or guards incoming HTTP requests before they reach your route actions. Application middleware lives in `app/Middleware/` and is registered by alias in `app/Middleware.ts`.
+
+## Creating Middleware
+
+Scaffold a new middleware with Buddy:
+
+```bash
+./buddy make:middleware EnsureTeamMember
+```
+
+Define middleware with `new Middleware({ ... })` from `@stacksjs/router`:
+
+```typescript
+// app/Middleware/EnsureTeamMember.ts
+import type { Request } from '@stacksjs/router'
+import { HttpError } from '@stacksjs/error-handling'
+import { Middleware } from '@stacksjs/router'
+
+export default new Middleware({
+  name: 'team-member',
+  priority: 2,
+
+  async handle(request: Request) {
+    const user = await request.user()
+    if (!user?.team_id)
+      throw new HttpError(403, 'Team membership required.')
+  },
+})
+```
+
+## Registering & Applying Middleware
+
+Register middleware aliases in `app/Middleware.ts` and attach them to routes or route groups:
+
+```typescript
+// app/Middleware.ts
+export default {
+  auth: 'Auth',
+  'team-member': 'EnsureTeamMember',
+}
+
+// routes/api.ts
+route.get('/team/billing', 'Actions/Billing/ShowAction')
+  .middleware(['auth', 'team-member'])
+```
+
 ## Middleware Parameters
 
 ### Passing Parameters

@@ -36,6 +36,10 @@ production.
 | `--staging` | Deploy to staging |
 | `--dev` | Deploy to development |
 | `--site <name>` | Deploy only this one site to the existing server |
+| `--env-file <path>` | Override the `.env.<env>` file loaded for this deploy |
+| `--plan` | Show the infrastructure plan without applying changes |
+| `--hold-dns` | Skip DNS and mail-record reconciliation during this deploy |
+| `--retire-domains` | Clean up retired domains removed from config |
 | `--docker` | Also build an OCI image with pantry and push it to the pantry registry |
 | `--dry-run` | Preview the plan and exit before anything is changed |
 | `--yes` | Skip confirmation prompts |
@@ -113,7 +117,7 @@ APP_URL=your-domain.com
 buddy deploy
 ```
 
-Output shows CDK-style progress:
+Output streams deployment progress:
 
 ```
 Deploying application...
@@ -144,10 +148,10 @@ Deploy to different environments:
 
 ```bash
 # Deploy to staging
-APP_ENV=staging buddy deploy
+buddy deploy staging
 
 # Deploy to production
-APP_ENV=production buddy deploy
+buddy deploy production
 ```
 
 ## What Gets Deployed

@@ -2,7 +2,65 @@
 title: Server Actions
 description: Learn how to create and use Actions in Stacks applications
 ---
+
+# Server Actions
+
+Actions are single-responsibility handlers that live in `app/Actions/` and encapsulate one endpoint or domain operation — request validation, business logic, and the response.
+
+## Creating an Action
+
+Scaffold an action with Buddy:
+
+```bash
+./buddy make:action Posts/StorePostAction
+```
+
+Every action exports a `new Action({ ... })` definition with optional `validations` and an async `handle(request)` method:
+
 ```typescript
+// app/Actions/Posts/StorePostAction.ts
+import type { RequestInstance } from '@stacksjs/types'
+import { Action } from '@stacksjs/actions'
+import { response } from '@stacksjs/router'
+import { schema } from '@stacksjs/validation'
+
+export default new Action({
+  name: 'StorePostAction',
+  description: 'Create a new post',
+  method: 'POST',
+
+  validations: {
+    title: {
+      rule: schema.string().min(3).max(255),
+      message: 'Title must be between 3 and 255 characters.',
+    },
+    body: {
+      rule: schema.string().min(1),
+      message: 'Body is required.',
+    },
+  },
+
+  async handle(request: RequestInstance) {
+    const post = await Post.create({
+      title: request.get('title'),
+      body: request.get('body'),
+    })
+
+    return response.created({ post })
+  },
+})
+```
+
+## Reading Request Input
+
+Inside `handle(request)`, read validated values and inspect incoming fields with the typed request helpers:
+
+```typescript
+async handle(request: RequestInstance) {
+  // Get a single value or all input
+  const email = request.get('email')
+  const all = request.all()
+
   // Get specific keys only
   const credentials = request.only<{ email: string; password: string }>([
     'email',

@@ -9,34 +9,24 @@ A powerful and flexible validation library for TypeScript that provides a fluent
 ## Installation
 
 ```bash
-# Using bun
-bun add @stacksjs/ts-validation
-
-# Using npm
-npm install @stacksjs/ts-validation
-
-# Using yarn
-yarn add @stacksjs/ts-validation
-
-# Using pnpm
-pnpm add @stacksjs/ts-validation
+bun add @stacksjs/validation
 ```
 
 ## Basic Usage
 
 ```typescript
-import { v } from '@stacks/ts-validation'
+import { schema } from '@stacksjs/validation'
 
 // Basic string validation
-const stringValidator = v.string().min(5).max(10)
+const stringValidator = schema.string().min(5).max(10)
 const result = stringValidator.validate('hello')
 console.log(result.valid) // true
 
 // Object validation
-const userValidator = v.object().shape({
-  name: v.string().min(2),
-  age: v.number().min(18),
-  email: v.string().email()
+const userValidator = schema.object().shape({
+  name: schema.string().min(2),
+  age: schema.number().min(18),
+  email: schema.string().email(),
 })
 
 const user = {

@@ -678,7 +678,7 @@ Any other `config/<name>.ts` your app adds is its own namespace,
 ### Configuration Loading Order
 
 1. Default values from `storage/framework/core/config/src/defaults.ts`
-2. User configuration from `config/_.ts` files
+2. User configuration from `config/*.ts` files
 3. Environment overrides from `.env` files
 4. Override values from `config/overrides.ts`
 

@@ -3,6 +3,54 @@ title: Custom Commands
 description: Learn how to create and use CLI commands in Stacks applications
 ---
 
+# Custom Commands
+
+Application CLI commands live in `app/Commands/` and are auto-discovered by Buddy — no manual registration step is required. Every `.ts` file in `app/Commands/` is immediately runnable via `./buddy <command>`.
+
+## Creating a Command
+
+Scaffold a new command with Buddy:
+
+```bash
+./buddy make:command Greet
+```
+
+Define commands with `defineCommand` from `@stacksjs/cli`:
+
+```typescript
+// app/Commands/Greet.ts
+import { defineCommand, log } from '@stacksjs/cli'
+
+export default defineCommand((cli) => {
+  cli
+    .command('greet <name>', 'Greet a user by name')
+    .option('-s, --shout', 'Print the greeting in uppercase', { default: false })
+    .action(async (name: string, options: { shout?: boolean }) => {
+      const message = `Hello, ${name}!`
+      log.info(options.shout ? message.toUpperCase() : message)
+    })
+})
+```
+
+Run it with:
+
+```bash
+./buddy greet Chris --shout
+```
+
+## Arguments
+
+### Required & Optional Arguments
+
+Use `<arg>` for required arguments and `[arg]` for optional arguments:
+
+```typescript
+cli.command('deploy:notify <env> [message]', 'Notify the team of a deploy')
+  .action((env: string, message = 'Deployment finished') => {
+    console.log(`[${env}] ${message}`)
+  })
+```
+
 ### Variadic Arguments
 
 Use `...` for variadic arguments:

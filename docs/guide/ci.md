@@ -593,50 +593,35 @@ buddy build
 
 ## Pre-commit Hooks
 
-Set up automatic checks before commits:
+Stacks uses `bun-git-hooks` and `pickier` (shipped via `better-dx`) for fast pre-commit checks:
 
 ```bash
-# Install hooks (no buddy command for this; use husky directly)
-bunx husky init
-```
-
-```typescript
-// .husky/pre-commit
-# !/bin/sh
-bun run lint-staged
+# Install git hooks declared in config/git.ts / package.json
+bunx bun-git-hooks
 ```
 
 ```json
 // package.json
 {
-  "lint-staged": {
-    "_.{ts,tsx}": ["eslint --fix", "prettier --write"],
-    "_.{json,md}": ["prettier --write"]
+  "git-hooks": {
+    "pre-commit": "./buddy lint"
   }
 }
 ```
 
 ## Test Configuration
 
-### Coverage Thresholds
+### Coverage Thresholds & Timeouts
 
-```typescript
-// bunfig.toml
+Configure Bun's test runner directly in `bunfig.toml`:
+
+```toml
+# bunfig.toml
 [test]
 coverage = true
 coverageThreshold = { lines = 80, functions = 80, branches = 70 }
-```
-
-### Test Timeouts
-
-```typescript
-// bun.config.ts
-export default {
-  test: {
-    timeout: 30000, // 30 seconds
-    bail: true, // Stop on first failure
-  },
-}
+timeout = 30000
+bail = 1
 ```
 
 ## Notifications

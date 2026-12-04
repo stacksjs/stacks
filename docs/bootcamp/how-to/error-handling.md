@@ -223,7 +223,7 @@ function withErrorHandling(handler: RouteHandler): RouteHandler {
 }
 
 // Usage
-router.get('/users/:id', withErrorHandling(async (request) => {
+route.get('/users/:id', withErrorHandling(async (request) => {
   const { id } = request.params
   const user = await getUser(parseInt(id))
   return Response.json(user)

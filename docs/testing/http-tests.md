@@ -595,7 +595,7 @@ bun test tests/Feature/UserApiTest.ts
 TEST_SERVER_URL=http://localhost:3000 bun test
 
 # Run with coverage
-buddy test:feature --coverage
+buddy test --coverage
 ```
 
 ## Best Practices

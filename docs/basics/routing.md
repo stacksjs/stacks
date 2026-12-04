@@ -2,6 +2,39 @@
 title: Application Routing
 description: Learn how routes map to Actions and Controllers in Stacks applications
 ---
+
+# Application Routing
+
+Routes live in `routes/` (for example `routes/api.ts`) and are registered in `app/Routes.ts`. Each route maps an HTTP method and path to an Action string path under `app/Actions/`, a Controller method, or an inline handler.
+
+## Basic Routes
+
+```typescript
+// routes/api.ts
+import { route } from '@stacksjs/router'
+
+route.get('/health', () => ({ status: 'ok' }))
+route.post('/auth/login', 'Actions/Auth/LoginAction')
+route.get('/posts', 'Actions/Posts/IndexAction')
+route.post('/posts', 'Actions/Posts/StoreAction').middleware('auth')
+```
+
+## Route Groups & Prefixes
+
+Group related routes to share a URL prefix or middleware stack:
+
+```typescript
+route.group({ prefix: '/v1', middleware: ['auth'] }, () => {
+  route.get('/projects', 'Actions/Project/IndexAction')
+  route.post('/projects', 'Actions/Project/StoreAction')
+  route.get('/projects/:id', 'Actions/Project/ShowAction')
+})
+```
+
+## Controller Routes
+
+While Actions are the recommended default, you can also point routes at methods on a controller class under `app/Controllers/`:
+
 ```typescript
 // Points to app/Controllers/ComingSoonController.ts, index method
 route.get('/coming-soon', 'Controllers/ComingSoonController@index')

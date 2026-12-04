@@ -247,16 +247,14 @@ export default {
 
   connections: {
     sqlite: {
-      driver: 'sqlite',
-      database: 'storage/database.sqlite',
+      database: 'database/stacks.sqlite',
     },
     mysql: {
-      driver: 'mysql',
-      host: process.env.DB_HOST,
-      port: process.env.DB_PORT,
-      database: process.env.DB_DATABASE,
-      username: process.env.DB_USERNAME,
-      password: process.env.DB_PASSWORD,
+      host: env.DB_HOST,
+      port: env.DB_PORT,
+      database: env.DB_DATABASE,
+      username: env.DB_USERNAME,
+      password: env.DB_PASSWORD,
     },
   },
 }
@@ -303,7 +301,7 @@ echo $DB_HOST $DB_PORT $DB_DATABASE
 For SQLite:
 
 ```bash
-chmod 664 storage/database.sqlite
+chmod 664 database/stacks.sqlite
 ```
 
 For MySQL/PostgreSQL:
@@ -490,4 +488,4 @@ directory it looked in rather than leaving you to guess.
 
 - [buddy seed](/guide/buddy/seed) - Seed database with test data
 - [buddy generate:migrations](/guide/buddy/generate) - Generate migrations from your models
-- [buddy make:model](/guide/buddy/generate) - Create a new model
+- [buddy make:model](/guide/buddy/make) - Create a new model

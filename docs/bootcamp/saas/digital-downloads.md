@@ -189,7 +189,7 @@ async function validateDownloadToken(token: string): Promise<{
 
 ```ts
 // routes/api.ts
-router.get('/download/:token', async (request) => {
+route.get('/download/:token', async (request) => {
   const { token } = request.params
 
   const validation = await validateDownloadToken(token)

@@ -543,7 +543,7 @@ onMounted(async () => {
 
 ```ts
 // routes/api.ts
-router.post('/api/checkout/create-payment-intent', async (request) => {
+route.post('/api/checkout/create-payment-intent', async (request) => {
   const { cart_id, shipping, email } = await request.json()
 
   const cart = await Cart.with(['items', 'items.product']).find(cart_id)

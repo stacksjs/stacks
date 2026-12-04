@@ -445,10 +445,10 @@ bun test tests/Feature/CheckoutTest.ts
 bun test --grep "checkout"
 
 # Run with coverage
-buddy test:feature --coverage
+buddy test --coverage
 
 # Watch mode
-buddy test:feature --watch
+bun test --watch tests/feature
 ```
 
 ## Best Practices

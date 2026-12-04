@@ -22,8 +22,7 @@ the same output as before the option existed. Every provider shares the project,
 sites sections; they differ in where the box comes from. For `aws` the scaffold also replaces the
 SSH host notes in `.env.example` with the AWS credential keys, and the deploy workflow stops
 requiring `DEPLOY_SSH_KEY`, because the deploy reaches the instance over SSM with the keys from the
-encrypted `.env.production`. The AWS template depends on the ts-cloud AWS driver work in
-stacksjs/ts-cloud#250-#258; check its release notes before a production deploy.
+encrypted `.env.production`. Preview any provider's deploy plan before applying with `./buddy deploy --plan`.
 
 ## Offline native apps
 
@@ -36,8 +35,8 @@ cd my-desktop-app
 ./buddy upgrade
 ```
 
-The native profile creates `src/app.stx`, `craft.config.ts`, and a Buddy entry
-script. It installs stx, desktop APIs, and Buddy without adding web routes,
+The native profile creates `src/app.stx`, `craft.config.ts`, and a project-local Buddy entry
+script (providing `./buddy package` for native projects alongside `./buddy dev` and `./buddy build`). It installs stx, desktop APIs, and Buddy without adding web routes,
 a server launcher, database configuration, or framework defaults. The packaged
 app contains Craft and compiled assets; Bun and Buddy are development tools.
 Install the Craft runtime through Pantry, or set `CRAFT_BIN` to a source build.

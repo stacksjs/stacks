@@ -65,7 +65,7 @@ const posts = await Post.where('status', 'published').all()
 
 ## Testing
 
-The testing entrypoint mounts and renders STX components without STX test utilities:
+The `@stacksjs/stx/testing` entrypoint mounts and renders STX components directly inside `bun:test`:
 
 ```ts
 import { describe, expect, test } from 'bun:test'

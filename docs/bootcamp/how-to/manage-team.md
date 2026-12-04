@@ -286,7 +286,7 @@ export function requirePermission(permission: string) {
 }
 
 // Usage in routes
-router.put(
+route.put(
   '/teams/:teamId/settings',
   requirePermission('settings:manage'),
   updateTeamSettings
