@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.771...v0.75.772)
+
+## 🐛 Bug Fixes
+
+- **ai,email**: use AnthropicDriverConfig and narrow SMTP socket checks ([bd37ef3](https://github.com/stacksjs/stacks/commit/bd37ef3)) _(by Chris Breuer)_
+- **security,newsletter,router**: harden webhook buffers, outbound trailing dots, newsletter sync/allocation, and signed URLs ([1ed86aa](https://github.com/stacksjs/stacks/commit/1ed86aa)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: refresh native skill catalog for v0.75.772 ([63dac9e](https://github.com/stacksjs/stacks/commit/63dac9e)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.770...v0.75.771)
 
 ## 🐛 Bug Fixes
