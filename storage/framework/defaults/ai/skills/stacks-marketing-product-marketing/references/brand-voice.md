@@ -68,7 +68,7 @@ Same fictional brand. The "before" versions are what a generic draft looks like;
 
 ## Words
 
-General AI-sounding words and plain swaps are already covered in **stacks-marketing-copywriting** (`references/ai-tells.md`) and **stacks-marketing-copy-editing** (`references/plain-english-alternatives.md`). The brand word list is for terms specific to this brand:
+General AI-sounding words and plain swaps are already covered in **copywriting** (`references/ai-tells.md`) and **copy-editing** (`references/plain-english-alternatives.md`). The brand word list is for terms specific to this brand:
 
 | List | What goes in it | Example |
 |---|---|---|

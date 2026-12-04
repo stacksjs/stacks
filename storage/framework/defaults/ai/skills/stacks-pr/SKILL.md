@@ -1,6 +1,6 @@
 ---
 name: stacks-pr
-description: Use when writing a PR description with concise behavior, concrete evidence, and material rollback or compatibility risks. Covers Stacks pull request descriptions.
+description: Use when writing concise PR descriptions with observable behavior, concrete verification evidence, and rollback/compatibility risks.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-review
-description: Use when reviewing code changes in a Stacks project - a PR, a branch, staged work, or the diff since a fixed point. Reviews on two axes, Standards (does it follow this repo's rules and avoid the smell baseline) and Spec (does it do what was asked), plus a test coverage audit and an auto-fix pass. Invoke with /stacks-review.
+description: Use when reviewing a PR, branch, or uncommitted diff on two separate axes - Standards (repo rules + Fowler smells) and Spec - plus test coverage audit.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -33,8 +33,8 @@ and commit list for both axes. Include `CODING_STANDARDS.md` and
 `CONTRIBUTING.md` when discovering the project's standards.
 
 1. If the user gives a PR number, branch, tag or commit, that is the fixed point.
-   Diff with `git diff <fixed-point>...HEAD` (three dots, so the comparison is
-   against the merge base) and list the commits with
+   Diff with `git diff --merge-base <fixed-point>` plus untracked files
+   (`git ls-files --others --exclude-standard`), and list the commits with
    `git log <fixed-point>..HEAD --oneline`.
 2. If no scope is given, review staged changes (`git diff --cached`). If nothing
    is staged, review unstaged (`git diff`).

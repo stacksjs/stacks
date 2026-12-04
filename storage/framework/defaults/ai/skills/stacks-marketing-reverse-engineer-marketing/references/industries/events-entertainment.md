@@ -2,7 +2,7 @@
 
 Load this pack for ticketed events, venues, festivals, conferences run as businesses, sports teams, live entertainment, and attractions. Every event is a launch with a hard deadline: demand builds through a sequence of announcements and sales phases, and inventory expires on the day. The growth story is how they sequence announcements, price phases, and fill the last seats.
 
-For a company that runs webinars or events as a marketing channel, use the **stacks-marketing-events** skill instead.
+For a company that runs webinars or events as a marketing channel, use the **events** skill instead.
 
 ## Contents
 - How to recognize it
@@ -69,13 +69,13 @@ For a company that runs webinars or events as a marketing channel, use the **sta
 
 | Play | Run it with |
 |---|---|
-| A dated announcement calendar with a demand spike at each reveal | **stacks-marketing-launch**, **stacks-marketing-social** |
-| Price phases with clear deadlines | **stacks-marketing-pricing**, **stacks-marketing-offers** |
-| A presale list built months before on-sale | **stacks-marketing-lead-magnets**, **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Lineup or speaker co-promotion kits | **stacks-marketing-co-marketing**, **stacks-marketing-influencer-marketing** |
-| Group and ambassador ticket codes | **stacks-marketing-referrals** |
-| A sponsor page with packages and audience proof | **stacks-marketing-sales-enablement** |
-| Year-round content that keeps past attendees engaged | **stacks-marketing-content-strategy**, **stacks-marketing-events** |
+| A dated announcement calendar with a demand spike at each reveal | **launch**, **social** |
+| Price phases with clear deadlines | **pricing**, **offers** |
+| A presale list built months before on-sale | **lead-magnets**, **emails**, **sms** |
+| Lineup or speaker co-promotion kits | **co-marketing**, **influencer-marketing** |
+| Group and ambassador ticket codes | **referrals** |
+| A sponsor page with packages and audience proof | **sales-enablement** |
+| Year-round content that keeps past attendees engaged | **content-strategy**, **events** |
 
 ## Metrics to Ask About
 

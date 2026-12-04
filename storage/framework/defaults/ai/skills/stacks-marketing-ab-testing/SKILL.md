@@ -1,6 +1,7 @@
 ---
 name: stacks-marketing-ab-testing
 description: Use when the user wants to plan, design, or implement an A/B test or experiment, or build a growth experimentation program. Covers marketing planning and its Stacks implementation.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -13,7 +14,7 @@ Read [the shared Stacks workflow](../stacks-marketing/WORKFLOW.md), then
 only for the branch the playbook routes to.
 
 This ports `ab-testing` from
-[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/ab-testing).
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/ab-testing).
 [NOTICE.md](NOTICE.md) records the snapshot and [LICENSE](LICENSE) retains the
 upstream MIT notice.
 

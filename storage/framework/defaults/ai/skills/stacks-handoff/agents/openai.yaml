@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Handoff"
+  short_description: "Compact the current conversation into a portable handoff document for another agent or..."
+policy:
+  allow_implicit_invocation: false

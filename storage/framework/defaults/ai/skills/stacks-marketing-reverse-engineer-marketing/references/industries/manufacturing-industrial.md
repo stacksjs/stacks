@@ -66,13 +66,13 @@ Load this pack for manufacturers, industrial B2B suppliers, component makers, an
 
 | Play | Run it with |
 |---|---|
-| Product, material, and application page families for technical searches | **stacks-marketing-programmatic-seo** |
-| Gated CAD and spec downloads with a fast sales follow-up | **stacks-marketing-lead-magnets**, **stacks-marketing-revops** |
-| A distributor and dealer program with co-marketing support | **stacks-marketing-co-marketing** |
-| Trade show launches with pre-show outreach and post-show follow-up | **stacks-marketing-events**, **stacks-marketing-cold-email** |
-| Directory and catalog platform listings | **stacks-marketing-directory-submissions** |
-| Account-based outreach to engineering and procurement teams | **stacks-marketing-prospecting**, **stacks-marketing-ads** |
-| Application case studies by industry | **stacks-marketing-sales-enablement**, **stacks-marketing-content-strategy** |
+| Product, material, and application page families for technical searches | **programmatic-seo** |
+| Gated CAD and spec downloads with a fast sales follow-up | **lead-magnets**, **revops** |
+| A distributor and dealer program with co-marketing support | **co-marketing** |
+| Trade show launches with pre-show outreach and post-show follow-up | **events**, **cold-email** |
+| Directory and catalog platform listings | **directory-submissions** |
+| Account-based outreach to engineering and procurement teams | **prospecting**, **ads** |
+| Application case studies by industry | **sales-enablement**, **content-strategy** |
 
 ## Metrics to Ask About
 

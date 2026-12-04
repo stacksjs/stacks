@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Lead Magnets"
+  short_description: "the user wants to create, plan, or optimize a lead magnet for email capture or lead generation"
+policy:
+  allow_implicit_invocation: false

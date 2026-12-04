@@ -69,12 +69,12 @@ Load this pack for exchanges, wallets, DeFi protocols, layer-1 and layer-2 netwo
 
 | Play | Run it with |
 |---|---|
-| A referral program with on-chain or account rewards | **stacks-marketing-referrals** |
-| Integration and partner listings that bring distribution | **stacks-marketing-co-marketing** |
-| A founder-led presence on X with build-in-public updates | **stacks-marketing-social** |
-| Docs and guides that rank for "how to" searches in the category | **stacks-marketing-content-strategy**, **stacks-marketing-programmatic-seo** |
-| A community program with clear roles and recognition | **stacks-marketing-community-marketing** |
-| A launch sequence for new features, chains, or seasons | **stacks-marketing-launch** |
+| A referral program with on-chain or account rewards | **referrals** |
+| Integration and partner listings that bring distribution | **co-marketing** |
+| A founder-led presence on X with build-in-public updates | **social** |
+| Docs and guides that rank for "how to" searches in the category | **content-strategy**, **programmatic-seo** |
+| A community program with clear roles and recognition | **community-marketing** |
+| A launch sequence for new features, chains, or seasons | **launch** |
 
 ## Metrics to Ask About
 

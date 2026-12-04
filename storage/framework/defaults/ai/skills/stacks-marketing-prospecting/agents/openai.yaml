@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Prospecting"
+  short_description: "the user wants to find, qualify, and build a list of prospects to reach out to, across B2B..."
+policy:
+  allow_implicit_invocation: false

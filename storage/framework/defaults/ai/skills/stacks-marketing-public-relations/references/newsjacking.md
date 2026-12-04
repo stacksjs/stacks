@@ -144,7 +144,7 @@ Newsjacking decays fast. Approximate windows:
 
 ## Sources & Tooling
 
-Reuses tooling from the `stacks-marketing-social` skill's listening workflow. Same install: `brew install jq`.
+Reuses tooling from the `social` skill's listening workflow. Same install: `brew install jq`.
 
 ### Google News RSS (no auth)
 
@@ -180,7 +180,7 @@ See also [journalist-pitching.md](journalist-pitching.md) for the full discovery
 
 ### Source list
 
-For repeatable monitoring, add a "Newsjacking topics" section to `.agents/listening-sources.md` (template in the `stacks-marketing-social` skill's references):
+For repeatable monitoring, add a "Newsjacking topics" section to `.agents/listening-sources.md` (template in the `social` skill's references):
 
 ```markdown
 ## Newsjacking topics (Google News RSS)

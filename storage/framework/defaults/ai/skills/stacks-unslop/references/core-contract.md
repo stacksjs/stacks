@@ -27,11 +27,19 @@ needs clarification, not stronger rhetoric. Keep the evidence and quantities.
 State a conflict separately when rewriting would alter an attributed claim.
 Leave it alone when the source already explains the conflict and uncertainty.
 
-Inspect slogans and calls to action too. A concrete offer, capped promotion,
-future plan, or genuine aphorism can be valid. Flag empty transformation claims,
-false equivalence, contradicted certainty, and incompatible metaphors. A
-replacement should name an actor, action, mechanism, result, or decision that
-the source supplies, rather than rename the same abstraction.
+Inspect headings, captions, feature descriptions, slogans, calls to action, and
+examples presented as successful rewrites individually. Ask what the section
+actually shows. Replace an invitation to discover a benefit, an instruction that
+merely repeats its object, or a maxim that could introduce unrelated products
+with the specific operation, evidence, or subject below it. In body copy, remove
+an unsupported payoff or winner/loser contrast. Keep concrete task headings,
+capped promotions, future plans, attributed quotations, and intentional examples
+labeled as bad writing. Check rewritten examples for newly invented claims.
+
+When the source recommends acting on a contradicted claim, explicitly correct
+the recommendation as well as identifying the conflict. Reject every recommended
+action that exceeds an explicit limit, including repeats and conditional steps.
+Leave already acknowledged uncertainty intact.
 
 ## Preservation
 

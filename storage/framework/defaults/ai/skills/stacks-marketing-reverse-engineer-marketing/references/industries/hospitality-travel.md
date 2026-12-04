@@ -67,13 +67,13 @@ Load this pack for hotels, vacation rentals, restaurants and chains, and travel 
 
 | Play | Run it with |
 |---|---|
-| A member rate or direct-booking perk promoted on the booking page | **stacks-marketing-offers**, **stacks-marketing-cro** |
-| A loyalty program built around repeat visits | **stacks-marketing-referrals**, **stacks-marketing-emails** |
-| Location pages with local content, menus, and schema | **stacks-marketing-programmatic-seo**, **stacks-marketing-schema** |
-| A creator program for local food or travel creators | **stacks-marketing-influencer-marketing** |
-| Seasonal and event campaigns to fill slow periods | **stacks-marketing-events**, **stacks-marketing-emails** |
-| An email and SMS capture offer on the site | **stacks-marketing-popups**, **stacks-marketing-sms** |
-| A review request flow after every stay or meal | **stacks-marketing-referrals** |
+| A member rate or direct-booking perk promoted on the booking page | **offers**, **cro** |
+| A loyalty program built around repeat visits | **referrals**, **emails** |
+| Location pages with local content, menus, and schema | **programmatic-seo**, **schema** |
+| A creator program for local food or travel creators | **influencer-marketing** |
+| Seasonal and event campaigns to fill slow periods | **events**, **emails** |
+| An email and SMS capture offer on the site | **popups**, **sms** |
+| A review request flow after every stay or meal | **referrals** |
 
 ## Metrics to Ask About
 

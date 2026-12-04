@@ -65,13 +65,13 @@ Load this pack when the target sells residential solar, batteries, heat pumps, o
 
 | Play | Run it with |
 |---|---|
-| Savings calculator that captures address and bill | **stacks-marketing-free-tools**, **stacks-marketing-lead-magnets** |
-| State and utility pages with real incentive details | **stacks-marketing-programmatic-seo**, **stacks-marketing-content-strategy** |
-| Battery and backup offer to existing customers after outages | **stacks-marketing-emails**, **stacks-marketing-offers** |
-| Referral program for installed customers | **stacks-marketing-referrals** |
-| Fast quote follow-up with clear financing comparisons | **stacks-marketing-revops**, **stacks-marketing-sales-enablement** |
-| Dealer or partner program for sales companies | **stacks-marketing-co-marketing** |
-| Policy-change landing pages and campaigns | **stacks-marketing-launch**, **stacks-marketing-ads** |
+| Savings calculator that captures address and bill | **free-tools**, **lead-magnets** |
+| State and utility pages with real incentive details | **programmatic-seo**, **content-strategy** |
+| Battery and backup offer to existing customers after outages | **emails**, **offers** |
+| Referral program for installed customers | **referrals** |
+| Fast quote follow-up with clear financing comparisons | **revops**, **sales-enablement** |
+| Dealer or partner program for sales companies | **co-marketing** |
+| Policy-change landing pages and campaigns | **launch**, **ads** |
 
 ## Metrics to Ask About
 

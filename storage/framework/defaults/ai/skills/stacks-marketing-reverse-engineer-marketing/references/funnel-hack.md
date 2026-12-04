@@ -41,7 +41,7 @@ Then run the side paths:
 
 - **Abandoned cart:** add to cart, enter the email, leave. Log the emails and texts, their timing, and whether the discount grows with each one.
 - **Abandoned opt-in:** start the quiz or opt-in and stop halfway, if the flow captures the email early.
-- **Popups:** note what triggers each one (time, scroll, exit intent), the offer, and whether it changes on a second visit (hand to **stacks-marketing-popups**).
+- **Popups:** note what triggers each one (time, scroll, exit intent), the offer, and whether it changes on a second visit (hand to **popups**).
 - **Webinar funnels:** registration page, confirmation, reminder sequence, the replay page, the minute the pitch starts, the offer, and the deadline.
 - **Quiz funnels:** every question, the branches, each result page, and the offer each result gets.
 
@@ -68,7 +68,7 @@ Search results with ads, from a SERP API (DataForSEO, SerpApi) or by hand:
 | Category terms ("best X", "X software", "X near me") | The ad copy and landing pages they pay for |
 | "[their brand] alternative", "[their brand] pricing" | How they defend their own funnel |
 
-Record the ad copy and landing page for each, dated. Hand conquesting findings to **stacks-marketing-ads** and **stacks-marketing-competitors**.
+Record the ad copy and landing page for each, dated. Hand conquesting findings to **ads** and **competitors**.
 
 ## Build the Swipe File
 
@@ -81,7 +81,7 @@ One file, `teardowns/<target>/funnel/swipe.md`, grouped by type, every item link
 - **CTAs and button copy**
 - **Email subject lines** with their send day
 
-Hand the swipe file to **stacks-marketing-offers**, **stacks-marketing-copywriting**, and **stacks-marketing-emails**. Copy the structure, never the words: their copy is protected.
+Hand the swipe file to **offers**, **copywriting**, and **emails**. Copy the structure, never the words: their copy is protected.
 
 ## The Funnel Map Deliverable
 
@@ -92,5 +92,5 @@ Hand the swipe file to **stacks-marketing-offers**, **stacks-marketing-copywriti
 3. **The follow-up calendar:** day by day, email and SMS, with offers
 4. **Tests seen:** tools, config names, variants
 5. **Urgency check results**
-6. **What to copy and what not to:** with the skill that runs each copied piece (**stacks-marketing-offers**, **stacks-marketing-cro**, **stacks-marketing-popups**, **stacks-marketing-emails**, **stacks-marketing-sms**, **stacks-marketing-pricing**, **stacks-marketing-paywalls**)
+6. **What to copy and what not to:** with the skill that runs each copied piece (**offers**, **cro**, **popups**, **emails**, **sms**, **pricing**, **paywalls**)
 7. **Spend:** what was bought, the total, and any refunds under the published policy

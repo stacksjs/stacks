@@ -1,8 +1,8 @@
 # Source and license
 
 - Upstream: [blader/humanizer](https://github.com/blader/humanizer).
-- Revision: [`225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8`](https://github.com/blader/humanizer/tree/225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8).
-- Skill version at that revision: 3.1.0.
+- Revision: [`a32f24407364c74c812b43c15926d638bee1e072`](https://github.com/blader/humanizer/tree/a32f24407364c74c812b43c15926d638bee1e072).
+- Skill version at that revision: 4.0.0.
 - License: MIT. The upstream copyright and permission notice are preserved in
   [LICENSE](LICENSE).
 - Pattern source acknowledged upstream: Wikipedia's

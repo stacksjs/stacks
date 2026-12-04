@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Wait What"
+  short_description: "Stop. That last message did not land - re-pitch it"
+policy:
+  allow_implicit_invocation: false

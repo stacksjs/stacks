@@ -77,7 +77,7 @@ Never promise that a source fix will change the answer. Models retrain and re-re
 5. The retest plan and date
 6. Unknowns
 
-This audit pairs with the positioning work in [positioning-and-consensus.md](positioning-and-consensus.md): accuracy fixes wrong facts, positioning fixes the wrong story. The AI-accuracy audit loop in **stacks-marketing-loops** can schedule it.
+This audit pairs with the positioning work in [positioning-and-consensus.md](positioning-and-consensus.md): accuracy fixes wrong facts, positioning fixes the wrong story. The AI-accuracy audit loop in **marketing-loops** can schedule it.
 
 ---
 

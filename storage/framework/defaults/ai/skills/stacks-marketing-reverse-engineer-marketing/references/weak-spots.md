@@ -50,16 +50,16 @@ A theme needs at least five low reviews, from more than one month, to count. One
 
 | Weak spot | Play | Skill |
 |---|---|---|
-| A complaint theme the user solves | "Alternative to X for [the complaining segment]" page with the specific difference | **stacks-marketing-competitors** |
-| Price pain after a price rise | A switching offer or migration help for their plan tier | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Customers leaving over a missing feature | Positioning that leads with that feature | **stacks-marketing-product-marketing**, **stacks-marketing-copywriting** |
-| Searches on "[their brand] alternative" and "[their brand] [problem]" | Search ads and comparison pages on those queries, within trademark rules | **stacks-marketing-ads**, **stacks-marketing-competitors** |
-| Support or onboarding complaints | Onboarding and support promises in the funnel, then proof in reviews | **stacks-marketing-onboarding**, **stacks-marketing-cro** |
-| Search families they abandoned | Build the page family they dropped, if search demand is still there | **stacks-marketing-programmatic-seo**, **stacks-marketing-content-strategy** |
-| Markets they left | Localized pages or campaigns for that market | **stacks-marketing-site-architecture**, **stacks-marketing-launch** |
-| Weak or wrong AI answers about them | Content that answers those prompts with the user's evidence | **stacks-marketing-ai-seo** |
-| Sales objections the target can't answer | A battle card for the user's sales team | **stacks-marketing-sales-enablement** |
-| Voice of customer from their reviews | Interview and survey prompts using the complainers' own words | **stacks-marketing-customer-research** |
+| A complaint theme the user solves | "Alternative to X for [the complaining segment]" page with the specific difference | **competitors** |
+| Price pain after a price rise | A switching offer or migration help for their plan tier | **offers**, **pricing** |
+| Customers leaving over a missing feature | Positioning that leads with that feature | **product-marketing**, **copywriting** |
+| Searches on "[their brand] alternative" and "[their brand] [problem]" | Search ads and comparison pages on those queries, within trademark rules | **ads**, **competitors** |
+| Support or onboarding complaints | Onboarding and support promises in the funnel, then proof in reviews | **onboarding**, **cro** |
+| Search families they abandoned | Build the page family they dropped, if search demand is still there | **programmatic-seo**, **content-strategy** |
+| Markets they left | Localized pages or campaigns for that market | **site-architecture**, **launch** |
+| Weak or wrong AI answers about them | Content that answers those prompts with the user's evidence | **ai-seo** |
+| Sales objections the target can't answer | A battle card for the user's sales team | **sales-enablement** |
+| Voice of customer from their reviews | Interview and survey prompts using the complainers' own words | **customer-research** |
 
 ## Rules for Using Weak Spots
 

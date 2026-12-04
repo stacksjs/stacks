@@ -1,6 +1,7 @@
 ---
 name: stacks-marketing-plan
 description: Use when the user needs a comprehensive marketing plan for a client, a company they advise, or their own product. Covers marketing planning and its Stacks implementation.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -13,7 +14,7 @@ Read [the shared Stacks workflow](../stacks-marketing/WORKFLOW.md), then
 only for the branch the playbook routes to.
 
 This ports `marketing-plan` from
-[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/marketing-plan).
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/marketing-plan).
 [NOTICE.md](NOTICE.md) records the snapshot and [LICENSE](LICENSE) retains the
 upstream MIT notice.
 

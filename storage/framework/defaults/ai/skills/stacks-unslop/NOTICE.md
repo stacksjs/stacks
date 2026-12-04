@@ -1,13 +1,13 @@
 # Source and license
 
 - Upstream: [theclaymethod/unslop](https://github.com/theclaymethod/unslop).
-- Revision: [`17ed39c9d0b522f44190ff0c6233867eadee192a`](https://github.com/theclaymethod/unslop/tree/17ed39c9d0b522f44190ff0c6233867eadee192a).
+- Revision: [`0f4a07f5ca8bb400b4d4450b00d67c6e4a30b85a`](https://github.com/theclaymethod/unslop/tree/0f4a07f5ca8bb400b4d4450b00d67c6e4a30b85a).
 - Author in upstream skill metadata: claytonkim.
 - Skill version at that revision: 2.3.0.
 - Upstream declares `license: MIT` in
-  [SKILL.md](https://github.com/theclaymethod/unslop/blob/17ed39c9d0b522f44190ff0c6233867eadee192a/SKILL.md)
+  [SKILL.md](https://github.com/theclaymethod/unslop/blob/0f4a07f5ca8bb400b4d4450b00d67c6e4a30b85a/SKILL.md)
   and "Licensed MIT" in the
-  [README](https://github.com/theclaymethod/unslop/blob/17ed39c9d0b522f44190ff0c6233867eadee192a/README.md#requirements-and-license).
+  [README](https://github.com/theclaymethod/unslop/blob/0f4a07f5ca8bb400b4d4450b00d67c6e4a30b85a/README.md#requirements-and-license).
   That revision supplies no standalone license or copyright-notice file.
 
 Stacks adapts the core preservation contract, contextual pattern categories,

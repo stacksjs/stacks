@@ -4,11 +4,11 @@ description: "the user wants to generate, iterate, or scale ad creative - headli
 ---
 # Marketing Ad Creative
 
-`stacks-marketing-ad-creative` · Marketing · model-invoked
+`stacks-marketing-ad-creative` · Marketing · user-invoked
 
 the user wants to generate, iterate, or scale ad creative - headlines, descriptions, primary text, or full ad variations - for any paid advertising platform.
 
-Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/1efedbc5148b54b2f0f6c6c9fe0be62e151c7fff/skills/ad-creative).
+Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/ad-creative).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow
@@ -25,7 +25,7 @@ Upstream CLI tools and MCP servers are optional references, not bundled services
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked** (and routed automatically through `stacks-marketing` via `CATALOG.md`). Call it directly when you want this playbook.
 
 ```text
 /stacks-marketing-ad-creative

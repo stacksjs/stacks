@@ -1,6 +1,6 @@
 ---
 name: stacks-research
-description: Use when researching a question against primary sources, gathering API facts, or capturing cited findings for a Stacks design decision. Covers source verification and project research notes.
+description: Use when gathering primary-source API/docs facts and writing cited research notes for a Stacks decision.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

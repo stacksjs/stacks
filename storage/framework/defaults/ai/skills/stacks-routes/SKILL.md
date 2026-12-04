@@ -1,6 +1,6 @@
 ---
 name: stacks-routes
-description: Use when defining or organizing route files in a Stacks application - creating route files in routes/, registering them in app/Routes.ts, using route prefixes and middleware groups, or the default API routes structure. For the router API itself (request helpers, response helpers, middleware classes), see stacks-router.
+description: Use for organizing route files in routes/, registering them in app/Routes.ts, prefixes, and default API route layout. See stacks-router for router API.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -94,7 +94,7 @@ routes. Use `buddy route:list` to inspect this application's actual surface.
 ## Versioned Routes (routes/v1.ts)
 
 ```typescript
-// routes/v1.ts — prefixed with /v1
+// routes/v1.ts - prefixed with /v1
 route.get('/users', 'Actions/V1/ListUsers')
 ```
 
@@ -112,13 +112,13 @@ route.get('/ping', (req) => Response.json({ pong: true }))
 ```
 
 ## CLI Commands
-- `buddy route:list` — list all registered routes
+- `buddy route:list` - list all registered routes
 
 ## Gotchas
 - Additional route files need registration; the optional manifest's fallback
   already mounts `routes/api.ts` at `/api`.
 - String handlers (Actions/X) are dynamically imported at request time
-- Route order matters — first match wins
+- Route order matters - first match wins
 - Use groups for shared middleware instead of repeating on each route
 - The `health()` helper registers `GET /api/health`, not `/health`, so it cannot collide with a page
 - For the router API (request helpers, middleware, responses), see the `stacks-router` skill

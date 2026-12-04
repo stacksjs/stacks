@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Analytics"
+  short_description: "the user wants to set up, improve, or audit analytics tracking and measurement"
+policy:
+  allow_implicit_invocation: false

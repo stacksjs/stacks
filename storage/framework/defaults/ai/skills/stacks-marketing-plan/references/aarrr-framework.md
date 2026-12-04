@@ -33,7 +33,7 @@ A common mistake: making "Brand" or "Content" the sixth bucket. They're not - th
 
 In the plan, brand/content shows up as the strategic frame (Section 2) and cross-cutting in Section 11's ops stack - never as its own AARRR section.
 
-## Diagnosing the binding constraint - which AARRR stage is highest leverage
+## Diagnosing the binding constraint - which AARRR stage is highest leverage?
 
 For every client, one or two AARRR stages will be the binding constraint. The plan sequences moves there first.
 

@@ -1,6 +1,6 @@
 ---
 name: stacks-design-output
-description: Use when generating stx components or design deliverables in a Stacks app and completeness matters - banning placeholder comments and truncation so you ship whole, runnable stx files instead of skeletons. Composes with stacks-design-taste and the aesthetic-preset skills as a full-output enforcement layer.
+description: Use when generating complete, runnable stx components with zero placeholders or truncation. Composes with stacks-design-taste.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

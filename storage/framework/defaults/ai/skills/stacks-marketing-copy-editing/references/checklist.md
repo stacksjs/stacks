@@ -23,7 +23,7 @@ Decide what you were handed before running any sweep. The mode sets how much you
 
 **Leave-it-alone test (all modes).** For each change, ask whether it's measurably better or just different. Revert anything you can't give a reason for.
 
-*Modes adapted from Profound's `improved-copywriting` and Wispr Flow's `stacks-marketing-copy-editing` skills ([skills-marketing-library](https://github.com/retieedra-profound/skills-marketing-library), MIT).*
+*Modes adapted from Profound's `improved-copywriting` and Wispr Flow's `copy-editing` skills ([skills-marketing-library](https://github.com/retieedra-profound/skills-marketing-library), MIT).*
 
 ## Before You Start
 

@@ -1,6 +1,6 @@
 ---
 name: stacks-jobs
-description: Use when creating background job classes in app/Jobs/ - job structure, the handle method, job configuration (queue, tries, backoff, timeout, rate), dispatching patterns (dispatch, dispatchIf, dispatchAfter, dispatchNow), or the Every schedule constants. For the queue system internals (workers, batching, events, drivers, testing), see stacks-queue. Covers app/Jobs, the native Job class and typed by-name dispatch.
+description: Use for background jobs in app/Jobs/ - handle(), queue/tries/backoff/timeout/rate config, dispatch helpers, and Every schedules. See stacks-queue for internals.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

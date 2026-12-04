@@ -65,13 +65,13 @@ Load this pack when the target grows by selling franchises: restaurant, fitness,
 
 | Play | Run it with |
 |---|---|
-| Location page system with per-unit content and reviews | **stacks-marketing-programmatic-seo**, **stacks-marketing-schema** |
-| Investor webinar and Discovery Day program | **stacks-marketing-events**, **stacks-marketing-emails** |
-| Franchise development site built around unit economics | **stacks-marketing-copywriting**, **stacks-marketing-cro** |
-| Local marketing playbook and templates for franchisees | **stacks-marketing-plan**, **stacks-marketing-ad-creative** |
-| Broker and portal channel with tracked cost per sale | **stacks-marketing-revops**, **stacks-marketing-attribution** |
-| Franchisee referral program for new owners | **stacks-marketing-referrals** |
-| Review consistency program across units | **stacks-marketing-referrals**, **stacks-marketing-social** |
+| Location page system with per-unit content and reviews | **programmatic-seo**, **schema** |
+| Investor webinar and Discovery Day program | **events**, **emails** |
+| Franchise development site built around unit economics | **copywriting**, **cro** |
+| Local marketing playbook and templates for franchisees | **marketing-plan**, **ad-creative** |
+| Broker and portal channel with tracked cost per sale | **revops**, **attribution** |
+| Franchisee referral program for new owners | **referrals** |
+| Review consistency program across units | **referrals**, **social** |
 
 ## Metrics to Ask About
 

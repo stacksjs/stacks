@@ -5,9 +5,11 @@ description: "Use when setting up or auditing conversion tracking - lead signals
 
 # Conversion Tracking
 
+`stacks-marketing-conversion-tracking` · Marketing · user-invoked
+
 Use `stacks-marketing-conversion-tracking` when setting up or auditing conversion tracking - lead signals, purchase events, consent, platform delivery and verification. Covers marketing measurement and Stacks integration.
 
-This skill is **model-invoked**. Your agent can select it for matching tasks, and you can call it directly.
+This skill is **user-invoked** (and routed automatically through `stacks-marketing` via `CATALOG.md`). Call it directly when you want this playbook.
 
 Source: [`stacks-marketing-conversion-tracking/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-marketing-conversion-tracking/SKILL.md).
 

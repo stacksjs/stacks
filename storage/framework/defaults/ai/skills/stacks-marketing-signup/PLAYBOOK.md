@@ -115,12 +115,12 @@ Every field reduces conversion. For each field, ask:
 
 ## Single-Step vs. Multi-Step
 
-### Single-Step Works When
+### Single-Step Works When:
 - 3 or fewer fields
 - Simple B2C products
 - High-intent visitors (from ads, waitlist)
 
-### Multi-Step Works When
+### Multi-Step Works When:
 - More than 3-4 fields needed
 - Complex B2B products needing segmentation
 - You need to collect different types of info
@@ -349,7 +349,7 @@ Organized by:
 
 ## Enrichment and Sales-Assisted Routing
 
-If a signup needs enriched company data for a sales-assist handoff, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/revops/references/inbound-routing.md). Keep account creation separate from enrichment availability; a timeout or ambiguous company match must not become an implicit signup rejection.
+If a signup needs enriched company data for a sales-assist handoff, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/revops/references/inbound-routing.md). Keep account creation separate from enrichment availability; a timeout or ambiguous company match must not become an implicit signup rejection.
 
 ## Related Skills
 

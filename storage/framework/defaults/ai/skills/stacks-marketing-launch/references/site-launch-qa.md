@@ -15,7 +15,7 @@ Run it in three passes: before the switch, at the switch, and in the first two w
 **Forms and conversions**
 - [ ] Submit every form with a test entry and confirm it reaches the inbox, CRM, or tool it should
 - [ ] Confirmation messages and redirects work, and spam protection doesn't block real submissions
-- [ ] Conversion tracking fires on the confirmed submission, not the button click (the `stacks-marketing-conversion-tracking` skill covers the setup and the test)
+- [ ] Conversion tracking fires on the confirmed submission, not the button click (the `conversion-tracking` skill covers the setup and the test)
 - [ ] Analytics is installed once, on every page, with internal traffic filtered
 - [ ] Consent banner works and tags respect it
 
@@ -25,7 +25,7 @@ Run it in three passes: before the switch, at the switch, and in the first two w
 - [ ] Staging is `noindex` or password-protected, and production is **not** (the most common launch-day SEO failure is shipping the staging `noindex`)
 - [ ] `robots.txt` allows the pages you want indexed; the XML sitemap lists production URLs
 - [ ] Structured data validates (Rich Results Test for Google features, Schema Markup Validator for everything else)
-- [ ] For a migration: the redirect map is loaded and tested on a sample of old URLs (see the `stacks-marketing-site-architecture` skill's platforms and migration reference)
+- [ ] For a migration: the redirect map is loaded and tested on a sample of old URLs (see the `site-architecture` skill's platforms and migration reference)
 
 **Performance and access**
 - [ ] Core Web Vitals are acceptable on the key templates, on mobile
@@ -37,7 +37,7 @@ Run it in three passes: before the switch, at the switch, and in the first two w
 - [ ] You know how to roll back on this platform, and someone has done it once. Examples: Vercel and Netlify promote a previous deployment; Webflow restores a site backup; WordPress restores from a backup plugin or host snapshot; Ploy ◆ promotes a previous deploy from its Deploys screen (its CLI always publishes to production, with no staging target, so preview before publishing).
 - [ ] DNS TTL lowered a day ahead if the switch involves DNS changes
 
-◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md#verified-partners) of this repository: disclosure, not endorsement.
+◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md#verified-partners) of this repository: disclosure, not endorsement.
 
 ## At the switch
 

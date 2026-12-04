@@ -67,12 +67,12 @@ Legal status varies by jurisdiction and product and changes frequently. Treat ev
 
 | Play | Run it with |
 |---|---|
-| A launch playbook per new market, with a dated offer and partner plan | **stacks-marketing-launch**, **stacks-marketing-offers** |
-| An affiliate program with clear, compliant terms | **stacks-marketing-referrals** |
-| Market-specific landing pages with local teams and events | **stacks-marketing-programmatic-seo**, **stacks-marketing-site-architecture** |
-| Partnership and sponsorship activations with trackable codes | **stacks-marketing-co-marketing**, **stacks-marketing-attribution** |
-| Lifecycle promos tied to the sports calendar | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Comparison and review site presence | **stacks-marketing-competitors**, **stacks-marketing-link-building** |
+| A launch playbook per new market, with a dated offer and partner plan | **launch**, **offers** |
+| An affiliate program with clear, compliant terms | **referrals** |
+| Market-specific landing pages with local teams and events | **programmatic-seo**, **site-architecture** |
+| Partnership and sponsorship activations with trackable codes | **co-marketing**, **attribution** |
+| Lifecycle promos tied to the sports calendar | **emails**, **sms** |
+| Comparison and review site presence | **competitors**, **link-building** |
 
 ## Metrics to Ask About
 

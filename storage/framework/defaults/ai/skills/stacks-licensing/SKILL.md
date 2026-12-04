@@ -1,6 +1,6 @@
 ---
 name: stacks-licensing
-description: Use when selling software licenses from a Stacks app - issuing a license key from a payment webhook, device activations and limits, team seats, refund revocation, resend and transfer, the Ed25519-signed offline license token, or the desktop license client with offline grace. Covers the licensing module of @stacksjs/commerce and @stacksjs/commerce/licensing/client.
+description: Use for software licensing - issuing keys on payment webhooks, device activations, seats, revocations, Ed25519 offline tokens. Covers @stacksjs/commerce licensing.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

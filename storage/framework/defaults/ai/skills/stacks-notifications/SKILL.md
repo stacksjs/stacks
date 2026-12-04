@@ -1,6 +1,6 @@
 ---
 name: stacks-notifications
-description: Use when implementing notifications in Stacks - multi-channel notifications (email, SMS, push, chat, database), the database notification driver with read/unread tracking, notification factories (useEmail, useSMS, useChat, useDatabase), or notification configuration. Covers @stacksjs/notifications and config/notification.ts.
+description: Use for multi-channel notifications (email, SMS, push, chat, database read/unread) and useEmail/useSMS/useChat/useDatabase factories. Covers @stacksjs/notifications.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -291,7 +291,7 @@ skill; a constructed send request is not a live delivery assertion.
 
 ## Live, retry-safe database notifications
 
-`useDatabase().send()` accepts an optional `idempotencyKey` (1–255 characters).
+`useDatabase().send()` accepts an optional `idempotencyKey` (1-255 characters).
 Retries for the same user, notification type and producer key return the
 original inbox row, including concurrent retries. It uses the existing uuid
 column and a recipient row lock. Use a stable message/event identifier.

@@ -1,6 +1,6 @@
 ---
 name: stacks-test-fixtures
-description: Use when replacing unsafe assertions in tests, building partial fixtures, or preserving intentionally invalid input cases. Covers typed fixture builders, Bun tests, and Stacks public test seams.
+description: Use when replacing unsafe test casts with typed fixture builders on public seams while keeping malformed-input tests.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

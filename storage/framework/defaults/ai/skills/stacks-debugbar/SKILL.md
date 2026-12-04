@@ -1,6 +1,6 @@
 ---
 name: stacks-debugbar
-description: Use when inspecting a request in development, adding debug messages or timeline measures, writing a custom collector, configuring "Sign in as", or explaining why the debugbar is or is not showing. Covers @stacksjs/debugbar and config/debugbar.ts.
+description: Use for dev request inspection - debug messages, timeline measures, custom collectors, Sign-in-as, and visibility rules. Covers @stacksjs/debugbar and config/debugbar.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Writing Beats"
+  short_description: "Writing, exploit; assemble raw material into a journey of beats, grounding each term before..."
+policy:
+  allow_implicit_invocation: false

@@ -90,7 +90,7 @@ Writing for editorial sites your buyers read. The point is reach and credibility
 - Pitch topics where the author has real expertise and the site has a gap.
 - Write for sites with editorial standards, where an editor reviews submissions. Skip sites with a "write for us" page that accepts anything on any topic, and anyone selling guest-post slots.
 - Use a branded or plain-language link in the author bio and at most one contextual link where it helps the reader. Keyword-rich anchors in guest posts are a named example of link spam.
-- Expert quote requests and roundup contributions are lighter-weight versions of the same tactic; see **stacks-marketing-public-relations** for journalist request platforms.
+- Expert quote requests and roundup contributions are lighter-weight versions of the same tactic; see **public-relations** for journalist request platforms.
 
 ## Handoffs
 
@@ -98,9 +98,9 @@ These tactics have their own skills. Use them, then count the results here.
 
 | Tactic | Skill | What it adds for links and citations |
 |---|---|---|
-| Data-led digital PR, newsjacking, journalist requests | **stacks-marketing-public-relations** | Editorial links from news and trade press; the highest ceiling and the most effort |
-| Podcast guesting | **stacks-marketing-public-relations** | Show-notes links, and transcripts that AI engines can retrieve |
-| Startup, SaaS, AI, and MCP directories | **stacks-marketing-directory-submissions** | A foundation of relevant links and discovery |
-| G2, Capterra, and other review platforms | **stacks-marketing-referrals** | Review pages that AI engines cite for shortlists |
-| Reddit, Slack, Discord, and forums | **stacks-marketing-community-marketing** | Mentions in threads engines retrieve. Participate as yourself and disclose your affiliation; planted posts and sockpuppet accounts break platform rules and get removed |
-| Co-authored content and partner campaigns | **stacks-marketing-co-marketing** | Links from partners' audiences, with relevant reciprocal linking |
+| Data-led digital PR, newsjacking, journalist requests | **public-relations** | Editorial links from news and trade press; the highest ceiling and the most effort |
+| Podcast guesting | **public-relations** | Show-notes links, and transcripts that AI engines can retrieve |
+| Startup, SaaS, AI, and MCP directories | **directory-submissions** | A foundation of relevant links and discovery |
+| G2, Capterra, and other review platforms | **referrals** | Review pages that AI engines cite for shortlists |
+| Reddit, Slack, Discord, and forums | **community-marketing** | Mentions in threads engines retrieve. Participate as yourself and disclose your affiliation; planted posts and sockpuppet accounts break platform rules and get removed |
+| Co-authored content and partner campaigns | **co-marketing** | Links from partners' audiences, with relevant reciprocal linking |

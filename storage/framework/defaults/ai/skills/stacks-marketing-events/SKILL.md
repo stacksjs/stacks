@@ -1,6 +1,7 @@
 ---
 name: stacks-marketing-events
 description: Use when the user wants to plan, run, sponsor, speak at, or get pipeline from events - webinars, conferences, trade shows, meetups, dinners, workshops, virtual summits, or user conferences. Covers marketing planning and its Stacks implementation.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -13,7 +14,7 @@ Read [the shared Stacks workflow](../stacks-marketing/WORKFLOW.md), then
 only for the branch the playbook routes to.
 
 This ports `events` from
-[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/events).
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/events).
 [NOTICE.md](NOTICE.md) records the snapshot and [LICENSE](LICENSE) retains the
 upstream MIT notice.
 

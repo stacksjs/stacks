@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Wix Bookings conversion detection (MIT)
  *  Detects: booking made. Pushes dataLayer event: wix_appointment_scheduled
  *  From the conversion-tracking skill in Marketing Skills */

@@ -2,7 +2,7 @@
 
 Adapted from Corey Haines's *Founding Marketing*, Ch. 11 - "Partnerships tap into existing audiences." The fastest way to reach customers is through companies that already have their attention.
 
-**Flagship proof:**HubSpot's partner program =**$100M ARR, ~40% of revenue, 3,400+ partners.**Mature partner programs average**~28% of revenue and 2× the growth** of companies without them.
+**Flagship proof:** HubSpot's partner program = **$100M ARR, ~40% of revenue, 3,400+ partners.** Mature partner programs average **~28% of revenue and 2× the growth** of companies without them.
 
 Co-marketing (in the SKILL.md) is one of five partnership types. Use this reference to place a given partnership in the right category and pick the right play. The types stack - most companies run several at once as the program matures.
 
@@ -62,9 +62,9 @@ Pay-for-performance reach. Affiliates promote you and earn commission on convers
 
 **The 20/80 affiliate power law.** ~20% of affiliates drive ~80% of revenue. Don't spread effort evenly across a long tail - **identify super-promoters and invest disproportionately** in them (higher rates, custom assets, early access, direct relationship).
 
-**Buyout clauses.**For a super-promoter you want to lock in (or eventually replace with owned channel), a buyout clause lets you pay out future commissions as a lump sum - commonly**~12× the monthly commission**. It caps long-term liability and gives the affiliate a clean exit.
+**Buyout clauses.** For a super-promoter you want to lock in (or eventually replace with owned channel), a buyout clause lets you pay out future commissions as a lump sum - commonly **~12× the monthly commission**. It caps long-term liability and gives the affiliate a clean exit.
 
-> Affiliate mechanics - commission structures, cookie windows, fraud, tooling (Rewardful/Tolt/PartnerStack) - belong in the **stacks-marketing-referrals** skill. Keep affiliate work here at the partnership-strategy level: which promoters to recruit, how to tier them, when to buy out.
+> Affiliate mechanics - commission structures, cookie windows, fraud, tooling (Rewardful/Tolt/PartnerStack) - belong in the **referrals** skill. Keep affiliate work here at the partnership-strategy level: which promoters to recruit, how to tier them, when to buy out.
 
 ---
 

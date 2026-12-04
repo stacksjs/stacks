@@ -1,6 +1,6 @@
 ---
 name: stacks-new-app
-description: Use when starting a Stacks app with buddy new or structuring one in its first days - choosing feature bundles, picking free dev ports, laying out layouts, partials, components and page data, setting theme tokens, placing plan limits, or running the first verification loop. Covers buddy new, the starter under resources/, config/ui.ts and config/css.ts.
+description: Use when starting/structuring a fresh Stacks app with buddy new - feature bundles, ports, layouts/partials, theme tokens, and first verification loop.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

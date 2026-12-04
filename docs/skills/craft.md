@@ -11,10 +11,12 @@ the other sections answer "which package", these answer "what do I do now".
 [Flow](/skills/craft/flow) is the router over them, and
 [Flows](/skills/flows) walks the routes they form.
 
-35 skills.
+37 skills.
 
 | Skill | What it is for |
 |---|---|
+| [Perfect Docs](/skills/craft/perfect-docs) | Target state for a documentation site: quick starts, Learn, Guides, Reference, one home per fact, checked examples, export coverage, cross-links, and redirects. |
+| [Software Factory](/skills/craft/software-factory) | Design recurring agent work across tickets, Git, runners and observability. |
 | [Browse](/skills/craft/browse) | Headless browser QA with nothing to install. It drives a Chromium-family browser already on the machine over the Chrome DevTools Protocol using only Bun, so navigation, screenshots, responsive checks, console and network monitoring and accessibility snapshots all work without Playwright or Puppeteer. |
 | [Codebase design](/skills/craft/codebase-design) | The shared vocabulary for designing deep modules: a lot of behaviour behind a small interface, at a clean seam, testable through that interface. |
 | [Domain modeling](/skills/craft/domain-modeling) | Build and sharpen the project's domain language, and record the decisions that are hard to reverse. |
@@ -55,4 +57,3 @@ the other sections answer "which package", these answer "what do I do now".
 Every page here describes one `SKILL.md` under
 [`storage/framework/defaults/ai/skills`](https://github.com/stacksjs/stacks/tree/main/storage/framework/defaults/ai/skills).
 See [Using skills](/skills/using) to wire them into your agent.
-| [Software Factory](/skills/craft/software-factory) | Design recurring agent work across tickets, Git, runners and observability. |

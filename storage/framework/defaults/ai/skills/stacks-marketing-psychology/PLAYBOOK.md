@@ -447,5 +447,5 @@ When facing a marketing challenge, consider:
 - **stacks-marketing-cro**: Apply psychology to page optimization
 - **stacks-marketing-copywriting**: Write copy using psychological principles
 - **stacks-marketing-popups**: Use triggers and psychology in popups
-- **pricing-page optimization**: See stacks-marketing-cro for pricing psychology
+- **pricing-page optimization**: See cro for pricing psychology
 - **stacks-marketing-ab-testing**: Test psychological hypotheses

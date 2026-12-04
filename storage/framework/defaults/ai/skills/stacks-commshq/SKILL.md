@@ -1,6 +1,6 @@
 ---
 name: stacks-commshq
-description: Use when configuring, connecting, or sending transactional and audience emails through CommsHQ or the self-hosted Stacks Mail Server in a Stacks application. Covers config/services.ts, config/email.ts, CommsHqDriver, StacksMailDriver, buddy hq:connect commshq, automatic DKIM domain verification, and /api/v1/send.
+description: Use for transactional/audience email via CommsHQ or Stacks Mail Server - CommsHqDriver, StacksMailDriver, DKIM, buddy hq:connect commshq. Covers config/email.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

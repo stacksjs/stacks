@@ -1,6 +1,6 @@
 # Authoring contract
 
-Read this reference only after the Fast authoring path calls for more detail. The schemas and examples remain authoritative.
+Read this reference only after Native diagram authoring calls for more detail. The schemas and examples remain authoritative.
 
 ## Composition repair
 
@@ -80,7 +80,7 @@ chooses one primary locale for the Viewer; follow an explicit primary-language
 request, then prompt order or conversation dominance.
 
 Bundled Viewer catalogs are enrolled in `locales/manifest.json`: currently
-`en`, `zh-CN`, `zh-TW`, `es`, `ko`, and `ar`. For these, `meta.locale` alone selects the full
+`en`, `zh-CN`, `zh-TW`, `es`, `ko`, `ar`, and `ru`. For these, `meta.locale` alone selects the full
 catalog. Tags match case-insensitively (`zh-cn` selects `zh-CN`), but region
 and script variants are distinct: `zh-Hant`, `es-MX`, or `ko-KR` select no
 bundled catalog.
@@ -234,9 +234,10 @@ semantic authoring choice, not a spacing repair. In workflow v2, let the compile
 allocate its measured mask before applying a diagnosed `labelAt`,
 `labelDx`/`labelDy`, or `labelSegment`. Apply one diagnosed geometry control at
 a time unless several edges share a constrained channel. In that case, plan the smallest coupled change from measured geometry and
-validate it together. Architecture/workflow provide layout evidence through
-`validate <type> <candidate.json> --layout-json`; for other types, use validation
-diagnostics and the rendered SVG geometry.
+validate it together. Architecture, workflow, sequence, dataflow, and lifecycle
+provide layout evidence through `validate <type> <candidate.json> --layout-json`
+(sequence/dataflow/lifecycle report node boxes and edge route points); for other
+types, use validation diagnostics and the rendered SVG geometry.
 Before adding manual routes, check whether unnecessary agent-added controls
 disable automatic port spread; preserve user-required route intent. Use the
 measured clearance rules above rather than guessing coordinates.
@@ -249,6 +250,16 @@ A measurable rejected layout also returns these fields, with `ok: false`,
 `contract: "archify-architecture-layout-v1"`, diagnostics, and exit 1. This is
 repair evidence, not artifact acceptance; it writes no HTML. Malformed input or
 an implementation failure retains the ordinary failure receipt without layout.
+Every native diagram type accepts `validate <type> <input.json> --layout-json`;
+each report carries `ok`, `diagram_type`, `viewBox`, and the measured element
+geometry for that type (nodes and edge routes for workflow, sequence, dataflow,
+and lifecycle; entities, types, segments, or bars for the remaining types).
+A tool that needs both answers for a candidate can run
+`validate <type> <input.json> --json --with-layout`: a passing receipt is the
+`--json` verdict plus the same report under `layout`, from one render. A failing
+candidate returns the ordinary failure receipt without `layout`; use
+`--layout-json` alone for rejected-layout evidence. Explainer documents have no
+layout report and reject the option.
 
 Use the measured failing side for `layout/boundary-out-of-bounds`. Left/top
 negative coordinates need an inward move; increasing viewBox width/height only
@@ -283,7 +294,22 @@ After every edit, rerun the complete `finalize` as the delivery contract require
 
 Choose overview or mechanism detail using [Composition and meaning](authoring-defaults.md#composition-and-meaning). Use one obvious primary reading path, which may step across meaningful rows when the requested topology needs room. Keep the overview readable at its chosen abstraction; expand implementation details when they answer the reader's question. Group only real ownership, trust, process, or deployment boundaries. Boundaries do not replace relationships.
 
-Grid placement is preferred when the schema supports it. Free positions are appropriate for a bounded exception, not for prose-level coordinate planning. Keep external actors outside the system boundary when that is factually true. A boundary is drawn as the padded box around all of its members, so place them as one compact axis-aligned cluster (no empty bay that lets a non-member sit inside the padded frame) and keep every non-member outside that box; `layout/boundary-encloses-non-member` reports a component the box swallows in showcase quality. Standard retains its existing acceptance behavior.
+For a fresh Architecture, set `"layout": {"mode": "auto"}` at the top level. Supply the real components and directed connections. The renderer computes positions for components without a `pos` and measures cards with no `size` from their text. Let it fit the canvas by omitting `meta.viewBox`. For example, these top-level fields place the two endpoints of a relationship:
+
+```json
+{
+  "layout": {"mode": "auto"},
+  "components": [
+    {"id": "client", "type": "frontend", "label": "Client"},
+    {"id": "api", "type": "backend", "label": "API"}
+  ],
+  "connections": [{"from": "client", "to": "api", "label": "HTTP"}]
+}
+```
+
+Keep a supplied absolute location in the component’s `pos`. Explicit sizes, connection sides, waypoints and label positions continue to constrain the drawing. Use `mode: "grid"` for row/column assignments. A document that omits the layout mode keeps its existing coordinate contract. Inspect resolved component boxes and connection paths with `validate architecture <source.json> --layout-json` when a branch is hard to follow.
+
+Keep external actors outside the system boundary when that is factually true. A boundary is drawn as the padded box around all of its members, so place them as one compact axis-aligned cluster (no empty bay that lets a non-member sit inside the padded frame) and keep every non-member outside that box; `layout/boundary-encloses-non-member` reports a component the box swallows in showcase quality. Standard retains its existing acceptance behavior.
 
 ### Workflow
 
@@ -321,13 +347,13 @@ not settle viewport fit. These are repair directions, not guaranteed coordinates
 
 Participants are ordered by conversation role. Messages own their vertical order. Use return/async/security variants for meaning, not decoration; sequence does not use Automatic Port Spread. A segment's `from`/`to` edges must stay at least 4px off every message arrow (`message.y`): an edge along an arrow leaves the reader unable to tell which phase the message belongs to, and showcase quality reports `sequence/segment-message-border-run`. Standard retains its existing acceptance behavior.
 
-First-draft shape: every message needs an `id`, `from`, `to`, `label`, and integer `y` at least 160. `from` and `to` must be different participants — self-messages are unsupported (`sequence/self-message-unsupported`). Optional phase bands are `segments[]` with only `from`, `to`, and `label` (no segment `id`). Inventing `pos`/`size` on participants fails schema validation — order alone places them. Omit `meta.viewBox` so automatic height fits the timeline + legend (minimum 327px readable band) instead of a fixed 760px floor, and so 2–3 participant spreads pack below the 920px default when labels fit (4+ stay at 920px; long labels still widen).
+First-draft shape: every message needs an `id`, `from`, `to`, `label`, and integer `y` at least 160. `from` and `to` must be different participants - self-messages are unsupported (`sequence/self-message-unsupported`). Optional phase bands are `segments[]` with only `from`, `to`, and `label` (no segment `id`). Inventing `pos`/`size` on participants fails schema validation - order alone places them. Omit `meta.viewBox` so automatic height fits the timeline + legend (minimum 327px readable band) instead of a fixed 760px floor, and so 2-3 participant spreads pack below the 920px default when labels fit (4+ stay at 920px; long labels still widen).
 
 ### Dataflow
 
 Stages express transformation or custody. Rows separate parallel streams. Give every flow a concise data-contract or movement label; choose its visual convention using the required [Dataflow authoring defaults](authoring-defaults.md#presentation-and-modes).
 
-First-draft shape: declare `stages[]` (each a `{label}`), then place every node with integer `stage` and `row` — not `pos`/`size`. Flows are `flows[]` with required `from`, `to`, and non-empty `label`.
+First-draft shape: declare `stages[]` (each a `{label}`), then place every node with integer `stage` and `row` - not `pos`/`size`. Flows are `flows[]` with required `from`, `to`, and non-empty `label`.
 
 Omit `meta.viewBox` to fit canvas width to all stages and nodes in either quality
 profile, including explicit node widths. Width uses content + 24px right padding
@@ -353,7 +379,7 @@ replace a field list.
 Before placing boxes, classify tables into functional domains using verified table
 names, comments, module paths, and foreign-key meaning. Put the domain name in
 `tag` and give each domain one solid rectangle of grid cells: a single row, a
-single column, or a filled rectangular block — not an L or a diagonal — with
+single column, or a filled rectangular block - not an L or a diagonal - with
 every cell of the rectangle holding one of its tables.
 All tables with the same tag stay together; do not interleave unrelated tables
 between members. A domain that fills one such rectangle is drawn as a labelled
@@ -377,8 +403,8 @@ Use `row`/`col` for this normal grouped layout, and only use explicit
 `pos`/`via` after a diagnostic identifies a concrete geometry problem.
 
 State every key role a column carries in `key`, and the real references in
-`references`. A column is often more than one at once — a junction table's
-`tenant_id` is both part of the primary key and a foreign key to `tenant.id` — so
+`references`. A column is often more than one at once - a junction table's
+`tenant_id` is both part of the primary key and a foreign key to `tenant.id` - so
 `key` takes a role or a list (`["pk", "fk"]`), and dropping a role claims less
 than the schema does.
 A many-to-many pair is a real fact about the model, so state it and identify the join
@@ -387,14 +413,14 @@ maximum, so a `many`-to-`one` foreign key needs both `fromCardinality` and
 `toCardinality`; `fromOptional`/`toOptional` only lowers that same end's minimum
 from one to zero (an optional `one` end reads zero-or-one, an optional `many` end
 reads zero-or-many), and `identifying: false` draws the non-identifying dashed
-line and owns that dash — the schema rejects a `variant` that would draw the
+line and owns that dash - the schema rejects a `variant` that would draw the
 relationship solid beside it. The foot opens toward the entity it describes, so the
 drawn glyph states the end's maximum, not a direction of travel.
 
 A table side only has room for so many ends: the ports spread at most `(side
 extent - 32) / (ends - 1)` apart, and a cardinality glyph is 14 units tall. More
 relationship ends than that room allows is `layout/marker-capacity`, which names
-the table, the side, and the ways out — add fields so the side is taller, spread
+the table, the side, and the ways out - add fields so the side is taller, spread
 the relationships, or reduce the fan-in. Never fix it by hiding the cardinality.
 
 Give the domains a column each when the model has to read completely inside a
@@ -420,13 +446,17 @@ parent (`tree/missing-parent`), zero or several roots (`tree/root-count`), a
 parent cycle (`tree/cycle`, which also covers every node stranded beneath it),
 and duplicate ids are refused. Children read in declaration order.
 
-Use `layout.direction: "down"` (default) for a shallow, balanced breakdown and
-`"right"` for a deep or leaf-heavy tree such as a repository layout; a rightward
-tree aligns each parent with its first child and scrolls vertically in the
-reader. Labels wrap between words. `collapsed: true` makes a branch start
-collapsed in the Viewer; it never removes content from the artifact, and every
-export is the complete tree. For a real codebase, ground each node in the
-observed path and attach `sources`. See
+Use `layout.direction: "down"` (default) for a shallow breakdown and `"right"`
+for a deep or leaf-heavy tree such as a repository layout. A rightward tree
+whose automatic canvas is taller than it is wide starts near the root and
+scrolls vertically in the reader. Labels wrap between words. `collapsed: true`
+makes a branch start collapsed in the Viewer. Every export contains the
+complete tree. For a real codebase, ground each node in the observed path and
+attach `sources`.
+
+When a user asks for a decision tree, use Tree if each outcome has exactly one
+parent and the conditions fit in the child labels. Use Workflow for labeled
+transitions, joins, or loops. See
 [`../renderers/tree/README.md`](../renderers/tree/README.md).
 
 ### Class

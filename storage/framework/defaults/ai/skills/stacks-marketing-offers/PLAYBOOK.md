@@ -16,7 +16,7 @@ Read the established product context described in [the shared workflow](../stack
 
 **The offer is the thing, not the page.** Better copy on a weak offer compounds slowly. A stronger offer with average copy converts immediately. Most "we need better copy" requests are actually "we need a better offer" requests in disguise.
 
-This skill exists because the rest of the repo handles the *expression* of an offer - `stacks-marketing-copywriting` writes the sales page, `stacks-marketing-cro` optimizes the conversion path, `stacks-marketing-pricing` sets the tier structure, `stacks-marketing-launch` orchestrates the moment, `stacks-marketing-paywalls` shapes the upgrade prompt. None of them ask the deeper question: **is the offer underneath any of that actually good?**
+This skill exists because the rest of the repo handles the *expression* of an offer - `copywriting` writes the sales page, `cro` optimizes the conversion path, `pricing` sets the tier structure, `launch` orchestrates the moment, `paywalls` shapes the upgrade prompt. None of them ask the deeper question: **is the offer underneath any of that actually good?**
 
 ### When this skill matters
 
@@ -28,13 +28,13 @@ You sell:
 - **High-ticket B2B** - $5K+ ACV with a sales conversation
 - **Direct-response** - e-com promo offers, infomercial-style, paid-traffic-to-VSL
 
-### When `stacks-marketing-pricing` does more of the work
+### When `pricing` does more of the work
 
 You sell:
 - **Self-serve SaaS** with tiered subscriptions - the levers are mostly tier structure, value metric, and packaging; offer construction (bonuses, guarantees) is secondary
 - **Marketplaces** - the offer is structural, not constructed
 
-Skim this skill in those cases for the value equation framing, then go to `stacks-marketing-pricing`.
+Skim this skill in those cases for the value equation framing, then go to `pricing`.
 
 ---
 
@@ -141,11 +141,11 @@ Use specific numbers, named customers, concrete outcomes, real timelines. Specif
 
 ## Related Skills
 
-- **stacks-marketing-pricing** - for price levels, tier structure, value metric, packaging, freemium
-- **stacks-marketing-copywriting** - for the page that presents the offer
-- **stacks-marketing-cro** - for optimizing the conversion path the offer travels through
-- **stacks-marketing-launch** - for the moment you ship the offer
-- **stacks-marketing-paywalls** - for in-app upgrade-prompt versions of an offer
-- **stacks-marketing-sales-enablement** - for the deck and one-pager that carry the offer into a sales conversation
-- **stacks-marketing-emails** - for the email sequence that warms up the offer
-- **stacks-marketing-psychology** - for the cognitive biases that make offers land or bounce
+- **pricing** - for price levels, tier structure, value metric, packaging, freemium
+- **copywriting** - for the page that presents the offer
+- **cro** - for optimizing the conversion path the offer travels through
+- **launch** - for the moment you ship the offer
+- **paywalls** - for in-app upgrade-prompt versions of an offer
+- **sales-enablement** - for the deck and one-pager that carry the offer into a sales conversation
+- **emails** - for the email sequence that warms up the offer
+- **marketing-psychology** - for the cognitive biases that make offers land or bounce

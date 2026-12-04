@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Paywalls"
+  short_description: "the user wants to create or optimize in-app paywalls, upgrade screens, upsell modals, or..."
+policy:
+  allow_implicit_invocation: false

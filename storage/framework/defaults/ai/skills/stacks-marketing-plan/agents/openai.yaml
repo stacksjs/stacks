@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Plan"
+  short_description: "the user needs a comprehensive marketing plan for a client, a company they advise, or their..."
+policy:
+  allow_implicit_invocation: false

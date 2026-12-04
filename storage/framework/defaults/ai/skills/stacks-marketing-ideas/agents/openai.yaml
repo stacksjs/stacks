@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Ideas"
+  short_description: "the user needs marketing ideas, inspiration, or strategies for their SaaS or software product"
+policy:
+  allow_implicit_invocation: false

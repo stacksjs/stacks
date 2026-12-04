@@ -12,7 +12,7 @@ Load the matching reference before recommending changes in these areas. Use the 
 | User intent | Load | Covers |
 |---|---|---|
 | Lead, contact, demo, or quote form abandonment; fields, validation, mobile forms | [form.md](references/form.md) | Field decisions, form layouts, errors, trust, measurement, and form-specific experiments |
-| Experiment ideas for a homepage, pricing, demo, landing, feature, or resource page | [experiments.md](references/experiments.md) | Hypotheses organized by page type and cross-page tests; use **stacks-marketing-ab-testing** for test design and measurement |
+| Experiment ideas for a homepage, pricing, demo, landing, feature, or resource page | [experiments.md](references/experiments.md) | Hypotheses organized by page type and cross-page tests; use **ab-testing** for test design and measurement |
 
 ## Initial Assessment
 
@@ -62,7 +62,7 @@ Analyze the page across these dimensions, in order of impact:
 - Is it visible without scrolling?
 - Does the button copy communicate value, not just action?
   - Weak: "Submit," "Sign Up," "Learn More"
-  - Strong: "Start Free Trial," "Get My Report," "See stacks-marketing-pricing"
+  - Strong: "Start Free Trial," "Get My Report," "See Pricing"
 
 **CTA hierarchy:**
 - Is there a logical primary vs. secondary CTA structure?
@@ -189,6 +189,6 @@ When recommending experiments, consider tests for:
 
 ## Form Optimization
 
-When enrichment controls the next step after a lead form, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/revops/references/inbound-routing.md): preserve valid submissions, bound the lookup wait, and provide a useful fallback when qualification is unknown.
+When enrichment controls the next step after a lead form, use the [revops inbound-routing playbook](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/revops/references/inbound-routing.md): preserve valid submissions, bound the lookup wait, and provide a useful fallback when qualification is unknown.
 
 For detailed form CRO guidance - including field optimization, multi-step forms, error handling, and form-specific experiments - see [references/form.md](references/form.md).

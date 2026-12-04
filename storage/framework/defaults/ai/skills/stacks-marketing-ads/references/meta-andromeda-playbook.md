@@ -53,9 +53,9 @@ Wispr Flow went from about 100 to over 3,500 ads in its Meta account in nine mon
 - **Test the funnel inside Instagram's in-app browser before spending a dollar.** Swipe up from a real ad preview on a phone: the page loads, the promise matches what the creator said, and every event and parameter lands in your analytics. Safari on desktop doesn't count.
 - **Read the funnel stage by stage.** Strong hook and hold rates but no clicks: the ad earned attention but not the swipe. Clicks but no conversions: the landing page breaks the creator's promise. Conversions from low-quality customers: look at targeting and campaign structure, and try cost caps.
 - **Give each ad about five days before judging it.** A Friday launch meets a different audience than a Monday one. A testing winner can also die when it graduates to a scaling budget an order of magnitude larger; graduate in steps you can afford and watch each one.
-- **Keep a lessons file that feeds the briefs.** Wispr Flow keeps a marketing repo that collects what each test taught (in ads, landing pages, newsletters, and creator partnerships) and drafts the next round of creator briefs from it. **stacks-marketing-loops** has the monthly-creative-retro loop for this.
+- **Keep a lessons file that feeds the briefs.** Wispr Flow keeps a marketing repo that collects what each test taught (in ads, landing pages, newsletters, and creator partnerships) and drafts the next round of creator briefs from it. **marketing-loops** has the monthly-creative-retro loop for this.
 
-For recruiting, paying, and briefing the creators themselves, see the performance-paid creator program in the **stacks-marketing-influencer-marketing** skill.
+For recruiting, paying, and briefing the creators themselves, see the performance-paid creator program in the **influencer-marketing** skill.
 
 ## Ad sequencing (build the path, not one winner)
 

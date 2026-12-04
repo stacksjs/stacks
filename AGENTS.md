@@ -175,6 +175,7 @@ it when you cannot remember which one fits.
 | Draft a questionnaire, clarify a message, or specify a recurring workflow | `stacks-to-questionnaire`, `stacks-wait-what`, `stacks-loop` |
 | Coordinate an explicitly requested long-running effort | `stacks-chief-of-staff` |
 | Design recurring agent work across tickets, Git and runners | `stacks-software-factory` |
+| Audit or restructure a docs site against a target state | `stacks-perfect-docs` |
 
 Several of these are adapted, with credit in each `SKILL.md`, from
 [mattpocock/skills](https://github.com/mattpocock/skills) (MIT).

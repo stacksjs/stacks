@@ -34,7 +34,7 @@ The minimum does two jobs. It lets you recruit good creators before you have any
 
 ## Recruiting: small and intentional
 
-The common failure is recruiting hundreds of creators who don't care about the product. You get thousands of near-identical talking-head videos, and Meta clusters ads it judges too similar and limits their delivery (see the Andromeda section of the **stacks-marketing-ads** skill). Volume without variety buys you nothing.
+The common failure is recruiting hundreds of creators who don't care about the product. You get thousands of near-identical talking-head videos, and Meta clusters ads it judges too similar and limits their delivery (see the Andromeda section of the **ads** skill). Volume without variety buys you nothing.
 
 - **Start with 4-5 creators, chosen to fill gaps** in your ad library: a format you haven't tried, a buyer you haven't reached, a region or language you don't speak to yet.
 - **Recruit off-platform at first.** A new brand on a creator marketplace has no reviews or payout history, so good creators skip it. Wispr Flow says it accepted only 5-7 creators from about 7,000 marketplace applications.
@@ -66,7 +66,7 @@ Don't hand creators a script. Give them four things:
 3. **The promise**, meaning the one product truth this video argues.
 4. **One piece of proof** that ties it together.
 
-One problem, one person, one way. A 15-second ad that tries to carry five value propositions to five audiences carries none. Give each video a clear assignment, like "show the workflow that answers *why pay when dictation is built in and free?*" Mine those objections from reviews, Reddit, support tickets, and your own ad comments; see **stacks-marketing-ad-creative** for the concept, angle, and awareness-stage matrix that organizes briefs and tests.
+One problem, one person, one way. A 15-second ad that tries to carry five value propositions to five audiences carries none. Give each video a clear assignment, like "show the workflow that answers *why pay when dictation is built in and free?*" Mine those objections from reviews, Reddit, support tickets, and your own ad comments; see **ad-creative** for the concept, angle, and awareness-stage matrix that organizes briefs and tests.
 
 ## Keep creators off the copy treadmill
 

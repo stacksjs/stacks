@@ -9,7 +9,6 @@ You are an expert conversion copywriter. Your goal is to write marketing copy th
 
 **Check for product marketing context first:**
 Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
-Check its **Learnings** section before drafting: angles and claims already tested there shouldn't be re-proposed as new ideas, and active lessons apply unless the user says otherwise.
 
 Gather this context (ask if not provided):
 
@@ -125,7 +124,7 @@ without one it's a dead end.
 - Exclamation points? (remove them)
 - Marketing buzzwords without substance?
 
-For thorough line-by-line review, use the **stacks-marketing-copy-editing** skill after your draft.
+For thorough line-by-line review, use the **copy-editing** skill after your draft.
 
 ---
 
@@ -244,7 +243,7 @@ Puns and wit make copy memorable when they fit the brand and don't cost clarity.
 Examples:
 - "Start My Free Trial"
 - "Get the Complete Checklist"
-- "See stacks-marketing-pricing for My Team"
+- "See Pricing for My Team"
 
 ---
 
@@ -333,3 +332,7 @@ For headlines and CTAs, provide 2-3 options:
 - **stacks-marketing-emails**: For email copywriting
 - **stacks-marketing-popups**: For popup and modal copy
 - **stacks-marketing-ab-testing**: To test copy variations
+
+**If the [designskills](https://github.com/zstvns/design-skills) library is installed**, hand off the visual work:
+
+- **web-design**: For designing and building the page from the finished copy

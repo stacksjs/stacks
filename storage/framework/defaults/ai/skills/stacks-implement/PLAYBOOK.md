@@ -9,6 +9,6 @@ Call the Skill tool with "stacks-tdd" where possible, at pre-agreed seams.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
-Once done, call the Skill tool with "stacks-review" to review the work.
+Once done, commit your work to the current branch when the user has authorized committing, using a conventional commit.
 
-Only commit when the user asks, using a conventional commit on a suitable branch.
+Then call the Skill tool with "stacks-review" to review the work. Commit any fixes on top when authorized.

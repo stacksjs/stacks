@@ -8,7 +8,7 @@ description: "Configure and prove public-entrypoint, fixture, and dependency-cyc
 
 Configure and prove public-entrypoint, fixture, and dependency-cycle checks.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/in-progress/setup-ts-deep-modules).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/setup-ts-deep-modules).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

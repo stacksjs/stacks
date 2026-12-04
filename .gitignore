@@ -123,6 +123,7 @@ storage/backups/
 # everything it generates stays out of the repo. AGENTS.md is the exception: it
 # is shared guidance every agent reads, so it is authored and committed, and
 # `setup:ai` only ever seeds it when it is missing.
+/.agents/skills
 /.claude
 /.codex
 /.gemini

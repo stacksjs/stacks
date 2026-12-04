@@ -83,7 +83,7 @@ Work from a crawl export (URL, title, H1, length, indexable status) and, if avai
 ```markdown
 | Page | Current title | Proposed title | Reason |
 |------|---------------|----------------|--------|
-| /stacks-marketing-pricing | Plans That Grow With You | Acme Pricing: Plans and Costs | Matches the "acme pricing" query |
+| /pricing | Plans That Grow With You | Acme Pricing: Plans and Costs | Matches the "acme pricing" query |
 ```
 
 Give 2-3 options only for the pages that matter most (top revenue pages, top-5 rankings with weak CTR). For the long tail, one proposal per page keeps the review fast.

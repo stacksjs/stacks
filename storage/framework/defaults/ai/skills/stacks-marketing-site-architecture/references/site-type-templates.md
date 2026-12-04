@@ -47,7 +47,7 @@ Homepage (/)
 | Homepage | `/` | Header (logo) | Critical |
 | Features | `/features` | Header | High |
 | Feature pages | `/features/{slug}` | Header dropdown | Medium |
-| Pricing | `/stacks-marketing-pricing` | Header | Critical |
+| Pricing | `/pricing` | Header | Critical |
 | Customers | `/customers` | Header | Medium |
 | Case studies | `/customers/{slug}` | Customers dropdown | Medium |
 | Blog | `/blog` | Header (Resources) | High |
@@ -56,7 +56,7 @@ Homepage (/)
 | Docs | `/docs` | Header | Medium |
 | Compare | `/compare/{slug}` | Footer | High (SEO) |
 | About | `/about` | Footer | Low |
-| Pricing CTA | `/stacks-marketing-pricing` | Header (CTA button) | Critical |
+| Pricing CTA | `/pricing` | Header (CTA button) | Critical |
 
 ### Navigation
 

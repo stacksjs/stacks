@@ -1,6 +1,6 @@
 ---
 name: stacks-design-soft
-description: Use when a Stacks UI should feel high-end, "expensive", soft, and premium - designing a landing page, hero, marketing section, pricing, or portfolio that needs generous whitespace, premium fonts, soft diffused shadows, and spring-like motion. Composes with stacks-design-taste as an aesthetic preset built on stx + ts-css + composables.
+description: Use for high-end soft luxury UI preset (generous whitespace, diffused shadows, spring motion) composing with stacks-design-taste in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

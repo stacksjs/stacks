@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Free Tools"
+  short_description: "the user wants to plan, evaluate, or build a free tool for marketing purposes - lead..."
+policy:
+  allow_implicit_invocation: false

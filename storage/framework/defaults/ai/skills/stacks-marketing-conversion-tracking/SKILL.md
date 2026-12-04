@@ -1,6 +1,7 @@
 ---
 name: stacks-marketing-conversion-tracking
 description: Use when setting up or auditing conversion tracking - lead signals, purchase events, consent, platform delivery and verification. Covers marketing measurement and Stacks integration.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

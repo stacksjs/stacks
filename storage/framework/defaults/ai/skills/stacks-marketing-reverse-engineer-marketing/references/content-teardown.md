@@ -90,7 +90,7 @@ Per channel:
 - **Formulas:** two or three fill-in templates behind the top titles, covers, or openings, with one real example each, e.g. "[Number] [audience] use [product] to [outcome]. Here's how."
 - **What changed:** before vs after the inflection, where the dates allow.
 
-For breaking down why one specific post spread, see the reverse-engineering framework in **stacks-marketing-social**.
+For breaking down why one specific post spread, see the reverse-engineering framework in **social**.
 
 ## Contact Sheets
 

@@ -89,7 +89,7 @@ Explicitly de-prioritized. These aren't just weak - they cost real time/rights a
 
 - **Press ads** - a rights/permissions nightmare now (Vogue et al. will come after you). Was a champion format years ago; the ground shifted.
 - **Podcast ads** - a waste unless a **founder is on an actually well-known show**. Renting a studio or AI-generating a fake podcast clip doesn't pay off.
-- **Notes-app / UX fake-native ads** - everywhere on guru reels, but **they do not convert**. The familiar UI makes *everyone* stop, so they fail to qualify the right people and **confuse the algorithm**. Skip regardless of how tempting the "native" look is.
+- **Notes-app / UX fake-native ads** - everywhere on guru reels, but **they do not convert**. The familiar UI makes *everyone* stop, so they fail to qualify the right people and **confuse the algorithm**. Skip regardless of how tempting the "native" look is. This is about ads that pose as a real interface (an iPhone note, a system alert, a notification). Using an old app or phone screen as an obvious decorative frame is a visual style; see Visual Styles in [static-ad-templates.md](static-ad-templates.md).
 
 ---
 
@@ -109,6 +109,6 @@ This file is the **format map** - priority and selection. The *how-to-build* liv
 - **Static formats** (grid, us-vs-them, headline, callout, before/after, founder's letter, FAQ, tweet/Reddit, etc.) → structural templates with copy slots in [static-ad-templates.md](static-ad-templates.md).
 - **Video formats** (VSL, yapper, green-screen, UGC reaction, faceless/motion, iOS-native reveals) → the vertical-video production spec + creator-format library in [short-form-video-specs.md](short-form-video-specs.md), the motion-style pipeline in [motion-video-ads.md](motion-video-ads.md), and the iOS-native reveals in [imessage-video-ads.md](imessage-video-ads.md).
 - **Deciding which specific concepts to make** (evidence-ranked, account-state-aware) → the Creative Strategy Loop in [creative-roadmap.md](creative-roadmap.md).
-- **Kill/keep/scale math** once these are live → `stacks-marketing-ads` skill's [meta-decision-system.md](../../stacks-marketing-ads/references/meta-decision-system.md).
+- **Kill/keep/scale math** once these are live → `ads` skill's [meta-decision-system.md](../../stacks-marketing-ads/references/meta-decision-system.md).
 
 *Tier list and the unicorn-vs-supporting-cast framing adapted from Dara Denney's "I Ranked 51 Meta Ad Creative Types (Tier List)"; yapper/investigation craft informed by Oren John. Patterns credited, descriptions re-expressed. Tiers reflect a point in time - Meta's algorithm and format fatigue shift; re-verify against current account data.*

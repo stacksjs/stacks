@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Site Architecture"
+  short_description: "the user wants to plan, map, or restructure their website's page hierarchy, navigation, URL..."
+policy:
+  allow_implicit_invocation: false

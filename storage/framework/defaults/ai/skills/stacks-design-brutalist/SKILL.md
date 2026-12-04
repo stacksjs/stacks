@@ -1,6 +1,6 @@
 ---
 name: stacks-design-brutalist
-description: Use when a Stacks UI should feel industrial and brutalist - designing a data-heavy dashboard, portfolio, or editorial site that needs Swiss typography, sharp high contrast, rigid modular grids, monospace telemetry, and experimental analog-degradation effects. Composes with stacks-design-taste as an aesthetic preset built on stx + ts-css + composables.
+description: Use for industrial/brutalist UI preset (Swiss print, high contrast, rigid grids, telemetry) composing with stacks-design-taste in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

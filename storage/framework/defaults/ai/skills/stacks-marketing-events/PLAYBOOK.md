@@ -30,7 +30,7 @@ Mixed roles are normal (sponsor + speak, attend + host a dinner). Plan each role
 
 ## Which Events to Invest In (Portfolio First)
 
-Before roles and tactics: events are the most expensive, riskiest, hardest-to-measure channel - the leverage is in **selection**, not execution. Never write off "stacks-marketing-events" from one bad conference; each event is its own ecosystem (judging all events on one conference is like judging all paid media on a single Google Ads test). Full framework, the three event types, and cost benchmarks in [event-portfolio-strategy.md](references/event-portfolio-strategy.md).
+Before roles and tactics: events are the most expensive, riskiest, hardest-to-measure channel - the leverage is in **selection**, not execution. Never write off "events" from one bad conference; each event is its own ecosystem (judging all events on one conference is like judging all paid media on a single Google Ads test). Full framework, the three event types, and cost benchmarks in [event-portfolio-strategy.md](references/event-portfolio-strategy.md).
 
 - **Is in-person even necessary?** It earns its cost mainly for high-trust, high-ACV motions: enterprise/multi-stakeholder deals, regulated buyers (health/finance/gov), heavy customization, conservative industries, and 6+ month cycles. If your ICP isn't there, spend on digital first.
 - **The 80/20 of selection.** A handful of events generate most event pipeline. Find them, double down (speaking slots, side events, more people, better placement), and cut the tail.
@@ -54,7 +54,7 @@ The event itself is the smallest part of event marketing. Every format follows t
 **After (where pipeline is won or lost)**
 - **The 24-48 hour window.** Follow up while the conversation is still warm, referencing what was actually discussed. Every day of delay roughly halves response rates (directional, not a law - but the decay is real and fast).
 - Tier the follow-up: hot conversations get a personal note + concrete next step; warm get a relevant asset tied to their stated problem; scans-with-no-conversation get one light touch or nothing - don't burn your domain on people who don't remember you.
-- Route to systems: CRM with event source tagging (→ **stacks-marketing-revops**), nurture for the not-nows (→ **stacks-marketing-emails**).
+- Route to systems: CRM with event source tagging (→ **revops**), nurture for the not-nows (→ **emails**).
 
 ## Hosting: Choose the Format for the Job
 
@@ -63,8 +63,8 @@ The event itself is the smallest part of event marketing. Every format follows t
 | **Webinar** | Lead gen + education at scale | Low-mid | The flagship repeatable format - full funnel in [webinar-funnel.md](references/webinar-funnel.md) |
 | **Workshop** | Product-qualified leads, activation | Mid | Hands-on beats presentation for conversion; smaller and deeper than a webinar |
 | **Dinner / small gathering** | Exec relationships, ABM accounts | Mid | 8-14 seats, no pitch, curated guest mix - the highest meetings-per-dollar format in B2B |
-| **Meetup series** | Local community, recurring presence | Mid | Consistency beats production value; hand hosting duties to community members over time (→ **stacks-marketing-community-marketing**) |
-| **Virtual summit** | List building via partner audiences | High | Multi-speaker = built-in distribution; every speaker promotes (→ **stacks-marketing-co-marketing** for the partner mechanics) |
+| **Meetup series** | Local community, recurring presence | Mid | Consistency beats production value; hand hosting duties to community members over time (→ **community-marketing**) |
+| **Virtual summit** | List building via partner audiences | High | Multi-speaker = built-in distribution; every speaker promotes (→ **co-marketing** for the partner mechanics) |
 | **User conference** | Retention, expansion, category authority | Very high | Don't attempt before you have a community that would attend without being begged |
 
 Two hosting rules that outrank format choice:
@@ -87,8 +87,8 @@ The zero-budget motion, and often the best ROI in the building:
 Events produce your highest-proof content - capture it deliberately:
 
 - **Record everything you're allowed to record.** Talks, webinars, panels. The recording is the durable asset; the live audience is just its first viewer.
-- **Transcripts compound in AI answers.** Published recordings and show notes get crawled and cited by AI assistants - the same logic as podcast guesting (→ **stacks-marketing-public-relations** podcast prep) and the YouTube text layer (→ **stacks-marketing-ai-seo**). Say the quotable lines cleanly: your company name next to your category, numbers out loud.
-- Slice the recording: clips (→ **stacks-marketing-video**), a recap post per session (→ **stacks-marketing-content-strategy**), pull-quotes for social (→ **stacks-marketing-social**), proof points for sales (→ **stacks-marketing-sales-enablement**).
+- **Transcripts compound in AI answers.** Published recordings and show notes get crawled and cited by AI assistants - the same logic as podcast guesting (→ **public-relations** podcast prep) and the YouTube text layer (→ **ai-seo**). Say the quotable lines cleanly: your company name next to your category, numbers out loud.
+- Slice the recording: clips (→ **video**), a recap post per session (→ **content-strategy**), pull-quotes for social (→ **social**), proof points for sales (→ **sales-enablement**).
 - Photograph/collect social proof: testimonials captured at the event are the most natural you'll ever get.
 
 ## Measurement: Pipeline, Not Applause
@@ -100,7 +100,7 @@ Events produce your highest-proof content - capture it deliberately:
 | **Decisive** | Cost per qualified meeting, cost per opportunity, closed-won influenced | What decides whether you do it again |
 
 - Compare cost-per-qualified-meeting against your other channels (ads, outbound) - that's the go/no-go math, worked through in [sponsorship-roi.md](references/sponsorship-roi.md).
-- Events are multi-touch by nature: use source tagging + self-reported attribution ("heard us at X") and influence windows, and never claim last-click credit for a deal the event merely touched (→ **stacks-marketing-attribution**).
+- Events are multi-touch by nature: use source tagging + self-reported attribution ("heard us at X") and influence windows, and never claim last-click credit for a deal the event merely touched (→ **attribution**).
 - Judge a recurring event program on a 2-3 event trend, not one instance - the first run of anything underperforms its steady state.
 
 ## Common Mistakes
@@ -111,17 +111,17 @@ Events produce your highest-proof content - capture it deliberately:
 - **One-off thinking.** Budget for the third instance before running the first.
 - **Doing the event, skipping the recording.** Full production effort, zero durable assets.
 - **Counting badge scans as leads.** A scan is a person who walked slowly. Qualify before it enters the pipeline.
-- **Writing off "stacks-marketing-events" after one bad conference.** Each event is its own ecosystem - judge them individually, not as a single channel.
+- **Writing off "events" after one bad conference.** Each event is its own ecosystem - judge them individually, not as a single channel.
 - **Chasing the biggest conferences.** Size correlates with noise and audience dilution, not ROI - niche and regional events often win on cost-per-qualified-meeting.
 
 ## Related Skills
 
-- **stacks-marketing-launch** - the event is a launch moment (announcement, Product Hunt, go-live)
-- **stacks-marketing-co-marketing** - joint webinars and partner summits: partnership mechanics live there, event execution here
-- **stacks-marketing-community-marketing** - ongoing community programs; events can seed or serve one
-- **stacks-marketing-public-relations** - podcast guesting and press at events
-- **stacks-marketing-lead-magnets** - gated replays and event content as magnets
-- **stacks-marketing-emails** / **stacks-marketing-sms** - the reminder and follow-up sequences themselves
-- **stacks-marketing-cold-email** - pre-event meeting-booking outreach
-- **stacks-marketing-revops** - routing, scoring, and source-tagging event leads
-- **stacks-marketing-attribution** - measuring multi-touch event influence honestly
+- **launch** - the event is a launch moment (announcement, Product Hunt, go-live)
+- **co-marketing** - joint webinars and partner summits: partnership mechanics live there, event execution here
+- **community-marketing** - ongoing community programs; events can seed or serve one
+- **public-relations** - podcast guesting and press at events
+- **lead-magnets** - gated replays and event content as magnets
+- **emails** / **sms** - the reminder and follow-up sequences themselves
+- **cold-email** - pre-event meeting-booking outreach
+- **revops** - routing, scoring, and source-tagging event leads
+- **attribution** - measuring multi-touch event influence honestly

@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Phone call click detection (MIT)
  *  Detects: click on a tel: link. Pushes dataLayer event: phone_click
  *  From the conversion-tracking skill in Marketing Skills */

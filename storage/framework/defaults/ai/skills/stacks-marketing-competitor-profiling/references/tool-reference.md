@@ -16,7 +16,7 @@ Quick reference for the Firecrawl and DataForSEO MCP tools used in competitor pr
 **Purpose**: Discover all URLs on a competitor's site to identify key pages.
 **When to use**: First step for every competitor - before scraping individual pages.
 **Key output**: List of URLs with their page types/paths.
-**Tip**: Look for paths containing `/stacks-marketing-pricing`, `/features`, `/about`, `/customers`, `/integrations`, `/blog`, `/changelog`.
+**Tip**: Look for paths containing `/pricing`, `/features`, `/about`, `/customers`, `/integrations`, `/blog`, `/changelog`.
 
 ### firecrawl_scrape
 **Purpose**: Extract content from a single page as clean markdown.
@@ -173,7 +173,7 @@ Quick reference for the Firecrawl and DataForSEO MCP tools used in competitor pr
 | Issue | Action |
 |-------|--------|
 | Firecrawl scrape returns empty/blocked | Try with `firecrawl_browser_create` for JS-heavy sites |
-| Pricing page not found in map | Search for `/stacks-marketing-pricing`, `/plans`, `/packages` - some sites use different paths |
+| Pricing page not found in map | Search for `/pricing`, `/plans`, `/packages` - some sites use different paths |
 | DataForSEO returns no data for domain | Domain may be too new or too small - note "insufficient data" in profile |
 | Rate limits hit | Space out requests; prioritize highest-value data first |
 | Review page scraping blocked | Use `firecrawl_search` to find cached or alternative review sources |
@@ -210,7 +210,7 @@ Since WebFetch does not map a site's URLs, probe common paths manually for each 
 | Page type | Paths to try |
 |---|---|
 | Homepage | `https://[domain]/` |
-| Pricing | `/stacks-marketing-pricing`, `/plans`, `/packages`, `/stacks-marketing-pricing-plans` |
+| Pricing | `/pricing`, `/plans`, `/packages`, `/pricing-plans` |
 | About | `/about`, `/about-us`, `/company`, `/team` |
 | Features / Product | `/features`, `/product`, `/platform`, `/solutions` |
 | Customers | `/customers`, `/case-studies`, `/clients`, `/success-stories` |
@@ -267,7 +267,7 @@ Mapping from DataForSEO equivalents:
 ```
 1. WebFetch competitor homepage → extract nav links to find real page paths
 2. In parallel:
-   a. WebFetch pricing page (from nav or probe /stacks-marketing-pricing)
+   a. WebFetch pricing page (from nav or probe /pricing)
    b. domain_overview → traffic + keyword count + domain score
    c. backlinks_overview → domain authority
 3. Synthesize into abbreviated profile

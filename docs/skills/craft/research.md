@@ -8,7 +8,7 @@ description: "investigate a question against high-trust primary sources and capt
 
 investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/research).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/research).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Writing Shape"
+  short_description: "Writing, exploit - shape raw material into an article, paragraph by paragraph"
+policy:
+  allow_implicit_invocation: false

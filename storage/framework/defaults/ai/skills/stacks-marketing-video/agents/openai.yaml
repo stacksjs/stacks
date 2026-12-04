@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Video"
+  short_description: "the user wants to create, generate, or produce video content using AI tools or programmatic..."
+policy:
+  allow_implicit_invocation: false

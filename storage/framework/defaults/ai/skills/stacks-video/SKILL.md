@@ -1,6 +1,6 @@
 ---
 name: stacks-video
-description: Use when planning or processing native video renditions, HLS/DASH delivery, preview tracks, signed assets, or file/range responses. Covers @stacksjs/video and actual runtime codec capabilities.
+description: Use for video renditions, HLS/DASH delivery, preview tracks, signed assets, and range responses. Covers @stacksjs/video.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

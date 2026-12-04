@@ -1,6 +1,6 @@
 ---
 name: stacks-office-hours
-description: Use for structured product brainstorming about Stacks features - two modes, a startup diagnostic for new ideas and a builder generative mode for existing features. Produces design documents, never code. Invoke with /stacks-office-hours.
+description: Use for structured product brainstorming (startup diagnostic or builder generative mode) producing design docs, never code.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -49,7 +49,7 @@ How long after click does affiliate get credit?
 
 ## Affiliate Recruitment
 
-### Where to find affiliates
+### Where to find affiliates:
 - Existing customers who create content
 - Industry bloggers and reviewers
 - YouTubers in your niche
@@ -57,7 +57,7 @@ How long after click does affiliate get credit?
 - Complementary tool companies
 - Consultants and agencies
 
-### Outreach template
+### Outreach template:
 ```
 Subject: Partnership opportunity - [Your Product]
 
@@ -119,7 +119,7 @@ Provide affiliates with:
 - FirstPromoter - SaaS affiliate management
 
 **Partner Relationship Management (PRM):**
-- Introw - Full PRM with deal registration, commissions, tiers, QBRs, and partner engagement tracking ([integration guide](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/introw.md))
+- Introw - Full PRM with deal registration, commissions, tiers, QBRs, and partner engagement tracking ([integration guide](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/introw.md))
 
 **Additional platforms:**
 - Rewardful - Stripe-integrated affiliates

@@ -232,7 +232,7 @@ Options when you can't get enough traffic:
 
 If you must check results before reaching sample size:
 
-### What is it
+### What is it?
 Statistical method that adjusts for multiple looks at data.
 
 ### When to use
@@ -254,7 +254,7 @@ Statistical method that adjusts for multiple looks at data.
 
 ## Quick Decision Framework
 
-### Can I run this test
+### Can I run this test?
 
 ```
 Daily eligible traffic (randomization units): _____

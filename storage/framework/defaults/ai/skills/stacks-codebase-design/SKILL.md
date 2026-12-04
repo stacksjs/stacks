@@ -1,6 +1,6 @@
 ---
 name: stacks-codebase-design
-description: Use when designing or restructuring code in a Stacks project - shaping an action or package interface, deciding where a seam goes, choosing between a trait and a helper, making code testable or navigable, or when another skill needs the deep-module vocabulary (module, interface, depth, seam, adapter, leverage, locality).
+description: Use when shaping module interfaces, choosing seams or traits vs helpers, or applying deep-module vocabulary (module, interface, depth, seam, adapter, leverage).
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

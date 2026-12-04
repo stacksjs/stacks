@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { REMOVE_UPDATE_NOTICE_SCRIPT } from './update-notice.mjs';
 import {
   DESKTOP_READABILITY_VIEWPORT,
   MIN_PROJECTED_NODE_TEXT_PX,
@@ -1382,7 +1383,7 @@ export function findChrome({
 }
 
 class PipeCdp {
-  constructor(child, { failureDetails = () => '', socketUrl = null } = {}) {
+  constructor(child, { failureDetails = () => '' } = {}) {
     this.child = child;
     this.failureDetails = failureDetails;
     this.nextId = 1;
@@ -1394,24 +1395,6 @@ class PipeCdp {
     this.pending = new Map();
     this.waiters = [];
     this.subscribers = new Set();
-    if (socketUrl) {
-      // Bun does not preserve Chrome's extra inherited pipe descriptors on macOS.
-      // Keep the CDP protocol and receipts; use a private loopback WebSocket instead.
-      this.readPipe = { readable: true, readableEnded: false, destroyed: false };
-      this.writePipe = { writable: true, writableEnded: false, destroyed: false, writableLength: 0 };
-      this.socketPromise = Promise.resolve(socketUrl).then(url => new Promise((resolve, reject) => {
-        // Uncompressed: loopback gains nothing from permessage-deflate.
-        const socket = new WebSocket(url, { perMessageDeflate: false });
-        socket.addEventListener('open', () => resolve(socket), { once: true });
-        socket.addEventListener('message', event => this.consume(String(event.data) + '\0'));
-        socket.addEventListener('error', () => { const error = new Error('Chrome WebSocket failed'); reject(error); this.failAll(error); });
-        socket.addEventListener('close', () => this.failAll(new Error('Chrome WebSocket closed')));
-      }));
-      this.socketPromise.catch(error => this.failAll(error));
-      this.writePipe.write = (message, callback) => {
-        this.socketPromise.then(socket => { socket.send(message.slice(0, -1)); callback(); }, callback);
-      };
-    } else {
     this.writePipe = child.stdio[3];
     this.readPipe = child.stdio[4];
     this.readPipe.setEncoding('utf8');
@@ -1421,7 +1404,6 @@ class PipeCdp {
     this.readPipe.once('end', () => this.failAll(this.failure('read pipe', new Error('stream ended'))));
     this.readPipe.once('close', () => this.failAll(this.failure('read pipe', new Error('stream closed'))));
     this.writePipe.once('close', () => this.failAll(this.failure('write pipe', new Error('stream closed'))));
-    }
     child.once('error', (error) => this.failAll(this.failure('process launch', error)));
     child.once('close', (code, signal) => {
       const ending = signal ? `signal ${signal}` : `exit code ${code}`;
@@ -1607,10 +1589,8 @@ export class ChromeVisualBrowser {
     this.shutdownTimeoutMs = shutdownTimeoutMs;
     this.stderr = '';
     const args = chromeVisualBrowserArgs(this.profileRoot, { env, getuid });
-    const websocket = Boolean(process.versions.bun) && spawnImpl === spawn;
-    if (websocket) args[args.indexOf('--remote-debugging-pipe')] = '--remote-debugging-port=0';
     this.child = spawnImpl(chromePath, args, {
-      stdio: websocket ? ['ignore', 'ignore', 'pipe'] : ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
+      stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
       env: browserEnvironment(env, platform),
     });
     this.child.stderr.setEncoding('utf8');
@@ -1621,7 +1601,6 @@ export class ChromeVisualBrowser {
       this.stderr = `${this.stderr}\nChrome stderr stream failed: ${error.message}`.trim().slice(-8000);
     });
     this.cdp = new PipeCdp(this.child, {
-      socketUrl: websocket ? this.websocketUrl(startupTimeoutMs) : null,
       failureDetails: () => {
         const exit = this.child.signalCode
           ? `signal ${this.child.signalCode}`
@@ -1642,19 +1621,6 @@ export class ChromeVisualBrowser {
     this.sessionPromise = this.attach();
   }
 
-  async websocketUrl(timeoutMs) {
-    const started = Date.now();
-    while (Date.now() - started < timeoutMs) {
-      if (this.child.exitCode != null) throw new Error('Chrome exited before exposing DevTools');
-      try {
-        const lines = fs.readFileSync(path.join(this.profileRoot, 'DevToolsActivePort'), 'utf8').trim().split('\n');
-        if (/^\d+$/.test(lines[0]) && lines[1]?.startsWith('/devtools/browser/')) return `ws://127.0.0.1:${lines[0]}${lines[1]}`;
-      } catch {}
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error('Chrome did not expose its private DevTools endpoint');
-  }
-
   async attach() {
     // Process launch can be delayed substantially on a busy desktop. Keep the
     // longer allowance inside one gate invocation so an authoring agent does
@@ -1662,6 +1628,10 @@ export class ChromeVisualBrowser {
     const targets = await this.cdp.send(
       'Target.getTargets', {}, undefined, this.startupTimeoutMs,
     );
+    // Deny downloads across this browser, including pages created by resetPage.
+    // If the browser rejects the policy, stop before loading an artifact whose
+    // exports could leave partial files in the user's Downloads folder (#1371).
+    await this.cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' });
     let target = targets.targetInfos?.find((item) => item.type === 'page');
     if (!target) {
       const created = await this.cdp.send('Target.createTarget', { url: 'about:blank' });
@@ -1711,6 +1681,7 @@ export class ChromeVisualBrowser {
     if (navigation.errorText) throw new Error(`Chrome navigation failed: ${navigation.errorText}`);
     await loaded;
     await evaluate(this.cdp, sessionId, `(function () {
+      ${REMOVE_UPDATE_NOTICE_SCRIPT}
       document.documentElement.setAttribute('data-motion', 'still');
       var panel = document.querySelector('.diagram-container');
       if (panel) panel.setAttribute('data-detail-level', 'read');
@@ -1877,8 +1848,9 @@ export class ChromeVisualBrowser {
         scrollWidth: Math.ceil(document.documentElement.scrollWidth),
         // Bottom notes and index are reading material below the fold; the
         // Reader excludes them from the one-screen fit, and so does this check.
+        // The feedback footer always sits last, below the fold, for the same reason.
         scrollHeight: Math.max(window.innerHeight, Math.ceil(document.documentElement.scrollHeight - (
-          notesBelowFold ? outerHeight(reader.querySelector('.reader-rail')) : 0))),
+          notesBelowFold ? outerHeight(reader.querySelector('.reader-rail')) : 0) - outerHeight(document.querySelector('.page-feedback')))),
         resolvedTheme: document.documentElement.getAttribute('data-theme') || '',
         readerLayout: document.documentElement.getAttribute('data-reader-layout') || null,
         readerOverflow: document.documentElement.getAttribute('data-reader-overflow') || null,
@@ -2422,7 +2394,21 @@ function persistBrowserEvidenceFailure(
   failure,
   { outDir, compareSidecarParents = sameParent, ownership, command = 'visual-check', capture = true, captureViewports = CAPTURE_VIEWPORTS } = {},
 ) {
-  const outputs = evidenceSidecarPaths(artifactPath, { outDir, command, capture, captureViewports });
+  let outputs;
+  try {
+    outputs = evidenceSidecarPaths(artifactPath, { outDir, command, capture, captureViewports });
+  } catch (error) {
+    if (error?.code !== 'ARCHIFY_SIDECAR_NAMESPACE_INDETERMINATE') throw error;
+    const failed = evidenceWriteFailure(artifactPath, error.message, [{
+      directory: path.resolve(outDir || path.dirname(artifactPath)),
+      namespaceReason: error.sidecarNamespaceReason,
+    }]);
+    return {
+      ...failure, ok: false, status: 'fail', error: failed.error,
+      sidecars: { files: [] },
+      diagnostics: [...(failure.diagnostics || []), failed.diagnostic],
+    };
+  }
   const directory = resolveSidecarDirectory(artifactPath, outputs, compareSidecarParents);
   const capturedArtifact = readRegularFileContents(artifactPath, {
     subject: 'failure-artifact',

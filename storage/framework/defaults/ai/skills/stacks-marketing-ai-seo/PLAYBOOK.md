@@ -63,16 +63,16 @@ Gather this context (ask if not provided):
 
 ### The AI Search Landscape
 
-| Platform | How It Works | Source Selection |
-|----------|-------------|----------------|
-| **Google AI Overviews** | Summarizes top-ranking pages | Strong correlation with traditional rankings |
-| **ChatGPT (with search)** | Searches web, cites sources | Draws from wider range, not just top-ranked |
-| **Perplexity** | Always cites sources with links | Favors authoritative, recent, well-structured content |
-| **Gemini** | Google's AI assistant | Pulls from Google index + Knowledge Graph |
-| **Copilot** | Bing-powered AI search | Bing index + authoritative sources |
-| **Claude** | Brave Search (when enabled) | Training data + Brave search results |
+| Platform | How It Works | Source Selection | Check you're in |
+|----------|-------------|----------------|-----------------|
+| **Google AI Overviews** | Summarizes top-ranking pages | Strong correlation with traditional rankings | Google's index (Search Console) |
+| **ChatGPT (with search)** | Searches web, cites sources | Draws from wider range, not just top-ranked | A Bing-based index (Bing Webmaster Tools) |
+| **Perplexity** | Always cites sources with links | Favors authoritative, recent, well-structured content | Its own index plus Google's |
+| **Gemini** | Google's AI assistant | Pulls from Google index + Knowledge Graph | Google's index (Search Console) |
+| **Copilot** | Bing-powered AI search | Bing index + authoritative sources | Bing's index (Bing Webmaster Tools) |
+| **Claude** | Brave Search (when enabled) | Training data + Brave search results | Brave's index (search at search.brave.com; request a crawl at search.brave.com/submit-url) |
 
-For a deep dive on how each platform selects sources and what to optimize per platform, see [references/platform-ranking-factors.md](references/platform-ranking-factors.md).
+**Check the index first.** An engine can't cite a page its search index doesn't hold, so before any content work, confirm the priority pages appear in the index behind each engine the user cares about. Sites that only ever submitted to Google are often missing from Bing and Brave. For how each platform selects sources and what to optimize per platform, see [references/platform-ranking-factors.md](references/platform-ranking-factors.md).
 
 ### Key Difference from Traditional SEO
 
@@ -96,7 +96,7 @@ Google explicitly says:
 - **Don't chunk content for AI** - write for people, organize with normal headings and paragraphs
 - **Don't write separate content for AI** - that risks "scaled content abuse" spam policy
 - **Helpful, reliable, people-first content** wins - same E-E-A-T standards as regular Search
-- **No AI-specific Search Console reporting** - use standard SEO metrics
+- **Measure in Search Console's Generative AI performance report** - impressions in AI Overviews and AI Mode
 
 **Other AI engines (ChatGPT, Claude, Perplexity, Copilot) behave differently:**
 - They actively reward extractable structure - passages, FAQs, comparison tables, definition blocks
@@ -213,7 +213,7 @@ For detailed templates for each block type, see [references/content-patterns.md]
 
 **Structural rules:**
 - Lead every section with a direct answer (don't bury it)
-- Keep key answer passages to 40-60 words (optimal for snippet extraction)
+- Keep key answer passages short (40-60 words is a common heuristic; no study has measured an optimum)
 - Use H2/H3 headings that match how people phrase queries
 - Tables beat prose for comparison content
 - Numbered lists beat paragraphs for process content
@@ -223,29 +223,29 @@ For detailed templates for each block type, see [references/content-patterns.md]
 
 AI systems prefer sources they can trust. Build citation-worthiness.
 
-**The Princeton GEO research** (KDD 2024, studied across Perplexity.ai) ranked 9 optimization methods:
+**The Princeton GEO research** (KDD 2024; GEO-bench; percentages derived from Table 1's position-adjusted word count scores against the unoptimized baseline) ranked 9 optimization methods:
 
 | Method | Visibility Boost | How to Apply |
 |--------|:---------------:|--------------|
-| **Cite sources** | +40% | Add authoritative references with links |
-| **Add statistics** | +37% | Include specific numbers with sources |
-| **Add quotations** | +30% | Expert quotes with name and title |
-| **Authoritative tone** | +25% | Write with demonstrated expertise |
-| **Improve clarity** | +20% | Simplify complex concepts |
+| **Add quotations** | +41% | Expert quotes with name and title |
+| **Add statistics** | +31% | Include specific numbers with sources |
+| **Fluency optimization** | +28% | Improve readability and flow |
+| **Cite sources** | +27% | Add authoritative references with links |
 | **Technical terms** | +18% | Use domain-specific terminology |
-| **Unique vocabulary** | +15% | Increase word diversity |
-| **Fluency optimization** | +15-30% | Improve readability and flow |
-| ~~Keyword stuffing~~ | **-10%** | **Actively hurts AI visibility** |
+| **Easy-to-understand** | +14% | Simplify complex concepts |
+| **Authoritative tone** | +10% | Write with demonstrated expertise |
+| **Unique vocabulary** | +6% | Increase word diversity |
+| ~~Keyword stuffing~~ | **-8%** | **Actively hurts AI visibility** |
 
-**Best combination:** Fluency + Statistics = maximum boost. Low-ranking sites benefit even more - up to 115% visibility increase with citations.
+**Best combination:** Fluency + Statistics = maximum boost. Rank matters: citing sources lifted a 5th-ranked site's visibility 115% but cut top-ranked sites' visibility 30%.
 
-**Statistics and data** (+37-40% citation boost)
+**Statistics and data** (+31% in the study)
 - Include specific numbers with sources
 - Cite original research, not summaries of research
 - Add dates to all statistics
 - Original data beats aggregated data
 
-**Expert attribution** (+25-30% citation boost)
+**Expert attribution** (quotations: +41% in the study)
 - Named authors with credentials
 - Expert quotes with titles and organizations
 - "According to [Source]" framing for claims
@@ -294,11 +294,11 @@ AI systems cite your own site and the places that talk about you, in proportions
 
 AI agents aren't just answering questions - they're becoming buyers. When an AI agent evaluates tools on behalf of a user, it needs structured, parseable information. If your pricing is locked in a JavaScript-rendered page or a "contact sales" wall, agents will skip you and recommend competitors whose information they can actually read.
 
-**Audit this layer first**: [references/agent-readiness.md](references/agent-readiness.md) - the access/discovery/parseability checklist, free scoring tools (`bunx --bun is-agentic`, Frase's checker), Markdown content negotiation + `Link` headers, `llms-full.txt`, and the emerging agent-*actionable* layer (WebMCP, and a skill file for your product with a prefilled checkout link).
+**Audit this layer first**: [references/agent-readiness.md](references/agent-readiness.md) - the access/discovery/parseability checklist, free scoring tools (`npx is-agentic`, Frase's checker), Markdown content negotiation + `Link` headers, `llms-full.txt`, and the emerging agent-*actionable* layer (WebMCP, and a skill file for your product with a prefilled checkout link).
 
 Add these machine-readable files to your site root:
 
-**`/stacks-marketing-pricing.md` or `/stacks-marketing-pricing.txt`** - Structured pricing data for AI agents
+**`/pricing.md` or `/pricing.txt`** - Structured pricing data for AI agents
 
 ```markdown
 # Pricing - [Your Product Name]
@@ -354,7 +354,7 @@ Structured data helps AI systems understand your content. Key schemas:
 | Reviews | `Review`, `AggregateRating` | Trust signals |
 | Organization | `Organization` | Entity recognition |
 
-No well-documented study isolates a schema lift on AI citations, so treat schema as context that helps engines parse your pages and expect no fixed lift from it. **Google's note**: structured data is "not required for generative AI search" but is recommended for overall SEO strategy. For implementation, use the **stacks-marketing-schema** skill.
+No well-documented study isolates a schema lift on AI citations, so treat schema as context that helps engines parse your pages and expect no fixed lift from it. **Google's note**: structured data is "not required for generative AI search" but is recommended for overall SEO strategy. For implementation, use the **schema** skill.
 
 ---
 
@@ -411,14 +411,15 @@ Not all content is equally citable - and the format mix is **volatile**. The lon
 
 ### AI Visibility Monitoring Tools
 
-| Tool | Coverage | Best For |
-|------|----------|----------|
-| **Otterly AI** | ChatGPT, Perplexity, Google AI Overviews | Share of AI voice tracking |
-| **Peec AI** | ChatGPT, Gemini, Perplexity, Claude, Copilot+ | Multi-platform monitoring at scale |
-| **ZipTie** | Google AI Overviews, ChatGPT, Perplexity | Brand mention + sentiment tracking |
-| **LLMrefs** | ChatGPT, Perplexity, AI Overviews, Gemini | SEO keyword → AI visibility mapping |
-| **Profound, Ahrefs Brand Radar, Semrush** | Major assistants and Google AI surfaces | Larger programs: cited sources, answer text, prompt demand (Profound's studies are cited in the references as vendor research) |
-| **Omnia** | Google AI Mode, Google AI Overviews, ChatGPT, Perplexity, Gemini, Claude, Copilot | AI visibility monitoring |
+| Tool | Coverage | Reach for it when |
+|------|----------|-------------------|
+| **Otterly AI** | ChatGPT, Perplexity, Google AI Overviews | You want share of AI voice tracked over time |
+| **Peec AI** | ChatGPT, Gemini, Perplexity, Claude, Copilot+ | You monitor many prompts across the most engines |
+| **ZipTie** | Google AI Overviews, ChatGPT, Perplexity | Brand mentions and their sentiment are the question |
+| **LLMrefs** | ChatGPT, Perplexity, AI Overviews, Gemini | You want existing SEO keywords mapped to AI visibility |
+| **Profound, Ahrefs Brand Radar, Semrush** | Major assistants and Google AI surfaces | A larger program needs cited sources, answer text, and prompt demand (Profound's studies are cited in the references as vendor research) |
+| **Magister** (built by this repository's maintainer; say so if you name it) | 11 engines, including ChatGPT, Claude, Gemini, Perplexity, Google AI Overviews, and AI Mode | You want checks run on demand and paid per check, from an agent over its API or MCP server |
+| **Omnia** ◆ (a partner of this library) | Google AI Mode, Google AI Overviews, ChatGPT, Perplexity, Gemini, Claude, Copilot | You want prompt discovery and competitor benchmarking next to monitoring, with an API and MCP server for the data |
 
 ### DIY Monitoring (No Tools)
 
@@ -431,7 +432,7 @@ AI answers are **non-deterministic** - one run is an anecdote, not a measurement
 
 ### Search Console expectations
 
-Google's guide is explicit: **there is no AI-specific Search Console reporting**. AI Overviews and AI Mode use core Search ranking, so the standard Search Console reports (Performance, Coverage, Core Web Vitals) are still what you measure with for Google. The third-party tools above are the only way to see cross-platform AI citation behavior.
+Google's guide now points to the **Generative AI performance report** in Search Console (rolled out to all sites by August 31, 2026). It shows **impressions only** for AI Overviews and AI Mode, by page, country, device, and date. Google's launch post lists no clicks, CTR, or position, and Discover has a separate report. A site must be included in Search generative AI features (a Search Console setting) to be eligible. These features still run on core Search ranking, so the standard reports remain the base. The third-party tools above are the only way to see cross-platform AI citation behavior.
 
 ---
 
@@ -464,8 +465,8 @@ For tactical guidance on SaaS product pages, blog content, comparison/alternativ
 - **Gating all content** - AI can't access gated content. Keep your most authoritative content open
 - **Ignoring third-party presence** - Shortlist recommendations lean on what reviews, forums, and press say about you, even where your own site earns most citations
 - **No structured data** - Schema markup gives AI systems structured context about your content
-- **Keyword stuffing** - Unlike traditional SEO where it's just ineffective, keyword stuffing actively reduces AI visibility by 10% (Princeton GEO study)
-- **Hiding pricing behind "contact sales" or JS-rendered pages** - AI agents evaluating your product on behalf of buyers can't parse what they can't read. Add a `/stacks-marketing-pricing.md` file
+- **Keyword stuffing** - Unlike traditional SEO where it's just ineffective, keyword stuffing actively reduces AI visibility by about 8% (Princeton GEO study)
+- **Hiding pricing behind "contact sales" or JS-rendered pages** - AI agents evaluating your product on behalf of buyers can't parse what they can't read. Add a `/pricing.md` file
 - **Blocking discovery crawlers without checking their purpose** - Restricting `OAI-SearchBot`, `PerplexityBot`, or `Claude-SearchBot` may reduce search visibility; training controls are separate
 - **Generic content without data** - "We're the best" won't get cited. "Our customers see 3x improvement in [metric]" will
 - **Forgetting to monitor** - You can't improve what you don't measure. Check AI visibility monthly at minimum
@@ -474,20 +475,19 @@ For tactical guidance on SaaS product pages, blog content, comparison/alternativ
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md).
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md).
 
 | Tool | Use For |
 |------|---------|
 | `semrush` | AI Overview tracking, keyword research, content gap analysis |
 | `ahrefs` | Backlink analysis, content explorer, AI Overview data |
-| `gsc` | Search Console performance data, query tracking |
-| `ga4` | Referral traffic from AI sources |
+| `gsc`, `ga4` | Search Console performance and query data; referral traffic from AI sources |
 
 ---
 
 ## Related Skills
 
-- **stacks-marketing-seo-audit**: For traditional technical and on-page SEO audits; **stacks-marketing-link-building** for earning links and mentions on the third-party pages AI engines cite
+- **stacks-marketing-seo-audit**: For traditional technical and on-page SEO audits; **link-building** for earning links and mentions on the third-party pages AI engines cite
 - **stacks-marketing-schema**: For implementing structured data that helps AI understand your content
 - **stacks-marketing-content-strategy**: For planning what content to create
 - **stacks-marketing-competitors**: For building comparison pages that get cited

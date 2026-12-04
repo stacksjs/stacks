@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Flow"
+  short_description: "Ask which Stacks skill or flow fits the situation. A router over the bundled skills."
+policy:
+  allow_implicit_invocation: false

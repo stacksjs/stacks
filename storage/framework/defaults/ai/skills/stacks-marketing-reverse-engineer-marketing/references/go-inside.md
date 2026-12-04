@@ -28,7 +28,7 @@ Each of these is an outward-facing action. The agent confirms with the user befo
 
 ## Setup
 
-- **Browser:** a real browser the agent can drive and screenshot: Claude in Chrome, agent-browser, or [Browserbase](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/browserbase.md). Use a clean profile, so retargeting and personalization start from zero.
+- **Browser:** a real browser the agent can drive and screenshot: Claude in Chrome, agent-browser, or [Browserbase](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/browserbase.md). Use a clean profile, so retargeting and personalization start from zero.
 - **Inbox:** a dedicated address on the user's domain (e.g. `research@usercompany.com`) or a labeled alias, used only for this teardown. Every email that arrives is evidence.
 - **Folder:** `teardowns/<target>/inside/`, with `screens/`, `emails.csv`, and `notes.md`.
 
@@ -47,7 +47,7 @@ Screenshot every screen from the landing page to the first result, and record:
 | Invite prompts | When they push the team loop |
 | Upgrade prompts in the first session | How early they ask for money |
 
-Compare what you see with **stacks-marketing-onboarding** and **stacks-marketing-signup** best practice, and note anything they do that the user doesn't.
+Compare what you see with **onboarding** and **signup** best practice, and note anything they do that the user doesn't.
 
 ## The Email Sequence
 
@@ -60,7 +60,7 @@ Leave the account alone after sign-up and log every email for 30-60 days in `ema
 - Do something halfway (start but don't finish setup) for a second account if the user approves, to see the behavior-triggered branch.
 - Note which emails come from a person ("Hey, it's Sam, the founder") and whether replies reach a human.
 
-Hand the findings to **stacks-marketing-emails** to design the user's own sequence.
+Hand the findings to **emails** to design the user's own sequence.
 
 ## Upgrade and Paywall
 
@@ -69,11 +69,11 @@ Without paying, push against the free limits: hit the usage cap, try a paid feat
 - Whether the price shown differs from the pricing page (a sign of a test or geo pricing)
 - Annual vs monthly framing and the default selection
 
-See **stacks-marketing-paywalls** and **stacks-marketing-pricing** for what to compare against.
+See **paywalls** and **pricing** for what to compare against.
 
 ## The Cancel Flow
 
-On a trial or free plan, start a cancellation or downgrade, and screenshot every step: the survey, save offers (discounts, pauses, downgrades), and the confirmation. Stop before the final confirmation if the user wants to keep watching emails, then cancel at the end. Compare with **stacks-marketing-churn-prevention**.
+On a trial or free plan, start a cancellation or downgrade, and screenshot every step: the survey, save offers (discounts, pauses, downgrades), and the confirmation. Stop before the final confirmation if the user wants to keep watching emails, then cancel at the end. Compare with **churn-prevention**.
 
 ## The Sales Process
 
@@ -89,7 +89,7 @@ If the user approves a demo under their own name:
 | Pricing and discounting | Price shown, the end-of-quarter offer |
 | Follow-up cadence | Day 1, 3, 7 emails and a LinkedIn request |
 
-Never record a call without the other side's consent. Take notes instead. See **stacks-marketing-sales-enablement** for turning findings into the user's own demo and follow-up.
+Never record a call without the other side's consent. Take notes instead. See **sales-enablement** for turning findings into the user's own demo and follow-up.
 
 ## The Chat and Support Probe
 

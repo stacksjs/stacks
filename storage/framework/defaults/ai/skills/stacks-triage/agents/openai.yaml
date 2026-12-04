@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Triage"
+  short_description: "Move issues and external PRs through a state machine of triage roles, categorise, verify,..."
+policy:
+  allow_implicit_invocation: false

@@ -58,16 +58,20 @@ package it touches: `stacks-flow` routes between them, and `stacks-grilling`,
 each `SKILL.md`.
 
 The current Matt Pocock refresh includes specs, dependency-linked tickets,
-implementation graphs, triage, wayfinding, research, PR writing, and optional
-productivity workflows. All 38 upstream skills have a recorded destination or
-Stacks-native substitute. Hooks stay on pickier and bun-git-hooks; imported
-workflows do not commit, publish, or start schedules without authorization.
+implementation graphs, triage, wayfinding, research, PR writing, docs-site
+architecture (`stacks-perfect-docs`), and optional productivity workflows. All
+40 upstream skills have a recorded destination or Stacks-native substitute.
+Hooks stay on pickier and bun-git-hooks; imported workflows do not commit,
+publish, or start schedules without authorization.
 
-**Marketing** is a third collection: `stacks-marketing` routes over all 50
+**Marketing** is a third collection: `stacks-marketing` routes over all 53
 playbooks from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills).
-Each keeps its supporting references, templates, and original MIT notice.
-Names are distinct from runtime package skills. The shared workflow explains
-product context, verified claims, Stacks implementation, and optional connectors.
+Leaf marketing skills are user-invoked (with `agents/openai.yaml` parity for
+Codex) and reached automatically via `stacks-marketing` so they do not crowd
+core framework skills out of agent prompt budgets. Each keeps its supporting
+references, templates, and original MIT notice. Names are distinct from runtime
+package skills. The shared workflow explains product context, verified claims,
+Stacks implementation, and optional connectors.
 
 `skills/stacks-flow/upstream-skills.json` records both source revisions and
 every source-to-Stacks mapping. Shared engineering rules, marketing guidance,

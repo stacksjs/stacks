@@ -1,6 +1,6 @@
 ---
 name: stacks-router
-description: Use when working with routing in a Stacks application - defining routes, HTTP methods, route groups, middleware, named routes, URL generation, request enhancement (Laravel-style input/query/file helpers), response helpers, error responses, route model binding, or rate limiting. Covers @stacksjs/router, routes/, and app/Routes.ts.
+description: Use for routing API - HTTP methods, groups, middleware, named routes, model binding, request/response helpers, rate limits. Covers @stacksjs/router and routes/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -117,9 +117,9 @@ route.group({ prefix: '/api/v1', middleware: ['auth', 'throttle'] }, () => {
   204, a `ReadableStream` streams. `req.params` is narrowed to the path's own
   placeholders, so `req.params.slugTypo` is a compile error rather than
   `undefined` at runtime.
-- Action string: `'Actions/CreateUser'` — auto-loads action, lazily
-- Action object: an imported action, passed directly — see typed routes below
-- Controller: `'Controllers/UserController@index'` — calls controller method
+- Action string: `'Actions/CreateUser'` - auto-loads action, lazily
+- Action object: an imported action, passed directly - see typed routes below
+- Controller: `'Controllers/UserController@index'` - calls controller method
 
 Generated Action registries keep their source `.ts` targets. For current
 `app/Actions/` files, the loader uses a colocated regular `.js` file only when
@@ -155,7 +155,7 @@ The middleware one is the one that matters most: a typo'd alias used to serve
 the route **without** the protection, silently.
 
 Notes:
-- Controllers stay a pattern (`'Controllers/X@method'`) — the method half is a
+- Controllers stay a pattern (`'Controllers/X@method'`) - the method half is a
   member name, not a filename.
 - Negated (`'!auth'`) and parameterised (`'throttle:60,1'`) middleware forms are
   both accepted.
@@ -171,7 +171,7 @@ Notes:
 ### Path params arrive decoded
 
 `/users/{name}` given `/users/caf%C3%A9` hands the handler `café`, and `%2F`
-becomes a real `/`. Decoded exactly once, in bun-router — do NOT decode again in
+becomes a real `/`. Decoded exactly once, in bun-router - do NOT decode again in
 an action or middleware: two passes turn `%2520` into a space, which is how a
 filter that rejects `../` gets walked past. A malformed escape (`%ZZ`) passes
 through raw rather than failing the request.
@@ -182,7 +182,7 @@ still has to sanitise. Decoding makes the value correct, not safe.
 ## Typed Routes (zero generation)
 
 `route.get('/x', 'Actions/Foo')` resolves its action by a dynamic `import()` of a
-string. Good for the runtime — lazy, hot-reload friendly — and completely opaque
+string. Good for the runtime - lazy, hot-reload friendly - and completely opaque
 to the compiler, so no client can be typed from it without a generation step.
 
 `createTypedRouter()` registers through the same router while accumulating a
@@ -212,11 +212,11 @@ const projects = await client.get('/v1/projects')   // typed from the action
 Facts worth knowing before using it:
 
 - **One runtime path.** A directly-registered action goes through the same
-  `wrapAction` as a string-registered one — validation, `authorize`, `before`,
+  `wrapAction` as a string-registered one - validation, `authorize`, `before`,
   `formatResult`, error reporting. Only the compile-time story differs.
 - **Input from `validations`, output from `handle`'s return type.** An action
   returning a `Response` is typed `unknown`; it took over the wire format.
-- **Options are an argument**, not chained — chaining would return the route and
+- **Options are an argument**, not chained - chaining would return the route and
   lose the accumulated type.
 - **No `.group()`.** A runtime-only prefix makes every path type wrong; a
   type-only prefix is a second place for the URL to live.
@@ -462,10 +462,10 @@ url('user.show', { id: 42 })             // '/users/42'
 - Route registry in `app/Routes.ts` maps file names to URL prefixes
 - String-based handlers (`'Actions/MyAction'`) are dynamically imported
 - Middleware priority: lower number = runs first
-- The `request` proxy uses AsyncLocalStorage for context — must be inside `runWithRequest()`
+- The `request` proxy uses AsyncLocalStorage for context - must be inside `runWithRequest()`
 - EnhancedRequest extends the native Bun Request with Laravel-style helpers
 - File uploads return `UploadedFile` objects with metadata
-- Query tracking is for debug/profiling — call `clearTrackedQueries()` to free memory
+- Query tracking is for debug/profiling - call `clearTrackedQueries()` to free memory
 - The dev server writes a route manifest to `storage/framework/stx/routes.ts` (stx's `stateDir`, set in `config/ui.ts`); it is a build artifact, not a file to edit
 - The health endpoint returns uptime, memory, PID, and Bun version info
 

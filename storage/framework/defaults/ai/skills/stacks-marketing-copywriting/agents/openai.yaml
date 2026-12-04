@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Copywriting"
+  short_description: "the user wants to write, rewrite, or improve marketing copy for any page, including..."
+policy:
+  allow_implicit_invocation: false

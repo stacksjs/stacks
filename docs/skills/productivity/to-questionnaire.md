@@ -8,7 +8,7 @@ description: "Turn a decision you can't fully answer into a questionnaire for so
 
 Turn a decision you can't fully answer into a questionnaire for someone else to fill in.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/productivity/to-questionnaire).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/to-questionnaire).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

@@ -1,7 +1,7 @@
 # Source and license
 
 Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills),
-revision [96798cf38736ecdba015a1d2b0521b0c8f8f41dd](https://github.com/coreyhaines31/marketingskills/tree/96798cf38736ecdba015a1d2b0521b0c8f8f41dd),
+revision [68882ca594fc09dccb6385118df4b06ded66a26e](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e),
 upstream skill `link-building`. The original MIT notice is in [LICENSE](LICENSE).
 
 Stacks retains its implementation, authorization and tooling conventions.

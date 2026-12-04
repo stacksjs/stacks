@@ -1,6 +1,6 @@
 ---
 name: stacks-socials
-description: Use when implementing social sign-in, Apple callbacks, PKCE/session handoff, named publishing identities, or publishing through native platform drivers. Covers @stacksjs/socials and config/socials.ts.
+description: Use for social sign-in (Apple/OAuth/PKCE/2FA handoff) and named social publishing drivers. Covers @stacksjs/socials and config/socials.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

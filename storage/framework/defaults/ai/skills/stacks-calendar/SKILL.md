@@ -1,6 +1,6 @@
 ---
 name: stacks-calendar
-description: Use when exporting calendar links or ICS bodies, building subscribable event feeds, or expanding supported recurrence rules. Covers @stacksjs/calendar-api.
+description: Use for calendar links, ICS export, subscribable event feeds, and recurrence expansion. Covers @stacksjs/calendar-api.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

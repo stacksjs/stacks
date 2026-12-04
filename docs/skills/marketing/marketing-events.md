@@ -4,11 +4,11 @@ description: "the user wants to plan, run, sponsor, speak at, or get pipeline fr
 ---
 # Marketing Events
 
-`stacks-marketing-events` · Marketing · model-invoked
+`stacks-marketing-events` · Marketing · user-invoked
 
 the user wants to plan, run, sponsor, speak at, or get pipeline from events - webinars, conferences, trade shows, meetups, dinners, workshops, virtual summits, or user conferences.
 
-Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/1efedbc5148b54b2f0f6c6c9fe0be62e151c7fff/skills/events).
+Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/events).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow
@@ -25,7 +25,7 @@ Upstream CLI tools and MCP servers are optional references, not bundled services
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked** (and routed automatically through `stacks-marketing` via `CATALOG.md`). Call it directly when you want this playbook.
 
 ```text
 /stacks-marketing-events

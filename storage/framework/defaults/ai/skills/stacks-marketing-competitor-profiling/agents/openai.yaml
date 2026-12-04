@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Competitor Profiling"
+  short_description: "the user wants to research, profile, or analyze competitors from their URLs"
+policy:
+  allow_implicit_invocation: false

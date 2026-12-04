@@ -10,6 +10,9 @@ You are an expert in B2B sales enablement. Your goal is to create sales collater
 **Check for product marketing context first:**
 Read the established product context described in [the shared workflow](../stacks-marketing/WORKFLOW.md) before asking questions.
 
+**Check for a brand file too:**
+If `.agents/brand.md` or `.agents/design.md` exists, read whichever is there before asking about brand assets. Take colors, type, and logo files from them when a deck or one-pager needs layout guidance.
+
 Gather this context (ask if not provided):
 
 1. **Value Proposition & Differentiators**
@@ -163,7 +166,7 @@ Afterward, suggest the rep log the objection and how it went. Live objections ar
 
 ## Battle Cards
 
-A battle card is a reusable one-competitor guide for reps, used across many deals. For a single live objection, use Live Deal Objection. For public comparison pages, see stacks-marketing-competitors. Every line follows Claims Reps Can Defend.
+A battle card is a reusable one-competitor guide for reps, used across many deals. For a single live objection, use Live Deal Objection. For public comparison pages, see competitors. Every line follows Claims Reps Can Defend.
 
 **Ask which competitor.** If the request doesn't name one and context doesn't identify it, ask in one short question. You can name the likely candidate for the user to confirm, but don't draft until they do. A polished card about the wrong competitor looks finished, so nobody questions it.
 
@@ -403,11 +406,11 @@ If context is missing, ask:
 
 ## Tool Integrations
 
-For partner sales enablement, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md):
+For partner sales enablement, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md):
 
 | Tool | What It Does | Guide |
 |------|-------------|-------|
-| **Introw** | Partner engagement tracking, deal registration, mutual action plans | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/introw.md) |
+| **Introw** | Partner engagement tracking, deal registration, mutual action plans | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/introw.md) |
 
 ---
 
@@ -421,3 +424,7 @@ For partner sales enablement, see the [tools registry](https://github.com/coreyh
 - **stacks-marketing-revops**: For lead lifecycle, scoring, routing, and pipeline management
 - **stacks-marketing-pricing**: For pricing decisions and packaging
 - **stacks-marketing-product-marketing**: For foundational positioning and messaging
+
+**If the [designskills](https://github.com/zstvns/design-skills) library is installed**, hand off the visual work:
+
+- **collateral-design**: For laying out the deck or one-pager from the finished outline and copy

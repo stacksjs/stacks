@@ -225,7 +225,7 @@ A new account starts with no audience signal. Teach the platform who it's for be
 3. Save every video you could remake for your product. That's your swipe file for the first posts.
 4. Start posting when the feed mostly shows your niche.
 
-Warm up one new account at a time per device and platform. Don't buy aged accounts, don't automate the engagement, and keep every account inside the platform's rules on fake engagement and coordinated accounts. Paid creators posting for you disclose it (see **stacks-marketing-influencer-marketing** for creator account programs).
+Warm up one new account at a time per device and platform. Don't buy aged accounts, don't automate the engagement, and keep every account inside the platform's rules on fake engagement and coordinated accounts. Paid creators posting for you disclose it (see **influencer-marketing** for creator account programs).
 
 ### Finding a Winning Format
 

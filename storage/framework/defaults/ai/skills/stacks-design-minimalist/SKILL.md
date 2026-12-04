@@ -1,6 +1,6 @@
 ---
 name: stacks-design-minimalist
-description: Use when a Stacks UI should feel editorial and minimalist (Notion/Linear vibe) - designing a docs site, dashboard, landing page, or content surface that needs restrained warm monochrome, typographic contrast, flat bento grids, muted pastel accents, and no gradients or heavy shadows. Composes with stacks-design-taste as an aesthetic preset built on stx + ts-css + composables.
+description: Use for editorial/minimalist UI preset (Notion/Linear warm monochrome, flat bento, typographic contrast) composing with stacks-design-taste in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

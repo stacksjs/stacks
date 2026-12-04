@@ -68,13 +68,13 @@ With approval, under the user's real identity:
 
 | Play | Run it with |
 |---|---|
-| Shorter quote flow with the price shown earlier | **stacks-marketing-cro**, **stacks-marketing-signup** |
-| State and line landing pages with real rate and coverage content | **stacks-marketing-programmatic-seo**, **stacks-marketing-seo-audit** |
-| Quote abandonment follow-up with compliant consent | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Embedded partnerships with companies that already own the moment of need | **stacks-marketing-co-marketing** |
-| Comparison and "best [line] insurance" placement | **stacks-marketing-competitors**, **stacks-marketing-public-relations** |
-| Bundling offer at quote and renewal | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Calculators for coverage amounts and costs | **stacks-marketing-free-tools** |
+| Shorter quote flow with the price shown earlier | **cro**, **signup** |
+| State and line landing pages with real rate and coverage content | **programmatic-seo**, **seo-audit** |
+| Quote abandonment follow-up with compliant consent | **emails**, **sms** |
+| Embedded partnerships with companies that already own the moment of need | **co-marketing** |
+| Comparison and "best [line] insurance" placement | **competitors**, **public-relations** |
+| Bundling offer at quote and renewal | **offers**, **pricing** |
+| Calculators for coverage amounts and costs | **free-tools** |
 
 ## Metrics to Ask About
 

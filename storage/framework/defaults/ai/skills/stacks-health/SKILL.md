@@ -1,6 +1,6 @@
 ---
 name: stacks-health
-description: Use when implementing health checks in a Stacks application - service monitoring, health endpoints, or diagnostic checks. Covers @stacksjs/health (currently WIP - Oh Dear integration planned).
+description: Use for health checks, service monitoring, and diagnostic endpoints. Covers @stacksjs/health.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -79,7 +79,7 @@ buddy doctor              # Comprehensive system diagnostics
 - External service status verification
 
 ## Gotchas
-- **Package is WIP** — only placeholder exports exist
+- **Package is WIP** - only placeholder exports exist
 - **Health endpoint is in the router**: `GET /api/health` (not `/health`) works via `route.health()`, not this package
-- **`buddy doctor`** — system diagnostics are in the buddy CLI, not this health package
-- **Oh Dear driver planned** — integration with ohdear.app for external monitoring
+- **`buddy doctor`** - system diagnostics are in the buddy CLI, not this health package
+- **Oh Dear driver planned** - integration with ohdear.app for external monitoring

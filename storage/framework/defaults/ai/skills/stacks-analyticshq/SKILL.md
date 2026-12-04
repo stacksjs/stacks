@@ -1,6 +1,6 @@
 ---
 name: stacks-analyticshq
-description: Use when configuring, connecting, or tracking product and web analytics with AnalyticsHQ in a Stacks application. Covers config/services.ts, config/analytics.ts, buddy hq:connect analyticshq, web cookieless collection, app-mode mobile/server event ingest, and site usage APIs.
+description: Use for AnalyticsHQ setup, buddy hq:connect analyticshq, cookieless web tracking, mobile/server ingest, and usage APIs. Covers config/services.ts and config/analytics.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

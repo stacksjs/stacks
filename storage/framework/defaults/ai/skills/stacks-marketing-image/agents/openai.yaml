@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Image"
+  short_description: "the user wants to create, generate, edit, or optimize images for marketing - blog heroes,..."
+policy:
+  allow_implicit_invocation: false

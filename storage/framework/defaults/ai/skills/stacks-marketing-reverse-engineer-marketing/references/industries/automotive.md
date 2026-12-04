@@ -68,13 +68,13 @@ Load this pack for dealers and dealer groups, automakers (OEMs), EV brands, auto
 
 | Play | Run it with |
 |---|---|
-| Model, trim, and city page families that rank for local shopping searches | **stacks-marketing-programmatic-seo** |
-| A fast lead response process across call, text, and email | **stacks-marketing-revops**, **stacks-marketing-sms** |
-| Service reminders and specials that bring owners back | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Review requests after sales and service | **stacks-marketing-referrals** |
-| An owner referral program | **stacks-marketing-referrals** |
-| Test-drive and owner events | **stacks-marketing-events** |
-| Inventory and service ads tied to live stock | **stacks-marketing-ads** |
+| Model, trim, and city page families that rank for local shopping searches | **programmatic-seo** |
+| A fast lead response process across call, text, and email | **revops**, **sms** |
+| Service reminders and specials that bring owners back | **emails**, **sms** |
+| Review requests after sales and service | **referrals** |
+| An owner referral program | **referrals** |
+| Test-drive and owner events | **events** |
+| Inventory and service ads tied to live stock | **ads** |
 
 ## Metrics to Ask About
 

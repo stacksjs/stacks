@@ -1,6 +1,6 @@
 ---
 name: stacks-config
-description: Use when working with Stacks configuration, asynchronous overrides, driver capability evidence, framework feature gates, package resource discovery, or request context. Covers @stacksjs/config and the config/ directory.
+description: Use for typed configuration, async overrides, driver capability evidence, feature gates, and request context. Covers @stacksjs/config and config/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -12,7 +12,7 @@ Attribution defaults differ sharply by business model. The same "which channel d
 
 ### The B2B playbook
 
-1. **Source of truth = the CRM**, not any analytics tool. Revenue is real in the CRM (closed-won, ARR); everything else explains where those deals came from. Pipeline and revenue attribution live in **stacks-marketing-revops** - attribution feeds it the "source" dimension.
+1. **Source of truth = the CRM**, not any analytics tool. Revenue is real in the CRM (closed-won, ARR); everything else explains where those deals came from. Pipeline and revenue attribution live in **revops** - attribution feeds it the "source" dimension.
 2. **Models: first-touch + position-based, shown together.** First-touch values demand creation (which channel *started* the accounts that became pipeline). Position-based credits the created-and-closed bookends, the two decisions you actually make. Last-touch alone will defund your top of funnel - don't lead with it.
 3. **Self-reported attribution is your strongest signal, not a nice-to-have.** Ask "How did you first hear about us?" on the **demo request / signup form** and again qualitatively on sales calls. For high word-of-mouth and dark-social-heavy B2B, this catches what tracking structurally can't (podcasts, communities, "my old coworker used you"). Weight it heavily.
 4. **Attribute to pipeline stages, not just the conversion.** The useful B2B question isn't "what drove the form fill" - it's "what drove *qualified pipeline* and *closed revenue*." Break down MQL→SQL→closed-won by first-touch channel; a channel that fills forms but never closes is a trap. (Stage mechanics → revops.)
@@ -51,4 +51,4 @@ Many modern SaaS businesses are both: self-serve signups *and* a sales-assisted 
 - Use the **DTC approach for the self-serve funnel** (fast, high-volume, first-party first-touch → conversion, defensible last-non-direct + survey).
 - Use the **B2B approach for the sales-assisted funnel** (CRM as truth, position-based, pipeline-stage attribution, self-reported at demo).
 - **Alias identities across the two** so a self-serve signup who later becomes a sales-assisted expansion keeps one journey (email↔UUID alias at signup - see `first-party-tracking.md`).
-- Report them **separately.** Blending a $50 self-serve signup and a $50k enterprise deal into one "stacks-marketing-attribution" number hides both stories.
+- Report them **separately.** Blending a $50 self-serve signup and a $50k enterprise deal into one "attribution" number hides both stories.

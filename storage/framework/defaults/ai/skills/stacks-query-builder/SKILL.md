@@ -1,6 +1,6 @@
 ---
 name: stacks-query-builder
-description: Use when building database queries in a Stacks application - constructing SQL queries, using the fluent query API, or configuring the query builder. Covers @stacksjs/query-builder which wraps bun-query-builder, and config/query-builder.ts.
+description: Use for fluent SQL query construction and query builder configuration. Covers @stacksjs/query-builder (bun-query-builder) and config/query-builder.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -137,14 +137,14 @@ fork application code into a separate raw-query path for this optimization.
 - **Wrapped surface** - use `assertSafeIdentifier`, `assertSafeOperator`, and
   allowlists when a request influences column, table, ordering or operator names.
   Parameter binding protects values, not arbitrary SQL identifiers.
-- **One config file** — `config/query-builder.ts`. Its `dialect` and connection details are derived from `DB_CONNECTION` and the other `DB_*` env vars, so switching databases is an env change, not a config edit
+- **One config file** - `config/query-builder.ts`. Its `dialect` and connection details are derived from `DB_CONNECTION` and the other `DB_*` env vars, so switching databases is an env change, not a config edit
 - **One committed snapshot** - Stacks config directs migration state to
   `storage/framework/database`; a second `.qb` snapshot indicates the wrong configuration.
-- **Prefer ORM models** — query builder is the low-level interface; use models for most operations
-- **`db` proxy** — the `db` export from `@stacksjs/database` is a lazy proxy that auto-initializes the query builder on first access
-- **Soft deletes disabled by default** — must be explicitly enabled in config
-- **Transaction retries** — defaults to 2 retries with exponential backoff + jitter
-- **Dialect detection** — reads `DB_CONNECTION` env var, falls back to `sqlite`
+- **Prefer ORM models** - query builder is the low-level interface; use models for most operations
+- **`db` proxy** - the `db` export from `@stacksjs/database` is a lazy proxy that auto-initializes the query builder on first access
+- **Soft deletes disabled by default** - must be explicitly enabled in config
+- **Transaction retries** - defaults to 2 retries with exponential backoff + jitter
+- **Dialect detection** - reads `DB_CONNECTION` env var, falls back to `sqlite`
 - **Turso/libSQL** - uses SQLite SQL with a remote transport selected by the
   libSQL URL and credentials. Vitess maps to MySQL wire SQL with distinct DDL
   and transaction constraints. Read the driver capability registry.

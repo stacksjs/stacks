@@ -69,13 +69,13 @@ Load this pack when the target sells a service delivered at the customer's addre
 
 | Play | Run it with |
 |---|---|
-| City and service page family with real local proof | **stacks-marketing-programmatic-seo**, **stacks-marketing-site-architecture** |
-| Review request flow after every job, with replies | **stacks-marketing-referrals**, **stacks-marketing-sms** |
-| Call tracking per channel with offline conversion import | **stacks-marketing-conversion-tracking**, **stacks-marketing-attribution** |
-| Membership or maintenance plan offer | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Financing message on high-ticket pages | **stacks-marketing-cro**, **stacks-marketing-copywriting** |
-| Seasonal and storm-response landing pages and ads | **stacks-marketing-ads**, **stacks-marketing-ad-creative** |
-| Local schema on every location page | **stacks-marketing-schema** |
+| City and service page family with real local proof | **programmatic-seo**, **site-architecture** |
+| Review request flow after every job, with replies | **referrals**, **sms** |
+| Call tracking per channel with offline conversion import | **conversion-tracking**, **attribution** |
+| Membership or maintenance plan offer | **offers**, **pricing** |
+| Financing message on high-ticket pages | **cro**, **copywriting** |
+| Seasonal and storm-response landing pages and ads | **ads**, **ad-creative** |
+| Local schema on every location page | **schema** |
 
 ## Metrics to Ask About
 

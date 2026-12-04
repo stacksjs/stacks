@@ -1,6 +1,6 @@
 ---
 name: stacks-mail
-description: Use when creating mail classes in app/Mail/ - defining email content and templates, using the template() function with STX or HTML templates, variable interpolation, email layouts, or the app-level mail sending pattern. For the email framework itself (drivers, Mail singleton, EmailSDK, inbox management), see stacks-email. Covers app/Mail, Mailable, resources/emails and mail previews.
+description: Use for mail classes in app/Mail/ - Mailable, template() with stx/HTML, interpolation, layouts, and previews. See stacks-email for transport drivers.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

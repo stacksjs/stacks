@@ -43,7 +43,7 @@ Load this pack when the target is a gym, boutique studio, franchised fitness bra
 | Google Business Profile reviews per studio | Official Places API or manual reads | Review velocity by location and instructor mentions; spikes become moves |
 | Instructor and creator presence | Instructors' social accounts and class follow-ons | Whether growth depends on star instructors |
 | Corporate wellness deals | Partner pages and Wellhub or employer program listings | Employer-paid distribution |
-| App store data (apps) | Store page history and ratings (see **stacks-marketing-aso**) | Feature launches, paywall changes, and rating trends |
+| App store data (apps) | Store page history and ratings (see **aso**) | Feature launches, paywall changes, and rating trends |
 | Paid social offers | `teardown.mjs sc-ads <brand> --domain <domain>` and ad libraries, by season | The intro offers they advertise and when |
 
 ## Going Inside
@@ -67,13 +67,13 @@ With approval, under the user's real identity, and with a budget the user sets:
 
 | Play | Run it with |
 |---|---|
-| Intro offer test (price, length, first-class format) | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Intro-window follow-up sequence by email and text | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Presale campaign for a new location | **stacks-marketing-launch**, **stacks-marketing-ads** |
-| Challenges that drive attendance and referrals | **stacks-marketing-referrals**, **stacks-marketing-community-marketing** |
-| Location page family with schedules and reviews | **stacks-marketing-programmatic-seo**, **stacks-marketing-schema** |
-| Save offers and pause options in a compliant cancel flow | **stacks-marketing-churn-prevention** |
-| App quiz onboarding and paywall | **stacks-marketing-onboarding**, **stacks-marketing-paywalls** |
+| Intro offer test (price, length, first-class format) | **offers**, **pricing** |
+| Intro-window follow-up sequence by email and text | **emails**, **sms** |
+| Presale campaign for a new location | **launch**, **ads** |
+| Challenges that drive attendance and referrals | **referrals**, **community-marketing** |
+| Location page family with schedules and reviews | **programmatic-seo**, **schema** |
+| Save offers and pause options in a compliant cancel flow | **churn-prevention** |
+| App quiz onboarding and paywall | **onboarding**, **paywalls** |
 
 ## Metrics to Ask About
 

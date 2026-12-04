@@ -91,7 +91,7 @@ Read everything. Capture key facts to `research.md` as you go.
 
 If MCPs/APIs are wired for this client, pull:
 
-- **Ahrefs** → domain rating, organic keywords, backlinks, top pages, ref domains (per `/stacks-marketing-seo-audit` skill)
+- **Ahrefs** → domain rating, organic keywords, backlinks, top pages, ref domains (per `/seo-audit` skill)
 - **GA4 MCP** → traffic by channel, conversion events, retention curves
 - **Stripe MCP** → MRR, ARR, churn, plan mix, blended LTV by cohort
 - **App Store Connect** (manual or `dev-browser`) → install → trial → paid funnel; cohort retention
@@ -329,10 +329,17 @@ Output `final_plan.md` to the plan folder. Print a summary to chat:
 
 ### Step 3.4 - Publish (optional)
 
-Ask the user:
-> *"Want me to publish this to a shared GitHub repo so the team can access it? If yes, what's the target repo and path (e.g., `{client-org}/{client-context}/marketing/plan.md`)?"*
+Client plans contain confidential budgets, metrics, and funding details. Publish only to a **verified private repository**, and only with **explicit client authorization** to share this plan with that repository's members.
 
-If yes:
+Ask the user:
+> *"Want me to publish this to a private GitHub repo so the team can access it? If yes, what's the target repo and path (e.g., `{client-org}/{client-context}/marketing/plan.md`), and has the client explicitly authorized sharing this plan with that repo's members?"*
+
+Before cloning, copying, committing, or pushing:
+- Confirm explicit client authorization for this plan and repository audience. A generic "yes, publish" is not enough.
+- Verify private visibility using read-only repository metadata; do not infer it from the repo name or organization.
+- If the repo is public, visibility cannot be verified, or client authorization is missing, keep `final_plan.md` local, explain the blocker, and ask for a private destination or the missing confirmation. Do not clone, copy, commit, or push while either condition is unmet.
+
+Only when both conditions are met:
 - Clone (or assume cloned) target repo
 - Check out a feature branch or push direct to main per user's preference
 - Copy `final_plan.md` to the target path
@@ -344,7 +351,7 @@ If no: leave it local. Done.
 
 ### Step 3.5 - Mark finalized
 
-Set `phase: finalized` in `progress.md` and stamp `last_updated`. This is the terminal state and prevents future `/stacks-marketing-plan` invocations from silently overwriting the plan (see Step 1.1.2 case 6).
+Set `phase: finalized` in `progress.md` and stamp `last_updated`. This is the terminal state and prevents future `/marketing-plan` invocations from silently overwriting the plan (see Step 1.1.2 case 6).
 
 ---
 

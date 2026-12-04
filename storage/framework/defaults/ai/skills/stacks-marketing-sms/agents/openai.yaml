@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing SMS"
+  short_description: "the user wants to plan, build, or optimize SMS, MMS, or WhatsApp marketing - including..."
+policy:
+  allow_implicit_invocation: false

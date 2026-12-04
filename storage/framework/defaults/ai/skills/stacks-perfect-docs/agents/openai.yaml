@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stacks Perfect Docs"
+  short_description: "Target architecture and automated checks for a documentation site"

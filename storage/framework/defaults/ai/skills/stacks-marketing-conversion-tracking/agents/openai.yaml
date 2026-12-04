@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Conversion Tracking"
+  short_description: "setting up or auditing conversion tracking - lead signals, purchase events, consent,..."
+policy:
+  allow_implicit_invocation: false

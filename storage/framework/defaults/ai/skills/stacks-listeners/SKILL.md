@@ -1,6 +1,6 @@
 ---
 name: stacks-listeners
-description: Use when creating event listeners in app/Listeners/ - the listener file structure, registering listeners in app/Events.ts, the listener-to-action mapping pattern, CLI event listeners in Console.ts, or debugging listener execution. For the event system API (dispatch, listen, emitter, model events), see stacks-events. Covers app/Listeners, app/Events.ts and native listener discovery.
+description: Use for event listeners in app/Listeners/ - structure, app/Events.ts registration, listener-to-action mapping, and Console.ts CLI listeners.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

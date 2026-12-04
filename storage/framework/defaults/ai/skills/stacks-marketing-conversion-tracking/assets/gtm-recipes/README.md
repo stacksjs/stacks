@@ -13,16 +13,16 @@ Importable Google Tag Manager containers that produce one import-ready file per 
 
 ## Building a combined recipe (preferred path)
 
-`../../scripts/build-recipe.ts` merges a detect recipe and a send template into ONE importable file with the user's IDs injected:
+`../../scripts/build_recipe.py` merges a detect recipe and a send template into ONE importable file with the user's IDs injected:
 
 ```bash
-bun ../../scripts/build-recipe.ts --tool gravity-forms --send google-ads \
+python3 ../../scripts/build_recipe.py --tool gravity-forms --send google-ads \
     --conversion-id 123456789 --conversion-label AbCdEfGhIj -o import-me.json
 ```
 
 If you are an AI agent using this repo: collect the user's IDs first (the setup references in `../../references/` show exactly where each ID lives in each platform's UI), run the script, and hand the user the single output file with these import instructions. In Google Tag Manager go to Admin, then Import Container, choose the file, pick your existing workspace, and choose MERGE. Then Preview to test, and Publish.
 
-Prefer a manual import? Do the merge by hand: import the detect recipe as-is, then open the send template, replace every `__TOKEN__`, set its trigger's `arg1` value to the tool's event name, and import it into the same workspace with MERGE.
+No Python available? Do the merge by hand: import the detect recipe as-is, then open the send template, replace every `__TOKEN__`, set its trigger's `arg1` value to the tool's event name, and import it into the same workspace with MERGE.
 
 ## After import
 

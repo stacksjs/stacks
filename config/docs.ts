@@ -241,6 +241,7 @@ const config: BunPressOptions = {
           collapsed: false,
           items: [
             { text: 'All engineering craft skills', link: '/skills/craft' },
+            { text: 'Perfect Docs', link: '/skills/craft/perfect-docs' },
             { text: 'Software Factory', link: '/skills/craft/software-factory' },
             { text: 'Browse', link: '/skills/craft/browse' },
             { text: 'Codebase design', link: '/skills/craft/codebase-design' },

@@ -71,14 +71,14 @@ With approval, under the user's real identity:
 
 | Play | Run it with |
 |---|---|
-| Template or use-case page family | **stacks-marketing-programmatic-seo** |
-| Comparison and alternative pages | **stacks-marketing-competitors** |
-| Free plan limits and the upgrade wall | **stacks-marketing-pricing**, **stacks-marketing-paywalls** |
-| Faster first result and invite prompts | **stacks-marketing-onboarding**, **stacks-marketing-signup** |
-| Integration listings and co-marketing | **stacks-marketing-co-marketing**, **stacks-marketing-directory-submissions** |
-| Trial and lifecycle email sequence | **stacks-marketing-emails** |
-| Showing up in AI answers and coding assistants | **stacks-marketing-ai-seo** |
-| Affiliate and agency partner program | **stacks-marketing-referrals** |
+| Template or use-case page family | **programmatic-seo** |
+| Comparison and alternative pages | **competitors** |
+| Free plan limits and the upgrade wall | **pricing**, **paywalls** |
+| Faster first result and invite prompts | **onboarding**, **signup** |
+| Integration listings and co-marketing | **co-marketing**, **directory-submissions** |
+| Trial and lifecycle email sequence | **emails** |
+| Showing up in AI answers and coding assistants | **ai-seo** |
+| Affiliate and agency partner program | **referrals** |
 
 ## Metrics to Ask About
 

@@ -66,7 +66,7 @@ For blog posts and news articles.
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "How to Implement Schema Markup",
-  "stacks-marketing-image": "https://example.com/image.jpg",
+  "image": "https://example.com/image.jpg",
   "datePublished": "2024-01-15T08:00:00+00:00",
   "dateModified": "2024-01-20T10:00:00+00:00",
   "author": {
@@ -101,14 +101,14 @@ For product pages (e-commerce or SaaS).
   "@context": "https://schema.org",
   "@type": "Product",
   "name": "Premium Widget",
-  "stacks-marketing-image": "https://example.com/widget.jpg",
+  "image": "https://example.com/widget.jpg",
   "description": "Our best-selling widget for professionals",
   "sku": "WIDGET-001",
   "brand": {
     "@type": "Brand",
     "name": "Example Co"
   },
-  "stacks-marketing-offers": {
+  "offers": {
     "@type": "Offer",
     "url": "https://example.com/products/widget",
     "priceCurrency": "USD",
@@ -137,7 +137,7 @@ For SaaS product pages and app landing pages.
   "name": "Example App",
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Web, iOS, Android",
-  "stacks-marketing-offers": {
+  "offers": {
     "@type": "Offer",
     "price": "0",
     "priceCurrency": "USD"
@@ -261,7 +261,7 @@ For local business location pages.
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
   "name": "Example Coffee Shop",
-  "stacks-marketing-image": "https://example.com/shop.jpg",
+  "image": "https://example.com/shop.jpg",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "123 Main Street",
@@ -307,9 +307,9 @@ For event pages, webinars, conferences.
     "@type": "VirtualLocation",
     "url": "https://example.com/conference"
   },
-  "stacks-marketing-image": "https://example.com/conference.jpg",
+  "image": "https://example.com/conference.jpg",
   "description": "Join us for our annual marketing conference...",
-  "stacks-marketing-offers": {
+  "offers": {
     "@type": "Offer",
     "url": "https://example.com/conference/tickets",
     "price": "199",

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Offers"
+  short_description: "the user wants to design, construct, or improve an offer - the thing they actually sell -..."
+policy:
+  allow_implicit_invocation: false

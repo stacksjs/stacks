@@ -73,13 +73,13 @@ Insurance carriers and agencies should also load [insurance.md](insurance.md).
 
 | Play | Run it with |
 |---|---|
-| A two-sided cash referral program with clear terms | **stacks-marketing-referrals** |
-| Calculators for rates, payments, and savings that rank for intent searches | **stacks-marketing-free-tools**, **stacks-marketing-programmatic-seo** |
-| A pre-qualification step that shows an offer before the full application | **stacks-marketing-signup**, **stacks-marketing-cro** |
-| Getting onto comparison and "best X" lists | **stacks-marketing-link-building**, **stacks-marketing-public-relations** |
-| Credentialed, reviewed content for YMYL searches | **stacks-marketing-content-strategy**, **stacks-marketing-seo-audit** |
-| A time-limited bonus or rate promotion with a clear end date | **stacks-marketing-offers**, **stacks-marketing-launch** |
-| Lifecycle emails that move a new account to first deposit or first use | **stacks-marketing-emails**, **stacks-marketing-onboarding** |
+| A two-sided cash referral program with clear terms | **referrals** |
+| Calculators for rates, payments, and savings that rank for intent searches | **free-tools**, **programmatic-seo** |
+| A pre-qualification step that shows an offer before the full application | **signup**, **cro** |
+| Getting onto comparison and "best X" lists | **link-building**, **public-relations** |
+| Credentialed, reviewed content for YMYL searches | **content-strategy**, **seo-audit** |
+| A time-limited bonus or rate promotion with a clear end date | **offers**, **launch** |
+| Lifecycle emails that move a new account to first deposit or first use | **emails**, **onboarding** |
 
 ## Metrics to Ask About
 

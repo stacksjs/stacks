@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Influencer Marketing"
+  short_description: "the user wants to run influencer, creator, or ambassador partnerships to promote their..."
+policy:
+  allow_implicit_invocation: false

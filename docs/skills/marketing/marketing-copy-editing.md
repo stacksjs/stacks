@@ -4,11 +4,11 @@ description: "the user wants to edit, review, or improve existing marketing copy
 ---
 # Marketing Copy Editing
 
-`stacks-marketing-copy-editing` · Marketing · model-invoked
+`stacks-marketing-copy-editing` · Marketing · user-invoked
 
 the user wants to edit, review, or improve existing marketing copy, or refresh outdated content.
 
-Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/1efedbc5148b54b2f0f6c6c9fe0be62e151c7fff/skills/copy-editing).
+Adapted from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills/tree/68882ca594fc09dccb6385118df4b06ded66a26e/skills/copy-editing).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow
@@ -25,7 +25,7 @@ Upstream CLI tools and MCP servers are optional references, not bundled services
 
 ## Using it
 
-This skill is **model-invoked**. Your agent can select it when the task matches, and you can call it directly.
+This skill is **user-invoked** (and routed automatically through `stacks-marketing` via `CATALOG.md`). Call it directly when you want this playbook.
 
 ```text
 /stacks-marketing-copy-editing

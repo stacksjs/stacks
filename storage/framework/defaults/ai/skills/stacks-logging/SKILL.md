@@ -1,6 +1,6 @@
 ---
 name: stacks-logging
-description: Use when implementing logging in Stacks - the log facade (info, error, warn, debug, success), dump/dd debugging, timing functions, file-based logging, or log configuration. Covers @stacksjs/logging and config/logging.ts.
+description: Use for logging - log facade (info/warn/error/debug/success), dump/dd, timing, and file logs. Covers @stacksjs/logging and config/logging.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

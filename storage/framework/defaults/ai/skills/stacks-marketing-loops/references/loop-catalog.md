@@ -20,7 +20,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A striking-distance keyword (positions 5-20) or a rising query has no adequate page.
 - **Purpose**: Surface new ranking opportunities before competitors take them.
-- **Skills used**: `stacks-marketing-seo-audit`, `stacks-marketing-programmatic-seo`, `stacks-marketing-content-strategy`
+- **Skills used**: `seo-audit`, `programmatic-seo`, `content-strategy`
 - **Loop body**:
   1. Pull ranking + impression data (Search Console / rank tracker).
   2. Diff vs. last run: new striking-distance keywords, rising queries with no matching page.
@@ -35,7 +35,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A priority keyword or page drops more than N positions vs. baseline.
 - **Purpose**: Catch and diagnose SEO regressions before they compound.
-- **Skills used**: `stacks-marketing-seo-audit`, `stacks-marketing-analytics`
+- **Skills used**: `seo-audit`, `analytics`
 - **Loop body**:
   1. Track positions for priority keywords/pages.
   2. Flag material drops; diff what changed (content, links, SERP layout, algo-update timing).
@@ -49,7 +49,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: An existing page ranks in positions 8-20 for a query with meaningful impressions, or ranks in the top 5 with a click-through rate well below its neighbors.
 - **Purpose**: Move pages that Google already half-trusts onto page one, the cheapest ranking gains available.
-- **Skills used**: `stacks-marketing-seo-audit`, `stacks-marketing-copywriting`, `stacks-marketing-site-architecture`
+- **Skills used**: `seo-audit`, `copywriting`, `site-architecture`
 - **Loop body**:
   1. Pull query + page pairs from Search Console for the trailing 28 days; keep positions 8-20 above an impression floor, plus top-5 positions with weak click-through.
   2. For each candidate, read the top three results and name the specific reason each one outranks the page (intent match, a missing section, fresher facts, stronger internal links).
@@ -58,13 +58,13 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is the page the right one for the query, or is another page on the site competing for it (cannibalization)? Fix the conflict first. Is the impression count big enough for the position to mean anything?
 - **State / idempotency**: Track each page's last edit date and starting metrics; give an edited page 3-4 weeks before touching it again, so results are attributable.
 - **Stop / bail-out**: No candidates above the impression floor → log "no action." Two pushes on the same page with no movement → stop and escalate; the problem is probably authority or intent, not on-page.
-- **Output**: Staged page edits, each with the query, the reason, the change, and its baseline. Method in `stacks-marketing-seo-audit`'s [rankings push reference](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/seo-audit/references/rankings-push.md).
+- **Output**: Staged page edits, each with the query, the reason, the change, and its baseline. Method in `seo-audit`'s [rankings push reference](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/seo-audit/references/rankings-push.md).
 
 ### The AI-answer check loop
 - **Check cadence**: Weekly (AI answers vary run to run; daily checks mostly measure noise)
 - **Acts when**: A tracked prompt's answer omits the brand, misstates a fact about it, or cites a new source in the category.
 - **Purpose**: Keep the brand present and described accurately in AI assistants' answers to the questions buyers actually ask.
-- **Skills used**: `stacks-marketing-ai-seo`, `stacks-marketing-product-marketing`, `stacks-marketing-public-relations`, `stacks-marketing-directory-submissions`
+- **Skills used**: `ai-seo`, `product-marketing`, `public-relations`, `directory-submissions`
 - **Loop body**:
   1. Run the prompt panel (20-30 prompts spread across awareness stages) on each assistant you track, several runs per prompt.
   2. Record per prompt: mentioned or not, how the brand is described, which sources were cited.
@@ -78,7 +78,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly, plus after any pricing, packaging, or major product change
 - **Acts when**: An AI answer states something about the brand that is false, stale, or missing a qualifier, especially price, compatibility, safety, or plan limits.
 - **Purpose**: Catch wrong claims AI assistants make about the product and fix the pages they're drawn from, before buyers act on them.
-- **Skills used**: `stacks-marketing-ai-seo`, `stacks-marketing-product-marketing`, `stacks-marketing-copy-editing`, `stacks-marketing-public-relations`
+- **Skills used**: `ai-seo`, `product-marketing`, `copy-editing`, `public-relations`
 - **Loop body**:
   1. Run the accuracy prompts (questions about pricing, plans, integrations, limits, security, comparisons) on each assistant tracked, several runs each.
   2. Log every factual claim about the brand with a verdict: accurate, accurate but incomplete, ambiguous, stale, false, subjective framing, or unverifiable.
@@ -93,7 +93,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly, plus within a week of every major model or agent release
 - **Acts when**: Your share of agent picks drops for a stack, or a run picks you and then stalls before a working result.
 - **Purpose**: Track which vendor coding agents install when users ask for a task in your category, and fix what loses or stalls those runs.
-- **Skills used**: `stacks-marketing-ai-seo` (see its `references/agent-defaults.md`), `stacks-marketing-programmatic-seo`, `stacks-marketing-competitors`
+- **Skills used**: `ai-seo` (see its `references/agent-defaults.md`), `programmatic-seo`, `competitors`
 - **Loop body**:
   1. Run the task panel (20-50 tasks across stacks, phrased without naming vendors) in clean environments on each agent tracked, 3+ runs per task.
   2. Record per run: vendor chosen, whether it reached a working result, where it stalled, which docs it fetched.
@@ -107,7 +107,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A page's traffic/rankings declined materially over the trailing 90 days.
 - **Purpose**: Refresh decaying content before it slides out of rankings.
-- **Skills used**: `stacks-marketing-copy-editing`, `stacks-marketing-seo-audit`, `stacks-marketing-content-strategy`
+- **Skills used**: `copy-editing`, `seo-audit`, `content-strategy`
 - **Loop body**:
   1. Find pages with declining trailing-90-day traffic/rankings.
   2. Pick the highest-value decayers.
@@ -121,7 +121,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: On new/updated content, or weekly
 - **Acts when**: A published page has fewer relevant internal links (in or out) than it should.
 - **Purpose**: Distribute link equity and help new content get discovered and rank.
-- **Skills used**: `stacks-marketing-seo-audit`, `stacks-marketing-site-architecture`, `stacks-marketing-content-strategy`
+- **Skills used**: `seo-audit`, `site-architecture`, `content-strategy`
 - **Loop body**:
   1. Identify recently published/updated pages.
   2. Find relevant existing pages that should link to them (and vice versa).
@@ -135,7 +135,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: Template pages show indexation gaps, thin content, duplication, or cannibalization.
 - **Purpose**: Keep large templated page sets healthy so they don't drag the whole domain.
-- **Skills used**: `stacks-marketing-programmatic-seo`, `stacks-marketing-seo-audit`
+- **Skills used**: `programmatic-seo`, `seo-audit`
 - **Loop body**:
   1. Sample the template page set; check indexation, word/data uniqueness, and query overlap.
   2. Flag thin, duplicate, cannibalizing, or deindexed pages.
@@ -149,7 +149,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A long-form asset (post/video/podcast) hasn't been repurposed yet.
 - **Purpose**: Turn every long-form asset into a week of channel-native content.
-- **Skills used**: `stacks-marketing-social`, `stacks-marketing-content-strategy`, `stacks-marketing-copywriting`
+- **Skills used**: `social`, `content-strategy`, `copywriting`
 - **Loop body**:
   1. Find the newest un-repurposed asset.
   2. Extract the 3-5 strongest ideas.
@@ -162,11 +162,11 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 
 ### The niche-outlier loop
 - **Check cadence**: Weekly
-- **Acts when**: A post in your niche performs far above its author's usual reach (for example 100K+ views, or 10× their median).
+- **Acts when**: A post in your niche reaches 2× or more its author's median for that platform and format (5× or more is the strongest signal).
 - **Purpose**: Adapt formats that already proved themselves with your audience, instead of guessing at new ones.
-- **Skills used**: `stacks-marketing-social` (see its `references/reverse-engineering.md`), `stacks-marketing-content-strategy`, `stacks-marketing-ad-creative`
+- **Skills used**: `social` (see its `references/reverse-engineering.md`), `content-strategy`, `ad-creative`
 - **Loop body**:
-  1. Search the niche on X (Grok works well here), LinkedIn, TikTok, or YouTube for outliers since the last run.
+  1. Search the niche on X (Grok works well here), LinkedIn, TikTok, or YouTube for outliers since the last run. Score each against its author's own median, from at least 10 recent posts (method in the social skill's listening reference).
   2. For each, name what carried it: the hook, the format, the topic, the timing.
   3. Draft your own version in another format or channel, with your own idea and evidence in the proven structure.
 - **Self-check**: Is the draft your own take in a proven format, or a rewrite of their post? Never copy wording, footage, or images.
@@ -178,7 +178,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily, reading posts that are at least 48 hours old
 - **Acts when**: A format clears the view floor and moves signups or installs, or an account stalls below the floor.
 - **Purpose**: Find the short-form format that drives signups for your product, then scale volume only once posts earn it.
-- **Skills used**: `stacks-marketing-social` (see its `references/short-form-video.md`), `stacks-marketing-video`, `stacks-marketing-analytics`
+- **Skills used**: `social` (see its `references/short-form-video.md`), `video`, `analytics`
 - **Loop body**:
   1. Pull views, watch time, comments, and link clicks for each post at 48 hours from the scheduler's or platform's analytics, and signups or installs by day from analytics.
   2. Log each post against its format in the format sheet.
@@ -193,7 +193,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: The editorial pipeline has fewer than N weeks of planned content queued.
 - **Purpose**: Keep the content pipeline from running dry.
-- **Skills used**: `stacks-marketing-content-strategy`, `stacks-marketing-ideas`, `stacks-marketing-seo-audit`
+- **Skills used**: `content-strategy`, `marketing-ideas`, `seo-audit`
 - **Loop body**:
   1. Count planned/drafted pieces remaining in the calendar.
   2. If below the buffer, generate new topic ideas from the keyword-gap output, customer questions, and pillar plan.
@@ -209,9 +209,9 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 
 ### The weekly ads-check loop
 - **Check cadence**: Weekly (Monday), or daily on accounts spending enough to move in a day
-- **Acts when**: Spend, traffic, conversion, creative, landing page, or tracking metrics move past the account's thresholds versus the prior 7 days or the targets in the context doc.
+- **Acts when**: Spend, traffic, conversion, creative, landing page, or tracking metrics move past the account's thresholds outside the account's trailing 6-8 period range (weeks on a weekly run, the same weekday on a daily run, not just the prior 7 days), move the same way for three or more periods, or cross the targets in the context doc. Spend, tracking, and broken-page problems, target-based stop thresholds, and the `ads` skill's Meta fatigue bands and reach guardrail act right away, without the range check.
 - **Purpose**: Make the weekly account review end in one decision per account.
-- **Skills used**: `stacks-marketing-ads`, `stacks-marketing-analytics`, `stacks-marketing-ad-creative`, `stacks-marketing-cro`
+- **Skills used**: `ads`, `analytics`, `ad-creative`, `cro`
 - **Loop body**:
   1. Read the **Paid Ads** section of `.agents/product-marketing.md` for targets, hard floors, and what counts as a conversion.
   2. Check in a fixed order: spend and pacing → traffic (clicks, CPC, CTR, CPM, search terms) → conversions (CVR, CPA, ROAS, lead quality) → creative fatigue (frequency, CTR versus peak) → landing page (speed, forms, mobile CVR) → tracking (conversion counts against GA4 or the CRM).
@@ -227,7 +227,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Every 2-3 days
 - **Acts when**: An ad shows rising frequency + declining CTR/CVR past a real significance bar.
 - **Purpose**: Refresh creative before CPA drifts up as ads fatigue.
-- **Skills used**: `stacks-marketing-ads`, `stacks-marketing-ad-creative`, `stacks-marketing-analytics`
+- **Skills used**: `ads`, `ad-creative`, `analytics`
 - **Loop body**:
   1. Pull per-ad metrics: CTR, frequency, CPA, spend, trend vs. baseline.
   2. Flag fatiguing ads and clear winners.
@@ -242,7 +242,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily (early morning, so the batch is ready when the media buyer sits down)
 - **Acts when**: The grounded inputs corpus exists and the required inputs are populated - `inputs/winning-ads/` and `inputs/reviews/` (required; `inputs/comments/` and `brand/` strongly recommended, matching ad-creative's grounding rules). If a required input is empty, the loop asks for inputs instead of generating.
 - **Purpose**: Keep creative volume ahead of fatigue - a standing batch of fresh static concepts to test, so scaling never stalls waiting on production.
-- **Skills used**: `stacks-marketing-ad-creative` (Mode 3 + static ad template library), `stacks-marketing-customer-research`
+- **Skills used**: `ad-creative` (Mode 3 + static ad template library), `customer-research`
 - **Loop body**:
   1. Read the inputs corpus: `inputs/winning-ads/`, `inputs/reviews/`, `inputs/comments/`, and `brand/`.
   2. Generate the batch (e.g., 50 concepts) cycling all 15 static templates, 3-4 variations each, every concept grounded in a cited source.
@@ -256,9 +256,9 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 
 ### The monthly-creative-retro loop
 - **Check cadence**: Monthly (first business day, reading the prior month)
-- **Acts when**: The account had meaningful creative activity last month - new concepts launched with enough delivery to judge (respect the impression/spend thresholds in `stacks-marketing-ads`). If nothing launched or nothing cleared thresholds, note that and skip.
+- **Acts when**: The account had meaningful creative activity last month - new concepts launched with enough delivery to judge (respect the impression/spend thresholds in `ads`). If nothing launched or nothing cleared thresholds, note that and skip.
 - **Purpose**: Close the creative strategy loop - turn last month's results into next month's evidence-ranked slate, so the roadmap learns instead of drifting.
-- **Skills used**: `stacks-marketing-ad-creative` (Mode 4 + creative-roadmap reference), `stacks-marketing-ads` (decision thresholds), `stacks-marketing-analytics`
+- **Skills used**: `ad-creative` (Mode 4 + creative-roadmap reference), `ads` (decision thresholds), `analytics`
 - **Loop body**:
   1. Pull last month's ad performance via the platform CLIs; map results to the month's roadmap concepts.
   2. Draft the retro artifact (`retros/YYYY-MM.md`): winners with the why, losers with funnel-stage diagnosis, single-metric wins, learnings, kills.
@@ -273,7 +273,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: Search-term reports reveal wasted spend or new intent.
 - **Purpose**: Continuously refine keywords, negatives, and landing-page mapping.
-- **Skills used**: `stacks-marketing-ads`, `stacks-marketing-analytics`
+- **Skills used**: `ads`, `analytics`
 - **Loop body**:
   1. Pull the search-terms report.
   2. Identify irrelevant terms (→ negatives), high-performing terms (→ new exact-match), and terms whose landing page is a poor match.
@@ -287,7 +287,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: Audiences are stale, too small, over-frequent, or missing exclusions.
 - **Purpose**: Keep retargeting efficient and non-annoying.
-- **Skills used**: `stacks-marketing-ads`, `stacks-marketing-analytics`
+- **Skills used**: `ads`, `analytics`
 - **Loop body**:
   1. Review retargeting audiences: size, recency, frequency, exclusions, creative sequencing.
   2. Flag issues (converters not excluded, audiences too small to serve, frequency too high).
@@ -301,7 +301,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly (or on deploy)
 - **Acts when**: A top acquisition page regresses on conversion, speed, tracking, or form function.
 - **Purpose**: Catch silent breakage on the pages that receive paid/organic traffic.
-- **Skills used**: `stacks-marketing-cro`, `stacks-marketing-analytics`
+- **Skills used**: `cro`, `analytics`
 - **Loop body**:
   1. Monitor top acquisition pages: conversion rate, load speed, form submits, tracking fires.
   2. Flag regressions vs. baseline; correlate with recent deploys/changes.
@@ -319,7 +319,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A trending story matches the brand's space, clears newsworthiness + fit, **and** passes the veto list.
 - **Purpose**: Ride relevant news with a timely angle before the window closes.
-- **Skills used**: `stacks-marketing-public-relations`, `stacks-marketing-social`
+- **Skills used**: `public-relations`, `social`
 - **Loop body**:
   1. Scan news/HN/Reddit/X for stories intersecting the product's space.
   2. Score newsworthiness + fit + reach.
@@ -334,7 +334,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A thread/mention clears the ICP-fit + intent + reach score.
 - **Purpose**: Surface the highest-value conversations to engage in, instead of scrolling feeds.
-- **Skills used**: `stacks-marketing-social` (see its `references/listening.md`), `stacks-marketing-community-marketing`
+- **Skills used**: `social` (see its `references/listening.md`), `community-marketing`
 - **Loop body**:
   1. Pull mentions and relevant threads across configured sources.
   2. Score by ICP fit, intent, reach, and comment opportunity.
@@ -348,7 +348,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A target community (subreddit/Slack/Discord/forum) has a relevant thread where a helpful, non-promotional reply fits.
 - **Purpose**: Build durable presence and trust in the communities where the ICP lives.
-- **Skills used**: `stacks-marketing-community-marketing`, `stacks-marketing-social`
+- **Skills used**: `community-marketing`, `social`
 - **Loop body**:
   1. Scan configured communities for relevant threads/questions.
   2. Score for genuine help opportunity (not just keyword match).
@@ -362,7 +362,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A competitor makes a substantive pricing, positioning, product, or messaging change.
 - **Purpose**: Catch competitor moves early enough to respond.
-- **Skills used**: `stacks-marketing-competitor-profiling`, `stacks-marketing-competitors`, `stacks-marketing-product-marketing`
+- **Skills used**: `competitor-profiling`, `competitors`, `product-marketing`
 - **Loop body**:
   1. Fetch competitor pricing pages, homepages, changelogs, recent posts.
   2. Diff vs. last snapshot.
@@ -376,7 +376,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A company already torn down with `reverse-engineer-marketing` makes a new growth move: a new ad network, page family, product loop, pricing change, content format, or hiring burst in one channel.
 - **Purpose**: Keep a teardown current, so the user's plays track what the company is doing now, not what it did a year ago.
-- **Skills used**: `stacks-marketing-reverse-engineer-marketing`, plus whichever skill a new move routes to
+- **Skills used**: `reverse-engineer-marketing`, plus whichever skill a new move routes to
 - **Loop body**:
   1. Rerun the teardown script's `stack`, `history`, `hero`, `site`, `dns`, and `subdomains` commands plus the industry pack's commands, check the ad libraries and paid promotion, and pull the last month's posts and new interviews.
   2. Append new dated moves to a fresh move log.
@@ -391,7 +391,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: New relevant link/guest-post/mention targets appear (or the pipeline is thin).
 - **Purpose**: Keep a steady flow of link-building and earned-mention opportunities aimed at the pages that need authority.
-- **Skills used**: `stacks-marketing-link-building`, `stacks-marketing-public-relations`, `stacks-marketing-seo-audit`
+- **Skills used**: `link-building`, `public-relations`, `seo-audit`
 - **Loop body**:
   1. Find new prospects: sites linking to two or more competitors' ranking pages, unlinked brand mentions, the third-party pages AI engines cite for the target prompts, resource pages, and broken links to dead resources.
   2. Qualify by relevance, legitimacy, and value to a target page (checks in `link-building`'s prospecting reference).
@@ -405,7 +405,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A relevant new directory/launch platform/marketplace exists that the product isn't listed on.
 - **Purpose**: Steadily expand distribution and referral/SEO footprint via directories.
-- **Skills used**: `stacks-marketing-directory-submissions`
+- **Skills used**: `directory-submissions`
 - **Loop body**:
   1. Check for new/relevant directories, launch sites, and marketplaces.
   2. Qualify by relevance, authority, and audience fit.
@@ -419,7 +419,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A viable co-marketing, integration, affiliate, or newsletter-swap opportunity surfaces (or the pipeline is thin).
 - **Purpose**: Keep a fresh pipeline of partnership and co-marketing opportunities.
-- **Skills used**: `stacks-marketing-co-marketing`, `stacks-marketing-referrals`
+- **Skills used**: `co-marketing`, `referrals`
 - **Loop body**:
   1. Scan for potential partners (complementary tools, aligned audiences, active newsletters, integration targets).
   2. Qualify by audience overlap + reach + fit.
@@ -433,7 +433,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A creator with roughly 5-10K followers posts about your space and fits your audience.
 - **Purpose**: Build relationships with creators before they grow, when they're more reachable and cheaper to work with.
-- **Skills used**: `stacks-marketing-influencer-marketing`, `stacks-marketing-social`
+- **Skills used**: `influencer-marketing`, `social`
 - **Loop body**:
   1. Search X, Instagram, TikTok, LinkedIn, and YouTube for small accounts already posting about the problem you solve.
   2. Vet with the influencer-marketing skill's audience-alignment test and fake-follower checks.
@@ -441,7 +441,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is their audience your buyer, or just adjacent? Reach without fit doesn't count.
 - **State / idempotency**: Track every creator scouted, contacted, and declined; never re-pitch inside the cooldown.
 - **Stop / bail-out**: No qualified creators → skip. Human-approve all outreach.
-- **Output**: A creator watchlist with notes and drafted first touches
+- **Output**: A creator watchlist with notes and drafted first touches.
 ---
 
 ## Outbound
@@ -450,12 +450,12 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily (product-usage signals: on trigger, within minutes)
 - **Acts when**: A new signal fires on an ICP-fit account that isn't already in a sequence, a customer, or suppressed.
 - **Purpose**: Reach accounts while the reason to reach them is fresh.
-- **Skills used**: `stacks-marketing-prospecting`, `stacks-marketing-cold-email`
+- **Skills used**: `prospecting`, `cold-email`
 - **Loop body**:
   1. Pull new signals since the last run: job posts, job changes of past champions, identified website visits, funding, product-usage triggers, social engagement.
   2. Drop accounts outside the ICP, already in a sequence, customers, open deals, and anything on the suppression list.
   3. Score and tier the rest; find and verify the contact who owns the problem.
-  4. Match each to its play (see the stacks-marketing-prospecting skill's signal plays reference). For gap plays, check the gap and save the evidence (date, URL or screenshot); no evidence means no gap play.
+  4. Match each to its play (see the prospecting skill's signal plays reference). For gap plays, check the gap and save the evidence (date, URL or screenshot); no evidence means no gap play.
   5. Stage the first touch.
 - **Self-check**: Is the signal inside its freshness window? For gap plays, was the gap verified within the last 7 days? Does the account still pass the ICP check? Is the email verified within the last 7 days?
 - **State / idempotency**: Key on account + signal type + signal date; never enroll the same account twice for the same signal, and respect a cooldown after any previous sequence.
@@ -466,7 +466,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Every 15-30 minutes during business hours
 - **Acts when**: A new reply arrives on any outbound channel.
 - **Purpose**: Turn replies into meetings fast and stop every other channel the moment someone answers.
-- **Skills used**: `stacks-marketing-cold-email`, `stacks-marketing-revops`
+- **Skills used**: `cold-email`, `revops`
 - **Loop body**:
   1. Collect new replies from the sending tool, LinkedIn tool, and dialer notes.
   2. Classify each (positive, information request, objection, not now, referral, out of office, wrong person, unsubscribe, bounce).
@@ -476,13 +476,13 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is the classification confident? Anything ambiguous goes to a human. Does a draft make any claim not in the approved sources?
 - **State / idempotency**: Track processed message IDs; never answer the same reply twice.
 - **Stop / bail-out**: No new replies → exit quietly. Never send a drafted response to a positive, objection, or referral reply without approval until the agent's accuracy has been proven.
-- **Output**: Updated CRM stages, suppression updates, drafted responses, and positive-reply alerts. See the stacks-marketing-cold-email skill's reply handling reference.
+- **Output**: Updated CRM stages, suppression updates, drafted responses, and positive-reply alerts. See the cold-email skill's reply handling reference.
 
 ### The cold-domain health loop
 - **Check cadence**: Daily for bounces; weekly for placement and reputation
 - **Acts when**: A sending domain or mailbox crosses a stop-loss threshold.
 - **Purpose**: Protect cold sending infrastructure before a bad week burns domains.
-- **Skills used**: `stacks-marketing-cold-email`
+- **Skills used**: `cold-email`
 - **Loop body**:
   1. Pull per-mailbox and per-campaign bounce rates, spam complaints, and reply rates.
   2. Weekly: run seed placement tests, check Google Postmaster Tools and Microsoft SNDS, and check blocklists.
@@ -491,13 +491,13 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is the drop one bad list or the infrastructure? A single campaign's bounces point at the list; every campaign on a domain dropping points at the domain.
 - **State / idempotency**: Track each mailbox's status (active, warming, paused, retired) with dates.
 - **Stop / bail-out**: All healthy → log. Escalate immediately on spam complaints near 0.1% or a primary-domain problem.
-- **Output**: A health table and the actions taken. Thresholds are in the stacks-marketing-cold-email skill's deliverability reference. (For lifecycle and marketing email, use the email-deliverability loop.)
+- **Output**: A health table and the actions taken. Thresholds are in the cold-email skill's deliverability reference. (For lifecycle and marketing email, use the email-deliverability loop.)
 
 ### The sequence-retro loop
 - **Check cadence**: Weekly
 - **Acts when**: Sequences have enough new sends to compare (roughly 300+ per variant).
 - **Purpose**: Keep what works, kill what doesn't, and learn which signals, segments, and channels produce meetings.
-- **Skills used**: `stacks-marketing-cold-email`, `stacks-marketing-prospecting`, `stacks-marketing-analytics`
+- **Skills used**: `cold-email`, `prospecting`, `analytics`
 - **Loop body**:
   1. Pull, per sequence, step, segment, signal, and channel: sends, replies, positive replies, meetings.
   2. Compare against the previous period and against each other.
@@ -508,13 +508,32 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Stop / bail-out**: Too few sends to judge → report volumes only. Never judge on open rates.
 - **Output**: A one-screen retro with 3 recommendations.
 
+### The reply-fed expansion loop
+- **Check cadence**: Monthly
+- **Acts when**: Roughly 30 or more positive replies and booked meetings have built up since the last run, enough to see a pattern.
+- **Purpose**: Let the people who actually reply correct who gets targeted next, and source new accounts that look like them.
+- **Skills used**: `prospecting`, `cold-email`, `revops`
+- **Loop body**:
+  1. Pull positive replies and booked meetings from the reply-triage log since the last run, each with its sequence, segment, and signal.
+  2. Enrich each replier: role, seniority, company size, industry, stack, and the signal that was live when they replied.
+  3. Compare the repliers with everyone who was sent to. For each trait, set its share of positive replies against its share of sends.
+  4. Group the over-represented traits into two to four micro-segments, each sharing one trait and one pain. Drop any group built on fewer than about 8 repliers.
+  5. Source lookalike accounts for each micro-segment (see the prospecting skill's sourcing reference). Remove customers, open deals, accounts already in a sequence, and everyone on the suppression list.
+  6. Propose each as a named segment with its size, the evidence behind it, and a draft angle built on what its repliers said. Stage it for approval.
+- **Self-check**: Is the trait over-represented among repliers, or just common on the list? Were the replies positive, or only polite? Did one campaign, one sender, or one week produce most of them? Does the micro-segment still pass the ICP's disqualifiers?
+- **State / idempotency**: Tag each expansion segment with the run date and the repliers behind it. Never source the same lookalike set twice. Record which segments were approved, so the sequence-retro loop reports them separately from the base list.
+- **Stop / bail-out**: Too few positive replies → log "not enough replies yet" and exit. No trait over-represented → report "repliers match the ICP" and change nothing. Never enroll an expansion segment without human approval, and never re-add anyone who opted out or received a breakup email. Retire an expansion segment that trails the base list after about 300 sends.
+- **Output**: One table: micro-segment, defining trait, repliers behind it, share of sends against share of positive replies, lookalike count, and draft angle. Add one line if the evidence says the ICP itself should change.
+
+*Adapted from Julien Lieben's autoresearch loop playbook (ColdIQ, November 2026).*
+
 ## Activation
 
 ### The onboarding drop-off loop
 - **Check cadence**: Weekly
 - **Acts when**: An onboarding step's drop exceeds benchmark or regresses vs. last period.
 - **Purpose**: Find and fix the biggest leak between signup and first value.
-- **Skills used**: `stacks-marketing-onboarding`, `stacks-marketing-analytics`, `stacks-marketing-cro`
+- **Skills used**: `onboarding`, `analytics`, `cro`
 - **Loop body**:
   1. Pull the activation funnel step-by-step (signup → key action → aha).
   2. Identify the worst-dropping step vs. benchmark and last period.
@@ -528,21 +547,21 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A signup/checkout step regresses vs. baseline.
 - **Purpose**: Keep the signup/checkout path converting as the site changes.
-- **Skills used**: `stacks-marketing-signup`, `stacks-marketing-cro`, `stacks-marketing-analytics`, `stacks-marketing-ab-testing`
+- **Skills used**: `signup`, `cro`, `analytics`, `ab-testing`
 - **Loop body**:
   1. Pull conversion by step across the signup/checkout flow.
   2. Compare to baseline; flag regressions (a deploy or copy change may have hurt it).
-  3. Draft a hypothesis + test for the worst step (hand test execution to `stacks-marketing-ab-testing`).
+  3. Draft a hypothesis + test for the worst step (hand test execution to `ab-testing`).
 - **Self-check**: Rule out tracking breakage before declaring a real drop.
 - **State / idempotency**: Track open regressions + running tests; don't start a conflicting test.
 - **Stop / bail-out**: No regression and no test-worthy idea → skip.
-- **Output**: A prioritized experiment brief for `stacks-marketing-ab-testing`.
+- **Output**: A prioritized experiment brief for `ab-testing`.
 
 ### The lead-capture-asset loop
 - **Check cadence**: Monthly
 - **Acts when**: A lead magnet, free tool, or opt-in underperforms on capture rate.
 - **Purpose**: Keep top-of-funnel capture assets (lead magnets + free tools) converting visitors to leads.
-- **Skills used**: `stacks-marketing-lead-magnets`, `stacks-marketing-free-tools`, `stacks-marketing-cro`, `stacks-marketing-popups`
+- **Skills used**: `lead-magnets`, `free-tools`, `cro`, `popups`
 - **Loop body**:
   1. Pull view → capture conversion for each lead magnet, free tool, and opt-in.
   2. Flag underperformers vs. benchmark; diagnose (offer, placement, form friction, targeting).
@@ -556,7 +575,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A sticky/valuable feature is underused by a segment that would benefit.
 - **Purpose**: Drive adoption of the features that correlate with retention.
-- **Skills used**: `stacks-marketing-onboarding`, `stacks-marketing-emails`, `stacks-marketing-analytics`
+- **Skills used**: `onboarding`, `emails`, `analytics`
 - **Loop body**:
   1. Identify high-retention-correlated features and the segments not using them.
   2. Pick the highest-leverage feature × segment.
@@ -574,7 +593,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily (or on-trigger)
 - **Acts when**: An account newly crosses a churn-risk threshold and isn't already in an intervention.
 - **Purpose**: Intervene inside the short window before an at-risk account leaves.
-- **Skills used**: `stacks-marketing-churn-prevention`, `stacks-marketing-analytics`, `stacks-marketing-emails`
+- **Skills used**: `churn-prevention`, `analytics`, `emails`
 - **Loop body**:
   1. Score accounts on churn-risk signals (usage decline, seat drop, dunning, support escalations).
   2. Segment newly at-risk accounts.
@@ -588,7 +607,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A sequence email underperforms on real engagement or contains stale content.
 - **Purpose**: Keep automated sequences performing as the product and audience evolve.
-- **Skills used**: `stacks-marketing-emails`, `stacks-marketing-analytics`, `stacks-marketing-copy-editing`
+- **Skills used**: `emails`, `analytics`, `copy-editing`
 - **Loop body**:
   1. Pull per-email performance - clicks, conversions, replies, unsubscribes, spam complaints, bounces (**not opens** - open tracking is unreliable post-privacy-changes).
   2. Flag weak performers and stale references (old features, dates, pricing).
@@ -602,7 +621,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A user newly crosses the inactivity threshold.
 - **Purpose**: Win back dormant users before they're gone for good.
-- **Skills used**: `stacks-marketing-emails`, `stacks-marketing-sms`, `stacks-marketing-offers`
+- **Skills used**: `emails`, `sms`, `offers`
 - **Loop body**:
   1. Identify users newly crossing the inactivity threshold.
   2. Pick the win-back angle (new feature, offer, "we miss you," sunset warning).
@@ -616,7 +635,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: Bounce, complaint, or unsubscribe rates rise, or list-hygiene decays.
 - **Purpose**: Protect sender reputation and inbox placement.
-- **Skills used**: `stacks-marketing-emails`, `stacks-marketing-analytics`
+- **Skills used**: `emails`, `analytics`
 - **Loop body**:
   1. Monitor bounces, spam complaints, unsubscribes, domain/DKIM/SPF/DMARC health, and inbox-placement signals.
   2. Flag rising problem rates or authentication issues.
@@ -630,10 +649,10 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: New feedback (NPS, surveys, support tickets, reviews, calls) has arrived.
 - **Purpose**: Route feedback to the right action **and** mine it for marketing inputs.
-- **Skills used**: `stacks-marketing-customer-research`, `stacks-marketing-churn-prevention`, `stacks-marketing-referrals`, `stacks-marketing-copywriting`
+- **Skills used**: `customer-research`, `churn-prevention`, `referrals`, `copywriting`
 - **Loop body**:
   1. Collect new feedback across sources.
-  2. Route: detractors/at-risk → save motion (`stacks-marketing-churn-prevention`); promoters → referral/review ask (`stacks-marketing-referrals`); recurring pain/desire → experiment + copy inputs.
+  2. Route: detractors/at-risk → save motion (`churn-prevention`); promoters → referral/review ask (`referrals`); recurring pain/desire → experiment + copy inputs.
   3. Extract verbatim customer language for copy, FAQ, and objection-handling.
 - **Self-check**: Is a theme a real pattern or one loud voice? Require a minimum count before acting on it.
 - **State / idempotency**: Track processed feedback IDs; never double-route the same item.
@@ -648,7 +667,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A trial user reaches a conversion-relevant moment (mid-trial, near-expiry, activated-but-not-paid).
 - **Purpose**: Move more trials to paid with well-timed nudges.
-- **Skills used**: `stacks-marketing-emails`, `stacks-marketing-paywalls`, `stacks-marketing-analytics`, `stacks-marketing-offers`
+- **Skills used**: `emails`, `paywalls`, `analytics`, `offers`
 - **Loop body**:
   1. Segment active trials by stage and activation level.
   2. Match each to the right nudge (value recap, use-case tip, near-expiry push, offer).
@@ -662,7 +681,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A free/trial user shows product-qualified buying intent (usage limits, key-feature use, team invites).
 - **Purpose**: Catch high-intent users and stage upgrade outreach at the right moment.
-- **Skills used**: `stacks-marketing-analytics`, `stacks-marketing-sales-enablement`, `stacks-marketing-revops`
+- **Skills used**: `analytics`, `sales-enablement`, `revops`
 - **Loop body**:
   1. Score free/trial users on PQL signals.
   2. Surface newly qualified users.
@@ -676,11 +695,11 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly (tests run longer)
 - **Acts when**: No test is running on the page and there's a worthwhile hypothesis - or a running test has concluded.
 - **Purpose**: Improve pricing-page conversion **and revenue quality**, continuously.
-- **Skills used**: `stacks-marketing-pricing`, `stacks-marketing-ab-testing`, `stacks-marketing-cro`
+- **Skills used**: `pricing`, `ab-testing`, `cro`
 - **Loop body**:
   1. Review pricing-page conversion, plan mix, and revenue-per-visitor.
   2. Generate one pricing/packaging/copy hypothesis, or read a concluded test.
-  3. Hand design/analysis to `stacks-marketing-ab-testing`; promote a clean winner.
+  3. Hand design/analysis to `ab-testing`; promote a clean winner.
 - **Self-check**: Judge winners on **revenue per visitor, plan mix, refunds, downgrades, churn, and support load - not conversion rate alone.** Is the running test statistically done before you call it?
 - **State / idempotency**: Track the running test + concluded-test log; never start a conflicting test on the same page.
 - **Stop / bail-out**: A test is in flight → hold. **Do not promote a variant that lifts conversion but lowers revenue-per-visitor or raises refunds/churn.**
@@ -690,11 +709,11 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: No paywall test is running and there's a hypothesis - or one has concluded.
 - **Purpose**: Improve in-app upgrade conversion without degrading revenue quality.
-- **Skills used**: `stacks-marketing-paywalls`, `stacks-marketing-ab-testing`, `stacks-marketing-analytics`
+- **Skills used**: `paywalls`, `ab-testing`, `analytics`
 - **Loop body**:
   1. Pull paywall view → upgrade conversion and bounce points.
   2. Form one hypothesis (trigger timing, framing, plan anchor), or read a concluded test.
-  3. Hand execution to `stacks-marketing-ab-testing`.
+  3. Hand execution to `ab-testing`.
 - **Self-check**: Segment by plan/cohort - an aggregate number can hide a segment that's tanking. Watch refunds/downgrades alongside conversion.
 - **State / idempotency**: Track running/concluded tests; no conflicting tests.
 - **Stop / bail-out**: Test in flight → hold. Don't promote a conversion win that raises refunds or churn.
@@ -704,7 +723,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: An existing paid account hits an expansion signal (usage near limits, added seats, new use case).
 - **Purpose**: Grow revenue from existing customers via well-timed upsell/cross-sell.
-- **Skills used**: `stacks-marketing-revops`, `stacks-marketing-sales-enablement`, `stacks-marketing-emails`
+- **Skills used**: `revops`, `sales-enablement`, `emails`
 - **Loop body**:
   1. Score paid accounts on expansion signals.
   2. Surface newly expansion-ready accounts.
@@ -718,7 +737,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A payment fails or a card is about to expire.
 - **Purpose**: Recover involuntary churn - often the highest-ROI retention work.
-- **Skills used**: `stacks-marketing-revops`, `stacks-marketing-emails`
+- **Skills used**: `revops`, `emails`
 - **Loop body**:
   1. Detect failed payments and upcoming card expirations.
   2. Trigger the dunning sequence (retry schedule + escalating update-card messaging).
@@ -736,7 +755,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: A user hits a "happy moment" (milestone, positive NPS) and hasn't been asked recently.
 - **Purpose**: Ask for referrals when users are most delighted.
-- **Skills used**: `stacks-marketing-referrals`, `stacks-marketing-emails`
+- **Skills used**: `referrals`, `emails`
 - **Loop body**:
   1. Identify users who just hit a happy moment and aren't in the ask-cooldown.
   2. Match to the right ask (share link, incentive, review request).
@@ -750,7 +769,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: New reviews, testimonials, or user-generated content have appeared.
 - **Purpose**: Keep a steady flow of social proof and route it into marketing.
-- **Skills used**: `stacks-marketing-social`, `stacks-marketing-referrals`, `stacks-marketing-sales-enablement`, `stacks-marketing-cro`
+- **Skills used**: `social`, `referrals`, `sales-enablement`, `cro`
 - **Loop body**:
   1. Collect new reviews/testimonials/UGC/mentions since last run.
   2. Sort by strength and relevance.
@@ -765,7 +784,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly
 - **Acts when**: New reviews land on G2/Capterra/app stores, or listings drift out of date.
 - **Purpose**: Maintain reputation and conversion on third-party review platforms.
-- **Skills used**: `stacks-marketing-sales-enablement`, `stacks-marketing-social`, `stacks-marketing-cro`
+- **Skills used**: `sales-enablement`, `social`, `cro`
 - **Loop body**:
   1. Track new reviews across review sites/app stores.
   2. Draft responses (thank promoters, address detractors constructively).
@@ -779,7 +798,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Monthly
 - **Acts when**: A customer hits case-study-worthy success (strong results, milestone, enthusiastic feedback).
 - **Purpose**: Keep a pipeline of case studies and customer stories.
-- **Skills used**: `stacks-marketing-sales-enablement`, `stacks-marketing-customer-research`, `stacks-marketing-referrals`
+- **Skills used**: `sales-enablement`, `customer-research`, `referrals`
 - **Loop body**:
   1. Identify customers with standout results/engagement.
   2. Qualify for a case study (results, willingness, logo value).
@@ -797,7 +816,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly (Mon 9am)
 - **Acts when**: Always runs - this is the heartbeat. It "acts" by flagging the week's notable movers.
 - **Purpose**: One standing full-funnel pulse so nothing drifts unnoticed.
-- **Skills used**: `stacks-marketing-analytics`, `stacks-marketing-plan`, `stacks-marketing-ideas`
+- **Skills used**: `analytics`, `marketing-plan`, `marketing-ideas`
 - **Loop body**:
   1. Pull top-line AARRR metrics vs. last week and vs. plan.
   2. Flag the biggest mover (good and bad) per stage.
@@ -810,22 +829,22 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 ### The experiment-backlog loop
 - **Check cadence**: Weekly
 - **Acts when**: New hypotheses exist to log, the backlog needs re-ranking, or a test slot is free.
-- **Purpose**: Keep the experiment pipeline full and prioritized. **Thin wrapper - defer all test design, statistical analysis, and velocity management to `stacks-marketing-ab-testing`.**
-- **Skills used**: `stacks-marketing-ab-testing` (owner), `stacks-marketing-cro`, `stacks-marketing-analytics`
+- **Purpose**: Keep the experiment pipeline full and prioritized. **Thin wrapper - defer all test design, statistical analysis, and velocity management to `ab-testing`.**
+- **Skills used**: `ab-testing` (owner), `cro`, `analytics`
 - **Loop body**:
   1. Harvest new hypotheses from the week (data, research, competitors, support, other loops).
   2. Re-rank the backlog with ICE.
-  3. If a slot is free, hand the top idea to `stacks-marketing-ab-testing`; if a test concluded there, log the learning.
+  3. If a slot is free, hand the top idea to `ab-testing`; if a test concluded there, log the learning.
 - **Self-check**: Is the top idea actually testable with current traffic, or ICE-inflated?
 - **State / idempotency**: Dedupe incoming hypotheses against the backlog; track which tests are live.
-- **Stop / bail-out**: Backlog full and a test running → just log new ideas. Don't duplicate `stacks-marketing-ab-testing`'s job.
-- **Output**: An updated, ranked backlog (the source of record lives with `stacks-marketing-ab-testing`).
+- **Stop / bail-out**: Backlog full and a test running → just log new ideas. Don't duplicate `ab-testing`'s job.
+- **Output**: An updated, ranked backlog (the source of record lives with `ab-testing`).
 
 ### The analytics-anomaly loop
 - **Check cadence**: Daily
 - **Acts when**: A tracked metric breaks its expected band (spike or drop beyond normal variance).
 - **Purpose**: Catch anything breaking - good or bad - before it runs for days unnoticed.
-- **Skills used**: `stacks-marketing-analytics`
+- **Skills used**: `analytics`
 - **Loop body**:
   1. Check key metrics (traffic, signups, conversion, revenue, spend) against their normal range.
   2. Flag anomalies; separate "real event" from "tracking artifact."
@@ -839,7 +858,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Daily
 - **Acts when**: A meaningful brand mention appears anywhere (not just where you're listening for engagement).
 - **Purpose**: Monitor and protect reputation; respond where it matters.
-- **Skills used**: `stacks-marketing-social`, `stacks-marketing-public-relations`
+- **Skills used**: `social`, `public-relations`
 - **Loop body**:
   1. Scan the open web/social/forums for brand mentions.
   2. Classify sentiment + reach + risk.
@@ -853,7 +872,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Weekly (and on deploy / campaign launch)
 - **Acts when**: Analytics, pixels, UTMs, or conversion events are missing, misfiring, or misconfigured.
 - **Purpose**: Keep the measurement layer trustworthy - every other loop depends on it.
-- **Skills used**: `stacks-marketing-analytics`
+- **Skills used**: `analytics`
 - **Loop body**:
   1. Verify key events fire correctly, pixels are present, UTMs are consistent, and conversions attribute.
   2. Flag broken/missing/duplicate tracking, especially after deploys or new campaigns.
@@ -867,7 +886,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: On every deploy or merge to the product, or daily
 - **Acts when**: A product change (price, plan limit, feature, integration, supported platform) makes a statement on a marketing surface false.
 - **Purpose**: Stop the site, docs, comparison pages, and ads from describing a product that no longer exists.
-- **Skills used**: `stacks-marketing-product-marketing`, `stacks-marketing-copy-editing`, `stacks-marketing-competitors`, `stacks-marketing-pricing`
+- **Skills used**: `product-marketing`, `copy-editing`, `competitors`, `pricing`
 - **Loop body**:
   1. Read the product changes since the last run: merged PRs, commits, release notes, pricing config.
   2. Pick out the ones that change a customer-facing fact.
@@ -882,7 +901,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: On campaign end (event-based)
 - **Acts when**: A campaign (launch, promo, seasonal push) concludes.
 - **Purpose**: Capture results, lessons, and reusable assets so each campaign compounds.
-- **Skills used**: `stacks-marketing-analytics`, `stacks-marketing-plan`, `stacks-marketing-product-marketing`
+- **Skills used**: `analytics`, `marketing-plan`, `product-marketing`
 - **Loop body**:
   1. Pull final campaign results vs. goals.
   2. Capture what worked, what didn't, and why; save reusable assets (copy, creative, workflows).
@@ -897,7 +916,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Check cadence**: Hourly to every few hours for the first 24 hours after a launch (event-based)
 - **Acts when**: A launch, pricing change, or major announcement goes live.
 - **Purpose**: Hear how people actually react while there's still time to adjust messaging, answer questions, and fix confusion.
-- **Skills used**: `stacks-marketing-social` (see its `references/listening.md`), `stacks-marketing-launch`, `stacks-marketing-copywriting`
+- **Skills used**: `social` (see its `references/listening.md`), `launch`, `copywriting`
 - **Loop body**:
   1. Pull posts, replies, and threads about the launch across X (Grok can search it directly), LinkedIn, Reddit, Hacker News, and Product Hunt.
   2. Group reactions: praise, confusion, objections, bugs, pricing pushback.
@@ -905,7 +924,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is a theme a pattern, or one loud thread? Weight by count and by who's saying it.
 - **State / idempotency**: One run log per launch; track threads already answered.
 - **Stop / bail-out**: Stops after 24 hours, then hands off to the campaign-postmortem loop. Escalate a crisis or a security report to a human immediately.
-- **Output**: A reaction digest with themes, drafted replies, and messaging fixes
+- **Output**: A reaction digest with themes, drafted replies, and messaging fixes.
 ---
 
 ## Adapting and authoring loops

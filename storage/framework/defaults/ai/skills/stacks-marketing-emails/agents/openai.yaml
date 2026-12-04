@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Emails"
+  short_description: "the user wants to create or optimize an email sequence, drip campaign, automated email..."
+policy:
+  allow_implicit_invocation: false

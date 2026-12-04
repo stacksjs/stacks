@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Wix Forms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: wix_form_submitted
  *  From the conversion-tracking skill in Marketing Skills */

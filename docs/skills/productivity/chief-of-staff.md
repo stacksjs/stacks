@@ -8,7 +8,7 @@ description: "Pursue a long-running goal in a single session by co-ordinating su
 
 Pursue a long-running goal in a single session by co-ordinating subagents.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/in-progress/chief-of-staff).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/chief-of-staff).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

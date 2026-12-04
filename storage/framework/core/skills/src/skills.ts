@@ -34,7 +34,7 @@ function resolveSkillDir(name: string): string | null {
   return null
 }
 
-function parseFrontmatter(content: string): { metadata: SkillMetadata, body: string } {
+function parseFrontmatter(content: string): { metadata: SkillMetadata, body: string, yamlError?: string } {
   const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
 
   if (!match) {
@@ -45,9 +45,22 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
   }
 
   const [, frontmatterStr, body] = match
+  const rawYaml = frontmatterStr ?? ''
+  let yamlError: string | undefined
+
+  try {
+    const parsed = Bun.YAML.parse(rawYaml)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { metadata: parsed as unknown as SkillMetadata, body: body ?? '' }
+    }
+  }
+  catch (err) {
+    yamlError = err instanceof Error ? err.message : String(err)
+  }
+
   const metadata: Record<string, unknown> = {}
 
-  for (const line of (frontmatterStr ?? '').split('\n')) {
+  for (const line of rawYaml.split('\n')) {
     const colonIndex = line.indexOf(':')
     if (colonIndex === -1)
       continue
@@ -56,7 +69,7 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
     metadata[key] = value
   }
 
-  return { metadata: metadata as unknown as SkillMetadata, body: body ?? '' }
+  return { metadata: metadata as unknown as SkillMetadata, body: body ?? '', yamlError }
 }
 
 /**
@@ -121,7 +134,10 @@ export function validateSkill(name: string): { valid: boolean, errors: string[] 
   }
 
   const content = readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')
-  const { metadata } = parseFrontmatter(content)
+  const { metadata, yamlError } = parseFrontmatter(content)
+
+  if (yamlError)
+    errors.push(`Invalid YAML frontmatter: ${yamlError}`)
 
   if (!metadata.name) {
     errors.push('Missing required field: name')

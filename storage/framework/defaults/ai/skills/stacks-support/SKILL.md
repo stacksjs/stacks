@@ -1,6 +1,6 @@
 ---
 name: stacks-support
-description: Use when connecting an application to HQ.support, issuing customer sessions, creating support conversations, forwarding customer events, or controlling its stx messenger. Covers @stacksjs/support and services.supporthq.
+description: Use for HQ.support integration - customer sessions, support conversations, event forwarding, and stx messenger. Covers @stacksjs/support.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 ---

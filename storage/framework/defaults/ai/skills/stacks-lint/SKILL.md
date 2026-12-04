@@ -1,6 +1,6 @@
 ---
 name: stacks-lint
-description: Use when linting or formatting a Stacks project. Always use Pickier through buddy or its native CLI, never ESLint directly.
+description: Use when linting or formatting a Stacks project - always use Pickier via ./buddy lint or bunx --bun pickier, never ESLint directly.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 ---

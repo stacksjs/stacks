@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Programmatic SEO"
+  short_description: "the user wants to create SEO-driven pages at scale using templates and data"
+policy:
+  allow_implicit_invocation: false

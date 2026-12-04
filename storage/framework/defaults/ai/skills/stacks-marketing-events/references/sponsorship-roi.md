@@ -28,7 +28,7 @@ Sponsorship pricing is soft, especially inside 8 weeks. What to negotiate for (i
 The highest-leverage move in field marketing: skip or downgrade the booth, and **host a curated dinner or breakfast adjacent to the conference**.
 
 - 8-14 seats, hand-picked ICP attendees + a couple of magnetic guests (a respected practitioner draws acceptances)
-- Invite via personal outreach 2-4 weeks out (→ **stacks-marketing-cold-email** for craft); "join 10 [role]s for dinner during [event]" converts far better than any booth pull
+- Invite via personal outreach 2-4 weeks out (→ **cold-email** for craft); "join 10 [role]s for dinner during [event]" converts far better than any booth pull
 - No pitch. The host halo and the conversations are the product; follow-up carries the commercial weight
 - Economics: a dinner typically costs a fraction of a mid-tier sponsorship and produces *deeper* meetings with *chosen* accounts. This is also the play when you can't afford (or aren't allowed) to sponsor at all - you don't need the event's permission for your own dinner across the street.
 
@@ -45,13 +45,13 @@ The highest-leverage move in field marketing: skip or downgrade the booth, and *
 - **24-48 hour SLA**, tiered:
   - **Hot** (real conversation, next step agreed): personal email referencing the conversation, calendar link, same or next day.
   - **Warm** (conversation, no commitment): personal note + one relevant asset matched to what they said.
-  - **Scan-only**: one light "we were both at [event]" touch or nothing. Never dump scans into a sales sequence - it burns domain reputation and brand on people who don't remember you (→ **stacks-marketing-revops** for routing/scoring).
+  - **Scan-only**: one light "we were both at [event]" touch or nothing. Never dump scans into a sales sequence - it burns domain reputation and brand on people who don't remember you (→ **revops** for routing/scoring).
 - Whoever worked the booth writes or reviews the follow-up - the context lives in their heads and their notes.
-- Sequence the not-nows into nurture with event source tags (→ **stacks-marketing-emails**).
+- Sequence the not-nows into nurture with event source tags (→ **emails**).
 
 ## Measuring the Sponsorship
 
 - Log every touched contact with an event source tag; measure **qualified conversations → meetings → opportunities → pipeline → closed-won influenced**, on an influence window that matches your sales cycle (90 days is common for B2B; long cycles need longer windows).
 - Report **cost per qualified meeting and cost per opportunity** against your other channels - this is the renewal decision for next year, made with data instead of vibes.
-- Self-reported attribution ("met you at [event]") catches influence that source tags miss (→ **stacks-marketing-attribution**); badge-scan counts and booth traffic are activity, not outcomes - track for logistics, never report as results.
+- Self-reported attribution ("met you at [event]") catches influence that source tags miss (→ **attribution**); badge-scan counts and booth traffic are activity, not outcomes - track for logistics, never report as results.
 - Judge a first-time event against a discount: your team's first run of any event underperforms its potential. A promising-but-unprofitable first year is a redesign signal, not necessarily a no.

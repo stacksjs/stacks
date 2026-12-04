@@ -1,6 +1,6 @@
 ---
 name: stacks-investigate
-description: Use when debugging a Stacks issue - something broken, throwing, failing, flaky or slow. Builds a tight feedback loop that goes red on the bug before any hypothesis is allowed, then minimises, tests hypotheses, fixes and locks it down with a regression test. Enforces no fixes without root cause. Invoke with /stacks-investigate.
+description: Use when debugging bugs, test failures, flakes, or slowness - build a tight red feedback loop before hypothesizing, find root cause, add regression test.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

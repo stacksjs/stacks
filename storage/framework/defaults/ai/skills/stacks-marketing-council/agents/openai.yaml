@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Council"
+  short_description: "the user wants multiple expert perspectives on a marketing question - a simulated board of..."
+policy:
+  allow_implicit_invocation: false

@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Acuity Scheduling conversion detection (MIT)
  *  Detects: meeting booked. Pushes dataLayer event: acuity_appointment_scheduled
  *  From the conversion-tracking skill in Marketing Skills */

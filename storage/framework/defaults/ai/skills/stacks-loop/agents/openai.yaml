@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Loop"
+  short_description: "Grill me about specs for the workflows I want to build, within this workspace"
+policy:
+  allow_implicit_invocation: false

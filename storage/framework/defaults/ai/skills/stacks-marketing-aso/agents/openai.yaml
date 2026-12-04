@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing ASO"
+  short_description: "the user wants to audit or optimize an App Store or Google Play listing"
+policy:
+  allow_implicit_invocation: false

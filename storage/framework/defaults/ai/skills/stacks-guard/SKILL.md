@@ -1,6 +1,6 @@
 ---
 name: stacks-guard
-description: Use for safety rails in a Stacks project - detecting destructive commands (rm -rf, DROP TABLE, force-push, git reset --hard, migrate:fresh against production), installing a PreToolUse hook that blocks them before they run, freeze mode for focused debugging, and a pre-commit safety scan. Invoke with /stacks-guard.
+description: Use for safety rails - detecting destructive commands (rm -rf, DROP TABLE, force-push, prod migrate:fresh), PreToolUse hooks, and freeze mode.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

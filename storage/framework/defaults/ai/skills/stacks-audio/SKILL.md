@@ -1,6 +1,6 @@
 ---
 name: stacks-audio
-description: Use when planning native audio derivatives, processing supported audio formats, generating waveforms/transcripts, or signing audio delivery. Covers @stacksjs/audio and runtime encoder capability checks.
+description: Use for native audio derivatives, format processing, waveforms/transcripts, and signed delivery. Covers @stacksjs/audio.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

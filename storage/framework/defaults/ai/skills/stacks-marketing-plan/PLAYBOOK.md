@@ -17,18 +17,18 @@ Invoke this skill when:
 - The user explicitly asks for a "marketing plan," "growth plan," "GTM plan," "fCMO plan," "AARRR plan," or "90-day + 12-month marketing roadmap"
 - An existing scored audit (from any prior current-state assessment) needs to be sequenced into an action plan
 
-**Do not use** when the user wants a tactical execution document for a single channel (use the channel-specific skill instead - `stacks-marketing-emails`, `stacks-marketing-ads`, `stacks-marketing-seo-audit`, `stacks-marketing-onboarding`, etc.), or when the user just wants marketing ideas without commitment to a plan (use `stacks-marketing-ideas`).
+**Do not use** when the user wants a tactical execution document for a single channel (use the channel-specific skill instead - `emails`, `ads`, `seo-audit`, `onboarding`, etc.), or when the user just wants marketing ideas without commitment to a plan (use `marketing-ideas`).
 
 ## How this skill is invoked
 
 ```
-/stacks-marketing-plan {client-name-or-domain}
+/marketing-plan {client-name-or-domain}
 ```
 
 Examples:
-- `/stacks-marketing-plan quietude.app`
-- `/stacks-marketing-plan acme-saas`
-- `/stacks-marketing-plan` (will prompt for client name)
+- `/marketing-plan quietude.app`
+- `/marketing-plan acme-saas`
+- `/marketing-plan` (will prompt for client name)
 
 On invocation, the skill reads `~/marketing-plans/{client-slug}/progress.md` and resumes based on the state machine documented in `references/methodology.md` Step 1.1.2 (fresh → INIT → REVIEW → FINALIZE → finalized). Finalized plans are never silently overwritten - the user is asked whether to revise as v{N+1}, start fresh, or re-open a section.
 
@@ -52,13 +52,13 @@ Present each section's draft in chat. For each section you can:
 - Add observations ("also mention Z")
 - Expand ("go deeper on this")
 
-Save each confirmed section to the progress file as you go. The skill is resumable - if interrupted, run `/stacks-marketing-plan client-name` again to pick up at the next unfinished section.
+Save each confirmed section to the progress file as you go. The skill is resumable - if interrupted, run `/marketing-plan client-name` again to pick up at the next unfinished section.
 
 ### Phase 3 - FINALIZE (compile + verify + publish)
 
 Compile all 13 sections into `final_plan.md`. Run a verification pass: confirm cross-references (marketing-ideas idea numbers, related skills, MCP integrations) are accurate; check for machine-specific paths that shouldn't ship; ensure the brand voice matches what was captured in the strategic frame.
 
-Optionally offer to publish to a shared GitHub repo (e.g., `{client-org}/{client-context}/marketing/plan.md`) if the user wants to share it with the team.
+Optionally offer to publish to a **private GitHub repo** (e.g., `{client-org}/{client-context}/marketing/plan.md`), only with explicit client authorization to share this plan with that repo's members. Plans contain confidential budgets, metrics, and funding details. Before cloning, copying, committing, or pushing, verify private visibility and confirm client authorization; if either is missing or cannot be verified, keep the plan local and explain the blocker.
 
 ## The 13-section plan structure
 
@@ -75,7 +75,7 @@ Full template lives in `references/plan-template.md`. The structure:
 9. **90-day roadmap** - Weeks 1-2 (Unblock), 3-4 (Foundation), 5-8 (Velocity), 9-12 (Compound). AARRR-tagged, owner-assigned.
 10. **12-month outlook** - Quarterly milestones tied to funding-stage capability unlocks.
 11. **Marketing operations stack** - Marketing skills + MCP/API integrations mapped to each AARRR stage. Capability unlocks by funding stage.
-12. **Tactical idea bank** - All 139 ideas from `stacks-marketing-ideas` cross-referenced to AARRR + client-specific status (Now / Q2 / Q3+ / Q4+ / Skip).
+12. **Tactical idea bank** - All 139 ideas from `marketing-ideas` cross-referenced to AARRR + client-specific status (Now / Q2 / Q3+ / Q4+ / Skip).
 13. **Measurement, RACI, open decisions, appendix** - North-star metric, leading indicators by stage, RACI table, blocking decisions, links to deeper docs.
 
 ## The AARRR framing
@@ -133,9 +133,9 @@ If the user already has a separately scored audit, ingest those scores directly 
 
 ## Cross-references - skills this plan integrates with
 
-1. **`stacks-marketing-ideas`** - 139 proven marketing tactics. Section 12 of the plan cross-references every one to AARRR + client status. Detail in `references/idea-cross-reference.md`.
-2. **`stacks-marketing-product-marketing`** - Sets up the foundational `.agents/product-marketing.md` context file (positioning, ICP, voice). Read this first; Section 2 (Strategic frame) builds on it.
-3. **AARRR-stage-specific skills** - `stacks-marketing-onboarding`, `stacks-marketing-signup`, `stacks-marketing-emails`, `stacks-marketing-referrals`, `stacks-marketing-pricing`, etc. The "Marketing operations stack" (Section 11) maps these to AARRR stages.
+1. **`marketing-ideas`** - 139 proven marketing tactics. Section 12 of the plan cross-references every one to AARRR + client status. Detail in `references/idea-cross-reference.md`.
+2. **`product-marketing`** - Sets up the foundational `.agents/product-marketing.md` context file (positioning, ICP, voice). Read this first; Section 2 (Strategic frame) builds on it.
+3. **AARRR-stage-specific skills** - `onboarding`, `signup`, `emails`, `referrals`, `pricing`, etc. The "Marketing operations stack" (Section 11) maps these to AARRR stages.
 
 The plan is **opinionated about which skills serve which stages.** Full mapping in `references/ops-stack-mapping.md`.
 
@@ -185,7 +185,7 @@ Pitch decks show hockey sticks. Real growth is a series of S-curves with plateau
 
 Strategy lives in-house. Execution can - and often should - be outsourced. Full framework in `references/team-and-agency-model.md`. Three implications for every plan:
 
-1. **First hire is a strategist, not a tactician.**Look for a**π-shaped marketer** (two deep skill sets) - common high-leverage combos: Product Marketing + Growth Marketing, Product Marketing + Content Marketing, Growth Marketing + Content Marketing.
+1. **First hire is a strategist, not a tactician.** Look for a **π-shaped marketer** (two deep skill sets) - common high-leverage combos: Product Marketing + Growth Marketing, Product Marketing + Content Marketing, Growth Marketing + Content Marketing.
 2. **Title conservatively.** First marketing hire is almost always Manager or Lead, not VP or CMO. Inflated titles paint the org into a corner when you scale.
 3. **Use contractors and small niche agencies for execution.** Most pre-Series-A companies should rely on individual contractors for nearly all outsourced work; deepen agency relationships as the company moves into Growth Stage and Scale Stage.
 
@@ -266,16 +266,16 @@ The full schema for `progress.md` and the resumption decision tree live in `refe
 
 ## Related skills
 
-- **`stacks-marketing-product-marketing`** - Run first. Captures positioning, ICP, voice in `.agents/product-marketing.md` so every section of the plan references the same foundation.
-- **`stacks-marketing-ideas`** - Source of the 139 tactics in Section 12.
-- **`stacks-marketing-customer-research`** - Deepens the ICP and voice-of-customer inputs that feed Section 2 (Strategic frame).
-- **`stacks-marketing-onboarding`** - Deep work on Section 5 (Activation).
-- **`stacks-marketing-emails`** - Deep work on Section 6 (Retention) + onboarding emails in Section 5.
-- **`stacks-marketing-referrals`** - Deep work on Section 7 (Referral).
-- **`stacks-marketing-pricing`** - Deep work on Section 8 (Revenue).
-- **`stacks-marketing-seo-audit`**/**`stacks-marketing-ai-seo`**/**`stacks-marketing-programmatic-seo`** - Deep work on the SEO portion of Section 4 (Acquisition).
-- **`stacks-marketing-ads`**/**`stacks-marketing-ad-creative`** - Deep work on the paid portion of Section 4 once budget unlocks.
-- **`stacks-marketing-launch`** - Deep work on launch moments inside Section 4 / Section 9.
+- **`product-marketing`** - Run first. Captures positioning, ICP, voice in `.agents/product-marketing.md` so every section of the plan references the same foundation.
+- **`marketing-ideas`** - Source of the 139 tactics in Section 12.
+- **`customer-research`** - Deepens the ICP and voice-of-customer inputs that feed Section 2 (Strategic frame).
+- **`onboarding`** - Deep work on Section 5 (Activation).
+- **`emails`** - Deep work on Section 6 (Retention) + onboarding emails in Section 5.
+- **`referrals`** - Deep work on Section 7 (Referral).
+- **`pricing`** - Deep work on Section 8 (Revenue).
+- **`seo-audit`** / **`ai-seo`** / **`programmatic-seo`** - Deep work on the SEO portion of Section 4 (Acquisition).
+- **`ads`** / **`ad-creative`** - Deep work on the paid portion of Section 4 once budget unlocks.
+- **`launch`** - Deep work on launch moments inside Section 4 / Section 9.
 
 ## Task-specific questions (used during INIT)
 
@@ -292,7 +292,7 @@ The full intake questionnaire lives in `references/methodology.md`. The most imp
 9. **The most important thing to fix this quarter** - founder's read.
 10. **The most important thing to ignore this quarter** - what looks important but isn't.
 
-## How exhaustive should the plan be
+## How exhaustive should the plan be?
 
 Default to comprehensive. Founders share a plan with their team and investors; brevity here is false economy. A 10,000-word plan with the right structure is more useful than a 3,000-word plan that misses the ops stack or the idea bank.
 

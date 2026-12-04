@@ -1,6 +1,6 @@
 ---
 name: stacks-grilling
-description: Use when a plan, design or decision needs stress-testing before any code is written, when the user asks to be grilled or to have their thinking challenged, or when another skill needs the round-and-frontier interview primitive. Produces a shared understanding, never code.
+description: Use when stress-testing a plan, design, or decision before coding via relentless round-and-frontier questioning. Produces shared understanding, never code.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

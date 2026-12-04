@@ -1,6 +1,6 @@
 ---
 name: stacks-alias
-description: Use when debugging source aliases, package/subpath resolution, or the boundary between checkout and published imports. Covers @stacksjs/alias and its active resolver consumers.
+description: Use when debugging source aliases, package/subpath resolution, or checkout vs published imports. Covers @stacksjs/alias.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

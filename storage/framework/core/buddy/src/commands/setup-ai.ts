@@ -16,7 +16,7 @@ import { listSkills, resolveSkillPath } from '@stacksjs/skills'
  * because which agent a developer uses is a personal choice.
  */
 
-export type AiProvider = 'claude' | 'codex' | 'cursor' | 'copilot' | 'gemini'
+export type AiProvider = 'claude' | 'codex' | 'antigravity' | 'cursor' | 'copilot' | 'gemini'
 
 export interface AiProviderDefinition {
   /** Value accepted on the command line. */
@@ -31,16 +31,18 @@ export interface AiProviderDefinition {
  * The agents we know how to set up, and the project files each one reads.
  *
  * Every entry reflects that agent's documented convention: Claude Code reads
- * `CLAUDE.md` and `.claude/skills`, Codex CLI reads `AGENTS.md` natively, Cursor
+ * `CLAUDE.md` and `.claude/skills`, Codex CLI reads `AGENTS.md` and
+ * `.agents/skills`, Antigravity reads `AGENTS.md` and `.agents/skills`, Cursor
  * reads `.cursor/rules/*.mdc`, Copilot reads `.github/copilot-instructions.md`,
- * and Gemini CLI reads `GEMINI.md`.
+ * and Gemini CLI reads `GEMINI.md` and `.agents/skills`.
  */
 export const AI_PROVIDERS: readonly AiProviderDefinition[] = [
   { id: 'claude', label: 'Claude Code', reads: ['AGENTS.md', 'CLAUDE.md', '.claude/skills', '.claude/launch.json'] },
-  { id: 'codex', label: 'OpenAI Codex CLI', reads: ['AGENTS.md'] },
+  { id: 'codex', label: 'OpenAI Codex CLI', reads: ['AGENTS.md', '.agents/skills'] },
+  { id: 'antigravity', label: 'Antigravity', reads: ['AGENTS.md', '.agents/skills'] },
   { id: 'cursor', label: 'Cursor', reads: ['AGENTS.md', '.cursor/rules'] },
   { id: 'copilot', label: 'GitHub Copilot', reads: ['AGENTS.md', '.github/copilot-instructions.md'] },
-  { id: 'gemini', label: 'Gemini CLI', reads: ['AGENTS.md', 'GEMINI.md'] },
+  { id: 'gemini', label: 'Gemini CLI', reads: ['AGENTS.md', 'GEMINI.md', '.agents/skills'] },
 ]
 
 export function isAiProvider(value: string): value is AiProvider {
@@ -211,8 +213,17 @@ export function setupAiProvider(provider: AiProvider, options: SetupAiOptions = 
     }
 
     case 'codex':
-      // Codex CLI reads AGENTS.md directly. Nothing else to write.
+    case 'antigravity': {
+      // OpenAI Codex and Antigravity both discover Agent Skills in `.agents/skills`
+      // alongside `AGENTS.md`. Codex also honors `agents/openai.yaml` per skill.
+      const skillsDir = projectPath('.agents/skills')
+      const { installed, skipped: untouched } = installSkills(skillsDir, options)
+      if (installed > 0)
+        created.push(`${rel(skillsDir)} (${installed} skills)`)
+      if (untouched > 0)
+        skipped.push(`${rel(skillsDir)} (${untouched} skills)`)
       break
+    }
 
     case 'cursor': {
       const rules = projectPath('.cursor/rules')
@@ -236,6 +247,13 @@ export function setupAiProvider(provider: AiProvider, options: SetupAiOptions = 
     case 'gemini': {
       const geminiMd = projectPath('GEMINI.md')
       record(geminiMd, materialize(agents, geminiMd, { ...options, copy: false }))
+
+      const skillsDir = projectPath('.agents/skills')
+      const { installed, skipped: untouched } = installSkills(skillsDir, options)
+      if (installed > 0)
+        created.push(`${rel(skillsDir)} (${installed} skills)`)
+      if (untouched > 0)
+        skipped.push(`${rel(skillsDir)} (${untouched} skills)`)
       break
     }
   }

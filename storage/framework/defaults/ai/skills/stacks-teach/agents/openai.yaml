@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Teach"
+  short_description: "Teach the user a new skill or concept, within this workspace"
+policy:
+  allow_implicit_invocation: false

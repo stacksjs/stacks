@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing CRO"
+  short_description: "the user wants to optimize, improve, or increase conversions on any marketing page or form..."
+policy:
+  allow_implicit_invocation: false

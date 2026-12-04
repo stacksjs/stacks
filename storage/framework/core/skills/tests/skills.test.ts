@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 
 describe('skills module exports', () => {
   test('listSkills is exported and is a function', async () => {
@@ -115,6 +117,89 @@ describe('validateSkill', () => {
       .filter(result => !result.valid)
 
     expect(failures.map(f => `${f.name}: ${f.errors.join('; ')}`)).toEqual([])
+  })
+
+  test('every bundled SKILL.md stays free of em-dashes and en-dashes', async () => {
+    const { bundledSkillsPath, listSkills } = await import('../src/index')
+    const root = bundledSkillsPath()
+    const offenders = listSkills().filter((name) => {
+      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      return /[\u2014\u2013]/.test(content)
+    })
+
+    expect(offenders).toEqual([])
+  })
+
+  test('every user-invoked skill ships Codex agents/openai.yaml parity', async () => {
+    const { bundledSkillsPath, listSkills } = await import('../src/index')
+    const root = bundledSkillsPath()
+    const missing: string[] = []
+
+    for (const name of listSkills()) {
+      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
+      if (!/^disable-model-invocation:\s*true\s*$/m.test(fm))
+        continue
+
+      const openaiPath = join(root, name, 'agents/openai.yaml')
+      if (!existsSync(openaiPath)) {
+        missing.push(`${name}: missing agents/openai.yaml`)
+        continue
+      }
+      const yaml = readFileSync(openaiPath, 'utf8')
+      if (!/allow_implicit_invocation:\s*false/.test(yaml))
+        missing.push(`${name}: agents/openai.yaml must set allow_implicit_invocation: false`)
+    }
+
+    expect(missing).toEqual([])
+  })
+
+  test('model-invoked skill descriptions stay within cross-agent prompt budget', async () => {
+    const { bundledSkillsPath, listSkills, loadSkillMetadata } = await import('../src/index')
+    const root = bundledSkillsPath()
+    const oversized: string[] = []
+    let totalDescChars = 0
+
+    for (const name of listSkills()) {
+      const content = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
+      const fm = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
+      if (/^disable-model-invocation:\s*true\s*$/m.test(fm))
+        continue
+
+      const meta = loadSkillMetadata(name)
+      const desc = meta?.description ?? ''
+      totalDescChars += desc.length
+      if (desc.length > 220)
+        oversized.push(`${name}: ${desc.length} chars (max 220)`)
+    }
+
+    expect(oversized).toEqual([])
+    expect(totalDescChars).toBeLessThanOrEqual(24_000)
+  })
+
+  test('local relative markdown links in bundled SKILL.md files resolve', async () => {
+    const { bundledSkillsPath, listSkills } = await import('../src/index')
+    const root = bundledSkillsPath()
+    const broken: string[] = []
+
+    for (const name of listSkills()) {
+      const skillPath = join(root, name, 'SKILL.md')
+      const stripped = readFileSync(skillPath, 'utf8')
+        .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '')
+        .replace(/`[^`\n]+`/g, '')
+
+      for (const [, target] of stripped.matchAll(/\]\(([^)]+)\)/g)) {
+        if (!target || /^(https?:|mailto:|#|data:|\/)|[<>$]/.test(target))
+          continue
+        const clean = target.split('#')[0]?.split(' ')[0] ?? ''
+        if (!clean)
+          continue
+        if (!existsSync(resolve(dirname(skillPath), clean)))
+          broken.push(`${name}/SKILL.md -> ${target}`)
+      }
+    }
+
+    expect(broken).toEqual([])
   })
 })
 

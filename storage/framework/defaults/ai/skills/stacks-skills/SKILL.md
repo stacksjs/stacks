@@ -1,6 +1,6 @@
 ---
 name: stacks-skills
-description: Use when discovering, validating, overriding, or distributing Stacks agent skills. Covers @stacksjs/skills, app/Skills, bundled defaults and buddy setup:ai.
+description: Use for discovering, validating, overriding, or distributing agent skills. Covers @stacksjs/skills, app/Skills/, and buddy setup:ai.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

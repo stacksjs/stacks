@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Popups"
+  short_description: "the user wants to create or optimize popups, modals, overlays, slide-ins, or banners for..."
+policy:
+  allow_implicit_invocation: false

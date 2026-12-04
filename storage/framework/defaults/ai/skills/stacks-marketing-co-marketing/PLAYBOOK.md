@@ -87,7 +87,7 @@ Co-marketing is one of **five partnership types**. Know the taxonomy so you rout
 | **Co-marketing** | Joint content/campaigns with a peer | Borrowed audience, brand halo |
 | **App Store / Marketplace** | List inside a platform's ecosystem | Built-in distribution, effective CAC |
 
-**Flagship proof:**HubSpot's partner program =**$100M ARR, ~40% of revenue, 3,400+ partners.**Mature programs average**~28% of revenue and 2× growth**.
+**Flagship proof:** HubSpot's partner program = **$100M ARR, ~40% of revenue, 3,400+ partners.** Mature programs average **~28% of revenue and 2× growth**.
 
 Standout moves: **integrations** as a decision factor (83% of enterprise buyers), Calendly's staged ladder (calendar → sales → marketing); **affiliate** power law (20% of affiliates drive 80% of revenue) and buyout clauses (~12× monthly commission); **permissionless co-marketing** (Notion building templates for Airbnb/Amazon/Tesla to ride their brand - no contract needed); App Store distribution (Grammarly 0→10M).
 
@@ -288,19 +288,19 @@ Would you be open to a quick call to explore?
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md). Key tools for co-marketing:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md). Key tools for co-marketing:
 
-| Tool | Best For | Guide |
+| Tool | Fits | Guide |
 |------|----------|-------|
-| **Crossbeam** | Account overlap with partners | [crossbeam.md](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/crossbeam.md) |
-| **Introw** | Partner program management, deal registration | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/introw.md) |
-| **PartnerStack** | Partner and affiliate program management | [partnerstack.md](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/partnerstack.md) |
+| **Crossbeam** | Account overlap with partners | [crossbeam.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/crossbeam.md) |
+| **Introw** | Partner program management, deal registration | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/introw.md) |
+| **PartnerStack** | Partner and affiliate program management | [partnerstack.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/partnerstack.md) |
 
 ---
 
 ## Related Skills
 
-- **stacks-marketing-referrals** - For customer referral and affiliate programs (customers referring customers)
-- **stacks-marketing-launch** - For product launches with partners; covers co-marketing as a "borrowed channel"
-- **stacks-marketing-content-strategy** - For content planning including co-created content
-- **stacks-marketing-sales-enablement** - For partner-facing collateral and enablement materials
+- **referrals** - For customer referral and affiliate programs (customers referring customers)
+- **launch** - For product launches with partners; covers co-marketing as a "borrowed channel"
+- **content-strategy** - For content planning including co-created content
+- **sales-enablement** - For partner-facing collateral and enablement materials

@@ -1,6 +1,6 @@
 ---
 name: stacks-email
-description: Use when working with email in a Stacks application - sending emails via SES/SendGrid/Mailgun/Mailtrap/SMTP, email templates with STX, email drivers, the Mail singleton, the EmailSDK for inbox management, inbound MIME parsing, or email configuration. Covers @stacksjs/email, config/email.ts, and app/Mail/.
+description: Use for email delivery and inbox handling - SES/SendGrid/Mailgun/Mailtrap/SMTP drivers, Mail facade, EmailSDK, inbound MIME parsing. Covers @stacksjs/email and config/email.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

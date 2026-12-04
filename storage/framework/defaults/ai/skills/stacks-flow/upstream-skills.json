@@ -3,7 +3,7 @@
   "sources": [
     {
       "repository": "coreyhaines31/marketingskills",
-      "revision": "96798cf38736ecdba015a1d2b0521b0c8f8f41dd",
+      "revision": "68882ca594fc09dccb6385118df4b06ded66a26e",
       "expectedSkills": 53,
       "skills": [
         {
@@ -11,431 +11,431 @@
           "path": "skills/ab-testing/SKILL.md",
           "target": "stacks-marketing-ab-testing",
           "disposition": "ported",
-          "version": "2.0.4",
-          "sha256": "c5c547f2ccee5034bf24b1afa5e7c1ae2913f2618bc65f3e0788a1c55f7759b9"
+          "version": "2.0.7",
+          "sha256": "938a9a9246c6b05657f509e7ab181f1c961dc14f9dcb5d452c574d3e44a39be2"
         },
         {
           "source": "ad-creative",
           "path": "skills/ad-creative/SKILL.md",
           "target": "stacks-marketing-ad-creative",
           "disposition": "ported",
-          "version": "2.12.2",
-          "sha256": "7af23285e4ac6df65f2f23e940279cdc9a70280a908a34214e86954ab7b0b000"
+          "version": "2.13.5",
+          "sha256": "3bbdaafe85e7be03eb8501919eafbc804dbf6052c1597d3afff7756c1d72667f"
         },
         {
           "source": "ads",
           "path": "skills/ads/SKILL.md",
           "target": "stacks-marketing-ads",
           "disposition": "ported",
-          "version": "2.7.0",
-          "sha256": "520e05602d6f58a8e92994360b35550d46aea9560c6648fb96c4c0c4a9c5f07a"
+          "version": "2.7.9",
+          "sha256": "abed4d7d69b8dad1de41927d36ae249c63fe86aa302cbda5113c0c4ab4263f79"
         },
         {
           "source": "ai-seo",
           "path": "skills/ai-seo/SKILL.md",
           "target": "stacks-marketing-ai-seo",
           "disposition": "ported",
-          "version": "2.12.0",
-          "sha256": "8e5532f13d069dc113316d3b18e26d98adc7e20a69b57b94d20d7e2a2f90c220"
+          "version": "2.12.7",
+          "sha256": "1eb9e2c4d35adc3b98e10703c03909a92d2e45244095287f88e023ce7c307024"
         },
         {
           "source": "analytics",
           "path": "skills/analytics/SKILL.md",
           "target": "stacks-marketing-analytics",
           "disposition": "ported",
-          "version": "2.2.2",
-          "sha256": "c8cb2cbeb318393d3a014ebed366ae13e6cd84d205cb6a2ac03890698639a146"
+          "version": "2.2.7",
+          "sha256": "45f0d00c1f8ea9ef836882a1ebbc1dadca12f96db8e921c4252e34a4126c903a"
         },
         {
           "source": "aso",
           "path": "skills/aso/SKILL.md",
           "target": "stacks-marketing-aso",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "666d6096ffb3c5d9ebe646d1912da98e64d76e756da9d5ea7debc55d02ad5c08"
+          "version": "2.1.0",
+          "sha256": "30ced5720993da542560b72d97f4a9874bb1a615e3fc2e8cbdb3bcd3d5fda039"
         },
         {
           "source": "attribution",
           "path": "skills/attribution/SKILL.md",
           "target": "stacks-marketing-attribution",
           "disposition": "ported",
-          "version": "1.1.6",
-          "sha256": "950ed42f471fa5484eae4c122a2c2cd54aa4916ce65581b5cb2f51fe8c630710"
+          "version": "1.1.10",
+          "sha256": "b8db5580db926f92b64a6d4d3ae5f17eb375249bf238a11c7a0809c84c58795e"
         },
         {
           "source": "churn-prevention",
           "path": "skills/churn-prevention/SKILL.md",
           "target": "stacks-marketing-churn-prevention",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "425497b9c3415fa91a5cc4a7140a1bee727d3b6398beed1bb4fa4880503c0355"
+          "version": "2.0.7",
+          "sha256": "ddfa4dda517edade4e5b49254fff037a037ed83d66cf7f4e84a676495823eea6"
         },
         {
           "source": "co-marketing",
           "path": "skills/co-marketing/SKILL.md",
           "target": "stacks-marketing-co-marketing",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "1073aad4a1452b735e4f70ccb28b7b778658d2eb3b49946eb56265f00a69598c"
+          "version": "2.0.7",
+          "sha256": "906c48e61f49c7c94e4e0c3bfdad9556c31b8c9312b55bb762df393dfa205adc"
         },
         {
           "source": "cold-email",
           "path": "skills/cold-email/SKILL.md",
           "target": "stacks-marketing-cold-email",
           "disposition": "ported",
-          "version": "2.2.1",
-          "sha256": "6cf61f55b8ee530d78d4af6cc2a42006f7d84374ed55b967d196ae9a354bbf9b"
+          "version": "2.2.7",
+          "sha256": "329849d503883f364dbc94c5ce9d46683b335d4c3599d8cffa89be2d5dad594a"
         },
         {
           "source": "community-marketing",
           "path": "skills/community-marketing/SKILL.md",
           "target": "stacks-marketing-community-marketing",
           "disposition": "ported",
-          "version": "2.0.2",
-          "sha256": "93af6e03d5e67202364c8eb2316d7ed87a757c9a0aea7b59cce36683f6a387c9"
+          "version": "2.0.5",
+          "sha256": "d5b84b418c3010bee36a19bb4ad45b8b39aebcc96d98c65ae8bd68e3b13333c5"
         },
         {
           "source": "competitor-profiling",
           "path": "skills/competitor-profiling/SKILL.md",
           "target": "stacks-marketing-competitor-profiling",
           "disposition": "ported",
-          "version": "2.1.5",
-          "sha256": "66d93cd9c8120d63d45c4154f13bf6b475db99b7628569ed4e42eb271909e254"
+          "version": "2.1.9",
+          "sha256": "ebe96d2a92094b6da24b7b1be489302dcd547f4aabf5b820778605cbb4ef741d"
         },
         {
           "source": "competitors",
           "path": "skills/competitors/SKILL.md",
           "target": "stacks-marketing-competitors",
           "disposition": "ported",
-          "version": "2.3.0",
-          "sha256": "ff77b76dfe43158b2fc248bb8c41fe94745d1264abb0a0c665b2c55318287a35"
+          "version": "2.3.3",
+          "sha256": "36d3f23aeb8358caff28ecff0cccf436d93afc88a0e2a05aff4353a77efee11b"
         },
         {
           "source": "content-strategy",
           "path": "skills/content-strategy/SKILL.md",
           "target": "stacks-marketing-content-strategy",
           "disposition": "ported",
-          "version": "2.1.5",
-          "sha256": "5e74201646b8ae0b7ddfd2f4a4a14149096f490667b32bcb9e3a35e7326d88b0"
+          "version": "2.1.8",
+          "sha256": "6bc1c8df711a6c9466e312dca9c99a895bd76989b7a52d0f39dca340db3bc5f5"
         },
         {
           "source": "copy-editing",
           "path": "skills/copy-editing/SKILL.md",
           "target": "stacks-marketing-copy-editing",
           "disposition": "ported",
-          "version": "2.2.1",
-          "sha256": "cec5a771ce37ade292f7f1f6b418e8a6ce6ec3f50163fa5e664afbcb03e085fc"
+          "version": "2.2.4",
+          "sha256": "ef6bf9e792edac9ff524576a7eea6980fd13e605e5561736b045136341cde63e"
         },
         {
           "source": "copywriting",
           "path": "skills/copywriting/SKILL.md",
           "target": "stacks-marketing-copywriting",
           "disposition": "ported",
-          "version": "2.3.2",
-          "sha256": "02f0ab1ddd41d95b3c230d4bcff3de6578c8f2e45776c8ef2e4b931636af5bee"
+          "version": "2.3.6",
+          "sha256": "86dc0466493e8ac59ab17a8f28fd1403e2a322921ed2a8f96b2d0c442ad99d01"
         },
         {
           "source": "cro",
           "path": "skills/cro/SKILL.md",
           "target": "stacks-marketing-cro",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "6e172cc38178c800ff41ceb097f36c6a1db8035fb88a1fee53043f8ec38a6f35"
+          "version": "2.0.6",
+          "sha256": "0f8588aba125de102498ca3bbaa0151c8ebffa0a7ad85c14d992ef16db02fb2d"
         },
         {
           "source": "customer-research",
           "path": "skills/customer-research/SKILL.md",
           "target": "stacks-marketing-customer-research",
           "disposition": "ported",
-          "version": "2.0.5",
-          "sha256": "22964b89315a6cf5524d3f627904843e7826d40e06689a07faa5df25fc730bc7"
+          "version": "2.0.9",
+          "sha256": "b9f9c4bd9fe43e500258be5fac79e3b35a242914526e24dec812042267e40a06"
         },
         {
           "source": "directory-submissions",
           "path": "skills/directory-submissions/SKILL.md",
           "target": "stacks-marketing-directory-submissions",
           "disposition": "ported",
-          "version": "2.1.4",
-          "sha256": "9550a92b427638506875fcc2bdd772fb972d52ff10c923f3b2164f3f91c02ca8"
+          "version": "2.2.1",
+          "sha256": "34d53866e6faffa704e6bff42093eebb80c40258cacf06db285eb3e801ed4a73"
         },
         {
           "source": "emails",
           "path": "skills/emails/SKILL.md",
           "target": "stacks-marketing-emails",
           "disposition": "ported",
-          "version": "2.1.4",
-          "sha256": "8709631cc21717d17db9bb7e787ea44768d77182daf9846de8718a2ae7433b91"
+          "version": "2.1.9",
+          "sha256": "5687682141748000282747e85ef6501c0ad4c78731e138afc9b712ebb91ae750"
         },
         {
           "source": "events",
           "path": "skills/events/SKILL.md",
           "target": "stacks-marketing-events",
           "disposition": "ported",
-          "version": "1.0.0",
-          "sha256": "2861ad31d71db0f9fd067303993d3386958eba57799aa9ece902163244dcdfbd"
+          "version": "1.0.3",
+          "sha256": "c563896eb4479cd13bea43fe89920e965400b6f994f81bc3703ea1a813ac3247"
         },
         {
           "source": "free-tools",
           "path": "skills/free-tools/SKILL.md",
           "target": "stacks-marketing-free-tools",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "77b08d1c534fa3d4513c63df51b7efe165c4d6997500f3d97f5d1ef4e0e6950b"
+          "version": "2.0.6",
+          "sha256": "cf89ce128533b0029bcb99270b2e7c9ed13746e11dfd7abb572f9667b2818040"
         },
         {
           "source": "image",
           "path": "skills/image/SKILL.md",
           "target": "stacks-marketing-image",
           "disposition": "ported",
-          "version": "2.0.3",
-          "sha256": "65194b8fa6b7f24fdf95863f02283bbdf6ed36438d8ab195fbc8be56157759c6"
+          "version": "2.0.8",
+          "sha256": "6150a2c22b84b04903dabe1fa87d308936e41621a101fc33b4240e5181371ac0"
         },
         {
           "source": "influencer-marketing",
           "path": "skills/influencer-marketing/SKILL.md",
           "target": "stacks-marketing-influencer-marketing",
           "disposition": "ported",
-          "version": "1.4.0",
-          "sha256": "219b2c3f68ac0416ad254a6113d2ab8023d9f2e1e3b5f9d1da94c9f2598060d1"
+          "version": "1.4.4",
+          "sha256": "367e9ee7a88ca9280206858e76d795dc89eaea2a2ddaa6786ece8a089c11e4e5"
         },
         {
           "source": "launch",
           "path": "skills/launch/SKILL.md",
           "target": "stacks-marketing-launch",
           "disposition": "ported",
-          "version": "2.2.0",
-          "sha256": "30537ad3f4b0429fcc4053cf6bf04bc0dee316b9e5f7e7ec2e74a9bc44a9ead7"
+          "version": "2.2.4",
+          "sha256": "9d93f17367df59103fd932462cb170d1cfa5561d44e00423a52f7dadbce1bc3d"
         },
         {
           "source": "lead-magnets",
           "path": "skills/lead-magnets/SKILL.md",
           "target": "stacks-marketing-lead-magnets",
           "disposition": "ported",
-          "version": "2.1.1",
-          "sha256": "b119ffeb164fb55f08f3b057265b8120eade2f0b4440a7503e451dc7688f2bb7"
+          "version": "2.1.5",
+          "sha256": "858b6c0735e7c79b191416344eb3bb57cfdc2743ddc9d50b4bcbef820a9e98e1"
         },
         {
           "source": "marketing-council",
           "path": "skills/marketing-council/SKILL.md",
           "target": "stacks-marketing-council",
           "disposition": "ported",
-          "version": "1.0.0",
-          "sha256": "0b94358427c344e1f5f50169770cce44e0b065ec8b05fc887a800daed008ac31"
+          "version": "1.0.3",
+          "sha256": "b1a4e503bac54c02e1d5d07b2ad7f5cfc4c4566f5ac46deb6e1e02e97c0df0a3"
         },
         {
           "source": "marketing-ideas",
           "path": "skills/marketing-ideas/SKILL.md",
           "target": "stacks-marketing-ideas",
           "disposition": "ported",
-          "version": "2.0.2",
-          "sha256": "945c46ea4e3bf2a237bcae0942ea2db44b981b63ec34db1bc636caf6e665d294"
+          "version": "2.0.5",
+          "sha256": "b64d0d8125d272cc87ac25f5df4f0ea3c5dd5a58c3496007cb1ce3924f14cc7d"
         },
         {
           "source": "marketing-loops",
           "path": "skills/marketing-loops/SKILL.md",
           "target": "stacks-marketing-loops",
           "disposition": "ported",
-          "version": "1.8.0",
-          "sha256": "7863a6642d22500afb57a45f4126fade2cc5471b68ef1cda04a139c75bba821e"
+          "version": "1.9.1",
+          "sha256": "a6733b6908deb4e0095fdf7cecb535f64d8fcf8b322574945ce85ece97897611"
         },
         {
           "source": "marketing-plan",
           "path": "skills/marketing-plan/SKILL.md",
           "target": "stacks-marketing-plan",
           "disposition": "ported",
-          "version": "1.2.2",
-          "sha256": "2b75dfae852bdb61fd96eebe3d2b373f99f67c86ff830f796310f662ba8906e8"
+          "version": "1.2.6",
+          "sha256": "9f4b07b78d58ea5c5da23e91e05304047df60685485c16c28352c0fb99a80ac0"
         },
         {
           "source": "marketing-psychology",
           "path": "skills/marketing-psychology/SKILL.md",
           "target": "stacks-marketing-psychology",
           "disposition": "ported",
-          "version": "2.0.0",
-          "sha256": "573bbe4f6e300e7fb75299e314f56e26382d284782caa2ae0e0f33eb2e646548"
+          "version": "2.0.3",
+          "sha256": "755efd52954ecbbddc6fd0fe07cfa4999b63544bf716f2b5587a50c6f26228c0"
         },
         {
           "source": "offers",
           "path": "skills/offers/SKILL.md",
           "target": "stacks-marketing-offers",
           "disposition": "ported",
-          "version": "1.0.3",
-          "sha256": "8d6b9b746a457d0817f6fcd136ddbc9bb8cbfb65e0d2738fa1373cf31dd8b4f0"
+          "version": "1.0.6",
+          "sha256": "d5de835c90e65c9fc117508760ca6df5d8d0ab546ffe6933beab089c944ba71c"
         },
         {
           "source": "onboarding",
           "path": "skills/onboarding/SKILL.md",
           "target": "stacks-marketing-onboarding",
           "disposition": "ported",
-          "version": "2.0.2",
-          "sha256": "61b808c85207e6567f39e5d6b7876fdad77b5f17f5811afcd8b28cfce6dcbe31"
+          "version": "2.0.5",
+          "sha256": "3118533cd06066715b6fa3c000e5d2994ad1c36b73cbf82501a9711381514880"
         },
         {
           "source": "paywalls",
           "path": "skills/paywalls/SKILL.md",
           "target": "stacks-marketing-paywalls",
           "disposition": "ported",
-          "version": "2.1.1",
-          "sha256": "1dbd83f379a32cff8e7936ae3051430759e07a02e87f1a5aca10046970d0faee"
+          "version": "2.1.5",
+          "sha256": "46edbabdf67b663e59d8fa283b4aeb0f3cbff99b0216ae52aa6fd607477faadf"
         },
         {
           "source": "popups",
           "path": "skills/popups/SKILL.md",
           "target": "stacks-marketing-popups",
           "disposition": "ported",
-          "version": "2.0.1",
-          "sha256": "0cd28ac115f7f1ef591200b466e6f329cdf70a86290eff8bb69973dc5ed926a9"
+          "version": "2.0.4",
+          "sha256": "fbbe47118ac0b9a18b3b07cc72bc6610c6a4f1c4c4817739c1e798bd8710ff64"
         },
         {
           "source": "pricing",
           "path": "skills/pricing/SKILL.md",
           "target": "stacks-marketing-pricing",
           "disposition": "ported",
-          "version": "2.1.4",
-          "sha256": "b0318f64140e60a28d0cf71b1a6bf2aa214b96ef2bc3253c60d16ae480367d25"
+          "version": "2.1.7",
+          "sha256": "4f0a939631eca1b4bbee22bf6bc88b35ac06c33bfa8e4e837c8767a4bf6f5b54"
         },
         {
           "source": "product-marketing",
           "path": "skills/product-marketing/SKILL.md",
           "target": "stacks-marketing-product-marketing",
           "disposition": "ported",
-          "version": "2.2.0",
-          "sha256": "19ece0fa75c72a5a8b6e90db80f506586f54cc93bae6bffbb1bd2ef4ae7d603c"
+          "version": "2.2.3",
+          "sha256": "8dbccc22998b3cac194c3509fa93d119163b82c9b0a1ce573e6737e5a5ccf555"
         },
         {
           "source": "programmatic-seo",
           "path": "skills/programmatic-seo/SKILL.md",
           "target": "stacks-marketing-programmatic-seo",
           "disposition": "ported",
-          "version": "2.1.1",
-          "sha256": "5fbbf874bcc65cbc8b527bd6074a21168c73e191e1bc2c124438dfae710ccf04"
+          "version": "2.1.3",
+          "sha256": "f59dcb0892fc615d6df8f6debedd6b08de910ad220d5ec4a18e62f076a934c00"
         },
         {
           "source": "prospecting",
           "path": "skills/prospecting/SKILL.md",
           "target": "stacks-marketing-prospecting",
           "disposition": "ported",
-          "version": "1.5.0",
-          "sha256": "bb9ca9c00ab0dc87e1ed6bb40afd93e559eabb80139ad788d597ebfa7dd11ccf"
+          "version": "1.8.0",
+          "sha256": "57d825ef97609dd3019a6c7d7c808d00b180fa7065d1a2fa507bd4133f5ff7b3"
         },
         {
           "source": "public-relations",
           "path": "skills/public-relations/SKILL.md",
           "target": "stacks-marketing-public-relations",
           "disposition": "ported",
-          "version": "1.2.1",
-          "sha256": "a04cd2f27e2d78e0b3851553661f377f5203eaf75fff724c5abb3e4979701c8d"
+          "version": "1.3.1",
+          "sha256": "72bfaf639021d84635c60495931b8872fd25925ea407e3b398ff7d00dd5ee3ae"
         },
         {
           "source": "referrals",
           "path": "skills/referrals/SKILL.md",
           "target": "stacks-marketing-referrals",
           "disposition": "ported",
-          "version": "2.2.1",
-          "sha256": "d1b9e0840b0bc788b51decd5283fba505be29ae22ec8d92e912ebee36020d7fb"
+          "version": "2.2.7",
+          "sha256": "788d7a6f70142e069afe00bfc345cce6965e3e91d7aca0192b080552891aa523"
         },
         {
           "source": "revops",
           "path": "skills/revops/SKILL.md",
           "target": "stacks-marketing-revops",
           "disposition": "ported",
-          "version": "2.2.2",
-          "sha256": "ac0849626fcacc2da6c64e2ce0305dedf742032dfb7ab0f051c0cd8c8e2a985a"
+          "version": "2.2.4",
+          "sha256": "443e7028b2cdff93e60d051fe528003e4b3569130a120ac649eaac2fd8013ac6"
         },
         {
           "source": "sales-enablement",
           "path": "skills/sales-enablement/SKILL.md",
           "target": "stacks-marketing-sales-enablement",
           "disposition": "ported",
-          "version": "2.4.0",
-          "sha256": "d30008d34e6a314b422e0a35cacf38aea39d39d2c48683e1ef6edcbdfca30ebd"
+          "version": "2.4.4",
+          "sha256": "6869bac9c9f5e404bc01de85800f8d90ccfb2c06d25fb2bafe1d3d4f2e61fc36"
         },
         {
           "source": "schema",
           "path": "skills/schema/SKILL.md",
           "target": "stacks-marketing-schema",
           "disposition": "ported",
-          "version": "2.0.2",
-          "sha256": "d298f5d6e1b33b6825f38ecaa05c4d33ba9e45e346b224bd86f9834e46f67a94"
+          "version": "2.0.5",
+          "sha256": "673fa46bad2f2d4649955c473b11778bd2d258317662df670b31414e28725a84"
         },
         {
           "source": "seo-audit",
           "path": "skills/seo-audit/SKILL.md",
           "target": "stacks-marketing-seo-audit",
           "disposition": "ported",
-          "version": "2.2.2",
-          "sha256": "e0ebb5808787f2ff26b96d7b429423874d9785541cd4ab775629a5cf1137e7a9"
+          "version": "2.2.10",
+          "sha256": "91bad6e5a85a8fef21c8d03876978e4e4e15c23a0785bb7471100d9f3a4beea8"
         },
         {
           "source": "signup",
           "path": "skills/signup/SKILL.md",
           "target": "stacks-marketing-signup",
           "disposition": "ported",
-          "version": "2.0.1",
-          "sha256": "d50b1183be692ba5ce1db31afbbd0aa2a5ec06940b22105f85ea1764b15ca930"
+          "version": "2.0.3",
+          "sha256": "5d54fb404a0eeb04043899230ad15a72b327a1075cc2c220838caf0cdf6ec3b7"
         },
         {
           "source": "site-architecture",
           "path": "skills/site-architecture/SKILL.md",
           "target": "stacks-marketing-site-architecture",
           "disposition": "ported",
-          "version": "2.1.0",
-          "sha256": "55c0128ac29f628944444f8850b97913517f57131673824ebcad4d5ffb26ddd2"
+          "version": "2.1.3",
+          "sha256": "0c71871aea12689012b4d85aaaf24a4752d3f0e985603c4992d5c0bf0fce57ea"
         },
         {
           "source": "sms",
           "path": "skills/sms/SKILL.md",
           "target": "stacks-marketing-sms",
           "disposition": "ported",
-          "version": "1.1.0",
-          "sha256": "b4c7365b280ce1b2cffa58cffb11ca9f0d414fbccefae3e73c52312c52afab85"
+          "version": "1.1.4",
+          "sha256": "1fd7d9cb070269fee1b8d433adb64189e45267147b864dd021dab9de5fa7db1a"
         },
         {
           "source": "social",
           "path": "skills/social/SKILL.md",
           "target": "stacks-marketing-social",
           "disposition": "ported",
-          "version": "2.4.2",
-          "sha256": "e34e66ad425840acf728fd64866ab8c8da01049408b5c814fa5d90aca7861071"
+          "version": "2.6.1",
+          "sha256": "d432139c55f101161116037978f3a4e73e83019788f5de62aea05308e849e991"
         },
         {
           "source": "video",
           "path": "skills/video/SKILL.md",
           "target": "stacks-marketing-video",
           "disposition": "ported",
-          "version": "2.4.0",
-          "sha256": "1f0ee7367c731cbbd760c63c308b4e9e3aeebe94a03f2f31aa2c23309f9723a8"
+          "version": "2.4.7",
+          "sha256": "cbc6483db9cd316dc49166c8ab03340c1a1fbac5ff0101b61bd2131f91aaebdd"
         },
         {
           "source": "conversion-tracking",
           "path": "skills/conversion-tracking/SKILL.md",
           "target": "stacks-marketing-conversion-tracking",
           "disposition": "ported",
-          "sha256": "995b14f6ea66132e6b7e202616500371940adda84983fec3934f18d48b657fde",
-          "version": "1.0.1"
+          "sha256": "ec0f30a8452280971391bd400d29776c95ae75a714d7ec9c69a62d799356e462",
+          "version": "1.0.6"
         },
         {
           "source": "link-building",
           "path": "skills/link-building/SKILL.md",
           "target": "stacks-marketing-link-building",
           "disposition": "ported",
-          "sha256": "1ba02b7d18057351f654bdd9c4105dfbcbd94e19cf973f5ca1db6115d96ea321",
-          "version": "1.0.1"
+          "sha256": "8db0bc64b35611cfc5de60cdf27cc4441044dcfe4646059758c1109e664d389b",
+          "version": "1.1.0"
         },
         {
           "source": "reverse-engineer-marketing",
           "path": "skills/reverse-engineer-marketing/SKILL.md",
           "target": "stacks-marketing-reverse-engineer-marketing",
           "disposition": "ported",
-          "sha256": "b1fe5dd200920878f18163177a3ab966ba321e96f389f6f2a1a1ebb9ae1f9858",
-          "version": "1.1.1"
+          "sha256": "ed083ee846eec35c76113fb1de0fc83a868154c9237a72d7038d91b99dc59397",
+          "version": "1.2.0"
         }
       ]
     },
     {
       "repository": "mattpocock/skills",
-      "revision": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-      "expectedSkills": 39,
+      "revision": "58af1d77d729302e277e034758973e42561a63f8",
+      "expectedSkills": 40,
       "skills": [
         {
           "source": "ask-matt",
@@ -451,7 +451,7 @@
           "target": "stacks-review",
           "disposition": "refreshed",
           "experimental": false,
-          "sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd"
+          "sha256": "034f9ad06a221478f76139f907727782a4f30514142838136761c7b5446bb06d"
         },
         {
           "source": "codebase-design",
@@ -491,7 +491,7 @@
           "target": "stacks-implement-spec",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "1993a473cec40ac85d081c112cdffdc63ec3267c2e412055ad09e013a2f623d1"
+          "sha256": "3c9e48e66f7d82498073cee71fd6362ffc9fc88fb18215194b263b3f4010ffe1"
         },
         {
           "source": "implement",
@@ -499,7 +499,7 @@
           "target": "stacks-implement",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "483bdc4ccf4ac31d86ac7beeaa0d0db80313e71e120bb8c59b3196ae5decd53d"
+          "sha256": "298fe87b7802b256604ee76339aa16bc4f3714acf7b0508d8f9de85eabfe5779"
         },
         {
           "source": "improve-codebase-architecture",
@@ -547,7 +547,7 @@
           "target": "stacks-setup-engineering",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "b01e05bfe8c323171275c6ceec78b12f1bd4c62dfd26c2cfe8be806d3883f1ed"
+          "sha256": "0a2380340df46d19d939a6041eb392d29d7db34e69fb3c4efd37246b8f68c784"
         },
         {
           "source": "tdd",
@@ -571,7 +571,7 @@
           "target": "stacks-to-tickets",
           "disposition": "ported",
           "experimental": false,
-          "sha256": "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995"
+          "sha256": "d952e2e773ace0bf72e06356d37e375f06e7e89c6071668699b3f6dffb3543c1"
         },
         {
           "source": "triage",
@@ -603,7 +603,7 @@
           "target": "stacks-chief-of-staff",
           "disposition": "ported",
           "experimental": true,
-          "sha256": "f4c1d6533edece6b275155911cb627154a6b13e2bc19934f77330f3afdd07987"
+          "sha256": "1f508d8ebbdbad8704bb24c5016094897a4ebbfe5804e370434b5e5fbeb59c4a"
         },
         {
           "source": "claude-handoff",
@@ -749,7 +749,15 @@
           "path": "skills/in-progress/software-factory/SKILL.md",
           "target": "stacks-software-factory",
           "disposition": "ported",
-          "sha256": "645ab761b6cca61a480072b1b510eb05fe0fe5cde2ce0495b6fc234311692253"
+          "sha256": "567326e926d5bab0548aad11effaa6aef3d4dfa1ed385af22413628f49a48285"
+        },
+        {
+          "source": "perfect-docs",
+          "path": "skills/in-progress/perfect-docs/SKILL.md",
+          "target": "stacks-perfect-docs",
+          "disposition": "ported",
+          "experimental": true,
+          "sha256": "77d954d095ec75db277ed4e5e90e619ec5951c4be85ab2acb063dc0406a8f2e2"
         }
       ]
     }

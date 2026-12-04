@@ -1,6 +1,6 @@
 ---
 name: stacks-dependencies
-description: Use when managing dependencies in a Stacks project - system dependencies via Pantry, Bun workspaces, buddy-bot updates, better-dx tooling, or dependency configuration. Covers config/deps.ts, Pantry, and workspace management.
+description: Use for system/JS dependencies - Pantry, Bun workspaces, buddy-bot, and better-dx tooling rules. Covers config/deps.ts and package.json.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -214,10 +214,10 @@ Application releases continue to use their own configured upstream.
 - Configured via `config/buddy-bot.ts` (read as the pre-rename fallback for `config/buddy.ts`, which in a Stacks app would read as the Stacks CLI's config)
 
 ## Gotchas
-- **buddy-bot, not renovatebot** — Stacks uses its own dependency update bot
-- **better-dx provides peer deps** — do NOT separately install `typescript`, `pickier`, or `bun-plugin-dtsx` if `better-dx` is present
+- **buddy-bot, not renovatebot** - Stacks uses its own dependency update bot
+- **better-dx provides peer deps** - do NOT separately install `typescript`, `pickier`, or `bun-plugin-dtsx` if `better-dx` is present
 - **`bunfig.toml` requires `linker = "hoisted"`** when using `better-dx`
-- **Pantry manages system deps** — OS-level dependencies like SQLite, Redis, Bun itself
-- **Workspace references** — all `@stacksjs/*` packages use `workspace:*` in the monorepo
-- **`bun.lock` not `bun.lockb`** — Stacks uses the text-based lockfile format
-- **Build reset is destructive** — `bun run build:reset` removes all deps and reinstalls from scratch
+- **Pantry manages system deps** - OS-level dependencies like SQLite, Redis, Bun itself
+- **Workspace references** - all `@stacksjs/*` packages use `workspace:*` in the monorepo
+- **`bun.lock` not `bun.lockb`** - Stacks uses the text-based lockfile format
+- **Build reset is destructive** - `bun run build:reset` removes all deps and reinstalls from scratch

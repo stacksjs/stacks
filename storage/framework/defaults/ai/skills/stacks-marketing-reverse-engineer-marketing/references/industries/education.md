@@ -67,13 +67,13 @@ Load this pack for edtech products, online courses and cohort programs, bootcamp
 
 | Play | Run it with |
 |---|---|
-| A recurring info session or live workshop as the main conversion step | **stacks-marketing-events** |
-| A free mini-course or challenge that leads into the paid program | **stacks-marketing-lead-magnets** |
-| An intake-based launch with a deadline and scholarship | **stacks-marketing-launch**, **stacks-marketing-offers** |
-| An outcomes page with a clear, honest method | **stacks-marketing-copywriting**, **stacks-marketing-product-marketing** |
-| Program pages per career or skill, built from real curricula | **stacks-marketing-programmatic-seo** |
-| An advisor follow-up sequence by email and SMS | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| An alumni referral program | **stacks-marketing-referrals** |
+| A recurring info session or live workshop as the main conversion step | **events** |
+| A free mini-course or challenge that leads into the paid program | **lead-magnets** |
+| An intake-based launch with a deadline and scholarship | **launch**, **offers** |
+| An outcomes page with a clear, honest method | **copywriting**, **product-marketing** |
+| Program pages per career or skill, built from real curricula | **programmatic-seo** |
+| An advisor follow-up sequence by email and SMS | **emails**, **sms** |
+| An alumni referral program | **referrals** |
 
 ## Metrics to Ask About
 

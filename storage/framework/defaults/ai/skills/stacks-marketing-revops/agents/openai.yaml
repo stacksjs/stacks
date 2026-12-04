@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Revops"
+  short_description: "the user wants help with revenue operations, lead lifecycle management, or..."
+policy:
+  allow_implicit_invocation: false

@@ -30,7 +30,7 @@ Focus first session on one successful outcome. Save advanced features for later.
 Interactive > Tutorial. Doing the thing > Learning about the thing.
 
 ### 4. Progress Creates Motivation
-Show advancement. Celebrate completions. Make the path visible. (See stacks-marketing-onboarding psychology below for the mechanisms.)
+Show advancement. Celebrate completions. Make the path visible. (See onboarding psychology below for the mechanisms.)
 
 ---
 

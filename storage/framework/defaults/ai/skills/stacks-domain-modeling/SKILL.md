@@ -1,6 +1,6 @@
 ---
 name: stacks-domain-modeling
-description: Use when building or sharpening a Stacks project's domain language - challenging a fuzzy or overloaded term, naming a model or event, writing or editing CONTEXT.md, or recording an architecture decision as an ADR under docs/adr/.
+description: Use when naming models/events, clarifying overloaded terms, editing CONTEXT.md/GLOSSARY.md, or recording ADRs under docs/adr/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

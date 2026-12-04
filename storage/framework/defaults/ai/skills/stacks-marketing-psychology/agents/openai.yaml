@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Psychology"
+  short_description: "the user wants to apply psychological principles, mental models, or behavioral science to..."
+policy:
+  allow_implicit_invocation: false

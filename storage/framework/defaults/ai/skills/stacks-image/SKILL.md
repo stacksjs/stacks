@@ -1,6 +1,6 @@
 ---
 name: stacks-image
-description: Use when generating responsive image variants, selecting image formats, signing transforms, or building native social cards and app imagery. Covers @stacksjs/image and its delivery/generation APIs.
+description: Use for responsive image variants, format selection, signed transforms, and social cards. Covers @stacksjs/image.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

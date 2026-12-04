@@ -56,20 +56,20 @@ These are one program's specs (Wispr Flow's). Every newsletter sets its own limi
 - **Fit the newsletter's voice.** Many writers rewrite sponsor copy in their own voice, and those versions usually do better. Send talking points, the required lines (offer, link, disclosure), and permission to rework the rest.
 - **Disclose.** The placement needs a clear "Sponsored" or "Presented by" label; see the disclosure section of this skill.
 
-For the copy itself, see **stacks-marketing-copywriting**. For tightening a draft, see **stacks-marketing-copy-editing**.
+For the copy itself, see **copywriting**. For tightening a draft, see **copy-editing**.
 
 ## One file and one tracked link per placement
 
 - **One file per send date and placement,** for example `sponsorships/{partner}/2026-04-17-{publication}-primary.md`. Never combine two send dates in one file. Each placement needs its own link, its own checks, and its own record of who approved it.
 - **Record the angle in that file.** That's where the read-past-results step gets it later.
-- **One tracked link per placement,** even for two sends in the same week. A short link makes the copy cleaner and lets you change the destination after the issue ships. Build the UTMs with the newsletter pattern in **stacks-marketing-analytics** (UTM Patterns by Partner Type): the campaign rolls up the month, and the content value names the placement and date.
+- **One tracked link per placement,** even for two sends in the same week. A short link makes the copy cleaner and lets you change the destination after the issue ships. Build the UTMs with the newsletter pattern in **analytics** (UTM Patterns by Partner Type): the campaign rolls up the month, and the content value names the placement and date.
 - **Add a promo code** when the newsletter allows it. It catches readers who type the URL instead of clicking.
 
 ## Reporting
 
 - **Per placement:** clicks, signups, activated or paying users, revenue, cost per click, and cost per signup.
 - **Check that the clicks are people.** B2B lists can pick up clicks from corporate email-security scanners that follow every link. If clicks far outnumber analytics sessions from that link, discount them.
-- **Add a "How did you hear about us?" question** to signup. Newsletter readers often search for you later instead of clicking, and that shows up as branded search or direct (see **stacks-marketing-attribution**).
+- **Add a "How did you hear about us?" question** to signup. Newsletter readers often search for you later instead of clicking, and that shows up as branded search or direct (see **attribution**).
 - **Decide after 2-3 placements per newsletter:** renew, change the angle or slot, or drop it. One bad send is too little data to judge, unless it never went out.
 - **Feed the results back.** Add each placement's angle and result to the table above, so the next brief starts from it.
 

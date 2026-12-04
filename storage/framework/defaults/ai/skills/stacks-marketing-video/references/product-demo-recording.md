@@ -48,7 +48,7 @@ Run the app at a stable URL (e.g. `http://127.0.0.1:8000`). Any stack works sinc
 ### 2. Install tooling
 
 ```bash
-bunx --bun playwright install chromium --with-deps
+npx playwright install chromium --with-deps
 which ffmpeg || brew install ffmpeg   # or apt-get install ffmpeg
 ```
 

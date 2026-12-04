@@ -209,4 +209,4 @@ One thing holds on every platform below: storytelling and connecting with your a
 - The first line is the headline: it is what shows in the chat list preview
 - Compare topics on their own baselines: war and news channels reach the most (9-14% median), shopping, deals and betting channels the least (3-4%)
 
-**For buying posts in other channels** (vetting, ad networks, pricing per view): See the influencer-marketing skill, [references/telegram-channels.md](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/skills/influencer-marketing/references/telegram-channels.md)
+**For buying posts in other channels** (vetting, ad networks, pricing per view): See the influencer-marketing skill, [references/telegram-channels.md](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/skills/influencer-marketing/references/telegram-channels.md)

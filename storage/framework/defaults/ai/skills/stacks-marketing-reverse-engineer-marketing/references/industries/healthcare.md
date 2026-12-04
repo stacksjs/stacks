@@ -69,13 +69,13 @@ Load this pack when the target is a clinic, dental or dermatology practice, med 
 
 | Play | Run it with |
 |---|---|
-| Condition and treatment page library with clinician review | **stacks-marketing-content-strategy**, **stacks-marketing-programmatic-seo** |
-| Provider and location pages with schema | **stacks-marketing-schema**, **stacks-marketing-site-architecture** |
-| Review program after visits, within platform rules | **stacks-marketing-referrals** |
-| Intake quiz that segments and reveals price | **stacks-marketing-lead-magnets**, **stacks-marketing-cro** |
-| Compliant ad creative with claim substantiation | **stacks-marketing-ad-creative**, **stacks-marketing-ads** |
-| Server-side, consent-aware conversion tracking | **stacks-marketing-conversion-tracking**, **stacks-marketing-analytics** |
-| Referral relationships with referring providers, with no payment or gifts tied to referrals unless counsel clears them (Anti-Kickback Statute, Stark Law) | **stacks-marketing-co-marketing**, **stacks-marketing-sales-enablement** |
+| Condition and treatment page library with clinician review | **content-strategy**, **programmatic-seo** |
+| Provider and location pages with schema | **schema**, **site-architecture** |
+| Review program after visits, within platform rules | **referrals** |
+| Intake quiz that segments and reveals price | **lead-magnets**, **cro** |
+| Compliant ad creative with claim substantiation | **ad-creative**, **ads** |
+| Server-side, consent-aware conversion tracking | **conversion-tracking**, **analytics** |
+| Referral relationships with referring providers, with no payment or gifts tied to referrals unless counsel clears them (Anti-Kickback Statute, Stark Law) | **co-marketing**, **sales-enablement** |
 
 ## Metrics to Ask About
 

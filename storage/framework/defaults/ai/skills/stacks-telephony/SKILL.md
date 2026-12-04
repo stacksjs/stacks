@@ -1,6 +1,6 @@
 ---
 name: stacks-telephony
-description: Use when implementing telephone numbers or voice calls - US/Canada number search and provisioning, Twilio call control, authenticated voice callbacks, TwiML responses, or bounded Media Streams audio. Covers @stacksjs/telephony.
+description: Use for voice/phone numbers - US/Canada provisioning, Twilio calls, signed webhooks, TwiML, and Media Streams audio. Covers @stacksjs/telephony.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-loghq
-description: Use when configuring, connecting, or querying LogHQ structured log aggregation in a Stacks application. Covers config/services.ts, config/logging.ts, createLogHqTransport, buddy hq:connect loghq, dashboard log views, and LogHQ analytics/archive endpoints.
+description: Use for LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard logs, archive APIs. Covers config/logging.ts and config/services.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -67,12 +67,12 @@ Load this pack for charities, advocacy groups, foundations, and membership nonpr
 
 | Play | Run it with |
 |---|---|
-| A monthly giving ask as the default on the donate page | **stacks-marketing-cro**, **stacks-marketing-offers** |
-| A year-end and Giving Tuesday campaign sequence | **stacks-marketing-emails**, **stacks-marketing-launch** |
-| Peer-to-peer fundraising for events and birthdays | **stacks-marketing-referrals**, **stacks-marketing-events** |
-| Matching gift campaigns with a deadline | **stacks-marketing-offers** |
-| Content that ranks for cause and issue searches | **stacks-marketing-content-strategy**, **stacks-marketing-seo-audit** |
-| Donor thank-you and retention sequences | **stacks-marketing-emails**, **stacks-marketing-churn-prevention** |
+| A monthly giving ask as the default on the donate page | **cro**, **offers** |
+| A year-end and Giving Tuesday campaign sequence | **emails**, **launch** |
+| Peer-to-peer fundraising for events and birthdays | **referrals**, **events** |
+| Matching gift campaigns with a deadline | **offers** |
+| Content that ranks for cause and issue searches | **content-strategy**, **seo-audit** |
+| Donor thank-you and retention sequences | **emails**, **churn-prevention** |
 
 ## Metrics to Ask About
 

@@ -1,6 +1,6 @@
 ---
 name: stacks-stx
-description: Use when working with STX templates in a Stacks application - template syntax, components, directives, signals, reactivity, SSR, streaming, hydration, or debugging STX rendering. STX is the ONLY templating system for Stacks.
+description: Use for stx templates - syntax, components, directives, signals, SSR, streaming, hydration, and debugging. stx is the only templating system in Stacks.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -202,7 +202,7 @@ const hasSessionCookie = Boolean(cookies?.session_id)
 ```
 
 Keep per-render isolation (never cache cookies or request snapshots in
-module-level variables) and treat cookie presence as a UI hint only — real
+module-level variables) and treat cookie presence as a UI hint only - real
 authentication and authorization always happen on authenticated server/API
 routes. Pair tenant features with `stacks-sites`.
 

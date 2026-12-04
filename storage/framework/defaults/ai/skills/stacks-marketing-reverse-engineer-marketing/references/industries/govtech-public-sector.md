@@ -68,13 +68,13 @@ Load this pack for companies that sell to government agencies, schools, and othe
 
 | Play | Run it with |
 |---|---|
-| Win a cooperative or statewide contract, then market the vehicle to every eligible buyer | **stacks-marketing-sales-enablement**, **stacks-marketing-prospecting** |
-| Customer case studies told by officials, with permission | **stacks-marketing-sales-enablement**, **stacks-marketing-public-relations** |
-| Pages by agency type, state, and use case | **stacks-marketing-programmatic-seo** |
-| Webinars and peer panels for officials | **stacks-marketing-events** |
-| Grant-funding guides that help buyers pay | **stacks-marketing-lead-magnets**, **stacks-marketing-content-strategy** |
-| Account lists built from expiring contracts in meeting minutes and spending data | **stacks-marketing-prospecting**, **stacks-marketing-cold-email** |
-| A "How to buy" page per contract vehicle | **stacks-marketing-cro**, **stacks-marketing-copywriting** |
+| Win a cooperative or statewide contract, then market the vehicle to every eligible buyer | **sales-enablement**, **prospecting** |
+| Customer case studies told by officials, with permission | **sales-enablement**, **public-relations** |
+| Pages by agency type, state, and use case | **programmatic-seo** |
+| Webinars and peer panels for officials | **events** |
+| Grant-funding guides that help buyers pay | **lead-magnets**, **content-strategy** |
+| Account lists built from expiring contracts in meeting minutes and spending data | **prospecting**, **cold-email** |
+| A "How to buy" page per contract vehicle | **cro**, **copywriting** |
 
 ## Metrics to Ask About
 

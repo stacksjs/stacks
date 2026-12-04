@@ -9,7 +9,7 @@
 - Freemium vs. Free Trial (When to Use Freemium, When to Use Free Trial, Hybrid Approaches)
 - Enterprise Pricing (When to Add Custom Pricing, Enterprise Tier Elements, Enterprise Pricing Strategies)
 
-## How Many Tiers
+## How Many Tiers?
 
 **2 tiers:** Simple, clear choice
 - Works for: Clear SMB vs. Enterprise split

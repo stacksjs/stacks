@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing SEO Audit"
+  short_description: "the user wants to audit, review, or diagnose SEO issues on their site"
+policy:
+  allow_implicit_invocation: false

@@ -1,6 +1,6 @@
 ---
 name: stacks-chief-of-staff
-description: Pursue a long-running goal in a single session by co-ordinating subagents. Covers Stacks engineering workflows.
+description: Delegate work to fresh subagents and record durable knowledge in a dated wiki. Covers Stacks engineering workflows.
 disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript

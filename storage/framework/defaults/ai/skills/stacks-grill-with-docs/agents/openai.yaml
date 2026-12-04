@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Grill With Docs"
+  short_description: "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and..."
+policy:
+  allow_implicit_invocation: false

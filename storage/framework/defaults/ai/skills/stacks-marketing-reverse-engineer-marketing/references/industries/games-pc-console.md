@@ -66,12 +66,12 @@ Load this pack for PC and console games and the studios and publishers behind th
 
 | Play | Run it with |
 |---|---|
-| A coming-soon store page live months before launch, with tested capsule art | **stacks-marketing-aso**, **stacks-marketing-ad-creative** |
-| A Next Fest demo that ends on a wishlist prompt | **stacks-marketing-launch**, **stacks-marketing-cro** |
-| A creator key campaign by tier and timing | **stacks-marketing-influencer-marketing** |
-| A Discord-led playtest that feeds reviews at launch | **stacks-marketing-community-marketing** |
-| A trailer and short-clip formula per channel | **stacks-marketing-video**, **stacks-marketing-social** |
-| An update or DLC treated as a relaunch | **stacks-marketing-launch**, **stacks-marketing-emails** |
+| A coming-soon store page live months before launch, with tested capsule art | **aso**, **ad-creative** |
+| A Next Fest demo that ends on a wishlist prompt | **launch**, **cro** |
+| A creator key campaign by tier and timing | **influencer-marketing** |
+| A Discord-led playtest that feeds reviews at launch | **community-marketing** |
+| A trailer and short-clip formula per channel | **video**, **social** |
+| An update or DLC treated as a relaunch | **launch**, **emails** |
 
 ## Metrics to Ask About
 

@@ -72,7 +72,7 @@ Comprehensive list of A/B tests and experiments for paywall optimization.
 
 ### Discounts & Offers
 
-Test discounts where they reward commitment or a real moment, not as a standing price cut for new buyers (see the `stacks-marketing-offers` skill on why acquisition discounts backfire). Any countdown must reflect a real deadline.
+Test discounts where they reward commitment or a real moment, not as a standing price cut for new buyers (see the `offers` skill on why acquisition discounts backfire). Any countdown must reflect a real deadline.
 
 - Annual-plan pricing presentation (the commitment discount, shown per month vs. billed amount)
 - Time-bound offer tied to a real window (seasonal sale, trial end) vs. no offer

@@ -74,7 +74,7 @@ Users should reach any important page within 3 clicks from the homepage. This is
 | Level | What It Is | Example |
 |-------|-----------|---------|
 | L0 | Homepage | `/` |
-| L1 | Primary sections | `/features`, `/blog`, `/stacks-marketing-pricing` |
+| L1 | Primary sections | `/features`, `/blog`, `/pricing` |
 | L2 | Section pages | `/features/analytics`, `/blog/seo-guide` |
 | L3+ | Detail pages | `/docs/api/authentication` |
 
@@ -168,7 +168,7 @@ Breadcrumbs should mirror the URL hierarchy. Every breadcrumb segment should be 
 |-----------|---------|---------|
 | Homepage | `/` | `example.com` |
 | Feature page | `/features/{name}` | `/features/analytics` |
-| Pricing | `/stacks-marketing-pricing` | `/stacks-marketing-pricing` |
+| Pricing | `/pricing` | `/pricing` |
 | Blog post | `/blog/{slug}` | `/blog/seo-guide` |
 | Blog category | `/blog/category/{slug}` | `/blog/category/seo` |
 | Case study | `/customers/{slug}` | `/customers/acme-corp` |
@@ -316,7 +316,7 @@ Mermaid diagram showing page relationships and navigation zones. Use `graph TD` 
 | Homepage | `/` | - | Header | High |
 | Features | `/features` | Homepage | Header | High |
 | Analytics | `/features/analytics` | Features | Header dropdown | Medium |
-| Pricing | `/stacks-marketing-pricing` | Homepage | Header | High |
+| Pricing | `/pricing` | Homepage | Header | High |
 | Blog | `/blog` | Homepage | Header | Medium |
 
 ### 4. Navigation Spec

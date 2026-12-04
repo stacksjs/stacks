@@ -17,10 +17,11 @@ with **the same name** under `app/Skills/`. To add a new one, pick a name no
 bundled skill uses.
 
 `buddy setup:ai <agent>` materializes the merged set into whatever directory the
-agent reads (`.claude/skills` for Claude Code), symlinking by default so an
-upgrade keeps them in sync, or copying with `--copy` when you want to edit them
-per project. The generated directories are gitignored. Only `AGENTS.md` is
-committed, because which agent you use is a personal choice.
+agent reads (`.claude/skills` for Claude Code; `.agents/skills` for OpenAI
+Codex, Antigravity, and Gemini CLI), symlinking by default so an upgrade keeps
+them in sync, or copying with `--copy` when you want to edit them per project.
+The generated directories are gitignored. Only `AGENTS.md` is committed, because
+which agent you use is a personal choice.
 
 Nothing writes into `storage/framework/defaults/ai/skills`. A project skill goes
 in `app/Skills/`. Edit the bundled directory only when you are working on the
@@ -49,16 +50,34 @@ skill, so a broken one fails the suite:
 
 Two more rules the validator does not catch but the parsers do:
 
-- **Keep `: ` out of the description.** The frontmatter parser splits each line
-  on its first colon and takes the rest verbatim, and a bare `: ` inside an
-  unquoted YAML scalar is invalid YAML besides. Use a hyphen or a comma.
+- **Keep `: ` out of unquoted descriptions.** Strict YAML parsers (used by
+  Codex, Claude Code, Antigravity, and `validateSkill()`) reject a bare `: `
+  inside an unquoted YAML scalar. Use a hyphen or a comma, or quote the value.
+- **Keep descriptions within the prompt budget.** Claude Code, Codex, and
+  Antigravity inject every model-invoked skill's `name` and `description` on
+  every turn and cap or truncate listings past their metadata budget (~1-2% of
+  context). Keep each model-invoked description concise (target 110-185 chars,
+  hard cap 220 chars) so the full pack stays under 24,000 chars.
+- **Keep `SKILL.md` focused (~500 lines max).** Push large catalogs, method
+  tables, and optional deep guides into `references/*.md` (with a top Table of
+  Contents) linked from `SKILL.md` so Tier-3 disclosure loads them on demand.
 - **Keep the em-dash out of everything.** The project-wide rule in `AGENTS.md`
-  applies to skills as much as to UI copy. Older bundled skills still carry them
-  in their descriptions, which is drift, not licence.
+  applies to skills as much as to UI copy.
 
 Optional fields `SkillMetadata` understands, beyond the five above:
 `disable-model-invocation`, `user-invocable`, `argument-hint`, `context: fork`,
 `agent`, `model`, `effort`, and a free-form `metadata` map.
+
+## Cross-agent invocation parity (Claude, Codex, Antigravity)
+
+- **Claude Code** reads `.claude/skills/<name>/SKILL.md` and honors
+  `disable-model-invocation: true` in frontmatter.
+- **OpenAI Codex** reads `.agents/skills/<name>/SKILL.md`, ignores
+  `disable-model-invocation`, and reads `agents/openai.yaml` beside `SKILL.md`
+  for `policy: allow_implicit_invocation: false`. Every user-invoked bundled
+  skill ships both so Codex and Claude enforce the same manual-only policy.
+- **Antigravity** and **Gemini CLI** read `.agents/skills/<name>/SKILL.md` and
+  load names and descriptions via progressive disclosure.
 
 ## Supporting files
 

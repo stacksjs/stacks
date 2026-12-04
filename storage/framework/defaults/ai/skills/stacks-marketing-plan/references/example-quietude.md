@@ -1,8 +1,8 @@
 # Example - Quietude Marketing Plan v1
 
-**This is the canonical reference example for the `/stacks-marketing-plan` skill.** It's based on a real fCMO engagement for a hybrid hardware-and-software wellness platform. **Names, domains, and identifying details have been changed** - the client is called "Quietude" here, and the team members have been renamed (Alex / Sam / Casey / Devon). The funnel numbers, budget, and structural lessons preserve the shape of the original engagement so the example retains its teaching value.
+**This is one illustrative reference example for the `/marketing-plan` skill.** It's based on a real fCMO engagement for a hybrid hardware-and-software wellness platform. **Names, domains, and identifying details have been changed** - the client is called "Quietude" here, and the team members have been renamed (Alex / Sam / Casey / Devon). The funnel numbers, budget, and structural lessons preserve the shape of the original engagement so the example retains its teaching value.
 
-Use this as the "what good looks like" reference when drafting a new plan. The structure, tone, depth, and operational specificity are the bar to clear.
+Use its specificity-owner-assigned moves, skipped ideas with reasons, and named open decisions-when drafting a new plan. Adapt the channel mix, section lengths, and numbers to the client.
 
 **Quietude's archetype:** Hybrid hardware + software with deep-tech / clinical credibility layer. See `references/client-types.md` for archetype patterns.
 
@@ -250,7 +250,7 @@ Held until seed funding lands. Initial test budget: $5-10K/mo split across Apple
 
 ### Skills + tools
 
-- **Skills:** `stacks-marketing-seo-audit`, `stacks-marketing-ai-seo`, `stacks-marketing-programmatic-seo`, `stacks-marketing-schema`, `stacks-marketing-content-strategy`, `stacks-marketing-competitors`, `stacks-marketing-launch`, `stacks-marketing-ads`, `stacks-marketing-ad-creative`, `stacks-marketing-social`, `typefully`, `stacks-marketing-analytics`, `stacks-marketing-copywriting`, `marketing-website-design`, `stacks-marketing-free-tools`
+- **Skills:** `seo-audit`, `ai-seo`, `programmatic-seo`, `schema`, `content-strategy`, `competitors`, `launch`, `ads`, `ad-creative`, `social`, `typefully`, `analytics`, `copywriting`, `marketing-website-design`, `free-tools`
 - **MCPs / APIs:** Ahrefs API, DataForSEO API, Typefully MCP (LinkedIn scheduling), GA4 MCP (when wired), GitHub MCP (`quietude-promo` repo work), Notion (knowledge directory), Stripe MCP (LTV / paid-CAC math), `agent-browser` (LinkedIn drafting + testing), `defuddle` (research)
 
 ---
@@ -306,7 +306,7 @@ What's the current trial structure? Length, paywall trigger, intro pricing? When
 
 ### Skills + tools
 
-- **Skills:** `stacks-marketing-onboarding`, `stacks-marketing-signup`, `stacks-marketing-cro`, `stacks-marketing-cro`, `stacks-marketing-paywalls`, `stacks-marketing-popups`, `stacks-marketing-copywriting`, `stacks-marketing-copy-editing`, `copycraft`, `marketing-website-design`, `stacks-marketing-ab-testing`, `stacks-marketing-psychology`
+- **Skills:** `onboarding`, `signup`, `cro`, `cro`, `paywalls`, `popups`, `copywriting`, `copy-editing`, `copycraft`, `marketing-website-design`, `ab-testing`, `marketing-psychology`
 - **MCPs / APIs:** App Store Connect (manual + `dev-browser` for screenshot automation), GitHub MCP (`quietude-app` app repo for onboarding code), Figma / Pencil MCP (for onboarding screen design), Customer.io MCP (for any in-app/email coordination), GA4 MCP (activation events)
 
 ---
@@ -365,7 +365,7 @@ Industry pattern: defaulting to annual reduces churn anxiety and improves LTV. T
 
 ### Skills + tools
 
-- **Skills:** `stacks-marketing-emails`, `stacks-marketing-churn-prevention`, `stacks-marketing-copywriting`, `stacks-marketing-copy-editing`, `stacks-marketing-paywalls`, `stacks-marketing-ab-testing`
+- **Skills:** `emails`, `churn-prevention`, `copywriting`, `copy-editing`, `paywalls`, `ab-testing`
 - **MCPs / APIs:** **Customer.io MCP** (validated on kickoff - non-technical team can ship flows), Shopify (eye mask buyers as event source), Stripe MCP (subscription state, churn cohort pulls), GA4 MCP (session events, retention curves)
 
 ---
@@ -412,7 +412,7 @@ Hardware referral is rare and powerful. *"Send a friend an Quietude eye mask. Th
 
 ### Skills + tools
 
-- **Skills:** `stacks-marketing-referrals`, `stacks-marketing-social`, `stacks-marketing-copywriting`, `marketing-website-design` (per-ambassador landing pages)
+- **Skills:** `referrals`, `social`, `copywriting`, `marketing-website-design` (per-ambassador landing pages)
 - **MCPs / APIs:** Dub.co (attribution - already in stack), Stripe MCP (commission accounting + payouts), GitHub MCP (landing page deployment in `quietude-promo` or new `quietude-ambassadors` repo), Customer.io MCP (ambassador lifecycle: onboarding, monthly performance digest, payout notification)
 
 ---
@@ -475,7 +475,7 @@ Per seed deck Y10-15 value pool: $100-160M/yr. Not immediate revenue. Belongs in
 
 ### Skills + tools
 
-- **Skills:** `stacks-marketing-pricing`, `stacks-marketing-paywalls`, `stacks-marketing-sales-enablement`, `stacks-marketing-revops`, `stacks-marketing-ab-testing`, `stacks-marketing-copywriting`
+- **Skills:** `pricing`, `paywalls`, `sales-enablement`, `revops`, `ab-testing`, `copywriting`
 - **MCPs / APIs:** Stripe MCP (pricing tests, subscription analytics, churn cohort, blended CAC math), Customer.io MCP (paywall-related lifecycle), Shopify (eye mask transactions), GA4 MCP (revenue events), Notion (commercial knowledge directory)
 
 ---
@@ -627,12 +627,12 @@ The fCMO's job is to:
 
 | Stage | Primary skills | Supporting skills |
 |---|---|---|
-| **Acquisition** | `stacks-marketing-seo-audit`, `stacks-marketing-ai-seo`, `stacks-marketing-programmatic-seo`, `stacks-marketing-schema`, `stacks-marketing-content-strategy`, `stacks-marketing-competitors`, `stacks-marketing-ads`, `stacks-marketing-ad-creative`, `stacks-marketing-social`, `typefully` | `stacks-marketing-launch`, `stacks-marketing-free-tools`, `stacks-marketing-analytics`, `stacks-marketing-cold-email`, `stacks-marketing-copywriting`, `marketing-website-design` |
-| **Activation** | `stacks-marketing-onboarding`, `stacks-marketing-signup`, `stacks-marketing-paywalls`, `stacks-marketing-cro`, `stacks-marketing-copywriting`, `stacks-marketing-copy-editing`, `copycraft` | `marketing-website-design`, `stacks-marketing-ab-testing`, `stacks-marketing-psychology`, `stacks-marketing-cro`, `stacks-marketing-popups` |
-| **Retention** | `stacks-marketing-emails`, `stacks-marketing-churn-prevention` | `stacks-marketing-copywriting`, `stacks-marketing-copy-editing`, `stacks-marketing-ab-testing`, `stacks-marketing-paywalls` |
-| **Referral** | `stacks-marketing-referrals`, `stacks-marketing-social` | `stacks-marketing-copywriting`, `marketing-website-design`, `stacks-marketing-emails` |
-| **Revenue** | `stacks-marketing-pricing`, `stacks-marketing-paywalls`, `stacks-marketing-sales-enablement`, `stacks-marketing-revops` | `stacks-marketing-ab-testing`, `stacks-marketing-copywriting` |
-| **Cross-cutting** (brand, intelligence) | `stacks-marketing-product-marketing`, `stacks-marketing-customer-research`, `stacks-marketing-psychology` | `stacks-marketing-ideas`, `diagram-maker` |
+| **Acquisition** | `seo-audit`, `ai-seo`, `programmatic-seo`, `schema`, `content-strategy`, `competitors`, `ads`, `ad-creative`, `social`, `typefully` | `launch`, `free-tools`, `analytics`, `cold-email`, `copywriting`, `marketing-website-design` |
+| **Activation** | `onboarding`, `signup`, `paywalls`, `cro`, `copywriting`, `copy-editing`, `copycraft` | `marketing-website-design`, `ab-testing`, `marketing-psychology`, `cro`, `popups` |
+| **Retention** | `emails`, `churn-prevention` | `copywriting`, `copy-editing`, `ab-testing`, `paywalls` |
+| **Referral** | `referrals`, `social` | `copywriting`, `marketing-website-design`, `emails` |
+| **Revenue** | `pricing`, `paywalls`, `sales-enablement`, `revops` | `ab-testing`, `copywriting` |
+| **Cross-cutting** (brand, intelligence) | `product-marketing`, `customer-research`, `marketing-psychology` | `marketing-ideas`, `diagram-maker` |
 
 ### MCPs / APIs mapped to stages
 
@@ -666,7 +666,7 @@ The marketing skill library scales these stages. Every channel added doesn't req
 
 ## 12. Tactical idea bank - 139-idea cross-reference
 
-The `stacks-marketing-ideas` skill catalogs 139 proven marketing tactics. Sections 4-8 (AARRR) prescribe what we're *doing*. This section maps the full universe of what's *possible* - every idea cross-referenced to the AARRR stage it primarily serves, with Quietude applicability and timing.
+The `marketing-ideas` skill catalogs 139 proven marketing tactics. Sections 4-8 (AARRR) prescribe what we're *doing*. This section maps the full universe of what's *possible* - every idea cross-referenced to the AARRR stage it primarily serves, with Quietude applicability and timing.
 
 This is the exhaustive menu. The plan above is the curated path. When we move to Q2 / Q3 / Series A and unlock new capacity, this is the inventory we pull from.
 
@@ -685,7 +685,7 @@ This is the exhaustive menu. The plan above is the curated path. When we move to
 | # | Idea | Quietude note |
 |---|---|---|
 | 1 | Easy Keyword Ranking | SEO plan Tier-1 cluster (nervous system, sleep mask, B2B) targets this directly |
-| 2 | SEO Audit | Run `/stacks-marketing-seo-audit quietude.app` quarterly; publish findings as content |
+| 2 | SEO Audit | Run `/seo-audit quietude.app` quarterly; publish findings as content |
 | 5 | Content Repurposing | Sound Philosophy → essays → LinkedIn posts → newsletter → podcast loop |
 | 6 | Proprietary Data Content | peer-reviewed psychophysiology study now; anonymized Quietude HRV / sleep dataset later |
 | 7 | Internal Linking | Built into the pillar/spoke structure of the SEO plan |

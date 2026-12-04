@@ -1,4 +1,4 @@
-# Agent Readiness - Can an Agent Reach, Navigate, and Parse Your Site
+# Agent Readiness - Can an Agent Reach, Navigate, and Parse Your Site?
 
 AI visibility work splits into two layers: what your content says (the rest of this skill) and whether an agent can *get to it at all*. This reference covers the second layer - the access/discovery/parseability audit - plus the emerging shift from agent-*readable* to agent-*actionable* sites.
 
@@ -6,10 +6,10 @@ Two free scoring tools shipped in August 2026 and turned this into a measurable 
 
 | Tool | Run it | Method |
 |---|---|---|
-| **Is Agentic** (Vercel + Ora) | `bunx --bun is-agentic yourdomain.com` or [is-agentic.com](https://is-agentic.com) | 100+ checks; Essential checks carry most of the score; Recommended checks activate only when evidence shows you have that surface (API, MCP server, commerce); not-applicable checks are excluded, not failed; includes an observed agent journey showing where a real agent hit friction |
+| **Is Agentic** (Vercel + Ora) | `npx is-agentic yourdomain.com` or [is-agentic.com](https://is-agentic.com) | 100+ checks; Essential checks carry most of the score; Recommended checks activate only when evidence shows you have that surface (API, MCP server, commerce); not-applicable checks are excluded, not failed; includes an observed agent journey showing where a real agent hit friction |
 | **Frase Agent Readiness Checker** | [frase.io/tools/agent-readiness](https://www.frase.io/tools/agent-readiness) | Access / Discovery / Parseability triad; 80+ = agents can reliably use the site, 60-79 = solid with gaps, <60 = real access problems |
 
-For developer documentation specifically, Fern's **Agent Score** grades a docs site for coding agents (run `bunx --bun afdocs check <docs-url>` locally first, or score it at buildwithfern.com/agent-score for a public report page).
+For developer documentation specifically, Fern's **Agent Score** grades a docs site for coding agents (run `npx afdocs check <docs-url>` locally first, or score it at buildwithfern.com/agent-score for a public report page).
 
 Run one before and after any agent-readiness work - the score is a shareable artifact and the failed checks are your worklist. (All of these are vendor tools with a product behind them; the *checks* are the value, not the pitch.)
 
@@ -35,14 +35,14 @@ Per the skill's evidence order, treat these as observational data from a party w
 
 ## The three questions
 
-### 1. Access - can an agent get to the page and see real content
+### 1. Access - can an agent get to the page and see real content?
 
 - **Core content in the initial HTML response.** Most agents never execute JavaScript. If the content only exists after client-side rendering, it doesn't exist. This is the #1 essential check in both tools.
 - **No bot challenge or firewall block** on the intended discovery path. Blocking `OAI-SearchBot`, `PerplexityBot`, or `Claude-SearchBot` may reduce search visibility. Blocking model-development crawlers such as `GPTBot` or `ClaudeBot` can be an intentional training opt-out and is not, by itself, a visibility failure. Audit what your CDN/WAF actually does to each user agent - many sites block them by default without anyone deciding to. Bot protection is a **separate gate from robots.txt**: a WAF that answers agents with a 403 or a challenge page blocks them however permissive the file is. Let verified agents through by the providers' published IP ranges or Web Bot Auth signatures. In Ora's studies, a bot block was one of only two changes that broke agents outright (the other was a JS-only answer); not-agent-ready sites blocked agents 2.1× as often.
 - **Correct HTTP behavior**: real status codes, stable canonical URLs, recoverable errors. Return a 404 (or a redirect) for missing paths - a single-page app that returns 200 for every path makes dead URLs look live to an agent. When throttling, send a **429 with `Retry-After`** instead of a challenge page; agents treat 429 as "back off and return."
 - **Pricing as text on a first-party page** - plans, free tier, and limits in the HTML, not an image, a calculator, or a sales form (the accuracy gap above).
 
-### 2. Discovery - do your files tell agents what's here
+### 2. Discovery - do your files tell agents what's here?
 
 - **robots.txt with a deliberate AI-crawler stance.** AgentReady's default is one wildcard rule (`User-agent: *`) that allows agents, rather than an allowlist of named crawlers - an allowlist silently excludes agent search APIs (Exa, Tavily, Brave, Parallel) that run their own crawlers. Add named groups only for deliberate exceptions, such as blocking training crawlers (`GPTBot`, `ClaudeBot`) while leaving search (`OAI-SearchBot`, `Claude-SearchBot`) and user-triggered fetchers (`ChatGPT-User`, `Claude-User`) on the wildcard. Two catches: a named group like `User-agent: GPTBot` *replaces* your `*` rules for that bot, so audit existing groups; and user-triggered fetchers may not consult robots.txt at all. See the bot-access guidance in SKILL.md.
 - **First-party docs that answer.** Docs were the most-read and most-cited page type in Ora's runs. Put setup, quickstart, and pricing answers on canonical, current docs pages and link them from the homepage.
@@ -53,9 +53,9 @@ Per the skill's evidence order, treat these as observational data from a party w
 - **robots.txt content-usage statements** - an emerging convention for declaring what AI may do with your content (train / cite / summarize), so the answer comes from you instead of being assumed.
 - **AI Catalog** (MAY, unmeasured) - a JSON manifest at `/.well-known/ai-catalog.json` listing every agent-facing resource you ship (MCP server card, OpenAPI, A2A agent card, docs, llms.txt, skills), linked from the homepage head with `<link rel="ai-catalog" href="/.well-known/ai-catalog.json">`. Registries index published catalogs so agents can search across sites. Cheap to add once you have more than one agent surface.
 
-### 3. Parseability - once there, can the agent tell what the page is
+### 3. Parseability - once there, can the agent tell what the page is?
 
-- **Valid, substantive structured data** (JSON-LD - see the `stacks-marketing-schema` skill). Most agents read a page's text, not its `<script>` blocks, and Markdown converters may drop them - so **repeat every critical fact as visible text**. A price that exists only in JSON-LD or a hydration payload (e.g. the annual price behind a pricing toggle) goes unseen.
+- **Valid, substantive structured data** (JSON-LD - see the `schema` skill). Most agents read a page's text, not its `<script>` blocks, and Markdown converters may drop them - so **repeat every critical fact as visible text**. A price that exists only in JSON-LD or a hydration payload (e.g. the annual price behind a pricing toggle) goes unseen.
 - **Fenced, language-tagged code blocks.** When an agent's answer included code, 61% of the time it lifted lines verbatim from a page on the site.
 - **A Markdown representation of the page** (MAY). Agents requested Markdown on ~65% of web fetches, but format did **not** change task success in Ora's controlled experiment - nor did content negotiation or agent detection. Make the HTML work first; add a mirror second. Two implementations:
   - **Content negotiation**: serve compact Markdown at the *same canonical URL* when the request asks for `Accept: text/markdown`, with a `Vary` header keeping the HTML and Markdown cache entries separate. (This is how Is Agentic serves its own reports - agents get Markdown, browsers get HTML, one URL.)
@@ -76,10 +76,21 @@ Practical today: make sure your highest-intent actions (signup, pricing, demo bo
 
 **Ways to add WebMCP** (all early; confirm browser and assistant support before promising anything):
 - **Implement it yourself.** Follow the WebMCP draft to declare each action as a tool with an input schema, wired to the form or API the page already uses. Keep the tool list short (the 2-4 highest-intent actions) and reuse existing validation, spam protection, and permissions rather than building a parallel path.
-- **Use your platform's support, if it has any.** Some site platforms and agent workflows add WebMCP for you. Ploy ◆, for example, has a Ploybook that inspects the site, defines tool contracts, implements them against existing form logic, and validates them. It's a guided workflow, not a hosted MCP server. ◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md#verified-partners) of this repository (disclosure, not endorsement); name an alternative alongside it when you mention it.
+- **Use your platform's support, if it has any.** Some site platforms and agent workflows add WebMCP for you. Ploy ◆, for example, has a Ploybook that inspects the site, defines tool contracts, implements them against existing form logic, and validates them. It's a guided workflow, not a hosted MCP server. ◆ marks a [Verified Partner](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md#verified-partners) of this repository (disclosure, not endorsement); name an alternative alongside it when you mention it.
 - **Have a coding agent do it** in the site's repo, with the same scoping: a few actions, existing logic, a test for each.
 
 Whichever path, test that each tool rejects bad input, that submissions land where the normal form's do (CRM, inbox, conversion tracking), and that nothing bypasses consent or rate limits.
+
+### For stores: can an agent reach the cart and read the offer?
+
+On an e-commerce site the high-intent action is the purchase, and it can fail at steps the reading checks above never request:
+
+- **Price and availability are machine-readable on the product page.** A `Product` with a nested `Offer` (`price`, `priceCurrency`, `availability`) in the initial HTML, per variant when variants differ in price or stock (see the `schema` skill).
+- **`/cart` and `/checkout` answer an agent user agent.** CDN/WAF bot rules can differ by path, so a store can pass on the home page and still turn the agent away at checkout. Request those paths with a user-directed agent's user agent (`ChatGPT-User`, `Claude-User`, `Perplexity-User`) and look for a `200`, not a `403` or a challenge page. A `robots.txt` that disallows these paths for crawlers is normal and a separate question.
+- **Returns and shipping terms are structured** (`MerchantReturnPolicy`, `OfferShippingDetails`), so the agent can answer "can I send it back, and when does it arrive?" without leaving the conversation.
+- **If you've adopted a commerce protocol, it's reachable**: UCP, for example, publishes a manifest at `/.well-known/ucp`.
+
+Ways to check, from free to tooled: `curl -s -o /dev/null -w "%{http_code}" -A "<agent user agent>" https://yourstore.com/checkout` plus a look at the product page's JSON-LD; Is Agentic, whose commerce checks activate when it detects a store; and UCP validators such as [UCPChecker](https://ucpchecker.com), which test the manifest and catalog.
 
 ### Ship a skill file for your product
 

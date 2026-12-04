@@ -66,13 +66,13 @@ The template renders entirely from a JSON block near the top of the file - `<scr
 
 ### The frame storyboard = a carousel narrative arc
 
-A concept's `frames` are its storyboard. Label each frame by the *job it does*, not its content - `Hook`, `The problem`, `The results`, `The ask`. This is the same narrative-arc thinking as the carousel frameworks: a proof-led concept is literally Hook → Problem → Mechanism → Results → Context → Ask. For the five reusable carousel arcs (Value-Stack, Problem-Proof, Hack List, Rant Callout, Demo Walkthrough), see `carousel-frameworks.md` in the **stacks-marketing-social** skill and pick the arc that fits the angle before writing frames.
+A concept's `frames` are its storyboard. Label each frame by the *job it does*, not its content - `Hook`, `The problem`, `The results`, `The ask`. This is the same narrative-arc thinking as the carousel frameworks: a proof-led concept is literally Hook → Problem → Mechanism → Results → Context → Ask. For the five reusable carousel arcs (Value-Stack, Problem-Proof, Hack List, Rant Callout, Demo Walkthrough), see `carousel-frameworks.md` in the **social** skill and pick the arc that fits the angle before writing frames.
 
 ### Images vs. placeholders
 
 Every frame renders one of two ways:
-- **`stacks-marketing-image` provided** - the real creative (from the Mode 3 `images/` folder or a data URI) fills the frame.
-- **`stacks-marketing-image` omitted** - a styled placeholder shows the frame `label` + `prompt`. This is the intended state for concepts that are copy + image-prompt but not yet rendered to image - the review page is useful *before* images exist, and stays useful as they get filled in.
+- **`image` provided** - the real creative (from the Mode 3 `images/` folder or a data URI) fills the frame.
+- **`image` omitted** - a styled placeholder shows the frame `label` + `prompt`. This is the intended state for concepts that are copy + image-prompt but not yet rendered to image - the review page is useful *before* images exist, and stays useful as they get filled in.
 
 Remote and protocol-relative image URLs are blocked, including URL spellings the browser normalizes. Download authorized creative assets into the local `images/` folder and keep paths relative when hosting or sharing; hosted relative assets still load from that host. This restriction applies to the supplied image sources, not a sandbox for arbitrary edits to the HTML or an assurance about a hosting server.
 
@@ -94,7 +94,7 @@ The `DATA` lives in a `<script type="application/json" id="review-data">` block 
 ## Producing and delivering it
 
 1. Copy `assets/creative-review-template.html` into the batch's output folder as `review.html` (e.g. `outputs/YYYY-MM-DD/review.html`).
-2. Replace the `DATA` object with the real project - concepts, frames, copy, grounding. Populate `stacks-marketing-image` paths for any frames you've rendered (keep them relative to the html file so the folder stays portable).
+2. Replace the `DATA` object with the real project - concepts, frames, copy, grounding. Populate `image` paths for any frames you've rendered (keep them relative to the html file so the folder stays portable).
 3. Verify it renders: open it in a browser, click through every concept tab, both platform and handle toggles, and each frame in the storyboard.
 4. Deliver: hand off the folder (html + `images/`), or host it. For a client link, `vercel deploy` or any static host works - it's a single page with local assets.
 

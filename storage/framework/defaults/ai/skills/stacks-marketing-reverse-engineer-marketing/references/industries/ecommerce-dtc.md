@@ -73,14 +73,14 @@ With approval, under the user's real identity, and with a purchase budget the us
 
 | Play | Run it with |
 |---|---|
-| High-volume creative testing with proven hooks | **stacks-marketing-ad-creative**, **stacks-marketing-ads** |
-| Email capture popup and welcome offer | **stacks-marketing-popups**, **stacks-marketing-emails** |
-| Cart abandonment and post-purchase flows | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Bundles, thresholds, and subscribe-and-save | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Creator and affiliate program | **stacks-marketing-influencer-marketing**, **stacks-marketing-referrals** |
-| Product drop and sale calendar | **stacks-marketing-launch**, **stacks-marketing-plan** |
-| Collection and category pages for search | **stacks-marketing-programmatic-seo**, **stacks-marketing-seo-audit** |
-| Product page and checkout conversion | **stacks-marketing-cro** |
+| High-volume creative testing with proven hooks | **ad-creative**, **ads** |
+| Email capture popup and welcome offer | **popups**, **emails** |
+| Cart abandonment and post-purchase flows | **emails**, **sms** |
+| Bundles, thresholds, and subscribe-and-save | **offers**, **pricing** |
+| Creator and affiliate program | **influencer-marketing**, **referrals** |
+| Product drop and sale calendar | **launch**, **marketing-plan** |
+| Collection and category pages for search | **programmatic-seo**, **seo-audit** |
+| Product page and checkout conversion | **cro** |
 
 ## Metrics to Ask About
 

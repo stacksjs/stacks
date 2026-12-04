@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Signup"
+  short_description: "the user wants to optimize signup, registration, account creation, or trial activation flows"
+policy:
+  allow_implicit_invocation: false

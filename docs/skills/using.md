@@ -18,10 +18,11 @@ directories your agent actually looks for:
 | Agent | Reads |
 |---|---|
 | Claude Code | `AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.claude/launch.json` |
-| OpenAI Codex CLI | `AGENTS.md` |
+| OpenAI Codex CLI | `AGENTS.md`, `.agents/skills` (plus `agents/openai.yaml` per skill) |
+| Antigravity | `AGENTS.md`, `.agents/skills` |
 | Cursor | `AGENTS.md`, `.cursor/rules` |
 | GitHub Copilot | `AGENTS.md`, `.github/copilot-instructions.md` |
-| Gemini CLI | `AGENTS.md`, `GEMINI.md` |
+| Gemini CLI | `AGENTS.md`, `GEMINI.md`, `.agents/skills` |
 
 ### Symlink or copy
 
@@ -41,23 +42,23 @@ re-points them.
 ### What gets committed
 
 Only `AGENTS.md`. It is shared guidance every agent reads, so it belongs in
-review. `.claude/`, `.codex/`, `.cursor/`, `.gemini/` and
+review. `.agents/skills/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/` and
 `.github/copilot-instructions.md` are gitignored and regenerated on demand,
 because which agent a developer uses is their own choice.
 
 ## How a skill fires
 
-Most skills are **model-invoked**. They carry a `description` written for the
-agent, and the agent reads it every turn and reaches for the skill when the task
-matches. You do not have to name them. That description is the whole trigger, so
-its wording decides how reliably the skill fires, which is why
-[Writing for agents](/skills/craft/writing-for-agents) spends most of its length
-on pointers.
+Most skills are **model-invoked**. They carry a concise `description` written
+for the agent, and the agent reads it every turn and reaches for the skill when
+the task matches. You do not have to name them. Descriptions stay tight so the
+full pack fits cleanly inside Claude Code's, Codex's, and Antigravity's
+metadata budgets without silent truncation.
 
-A few are **user-invoked**: they set `disable-model-invocation: true`, carry no
-model-facing description, cost nothing in context, and only fire when you type
-them. [Flow](/skills/craft/flow) and [Handoff](/skills/craft/handoff) are the
-two bundled examples.
+User-invoked skills set `disable-model-invocation: true` in `SKILL.md` and
+`allow_implicit_invocation: false` in `agents/openai.yaml` (so Codex honors the
+same boundary). They spend zero always-loaded context and only fire when you
+call them directly or when a router skill such as `stacks-marketing` or
+`stacks-flow` points the agent at them.
 
 Either kind can be called by name:
 

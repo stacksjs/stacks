@@ -1,6 +1,6 @@
 ---
 name: stacks-pagination
-description: Use when returning database pages, simple or cursor feeds, building pagination links, or adapting upstream paginator results. Covers @stacksjs/pagination, ORM pagination and the native UI helper contract.
+description: Use for offset, simple, and cursor database pagination, pagination links, and UI controls. Covers @stacksjs/pagination.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

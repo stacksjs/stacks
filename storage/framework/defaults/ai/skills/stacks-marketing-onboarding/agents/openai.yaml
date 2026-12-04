@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Onboarding"
+  short_description: "the user wants to optimize post-signup onboarding, user activation, first-run experience,..."
+policy:
+  allow_implicit_invocation: false

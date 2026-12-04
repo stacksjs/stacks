@@ -8,7 +8,7 @@ description: "Plan a huge chunk of work (more than one agent session can hold) a
 
 Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/wayfinder).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/wayfinder).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

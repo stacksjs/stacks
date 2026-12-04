@@ -15,7 +15,7 @@ Only market what customers can use today. Anything behind a flag, in internal be
 
 ## Translate before you write
 
-Engineering changes are described by what changed in the code. Customers care about what changed for them. For each change, write one line: **"You can now _**"**or**"**_no longer___."** If you can't fill that in, the change is invisible to customers. Refactors, dependency bumps, CI, and test changes go in no marketing output at all.
+Engineering changes are described by what changed in the code. Customers care about what changed for them. For each change, write one line: **"You can now ___"** or **"___ no longer ___."** If you can't fill that in, the change is invisible to customers. Refactors, dependency bumps, CI, and test changes go in no marketing output at all.
 
 Then group the visible changes with the tiers in the Ongoing Launch Strategy section of `SKILL.md`:
 
@@ -36,9 +36,9 @@ Several medium changes that share a theme ("five improvements to reporting") can
 
 ## Watch for marketing that just became wrong
 
-Every shipped change can also make an existing claim false: a new limit, a renamed plan, a removed integration, a price change. Check the site, docs, comparison pages, and ads for statements the change contradicts. On a schedule, this is the claim-drift loop in `stacks-marketing-loops`.
+Every shipped change can also make an existing claim false: a new limit, a renamed plan, a removed integration, a price change. Check the site, docs, comparison pages, and ads for statements the change contradicts. On a schedule, this is the claim-drift loop in `marketing-loops`.
 
-New capabilities also open new search demand. A new integration can deserve its own page ("[Product] + [Tool] integration"), and a new feature can answer queries or comparisons the product couldn't win before. Add those to the content backlog (see `stacks-marketing-content-strategy` and `stacks-marketing-competitors`).
+New capabilities also open new search demand. A new integration can deserve its own page ("[Product] + [Tool] integration"), and a new feature can answer queries or comparisons the product couldn't win before. Add those to the content backlog (see `content-strategy` and `competitors`).
 
 ## Weekly digest format
 
@@ -77,8 +77,8 @@ Use Keep a Changelog headings (Added, Changed, Deprecated, Removed, Fixed, Secur
 ## Writing the drafts
 
 - **Changelog:** one line per change, written for a customer and in past or present tense. Link docs for anything non-obvious.
-- **Blog post (major only):** the problem the customer had, what changed, how to use it (with screenshots), and who it's for. The `stacks-marketing-copywriting` skill covers structure; its AI-tell rules apply.
-- **Email:** lead with the change for that segment; one call to action that takes them to the feature. See `stacks-marketing-emails`.
-- **Social:** one concrete detail per post, with a screenshot or 10-second clip of the feature doing it. See `stacks-marketing-social`.
+- **Blog post (major only):** the problem the customer had, what changed, how to use it (with screenshots), and who it's for. The `copywriting` skill covers structure; its AI-tell rules apply.
+- **Email:** lead with the change for that segment; one call to action that takes them to the feature. See `emails`.
+- **Social:** one concrete detail per post, with a screenshot or 10-second clip of the feature doing it. See `social`.
 
 Drafts are staged for a human to review and send. Nothing in this workflow publishes on its own.

@@ -378,7 +378,7 @@ Run this on every edit, after the sweeps. A reader who spots an AI tell tends to
 
 **Leave these alone:** FAQ questions, a single "No card required" by the CTA, a list of three when there really are three features, and a clause after a comma that adds a new fact ("Imports run nightly, keeping your existing IDs").
 
-For the full blacklist with examples, use the **stacks-marketing-copywriting** skill's AI-tells reference.
+For the full blacklist with examples, use the **copywriting** skill's AI-tells reference.
 
 ---
 

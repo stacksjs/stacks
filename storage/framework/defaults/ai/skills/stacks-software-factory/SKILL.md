@@ -1,6 +1,6 @@
 ---
 name: stacks-software-factory
-description: Use when designing recurring agent work - ticket sources, orchestration, runners, Git integration, human review and observability. Covers engineering workflow architecture.
+description: Use when designing recurring agent pipelines - ticket sources, tasks, triggers, runners, Git host, review brakes, and observability.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

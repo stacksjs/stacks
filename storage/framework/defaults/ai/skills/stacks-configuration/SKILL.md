@@ -1,6 +1,6 @@
 ---
 name: stacks-configuration
-description: Use when setting up or modifying Stacks project-level configuration - bunfig.toml preload order, the tsconfig chain and TypeScript 7 / tsgo type checking, workspace configuration, .env setup, package.json scripts, system requirements (Bun >= 1.3.0, SQLite >= 3.47.2), or the project bootstrap process. For individual feature configs (database, email, auth, etc.), see the specific package skills instead.
+description: Use for project-level config - bunfig.toml preload order, tsconfig/tsgo chain, workspaces, .env, scripts, and bootstrap. Covers Bun >= 1.3.0 project setup.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -143,12 +143,12 @@ bun run build:reset  # full clean rebuild
 
 ## Gotchas
 - `bunfig.toml` MUST have `linker = "hoisted"` when better-dx is installed
-- **Preload order is load-bearing** — the env plugin decrypts `.env` before the
+- **Preload order is load-bearing** - the env plugin decrypts `.env` before the
   preloader reads it. Swapping them breaks encrypted config
 - The stx plugin belongs under `[serve.static]`, not `[serve]`
 - **One tsconfig in the root.** Adding a second (a `tsconfig.framework.json`, say)
   splits the source of truth. Point scripts at the framework's config by path
   instead
 - Workspace excludes prevent `node_modules` and `dist` from being treated as packages
-- `.env` is auto-loaded by Bun — no dotenv package needed
+- `.env` is auto-loaded by Bun - no dotenv package needed
 - Generate APP_KEY before deployment: `buddy key:generate`

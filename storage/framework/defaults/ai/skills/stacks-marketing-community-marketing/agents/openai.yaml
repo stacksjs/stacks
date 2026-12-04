@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Community Marketing"
+  short_description: "working on community marketing. Build and leverage online communities to drive product..."
+policy:
+  allow_implicit_invocation: false

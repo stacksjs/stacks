@@ -1,6 +1,6 @@
 ---
 name: stacks-prototype
-description: Use when a design question needs a runnable answer rather than an argument - does this state model hold up, what should this page look like, is this API shape right. Builds throwaway code that answers one question, either a single shareable HTML demo or several stx view variants.
+description: Use when a design question needs throwaway runnable code - a shareable HTML state-model demo or contrasting stx view variants.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -17,7 +17,7 @@ Attribution *models* (see `attribution-models.md`) split credit *within* your tr
 
 ## MTA - multi-touch attribution
 
-**What it is:** the user-level approach most marketers mean by "stacks-marketing-attribution" - join a person's touches, apply first/linear/position/data-driven credit.
+**What it is:** the user-level approach most marketers mean by "attribution" - join a person's touches, apply first/linear/position/data-driven credit.
 
 **Where it shines:** day-to-day, tactical decisions. "Is this campaign showing up on converting journeys?" Fast, granular, cheap if your tracking exists.
 

@@ -1,6 +1,6 @@
 ---
 name: stacks-sites
-description: Use when resolving multi-site tenants by host, provisioning sites, scoping queries, or authorizing site-owned content. Covers @stacksjs/sites and config/sites.ts.
+description: Use for multi-site host tenant resolution, provisioning, scoped queries, and authorization. Covers @stacksjs/sites and config/sites.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-unslop
-description: Use when auditing AI-sounding prose, suggesting minimal edits, learning a writer's voice, or rewriting in that voice - cleanup, rewrite, teach, and mimic. Covers factual preservation and contextual prose review in docs/, content/, and user-visible Stacks copy.
+description: Use for contextual prose audits, minimal sentence edits, and teach/mimic voice cards preserving exact facts. Covers docs/, content/, and Stacks copy.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-middleware
-description: Use when working with middleware in a Stacks application - defining middleware, applying to routes, middleware aliases, parameterized middleware, groups, or the middleware execution pipeline. Covers the Middleware class, app/Middleware.ts alias registry, and the default middleware files.
+description: Use for HTTP middleware - defining classes, parameterized middleware, groups, and execution pipeline. Covers app/Middleware/ and app/Middleware.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

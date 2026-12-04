@@ -20,7 +20,7 @@ describe('upstream skill ports', () => {
     expect(manifest.schemaVersion).toBe(1)
     expect(manifest.sources.map(source => [source.repository, source.skills.length])).toEqual([
       ['coreyhaines31/marketingskills', 53],
-      ['mattpocock/skills', 39],
+      ['mattpocock/skills', 40],
     ])
 
     for (const source of manifest.sources) {

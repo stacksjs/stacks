@@ -104,6 +104,6 @@ Return:
 5. Context budget and source-grounded answer-test results.
 6. Artifact/install status, update owner, and distribution plan.
 
-For library planning use **stacks-marketing-content-strategy**; for capture and promotion use **stacks-marketing-lead-magnets**; for public-site agent access and AI search use **stacks-marketing-ai-seo**. This skill creates the archive-derived agent artifact.
+For library planning use **content-strategy**; for capture and promotion use **lead-magnets**; for public-site agent access and AI search use **ai-seo**. This skill creates the archive-derived agent artifact.
 
 Scope requested in [issue #432](https://github.com/coreyhaines31/marketingskills/issues/432).

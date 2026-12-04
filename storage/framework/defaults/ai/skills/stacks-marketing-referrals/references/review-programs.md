@@ -88,9 +88,9 @@ Return a concise program or response packet with:
 
 ## Tools and Handoffs
 
-For configured API access, consult [Trustpilot](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/trustpilot.md), [G2](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/integrations/g2.md), and the [tool registry](https://github.com/coreyhaines31/marketingskills/blob/96798cf38736ecdba015a1d2b0521b0c8f8f41dd/tools/REGISTRY.md#reviews). These guides describe different capabilities; do not infer that a read API can create invitations or public replies. Dashboard workflows and a simple private spreadsheet can be sufficient. Do not require a paid tool for a single response.
+For configured API access, consult [Trustpilot](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/trustpilot.md), [G2](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/g2.md), and the [tool registry](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/REGISTRY.md#reviews). These guides describe different capabilities; do not infer that a read API can create invitations or public replies. Dashboard workflows and a simple private spreadsheet can be sufficient. Do not require a paid tool for a single response.
 
-- **stacks-marketing-customer-research** - mine themes and language from existing reviews; do not turn research selection into invitation gating.
+- **customer-research** - mine themes and language from existing reviews; do not turn research selection into invitation gating.
 - **cro / copywriting** - present permissioned proof on conversion pages.
 - **ad-creative / sales-enablement** - adapt approved testimonial assets to ads and sales material.
-- **stacks-marketing-public-relations** - coordinate crisis statements when a reputation issue exceeds individual response scope.
+- **public-relations** - coordinate crisis statements when a reputation issue exceeds individual response scope.

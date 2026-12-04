@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Calendly conversion detection (MIT)
  *  Detects: meeting booked. Pushes dataLayer event: calendly_event_scheduled
  *  From the conversion-tracking skill in Marketing Skills */

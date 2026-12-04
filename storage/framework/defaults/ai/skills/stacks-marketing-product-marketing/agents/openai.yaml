@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Product Marketing"
+  short_description: "the user wants to create or update their product marketing context document"
+policy:
+  allow_implicit_invocation: false

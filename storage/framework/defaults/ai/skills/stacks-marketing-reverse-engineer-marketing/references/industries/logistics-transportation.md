@@ -68,13 +68,13 @@ Load this pack for freight brokers, 3PLs and fulfillment providers, trucking car
 
 | Play | Run it with |
 |---|---|
-| A driver recruiting funnel with clear pay, fast apply, and follow-up by text | **stacks-marketing-signup**, **stacks-marketing-sms** |
-| Lane and city pages for shipper searches ("[city] to [city] freight") | **stacks-marketing-programmatic-seo** |
-| Instant quote tools for shippers | **stacks-marketing-free-tools**, **stacks-marketing-cro** |
-| RFP and routing-guide pursuit lists for target shippers | **stacks-marketing-prospecting**, **stacks-marketing-sales-enablement** |
-| Ecommerce platform integrations and app listings for fulfillment | **stacks-marketing-co-marketing**, **stacks-marketing-directory-submissions** |
-| Carrier referral and loyalty programs | **stacks-marketing-referrals** |
-| Shipper case studies by vertical | **stacks-marketing-sales-enablement** |
+| A driver recruiting funnel with clear pay, fast apply, and follow-up by text | **signup**, **sms** |
+| Lane and city pages for shipper searches ("[city] to [city] freight") | **programmatic-seo** |
+| Instant quote tools for shippers | **free-tools**, **cro** |
+| RFP and routing-guide pursuit lists for target shippers | **prospecting**, **sales-enablement** |
+| Ecommerce platform integrations and app listings for fulfillment | **co-marketing**, **directory-submissions** |
+| Carrier referral and loyalty programs | **referrals** |
+| Shipper case studies by vertical | **sales-enablement** |
 
 ## Metrics to Ask About
 

@@ -84,6 +84,7 @@ describe('AI providers', () => {
     expect(AI_PROVIDERS.map(provider => provider.id)).toEqual([
       'claude',
       'codex',
+      'antigravity',
       'cursor',
       'copilot',
       'gemini',
@@ -97,10 +98,34 @@ describe('AI providers', () => {
 
   it('recognises known provider ids and rejects anything else', () => {
     expect(isAiProvider('claude')).toBeTrue()
+    expect(isAiProvider('codex')).toBeTrue()
+    expect(isAiProvider('antigravity')).toBeTrue()
     expect(isAiProvider('gemini')).toBeTrue()
     expect(isAiProvider('Claude')).toBeFalse()
     expect(isAiProvider('copilot-chat')).toBeFalse()
     expect(isAiProvider('')).toBeFalse()
+  })
+
+  it('installs .agents/skills for codex, antigravity, and gemini', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'stacks-agents-skills-'))
+    const previousCwd = process.cwd()
+    const defaults = frameworkPath('defaults/ai')
+
+    try {
+      cpSync(defaults, join(scratch, 'storage/framework/defaults/ai'), { recursive: true })
+      process.chdir(scratch)
+
+      for (const provider of ['codex', 'antigravity', 'gemini'] as const) {
+        setupAiProvider(provider)
+        expect(existsSync(join(scratch, '.agents/skills/stacks-native/SKILL.md'))).toBeTrue()
+        expect(existsSync(join(scratch, '.agents/skills/stacks-flow/agents/openai.yaml'))).toBeTrue()
+      }
+      expect(existsSync(join(scratch, 'GEMINI.md'))).toBeTrue()
+    }
+    finally {
+      process.chdir(previousCwd)
+      rmSync(scratch, { recursive: true, force: true })
+    }
   })
 })
 

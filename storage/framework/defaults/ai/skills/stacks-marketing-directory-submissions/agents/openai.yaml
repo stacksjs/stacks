@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Directory Submissions"
+  short_description: "the user wants to submit their product to startup, SaaS, AI, agent, MCP, no-code, or review..."
+policy:
+  allow_implicit_invocation: false

@@ -65,13 +65,13 @@ Load this pack when the target provides care for people: senior living, home car
 
 | Play | Run it with |
 |---|---|
-| Guides for family decision makers (paying for care, choosing care) | **stacks-marketing-content-strategy**, **stacks-marketing-lead-magnets** |
-| Location pages with ratings, licensing, and real staff | **stacks-marketing-programmatic-seo**, **stacks-marketing-schema** |
-| Tour and open house program with follow-up | **stacks-marketing-events**, **stacks-marketing-emails** |
-| Professional referral partner program | **stacks-marketing-co-marketing**, **stacks-marketing-sales-enablement** |
-| Review program for families after move-in or enrollment | **stacks-marketing-referrals** |
-| Waitlist and capacity messaging for full locations | **stacks-marketing-cro**, **stacks-marketing-copywriting** |
-| Caregiver recruiting as a marketing channel | **stacks-marketing-ads**, **stacks-marketing-social** |
+| Guides for family decision makers (paying for care, choosing care) | **content-strategy**, **lead-magnets** |
+| Location pages with ratings, licensing, and real staff | **programmatic-seo**, **schema** |
+| Tour and open house program with follow-up | **events**, **emails** |
+| Professional referral partner program | **co-marketing**, **sales-enablement** |
+| Review program for families after move-in or enrollment | **referrals** |
+| Waitlist and capacity messaging for full locations | **cro**, **copywriting** |
+| Caregiver recruiting as a marketing channel | **ads**, **social** |
 
 ## Metrics to Ask About
 

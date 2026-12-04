@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks To Questionnaire"
+  short_description: "Turn a decision you can't fully answer into a questionnaire for someone else to fill in"
+policy:
+  allow_implicit_invocation: false

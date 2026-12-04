@@ -1,6 +1,6 @@
 ---
 name: stacks-push
-description: Use when implementing push notifications in Stacks - sending via Expo Push Service or Firebase Cloud Messaging (FCM v1 API), configuring push drivers, batch sending, multicast, topic subscriptions, push notification payloads, token validation, receipt checking, native APNs, or updating a Live Activity from the server. Covers @stacksjs/push.
+description: Use for push notifications - Expo Push, FCM v1, APNs, Live Activities, batch/multicast, topics, and receipts. Covers @stacksjs/push.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-retro
-description: Use for a retrospective on Stacks work - proposing concrete improvements to the agent's environment (navigation pointers, automated checks, AGENTS.md, skills, tool economy) from what actually went wrong, backed by git-derived session data. Invoke with /stacks-retro.
+description: Use after a session to turn real friction and git history into concrete environment improvements (AGENTS.md, skills, checks, tooling).
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

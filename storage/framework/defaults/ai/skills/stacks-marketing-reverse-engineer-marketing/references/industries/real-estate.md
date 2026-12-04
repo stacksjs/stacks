@@ -68,13 +68,13 @@ Load this pack when the target is a brokerage or agent team, a proptech company,
 
 | Play | Run it with |
 |---|---|
-| Neighborhood and city page family with local data | **stacks-marketing-programmatic-seo**, **stacks-marketing-content-strategy** |
-| Seller valuation tool as a lead magnet | **stacks-marketing-free-tools**, **stacks-marketing-lead-magnets** |
-| Fast lead routing and follow-up sequences | **stacks-marketing-revops**, **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Agent recruiting page and offer | **stacks-marketing-product-marketing**, **stacks-marketing-offers** |
-| Market update video series | **stacks-marketing-video**, **stacks-marketing-social** |
-| Review program per agent | **stacks-marketing-referrals** |
-| Local schema on listing and office pages | **stacks-marketing-schema** |
+| Neighborhood and city page family with local data | **programmatic-seo**, **content-strategy** |
+| Seller valuation tool as a lead magnet | **free-tools**, **lead-magnets** |
+| Fast lead routing and follow-up sequences | **revops**, **emails**, **sms** |
+| Agent recruiting page and offer | **product-marketing**, **offers** |
+| Market update video series | **video**, **social** |
+| Review program per agent | **referrals** |
+| Local schema on listing and office pages | **schema** |
 
 ## Metrics to Ask About
 

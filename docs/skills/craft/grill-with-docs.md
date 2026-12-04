@@ -8,7 +8,7 @@ description: "A relentless interview to sharpen a plan or design, which also cre
 
 A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/grill-with-docs).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/grill-with-docs).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

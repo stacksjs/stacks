@@ -5,17 +5,13 @@
 
 You help users create and maintain a product marketing context document. This captures foundational positioning and messaging information that other marketing skills reference, so users don't repeat themselves.
 
-Use the project's established document location. For a new saved brief in Stacks,
-default to `docs/marketing/product-marketing.md`.
+The document is stored at `.agents/product-marketing.md`.
 
 ## Workflow
 
 ### Step 1: Check for Existing Context
 
-First, check the document location named by the user or project, then
-`docs/marketing/product-marketing.md`. Also read `.agents/product-marketing.md`,
-`.claude/product-marketing.md`, and the legacy `product-marketing-context.md`
-when present. Reuse an existing brief instead of migrating it merely to run a skill.
+First, check if `.agents/product-marketing.md` already exists. Also check `.claude/product-marketing.md` and the legacy filename `product-marketing-context.md` (in either `.agents/` or `.claude/`) for older setups - if found anywhere other than `.agents/product-marketing.md`, offer to move it to the canonical location.
 
 **If it exists:**
 - Read it and summarize what's captured - note its current **Document version** and the last few **Changelog** entries so the user sees where the doc stands and what's changed recently
@@ -128,7 +124,7 @@ Build this from copy that already performed and from the founder's own writing, 
 - Current metrics (if known)
 
 ### 13. Paid Ads (optional, only if they run ads)
-The **stacks-marketing-ads** skill reads this so the user doesn't re-explain the account every session.
+The **ads** skill reads this so the user doesn't re-explain the account every session.
 - Margin reality: the target CPA or ROAS that keeps the business profitable, and the hard floor (the ROAS below which, or CPA above which, to flag immediately)
 - Budget and pacing: monthly budget and acceptable daily variance
 - Conversion truth: which conversion actions count and what each is worth, known tracking weaknesses (lag, double counting, offline gaps), and what separates a good lead from a form fill
@@ -284,7 +280,7 @@ After gathering information, create `.agents/product-marketing.md` with this str
   - Use today's date in ISO form (YYYY-MM-DD) for the entry and `Last updated`.
   - **Pure typo-only fix:** don't bump the version or add a changelog entry - just save the correction. Every other change bumps the version and gets an entry. When the change is a real repositioning, say so plainly - downstream skills will now generate against the new context.
 - Save to `.agents/product-marketing.md`
-- Tell them: "Other marketing skills will now use this context automatically. The Changelog at the bottom tracks every revision - check it to see how your positioning has evolved. Run `/stacks-marketing-product-marketing` anytime to update it."
+- Tell them: "Other marketing skills will now use this context automatically. The Changelog at the bottom tracks every revision - check it to see how your positioning has evolved. Run `/product-marketing` anytime to update it."
 
 ---
 
@@ -307,7 +303,7 @@ The Changelog records how the document changed. **Learnings** records what the t
 
 **When to retire an entry:** a later test contradicts it, the product or market changed underneath it (new pricing, new ICP), or it hasn't been relevant for two quarters. Change the status to `retired` and add a line saying why, rather than deleting it, so nobody re-tests a settled question. Move retired rows to the bottom, and archive them once the table passes about 20 active rows.
 
-**Who writes it:** any skill that finishes a test, campaign, or postmortem may propose a row. Show the proposed row to the user and add it on approval, with a version bump and a Changelog line like any other substantive change. Loops that run on a schedule do this through their session-end step (see **stacks-marketing-loops**).
+**Who writes it:** any skill that finishes a test, campaign, or postmortem may propose a row. Show the proposed row to the user and add it on approval, with a version bump and a Changelog line like any other substantive change. Loops that run on a schedule do this through their session-end step (see **marketing-loops**).
 
 ---
 

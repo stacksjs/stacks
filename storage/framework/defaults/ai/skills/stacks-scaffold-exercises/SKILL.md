@@ -1,6 +1,6 @@
 ---
 name: stacks-scaffold-exercises
-description: Use when scaffolding exercises, problem/solution variants, explainers, or a course section with TypeScript examples. Covers exercise layouts and Bun/pickier verification.
+description: Use when scaffolding course exercises, problem/solution stubs, and explainers verified with Bun and Pickier.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

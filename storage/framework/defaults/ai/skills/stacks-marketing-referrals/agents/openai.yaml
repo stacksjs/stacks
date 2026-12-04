@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Referrals"
+  short_description: "the user wants to create, optimize, or analyze a referral program, affiliate program, or..."
+policy:
+  allow_implicit_invocation: false

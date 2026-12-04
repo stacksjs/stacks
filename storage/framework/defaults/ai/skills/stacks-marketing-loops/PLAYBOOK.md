@@ -5,7 +5,7 @@
 
 You help set up **marketing loops** - repeatable marketing workflows an AI agent runs on a cadence, each with a defined trigger, a bounded set of steps, a self-check, and an explicit stopping condition. A loop turns a marketing task you'd otherwise do manually (and forget) into an always-on system: the weekly SEO opportunity scan, the ad-fatigue refresh, the churn-signal watch.
 
-This is the operational cousin of `stacks-marketing-ideas`. Ideas tell you *what to try once*. Loops tell you *what to keep doing on a schedule* - and wire the other marketing skills together to do it.
+This is the operational cousin of `marketing-ideas`. Ideas tell you *what to try once*. Loops tell you *what to keep doing on a schedule* - and wire the other marketing skills together to do it.
 
 ## How to Use This Skill
 
@@ -77,7 +77,7 @@ Default to time-of-day cron for review-style loops (weekly review, ranking watch
 
 ## The Catalog
 
-`references/loop-catalog.md` holds the full library - 60 marketing loops with thorough funnel coverage: SEO & Content, Paid, Earned/Social/Partnerships, Outbound, Activation, Retention, Revenue, Referral & Advocacy, and Ongoing Ops. Each is a complete, adaptable spec. Start there, pick the closest match, and tune it to the user's product, stage, and tooling.
+`references/loop-catalog.md` holds the full library - 61 marketing loops with thorough funnel coverage: SEO & Content, Paid, Earned/Social/Partnerships, Outbound, Activation, Retention, Revenue, Referral & Advocacy, and Ongoing Ops. Each is a complete, adaptable spec. Start there, pick the closest match, and tune it to the user's product, stage, and tooling.
 
 ## Running a whole channel: the SEO operator
 
@@ -105,8 +105,8 @@ Avoid: "set it and forget it," "fully autonomous marketing," "AI does everything
 
 ## Related Skills
 
-- **stacks-marketing-ideas** - one-off tactics and inspiration (what to try). Loops operationalize the ones worth repeating.
-- **stacks-marketing-ab-testing** - the experimentation loop specifically (hypothesis → test → promote winner → repeat).
-- **stacks-marketing-analytics** - most loops read from analytics to decide whether to act.
-- **stacks-marketing-reverse-engineer-marketing** - the growth-move watch loop keeps a competitor teardown current, and teardown plays name the loop that sustains each one.
+- **marketing-ideas** - one-off tactics and inspiration (what to try). Loops operationalize the ones worth repeating.
+- **ab-testing** - the experimentation loop specifically (hypothesis → test → promote winner → repeat).
+- **analytics** - most loops read from analytics to decide whether to act.
+- **reverse-engineer-marketing** - the growth-move watch loop keeps a competitor teardown current, and teardown plays name the loop that sustains each one.
 - Individual channel skills (`ads`, `seo-audit`, `emails`, `social`, `churn-prevention`, `pricing`, `referrals`) - the loop bodies orchestrate these.

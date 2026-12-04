@@ -38,7 +38,8 @@ Authors choose the members the explanation needs; a type may show none.
 | `record` | `«record»` | database |
 
 An attribute is `{ name, type?, visibility?, static? }` and draws as
-`+name: Type`. A method is `{ name, parameters?, returns?, visibility?, static?, abstract? }` and draws as `+name(parameters): Returns`. Visibility
+`+ name: Type`. A method is `{ name, parameters?, returns?, visibility?,
+static?, abstract? }` and draws as `+ name(parameters): Returns`. Visibility
 uses the UML glyphs `+` public, `#` protected, `~` package, `-` private; a
 static member is underlined and an abstract method is italic. Interface
 attributes describe property contracts (for example, TypeScript's

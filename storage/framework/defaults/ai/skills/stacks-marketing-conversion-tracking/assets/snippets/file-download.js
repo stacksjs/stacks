@@ -1,5 +1,3 @@
-// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
-/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! File download conversion detection (MIT)
  *  Detects: click on a downloadable file link. Pushes dataLayer event: file_download
  *  From the conversion-tracking skill in Marketing Skills */

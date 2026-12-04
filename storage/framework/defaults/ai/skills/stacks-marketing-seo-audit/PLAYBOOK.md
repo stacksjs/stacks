@@ -448,27 +448,28 @@ Same format as above
 - [Title Tags](references/title-tags.md): Title patterns by page type, Google's rewrite triggers, low-CTR fixes, and the bulk-audit table
 - [Local SEO](references/local-seo.md): Business Profiles, map pack diagnosis, citations, reviews, and location pages for local businesses (with profile and page details in two companion files)
 - [Rankings Push](references/rankings-push.md): Moving positions 8-20 onto page one, fixing weak click-through, and the checklist for shipping a new page
-- For AI search optimization (AEO, GEO, LLMO, AI Overviews), see the **stacks-marketing-ai-seo** skill
+- For AI search optimization (AEO, GEO, LLMO, AI Overviews), see the **ai-seo** skill
 
 ---
 
 ## Tools Referenced
 
-**Free Tools**
-- Google Search Console (essential)
-- Google PageSpeed Insights
-- Bing Webmaster Tools
-- Rich Results Test (**use this for schema validation - it renders JavaScript**)
-- Mobile-Friendly Test
-- Schema Validator
+| Tool | What it is | Reach for it when |
+|------|------------|-------------------|
+| Google Search Console | Google's own index, query, and crawl reports, free | Every audit. Start here |
+| Google PageSpeed Insights | Free Core Web Vitals and Lighthouse report for one URL | Checking page speed with field data |
+| Bing Webmaster Tools | Bing's index and crawl reports, free | Checking Bing, whose index ChatGPT and Copilot also draw on |
+| Rich Results Test | Google's schema checker, which renders JavaScript | Validating schema, including markup injected by JavaScript |
+| Schema Markup Validator | schema.org's syntax validator | Checking types Google doesn't show as rich results |
+| Screaming Frog | Desktop site crawler, free up to 500 URLs | A full crawl for broken links, redirects, and metadata |
+| [Firecrawl](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/firecrawl.md) | Scrape and crawl API that renders JavaScript | Reading JS-injected schema from an agent: scrape with the `rawHtml` format |
+| [SEOmator](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/seomator.md) | Open-source audit CLI and local MCP server, a few hundred rules, JSON and LLM-readable output | A repeatable audit an agent or CI job can run free. It marks a check it couldn't run as not measured: keep it that way in the report, never as a pass |
+| Sitebulb | Site crawler that ranks and explains the issues it finds | The same crawl when the output goes to a non-specialist |
+| Ahrefs, Semrush | SEO suites with site audit, backlink, and keyword data | Backlink and keyword questions, or a scheduled cloud crawl |
+| [Magister](https://github.com/coreyhaines31/marketingskills/blob/68882ca594fc09dccb6385118df4b06ded66a26e/tools/integrations/magister.md) (built by this repository's maintainer; say so if you name it) | Hosted site audit and keyword research, called over MCP or API | An agent should run the audit or pull keyword data without a local crawler |
+| ContentKing (Conductor Website Monitoring) | Continuous monitoring of on-page changes | Catching SEO changes as they ship, between audits |
 
-> **Note on schema detection:** `web_fetch` strips `<script>` tags (including JSON-LD) and cannot detect JS-injected schema. Use the browser tool, Rich Results Test, or Screaming Frog instead - they render JavaScript and capture dynamically-injected markup. See the stacks-marketing-schema Markup Detection Limitation section above.
-
-**Paid Tools** (if available)
-- Screaming Frog
-- Ahrefs / Semrush
-- Sitebulb
-- ContentKing
+> **Note on schema detection:** `web_fetch` strips `<script>` tags (including JSON-LD) and cannot detect JS-injected schema. Use the browser tool, Rich Results Test, Screaming Frog, or Firecrawl instead - they render JavaScript and capture dynamically-injected markup. See the Schema Markup Detection Limitation section above.
 
 ---
 

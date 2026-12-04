@@ -66,13 +66,13 @@ Load this pack for two-sided or multi-sided marketplaces and gig platforms. A ma
 
 | Play | Run it with |
 |---|---|
-| Programmatic pages per service and city, with real supply data on each | **stacks-marketing-programmatic-seo** |
-| A supply-side referral bonus in the thinnest markets | **stacks-marketing-referrals** |
-| A launch sequence per city: supply first, then local demand | **stacks-marketing-launch** |
-| Lead capture or waitlist on empty search results | **stacks-marketing-popups**, **stacks-marketing-cro** |
-| A guarantee that removes the buyer's main risk | **stacks-marketing-offers** |
-| Supply recruiting ads with earnings-first copy | **stacks-marketing-ads**, **stacks-marketing-ad-creative** |
-| Supply-side community for retention and word of mouth | **stacks-marketing-community-marketing** |
+| Programmatic pages per service and city, with real supply data on each | **programmatic-seo** |
+| A supply-side referral bonus in the thinnest markets | **referrals** |
+| A launch sequence per city: supply first, then local demand | **launch** |
+| Lead capture or waitlist on empty search results | **popups**, **cro** |
+| A guarantee that removes the buyer's main risk | **offers** |
+| Supply recruiting ads with earnings-first copy | **ads**, **ad-creative** |
+| Supply-side community for retention and word of mouth | **community-marketing** |
 
 ## Metrics to Ask About
 

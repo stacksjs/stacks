@@ -8,7 +8,7 @@ description: "Scan a codebase for deepening opportunities, present them as a vis
 
 Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/improve-codebase-architecture).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/improve-codebase-architecture).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

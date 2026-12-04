@@ -1,6 +1,7 @@
 ---
 name: stacks-marketing-reverse-engineer-marketing
 description: Use when researching a competitor marketing system - channels, funnels, historical moves and evidence-backed teardown. Covers competitor research and Stacks marketing planning.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

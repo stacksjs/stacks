@@ -27,7 +27,7 @@ Then clarify (ask only for what's missing):
 
 ## The Bench
 
-Twelve advisors, chosen so their lenses collide. Full dossiers live in `references/advisors/` - load only the seated advisors' files.
+Twelve advisors, chosen so their lenses collide. Each advisor's full dossier is the file linked in the table below - load only the seated advisors' files.
 
 | Advisor | Lens | File |
 |---------|------|------|
@@ -67,7 +67,7 @@ For a council session, seat 3-5 advisors:
 
 ## Session Protocol
 
-1. **Load the seated advisors' dossiers** from `references/advisors/`.
+1. **Load the seated advisors' dossiers** (the files linked in the advisor table above).
 2. **Optional live research pass** - see below. Offer it when the question is specific enough that documented positions may not cover it, or the user wants citations.
 3. **Each advisor's take** - 2-4 paragraphs per advisor:
    - Open with the advisor applying their *signature questions* to the user's case
@@ -113,7 +113,7 @@ Fold findings into the takes with citations ("In a 2023 interview on X, Dunford 
 
 ### [Advisor A] - [their lens, 3-5 words]
 [2-4 paragraph take]
-**Recommendation:** [one sentence]
+**Bottom line:** [one sentence]
 
 ### [Advisor B] - …
 …
@@ -147,11 +147,11 @@ Users can extend the bench ("add my own advisor"). Create a dossier following th
 
 ## Related Skills
 
-- **positioning** / **stacks-marketing-product-marketing**: When Dunford's take wins - execute the positioning work
-- **stacks-marketing-offers** / **stacks-marketing-pricing**: When Hormozi/Halbert direction wins - build the offer
-- **stacks-marketing-copywriting** / **stacks-marketing-copy-editing**: When the council reviewed copy - execute revisions
-- **stacks-marketing-ads** / **stacks-marketing-ad-creative**: When the debate was media or creative strategy
-- **stacks-marketing-content-strategy** / **stacks-marketing-social**: When Handley/Vaynerchuk direction wins
-- **brand-strategy** / **stacks-marketing-psychology**: For Sharp's availability work and Sutherland's behavioral mechanics
+- **positioning** / **product-marketing**: When Dunford's take wins - execute the positioning work
+- **offers** / **pricing**: When Hormozi/Halbert direction wins - build the offer
+- **copywriting** / **copy-editing**: When the council reviewed copy - execute revisions
+- **ads** / **ad-creative**: When the debate was media or creative strategy
+- **content-strategy** / **social**: When Handley/Vaynerchuk direction wins
+- **brand-strategy** / **marketing-psychology**: For Sharp's availability work and Sutherland's behavioral mechanics
 - **stacks-marketing-ab-testing**: When the disagreement map says "test it" - Hopkins would insist
 - **deep-research**: For the live research pass, when installed

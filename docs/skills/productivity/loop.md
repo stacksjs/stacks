@@ -8,7 +8,7 @@ description: "Grill me about specs for the workflows I want to build, within thi
 
 Grill me about specs for the workflows I want to build, within this workspace.
 
-Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/in-progress/loop-me).
+Adapted from [mattpocock/skills](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/loop-me).
 Source revisions and adaptation details are recorded in the bundled notice.
 
 ## Workflow

@@ -1,6 +1,6 @@
 ---
 name: stacks-marketing
-description: Use when choosing a marketing workflow or coordinating product positioning, acquisition, conversion, retention, and measurement. Covers the bundled marketing skill catalog and its integration with Stacks application APIs.
+description: Use for marketing strategy, copywriting, SEO/GEO, ads, email/SMS, CRO, pricing, onboarding, launches, analytics, social, PR, sales, retention, referrals, or revops. Routes 53 playbooks in CATALOG.md.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-security
-description: Use when implementing security in Stacks - password hashing (bcrypt/argon2), app key generation, AES encryption/decryption, hash verification, rehashing detection, security configuration (firewall, rate limiting, IP allowlists), or GDPR data-subject requests (access export, erasure, retention, the processing register). Covers @stacksjs/security, config/security.ts and the GDPR layer in @stacksjs/orm.
+description: Use for password hashing, app keys, AES/sealed secrets, firewall/IP/rate rules, WAF, and GDPR requests. Covers @stacksjs/security and config/security.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,6 +1,6 @@
 ---
 name: stacks-migrations
-description: Use when working with database migrations in a Stacks application - creating migration files, running migrations, fresh migration (drop + recreate), seeding after migration, migration file naming conventions, or the 261 built-in migration files. For the database API itself (queries, connections, SQL helpers), see stacks-database.
+description: Use for database migrations - generating from models, running, fresh/seed, status gates, and 261 built-in migration files. Covers database/migrations/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -161,15 +161,15 @@ Renumber the unapplied file past the highest number.
 The framework includes migrations for all built-in models:
 
 ### Core Tables
-- `users` — id, name, email (unique), password, timestamps
-- `personal_access_tokens` — auth tokens
-- `passkeys` — WebAuthn credentials
-- `password_resets` — password reset tokens
+- `users` - id, name, email (unique), password, timestamps
+- `personal_access_tokens` - auth tokens
+- `passkeys` - WebAuthn credentials
+- `password_resets` - password reset tokens
 
 ### Content
-- `posts` — title, content, excerpt, views, status, published_at, author_id
+- `posts` - title, content, excerpt, views, status, published_at, author_id
 - `pages`, `categories`, `tags`, `comments`
-- `authors` — linked to users
+- `authors` - linked to users
 
 ### Commerce (20+ tables)
 - `products`, `product_variants`, `product_units`
@@ -187,7 +187,7 @@ The framework includes migrations for all built-in models:
 - `delivery_routes`, `drivers`
 
 ### System
-- `jobs`, `failed_jobs` — queue tables
+- `jobs`, `failed_jobs` - queue tables
 - `errors`, `logs`, `notifications`
 - `activities`, `requests`, `websockets`
 
@@ -275,10 +275,10 @@ ungated file, including data migrations) or the dialect is unaudited. Use it
 after `migrate` in a deploy (#3594).
 
 ## Gotchas
-- `migrate:fresh` drops ALL tables — only use in development
+- `migrate:fresh` drops ALL tables - only use in development
 - Migrations run in filename order; two files with one number run alphabetically, which `--strict` refuses
 - Never reuse a migration filename: the ledger keys on the name only, so a reused name is skipped, not run
-- Never edit a migration that's been run in production — create a new one
+- Never edit a migration that's been run in production - create a new one
 - Keep the committed model snapshot in sync with every generated migration
 - Do not commit a second snapshot under `.qb/`; that indicates a missing `snapshotDir` configuration
 - If a generated SQLite migration rebuilds tables, test it against a copy of the current database and run `PRAGMA integrity_check` plus `PRAGMA foreign_key_check`

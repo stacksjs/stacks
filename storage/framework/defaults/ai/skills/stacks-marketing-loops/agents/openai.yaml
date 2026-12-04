@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Loops"
+  short_description: "the user wants to set up a recurring, self-running marketing workflow - a repeatable loop..."
+policy:
+  allow_implicit_invocation: false

@@ -19,7 +19,7 @@ Operational rules for LinkedIn Ads: bidding, audience sizing, scaling triggers, 
 ## Bidding progression
 
 1. **Week 1:** launch on automated bidding / maximum delivery. Don't touch it - you're buying CPC data.
-2. **Week 2+:**switch to manual CPC set**~20% below the average CPC** the automated phase produced. This reliably cuts CPC without killing delivery.
+2. **Week 2+:** switch to manual CPC set **~20% below the average CPC** the automated phase produced. This reliably cuts CPC without killing delivery.
 3. **Exceptions:** small retargeting/ABM audiences stay on automated (manual underdelivers on small pools); reset to automated for a week whenever you change objective; audiences under ~10K may never spend their full budget at any bid.
 
 Scheduling note: LinkedIn's ad day resets at UTC midnight. Professional activity peaks weekday mornings-early afternoon in the audience's timezone; dayparting there stretches limited budgets.

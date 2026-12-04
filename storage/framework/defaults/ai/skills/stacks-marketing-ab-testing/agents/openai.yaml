@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Ab Testing"
+  short_description: "the user wants to plan, design, or implement an A/B test or experiment, or build a growth..."
+policy:
+  allow_implicit_invocation: false

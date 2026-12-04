@@ -67,12 +67,12 @@ With approval, under the user's real identity:
 
 | Play | Run it with |
 |---|---|
-| Creator and sampling program to build pull | **stacks-marketing-influencer-marketing**, **stacks-marketing-events** |
-| Retailer launch announcements and PR | **stacks-marketing-public-relations**, **stacks-marketing-launch** |
-| Store locator and "where to buy" pages for search | **stacks-marketing-programmatic-seo**, **stacks-marketing-seo-audit** |
-| Email capture with coupons and recipes | **stacks-marketing-emails**, **stacks-marketing-lead-magnets** |
-| Social content formats that drive store visits | **stacks-marketing-social**, **stacks-marketing-video** |
-| DTC bundles and subscriptions as a sampler | **stacks-marketing-offers**, **stacks-marketing-pricing** |
+| Creator and sampling program to build pull | **influencer-marketing**, **events** |
+| Retailer launch announcements and PR | **public-relations**, **launch** |
+| Store locator and "where to buy" pages for search | **programmatic-seo**, **seo-audit** |
+| Email capture with coupons and recipes | **emails**, **lead-magnets** |
+| Social content formats that drive store visits | **social**, **video** |
+| DTC bundles and subscriptions as a sampler | **offers**, **pricing** |
 
 ## Metrics to Ask About
 

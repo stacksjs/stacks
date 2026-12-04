@@ -66,13 +66,13 @@ Load this pack for marketing, design, and development agencies, IT services and 
 
 | Play | Run it with |
 |---|---|
-| Niche positioning for one industry or platform | **stacks-marketing-product-marketing**, **stacks-marketing-copywriting** |
-| Productized, fixed-price offers with a clear scope | **stacks-marketing-offers**, **stacks-marketing-pricing** |
-| Founder-led content on one channel | **stacks-marketing-social**, **stacks-marketing-content-strategy** |
-| Partner directory listings and tier upgrades | **stacks-marketing-co-marketing**, **stacks-marketing-directory-submissions** |
-| A case study program by industry | **stacks-marketing-sales-enablement** |
-| A client and partner referral program | **stacks-marketing-referrals** |
-| Targeted outbound to a defined account list | **stacks-marketing-prospecting**, **stacks-marketing-cold-email** |
+| Niche positioning for one industry or platform | **product-marketing**, **copywriting** |
+| Productized, fixed-price offers with a clear scope | **offers**, **pricing** |
+| Founder-led content on one channel | **social**, **content-strategy** |
+| Partner directory listings and tier upgrades | **co-marketing**, **directory-submissions** |
+| A case study program by industry | **sales-enablement** |
+| A client and partner referral program | **referrals** |
+| Targeted outbound to a defined account list | **prospecting**, **cold-email** |
 
 ## Metrics to Ask About
 

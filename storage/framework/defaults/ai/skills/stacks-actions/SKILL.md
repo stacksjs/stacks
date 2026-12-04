@@ -1,6 +1,6 @@
 ---
 name: stacks-actions
-description: Use when working with Stacks server actions - creating actions in app/Actions/, auto-generated API actions from the useApi model trait, the 803 default framework actions (auth, dashboard, commerce, content, deployment, jobs), action request/response handling, or action registration. Covers @stacksjs/actions and storage/framework/defaults/app/Actions/.
+description: Use for Stacks server actions - app/Actions/, useApi CRUD, 803 default framework actions, and registration. Covers @stacksjs/actions.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -359,20 +359,20 @@ This generates:
 ## Default framework action families
 
 ### Authentication Actions
-- `LoginAction` — POST /login (validates email + password, returns token + user)
-- `RegisterAction` — POST /register
-- `LogoutAction` — POST /logout (auth required)
-- `RefreshTokenAction` — POST /auth/refresh
-- `CreateTokenAction` — POST /auth/token
-- `ListTokensAction` — GET /auth/tokens (auth required)
-- `RevokeTokenAction` — DELETE /auth/tokens/{id}
-- `GetMeAction` — GET /me (auth required)
-- `PasskeyRegistrationAction` — passkey authentication options
+- `LoginAction` - POST /login (validates email + password, returns token + user)
+- `RegisterAction` - POST /register
+- `LogoutAction` - POST /logout (auth required)
+- `RefreshTokenAction` - POST /auth/refresh
+- `CreateTokenAction` - POST /auth/token
+- `ListTokensAction` - GET /auth/tokens (auth required)
+- `RevokeTokenAction` - DELETE /auth/tokens/{id}
+- `GetMeAction` - GET /me (auth required)
+- `PasskeyRegistrationAction` - passkey authentication options
 
 ### Dashboard Settings Actions (40+)
 For each settings category (AI, Analytics, App, Cache, Cloud, Database, DNS, Email, Environment, FileSystems, Hashing, Library, Logging, Notifications, Payment, Ports, Queue, SearchEngine, Security, Services, Storage, Team, UI):
-- `Get{Category}SettingsAction` — read current settings
-- `Update{Category}SettingsAction` — update settings
+- `Get{Category}SettingsAction` - read current settings
+- `Update{Category}SettingsAction` - update settings
 
 ### Commerce Actions
 - CRUD actions for: Products, Orders, Customers, Payments, Coupons, GiftCards, Reviews, Shipping, DeliveryRoutes, TaxRates, LicenseKeys, etc.
@@ -381,9 +381,9 @@ For each settings category (AI, Analytics, App, Cache, Cloud, Database, DNS, Ema
 - CRUD actions for: Posts, Pages, Authors, Categories, Tags, Comments
 
 ### System Actions
-- `HealthAction` — GET /health: probes the configured database, cache and queue and returns `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs }] }`, 503 when a required one fails (registered probes from `registerHealthProbe` / `config/health.ts` are included unless `readinessOnly`)
-- `GetUserCountAction` — user count for dashboard
-- `GetSubscriberCountAction` — subscriber count
+- `HealthAction` - GET /health: probes the configured database, cache and queue and returns `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs }] }`, 503 when a required one fails (registered probes from `registerHealthProbe` / `config/health.ts` are included unless `readinessOnly`)
+- `GetUserCountAction` - user count for dashboard
+- `GetSubscriberCountAction` - subscriber count
 - Deployment CRUD actions
 - Job monitoring actions
 - Notification actions
@@ -414,12 +414,12 @@ route.post('/users', 'Actions/CreateUser')
 ```
 
 ## CLI Commands
-- `buddy make:action [name]` — scaffold a new action
+- `buddy make:action [name]` - scaffold a new action
 
 ## Gotchas
 - Application actions go in `app/Actions/`
 - Framework default actions are in `storage/framework/defaults/app/Actions/`
-- The `handle()` method is required — it receives the request object
+- The `handle()` method is required - it receives the request object
 - Actions used as event listeners also have a `handle(event)` method
 - The `useApi` model trait auto-generates CRUD actions + routes
 - Custom actions retain their own domain contract; generic CRUD also applies

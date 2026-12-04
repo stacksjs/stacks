@@ -292,13 +292,13 @@ Don't ask all five at once - lead with #1 and #2, then follow up as needed.
 
 | When to hand off | Skill |
 |-----------------|-------|
-| Writing copy informed by the research | `stacks-marketing-copywriting` |
-| Optimizing a page using VOC insights | `stacks-marketing-cro` |
-| Building a competitor comparison page | `stacks-marketing-competitors` |
-| Creating a churn prevention strategy from churn research | `stacks-marketing-churn-prevention` |
-| Planning paid ads informed by research | `stacks-marketing-ads` |
-| Writing cold email using research on pain/trigger | `stacks-marketing-cold-email` |
-| Translating customer research into an ICP for outbound | `stacks-marketing-prospecting` |
-| Planning content based on discovered topics | `stacks-marketing-content-strategy` |
-| Rolling research into a comprehensive marketing plan | `stacks-marketing-plan` |
-| Sizing the market (TAM/SAM/SOM) - see the market-sizing reference | `stacks-marketing-plan` |
+| Writing copy informed by the research | `copywriting` |
+| Optimizing a page using VOC insights | `cro` |
+| Building a competitor comparison page | `competitors` |
+| Creating a churn prevention strategy from churn research | `churn-prevention` |
+| Planning paid ads informed by research | `ads` |
+| Writing cold email using research on pain/trigger | `cold-email` |
+| Translating customer research into an ICP for outbound | `prospecting` |
+| Planning content based on discovered topics | `content-strategy` |
+| Rolling research into a comprehensive marketing plan | `marketing-plan` |
+| Sizing the market (TAM/SAM/SOM) - see the market-sizing reference | `marketing-plan` |

@@ -1,6 +1,6 @@
 ---
 name: stacks-design-taste-codex
-description: Use when you need the stricter, Codex-oriented variant of stacks-design-taste for premium / anti-slop Stacks frontend work - award-level landing pages, portfolios, heroes, and marketing sections that demand high layout variance, deterministic scroll-driven motion, strict AIDA structure, wide editorial typography, and gapless bento grids. Ships stx + ts-css + composables, tuned for the OpenAI Codex CLI as well as Claude Code.
+description: Use for the strict Codex-tuned variant of stacks-design-taste - high layout variance, deterministic scroll motion, AIDA structure, gapless bento in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

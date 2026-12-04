@@ -1,14 +1,14 @@
 ---
 name: stacks-security-audit
-description: Use when performing security analysis on a Stacks application - OWASP Top 10, STRIDE threat modeling, attack surface mapping, dependency audit. Requires concrete exploit scenarios. Invoke with /stacks-security-audit.
+description: Use for OWASP Top 10, STRIDE threat modeling, attack-surface mapping, and dependency audits with concrete exploit scenarios.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
 ---
 
-# /stacks-security-audit — Security Analysis
+# /stacks-security-audit - Security Analysis
 
-You are performing a security analysis for a Stacks application. Be concrete — every finding must include a realistic exploit scenario. Vague warnings are worthless.
+You are performing a security analysis for a Stacks application. Be concrete - every finding must include a realistic exploit scenario. Vague warnings are worthless.
 
 ## Step 0: Run the scanner
 
@@ -43,11 +43,11 @@ For Stacks specifically, check:
 Evaluate each applicable category. **Only report findings with confidence ≥ 8/10.**
 
 For each finding:
-1. **The vulnerability** — file:line reference
-2. **Exploit scenario** — step-by-step
-3. **Impact** — what attacker gains
-4. **Confidence** — 1-10
-5. **Fix** — concrete code change
+1. **The vulnerability** - file:line reference
+2. **Exploit scenario** - step-by-step
+3. **Impact** - what attacker gains
+4. **Confidence** - 1-10
+5. **Fix** - concrete code change
 
 ```
 ### [OWASP Category]
@@ -69,7 +69,7 @@ For each finding:
 ### Stacks-Specific Security Checks
 
 - **Auth token handling**: Check `@stacksjs/auth` for token validation, rotation (30d expiry, 7d rotation)
-- **Webhook URLs in `config/services.ts`**: Discord, Slack, Stripe keys — are they properly secured?
+- **Webhook URLs in `config/services.ts`**: Discord, Slack, Stripe keys - are they properly secured?
 - **ORM injection**: Check if user input flows unsanitized into query builder `.where()` calls
 - **Middleware gaps**: Are admin routes protected by `auth` middleware? Check `routes/api.ts` group middleware
 - **Rate limiting**: Is `throttle` middleware applied to auth endpoints?

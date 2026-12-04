@@ -68,13 +68,13 @@ With approval, under the user's real identity, and within the user's budget:
 
 | Play | Run it with |
 |---|---|
-| Pre-launch list with referral for early access | **stacks-marketing-launch**, **stacks-marketing-referrals** |
-| Crowdfunding campaign page and reward tiers | **stacks-marketing-launch**, **stacks-marketing-offers** |
-| Creator seeding and embargoed review program | **stacks-marketing-influencer-marketing**, **stacks-marketing-public-relations** |
-| Gift guide and holiday push | **stacks-marketing-public-relations**, **stacks-marketing-plan** |
-| Comparison pages against the previous model and rivals | **stacks-marketing-competitors** |
-| Post-purchase setup, accessories, and review request flow | **stacks-marketing-emails**, **stacks-marketing-onboarding** |
-| Product demo videos | **stacks-marketing-video** |
+| Pre-launch list with referral for early access | **launch**, **referrals** |
+| Crowdfunding campaign page and reward tiers | **launch**, **offers** |
+| Creator seeding and embargoed review program | **influencer-marketing**, **public-relations** |
+| Gift guide and holiday push | **public-relations**, **marketing-plan** |
+| Comparison pages against the previous model and rivals | **competitors** |
+| Post-purchase setup, accessories, and review request flow | **emails**, **onboarding** |
+| Product demo videos | **video** |
 
 ## Metrics to Ask About
 

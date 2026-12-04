@@ -1,6 +1,6 @@
 # Event Portfolio Strategy - Which Events, Why, and the Economics
 
-The layer that sits *above* role and tactics. Events are the most expensive, riskiest, hardest-to-measure channel you can run - so the leverage is in **selection and portfolio design**, not execution. The single most common failure is treating "stacks-marketing-events" as one channel: attend two bad conferences, get few leads, and write the whole channel off - the same mistake as running Google Ads once, seeing poor results, and concluding all paid media is broken. **Each event is its own ecosystem.** Judge them individually.
+The layer that sits *above* role and tactics. Events are the most expensive, riskiest, hardest-to-measure channel you can run - so the leverage is in **selection and portfolio design**, not execution. The single most common failure is treating "events" as one channel: attend two bad conferences, get few leads, and write the whole channel off - the same mistake as running Google Ads once, seeing poor results, and concluding all paid media is broken. **Each event is its own ecosystem.** Judge them individually.
 
 ## Is in-person even necessary? (segment fit first)
 
@@ -73,7 +73,7 @@ Budget the full investment (money *and* time/opportunity cost) against pipeline,
 | Happy hour | $50 / person |
 | Private meeting room | $500-1,500 / day |
 
-**Rule of thumb:**a significant show needs to generate**~5-10 solid opportunities** to justify sending a team. For the sponsor-specific go/no-go math and cost-per-qualified-meeting comparison against other channels, see [sponsorship-roi.md](sponsorship-roi.md).
+**Rule of thumb:** a significant show needs to generate **~5-10 solid opportunities** to justify sending a team. For the sponsor-specific go/no-go math and cost-per-qualified-meeting comparison against other channels, see [sponsorship-roi.md](sponsorship-roi.md).
 
 ---
 

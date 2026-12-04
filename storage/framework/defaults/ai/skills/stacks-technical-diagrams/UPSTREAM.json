@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/tt-a1i/archify",
-  "commit": "d6059331abbddb49bca380ff46dca8ce33158b04",
-  "version": "3.2.0",
+  "commit": "3dccf81688933b5a019b2487c806ccf2c54e840b",
+  "version": "3.3.4",
   "license": "Apache-2.0",
   "adaptations": [
     "Bun runtime isolation for every child process",

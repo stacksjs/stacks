@@ -1,6 +1,6 @@
 ---
 name: stacks-new-feature
-description: Use when adding a new feature end-to-end in a Stacks application - slicing the work into tracer bullets, then building each slice from model through migration, action, route, test and deploy. Covers the recommended order of operations, the blocking edges between slices, and the expand-contract sequence for a wide refactor.
+description: Use when building an end-to-end Stacks feature - vertical tracer bullets from model, migration, action, route, and test, plus expand-contract refactors.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -36,7 +36,7 @@ Don't start broad collection until the brief is sharp. Pull from `.agents/produc
 
 ## Step 2 - Mine the five signal buckets
 
-Search several angles, not one query repeated. Adapt wording to how the audience actually talks (mine their vocabulary from organic content first - see the stacks-marketing-ad-creative hook-system's organic-language note for the same idea).
+Search several angles, not one query repeated. Adapt wording to how the audience actually talks (mine their vocabulary from organic content first - see the ad-creative hook-system's organic-language note for the same idea).
 
 1. **Explicit demand** - "looking for," "recommend a tool for," "alternative to [X]," "does anything exist that," "how do you all handle."
 2. **Pain** - "takes hours," "so manual," "hate that," "keeps breaking," "biggest frustration with," "why is there no."
@@ -49,7 +49,7 @@ Search several angles, not one query repeated. Adapt wording to how the audience
 - **social-fetch** - pull the full content of a specific post/thread you find, normalized.
 - **scraping** / **Firecrawl** / **Browserbase** - read the original public page (a forum thread, a GitHub issue, a review), never qualify from a search snippet alone.
 - **deep-research** - for a multi-source sweep with adversarial verification when the wedge is broad.
-- **stacks-marketing-competitor-profiling** / **stacks-marketing-customer-research** - competitor switching signals and review-mining for the pain language.
+- **competitor-profiling** / **customer-research** - competitor switching signals and review-mining for the pain language.
 
 ## Step 3 - Source mix (public only)
 

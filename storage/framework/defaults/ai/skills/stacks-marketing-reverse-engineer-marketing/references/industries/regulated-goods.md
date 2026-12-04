@@ -69,13 +69,13 @@ Load this pack for alcohol, cannabis, hemp and CBD, tobacco and vaping, and fire
 
 | Play | Run it with |
 |---|---|
-| An age-gated email program with a reason to join, plus SMS only where the provider allows the category | **stacks-marketing-emails**, **stacks-marketing-sms** |
-| Retail and menu presence with a locator and retailer support | **stacks-marketing-co-marketing**, **stacks-marketing-sales-enablement** |
-| A membership club or loyalty program | **stacks-marketing-referrals**, **stacks-marketing-offers** |
-| State launch playbooks with retailer and press outreach | **stacks-marketing-launch**, **stacks-marketing-public-relations** |
-| Educational content that ranks without making health claims | **stacks-marketing-content-strategy**, **stacks-marketing-seo-audit** |
-| Events, tastings, and pop-ups | **stacks-marketing-events** |
-| Compliant creator and ambassador programs | **stacks-marketing-influencer-marketing** |
+| An age-gated email program with a reason to join, plus SMS only where the provider allows the category | **emails**, **sms** |
+| Retail and menu presence with a locator and retailer support | **co-marketing**, **sales-enablement** |
+| A membership club or loyalty program | **referrals**, **offers** |
+| State launch playbooks with retailer and press outreach | **launch**, **public-relations** |
+| Educational content that ranks without making health claims | **content-strategy**, **seo-audit** |
+| Events, tastings, and pop-ups | **events** |
+| Compliant creator and ambassador programs | **influencer-marketing** |
 
 ## Metrics to Ask About
 

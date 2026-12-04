@@ -13,48 +13,48 @@ Every play in a teardown names the skill that runs it and, for repeat work, the 
 
 | What the teardown found | Skill that runs it | Loop that keeps it going (marketing-loops) |
 |---|---|---|
-| A page family carrying non-brand traffic (templates, integrations, use cases, locations) | **stacks-marketing-programmatic-seo** | The programmatic-SEO quality loop |
-| Comparison or alternative pages ranking | **stacks-marketing-competitors** | The keyword-gap loop |
-| Glossary, guides, or a blog driving traffic | **stacks-marketing-content-strategy**, then **stacks-marketing-copywriting** | The content-calendar refill loop |
-| Named and cited first in AI answers | **stacks-marketing-ai-seo** | The AI-answer check loop |
-| Links from many domains to one asset | **stacks-marketing-link-building** | The backlink-prospecting loop |
-| A free tool or calculator earning traffic | **stacks-marketing-free-tools** | (none; one-off build) |
-| Long-running ads on a network | **stacks-marketing-ads** for structure, **stacks-marketing-ad-creative** for creative | The daily-creative-drop loop, the ad-fatigue loop |
-| Founder posts with numbers driving reach | **stacks-marketing-social** | The content-repurposing loop |
-| A content format or formula winning on a channel | **stacks-marketing-social** (short-form scripts and posts), **stacks-marketing-video** for production | The niche-outlier loop |
-| Creators teaching the product | **stacks-marketing-influencer-marketing** | The creator-scouting loop |
-| A launch, launch week, or Product Hunt spike | **stacks-marketing-launch** | The launch-reaction loop |
-| Press or podcast runs | **stacks-marketing-public-relations** | The newsjacking loop |
-| Community threads driving signups | **stacks-marketing-community-marketing** | The community-engagement loop |
-| A "made with" badge or shared output loop | **stacks-marketing-referrals** (loop design), **stacks-marketing-signup** (the landing step) | The referral-nudge loop |
-| An affiliate or referral program | **stacks-marketing-referrals** | The referral-nudge loop |
-| Directory and marketplace listings | **stacks-marketing-directory-submissions** | The directory-submission loop |
-| Fast first result, light sign-up | **stacks-marketing-signup**, **stacks-marketing-onboarding** | The onboarding drop-off loop |
-| A pricing or packaging change that lined up with growth | **stacks-marketing-pricing** | The pricing-page-experiment loop |
-| A trial or credit model that converts | **stacks-marketing-paywalls** | The trial-conversion loop |
-| Partner or integration listings | **stacks-marketing-co-marketing** | The partner-pipeline loop |
-| Lifecycle email or in-app nudges | **stacks-marketing-emails** | The lifecycle-email-refresh loop |
-| A lead magnet or gated asset | **stacks-marketing-lead-magnets** | The lead-capture-asset loop |
-| Outbound to a defined account list | **stacks-marketing-prospecting**, **stacks-marketing-cold-email** | The signal-sweep loop |
-| An onboarding email sequence that converts (stage 3) | **stacks-marketing-emails** | The lifecycle-email-refresh loop |
-| Save offers in the cancel flow (stage 3) | **stacks-marketing-churn-prevention** | The churn-signal loop |
-| A complaint theme in their reviews that the user solves | **stacks-marketing-competitors** (alternative page), **stacks-marketing-product-marketing** (positioning) | The keyword-gap loop |
-| Price pain after their price rise | **stacks-marketing-offers** (switching offer), **stacks-marketing-pricing** | (none; one-off offer) |
-| Objections their customers raise in reviews and switching posts | **stacks-marketing-sales-enablement** (battle card), **stacks-marketing-customer-research** | (none; refresh with Watch mode) |
-| A fast, well-run sales process (stage 3) | **stacks-marketing-sales-enablement**, **stacks-marketing-revops** | (none; one-off build) |
-| A positioning shift that came before growth (stage 5) | **stacks-marketing-product-marketing** for positioning, **stacks-marketing-copywriting** for the homepage | The claim-drift loop |
-| Newsletter, podcast, or YouTube sponsorships (stage 5) | **stacks-marketing-influencer-marketing** | The creator-scouting loop |
-| Coupon or lifetime-deal distribution (stage 5) | **stacks-marketing-offers** | (none; one-off test) |
-| Events, virtual events, or conference sponsorships (stage 5) | **stacks-marketing-events** | (none; per event) |
-| A review campaign (stage 5 review spike) | **stacks-marketing-referrals** (review programs) | The review-site-management loop |
-| A marketplace or integration listing (stage 5) | **stacks-marketing-co-marketing**, **stacks-marketing-directory-submissions** | The partner-pipeline loop |
-| An order bump, upsell, or downsell sequence (Funnel Hack) | **stacks-marketing-offers**, **stacks-marketing-cro** | The pricing-page-experiment loop |
-| An abandoned-cart or abandoned-opt-in flow (Funnel Hack) | **stacks-marketing-emails**, **stacks-marketing-sms** | The lifecycle-email-refresh loop |
-| A quiz or webinar funnel (Funnel Hack) | **stacks-marketing-lead-magnets**, **stacks-marketing-events** | The lead-capture-asset loop |
-| Conquesting ads on competitor names (Funnel Hack) | **stacks-marketing-ads**, **stacks-marketing-competitors** | The paid-search query-mining loop |
+| A page family carrying non-brand traffic (templates, integrations, use cases, locations) | **programmatic-seo** | The programmatic-SEO quality loop |
+| Comparison or alternative pages ranking | **competitors** | The keyword-gap loop |
+| Glossary, guides, or a blog driving traffic | **content-strategy**, then **copywriting** | The content-calendar refill loop |
+| Named and cited first in AI answers | **ai-seo** | The AI-answer check loop |
+| Links from many domains to one asset | **link-building** | The backlink-prospecting loop |
+| A free tool or calculator earning traffic | **free-tools** | (none; one-off build) |
+| Long-running ads on a network | **ads** for structure, **ad-creative** for creative | The daily-creative-drop loop, the ad-fatigue loop |
+| Founder posts with numbers driving reach | **social** | The content-repurposing loop |
+| A content format or formula winning on a channel | **social** (short-form scripts and posts), **video** for production | The niche-outlier loop |
+| Creators teaching the product | **influencer-marketing** | The creator-scouting loop |
+| A launch, launch week, or Product Hunt spike | **launch** | The launch-reaction loop |
+| Press or podcast runs | **public-relations** | The newsjacking loop |
+| Community threads driving signups | **community-marketing** | The community-engagement loop |
+| A "made with" badge or shared output loop | **referrals** (loop design), **signup** (the landing step) | The referral-nudge loop |
+| An affiliate or referral program | **referrals** | The referral-nudge loop |
+| Directory and marketplace listings | **directory-submissions** | The directory-submission loop |
+| Fast first result, light sign-up | **signup**, **onboarding** | The onboarding drop-off loop |
+| A pricing or packaging change that lined up with growth | **pricing** | The pricing-page-experiment loop |
+| A trial or credit model that converts | **paywalls** | The trial-conversion loop |
+| Partner or integration listings | **co-marketing** | The partner-pipeline loop |
+| Lifecycle email or in-app nudges | **emails** | The lifecycle-email-refresh loop |
+| A lead magnet or gated asset | **lead-magnets** | The lead-capture-asset loop |
+| Outbound to a defined account list | **prospecting**, **cold-email** | The signal-sweep loop |
+| An onboarding email sequence that converts (stage 3) | **emails** | The lifecycle-email-refresh loop |
+| Save offers in the cancel flow (stage 3) | **churn-prevention** | The churn-signal loop |
+| A complaint theme in their reviews that the user solves | **competitors** (alternative page), **product-marketing** (positioning) | The keyword-gap loop |
+| Price pain after their price rise | **offers** (switching offer), **pricing** | (none; one-off offer) |
+| Objections their customers raise in reviews and switching posts | **sales-enablement** (battle card), **customer-research** | (none; refresh with Watch mode) |
+| A fast, well-run sales process (stage 3) | **sales-enablement**, **revops** | (none; one-off build) |
+| A positioning shift that came before growth (stage 5) | **product-marketing** for positioning, **copywriting** for the homepage | The claim-drift loop |
+| Newsletter, podcast, or YouTube sponsorships (stage 5) | **influencer-marketing** | The creator-scouting loop |
+| Coupon or lifetime-deal distribution (stage 5) | **offers** | (none; one-off test) |
+| Events, virtual events, or conference sponsorships (stage 5) | **events** | (none; per event) |
+| A review campaign (stage 5 review spike) | **referrals** (review programs) | The review-site-management loop |
+| A marketplace or integration listing (stage 5) | **co-marketing**, **directory-submissions** | The partner-pipeline loop |
+| An order bump, upsell, or downsell sequence (Funnel Hack) | **offers**, **cro** | The pricing-page-experiment loop |
+| An abandoned-cart or abandoned-opt-in flow (Funnel Hack) | **emails**, **sms** | The lifecycle-email-refresh loop |
+| A quiz or webinar funnel (Funnel Hack) | **lead-magnets**, **events** | The lead-capture-asset loop |
+| Conquesting ads on competitor names (Funnel Hack) | **ads**, **competitors** | The paid-search query-mining loop |
 | An industry-specific play from an industry pack | The skill the pack names | The loop the pack's play needs, if any |
 
-Every play also needs its metric tracked. If the user can't measure it today, add an **stacks-marketing-analytics** step to the prompt.
+Every play also needs its metric tracked. If the user can't measure it today, add an **analytics** step to the prompt.
 
 Some plays don't transfer. A play that depended on the target's funding, audience, or founder fame goes in plays to skip, with the reason.
 

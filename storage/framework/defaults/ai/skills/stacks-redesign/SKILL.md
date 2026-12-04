@@ -1,6 +1,6 @@
 ---
 name: stacks-redesign
-description: Use when auditing and upgrading an existing Stacks UI to premium quality - finding AI-slop and generic patterns in stx templates, then fixing layout, spacing, hierarchy, type, color, states, and copy without breaking functionality or migrating the stack. Composes with stacks-design-taste as the audit-first companion, working in stx + ts-css + composables.
+description: Use when auditing and upgrading an existing Stacks UI - eliminating AI-slop and fixing layout, type, color, states, and copy in stx + ts-css.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

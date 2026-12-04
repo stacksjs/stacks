@@ -1,6 +1,6 @@
 ---
 name: stacks-browser-extension
-description: Use when scaffolding, building, packaging or preparing store submission for a native Stacks MV3 browser extension, or shipping its rules and content scripts to a WKWebView app. Covers @stacksjs/browser-extension and Chrome/Firefox/Safari/WebKit target boundaries.
+description: Use when scaffolding, building, or packaging MV3 browser extensions or shipping rules/scripts to WKWebView. Covers @stacksjs/browser-extension.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Marketing Copy Editing"
+  short_description: "the user wants to edit, review, or improve existing marketing copy, or refresh outdated content"
+policy:
+  allow_implicit_invocation: false
