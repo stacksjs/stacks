@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { log, parseOptions } from '@stacksjs/cli'
 import { developerIdProblem, loadMacosDesktop, macosOutputDirectory, resolveDmgPackaging } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
+import { writeDmgAtomically } from './dmg-output'
 import { imageDmg, notarizeAndStaple, notaryArguments } from './notarize'
 import { runBuildStep } from './run-build-step'
 
@@ -69,8 +70,6 @@ if (notary) {
 }
 
 const outputDir = storagePath('framework/desktop-dmg')
-rmSync(outputDir, { recursive: true, force: true })
-mkdirSync(outputDir, { recursive: true })
 
 // hdiutil images the staging folder wholesale, so only the app goes there;
 // the notarization zip goes to scratch.
@@ -88,11 +87,13 @@ if (auth) await notarizeAndStaple(app, `${config.appName}.app`, auth, scratch)
 await runBuildStep(['ditto', app, join(staging, `${config.appName}.app`)], { cwd: staging, describe: `Staging ${config.appName}.app` })
 
 const dmgPath = join(outputDir, `${config.appName}-${config.version}.dmg`)
-await imageDmg({ staging, volumeName, dmgPath, signingIdentity })
-if (auth) {
-  await notarizeAndStaple(dmgPath, 'the DMG', auth, scratch)
+await writeDmgAtomically(dmgPath, async (stagedPath) => {
+  await imageDmg({ staging, volumeName, dmgPath: stagedPath, signingIdentity })
+  if (auth)
+    await notarizeAndStaple(stagedPath, 'the DMG', auth, scratch)
+})
+if (auth)
   await log.success('Notarized and stapled')
-}
 
 await log.success(`Built ${dmgPath}`)
 if (!signingIdentity)

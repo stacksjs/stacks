@@ -5,6 +5,7 @@ import process from 'node:process'
 import { log, parseOptions, runCommand } from '@stacksjs/cli'
 import { appPath, projectPath, publicPath, resourcesPath, storagePath } from '@stacksjs/path'
 import { bundleDirectoryFor, codesignArgs, describeRuntimeDuplication, looksLikeBunExecutable, loadDesktopConfig, renderInfoPlist, resolveDmgPackaging } from '@stacksjs/desktop-build'
+import { writeDmgAtomically } from './dmg-output'
 import { imageDmg, notarizeAndStaple, notaryArguments, resolveDmgFormat } from './notarize'
 import { runBuildStep } from './run-build-step'
 
@@ -105,8 +106,6 @@ const { appName, bundleId, version, volumeName, signingIdentity, notary } = reso
 })
 
 const outputDir = storagePath('framework/desktop-dmg')
-if (existsSync(outputDir)) rmSync(outputDir, { recursive: true })
-mkdirSync(outputDir, { recursive: true })
 
 // Build the bundle in a staging dir; hdiutil images the whole directory, so
 // only the .app may live there.
@@ -340,17 +339,19 @@ if (volumeName === appName) {
 
 // The staging folder goes after imaging, ahead of notarization, which can
 // take minutes; the exit handler above removes it again harmlessly.
-await imageDmg({
-  staging, volumeName, dmgPath, signingIdentity,
-  ...(local?.dmg ? { layout: { ...local.dmg, background: projectPath(local.dmg.background), appName: basename(appDir), iconFile: iconFile ? join(resourcesDir, 'AppIcon.icns') : undefined }, root: projectPath() } : {}),
+await writeDmgAtomically(dmgPath, async (stagedPath) => {
+  await imageDmg({
+    staging, volumeName, dmgPath: stagedPath, signingIdentity,
+    ...(local?.dmg ? { layout: { ...local.dmg, background: projectPath(local.dmg.background), appName: basename(appDir), iconFile: iconFile ? join(resourcesDir, 'AppIcon.icns') : undefined }, root: projectPath() } : {}),
+  })
+  rmSync(staging, { recursive: true, force: true })
+  if (notaryAuth) {
+    await notarizeAndStaple(stagedPath, 'the DMG', notaryAuth, scratch)
+    await runBuildStep(['spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', stagedPath], { cwd: outputDir, describe: 'Checking the DMG with Gatekeeper' })
+  }
 })
-rmSync(staging, { recursive: true, force: true })
-
-if (notaryAuth) {
-  await notarizeAndStaple(dmgPath, 'the DMG', notaryAuth, scratch)
-  await runBuildStep(['spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', dmgPath], { cwd: outputDir, describe: 'Checking the DMG with Gatekeeper' })
+if (notaryAuth)
   log.success('Notarized and stapled')
-}
 
 if (local) {
   const webDir = join(desktopDist, 'resources', 'web')
