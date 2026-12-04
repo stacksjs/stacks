@@ -169,6 +169,34 @@ test('Buddy lists browser and native scenes without starting devices or executin
   expect((await run(['--config', config, '--out', linked])).code).toBe(1)
 })
 
+test('--only fails only for the stories it selected; a full run stays strict (stacksjs/stacks#3631)', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'story-only-')); roots.push(root)
+  const config = join(root, 'stories.ts')
+  // A driver that needs no browser: a PNG signature for each scene, a file for the video.
+  await Bun.write(config, `const driver = { platform: 'browser', async open({ videoPath }) { return {
+      context: {},
+      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]),
+      finish: async () => { await Bun.write(videoPath, 'video') },
+      close: async () => {},
+    } } }
+    export default { outDir: ${JSON.stringify(join(root, 'docs'))}, publishDir: false, holdMs: 0, stories: [
+      { id: 'customer', title: 'Customer', driver, scenes: [{ id: 'browse', title: 'Browse', run() {} }, { id: 'tip', title: 'Tip', run() {} }] },
+      { id: 'broken', title: 'Broken', driver, scenes: [{ id: 'fails', title: 'Fails', run() { throw new Error('fixture failure') } }] },
+    ] }`)
+
+  const customer = await run(['--config', config, '--only', 'customer', '--json'])
+  if (customer.code) console.error(customer.stderr, customer.stdout)
+  const statuses = Object.fromEntries(JSON.parse(customer.stdout).results.map((result: { id: string, status: string }) => [result.id, result.status]))
+  expect(statuses).toEqual({ customer: 'passed', broken: 'not-run' })
+  expect(customer.code).toBe(0)
+
+  // A selected story that fails still fails the run, with or without others beside it.
+  expect((await run(['--config', config, '--only', 'broken', '--json'])).code).toBe(1)
+  expect((await run(['--config', config, '--only', 'customer,broken', '--json'])).code).toBe(1)
+  // Without --only every configured story must pass.
+  expect((await run(['--config', config, '--json'])).code).toBe(1)
+})
+
 test('the manifest names folders inside the project relative to it, and others in full', () => {
   expect(portablePath('/work/app', '/work/app/docs/stories')).toBe('docs/stories')
   expect(portablePath('/work/app', '/work/app/docs/public/stories')).toBe('docs/public/stories')

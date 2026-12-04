@@ -226,6 +226,18 @@ function render(result: StoryResult, prefix: string): string {
   return `${lines.join('\n').trimEnd()}\n`
 }
 
+/**
+ * Whether a report should fail the command: a story it was asked to record did
+ * not pass. With `only`, a story left out of the selection reads `not-run` and
+ * does not count, while a selected one that stopped early or never started
+ * does (stacksjs/stacks#3631). A full run and `check` stay strict: every
+ * configured story must have passed.
+ */
+export function storyReportFailed(report: Pick<StoryReport, 'results'>, options: Pick<RecordStoryOptions, 'only' | 'check'> = {}): boolean {
+  const selected = options.only?.length && !options.check ? new Set(options.only) : undefined
+  return report.results.some(result => (!selected || selected.has(result.id)) && result.status !== 'passed')
+}
+
 /** Record configured journeys, then atomically publish their docs and hashed evidence. */
 export async function recordStories(options: RecordStoryOptions = {}): Promise<StoryReport> {
   if (options.list && options.check) throw new Error('Choose --list or --check')

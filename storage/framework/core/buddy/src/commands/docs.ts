@@ -27,8 +27,9 @@ export function docs(buddy: CLI): void {
     .example('buddy docs:stories --only checkout-ios,checkout-android')
     .example('buddy docs:stories --check')
     .action(async (options: { config?: string, out?: string, only?: string, list?: boolean, check?: boolean, json?: boolean }) => {
-      const { recordStories } = await import('@stacksjs/docs/stories')
-      const report = await recordStories({ config: options.config, outDir: options.out, only: options.only?.split(',').map(value => value.trim()).filter(Boolean), list: options.list, check: options.check, // A failure names the scene it stopped at. The error itself stays out
+      const { recordStories, storyReportFailed } = await import('@stacksjs/docs/stories')
+      const only = options.only?.split(',').map(value => value.trim()).filter(Boolean)
+      const report = await recordStories({ config: options.config, outDir: options.out, only, list: options.list, check: options.check, // A failure names the scene it stopped at. The error itself stays out
         // of the output on purpose (it can carry what a scene typed), and
         // without the scene a failed story said only that it had failed.
         onProgress: (result) => {
@@ -40,7 +41,8 @@ export function docs(buddy: CLI): void {
       if (options.json) console.log(JSON.stringify(report, null, 2))
       else if (options.list) for (const story of report.inventory) console.log(`${story.id} (${story.platform}): ${story.scenes.map(scene => scene.id).join(', ')}`)
       else console.log(`Story documentation: ${report.outDir}/index.md`)
-      if (!options.list && report.results.some(result => result.status !== 'passed')) process.exitCode = 1
+      // Stories --only left out are not-run, not failed (stacksjs/stacks#3631).
+      if (!options.list && storyReportFailed(report, { only, check: options.check })) process.exitCode = 1
     })
 
   buddy
