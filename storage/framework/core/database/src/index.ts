@@ -133,6 +133,7 @@ export { migrateRbacTables } from './rbac-tables'
 // Exported wholesale like auth-tables: the pure DDL builders are how tests and
 // tooling stand up the same schema `buddy migrate` creates.
 export * from './trait-tables'
+export * from './audit-chain'
 
 // MySQL TIMESTAMP -> DATETIME guarantee for framework tables
 export * from './datetime-columns'
