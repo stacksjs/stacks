@@ -354,6 +354,7 @@ async function ragWithAnthropic(
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
@@ -376,7 +377,7 @@ async function ragWithAnthropic(
   const data = (await response.json())
 
   return {
-    content: data.content[0].text,
+    content: data.content?.[0]?.text ?? '',
     model: data.model,
     usage: {
       promptTokens: data.usage?.input_tokens || 0,
@@ -401,6 +402,7 @@ async function ragWithOpenAI(
 
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
@@ -424,14 +426,14 @@ async function ragWithOpenAI(
   const data = (await response.json())
 
   return {
-    content: data.choices[0].message.content,
+    content: data.choices?.[0]?.message?.content ?? '',
     model: data.model,
     usage: {
       promptTokens: data.usage?.prompt_tokens || 0,
       completionTokens: data.usage?.completion_tokens || 0,
       totalTokens: data.usage?.total_tokens || 0,
     },
-    finishReason: data.choices[0].finish_reason,
+    finishReason: data.choices?.[0]?.finish_reason,
     sources,
   }
 }
@@ -447,6 +449,7 @@ async function ragWithOllama(
 
   const response = await fetch(`${host}/api/chat`, {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,

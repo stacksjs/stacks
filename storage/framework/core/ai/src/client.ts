@@ -30,7 +30,7 @@ export function resolveAIProvider(config: ConfiguredAIOptions, override?: AIProv
     return 'bedrock'
   if (configured === 'anthropic' || configured.startsWith('claude-'))
     return 'anthropic'
-  if (configured === 'openai' || configured.startsWith('gpt-') || configured.startsWith('o1') || configured.startsWith('o3'))
+  if (configured === 'openai' || configured.startsWith('gpt-') || configured.startsWith('o1') || configured.startsWith('o3') || configured.startsWith('o4'))
     return 'openai'
   if (configured === 'ollama')
     return 'ollama'

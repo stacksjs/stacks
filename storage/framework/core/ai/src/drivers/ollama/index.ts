@@ -108,29 +108,24 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
 
     async embed(input: string | string[]): Promise<number[] | number[][]> {
       const inputs = Array.isArray(input) ? input : [input]
-      const embeddings: number[][] = []
+      const response = await fetch(`${host}/api/embed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({
+          model: embeddingModel,
+          input: inputs,
+        }),
+      })
 
-      for (const text of inputs) {
-        const response = await fetch(`${host}/api/embeddings`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(60_000),
-          body: JSON.stringify({
-            model: embeddingModel,
-            prompt: text,
-          }),
-        })
-
-        if (!response.ok) {
-          const error = await response.text()
-          throw new Error(`Ollama Embeddings API error: ${error}`)
-        }
-
-        const data = (await response.json()) as { embedding: number[] }
-        embeddings.push(data.embedding)
+      if (!response.ok) {
+        const error = await response.text()
+        throw new Error(`Ollama Embeddings API error: ${error}`)
       }
 
-      return Array.isArray(input) ? embeddings : embeddings[0]!
+      const data = (await response.json()) as { embeddings?: number[][], embedding?: number[] }
+      const embeddings = data.embeddings ?? (data.embedding ? [data.embedding] : [])
+      return Array.isArray(input) ? embeddings : (embeddings[0] ?? [])
     },
   }
 }
@@ -404,28 +399,24 @@ export async function embed(
   const embeddingModel = model || config.embeddingModel
 
   const inputs = Array.isArray(input) ? input : [input]
-  const embeddings: number[][] = []
+  const response = await fetch(`${config.host}/api/embed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      model: embeddingModel,
+      input: inputs,
+    }),
+  })
 
-  for (const text of inputs) {
-    const response = await fetch(`${config.host}/api/embeddings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: embeddingModel,
-        prompt: text,
-      }),
-    })
-
-    if (!response.ok) {
-      const error = await response.text()
-      throw new Error(`Ollama Embeddings API error: ${error}`)
-    }
-
-    const data = (await response.json()) as { embedding: number[] }
-    embeddings.push(data.embedding)
+  if (!response.ok) {
+    const error = await response.text()
+    throw new Error(`Ollama Embeddings API error: ${error}`)
   }
 
-  return Array.isArray(input) ? embeddings : embeddings[0]!
+  const data = (await response.json()) as { embeddings?: number[][], embedding?: number[] }
+  const embeddings = data.embeddings ?? (data.embedding ? [data.embedding] : [])
+  return Array.isArray(input) ? embeddings : (embeddings[0] ?? [])
 }
 
 /**
@@ -497,12 +488,16 @@ export async function pullModel(
       if (!line.trim()) continue
 
       try {
-        const data = JSON.parse(line) as { status?: string; completed?: number; total?: number }
+        const data = JSON.parse(line) as { status?: string; completed?: number; total?: number; error?: string }
+        if (data.error)
+          throw new Error(`Ollama pull error: ${data.error}`)
         if (onProgress) {
           onProgress(data.status ?? '', data.completed, data.total)
         }
       }
-      catch {
+      catch (err) {
+        if (err instanceof Error && err.message.startsWith('Ollama pull error:'))
+          throw err
         // Skip invalid JSON
       }
     }

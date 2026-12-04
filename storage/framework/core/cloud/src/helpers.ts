@@ -559,10 +559,13 @@ export async function deleteJumpBox(options: JumpBoxOptions = {}): Promise<Resul
 }
 
 export async function deleteIamUsers(): Promise<Result<string, string>> {
+  const teamName = slug(config.team.name || '').trim()
+  if (!teamName)
+    return err('Cannot delete IAM users: team name is not configured')
+
   // IAM is global; its endpoint is us-east-1 whatever region the stack is in.
   const iam = new IAMClient('us-east-1')
   const data = await iam.listUsers()
-  const teamName = slug(config.team.name)
   const users
     = data.Users?.filter((user: unknown) => {
       const u = user as Record<string, unknown>
@@ -686,25 +689,45 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
             versionIdMarker,
           })
 
-          // Delete versions in this batch
+          // Delete versions in this batch (must include VersionId so versioned buckets actually empty)
           if (versions.versions && versions.versions.length > 0) {
-            await Promise.all(
-              versions.versions.map((version: unknown) => {
+            const versionItems = versions.versions
+              .map((version: unknown) => {
                 const v = version as Record<string, unknown>
-                return s3.deleteObject(bucketName, (v.Key as string) || '')
-              }),
-            ).catch((error: unknown) => handleError(error as Error))
+                const key = (v.Key as string) || ''
+                const versionId = v.VersionId as string | undefined
+                return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
+              })
+              .filter((item): item is { Key: string, VersionId?: string } => item !== null)
+            if (versionItems.length > 0) {
+              if (typeof s3.deleteObjectVersions === 'function') {
+                await s3.deleteObjectVersions(bucketName, versionItems)
+              }
+              else {
+                await Promise.all(versionItems.map(item => s3.deleteObject(bucketName, item.Key)))
+              }
+            }
             log.info(`Deleted ${versions.versions.length} versions from bucket ${bucketName}`)
           }
 
           // Delete delete markers in this batch
           if (versions.deleteMarkers && versions.deleteMarkers.length > 0) {
-            await Promise.all(
-              versions.deleteMarkers.map((marker: unknown) => {
+            const markerItems = versions.deleteMarkers
+              .map((marker: unknown) => {
                 const m = marker as Record<string, unknown>
-                return s3.deleteObject(bucketName, (m.Key as string) || '')
-              }),
-            ).catch((error: unknown) => handleError(error as Error))
+                const key = (m.Key as string) || ''
+                const versionId = m.VersionId as string | undefined
+                return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
+              })
+              .filter((item): item is { Key: string, VersionId?: string } => item !== null)
+            if (markerItems.length > 0) {
+              if (typeof s3.deleteObjectVersions === 'function') {
+                await s3.deleteObjectVersions(bucketName, markerItems)
+              }
+              else {
+                await Promise.all(markerItems.map(item => s3.deleteObject(bucketName, item.Key)))
+              }
+            }
             log.info(`Deleted ${versions.deleteMarkers.length} delete markers from bucket ${bucketName}`)
           }
 
@@ -735,19 +758,17 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
           log.info(`Finished aborting multipart uploads from bucket ${bucketName}`)
         }
 
-        await s3.deleteBucket(bucketName).catch((error: unknown) => handleError(error as Error))
+        await s3.deleteBucket(bucketName)
 
         log.info(`Bucket ${bucketName} deleted`)
       }
       catch (error) {
-        log.info(`Error listing bucket ${bucketName} versions`, error)
+        log.error(`Error deleting bucket ${bucketName}:`, error)
+        throw error
       }
     })
 
-    await Promise.all(promises).catch((error: Error) => {
-      console.error(error)
-      return err(handleError('Error deleting stacks buckets'))
-    })
+    await Promise.all(promises)
 
     return ok('Stacks buckets deleted')
   }
@@ -881,7 +902,9 @@ export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Resul
     const vpcsToDel = Vpcs.filter((vpc: unknown) => {
       const v = vpc as Record<string, unknown>
       const tags = v.Tags as Array<Record<string, unknown>> | undefined
-      return tags?.some((tag: Record<string, unknown>) => tag.Key === 'Name' && tag.Value === vpcNamePattern)
+      return tags?.some((tag: Record<string, unknown>) =>
+        tag.Key === 'Name' && typeof tag.Value === 'string' && tag.Value.toLowerCase().startsWith(vpcNamePattern),
+      )
     })
 
     if (vpcsToDel.length === 0) {
@@ -946,10 +969,11 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
           'Filter.1.Value.1': subnet.SubnetId,
         })
         const niSet = niResult.networkInterfaceSet as unknown as Record<string, unknown> | undefined
-        const networkInterfaces = (niSet?.item ?? []) as unknown as Array<Record<string, unknown>>
+        const rawItems = niSet?.item
+        const networkInterfaces = (Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : []) as Array<Record<string, unknown>>
 
         // Delete network interfaces
-        for (const ni of Array.isArray(networkInterfaces) ? networkInterfaces : []) {
+        for (const ni of networkInterfaces) {
           const niId = ni.networkInterfaceId as string | undefined
           if (niId) {
             const attachment = ni.attachment as Record<string, unknown> | undefined

@@ -157,9 +157,48 @@ export class MCPClient {
   }
 
   private async parseHttpRpcResponse(response: Response): Promise<any> {
+    const MAX_SSE_BYTES = 16 * 1024 * 1024 // 16 MiB cap
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
     if (contentType.includes('text/event-stream')) {
-      const text = await response.text()
+      const contentLength = Number(response.headers.get('content-length'))
+      if (Number.isFinite(contentLength) && contentLength > MAX_SSE_BYTES)
+        throw new Error(`MCP SSE response exceeds maximum size of ${MAX_SSE_BYTES} bytes`)
+
+      let text: string
+      const reader = response.body?.getReader()
+      if (reader) {
+        const chunks: Uint8Array[] = []
+        let total = 0
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (!value) continue
+            total += value.byteLength
+            if (total > MAX_SSE_BYTES) {
+              await reader.cancel().catch(() => {})
+              throw new Error(`MCP SSE response exceeds maximum size of ${MAX_SSE_BYTES} bytes`)
+            }
+            chunks.push(value)
+          }
+        }
+        finally {
+          reader.releaseLock()
+        }
+        const merged = new Uint8Array(total)
+        let offset = 0
+        for (const chunk of chunks) {
+          merged.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        text = new TextDecoder().decode(merged)
+      }
+      else {
+        text = await response.text()
+        if (Buffer.byteLength(text, 'utf8') > MAX_SSE_BYTES)
+          throw new Error(`MCP SSE response exceeds maximum size of ${MAX_SSE_BYTES} bytes`)
+      }
+
       const dataLines = text
         .split(/\r?\n/)
         .filter(line => line.startsWith('data:'))

@@ -474,13 +474,24 @@ export class ImapServer {
 
     this.sessions.set(sessionId, session)
 
-    // Send greeting
-    this.send(session, `* OK [CAPABILITY IMAP4rev1 STARTTLS AUTH=PLAIN] ${this.config.domain} IMAP4rev1 ready`)
+    // Send greeting (advertise LOGINDISABLED until STARTTLS when TLS is configured)
+    const greetingCaps = this.config.tls?.key && !session.tlsUpgraded
+      ? 'IMAP4rev1 STARTTLS LOGINDISABLED'
+      : 'IMAP4rev1 AUTH=PLAIN'
+    this.send(session, `* OK [CAPABILITY ${greetingCaps}] ${this.config.domain} IMAP4rev1 ready`)
 
     this.attachSocketListeners(session, socket)
   }
 
   private attachSocketListeners(session: ImapSession, socket: net.Socket): void {
+    socket.setTimeout(30 * 60 * 1000)
+    socket.on('timeout', () => {
+      if (session.socket === socket) {
+        this.send(session, '* BYE Autologout; idle for too long')
+        socket.end()
+      }
+    })
+
     socket.on('data', async (data) => {
       const chunk = typeof data === 'string' ? Buffer.from(data) : data
 
@@ -686,11 +697,14 @@ export class ImapServer {
    * Handle CAPABILITY command
    */
   private async handleCapability(session: ImapSession, tag: string): Promise<void> {
-    const capabilities = [
-      'IMAP4rev1',
-      'STARTTLS',
-      'AUTH=PLAIN',
-      'AUTH=LOGIN',
+    const capabilities = ['IMAP4rev1']
+    if (this.config.tls?.key && !session.tlsUpgraded) {
+      capabilities.push('STARTTLS', 'LOGINDISABLED')
+    }
+    else {
+      capabilities.push('AUTH=PLAIN', 'AUTH=LOGIN')
+    }
+    capabilities.push(
       'IDLE',
       'NAMESPACE',
       'UIDPLUS',
@@ -698,7 +712,7 @@ export class ImapServer {
       'CHILDREN',
       'SPECIAL-USE',
       'MOVE',
-    ]
+    )
     this.send(session, `* CAPABILITY ${capabilities.join(' ')}`)
     this.send(session, `${tag} OK CAPABILITY completed`)
   }
@@ -717,14 +731,27 @@ export class ImapServer {
    * Handle LOGIN command
    */
   private async handleLogin(session: ImapSession, tag: string, args: string): Promise<void> {
-    // Parse LOGIN username password
-    const match = args.match(/^"?([^"\s]+)"?\s+"?([^"\s]+)"?$/)
-    if (!match) {
+    if (this.config.tls?.key && !session.tlsUpgraded) {
+      this.send(session, `${tag} NO [PRIVACYREQUIRED] STARTTLS required before LOGIN`)
+      return
+    }
+
+    // Parse IMAP LOGIN username password (supports quoted strings with spaces and escaped characters)
+    const tokenPattern = /"((?:\\.|[^"\\])*)"|([^\s"]+)/g
+    const tokens: string[] = []
+    let m: RegExpExecArray | null
+    while ((m = tokenPattern.exec(args)) !== null) {
+      const value = m[1] !== undefined
+        ? m[1].replace(/\\(["\\])/g, '$1')
+        : (m[2] ?? '')
+      tokens.push(value)
+    }
+    if (tokens.length !== 2) {
       this.send(session, `${tag} BAD Invalid LOGIN syntax`)
       return
     }
 
-    const [, username = '', password = ''] = match
+    const [username = '', password = ''] = tokens
     const user = Object.hasOwn(this.config.users, username) ? this.config.users[username] : undefined
     let passwordsMatch = false
     if (user) {
@@ -1685,6 +1712,7 @@ export class ImapServer {
     rawSocket.removeAllListeners('data')
     rawSocket.removeAllListeners('close')
     rawSocket.removeAllListeners('error')
+    rawSocket.removeAllListeners('timeout')
 
     // Upgrade connection to TLS (server side)
     const tlsOptions: tls.TLSSocketOptions = {

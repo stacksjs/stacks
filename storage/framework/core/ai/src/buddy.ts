@@ -16,7 +16,7 @@ import type {
   RepoState,
   StreamingResult,
 } from './types'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { claudeAgent } from './agents'
@@ -52,11 +52,6 @@ const state: BuddyState = {
   conversationHistory: [],
   currentDriver: 'claude-cli-local',
   github: null,
-}
-
-// Ensure work directory exists
-if (!existsSync(CONFIG.workDir)) {
-  mkdirSync(CONFIG.workDir, { recursive: true })
 }
 
 // Buddy State Manager
@@ -275,6 +270,9 @@ export async function openRepository(input: string): Promise<RepoState> {
     if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..') {
       throw new Error(`Invalid repository name: ${repoName}`)
     }
+    if (!existsSync(CONFIG.workDir)) {
+      mkdirSync(CONFIG.workDir, { recursive: true })
+    }
     repoPath = join(CONFIG.workDir, repoName)
 
     if (existsSync(repoPath)) {
@@ -369,6 +367,17 @@ export async function applyChanges(aiResponse: string): Promise<string[]> {
       }
     }
 
+    // Refuse to write through an existing symlink at the target path.
+    try {
+      if (lstatSync(fullPath).isSymbolicLink()) {
+        throw new Error(`Refusing to overwrite symlink: ${filePath}`)
+      }
+    }
+    catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw err
+    }
+
     const dir = dirname(fullPath)
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true })
@@ -395,8 +404,8 @@ export async function configureGitUser(): Promise<void> {
   const { $: _$ } = await import('bun')
   const { name, email } = currentState.github
 
-  await _$`cd ${currentState.repo.path} && git config user.name -- ${name}`.quiet()
-  await _$`cd ${currentState.repo.path} && git config user.email -- ${email}`.quiet()
+  await _$`cd ${currentState.repo.path} && git config -- user.name ${name}`.quiet()
+  await _$`cd ${currentState.repo.path} && git config -- user.email ${email}`.quiet()
 }
 
 /**
@@ -553,10 +562,19 @@ Be concise but thorough. If the user asks about coding or their project specific
 
   const encoder = new TextEncoder()
   let fullResponse = ''
+  let settled = false
   let resolveFullResponse: (value: string) => void
   const fullResponsePromise = new Promise<string>((resolve) => {
-    resolveFullResponse = resolve
+    resolveFullResponse = (value: string) => {
+      if (!settled) {
+        settled = true
+        resolve(value)
+      }
+    }
   })
+
+  const abortController = new AbortController()
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined
 
   // Create streaming response using Anthropic API
   const stream = new ReadableStream<Uint8Array>({
@@ -564,6 +582,7 @@ Be concise but thorough. If the user asks about coding or their project specific
       try {
         const response = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
+          signal: abortController.signal,
           headers: {
             'Content-Type': 'application/json',
             'x-api-key': apiKeys.anthropic!,
@@ -585,6 +604,7 @@ Be concise but thorough. If the user asks about coding or their project specific
 
         const reader = response.body?.getReader()
         if (!reader) throw new Error('No response body')
+        activeReader = reader
 
         const decoder = new TextDecoder()
         let buffer = ''
@@ -625,8 +645,15 @@ Be concise but thorough. If the user asks about coding or their project specific
       }
       catch (error) {
         resolveFullResponse(fullResponse) // Resolve with what we have
-        controller.error(error)
+        if (!abortController.signal.aborted) {
+          controller.error(error)
+        }
       }
+    },
+    async cancel() {
+      abortController.abort()
+      await activeReader?.cancel().catch(() => {})
+      resolveFullResponse(fullResponse)
     },
   })
 

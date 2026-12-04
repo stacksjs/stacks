@@ -389,6 +389,7 @@ async function analyzeImageAnthropic(
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
@@ -410,7 +411,7 @@ async function analyzeImageAnthropic(
   const responseData = (await response.json())
 
   return {
-    content: responseData.content[0].text,
+    content: responseData.content?.[0]?.text ?? '',
     model: responseData.model,
     provider: 'anthropic',
     usage: {
@@ -446,6 +447,7 @@ async function analyzeImageOpenAI(
 
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
@@ -472,7 +474,7 @@ async function analyzeImageOpenAI(
   const responseData = (await response.json())
 
   return {
-    content: responseData.choices[0].message.content,
+    content: responseData.choices?.[0]?.message?.content ?? '',
     model: responseData.model,
     provider: 'openai',
     usage: {
@@ -480,7 +482,7 @@ async function analyzeImageOpenAI(
       completionTokens: responseData.usage?.completion_tokens || 0,
       totalTokens: responseData.usage?.total_tokens || 0,
     },
-    finishReason: responseData.choices[0].finish_reason,
+    finishReason: responseData.choices?.[0]?.finish_reason,
   }
 }
 
@@ -557,6 +559,7 @@ export async function analyzeImages(
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
+      signal: AbortSignal.timeout(60_000),
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
@@ -577,7 +580,7 @@ export async function analyzeImages(
 
     const responseData = (await response.json())
     return {
-      content: responseData.content[0].text,
+      content: responseData.content?.[0]?.text ?? '',
       model: responseData.model,
       provider: 'anthropic',
       usage: {
@@ -608,6 +611,7 @@ export async function analyzeImages(
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
+      signal: AbortSignal.timeout(60_000),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
@@ -627,7 +631,7 @@ export async function analyzeImages(
 
     const responseData = (await response.json())
     return {
-      content: responseData.choices[0].message.content,
+      content: responseData.choices?.[0]?.message?.content ?? '',
       model: responseData.model,
       provider: 'openai',
       usage: {
@@ -635,7 +639,7 @@ export async function analyzeImages(
         completionTokens: responseData.usage?.completion_tokens || 0,
         totalTokens: responseData.usage?.total_tokens || 0,
       },
-      finishReason: responseData.choices[0].finish_reason,
+      finishReason: responseData.choices?.[0]?.finish_reason,
     }
   }
 

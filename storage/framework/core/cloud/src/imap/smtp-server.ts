@@ -36,8 +36,9 @@ interface SmtpSession {
   id: string
   socket: net.Socket
   secure: boolean
-  state: 'greeting' | 'ready' | 'auth_plain' | 'mail' | 'rcpt' | 'data' | 'quit'
+  state: 'greeting' | 'ready' | 'auth_plain' | 'auth_login_user' | 'auth_login_pass' | 'mail' | 'rcpt' | 'data' | 'quit'
   authenticated: boolean
+  authUsername?: string
   username?: string
   email?: string
   mailFrom?: string
@@ -148,6 +149,14 @@ export class SmtpServer {
   }
 
   private attachSocketListeners(session: SmtpSession, socket: net.Socket): void {
+    socket.setTimeout(5 * 60 * 1000)
+    socket.on('timeout', () => {
+      if (session.socket === socket) {
+        this.send(session, '421 Connection timed out')
+        socket.end()
+      }
+    })
+
     socket.on('data', async (data) => {
       session.buffer += data.toString()
       if (session.state !== 'data' && session.buffer.length > this.MAX_COMMAND_LINE_BYTES) {
@@ -168,6 +177,18 @@ export class SmtpServer {
         else if (session.state === 'auth_plain') {
           session.state = 'ready'
           await this.handleAuthPlain(session, line.trim())
+        }
+        else if (session.state === 'auth_login_user') {
+          session.authUsername = Buffer.from(line.trim(), 'base64').toString('utf-8')
+          session.state = 'auth_login_pass'
+          this.send(session, '334 UGFzc3dvcmQ6') // "Password:" in base64
+        }
+        else if (session.state === 'auth_login_pass') {
+          const username = session.authUsername ?? ''
+          session.authUsername = undefined
+          session.state = 'ready'
+          const password = Buffer.from(line.trim(), 'base64').toString('utf-8')
+          await this.authenticateUser(session, username, password)
         }
         else {
           await this.handleCommand(session, line)
@@ -275,8 +296,10 @@ export class SmtpServer {
       capabilities.push('250-STARTTLS')
     }
 
-    // Always advertise AUTH
-    capabilities.push('250-AUTH PLAIN LOGIN')
+    // Only advertise AUTH once TLS is active (or when TLS is not configured)
+    if (session.secure || !this.config.tls?.key) {
+      capabilities.push('250-AUTH PLAIN LOGIN')
+    }
     capabilities.push('250 OK')
 
     for (const cap of capabilities) {
@@ -306,6 +329,7 @@ export class SmtpServer {
     rawSocket.removeAllListeners('data')
     rawSocket.removeAllListeners('close')
     rawSocket.removeAllListeners('error')
+    rawSocket.removeAllListeners('timeout')
 
     const tlsOptions = {
       key: fs.readFileSync(this.config.tls.key),
@@ -330,6 +354,11 @@ export class SmtpServer {
    * Handle AUTH command
    */
   private async handleAuth(session: SmtpSession, args: string): Promise<void> {
+    if (!session.secure && this.config.tls?.key) {
+      this.send(session, '530 Must issue a STARTTLS command first')
+      return
+    }
+
     const parts = args.split(' ')
     const mechanism = parts[0]?.toUpperCase()
     if (!mechanism) {
@@ -347,41 +376,14 @@ export class SmtpServer {
         // Client will send base64 credentials in next line
         session.state = 'auth_plain'
       }
-    } else if (mechanism === 'LOGIN') {
-      // AUTH LOGIN - multi-step
+    }
+    else if (mechanism === 'LOGIN') {
+      // AUTH LOGIN - multi-step handled cleanly via session state machine
+      session.authUsername = undefined
+      session.state = 'auth_login_user'
       this.send(session, '334 VXNlcm5hbWU6') // "Username:" in base64
-      // Set up state to receive username
-      const originalHandler = session.socket.listeners('data')[0] as (..._args: any[]) => void
-      session.socket.removeAllListeners('data')
-
-      let step = 'username'
-      let username = ''
-
-      session.socket.on('data', async (data) => {
-        try {
-          const line = data.toString().trim()
-
-          if (step === 'username') {
-            username = Buffer.from(line, 'base64').toString('utf-8')
-            step = 'password'
-            this.send(session, '334 UGFzc3dvcmQ6') // "Password:" in base64
-          } else if (step === 'password') {
-            const password = Buffer.from(line, 'base64').toString('utf-8')
-            session.socket.removeAllListeners('data')
-            session.socket.on('data', originalHandler)
-
-            await this.authenticateUser(session, username, password)
-          }
-        }
-        catch (err) {
-          // Always restore the original data handler on error
-          session.socket.removeAllListeners('data')
-          session.socket.on('data', originalHandler)
-          this.send(session, '535 Authentication failed')
-          console.error(`SMTP AUTH LOGIN error: ${(err as Error).message}`)
-        }
-      })
-    } else {
+    }
+    else {
       this.send(session, '504 Unrecognized authentication mechanism')
     }
   }
@@ -593,9 +595,10 @@ export class SmtpServer {
 
       // Reset for next message
       this.resetSession(session)
-    } catch (err: any) {
-      console.error('SMTP: Failed to send email:', err.message)
-      this.send(session, `451 Failed to send: ${err.message}`)
+    }
+    catch (err: any) {
+      console.error('SMTP: Failed to send email:', err?.message ?? err)
+      this.send(session, '451 Temporary failure sending message')
       this.resetSession(session)
     }
   }
