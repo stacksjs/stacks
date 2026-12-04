@@ -73,7 +73,7 @@ export function releaseDesktopKind(declared: { webview: boolean, macos: boolean 
     return { error: 'Choose only one of --prepare-only, --publish-prepared, --package-only, and --dry-run.' }
   if (options.native && !declared.macos) return { error: 'config/desktop.ts has no macos section, so there is no AppKit app for --native to release.' }
   const kind = options.native || !declared.webview ? (declared.macos ? 'macos' : undefined) : 'webview'
-  if (!kind) return { error: 'config/desktop.ts has no webview or macos section. `release:desktop` releases a desktop app people download; a Mac App Store app is `desktop:apple:publish`.' }
+  if (!kind) return { error: 'config/desktop.ts has no webview or macos section. `release:desktop` releases a desktop app people download; a Mac App Store app is `desktop:apple publish`.' }
   if (options.packageOnly && options.dryRun) return { error: '--package-only publishes nothing, so there is nothing for --dry-run to hold back. Pass one of them.' }
   if (options.packageOnly && kind === 'webview')
     return { error: declared.macos ? '--package-only packages the AppKit app (`macos`). Add --native: this config also declares a web view app, which `release:desktop` takes first.' : '--package-only packages an AppKit app (`macos`) for Pantry. A web view app is packaged by `buddy build:desktop --package`.' }
@@ -113,11 +113,11 @@ export function packageOnlyVersionProblem(configVersion: string, pkgVersion: str
 
 export function desktopRelease(buddy: CLI): void {
   buddy
-    .command('desktop:update:keypair', 'Generate the Ed25519 keypair that signs a desktop app\'s update manifests')
+    .command('desktop:keygen', 'Generate the Ed25519 keypair that signs a desktop app\'s update manifests')
     .option('--key-id <id>', 'The name the app knows the key by', { default: 'main' })
     .option('--json', 'Print the keypair as JSON', { default: false })
-    .example('buddy desktop:update:keypair')
-    .example('buddy desktop:update:keypair --key-id release-2026')
+    .example('buddy desktop:keygen')
+    .example('buddy desktop:keygen --key-id release-2026')
     .action(async (options: { keyId: string, json: boolean }) => {
       try {
         const { generateUpdateKeypair } = await import('@stacksjs/desktop-build')

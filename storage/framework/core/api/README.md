@@ -148,7 +148,7 @@ replace an existing `page` parameter while retaining filters, duplicate paramete
 
 The OpenAPI generators emit standalone TypeScript clients with no runtime imports.
 Framework contributors regenerate the checked artifacts with `./buddy docs:artifacts`
-and verify them with `./buddy docs:artifacts:check`.
+and verify them with `./buddy docs:artifacts --check`.
 
 Methods retain flat path/query arguments when names are unique. Duplicate names,
 or collisions with a body or typed-header container that exists, use location groups:

@@ -41,7 +41,7 @@ describe('Buddy project setup guards', () => {
 
   it('runs documentation tools without creating an application key', () => {
     expect(shouldSkipAppKeyCheck('docs:native-skills')).toBe(true)
-    expect(shouldSkipAppKeyCheck('docs:native-skills:check')).toBe(true)
+    expect(shouldSkipAppKeyCheck('docs:buddy')).toBe(true)
     expect(shouldSkipAppKeyCheck('docs:artifacts')).toBe(true)
   })
 

@@ -256,7 +256,7 @@ jobs:
         env:
           APPLE_APP_SIGNING_IDENTITY: ${{ inputs.app-signing-identity || steps.signing.outputs.apple-signing-identity }}
           APPLE_INSTALLER_SIGNING_IDENTITY: ${{ inputs.installer-signing-identity || steps.signing.outputs.apple-signing-installer-identity }}
-        run: bun node_modules/@stacksjs/buddy/dist/cli.js desktop:apple:doctor
+        run: bun node_modules/@stacksjs/buddy/dist/cli.js desktop:apple doctor
 
       - name: Build and sign Mac App Store package
         env:
@@ -264,7 +264,7 @@ jobs:
           APPLE_APP_VERSION: ${{ steps.version.outputs.value }}
           APPLE_APP_SIGNING_IDENTITY: ${{ inputs.app-signing-identity || steps.signing.outputs.apple-signing-identity }}
           APPLE_INSTALLER_SIGNING_IDENTITY: ${{ inputs.installer-signing-identity || steps.signing.outputs.apple-signing-installer-identity }}
-        run: bun node_modules/@stacksjs/buddy/dist/cli.js desktop:apple:publish --package-only
+        run: bun node_modules/@stacksjs/buddy/dist/cli.js desktop:apple publish --package-only
 
       - name: Publish GitHub release and deliver package
         uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231

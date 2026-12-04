@@ -6582,19 +6582,14 @@ export function deploy(buddy: CLI): void {
     })
 
   buddy
-    .command('deploy:preview <name>', 'Deploy a preview (e.g. pr-123) as its own tenant on the app\'s box, at <name>.<preview domain>')
+    .command('deploy:preview <name>', 'Deploy or remove a preview (e.g. pr-123) as its own tenant on the app\'s box, at <name>.<preview domain>')
     .option('--base <environment>', 'The environment whose box the preview runs on', { default: 'production' })
+    .option('--remove', 'Remove the preview from the app\'s box: its services, gateway route, certificate, files, and DNS records', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (name: string, options: { base?: string, verbose?: boolean }) => {
-      await runPreviewCommand(name, options, 'deploy')
-    })
-
-  buddy
-    .command('deploy:preview:remove <name>', 'Remove a preview from the app\'s box: its services, gateway route, certificate, files and DNS records')
-    .option('--base <environment>', 'The environment whose box the preview runs on', { default: 'production' })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (name: string, options: { base?: string, verbose?: boolean }) => {
-      await runPreviewCommand(name, options, 'remove')
+    .example('buddy deploy:preview pr-123')
+    .example('buddy deploy:preview pr-123 --remove')
+    .action(async (name: string, options: { base?: string, remove?: boolean, verbose?: boolean }) => {
+      await runPreviewCommand(name, options, options.remove ? 'remove' : 'deploy')
     })
 
   onUnknownSubcommand(buddy, "deploy")

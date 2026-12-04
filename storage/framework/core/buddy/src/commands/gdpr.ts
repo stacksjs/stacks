@@ -182,38 +182,34 @@ export function gdpr(buddy: CLI): void {
     })
 
   buddy
-    .command('gdpr:register', 'Generate the processing register from the model declarations')
+    .command('gdpr:register', 'Generate or verify the processing register from the model declarations')
     .option('--format <format>', 'markdown or json', { default: 'markdown' })
-    .option('--out <file>', `Where to write it. Defaults to ${DEFAULT_REGISTER}.md (or .json)`)
+    .option('--out <file>', `Where to write or check it. Defaults to ${DEFAULT_REGISTER}.md (or .json)`)
     .option('--stdout', 'Print it instead of writing a file', { default: false })
-    .action(async (options: { format?: string, out?: string, stdout?: boolean }) => {
+    .option('--check', 'Verify the committed processing register matches the model declarations', { default: false })
+    .example('buddy gdpr:register')
+    .example('buddy gdpr:register --check')
+    .action(async (options: { format?: string, out?: string, stdout?: boolean, check?: boolean }) => {
       const format = options.format === 'json' ? 'json' : 'markdown'
+      const file = registerPath(format, options.out)
+      if (options.check) {
+        if (!existsSync(file))
+          return fail(`${file} does not exist. Run \`buddy gdpr:register\` and commit it.`)
+        const rendered = await renderRegister(format)
+        if (readFileSync(file, 'utf8') !== rendered)
+          return fail(`${file} is out of date with the model declarations. Run \`buddy gdpr:register\` and commit the result.`)
+        log.success(`${file} is current.`)
+        await log.flush()
+        process.exit(ExitCode.Success)
+      }
       const rendered = await renderRegister(format)
       if (options.stdout) {
         process.stdout.write(rendered)
         process.exit(ExitCode.Success)
       }
-      const file = registerPath(format, options.out)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, rendered)
       log.success(`Wrote ${file}`)
-      await log.flush()
-      process.exit(ExitCode.Success)
-    })
-
-  buddy
-    .command('gdpr:register:check', 'Verify the committed processing register matches the model declarations')
-    .option('--format <format>', 'markdown or json', { default: 'markdown' })
-    .option('--out <file>', `The register to check. Defaults to ${DEFAULT_REGISTER}.md (or .json)`)
-    .action(async (options: { format?: string, out?: string }) => {
-      const format = options.format === 'json' ? 'json' : 'markdown'
-      const file = registerPath(format, options.out)
-      if (!existsSync(file))
-        return fail(`${file} does not exist. Run \`buddy gdpr:register\` and commit it.`)
-      const rendered = await renderRegister(format)
-      if (readFileSync(file, 'utf8') !== rendered)
-        return fail(`${file} is out of date with the model declarations. Run \`buddy gdpr:register\` and commit the result.`)
-      log.success(`${file} is current.`)
       await log.flush()
       process.exit(ExitCode.Success)
     })

@@ -72,7 +72,7 @@ describe('macos.updates in the config', () => {
     ])
     expect(validateMacosDesktop(resolveMacosDesktop({ ...base, updates: { feedUrl: 'nowhere', publicKeys: {} } }, '1.4.0'))).toEqual([
       'macos.updates.feedUrl is not a URL (got "nowhere")',
-      'macos.updates.publicKeys needs at least one key (run `buddy desktop:update:keypair`)',
+      'macos.updates.publicKeys needs at least one key (run `buddy desktop:keygen`)',
     ])
     // A loopback feed is how a release is rehearsed against a local server.
     expect(validateMacosDesktop(resolveMacosDesktop({ ...base, updates: { ...updates, feedUrl: 'http://127.0.0.1:3000/api/updates' } }, '1.4.0'))).toEqual([])

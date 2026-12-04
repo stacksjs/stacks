@@ -82,7 +82,7 @@ Start with `stacks-native` when choosing a framework capability. Its generated
 catalog maps every current core package to a skill and source entrypoint;
 `CAPABILITIES.md` records driver evidence and limits. Prefer native model-to-
 migration, CRUD, form, queue, CMS, storage and delivery APIs before inventing
-parallel infrastructure. `buddy docs:native-skills:check` catches missing native
+parallel infrastructure. `buddy docs:native-skills --check` catches missing native
 package coverage and stale references.
 
 ### Backend / API
@@ -494,7 +494,7 @@ template engine, not buddy - see stacksjs/stacks#2081.) Run `buddy list` for eve
 
 **Email & mail server**
 - `buddy email:verify|test|list|logs|status|inbox|reprocess` (SES / S3)
-- `buddy mail:user:add|list|delete`, `mail:proxy`, `mail:test`, `mail:credentials`, `mail:logs`, `mail:status`, `mail:server`, `mail:port25:*`
+- `buddy mail:users [list|add|delete]`, `mail:proxy`, `mail:test`, `mail:credentials`, `mail:logs`, `mail:status`, `mail:server`, `mail:port25`
 
 **Project & framework**
 - `buddy install` / `fresh` / `clean` / `add` / `outdated`

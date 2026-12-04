@@ -34,7 +34,7 @@ describe('default preloader', () => {
       console.log(JSON.stringify({ envLoaded: process.env.STACKS_REPOSITORY_TOOL_FIXTURE, appRuntimeLoaded: Boolean(globalThis.__stacksAppRuntimeLoaded) }))
     `)
 
-    for (const command of ['docs:native-skills', 'docs:native-skills:check', 'docs:artifacts', 'release', 'release:patch']) {
+    for (const command of ['docs:native-skills', 'docs:buddy', 'docs:artifacts', 'release', 'release:patch']) {
       const child = Bun.spawn([process.execPath, '--no-install', '--no-env-file', runner, command], {
         cwd: tempDir,
         env: { PATH: process.env.PATH ?? '', HOME: tempDir, BUN_INSTALL_CACHE_DIR: resolve(tempDir, 'bun-cache') },

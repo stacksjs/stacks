@@ -74,14 +74,14 @@ The framework provides these freshness checks. They are contributor tooling;
 an application need not carry the framework's documentation inventory.
 
 ```bash
-buddy docs:buddy:check
-buddy docs:artifacts:check
-buddy docs:capabilities:check
-buddy docs:desktop-matrix:check
-buddy docs:links:check
-buddy docs:snippets:check
-buddy docs:agent-counts:check
-buddy docs:native-skills:check
+buddy docs:buddy --check
+buddy docs:artifacts --check
+buddy docs:capabilities --check
+buddy docs:desktop-matrix --check
+buddy docs:links --check
+buddy docs:snippets --check
+buddy docs:agent-counts --check
+buddy docs:native-skills --check
 ```
 
 The corresponding command without `:check` regenerates an inventory where

@@ -789,300 +789,502 @@ export function mailCommands(buddy: CLI): void {
     })
 
   addMailStorageOptions(
-    buddy.command('mail:storage:status', 'Show encrypted mail storage and external-key status'),
+    buddy.command('mail:storage <action>', 'Manage encrypted mail storage (status, unlock, lock, backup, escrow, externalize, machine-bind, key-verify, recovery-add, recovery-verify, slot-remove, kms-ensure, volume-migrate, maildir-migrate, restic-configure, restore-check)'),
   )
-    .action(async (options: MailStorageOptions) => {
-      loadEnvFiles()
-      try {
-        const host = await mailStorageHost(options)
-        const output = runMailStorageSsh(host, `${mailStorageRemote} status`).toString('utf8').trim()
-        console.log(output)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to read mail storage status: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
+    .option('--size <gib>', 'Hetzner volume size in GiB (volume-migrate)', { default: '20' })
+    .option('--slot <number>', 'LUKS keyslot number to remove (slot-remove)')
+    .option('--force', 'Replace an existing secret or rotate an existing IAM access key (escrow, externalize, restic-configure)', { default: false })
+    .option('--header', 'Stream a LUKS header backup to S3 with KMS encryption (backup)', { default: false })
+    .option('--bucket <bucket>', 'Recovery bucket for backup --header (defaults to <app>-<env>-s3-backups)')
+    .example('buddy mail:storage status')
+    .example('buddy mail:storage unlock')
+    .example('buddy mail:storage backup')
+    .example('buddy mail:storage backup --header')
+    .example('buddy mail:storage machine-bind')
+    .action(async (action: string, options: MailStorageOptions & { header?: boolean }) => {
+      const normalized = action.trim().toLowerCase()
 
-  addMailStorageOptions(
-    buddy.command('mail:storage:kms:ensure', 'Create and apply the customer-managed production mail KMS key'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const kms = await ensureMailKmsKey(options)
-        console.log(`alias=${kms.alias}`)
-        console.log(`arn=${kms.arn}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to configure mail KMS: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:volume:migrate', 'Create a dedicated Hetzner volume and migrate encrypted mail storage'),
-  )
-    .option('--size <gib>', 'Hetzner volume size in GiB', { default: '20' })
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      let prepareAttempted = false
-      try {
-        const volume = await ensureMailStorageVolume(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-        runMailStorageSsh(
-          volume.host,
-          `for i in $(seq 1 60); do test -b ${shellQuote(volume.device)} && exit 0; sleep 1; done; exit 1`,
-        )
-        prepareAttempted = true
-        runMailStorageSsh(
-          volume.host,
-          [
-            'umask 077',
-            'key_file=$(mktemp /run/mail-volume-migrate-key.XXXXXX)',
-            'trap \'shred -u "$key_file" 2>/dev/null || rm -f "$key_file"\' EXIT',
-            'dd of="$key_file" bs=64 count=1 iflag=fullblock status=none',
-            `MAIL_ENCRYPTED_IMAGE_SIZE=16G /usr/local/sbin/mail-volume-migrate prepare ${shellQuote(volume.device)}`,
-            `${mailStorageRemote} unlock < "$key_file"`,
-            '/usr/local/sbin/mail-volume-migrate finalize',
-          ].join(' && '),
-          key,
-        )
-        const status = runMailStorageSsh(volume.host, `${mailStorageRemote} status`).toString('utf8').trim()
-        console.log(`volume=${volume.name}`)
-        console.log(`volume_id=${volume.id}`)
-        console.log(`volume_size_gib=${volume.size}`)
-        console.log(status)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        if (prepareAttempted && key) {
+      if (normalized === 'status') {
+        loadEnvFiles()
+        try {
           const host = await mailStorageHost(options)
+          const output = runMailStorageSsh(host, `${mailStorageRemote} status`).toString('utf8').trim()
+          console.log(output)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to read mail storage status: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'kms-ensure') {
+        try {
+          const kms = await ensureMailKmsKey(options)
+          console.log(`alias=${kms.alias}`)
+          console.log(`arn=${kms.arn}`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to configure mail KMS: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'volume-migrate') {
+        let key: Buffer | undefined
+        let prepareAttempted = false
+        try {
+          const volume = await ensureMailStorageVolume(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
+          runMailStorageSsh(
+            volume.host,
+            `for i in $(seq 1 60); do test -b ${shellQuote(volume.device)} && exit 0; sleep 1; done; exit 1`,
+          )
+          prepareAttempted = true
+          runMailStorageSsh(
+            volume.host,
+            [
+              'umask 077',
+              'key_file=$(mktemp /run/mail-volume-migrate-key.XXXXXX)',
+              'trap \'shred -u "$key_file" 2>/dev/null || rm -f "$key_file"\' EXIT',
+              'dd of="$key_file" bs=64 count=1 iflag=fullblock status=none',
+              `MAIL_ENCRYPTED_IMAGE_SIZE=16G /usr/local/sbin/mail-volume-migrate prepare ${shellQuote(volume.device)}`,
+              `${mailStorageRemote} unlock < "$key_file"`,
+              '/usr/local/sbin/mail-volume-migrate finalize',
+            ].join(' && '),
+            key,
+          )
+          const status = runMailStorageSsh(volume.host, `${mailStorageRemote} status`).toString('utf8').trim()
+          console.log(`volume=${volume.name}`)
+          console.log(`volume_id=${volume.id}`)
+          console.log(`volume_size_gib=${volume.size}`)
+          console.log(status)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          if (prepareAttempted && key) {
+            const host = await mailStorageHost(options)
+            try {
+              runMailStorageSsh(host, '/usr/local/sbin/mail-volume-migrate rollback')
+            }
+            catch (rollbackError) {
+              console.error(`Dedicated-volume rollback step failed: ${getErrorMessage(rollbackError)}`)
+            }
+            try {
+              runMailStorageSsh(host, `${mailStorageRemote} unlock`, key)
+            }
+            catch (unlockError) {
+              console.error(`Mail storage re-unlock failed: ${getErrorMessage(unlockError)}`)
+            }
+          }
+          console.error(`Failed to migrate mail storage volume: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'recovery-add') {
+        let currentKey: Buffer | undefined
+        let recoveryKey: Buffer | undefined
+        try {
+          const host = await mailStorageHost(options)
+          const secret = await getMailStorageSecret(options)
+          currentKey = secret.key
+          recoveryKey = randomBytes(64)
+          runMailStorageSsh(
+            host,
+            `${mailStorageRemote} add-recovery-key`,
+            Buffer.concat([currentKey, recoveryKey]),
+          )
+
+          const account = 'mail-storage-recovery'
+          const service = 'com.stacks.production.mail.luks'
+          const encoded = recoveryKey.toString('base64')
+          const keychainWriter = `
+            import Foundation
+            import Security
+
+            let input = FileHandle.standardInput.readDataToEndOfFile()
+            guard let encoded = String(data: input, encoding: .utf8)?
+              .trimmingCharacters(in: .whitespacesAndNewlines),
+              let secret = Data(base64Encoded: encoded),
+              secret.count == 64
+            else { exit(2) }
+
+            let query: [CFString: Any] = [
+              kSecClass: kSecClassGenericPassword,
+              kSecAttrAccount: "${account}",
+              kSecAttrService: "${service}",
+            ]
+            var trustedApplications: [SecTrustedApplication] = []
+            for path in ["/usr/bin/security", "/Library/Developer/CommandLineTools/usr/bin/swift-frontend"] {
+              var application: SecTrustedApplication?
+              guard SecTrustedApplicationCreateFromPath(path, &application) == errSecSuccess,
+                let application
+              else { exit(4) }
+              trustedApplications.append(application)
+            }
+            var access: SecAccess?
+            guard SecAccessCreate(
+              "Stacks production mail LUKS recovery key" as CFString,
+              trustedApplications as CFArray,
+              &access
+            ) == errSecSuccess, let access
+            else { exit(5) }
+
+            let attributes: [CFString: Any] = [
+              kSecValueData: secret,
+              kSecAttrLabel: "Stacks production mail LUKS recovery key",
+              kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+              kSecAttrSynchronizable: false,
+              kSecAttrAccess: access,
+            ]
+            var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            if status == errSecItemNotFound {
+              var item = query
+              for (key, value) in attributes { item[key] = value }
+              status = SecItemAdd(item as CFDictionary, nil)
+            }
+            guard status == errSecSuccess else { exit(Int32(status)) }
+
+            var verificationQuery = query
+            verificationQuery[kSecReturnData] = true
+            verificationQuery[kSecMatchLimit] = kSecMatchLimitOne
+            var result: CFTypeRef?
+            status = SecItemCopyMatching(verificationQuery as CFDictionary, &result)
+            guard status == errSecSuccess, let stored = result as? Data, stored == secret
+            else { exit(3) }
+          `
+          const stored = spawnSync('/usr/bin/swift', ['-e', keychainWriter], {
+            input: `${encoded}\n`,
+            maxBuffer: 1024 * 1024,
+          })
+          if (stored.status !== 0)
+            throw new Error('macOS Keychain write failed')
+
+          console.log(`keychain_service=${service}`)
+          console.log('recovery_keyslot=verified')
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to add recovery key: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          currentKey?.fill(0)
+          recoveryKey?.fill(0)
+        }
+      }
+
+      if (normalized === 'recovery-verify') {
+        let key: Buffer | undefined
+        try {
+          const host = await mailStorageHost(options)
+          key = readMailRecoveryKey()
+          runMailStorageSsh(
+            host,
+            'cryptsetup open --test-passphrase --type luks2 --key-file - /var/lib/mail-storage.luks',
+            key,
+          )
+          console.log('Keychain recovery key unlocks the live mail volume.')
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Recovery key verification failed: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'slot-remove') {
+        let key: Buffer | undefined
+        try {
+          const slot = Number.parseInt(options.slot || '', 10)
+          if (!Number.isInteger(slot) || slot < 1 || slot > 31)
+            throw new Error('Pass a non-primary keyslot from 1 through 31.')
+          const host = await mailStorageHost(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
+          const output = runMailStorageSsh(host, `${mailStorageRemote} remove-keyslot ${slot}`, key).toString('utf8').trim()
+          console.log(output)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to remove LUKS keyslot: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'restic-configure') {
+        try {
+          const result = await configureMailRestic(options)
+          console.log(`repository=${result.repository}`)
+          console.log(`recovery_secret=${result.secretId}`)
+          console.log('restore_check=ok')
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to configure Restic mail backups: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'restore-check') {
+        try {
+          const host = await mailStorageHost(options)
+          const output = runMailStorageSsh(host, '/usr/local/sbin/mail-restic-restore-check').toString('utf8').trim()
+          console.log(output)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Mail restore check failed: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'maildir-migrate') {
+        try {
+          const host = await mailStorageHost(options)
+          const output = runMailStorageSsh(host, '/usr/local/sbin/maildir-migrate migrate').toString('utf8').trim()
+          console.log(output)
+          const status = runMailStorageSsh(host, '/usr/local/sbin/maildir-migrate status').toString('utf8').trim()
+          console.log(status)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Maildir++ migration failed: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'escrow') {
+        try {
+          const result = await escrowMailStorageKey(options)
+          console.log(`Mail storage key verified in AWS Secrets Manager: ${result.secretId}`)
+          console.log(`Host: ${result.host}`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to escrow mail storage key: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'key-verify') {
+        let key: Buffer | undefined
+        try {
+          const host = await mailStorageHost(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
+          runMailStorageSsh(
+            host,
+            'cryptsetup open --test-passphrase --type luks2 --key-file - /var/lib/mail-storage.luks',
+            key,
+          )
+          console.log(`External key ${secret.secretId} unlocks the mail volume.`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Mail storage key verification failed: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'unlock') {
+        let key: Buffer | undefined
+        try {
+          const host = await mailStorageHost(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
+          const output = runMailStorageSsh(host, `${mailStorageRemote} unlock`, key).toString('utf8').trim()
+          console.log(output)
+          console.log(`External key: ${secret.secretId}`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to unlock mail storage: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'machine-bind') {
+        let key: Buffer | undefined
+        try {
+          const host = await mailStorageHost(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
+          const output = runMailStorageSsh(host, machineBindMailStorageCommand(), key).toString('utf8').trim()
+          if (output)
+            console.log(output)
+          const status = runMailStorageSsh(host, `${mailStorageRemote} status`).toString('utf8').trim()
+          console.log(status)
+          console.log(`Recovery secret retained: ${secret.secretId}`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to machine-bind mail storage: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
+      }
+
+      if (normalized === 'lock') {
+        loadEnvFiles()
+        try {
+          const host = await mailStorageHost(options)
+          const output = runMailStorageSsh(host, `${mailStorageRemote} lock`).toString('utf8').trim()
+          console.log(output)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to lock mail storage: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      if (normalized === 'backup') {
+        if (options.header) {
           try {
-            runMailStorageSsh(host, '/usr/local/sbin/mail-volume-migrate rollback')
+            const { region } = loadMailStorageAws(options)
+            const host = await mailStorageHost(options)
+            const app = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
+            const environment = (process.env.APP_ENV || 'production').toLowerCase().replace(/[^a-z0-9-]/g, '-')
+            const bucket = options.bucket || `${app}-${environment}-s3-backups`
+            if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket))
+              throw new Error(`Unsafe S3 bucket name: ${bucket}`)
+
+            const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+            const objectKey = `luks-headers/mail-storage-${timestamp}.header`
+            const { AWSClient } = await import('@stacksjs/cloud')
+            const { S3Client } = await import('@stacksjs/cloud')
+            const kms = await ensureMailKmsKey(options)
+            const s3 = new S3Client(region)
+            await s3.putBucketEncryption(bucket, 'aws:kms', kms.arn)
+            const uploadUrl = s3.generatePresignedPutUrl(bucket, objectKey, 'application/octet-stream', 600)
+            const remoteCommand = [
+              'set -eu',
+              'tmp_dir=$(mktemp -d /run/mail-storage-header.XXXXXX)',
+              'tmp="$tmp_dir/header"',
+              'trap \'shred -u "$tmp" 2>/dev/null || rm -f "$tmp"; rmdir "$tmp_dir"\' EXIT',
+              'cryptsetup luksHeaderBackup /var/lib/mail-storage.luks --header-backup-file "$tmp"',
+              `curl --fail-with-body --silent --show-error -H 'Content-Type: application/octet-stream' --upload-file "$tmp" ${shellQuote(uploadUrl)} 1>&2`,
+            ].join('; ')
+            runMailStorageSsh(host, remoteCommand)
+            const object = await s3.headObject(bucket, objectKey)
+            if (!object?.ContentLength || object.ContentLength < 1024 * 1024)
+              throw new Error('The uploaded LUKS header size did not verify.')
+            const rawS3 = new AWSClient()
+            const head = await rawS3.request({
+              service: 's3',
+              region,
+              method: 'HEAD',
+              path: `/${bucket}/${objectKey}`,
+              returnHeaders: true,
+            })
+            const encryption = head?.headers?.['x-amz-server-side-encryption']
+            if (encryption !== 'aws:kms')
+              throw new Error(`The LUKS header object reported unexpected encryption: ${encryption || 'none'}`)
+            const keyId = head?.headers?.['x-amz-server-side-encryption-aws-kms-key-id']
+            if (keyId !== kms.arn)
+              throw new Error(`The LUKS header object used an unexpected KMS key: ${keyId || 'none'}`)
+
+            console.log(`header=s3://${bucket}/${objectKey}`)
+            console.log('encryption=aws:kms')
+            console.log(`kms_key=${kms.arn}`)
+            process.exit(ExitCode.Success)
           }
-          catch (rollbackError) {
-            console.error(`Dedicated-volume rollback step failed: ${getErrorMessage(rollbackError)}`)
-          }
-          try {
-            runMailStorageSsh(host, `${mailStorageRemote} unlock`, key)
-          }
-          catch (unlockError) {
-            console.error(`Mail storage re-unlock failed: ${getErrorMessage(unlockError)}`)
+          catch (error) {
+            console.error(`Failed to back up the LUKS header: ${getErrorMessage(error)}`)
+            process.exit(ExitCode.FatalError)
           }
         }
-        console.error(`Failed to migrate mail storage volume: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
+
+        loadEnvFiles()
+        try {
+          const host = await mailStorageHost(options)
+          const output = runMailStorageSsh(
+            host,
+            [
+              'set -eu',
+              'systemctl reset-failed mail-backup.service 2>/dev/null || true',
+              'systemctl start mail-backup.service',
+              'latest=$(find -L /opt/mail/backups -maxdepth 1 -type f -name "mail-backup-*.tgz" -printf "%T@ %p\\n" | sort -nr | head -1 | cut -d" " -f2-)',
+              'test -n "$latest"',
+              'tar -tzf "$latest" >/dev/null',
+              'printf "backup=%s\\n" "$latest"',
+              'stat -c "mode=%a owner=%U:%G size=%s" "$latest"',
+            ].join('; '),
+          ).toString('utf8').trim()
+          console.log(output)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          console.error(`Failed to create mail backup: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
       }
-      finally {
-        key?.fill(0)
-      }
-    })
 
-  addMailStorageOptions(
-    buddy.command('mail:storage:key:recovery:add', 'Add an independent LUKS recovery key to macOS Keychain'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      let currentKey: Buffer | undefined
-      let recoveryKey: Buffer | undefined
-      try {
-        const host = await mailStorageHost(options)
-        const secret = await getMailStorageSecret(options)
-        currentKey = secret.key
-        recoveryKey = randomBytes(64)
-        runMailStorageSsh(
-          host,
-          `${mailStorageRemote} add-recovery-key`,
-          Buffer.concat([currentKey, recoveryKey]),
-        )
+      if (normalized === 'externalize') {
+        let configured = false
+        let key: Buffer | undefined
+        try {
+          const escrow = await escrowMailStorageKey(options)
+          const secret = await getMailStorageSecret(options)
+          key = secret.key
 
-        const account = 'mail-storage-recovery'
-        const service = 'com.stacks.production.mail.luks'
-        const encoded = recoveryKey.toString('base64')
-        const keychainWriter = `
-          import Foundation
-          import Security
+          runMailStorageSsh(escrow.host, `${mailStorageRemote} configure-external`)
+          configured = true
+          runMailStorageSsh(escrow.host, `${mailStorageRemote} unlock`, key)
+          runMailStorageSsh(escrow.host, `${mailStorageRemote} finalize-external`)
 
-          let input = FileHandle.standardInput.readDataToEndOfFile()
-          guard let encoded = String(data: input, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            let secret = Data(base64Encoded: encoded),
-            secret.count == 64
-          else { exit(2) }
-
-          let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrAccount: "${account}",
-            kSecAttrService: "${service}",
-          ]
-          var trustedApplications: [SecTrustedApplication] = []
-          for path in ["/usr/bin/security", "/Library/Developer/CommandLineTools/usr/bin/swift-frontend"] {
-            var application: SecTrustedApplication?
-            guard SecTrustedApplicationCreateFromPath(path, &application) == errSecSuccess,
-              let application
-            else { exit(4) }
-            trustedApplications.append(application)
+          const status = runMailStorageSsh(escrow.host, `${mailStorageRemote} status`).toString('utf8').trim()
+          console.log(status)
+          console.log(`External key: ${escrow.secretId}`)
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          if (configured) {
+            try {
+              const host = await mailStorageHost(options)
+              runMailStorageSsh(host, `${mailStorageRemote} rollback-machine`)
+            }
+            catch (rollbackError) {
+              console.error(`Automatic rollback also failed: ${getErrorMessage(rollbackError)}`)
+            }
           }
-          var access: SecAccess?
-          guard SecAccessCreate(
-            "Stacks production mail LUKS recovery key" as CFString,
-            trustedApplications as CFArray,
-            &access
-          ) == errSecSuccess, let access
-          else { exit(5) }
-
-          let attributes: [CFString: Any] = [
-            kSecValueData: secret,
-            kSecAttrLabel: "Stacks production mail LUKS recovery key",
-            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            kSecAttrSynchronizable: false,
-            kSecAttrAccess: access,
-          ]
-          var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-          if status == errSecItemNotFound {
-            var item = query
-            for (key, value) in attributes { item[key] = value }
-            status = SecItemAdd(item as CFDictionary, nil)
-          }
-          guard status == errSecSuccess else { exit(Int32(status)) }
-
-          var verificationQuery = query
-          verificationQuery[kSecReturnData] = true
-          verificationQuery[kSecMatchLimit] = kSecMatchLimitOne
-          var result: CFTypeRef?
-          status = SecItemCopyMatching(verificationQuery as CFDictionary, &result)
-          guard status == errSecSuccess, let stored = result as? Data, stored == secret
-          else { exit(3) }
-        `
-        const stored = spawnSync('/usr/bin/swift', ['-e', keychainWriter], {
-          input: `${encoded}\n`,
-          maxBuffer: 1024 * 1024,
-        })
-        if (stored.status !== 0)
-          throw new Error('macOS Keychain write failed')
-
-        console.log(`keychain_service=${service}`)
-        console.log('recovery_keyslot=verified')
-        process.exit(ExitCode.Success)
+          console.error(`Failed to externalize mail storage: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+        finally {
+          key?.fill(0)
+        }
       }
-      catch (error) {
-        console.error(`Failed to add recovery key: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        currentKey?.fill(0)
-        recoveryKey?.fill(0)
-      }
+
+      console.error(`Unknown mail:storage action "${action}". Use one of: status, unlock, lock, backup, escrow, externalize, machine-bind, key-verify, recovery-add, recovery-verify, slot-remove, kms-ensure, volume-migrate, maildir-migrate, restic-configure, restore-check.`)
+      process.exit(ExitCode.InvalidArgument)
     })
 
   addMailStorageOptions(
-    buddy.command('mail:storage:key:recovery:verify', 'Verify the Keychain recovery key against the live LUKS header'),
+    buddy.command('mail:forward', 'Compile and validate the live RFC 5228 forwarding script'),
   )
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      try {
-        const host = await mailStorageHost(options)
-        key = readMailRecoveryKey()
-        runMailStorageSsh(
-          host,
-          'cryptsetup open --test-passphrase --type luks2 --key-file - /var/lib/mail-storage.luks',
-          key,
-        )
-        console.log('Keychain recovery key unlocks the live mail volume.')
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Recovery key verification failed: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:key:slot:remove', 'Remove an unusable non-primary LUKS keyslot'),
-  )
-    .option('--slot <number>', 'LUKS keyslot number to remove')
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      try {
-        const slot = Number.parseInt(options.slot || '', 10)
-        if (!Number.isInteger(slot) || slot < 1 || slot > 31)
-          throw new Error('Pass a non-primary keyslot from 1 through 31.')
-        const host = await mailStorageHost(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-        const output = runMailStorageSsh(host, `${mailStorageRemote} remove-keyslot ${slot}`, key).toString('utf8').trim()
-        console.log(output)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to remove LUKS keyslot: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:restic:configure', 'Configure client-encrypted Restic backups to S3'),
-  )
-    .option('--force', 'Rotate an existing dedicated IAM access key', { default: false })
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const result = await configureMailRestic(options)
-        console.log(`repository=${result.repository}`)
-        console.log(`recovery_secret=${result.secretId}`)
-        console.log('restore_check=ok')
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to configure Restic mail backups: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:restore:check', 'Restore and validate the newest off-host mail snapshot'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const host = await mailStorageHost(options)
-        const output = runMailStorageSsh(host, '/usr/local/sbin/mail-restic-restore-check').toString('utf8').trim()
-        console.log(output)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Mail restore check failed: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:maildir:migrate', 'Migrate live mailboxes to canonical Maildir++ layout'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const host = await mailStorageHost(options)
-        const output = runMailStorageSsh(host, '/usr/local/sbin/maildir-migrate migrate').toString('utf8').trim()
-        console.log(output)
-        const status = runMailStorageSsh(host, '/usr/local/sbin/maildir-migrate status').toString('utf8').trim()
-        console.log(status)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Maildir++ migration failed: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:forward:compile', 'Compile and validate the live RFC 5228 forwarding script'),
-  )
+    .example('buddy mail:forward')
     .action(async (options: MailStorageOptions) => {
       try {
         const host = await mailStorageHost(options)
@@ -1099,312 +1301,89 @@ export function mailCommands(buddy: CLI): void {
       }
     })
 
-  addMailStorageOptions(
-    buddy.command('mail:storage:escrow', 'Copy the machine-bound LUKS key to AWS Secrets Manager'),
-  )
-    .option('--force', 'Replace a different existing secret', { default: false })
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const result = await escrowMailStorageKey(options)
-        console.log(`Mail storage key verified in AWS Secrets Manager: ${result.secretId}`)
-        console.log(`Host: ${result.host}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to escrow mail storage key: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:key:verify', 'Verify the external key against the LUKS2 header'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      try {
-        const host = await mailStorageHost(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-        runMailStorageSsh(
-          host,
-          'cryptsetup open --test-passphrase --type luks2 --key-file - /var/lib/mail-storage.luks',
-          key,
-        )
-        console.log(`External key ${secret.secretId} unlocks the mail volume.`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Mail storage key verification failed: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:unlock', 'Unlock external mail storage and start mail'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      try {
-        const host = await mailStorageHost(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-        const output = runMailStorageSsh(host, `${mailStorageRemote} unlock`, key).toString('utf8').trim()
-        console.log(output)
-        console.log(`External key: ${secret.secretId}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to unlock mail storage: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:machine-bind', 'Enable unattended reboot recovery with a machine-bound encrypted LUKS credential'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      let key: Buffer | undefined
-      try {
-        const host = await mailStorageHost(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-        const output = runMailStorageSsh(host, machineBindMailStorageCommand(), key).toString('utf8').trim()
-        if (output)
-          console.log(output)
-        const status = runMailStorageSsh(host, `${mailStorageRemote} status`).toString('utf8').trim()
-        console.log(status)
-        console.log(`Recovery secret retained: ${secret.secretId}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to machine-bind mail storage: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:lock', 'Stop mail and lock external mail storage'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      loadEnvFiles()
-      try {
-        const host = await mailStorageHost(options)
-        const output = runMailStorageSsh(host, `${mailStorageRemote} lock`).toString('utf8').trim()
-        console.log(output)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to lock mail storage: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:backup', 'Create and verify an encrypted local mail backup'),
-  )
-    .action(async (options: MailStorageOptions) => {
-      loadEnvFiles()
-      try {
-        const host = await mailStorageHost(options)
-        const output = runMailStorageSsh(
-          host,
-          [
-            'set -eu',
-            'systemctl reset-failed mail-backup.service 2>/dev/null || true',
-            'systemctl start mail-backup.service',
-            'latest=$(find -L /opt/mail/backups -maxdepth 1 -type f -name "mail-backup-*.tgz" -printf "%T@ %p\\n" | sort -nr | head -1 | cut -d" " -f2-)',
-            'test -n "$latest"',
-            'tar -tzf "$latest" >/dev/null',
-            'printf "backup=%s\\n" "$latest"',
-            'stat -c "mode=%a owner=%U:%G size=%s" "$latest"',
-          ].join('; '),
-        ).toString('utf8').trim()
-        console.log(output)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to create mail backup: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:header:backup', 'Stream a LUKS header backup to S3 with KMS encryption'),
-  )
-    .option('--bucket <bucket>', 'Recovery bucket (defaults to <app>-<env>-s3-backups)')
-    .action(async (options: MailStorageOptions) => {
-      try {
-        const { region } = loadMailStorageAws(options)
-        const host = await mailStorageHost(options)
-        const app = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-        const environment = (process.env.APP_ENV || 'production').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-        const bucket = options.bucket || `${app}-${environment}-s3-backups`
-        if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket))
-          throw new Error(`Unsafe S3 bucket name: ${bucket}`)
-
-        const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
-        const objectKey = `luks-headers/mail-storage-${timestamp}.header`
-        const { AWSClient } = await import('@stacksjs/cloud')
-        const { S3Client } = await import('@stacksjs/cloud')
-        const kms = await ensureMailKmsKey(options)
-        const s3 = new S3Client(region)
-        await s3.putBucketEncryption(bucket, 'aws:kms', kms.arn)
-        const uploadUrl = s3.generatePresignedPutUrl(bucket, objectKey, 'application/octet-stream', 600)
-        const remoteCommand = [
-          'set -eu',
-          'tmp_dir=$(mktemp -d /run/mail-storage-header.XXXXXX)',
-          'tmp="$tmp_dir/header"',
-          'trap \'shred -u "$tmp" 2>/dev/null || rm -f "$tmp"; rmdir "$tmp_dir"\' EXIT',
-          'cryptsetup luksHeaderBackup /var/lib/mail-storage.luks --header-backup-file "$tmp"',
-          `curl --fail-with-body --silent --show-error -H 'Content-Type: application/octet-stream' --upload-file "$tmp" ${shellQuote(uploadUrl)} 1>&2`,
-        ].join('; ')
-        runMailStorageSsh(host, remoteCommand)
-        const object = await s3.headObject(bucket, objectKey)
-        if (!object?.ContentLength || object.ContentLength < 1024 * 1024)
-          throw new Error('The uploaded LUKS header size did not verify.')
-        const rawS3 = new AWSClient()
-        const head = await rawS3.request({
-          service: 's3',
-          region,
-          method: 'HEAD',
-          path: `/${bucket}/${objectKey}`,
-          returnHeaders: true,
-        })
-        const encryption = head?.headers?.['x-amz-server-side-encryption']
-        if (encryption !== 'aws:kms')
-          throw new Error(`The LUKS header object reported unexpected encryption: ${encryption || 'none'}`)
-        const keyId = head?.headers?.['x-amz-server-side-encryption-aws-kms-key-id']
-        if (keyId !== kms.arn)
-          throw new Error(`The LUKS header object used an unexpected KMS key: ${keyId || 'none'}`)
-
-        console.log(`header=s3://${bucket}/${objectKey}`)
-        console.log('encryption=aws:kms')
-        console.log(`kms_key=${kms.arn}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        console.error(`Failed to back up the LUKS header: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
-
-  addMailStorageOptions(
-    buddy.command('mail:storage:externalize', 'Move the LUKS key off-host and require external unlocks'),
-  )
-    .option('--force', 'Replace a different existing secret', { default: false })
-    .action(async (options: MailStorageOptions) => {
-      let configured = false
-      let key: Buffer | undefined
-      try {
-        const escrow = await escrowMailStorageKey(options)
-        const secret = await getMailStorageSecret(options)
-        key = secret.key
-
-        runMailStorageSsh(escrow.host, `${mailStorageRemote} configure-external`)
-        configured = true
-        runMailStorageSsh(escrow.host, `${mailStorageRemote} unlock`, key)
-        runMailStorageSsh(escrow.host, `${mailStorageRemote} finalize-external`)
-
-        const status = runMailStorageSsh(escrow.host, `${mailStorageRemote} status`).toString('utf8').trim()
-        console.log(status)
-        console.log(`External key: ${escrow.secretId}`)
-        process.exit(ExitCode.Success)
-      }
-      catch (error) {
-        if (configured) {
-          try {
-            const host = await mailStorageHost(options)
-            runMailStorageSsh(host, `${mailStorageRemote} rollback-machine`)
-          }
-          catch (rollbackError) {
-            console.error(`Automatic rollback also failed: ${getErrorMessage(rollbackError)}`)
-          }
-        }
-        console.error(`Failed to externalize mail storage: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-      finally {
-        key?.fill(0)
-      }
-    })
-
   buddy
-    .command('mail:user:add <email>', 'Add a mail user')
+    .command('mail:users [action] [email]', 'Manage mail users (list, add <email>, delete <email>)')
     .option('--password <password>', 'Deprecated: use --password-stdin to avoid exposing secrets in process arguments')
-    .option('--password-stdin', 'Read the mailbox password from standard input without printing it')
-    .action(async (email: string, options: { password?: string, passwordStdin?: boolean }) => {
-      try {
-        const settings = await mailboxUserSettings()
-        // Refuse external backends before reading a secret or constructing AWS clients.
-        resolveMailUserBackend(settings)
-        if (options.password !== undefined || !options.passwordStdin || process.stdin.isTTY)
-          throw new Error('Pipe a password from your secret manager using --password-stdin. Password arguments and generated credential output are no longer supported.')
-        await addMailUser(email, await Bun.stdin.text(), settings)
-        log.success(`User ${email} added successfully!`)
-        await log.flush()
-        process.exit(ExitCode.Success)
-      } catch (error: unknown) {
-        await log.error(`Failed to add user: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
-      }
-    })
+    .option('--password-stdin', 'Read the mailbox password from standard input without printing it (add)')
+    .example('buddy mail:users')
+    .example('buddy mail:users list')
+    .example('buddy mail:users add hello@example.com --password-stdin')
+    .example('buddy mail:users delete hello@example.com')
+    .action(async (action = 'list', email?: string, options?: { password?: string, passwordStdin?: boolean }) => {
+      const normalized = action.trim().toLowerCase()
 
-  buddy
-    .command('mail:user:list', 'List mail users')
-    .action(async () => {
-      try {
-        const { client, table } = await mailUserClient(await mailboxUserSettings())
-        const result = await client.scan({ TableName: table })
+      if (normalized === 'list') {
+        try {
+          const { client, table } = await mailUserClient(await mailboxUserSettings())
+          const result = await client.scan({ TableName: table })
 
-        console.log('')
-        console.log('Mail Users:')
-        console.log('───────────────────────────────────────')
+          console.log('')
+          console.log('Mail Users:')
+          console.log('───────────────────────────────────────')
 
-        if (!result.Items || result.Items.length === 0) {
-          console.log('  No users found')
-        } else {
-          for (const item of result.Items) {
-            const email = item.email?.S || 'unknown'
-            const createdAt = item.createdAt?.S || 'unknown'
-            console.log(`  📧 ${email}`)
-            console.log(`     Created: ${createdAt}`)
+          if (!result.Items || result.Items.length === 0) {
+            console.log('  No users found')
+          } else {
+            for (const item of result.Items) {
+              const userEmail = item.email?.S || 'unknown'
+              const createdAt = item.createdAt?.S || 'unknown'
+              console.log(`  📧 ${userEmail}`)
+              console.log(`     Created: ${createdAt}`)
+            }
           }
+
+          console.log('')
+          process.exit(ExitCode.Success)
+        } catch (error: unknown) {
+          await log.error(`Failed to list users: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
         }
-
-        console.log('')
-        process.exit(ExitCode.Success)
-      } catch (error: unknown) {
-        await log.error(`Failed to list users: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
       }
-    })
 
-  buddy
-    .command('mail:user:delete <email>', 'Delete a mail user')
-    .action(async (email: string) => {
-      try {
-        const { client, table } = await mailUserClient(await mailboxUserSettings())
-        await client.deleteItem({
-          TableName: table,
-          Key: { email: { S: email.toLowerCase() } },
-        })
-
-        log.success(`User ${email} deleted`)
-        await log.flush()
-        process.exit(ExitCode.Success)
-      } catch (error: unknown) {
-        await log.error(`Failed to delete user: ${getErrorMessage(error)}`)
-        process.exit(ExitCode.FatalError)
+      if (normalized === 'add') {
+        if (!email) {
+          await log.error('Usage: buddy mail:users add <email> --password-stdin')
+          process.exit(ExitCode.InvalidArgument)
+        }
+        try {
+          const settings = await mailboxUserSettings()
+          // Refuse external backends before reading a secret or constructing AWS clients.
+          resolveMailUserBackend(settings)
+          if (options?.password !== undefined || !options?.passwordStdin || process.stdin.isTTY)
+            throw new Error('Pipe a password from your secret manager using --password-stdin. Password arguments and generated credential output are no longer supported.')
+          await addMailUser(email, await Bun.stdin.text(), settings)
+          log.success(`User ${email} added successfully!`)
+          await log.flush()
+          process.exit(ExitCode.Success)
+        } catch (error: unknown) {
+          await log.error(`Failed to add user: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
       }
+
+      if (normalized === 'delete') {
+        if (!email) {
+          await log.error('Usage: buddy mail:users delete <email>')
+          process.exit(ExitCode.InvalidArgument)
+        }
+        try {
+          const { client, table } = await mailUserClient(await mailboxUserSettings())
+          await client.deleteItem({
+            TableName: table,
+            Key: { email: { S: email.toLowerCase() } },
+          })
+
+          log.success(`User ${email} deleted`)
+          await log.flush()
+          process.exit(ExitCode.Success)
+        } catch (error: unknown) {
+          await log.error(`Failed to delete user: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
+      await log.error(`Unknown mail:users action "${action}". Use one of: list, add, delete.`)
+      process.exit(ExitCode.InvalidArgument)
     })
 
   buddy
@@ -1544,7 +1523,7 @@ export function mailCommands(buddy: CLI): void {
 
       const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
       const mailHost = `mail.${domain}`
-      const email = emailAddress || `chris@${domain}`
+      const email = emailAddress || process.env.MAIL_FROM_ADDRESS || `admin@${domain}`
       const localPart = email.includes('@') ? email.split('@')[0]! : email
 
       // The IMAP/SMTP username is the FULL address. Mailboxes are provisioned
@@ -1803,15 +1782,20 @@ export function mailCommands(buddy: CLI): void {
     })
 
   buddy
-    .command('mail:port25:request', 'Request port 25 unblock for direct SMTP delivery')
+    .command('mail:port25', 'Check outbound port 25 status or request an unblock for direct SMTP delivery')
     .option('--provider <provider>', 'Cloud provider: aws or hetzner', { default: 'aws' })
+    .option('--request', 'Request a port 25 unblock instead of checking status', { default: false })
     .option('--instance-id <id>', 'AWS EC2 instance ID (auto-detected if not provided)')
     .option('--server-id <id>', 'Hetzner server ID (auto-detected if not provided)')
     .option('--elastic-ip <ip>', 'AWS Elastic IP address')
     .option('--rdns <hostname>', 'Reverse DNS hostname (e.g. mail.stacksjs.com)')
     .option('--use-case <text>', 'Description of email use case')
+    .example('buddy mail:port25')
+    .example('buddy mail:port25 --provider hetzner')
+    .example('buddy mail:port25 --request --provider aws')
     .action(async (options: {
       provider: string
+      request?: boolean
       instanceId?: string
       serverId?: string
       elasticIp?: string
@@ -1823,26 +1807,22 @@ export function mailCommands(buddy: CLI): void {
       const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
       const provider = options.provider.toLowerCase()
 
-      if (provider === 'aws') {
-        await requestAwsPort25(options, domain)
-      } else if (provider === 'hetzner') {
-        await requestHetznerPort25(options, domain)
-      } else {
-        await log.error(`Unknown provider: ${provider}. Use 'aws' or 'hetzner'.`)
-        process.exit(ExitCode.FatalError)
+      if (options.request) {
+        if (provider === 'aws') {
+          await requestAwsPort25(options, domain)
+        } else if (provider === 'hetzner') {
+          await requestHetznerPort25(options, domain)
+        } else {
+          await log.error(`Unknown provider: ${provider}. Use 'aws' or 'hetzner'.`)
+          process.exit(ExitCode.FatalError)
+        }
+        return
       }
-    })
-
-  buddy
-    .command('mail:port25:status', 'Check outbound port 25 status on the mail server')
-    .option('--provider <provider>', 'Cloud provider: aws or hetzner', { default: 'aws' })
-    .action(async (options: { provider: string }) => {
-      loadEnvFiles()
 
       const region = process.env.AWS_REGION || 'us-east-1'
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
 
-      if (options.provider === 'hetzner') {
+      if (provider === 'hetzner') {
         // For Hetzner, SSH directly
         const hetznerToken = process.env.HETZNER_API_TOKEN
         if (!hetznerToken) {
@@ -1936,8 +1916,13 @@ export function mailCommands(buddy: CLI): void {
       loadEnvFiles()
 
       const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
+      const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
+      const environment = (process.env.APP_ENV || 'production').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const port = Number.parseInt(options.port, 10)
-      const mailboxes = ['chris', 'blake', 'glenn']
+      const mailboxes = (process.env.MAIL_MAILBOXES || 'admin,hello,support')
+        .split(',')
+        .map(name => name.trim())
+        .filter(Boolean)
 
       // Build users map from env vars
       const users: Record<string, { password: string; email: string }> = {}
@@ -1988,7 +1973,7 @@ export function mailCommands(buddy: CLI): void {
           host: '0.0.0.0',
           domain,
           users,
-          sentBucket: `stacks-production-email`,
+          sentBucket: process.env.MAIL_SENT_BUCKET || `${appName}-${environment}-email`,
           sentPrefix: 'sent/',
         })
 
@@ -2340,7 +2325,7 @@ function printPort25Status(result: string, provider: string, ip: string): void {
   } else {
     console.log(`  Port 25:   \x1b[31mBLOCKED\x1b[0m`)
     console.log('')
-    console.log(`  Run: buddy mail:port25:request --provider ${provider.toLowerCase()}`)
+    console.log(`  Run: buddy mail:port25 --request --provider ${provider.toLowerCase()}`)
   }
 
   console.log('')
@@ -2509,7 +2494,7 @@ async function requestAwsPort25(
 
   console.log('')
   console.log('  After AWS approves (24-48 hours), verify with:')
-  console.log('    buddy mail:port25:status')
+  console.log('    buddy mail:port25')
   console.log('')
 
   await log.flush()
@@ -2630,7 +2615,7 @@ async function requestHetznerPort25(
 
   console.log('')
   console.log('  After Hetzner approves, verify with:')
-  console.log('    buddy mail:port25:status --provider hetzner')
+  console.log('    buddy mail:port25 --provider hetzner')
   console.log('')
 
   await log.flush()

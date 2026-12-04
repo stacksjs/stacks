@@ -105,7 +105,7 @@ keep their existing behavior; dry-run previews remain read-only.
 ## Preview deployments (Hetzner and `ssh`)
 
 `buddy deploy:preview pr-123` deploys the app as its own tenant (slug `<slug>-pr-123`, attached to
-the app's box) at `pr-123.<cloud.previews.domain | PREVIEW_DOMAIN>`; `deploy:preview:remove pr-123`
+the app's box) at `pr-123.<cloud.previews.domain | PREVIEW_DOMAIN>`; `deploy:preview pr-123 --remove`
 removes its units, gateway route, cert units, files and DNS records by exact name. Secrets come
 from `.env.preview` only (the deploy refuses without it), and a relative SQLite path gets its own
 data dir. `--base staging` uses the staging box. New apps ship `.github/workflows/preview.yml`

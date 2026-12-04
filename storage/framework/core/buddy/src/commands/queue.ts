@@ -249,14 +249,50 @@ export function queue(buddy: CLI): void {
   // DLQ + poison + circuit-breaker CLI (stacksjs/stacks#1885)
   // ===========================================================================
   buddy
-    .command('queue:dlq', 'List dead-letter jobs (jobs that re-failed after retry)')
+    .command('queue:dlq', 'List, retry, or purge dead-letter jobs (jobs that re-failed after retry)')
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('-q, --queue [queue]', descriptions.queue, { default: false })
     .option('--reason [reason]', 'Filter by reason (repeat-failure | poison-detected | circuit-broken | manual)', { default: false })
     .option('--since [duration]', 'Only show rows dead-lettered since (e.g. 1h, 30m, 2d)', { default: false })
     .option('--limit [limit]', 'Maximum rows to display (default 100)', { default: false })
+    .option('--retry', 'Re-enqueue a dead-letter job back into its queue', { default: false })
+    .option('--id [id]', 'Dead-letter row id to retry (with --retry)', { default: false })
+    .option('--purge', 'Delete dead-letter rows older than the retention window', { default: false })
+    .option('--older-than-days [days]', 'Retention window in days for --purge (default 30)', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: CliQueueOptions) => {
+    .example('buddy queue:dlq')
+    .example('buddy queue:dlq --retry --id 42')
+    .example('buddy queue:dlq --purge --older-than-days 30')
+    .action(async (options: CliQueueOptions & { retry?: boolean, purge?: boolean }) => {
+      if (options.retry && options.purge) {
+        await log.error('Choose either --retry or --purge, not both.')
+        process.exit(ExitCode.InvalidArgument)
+      }
+
+      if (options.retry) {
+        log.debug('Running `buddy queue:dlq --retry` ...', options)
+        const perf = await intro('buddy queue:dlq --retry')
+        const result = await runAction(Action.QueueDlqRetry, options)
+        if (resultFailed(result)) {
+          await outro('While running queue:dlq --retry there was an issue', { startTime: perf, useSeconds: true }, result.error)
+          process.exit(ExitCode.FatalError)
+        }
+        await outro('Re-enqueued dead-letter job', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+
+      if (options.purge) {
+        log.debug('Running `buddy queue:dlq --purge` ...', options)
+        const perf = await intro('buddy queue:dlq --purge')
+        const result = await runAction(Action.QueueDlqPurge, options)
+        if (resultFailed(result)) {
+          await outro('While running queue:dlq --purge there was an issue', { startTime: perf, useSeconds: true }, result.error)
+          process.exit(ExitCode.FatalError)
+        }
+        await outro('Purged dead-letter rows', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+
       log.debug('Running `buddy queue:dlq` ...', options)
       const perf = await intro('buddy queue:dlq')
       const result = await runAction(Action.QueueDlq, options)
@@ -265,38 +301,6 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
       await outro('Listed dead-letter jobs', { startTime: perf, useSeconds: true })
-      process.exit(ExitCode.Success)
-    })
-
-  buddy
-    .command('queue:dlq:retry', 'Re-enqueue a dead-letter job back into its queue')
-    .option('--id [id]', 'Dead-letter row id to retry', { default: false })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: CliQueueOptions) => {
-      log.debug('Running `buddy queue:dlq:retry` ...', options)
-      const perf = await intro('buddy queue:dlq:retry')
-      const result = await runAction(Action.QueueDlqRetry, options)
-      if (resultFailed(result)) {
-        await outro('While running queue:dlq:retry there was an issue', { startTime: perf, useSeconds: true }, result.error)
-        process.exit(ExitCode.FatalError)
-      }
-      await outro('Re-enqueued dead-letter job', { startTime: perf, useSeconds: true })
-      process.exit(ExitCode.Success)
-    })
-
-  buddy
-    .command('queue:dlq:purge', 'Delete dead-letter rows older than a retention window')
-    .option('--older-than-days [days]', 'Retention window in days (default 30)', { default: false })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: CliQueueOptions) => {
-      log.debug('Running `buddy queue:dlq:purge` ...', options)
-      const perf = await intro('buddy queue:dlq:purge')
-      const result = await runAction(Action.QueueDlqPurge, options)
-      if (resultFailed(result)) {
-        await outro('While running queue:dlq:purge there was an issue', { startTime: perf, useSeconds: true }, result.error)
-        process.exit(ExitCode.FatalError)
-      }
-      await outro('Purged dead-letter rows', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
 
@@ -454,10 +458,35 @@ export function queue(buddy: CLI): void {
     })
 
   buddy
-    .command('queue:schedule', 'Start the job scheduler for cron-based jobs')
+    .command('queue:schedule', 'Start or list the job scheduler for cron-based queue jobs')
+    .option('--list', 'List all scheduled queue jobs instead of starting the scheduler', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: CliQueueOptions) => {
+    .example('buddy queue:schedule')
+    .example('buddy queue:schedule --list')
+    .action(async (options: CliQueueOptions & { list?: boolean }) => {
+      if (options.list) {
+        log.debug('Running `buddy queue:schedule --list` ...', options)
+
+        const perf = await intro('buddy queue:schedule --list')
+        const result = await runAction(Action.QueueScheduleList, options)
+
+        if (resultFailed(result)) {
+          await outro(
+            'While running the queue:schedule --list command, there was an issue',
+            { startTime: perf, useSeconds: true },
+            result.error,
+          )
+          process.exit(ExitCode.FatalError)
+        }
+
+        await outro('Listed all scheduled jobs', {
+          startTime: perf,
+          useSeconds: true,
+        })
+        process.exit(ExitCode.Success)
+      }
+
       log.debug('Running `buddy queue:schedule` ...', options)
 
       const result = await runAction(Action.QueueSchedule, options)
@@ -467,32 +496,6 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      process.exit(ExitCode.Success)
-    })
-
-  buddy
-    .command('queue:schedule:list', 'List all scheduled jobs')
-    .option('-p, --project [project]', descriptions.project, { default: false })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: CliQueueOptions) => {
-      log.debug('Running `buddy queue:schedule:list` ...', options)
-
-      const perf = await intro('buddy queue:schedule:list')
-      const result = await runAction(Action.QueueScheduleList, options)
-
-      if (resultFailed(result)) {
-        await outro(
-          'While running the queue:schedule:list command, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
-        process.exit(ExitCode.FatalError)
-      }
-
-      await outro('Listed all scheduled jobs', {
-        startTime: perf,
-        useSeconds: true,
-      })
       process.exit(ExitCode.Success)
     })
 

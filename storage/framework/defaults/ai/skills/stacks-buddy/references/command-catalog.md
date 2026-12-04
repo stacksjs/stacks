@@ -204,7 +204,7 @@ buddy extension:init
 buddy extension:init --target safari --name "My Extension" \
   --bundle-id com.example.MyExtension --team-id TEAM123456 --platform all
 buddy extension:build
-buddy extension:safari:app --platform all --signed
+buddy extension:safari app --platform all --signed
 ```
 
 `extension:init` defaults to all three browser targets. Generated views,
@@ -423,10 +423,10 @@ Email inbox reads from S3 in two strategies:
 
 ### `buddy mail:*` - Mail server management
 ```bash
-buddy mail:user:add <email>       # add mail user to DynamoDB
+buddy mail:users add <email>       # add mail user to DynamoDB
   --password <password>           # user password (auto-generated if not provided)
-buddy mail:user:list              # list all mail users from DynamoDB
-buddy mail:user:delete <email>    # delete mail user
+buddy mail:users list              # list all mail users from DynamoDB
+buddy mail:users delete <email>    # delete mail user
 buddy mail:proxy                  # start local IMAP proxy for Mail.app
   --port <port>                   # IMAP proxy port (default: 1993)
   --api <url>                     # mail API URL (auto-detected from CloudFormation)
@@ -437,13 +437,13 @@ buddy mail:logs                   # show mail server logs from EC2 via SSM
   -f/--follow                     # follow log output (poll every 5s)
   --filter <pattern>              # filter by pattern (AUTH, LOGIN, error, etc.)
 buddy mail:status                 # show mail server service/ports/memory via SSM
-buddy mail:port25:request         # request port 25 unblock
+buddy mail:port25 --request         # request port 25 unblock
   --provider <aws|hetzner>        # cloud provider (default: aws)
   --instance-id <id>              # EC2 instance ID (auto-detected)
   --elastic-ip <ip>               # Elastic IP
   --rdns <hostname>               # reverse DNS hostname
   --use-case <text>               # use case description
-buddy mail:port25:status          # check outbound port 25 status
+buddy mail:port25                   # check outbound port 25 status
   --provider <aws|hetzner>        # cloud provider (default: aws)
 buddy mail:server                 # start SMTP relay server
   --port <port>                   # SMTP port (default: 587)

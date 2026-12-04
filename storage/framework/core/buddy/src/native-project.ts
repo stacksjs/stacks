@@ -191,7 +191,7 @@ export async function raiseExactFrameworkPins(
 /** Return false to let the ordinary Buddy registry handle unrelated commands. */
 export async function runNativeProjectCommand(root: string, args: string[]): Promise<boolean> {
   const [command = 'help', ...flags] = args
-  if (!['build', 'build:desktop', 'build:native', 'package', 'dev', 'dev:desktop', 'dev:native', 'upgrade', 'update', 'release', 'desktop:apple:package', 'desktop:apple:publish', 'desktop:apple:submit'].includes(command))
+  if (!['build', 'build:desktop', 'build:native', 'package', 'dev', 'dev:desktop', 'dev:native', 'upgrade', 'update', 'release', 'desktop:apple'].includes(command))
     return false
   if (flags.includes('--site')) {
     const { runNativeSiteCommand } = await import('./native-site')
@@ -199,13 +199,16 @@ export async function runNativeProjectCommand(root: string, args: string[]): Pro
     return true
   }
   if (flags.includes('--help') || flags.includes('-h')) {
-    console.log(`buddy ${command} (native app)\n\nBuild: --dmg --verbose\nUpgrade: --dry-run\nRelease: --bump patch|minor|major --dry-run\nApple: --build-number N --validate-only --submit-for-review\n\nApplication: craft.config.ts. Runtime and publishing: pantry.json. Development runtime override: CRAFT_BIN.`)
+    console.log(`buddy ${command} (native app)\n\nBuild: --dmg --verbose\nUpgrade: --dry-run\nRelease: --bump patch|minor|major --dry-run\nApple: buddy desktop:apple package|publish|submit --build-number N --validate-only --submit-for-review\n\nApplication: craft.config.ts. Runtime and publishing: pantry.json. Development runtime override: CRAFT_BIN.`)
     return true
   }
-  if (command.startsWith('desktop:apple:')) {
-    const options = parseNativeAppleFlags(flags)
+  if (command === 'desktop:apple') {
+    const [appleAction, ...appleFlags] = flags
+    if (!appleAction || !['package', 'publish', 'submit'].includes(appleAction))
+      throw new Error('Standalone native apps support: buddy desktop:apple package|publish|submit')
+    const options = parseNativeAppleFlags(appleFlags)
     const { publishNativeApple, submitNativeApple } = await import('ts-pantry/native')
-    if (command === 'desktop:apple:submit') {
+    if (appleAction === 'submit') {
       if (!options.buildNumber) throw new Error('Submitting an uploaded build requires --build-number N')
       if (options.validateOnly || options.packageOnly) throw new Error('Submit does not support package-only or validation-only')
       const loaded = await import(pathToFileURL(join(root, 'craft.config.ts')).href)
@@ -214,7 +217,7 @@ export async function runNativeProjectCommand(root: string, args: string[]): Pro
       await submitNativeApple(root, { ...options, buildNumber: options.buildNumber, bundleId: config.bundleId })
     }
     else {
-      await publishNativeApple(root, { ...options, ...(command === 'desktop:apple:package' ? { packageOnly: true } : {}) })
+      await publishNativeApple(root, { ...options, ...(appleAction === 'package' ? { packageOnly: true } : {}) })
     }
     return true
   }

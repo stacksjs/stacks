@@ -20,18 +20,24 @@ export function schedule(buddy: CLI): void {
   }
 
   buddy
-    .command('schedule:github:deploy <name>', 'Deploy an AWS EventBridge schedule for a GitHub Actions workflow')
-    .option('--repo <repo>', 'GitHub repository in owner/name form')
-    .option('--workflow <workflow>', 'GitHub workflow filename or ID')
-    .option('--ref <ref>', 'GitHub branch or tag', { default: 'main' })
-    .option('--expression <expression>', 'AWS schedule expression', { default: 'rate(15 minutes)' })
+    .command('schedule:github <action> <name>', 'Manage AWS EventBridge schedules for GitHub Actions workflows (deploy, status, alerts)')
+    .option('--repo <repo>', 'GitHub repository in owner/name form (deploy)')
+    .option('--workflow <workflow>', 'GitHub workflow filename or ID (deploy)')
+    .option('--ref <ref>', 'GitHub branch or tag (deploy)', { default: 'main' })
+    .option('--expression <expression>', 'AWS schedule expression (deploy)', { default: 'rate(15 minutes)' })
     .option('--region <region>', 'AWS region (defaults to AWS_REGION or us-east-1)')
     .option('--profile <profile>', 'AWS credential profile')
-    .option('--record-schedule', 'Pass the event timestamp to the workflow_dispatch scheduled_at input')
-    .option('--token-stdin', 'Read a repository-scoped GitHub Actions write token from stdin')
-    .option('--expires-on <date>', 'New token expiry date (YYYY-MM-DD). Rearms existing expiry reminders')
+    .option('--record-schedule', 'Pass the event timestamp to the workflow_dispatch scheduled_at input (deploy)')
+    .option('--token-stdin', 'Read a repository-scoped GitHub Actions write token from stdin (deploy)')
+    .option('--expires-on <date>', 'GitHub token expiration date in YYYY-MM-DD format (deploy, alerts)')
+    .option('--from <email>', 'Verified SES sender (alerts)')
+    .option('--to <email>', 'Email address for expiry reminders and dispatch alarms (alerts)')
+    .option('--heartbeat-minutes <minutes>', 'Alert after this many minutes without a successful dispatch (alerts)', { default: '40' })
     .option('--dry-run', 'Print the CloudFormation template without accessing AWS or stdin')
-    .action(async (name: string, options: {
+    .example('buddy schedule:github deploy nightly --repo owner/repo --workflow nightly.yml')
+    .example('buddy schedule:github status nightly')
+    .example('buddy schedule:github alerts nightly --expires-on 2027-01-01 --from alerts@example.com --to ops@example.com')
+    .action(async (action: string, name: string, options: {
       repo?: string
       workflow?: string
       ref: string
@@ -41,123 +47,115 @@ export function schedule(buddy: CLI): void {
       recordSchedule?: boolean
       tokenStdin?: boolean
       expiresOn?: string
-      dryRun?: boolean
-    }) => {
-      try {
-        const workflow = {
-          name,
-          repository: options.repo ?? '',
-          workflow: options.workflow ?? '',
-          ref: options.ref,
-          expression: options.expression,
-          recordSchedule: options.recordSchedule === true,
-          tokenExpiresOn: options.expiresOn,
-        }
-        if (options.dryRun) {
-          const { workflowScheduleTemplate } = await import('../github-workflow-schedule')
-          const { validateWorkflowTokenExpiry } = await import('../github-workflow-alerts')
-          if (options.expiresOn !== undefined)
-            validateWorkflowTokenExpiry(options.expiresOn)
-          console.log(workflowScheduleTemplate(workflow))
-          return
-        }
-
-        const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
-        const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
-        const client = new AWSCloudFormationClient(region, options.profile)
-        const token = options.tokenStdin ? (await Bun.stdin.text()).trim() : ''
-        if (options.tokenStdin && !token)
-          throw new Error('Pipe a GitHub fine-grained token into this command with --token-stdin')
-        const { deployWorkflowSchedule } = await import('../github-workflow-deploy')
-        console.log(await deployWorkflowSchedule(client, workflow, token))
-      }
-      catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        console.error(`[schedule:github:deploy] ${message.replace(/github_pat_[a-z0-9_]+/gi, '[redacted]')}`)
-        process.exitCode = ExitCode.FatalError
-      }
-    })
-
-  buddy
-    .command('schedule:github:status <name>', 'Show the CloudFormation status of a GitHub workflow schedule')
-    .option('--region <region>', 'AWS region (defaults to AWS_REGION or us-east-1)')
-    .option('--profile <profile>', 'AWS credential profile')
-    .action(async (name: string, options: { region?: string, profile?: string }) => {
-      try {
-        const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
-        const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
-        const client = new AWSCloudFormationClient(region, options.profile)
-        const result = await client.describeStacks({ stackName: `stacks-${name}-schedule` })
-        const stack = result.Stacks?.[0]
-        if (!stack)
-          throw new Error(`Schedule ${name} was not found`)
-        console.log(JSON.stringify({ name, status: stack.StackStatus, outputs: stack.Outputs }, null, 2))
-      }
-      catch (error) {
-        console.error(`[schedule:github:status] ${error instanceof Error ? error.message : String(error)}`)
-        process.exitCode = ExitCode.FatalError
-      }
-    })
-
-  buddy
-    .command('schedule:github:alerts <name>', 'Deploy token expiry reminders and AWS dispatch alarms for a GitHub workflow schedule')
-    .option('--expires-on <date>', 'GitHub token expiration date in YYYY-MM-DD format')
-    .option('--from <email>', 'Verified SES sender')
-    .option('--to <email>', 'Email address for expiry reminders and dispatch alarms')
-    .option('--heartbeat-minutes <minutes>', 'Alert after this many minutes without a successful dispatch', { default: '40' })
-    .option('--region <region>', 'AWS region (defaults to AWS_REGION or us-east-1)')
-    .option('--profile <profile>', 'AWS credential profile')
-    .option('--dry-run', 'Print the CloudFormation template without accessing AWS')
-    .action(async (name: string, options: {
-      expiresOn?: string
       from?: string
       to?: string
       heartbeatMinutes: string
-      region?: string
-      profile?: string
       dryRun?: boolean
     }) => {
-      try {
-        const { workflowAlertsTemplate } = await import('../github-workflow-alerts')
-        const templateBody = workflowAlertsTemplate({
-          name,
-          expiresOn: options.expiresOn ?? '',
-          from: options.from ?? '',
-          to: options.to ?? '',
-          heartbeatMinutes: Number(options.heartbeatMinutes),
-        })
-        if (options.dryRun) {
-          console.log(templateBody)
-          return
+      const normalized = action.trim().toLowerCase()
+
+      if (normalized === 'deploy') {
+        try {
+          const workflow = {
+            name,
+            repository: options.repo ?? '',
+            workflow: options.workflow ?? '',
+            ref: options.ref,
+            expression: options.expression,
+            recordSchedule: options.recordSchedule === true,
+            tokenExpiresOn: options.expiresOn,
+          }
+          if (options.dryRun) {
+            const { workflowScheduleTemplate } = await import('../github-workflow-schedule')
+            const { validateWorkflowTokenExpiry } = await import('../github-workflow-alerts')
+            if (options.expiresOn !== undefined)
+              validateWorkflowTokenExpiry(options.expiresOn)
+            console.log(workflowScheduleTemplate(workflow))
+            return
+          }
+
+          const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
+          const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
+          const client = new AWSCloudFormationClient(region, options.profile)
+          const token = options.tokenStdin ? (await Bun.stdin.text()).trim() : ''
+          if (options.tokenStdin && !token)
+            throw new Error('Pipe a GitHub fine-grained token into this command with --token-stdin')
+          const { deployWorkflowSchedule } = await import('../github-workflow-deploy')
+          console.log(await deployWorkflowSchedule(client, workflow, token))
         }
-        const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
-        const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
-        const client = new AWSCloudFormationClient(region, options.profile)
-        const schedule = await client.describeStacks({ stackName: `stacks-${name}-schedule` })
-        if (!schedule.Stacks?.[0]?.Outputs?.some(output => output.OutputKey === 'RuleName' && output.OutputValue === name))
-          throw new Error(`Buddy's EventBridge rule ${name} was not found`)
-        const stackName = `stacks-${name}-schedule-alerts`
-        const current = await client.describeStacks({ stackName }).then(result => result.Stacks?.[0], (error) => {
-          if (error instanceof Error && error.message.includes('does not exist'))
-            return undefined
-          throw error
-        })
-        const settings = { stackName, templateBody, capabilities: ['CAPABILITY_IAM'] }
-        if (current)
-          await client.updateStack(settings)
-        else
-          await client.createStack({ ...settings, onFailure: 'ROLLBACK' })
-        console.log(`CloudFormation deployment started for ${stackName}.`)
-      }
-      catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (message.includes('No updates are to be performed')) {
-          console.log('The workflow alerts are already up to date.')
-          return
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          console.error(`[schedule:github deploy] ${message.replace(/github_pat_[a-z0-9_]+/gi, '[redacted]')}`)
+          process.exitCode = ExitCode.FatalError
         }
-        console.error(`[schedule:github:alerts] ${message}`)
-        process.exitCode = ExitCode.FatalError
+        return
       }
+
+      if (normalized === 'status') {
+        try {
+          const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
+          const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
+          const client = new AWSCloudFormationClient(region, options.profile)
+          const result = await client.describeStacks({ stackName: `stacks-${name}-schedule` })
+          const stack = result.Stacks?.[0]
+          if (!stack)
+            throw new Error(`Schedule ${name} was not found`)
+          console.log(JSON.stringify({ name, status: stack.StackStatus, outputs: stack.Outputs }, null, 2))
+        }
+        catch (error) {
+          console.error(`[schedule:github status] ${error instanceof Error ? error.message : String(error)}`)
+          process.exitCode = ExitCode.FatalError
+        }
+        return
+      }
+
+      if (normalized === 'alerts') {
+        try {
+          const { workflowAlertsTemplate } = await import('../github-workflow-alerts')
+          const templateBody = workflowAlertsTemplate({
+            name,
+            expiresOn: options.expiresOn ?? '',
+            from: options.from ?? '',
+            to: options.to ?? '',
+            heartbeatMinutes: Number(options.heartbeatMinutes),
+          })
+          if (options.dryRun) {
+            console.log(templateBody)
+            return
+          }
+          const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
+          const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
+          const client = new AWSCloudFormationClient(region, options.profile)
+          const scheduleStack = await client.describeStacks({ stackName: `stacks-${name}-schedule` })
+          if (!scheduleStack.Stacks?.[0]?.Outputs?.some(output => output.OutputKey === 'RuleName' && output.OutputValue === name))
+            throw new Error(`Buddy's EventBridge rule ${name} was not found`)
+          const stackName = `stacks-${name}-schedule-alerts`
+          const current = await client.describeStacks({ stackName }).then(result => result.Stacks?.[0], (error) => {
+            if (error instanceof Error && error.message.includes('does not exist'))
+              return undefined
+            throw error
+          })
+          const settings = { stackName, templateBody, capabilities: ['CAPABILITY_IAM'] }
+          if (current)
+            await client.updateStack(settings)
+          else
+            await client.createStack({ ...settings, onFailure: 'ROLLBACK' })
+          console.log(`CloudFormation deployment started for ${stackName}.`)
+        }
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          if (message.includes('No updates are to be performed')) {
+            console.log('The workflow alerts are already up to date.')
+            return
+          }
+          console.error(`[schedule:github alerts] ${message}`)
+          process.exitCode = ExitCode.FatalError
+        }
+        return
+      }
+
+      console.error(`Unknown schedule:github action "${action}". Use one of: deploy, status, alerts.`)
+      process.exitCode = ExitCode.InvalidArgument
     })
 
   buddy

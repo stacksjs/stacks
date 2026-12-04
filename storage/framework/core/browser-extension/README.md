@@ -36,13 +36,13 @@ uses Web Store API v2 with a service account; Firefox uses Mozilla's official
 `web-ext` client and AMO v5 API; Safari uses App Store Connect and Xcode.
 
 ```sh
-buddy extension:chrome:status
-buddy extension:chrome:publish          # build, zip, upload, submit for review
-buddy extension:chrome:publish --upload-only
-buddy extension:firefox:publish         # build, submit, sign through AMO
-buddy extension:safari:provision        # register Bundle IDs + check app record
-buddy extension:safari:publish
-buddy extension:safari:submit           # submit an already-uploaded version
+buddy extension:status
+buddy extension:publish --targets chrome           # build, zip, upload, submit for review
+buddy extension:publish --targets chrome --upload-only
+buddy extension:publish --targets firefox          # build, submit, sign through AMO
+buddy extension:safari provision        # register Bundle IDs + check app record
+buddy extension:safari publish
+buddy extension:safari submit           # submit an already-uploaded version
 ```
 
 Chrome reads `CHROME*WEB*STORE*SERVICE*ACCOUNT*PATH` (or
@@ -108,12 +108,12 @@ macOS/iOS apps. The build rewrites promise-style `chrome.*` to `browser.*` (Safa
 Safari with MAIN-world content scripts + `match*about*blank`).
 
 ```sh
-buddy extension:safari:init   # scaffold the Xcode container app into safari/
-buddy extension:safari:provision # register both Bundle IDs + check the app record
-buddy extension:safari:app    # build configured macOS/iOS apps
-buddy extension:safari:app --platform ios # build for iPhone/iPad Simulator
-buddy extension:safari:publish # archive + upload every configured Apple platform
-buddy extension:safari:submit  # sync listing metadata and submit existing builds
+buddy extension:safari init   # scaffold the Xcode container app into safari/
+buddy extension:safari provision # register both Bundle IDs + check the app record
+buddy extension:safari app    # build configured macOS/iOS apps
+buddy extension:safari app --platform ios # build for iPhone/iPad Simulator
+buddy extension:safari publish # archive + upload every configured Apple platform
+buddy extension:safari submit  # sync listing metadata and submit existing builds
 ```
 
 Set `safariBundleId` in the config (the appex gets `<safariBundleId>.Extension`)
@@ -148,7 +148,7 @@ release, until the team hits Apple's cap and every macOS build stops with
 `Choose a certificate to revoke`, needing someone to prune the pile by hand
 before anything can ship again.
 
-`extension:safari:app --signed` is the exception, and deliberately so: it is a
+`extension:safari app --signed` is the exception, and deliberately so: it is a
 local build against the Apple ID in Xcode → Settings → Accounts, where the
 certificate lands in your own keychain and is reused by every later build. Do
 not reach for it in CI.

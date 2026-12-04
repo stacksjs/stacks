@@ -16,7 +16,7 @@ describe('the scaffolded preview workflow', () => {
     expect(workflow.on.pull_request.types).toEqual(['opened', 'synchronize', 'reopened', 'closed'])
     expect(steps.find(s => s.name === 'Deploy the preview')!.run).toBe('./buddy deploy:preview "$PREVIEW"')
     expect(steps.find(s => s.name === 'Deploy the preview')!.if).toContain('github.event.action != \'closed\'')
-    expect(steps.find(s => s.name === 'Remove the preview')!.run).toBe('./buddy deploy:preview:remove "$PREVIEW"')
+    expect(steps.find(s => s.name === 'Remove the preview')!.run).toBe('./buddy deploy:preview "$PREVIEW" --remove')
     expect(steps.find(s => s.name === 'Remove the preview')!.if).toContain('github.event.action == \'closed\'')
     expect(job.env.PREVIEW).toBe('pr-${{ github.event.pull_request.number }}')
   })

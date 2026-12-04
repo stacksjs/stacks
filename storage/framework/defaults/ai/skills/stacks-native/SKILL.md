@@ -431,7 +431,7 @@ mobile build reuses the stx views (`stacks-mobile`).
 ## Keeping this current
 
 Inside the framework repository, `./buddy docs:native-skills` regenerates
-CATALOG.md and CAPABILITIES.md. `./buddy docs:native-skills:check` reports a
+CATALOG.md and CAPABILITIES.md. `./buddy docs:native-skills --check` reports a
 package without guidance or a stale reference. That check proves coverage, not
 that every sentence is right, so verify an idiom against its source entrypoint
 before relying on an edge case.

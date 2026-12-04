@@ -81,110 +81,91 @@ export function docs(buddy: CLI): void {
       if (failed.length) process.exitCode = 1
     })
 
-  for (const check of [false, true]) {
-    buddy
-      .command(check ? 'docs:style-guide:check' : 'docs:style-guide', check ? 'Verify generated application style guide freshness' : 'Generate a branded application component style guide')
-      .option('--config <path>', 'Style guide configuration path', { default: 'config/style-guide.ts' })
-      .action(async (options: { config?: string }) => {
-        const { runStyleGuide } = await import('@stacksjs/docs/style-guide')
-        const result = await runStyleGuide({ config: options.config, check })
-        console.log(`${check ? 'Verified' : 'Generated'} style guide: ${result!.components} components, ${result!.stories} stories, ${result!.variants} variants.`)
-      })
-  }
-
   buddy
-    .command('docs:native-skills', 'Regenerate native skill package coverage and driver evidence')
-    .action(async () => {
-      await runTool(runNativeSkills, '--write')
+    .command('docs:style-guide', 'Generate or verify a branded application component style guide')
+    .option('--config <path>', 'Style guide configuration path', { default: 'config/style-guide.ts' })
+    .option('--check', 'Verify generated application style guide freshness', { default: false })
+    .example('buddy docs:style-guide')
+    .example('buddy docs:style-guide --check')
+    .action(async (options: { config?: string, check?: boolean }) => {
+      const { runStyleGuide } = await import('@stacksjs/docs/style-guide')
+      const check = Boolean(options.check)
+      const result = await runStyleGuide({ config: options.config, check })
+      console.log(`${check ? 'Verified' : 'Generated'} style guide: ${result!.components} components, ${result!.stories} stories, ${result!.variants} variants.`)
     })
 
   buddy
-    .command('docs:native-skills:check', 'Verify native skills cover current packages and driver capabilities')
-    .action(async () => {
-      await runTool(runNativeSkills, '--check')
+    .command('docs:native-skills', 'Regenerate or verify native skill package coverage and driver evidence')
+    .option('--check', 'Verify native skills cover current packages and driver capabilities', { default: false })
+    .example('buddy docs:native-skills')
+    .example('buddy docs:native-skills --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runNativeSkills, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:buddy', 'Regenerate the buddy command reference doc')
-    .action(async () => {
-      await runTool(runBuddyDocs, '--write')
+    .command('docs:buddy', 'Regenerate or verify the Buddy command reference doc')
+    .option('--check', 'Verify the Buddy command reference doc is current', { default: false })
+    .example('buddy docs:buddy')
+    .example('buddy docs:buddy --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runBuddyDocs, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:buddy:check', 'Verify the buddy command reference doc is current')
-    .action(async () => {
-      await runTool(runBuddyDocs, '--check')
+    .command('docs:artifacts', 'Regenerate or verify the generated API artifacts (OpenAPI + types)')
+    .option('--check', 'Verify the generated API artifacts are current', { default: false })
+    .example('buddy docs:artifacts')
+    .example('buddy docs:artifacts --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runArtifacts, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:artifacts', 'Regenerate the generated API artifacts (OpenAPI + types)')
-    .action(async () => {
-      await runTool(runArtifacts, '--write')
+    .command('docs:agent-counts', 'Rewrite or verify the counts in AGENTS.md and the skills state from the tree')
+    .option('--check', 'Verify the counts in AGENTS.md and the skills state are current', { default: false })
+    .example('buddy docs:agent-counts')
+    .example('buddy docs:agent-counts --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runAgentCounts, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:artifacts:check', 'Verify the generated API artifacts are current')
-    .action(async () => {
-      await runTool(runArtifacts, '--check')
+    .command('docs:capabilities', 'Regenerate or verify the driver capability matrix in docs/features/capabilities.md')
+    .option('--check', 'Verify the published capability matrix matches its registry', { default: false })
+    .example('buddy docs:capabilities')
+    .example('buddy docs:capabilities --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runCapabilities, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:agent-counts', 'Rewrite the counts AGENTS.md and the skills state, from the tree')
-    .action(async () => {
-      await runTool(runAgentCounts, '--write')
+    .command('docs:desktop-matrix', 'Regenerate or verify the desktop support matrix in docs/packages/desktop.md')
+    .option('--check', 'Verify the published desktop support matrix matches its source', { default: false })
+    .example('buddy docs:desktop-matrix')
+    .example('buddy docs:desktop-matrix --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runDesktopMatrix, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:agent-counts:check', 'Verify the counts AGENTS.md and the skills state are current')
-    .action(async () => {
-      await runTool(runAgentCounts, '--check')
+    .command('docs:snippets', 'Record or verify documented imports that fail to compile')
+    .option('--check', 'Verify no new documented import fails to compile', { default: false })
+    .example('buddy docs:snippets')
+    .example('buddy docs:snippets --check')
+    .action(async (options: { check?: boolean }) => {
+      await runTool(runSnippets, options.check ? '--check' : '--write')
     })
 
   buddy
-    .command('docs:capabilities', 'Regenerate the driver capability matrix in docs/features/capabilities.md')
-    .action(async () => {
-      await runTool(runCapabilities, '--write')
-    })
-
-  buddy
-    .command('docs:capabilities:check', 'Verify the published capability matrix matches its registry')
-    .action(async () => {
-      await runTool(runCapabilities, '--check')
-    })
-
-  buddy
-    .command('docs:desktop-matrix', 'Regenerate the desktop support matrix in docs/packages/desktop.md')
-    .action(async () => {
-      await runTool(runDesktopMatrix, '--write')
-    })
-
-  buddy
-    .command('docs:desktop-matrix:check', 'Verify the published desktop support matrix matches its source')
-    .action(async () => {
-      await runTool(runDesktopMatrix, '--check')
-    })
-
-  buddy
-    .command('docs:snippets', 'Record the documented imports that do not compile, as the baseline')
-    .action(async () => {
-      await runTool(runSnippets, '--write')
-    })
-
-  buddy
-    .command('docs:snippets:check', 'Verify no NEW documented import fails to compile')
-    .action(async () => {
-      await runTool(runSnippets, '--check')
-    })
-
-  buddy
-    .command('docs:links', 'Report internal documentation links')
-    .action(async () => {
-      await runTool(runLinks)
-    })
-
-  buddy
-    .command('docs:links:check', 'Verify internal documentation links resolve')
-    .action(async () => {
-      await runTool(runLinks, '--check')
+    .command('docs:links', 'Report or verify internal documentation links')
+    .option('--check', 'Verify internal documentation links resolve', { default: false })
+    .example('buddy docs:links')
+    .example('buddy docs:links --check')
+    .action(async (options: { check?: boolean }) => {
+      if (options.check)
+        await runTool(runLinks, '--check')
+      else
+        await runTool(runLinks)
     })
 }

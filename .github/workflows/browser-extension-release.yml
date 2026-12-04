@@ -122,7 +122,7 @@ jobs:
           CHROME_WEB_STORE_SERVICE_ACCOUNT_PATH: ${{ runner.temp }}/chrome-web-store-service-account.json
         run: |
           test -n "$CHROME_WEB_STORE_PUBLISHER_ID"
-          bun node_modules/@stacksjs/buddy/dist/cli.js extension:chrome:publish
+          bun node_modules/@stacksjs/buddy/dist/cli.js extension:publish --targets chrome
 
   publish-firefox:
     if: inputs.publish-stores && inputs.publish-firefox
@@ -154,7 +154,7 @@ jobs:
         run: |
           test -n "$AMO_JWT_ISSUER"
           test -n "$AMO_JWT_SECRET"
-          bun node_modules/@stacksjs/buddy/dist/cli.js extension:firefox:publish --source-code "$RUNNER_TEMP/browser-extension-source.zip"
+          bun node_modules/@stacksjs/buddy/dist/cli.js extension:publish --targets firefox --source-code "$RUNNER_TEMP/browser-extension-source.zip"
 
   publish-safari:
     if: inputs.publish-stores && inputs.publish-safari && inputs.safari-enabled
@@ -196,7 +196,7 @@ jobs:
         run: |
           test -n "$APP_STORE_CONNECT_API_KEY_ID"
           test -n "$APP_STORE_CONNECT_API_ISSUER_ID"
-          bun node_modules/@stacksjs/buddy/dist/cli.js extension:safari:publish
+          bun node_modules/@stacksjs/buddy/dist/cli.js extension:safari publish
 
   github-release:
     if: >-

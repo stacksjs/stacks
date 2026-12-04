@@ -347,10 +347,10 @@ Reprocessing refreshes existing messages instead of skipping them, preserves the
 - `buddy email:status` - server status
 - `buddy email:inbox [mailbox]` - view inbox from S3
 - `buddy email:reprocess` - parse raw S3 mail into mailbox bodies and attachments
-- `buddy mail:user:add <email>` - add mail user
-- `buddy mail:user:list` - list mail users
-- `buddy mail:user:delete <email>` - delete mail user
-- `buddy mail:storage:machine-bind` - restore unattended reboot recovery with a systemd machine-bound encrypted LUKS credential
+- `buddy mail:users add <email>` - add mail user
+- `buddy mail:users list` - list mail users
+- `buddy mail:users delete <email>` - delete mail user
+- `buddy mail:storage machine-bind` - restore unattended reboot recovery with a systemd machine-bound encrypted LUKS credential
 
 ## Gotchas
 - Default driver is `ses` - requires AWS credentials
@@ -364,7 +364,7 @@ Reprocessing refreshes existing messages instead of skipping them, preserves the
 - Mailtrap requires `inboxId` for sandbox mode
 - EmailSDK reads inbox from S3 (bucket configured via env)
 - EmailSDK attachment downloads use binary-safe S3 reads and opaque IDs
-- Externally keyed mail storage stays locked after a host reboot by design. Use `buddy mail:storage:machine-bind` when unattended recovery is required; the AWS recovery secret remains escrowed.
+- Externally keyed mail storage stays locked after a host reboot by design. Use `buddy mail:storage machine-bind` when unattended recovery is required; the AWS recovery secret remains escrowed.
 - `buddy email:reprocess` preserves existing read state and exits nonzero on failure
 - Email categorization auto-sorts incoming mail by domain/substring patterns
 - The `text` fallback is auto-generated from HTML via `htmlToText()`

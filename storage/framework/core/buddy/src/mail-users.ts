@@ -7,7 +7,7 @@ type ClientFactory = (region: string) => Promise<MailUserClient>
 
 export function resolveMailUserBackend(settings?: MailboxUserBackend): { table: string, region: string } {
   if (settings?.driver !== 'dynamodb')
-    throw new Error('mail:user:* requires config/email.ts server.mailboxUsers with driver: "dynamodb" and the existing verifier table. For SQLite or external mail servers, manage users through that server or its deployment configuration; this command does not modify them.')
+    throw new Error('mail:users requires config/email.ts server.mailboxUsers with driver: "dynamodb" and the existing verifier table. For SQLite or external mail servers, manage users through that server or its deployment configuration; this command does not modify them.')
   if (typeof settings.table !== 'string' || !/^[a-z0-9_.-]{3,255}$/i.test(settings.table))
     throw new Error('server.mailboxUsers.table must name the existing DynamoDB mailbox verifier table.')
   return { table: settings.table, region: settings.region || process.env.AWS_REGION || 'us-east-1' }

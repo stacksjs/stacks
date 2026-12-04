@@ -12,7 +12,7 @@ Create `config/style-guide.ts` using `StyleGuideConfig` from
 
 ```bash
 buddy docs:style-guide
-buddy docs:style-guide:check
+buddy docs:style-guide --check
 ```
 
 The guide discovers production STX components, documents explicit public

@@ -110,7 +110,7 @@ jobs:
       - name: Remove the preview
         id: remove
         if: steps.check.outputs.configured == 'true' && github.event.action == 'closed'
-        run: ./buddy deploy:preview:remove "$PREVIEW"
+        run: ./buddy deploy:preview "$PREVIEW" --remove
         env:
           DOTENV_PRIVATE_KEY_PREVIEW: ${{ secrets.DOTENV_PRIVATE_KEY_PREVIEW }}
           PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}

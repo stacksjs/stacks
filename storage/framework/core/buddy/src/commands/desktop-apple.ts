@@ -184,9 +184,9 @@ export function validateAppleDesktopConfig(config: AppleDesktopConfig, includeAp
   if (!/^[A-Z0-9]{10}$/.test(config.teamId)) errors.push('APPLE_TEAM_ID must be the 10-character Apple Developer team ID')
   if (!/^\d+(?:\.\d+){0,2}$/.test(config.version)) errors.push('The marketing version must contain one to three numeric components')
   if (!/^[A-Za-z0-9.-]+$/.test(config.buildNumber)) errors.push('The build number must contain only letters, numbers, periods, and hyphens')
-  // Resolved against App Store Connect by `desktop:apple:publish`; anywhere
+  // Resolved against App Store Connect by `desktop:apple publish`; anywhere
   // else it would reach Info.plist as the literal word.
-  if (config.buildNumber === 'next') errors.push('--build-number next is resolved by desktop:apple:publish; give desktop:apple:package a number')
+  if (config.buildNumber === 'next') errors.push('--build-number next is resolved by desktop:apple publish; give desktop:apple package a number')
   if (!config.appSigningIdentity) errors.push('APPLE_APP_SIGNING_IDENTITY is required')
   if (!config.installerSigningIdentity) errors.push('APPLE_INSTALLER_SIGNING_IDENTITY is required')
   if (!config.provisioningProfile || !existsSync(config.provisioningProfile)) errors.push('APPLE_PROVISIONING_PROFILE must point to an existing .provisionprofile file')
@@ -654,11 +654,11 @@ async function withDownloadedProfile(config: AppleDesktopConfig): Promise<AppleD
   if (config.provisioningProfile || !config.bundleId) return config
   const client = await appStoreClient(config)
   const bundle = await client.findBundleId(config.bundleId)
-  if (!bundle) throw new Error(`No Apple bundle id ${config.bundleId}. Run buddy desktop:apple:provision --apply first.`)
+  if (!bundle) throw new Error(`No Apple bundle id ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
   const profile = (await client.listProfiles(bundle.id))
     .filter(item => item.attributes.profileState === 'ACTIVE' && item.attributes.profileContent)
     .sort((a, b) => String(b.attributes.expirationDate).localeCompare(String(a.attributes.expirationDate)))[0]
-  if (!profile) throw new Error(`No active Mac App Store profile for ${config.bundleId}. Run buddy desktop:apple:provision --apply first.`)
+  if (!profile) throw new Error(`No active Mac App Store profile for ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
   const directory = storagePath('framework/desktop-dist/apple')
   mkdirSync(directory, { recursive: true })
   const provisioningProfile = join(directory, `${config.bundleId}.provisionprofile`)
@@ -1075,248 +1075,215 @@ function fail(error: unknown): never {
 
 export function desktopApple(buddy: CLI): void {
   buddy
-    .command('desktop:apple:csr', 'Generate local private keys and CSRs for Mac App Store distribution certificates')
-    .option('--common-name <name>', 'Certificate request common name')
-    .option('--output <path>', 'Directory for private keys and certificate requests')
-    .action(async (options: AppleDesktopOptions) => {
-      try {
-        const metadata = packageMetadata()
-        const outputDirectory = resolve(options.output || storagePath('framework/desktop-dist/apple/provisioning'))
-        const { generateMacCertificateRequests } = await import('ts-pantry')
-        generateMacCertificateRequests({
-          outputDirectory,
-          commonName: options.commonName || metadata.name,
-        })
-        log.success(`Generated Apple certificate requests and private keys in ${outputDirectory}`)
-      }
-      catch (error) {
-        fail(error)
-      }
-    })
-
-  buddy
-    .command('desktop:apple:provision', 'Plan or reconcile Apple Bundle ID, capabilities, certificates, and profile')
-    .option('--app-name <name>', 'Mac App Store display name')
-    .option('--bundle-id <id>', 'Reverse-DNS bundle identifier')
-    .option('--api-key-id <id>', 'App Store Connect API key ID')
-    .option('--api-issuer-id <id>', 'App Store Connect API issuer ID')
-    .option('--api-key-path <path>', 'App Store Connect AuthKey .p8 file')
-    .option('--capabilities <types>', 'Comma-separated Apple capability types')
-    .option('--app-certificate-csr <path>', 'CSR for a missing Mac App Distribution certificate')
-    .option('--installer-certificate-csr <path>', 'CSR for a missing Mac Installer Distribution certificate')
-    .option('--profile-name <name>', 'Provisioning profile name')
-    .option('--output <path>', 'Directory for the plan and downloaded Apple assets')
-    .option('--plan', 'Report the idempotent Apple resource diff without mutating it')
-    .option('--apply', 'Apply the Apple resource diff without revoking existing certificates')
-    .action(async (options: AppleDesktopOptions) => {
-      try {
-        if (options.plan && options.apply)
-          throw new Error('Choose either --plan or --apply')
-        const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
-        if (!config.bundleId)
-          throw new Error('APPLE_BUNDLE_ID or --bundle-id is required')
-        if (!config.apiKeyId || !config.apiIssuerId || !config.apiKeyPath || !existsSync(config.apiKeyPath))
-          throw new Error('App Store Connect API key ID, issuer ID, and existing .p8 key path are required')
-        const readCsr = (file?: string): string | undefined => {
-          if (!file) return undefined
-          const resolved = resolve(file)
-          if (!existsSync(resolved)) throw new Error(`Apple certificate CSR does not exist: ${resolved}`)
-          return readFileSync(resolved, 'utf8')
-        }
-        const { exportAppleCertificateP12, provisionMacApp } = await import('ts-pantry')
-        const result = await provisionMacApp({
-          identifier: config.bundleId,
-          name: config.appName,
-          capabilities: options.capabilities?.split(',').map(value => value.trim()).filter(Boolean),
-          appCertificateCsr: readCsr(options.appCertificateCsr),
-          installerCertificateCsr: readCsr(options.installerCertificateCsr),
-          profileName: options.profileName,
-          keyId: config.apiKeyId,
-          issuerId: config.apiIssuerId,
-          keyPath: config.apiKeyPath,
-          checkOnly: !options.apply,
-        })
-        const outputDirectory = resolve(options.output || storagePath('framework/desktop-dist/apple/provisioning'))
-        mkdirSync(outputDirectory, { recursive: true })
-        for (const certificate of result.certificates) {
-          if (!certificate.certificateContent) continue
-          const fileName = certificate.type === 'MAC_APP_DISTRIBUTION'
-            ? 'mac-app-distribution.cer'
-            : 'mac-installer-distribution.cer'
-          writeFileSync(join(outputDirectory, fileName), Buffer.from(certificate.certificateContent, 'base64'), { mode: 0o600 })
-        }
-        if (result.profile.profileContent) {
-          writeFileSync(
-            join(outputDirectory, 'mac-app-store.provisionprofile'),
-            Buffer.from(result.profile.profileContent, 'base64'),
-            { mode: 0o600 },
-          )
-        }
-        const certificatePassword = env('APPLE_CERTIFICATE_PASSWORD')
-        const certificateExports = [
-          {
-            type: 'MAC_APP_DISTRIBUTION',
-            csr: options.appCertificateCsr,
-            certificate: 'mac-app-distribution.cer',
-            output: 'mac-app-distribution.p12',
-            name: `${config.appName} Mac App Distribution`,
-          },
-          {
-            type: 'MAC_INSTALLER_DISTRIBUTION',
-            csr: options.installerCertificateCsr,
-            certificate: 'mac-installer-distribution.cer',
-            output: 'mac-installer-distribution.p12',
-            name: `${config.appName} Mac Installer Distribution`,
-          },
-        ]
-        for (const certificateExport of certificateExports) {
-          const certificate = result.certificates.find(item => item.type === certificateExport.type)
-          if (!certificate?.certificateContent || !certificateExport.csr || !certificatePassword)
-            continue
-          exportAppleCertificateP12({
-            certificatePath: join(outputDirectory, certificateExport.certificate),
-            privateKeyPath: resolve(certificateExport.csr.replace(/\.csr$/i, '.key')),
-            outputPath: join(outputDirectory, certificateExport.output),
-            password: certificatePassword,
-            name: certificateExport.name,
-          })
-        }
-        const certificates = result.certificates.map((item) => {
-          const certificate = { ...item }
-          delete certificate.certificateContent
-          return certificate
-        })
-        const profile = { ...result.profile }
-        delete profile.profileContent
-        const report = {
-          ...result,
-          certificates,
-          profile,
-        }
-        const reportPath = join(outputDirectory, 'provisioning-plan.json')
-        writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
-        log.success(`${options.apply ? 'Applied' : 'Planned'} Apple provisioning: ${reportPath}`)
-        if (!result.appRecord.exists && result.appRecord.manualAction)
-          log.warn(result.appRecord.manualAction)
-      }
-      catch (error) {
-        fail(error)
-      }
-    })
-
-  buddy
-    .command('desktop:apple:doctor', 'Validate Mac App Store tooling, credentials, certificates, and project metadata')
+    .command('desktop:apple <action>', 'Manage Mac App Store signing, provisioning, packaging, and publishing (csr, provision, doctor, init, package, publish)')
+    .option('--common-name <name>', 'Certificate request common name (csr)')
+    .option('--output <path>', 'Directory for keys, CSRs, plan, and downloaded Apple assets (csr, provision)')
     .option('--app-name <name>', 'Mac App Store display name')
     .option('--bundle-id <id>', 'Reverse-DNS bundle identifier')
     .option('--team-id <id>', 'Apple Developer team ID')
-    .option('--app-signing-identity <identity>', 'Mac App Distribution signing identity')
-    .option('--installer-signing-identity <identity>', 'Mac Installer Distribution signing identity')
-    .option('--provisioning-profile <path>', 'Mac App Store provisioning profile')
-    .option('--api-key-id <id>', 'App Store Connect API key ID')
-    .option('--api-issuer-id <id>', 'App Store Connect API issuer ID')
-    .option('--api-key-path <path>', 'App Store Connect AuthKey .p8 file')
-    .option('--keychain <path>', 'Look for the signing identities in this keychain file only (or APPLE_KEYCHAIN)')
-    .action(async (options: AppleDesktopOptions) => {
-      try {
-        const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
-        const errors = validateAppleDesktopConfig(config, true)
-        if (!signingIdentityExists(config.appSigningIdentity, config.keychain))
-          errors.push(`App signing identity is not installed: ${config.appSigningIdentity}`)
-        if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
-          errors.push(`Installer signing identity is not installed: ${config.installerSigningIdentity}`)
-        if (!provisioningProfileMatches(config))
-          errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
-        if (errors.length) throw new Error(errors.join('\n'))
-        log.success(`Mac App Store prerequisites are ready for ${config.bundleId}`)
-      }
-      catch (error) {
-        fail(error)
-      }
-    })
-
-  buddy
-    .command('desktop:apple:init', 'Create a GitHub Actions caller for the reusable Stacks Mac App Store workflow')
-    .option('--force', 'Replace an existing workflow')
-    .action((options: { force?: boolean }) => {
-      try {
-        const workflowPath = projectPath('.github/workflows/apple-app-store.yml')
-        if (existsSync(workflowPath) && !options.force)
-          throw new Error(`${workflowPath} already exists. Use --force to replace it.`)
-        mkdirSync(resolve(workflowPath, '..'), { recursive: true })
-        writeFileSync(workflowPath, renderAppleWorkflowCaller())
-        log.success(`Created ${workflowPath}`)
-      }
-      catch (error) {
-        fail(error)
-      }
-    })
-
-  const addSharedOptions = (commandBuilder: any) => commandBuilder
-    .option('--app-name <name>', 'Mac App Store display name')
-    .option('--bundle-id <id>', 'Reverse-DNS bundle identifier')
-    .option('--team-id <id>', 'Apple Developer team ID')
-    .option('--app-version <version>', 'Marketing version')
+    .option('--app-version <version>', 'Marketing version (package, publish)')
     .option('--build-number <number>', 'Unique App Store build number, or "next" for one past the highest on App Store Connect (publish only)')
-    .option('--minimum-macos <version>', 'Minimum supported macOS version')
-    .option('--category <category>', 'LSApplicationCategoryType value')
+    .option('--minimum-macos <version>', 'Minimum supported macOS version (package, publish)')
+    .option('--category <category>', 'LSApplicationCategoryType value (package, publish)')
     .option('--app-signing-identity <identity>', 'Mac App Distribution signing identity')
     .option('--installer-signing-identity <identity>', 'Mac Installer Distribution signing identity')
     .option('--provisioning-profile <path>', 'Mac App Store provisioning profile')
-    .option('--icon <path>', 'Optional .icns app icon')
-    .option('--skip-build', 'Package existing storage/framework/desktop-dist artifacts')
-    .option('--universal', 'Ship one arm64 + x86_64 binary, merged with lipo')
+    .option('--icon <path>', 'Optional .icns app icon (package, publish)')
+    .option('--skip-build', 'Package existing storage/framework/desktop-dist artifacts (package, publish)')
+    .option('--universal', 'Ship one arm64 + x86_64 binary, merged with lipo (package, publish)')
     .option('--craft-arm64 <path>', 'Thin arm64 Craft runtime for --universal (or CRAFT_BIN_ARM64)')
     .option('--craft-x64 <path>', 'Thin x86_64 Craft runtime for --universal (or CRAFT_BIN_X64)')
-    .option('--keychain <path>', 'Sign with identities from this keychain file only (or APPLE_KEYCHAIN)')
-
-  addSharedOptions(buddy.command('desktop:apple:package', 'Build, sandbox, sign, and package a Mac App Store desktop app'))
-    .option('--sandbox-check', 'Make a locally signed sandboxed app for testing a configured launcher')
-    .action(async (options: AppleDesktopOptions) => {
-      try {
-        const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
-        const launcher = (await loadDesktopConfig(projectPath()))?.launcher
-        const native = await nativeAppleConfig()
-        const config = resolveAppleDesktopConfig(options, native, launcher)
-        if (options.sandboxCheck) {
-          if (native || !launcher?.appStore) throw new Error('--sandbox-check requires desktop.launcher.appStore')
-          if (!options.skipBuild) await buildDesktop()
-          const app = await packageLocalLauncher(config, launcher.appStore, true)
-          log.success(`Built sandboxed app ${app}`)
-          return
-        }
-        const packagePath = await packageAppleDesktop(withKeychainIdentities(config), Boolean(options.skipBuild), native)
-        log.success(`Created signed Mac App Store package ${packagePath}`)
-      }
-      catch (error) {
-        fail(error)
-      }
-    })
-
-  addSharedOptions(buddy.command('desktop:apple:publish', 'Build and validate or upload a signed Mac App Store package'))
+    .option('--keychain <path>', 'Look for or sign with identities in this keychain file only (or APPLE_KEYCHAIN)')
     .option('--api-key-id <id>', 'App Store Connect API key ID')
     .option('--api-issuer-id <id>', 'App Store Connect API issuer ID')
     .option('--api-key-path <path>', 'App Store Connect AuthKey .p8 file')
-    .option('--validate-only', 'Validate with App Store Connect without uploading')
-    .option('--package-only', 'Create the signed package without contacting App Store Connect')
-    .option('--testflight <groups>', 'After the upload, wait for processing and give the build to these comma-separated TestFlight groups')
-    .option('--whats-new <text>', 'TestFlight "What to Test" (default: the commit subjects since the last tag)')
-    .action(async (options: AppleDesktopOptions) => {
+    .option('--capabilities <types>', 'Comma-separated Apple capability types (provision)')
+    .option('--app-certificate-csr <path>', 'CSR for a missing Mac App Distribution certificate (provision)')
+    .option('--installer-certificate-csr <path>', 'CSR for a missing Mac Installer Distribution certificate (provision)')
+    .option('--profile-name <name>', 'Provisioning profile name (provision)')
+    .option('--plan', 'Report the idempotent Apple resource diff without mutating it (provision)')
+    .option('--apply', 'Apply the Apple resource diff without revoking existing certificates (provision)')
+    .option('--force', 'Replace an existing workflow (init)')
+    .option('--sandbox-check', 'Make a locally signed sandboxed app for testing a configured launcher (package)')
+    .option('--validate-only', 'Validate with App Store Connect without uploading (publish)')
+    .option('--package-only', 'Create the signed package without contacting App Store Connect (publish)')
+    .option('--testflight <groups>', 'After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish)')
+    .option('--whats-new <text>', 'TestFlight "What to Test" (default: the commit subjects since the last tag) (publish)')
+    .example('buddy desktop:apple doctor')
+    .example('buddy desktop:apple csr')
+    .example('buddy desktop:apple provision --plan')
+    .example('buddy desktop:apple init')
+    .example('buddy desktop:apple package')
+    .example('buddy desktop:apple publish --testflight beta')
+    .action(async (action: string, options: AppleDesktopOptions & { force?: boolean }) => {
       try {
-        const groups = options.testflight?.split(',').map(name => name.trim()).filter(Boolean) ?? []
-        if (groups.length && (options.validateOnly || options.packageOnly))
-          throw new Error('--testflight needs an upload, so it cannot be combined with --validate-only or --package-only')
-        const native = await nativeAppleConfig()
-        const config = await releaseConfig(options, native)
-        const packagePath = await packageAppleDesktop(config, Boolean(options.skipBuild), native)
-        if (!options.packageOnly)
-          validateOrUpload(packagePath, config, Boolean(options.validateOnly))
-        log.success(options.packageOnly
-          ? `Created signed Mac App Store package ${packagePath}`
-          : options.validateOnly
-            ? `Validated ${packagePath} with App Store Connect`
-            : `Uploaded ${packagePath} to App Store Connect`)
-        if (groups.length)
-          await distributeToTestFlight(config, groups, options.whatsNew ?? commitsSinceLastTag())
+        const normalized = action.trim().toLowerCase()
+
+        if (normalized === 'csr') {
+          const metadata = packageMetadata()
+          const outputDirectory = resolve(options.output || storagePath('framework/desktop-dist/apple/provisioning'))
+          const { generateMacCertificateRequests } = await import('ts-pantry')
+          generateMacCertificateRequests({
+            outputDirectory,
+            commonName: options.commonName || metadata.name,
+          })
+          log.success(`Generated Apple certificate requests and private keys in ${outputDirectory}`)
+          return
+        }
+
+        if (normalized === 'provision') {
+          if (options.plan && options.apply)
+            throw new Error('Choose either --plan or --apply')
+          const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
+          if (!config.bundleId)
+            throw new Error('APPLE_BUNDLE_ID or --bundle-id is required')
+          if (!config.apiKeyId || !config.apiIssuerId || !config.apiKeyPath || !existsSync(config.apiKeyPath))
+            throw new Error('App Store Connect API key ID, issuer ID, and existing .p8 key path are required')
+          const readCsr = (file?: string): string | undefined => {
+            if (!file) return undefined
+            const resolved = resolve(file)
+            if (!existsSync(resolved)) throw new Error(`Apple certificate CSR does not exist: ${resolved}`)
+            return readFileSync(resolved, 'utf8')
+          }
+          const { exportAppleCertificateP12, provisionMacApp } = await import('ts-pantry')
+          const result = await provisionMacApp({
+            identifier: config.bundleId,
+            name: config.appName,
+            capabilities: options.capabilities?.split(',').map(value => value.trim()).filter(Boolean),
+            appCertificateCsr: readCsr(options.appCertificateCsr),
+            installerCertificateCsr: readCsr(options.installerCertificateCsr),
+            profileName: options.profileName,
+            keyId: config.apiKeyId,
+            issuerId: config.apiIssuerId,
+            keyPath: config.apiKeyPath,
+            checkOnly: !options.apply,
+          })
+          const outputDirectory = resolve(options.output || storagePath('framework/desktop-dist/apple/provisioning'))
+          mkdirSync(outputDirectory, { recursive: true })
+          for (const certificate of result.certificates) {
+            if (!certificate.certificateContent) continue
+            const fileName = certificate.type === 'MAC_APP_DISTRIBUTION'
+              ? 'mac-app-distribution.cer'
+              : 'mac-installer-distribution.cer'
+            writeFileSync(join(outputDirectory, fileName), Buffer.from(certificate.certificateContent, 'base64'), { mode: 0o600 })
+          }
+          if (result.profile.profileContent) {
+            writeFileSync(
+              join(outputDirectory, 'mac-app-store.provisionprofile'),
+              Buffer.from(result.profile.profileContent, 'base64'),
+              { mode: 0o600 },
+            )
+          }
+          const certificatePassword = env('APPLE_CERTIFICATE_PASSWORD')
+          const certificateExports = [
+            {
+              type: 'MAC_APP_DISTRIBUTION',
+              csr: options.appCertificateCsr,
+              certificate: 'mac-app-distribution.cer',
+              output: 'mac-app-distribution.p12',
+              name: `${config.appName} Mac App Distribution`,
+            },
+            {
+              type: 'MAC_INSTALLER_DISTRIBUTION',
+              csr: options.installerCertificateCsr,
+              certificate: 'mac-installer-distribution.cer',
+              output: 'mac-installer-distribution.p12',
+              name: `${config.appName} Mac Installer Distribution`,
+            },
+          ]
+          for (const certificateExport of certificateExports) {
+            const certificate = result.certificates.find(item => item.type === certificateExport.type)
+            if (!certificate?.certificateContent || !certificateExport.csr || !certificatePassword)
+              continue
+            exportAppleCertificateP12({
+              certificatePath: join(outputDirectory, certificateExport.certificate),
+              privateKeyPath: resolve(certificateExport.csr.replace(/\.csr$/i, '.key')),
+              outputPath: join(outputDirectory, certificateExport.output),
+              password: certificatePassword,
+              name: certificateExport.name,
+            })
+          }
+          const certificates = result.certificates.map((item) => {
+            const certificate = { ...item }
+            delete certificate.certificateContent
+            return certificate
+          })
+          const profile = { ...result.profile }
+          delete profile.profileContent
+          const report = {
+            ...result,
+            certificates,
+            profile,
+          }
+          const reportPath = join(outputDirectory, 'provisioning-plan.json')
+          writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
+          log.success(`${options.apply ? 'Applied' : 'Planned'} Apple provisioning: ${reportPath}`)
+          if (!result.appRecord.exists && result.appRecord.manualAction)
+            log.warn(result.appRecord.manualAction)
+          return
+        }
+
+        if (normalized === 'doctor') {
+          const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
+          const errors = validateAppleDesktopConfig(config, true)
+          if (!signingIdentityExists(config.appSigningIdentity, config.keychain))
+            errors.push(`App signing identity is not installed: ${config.appSigningIdentity}`)
+          if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
+            errors.push(`Installer signing identity is not installed: ${config.installerSigningIdentity}`)
+          if (!provisioningProfileMatches(config))
+            errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
+          if (errors.length) throw new Error(errors.join('\n'))
+          log.success(`Mac App Store prerequisites are ready for ${config.bundleId}`)
+          return
+        }
+
+        if (normalized === 'init') {
+          const workflowPath = projectPath('.github/workflows/apple-app-store.yml')
+          if (existsSync(workflowPath) && !options.force)
+            throw new Error(`${workflowPath} already exists. Use --force to replace it.`)
+          mkdirSync(resolve(workflowPath, '..'), { recursive: true })
+          writeFileSync(workflowPath, renderAppleWorkflowCaller())
+          log.success(`Created ${workflowPath}`)
+          return
+        }
+
+        if (normalized === 'package') {
+          const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
+          const launcher = (await loadDesktopConfig(projectPath()))?.launcher
+          const native = await nativeAppleConfig()
+          const config = resolveAppleDesktopConfig(options, native, launcher)
+          if (options.sandboxCheck) {
+            if (native || !launcher?.appStore) throw new Error('--sandbox-check requires desktop.launcher.appStore')
+            if (!options.skipBuild) await buildDesktop()
+            const app = await packageLocalLauncher(config, launcher.appStore, true)
+            log.success(`Built sandboxed app ${app}`)
+            return
+          }
+          const packagePath = await packageAppleDesktop(withKeychainIdentities(config), Boolean(options.skipBuild), native)
+          log.success(`Created signed Mac App Store package ${packagePath}`)
+          return
+        }
+
+        if (normalized === 'publish') {
+          const groups = options.testflight?.split(',').map(name => name.trim()).filter(Boolean) ?? []
+          if (groups.length && (options.validateOnly || options.packageOnly))
+            throw new Error('--testflight needs an upload, so it cannot be combined with --validate-only or --package-only')
+          const native = await nativeAppleConfig()
+          const config = await releaseConfig(options, native)
+          const packagePath = await packageAppleDesktop(config, Boolean(options.skipBuild), native)
+          if (!options.packageOnly)
+            validateOrUpload(packagePath, config, Boolean(options.validateOnly))
+          log.success(options.packageOnly
+            ? `Created signed Mac App Store package ${packagePath}`
+            : options.validateOnly
+              ? `Validated ${packagePath} with App Store Connect`
+              : `Uploaded ${packagePath} to App Store Connect`)
+          if (groups.length)
+            await distributeToTestFlight(config, groups, options.whatsNew ?? commitsSinceLastTag())
+          return
+        }
+
+        throw new Error(`Unknown desktop:apple action "${action}". Use one of: csr, provision, doctor, init, package, publish.`)
       }
       catch (error) {
         fail(error)

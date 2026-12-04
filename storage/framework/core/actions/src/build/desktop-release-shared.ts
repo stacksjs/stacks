@@ -57,7 +57,7 @@ export interface ReleaseDestination {
 
 /** The key a release signs with: `DESKTOP_UPDATE_PRIVATE_KEY`, which has to be the private half of a key the app trusts. */
 export function releaseSigningKey(updates: DesktopUpdatesConfig, section: string, privateKey: string | undefined = process.env.DESKTOP_UPDATE_PRIVATE_KEY): { privateKey: string, keyId: string } {
-  if (!privateKey) throw new Error('DESKTOP_UPDATE_PRIVATE_KEY is not set. It is the private half `buddy desktop:update:keypair` printed.')
+  if (!privateKey) throw new Error('DESKTOP_UPDATE_PRIVATE_KEY is not set. It is the private half `buddy desktop:keygen` printed.')
   const publicKey = updatePublicKey(privateKey)
   const keyId = Object.entries(updates.publicKeys).find(([, key]) => key === publicKey)?.[0]
   if (!keyId) throw new Error(`DESKTOP_UPDATE_PRIVATE_KEY does not match any key in ${section}.publicKeys: installed apps would refuse what it signs.`)

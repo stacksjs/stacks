@@ -6,7 +6,7 @@ import { retryDeadLetterJob } from '@stacksjs/queue'
 const options = queueActionOptions()
 const idArg = options.id
 if (!idArg) {
-  await log.error('Usage: buddy queue:dlq:retry --id=<id>')
+  await log.error('Usage: buddy queue:dlq --retry --id=<id>')
   process.exit(1)
 }
 const id = Number.parseInt(idArg, 10)

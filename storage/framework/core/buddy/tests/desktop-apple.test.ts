@@ -600,6 +600,6 @@ describe('signing identities from the keychain', () => {
   })
 
   it('refuses the unresolved word next as a build number', () => {
-    expect(validateAppleDesktopConfig({ ...config, buildNumber: 'next' }, false).join('\n')).toContain('--build-number next is resolved by desktop:apple:publish')
+    expect(validateAppleDesktopConfig({ ...config, buildNumber: 'next' }, false).join('\n')).toContain('--build-number next is resolved by desktop:apple publish')
   })
 })

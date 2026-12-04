@@ -19,7 +19,7 @@ exports.handler = async (event) => {
   let message
   if (event.kind === 'expiry') {
     subject = '[Buddy] GitHub token renewal for ' + SCHEDULE_NAME
-    message = 'The GitHub token for ' + SCHEDULE_NAME + ' expires on ' + event.expiresOn + '. Renew it before that date. Run buddy schedule:github:deploy with --token-stdin and --expires-on YYYY-MM-DD to update the connection and rearm these reminders.'
+    message = 'The GitHub token for ' + SCHEDULE_NAME + ' expires on ' + event.expiresOn + '. Renew it before that date. Run buddy schedule:github deploy with --token-stdin and --expires-on YYYY-MM-DD to update the connection and rearm these reminders.'
   }
   else if (event.kind === 'test') {
     subject = '[Buddy test] Alert delivery for ' + SCHEDULE_NAME

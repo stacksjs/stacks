@@ -53,7 +53,7 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
 
   const alerts = token || repair ? await findStack(client, alertName) : undefined
   if (repair && !alerts)
-    throw new Error('Deploy schedule:github:alerts before rearming expiry reminders')
+    throw new Error('Deploy schedule:github alerts before rearming expiry reminders')
   if (alerts) {
     if (!tokenExpiresOn)
       throw new Error('Use --expires-on YYYY-MM-DD to rearm the existing expiry reminders with this rotation')

@@ -45,7 +45,7 @@ maps every core package to a subsystem skill and source entrypoint. Its recipes
 cover model-driven migrations and protected CRUD; its capability reference
 records current driver evidence and limitations. The framework repository
 regenerates these references with `buddy docs:native-skills` and verifies them
-in CI with `buddy docs:native-skills:check`.
+in CI with `buddy docs:native-skills --check`.
 
 Most bundled skills are **subsystem reference**: one per part of the framework,
 model-invoked, found by the agent from the task at hand. A smaller set are

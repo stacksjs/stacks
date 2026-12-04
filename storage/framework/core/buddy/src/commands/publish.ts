@@ -158,7 +158,6 @@ export function publish(buddy: CLI): void {
 
   buddy
     .command('core:status', descriptions.coreStatus)
-    .alias('publish:core:status')
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy core:status')
     .action(async () => {

@@ -24,11 +24,37 @@ describe('command names and aliases', () => {
 
     const collisions = inventory.commands.flatMap(command =>
       (command.aliases ?? [])
-        .filter(alias => names.has(alias))
-        .map(alias => `${command.name} aliases '${alias}', which is its own command`),
+        .map(alias => ({ raw: alias, clean: alias.split(/\s+/)[0]! }))
+        .filter(({ clean }) => names.has(clean))
+        .map(({ raw }) => `${command.name} aliases '${raw}', which is its own command`),
     )
 
     expect(collisions.sort()).toEqual([])
+  })
+
+  it('never embeds whitespace or arguments inside an alias', () => {
+    const malformed = inventory.commands.flatMap(command =>
+      (command.aliases ?? [])
+        .filter(alias => /\s/.test(alias))
+        .map(alias => `${command.name} has whitespace in alias '${alias}'`),
+    )
+
+    expect(malformed.sort()).toEqual([])
+  })
+
+  it('never uses more than one colon in any command name or alias', () => {
+    const nested = inventory.commands.flatMap((command) => {
+      const violations: string[] = []
+      if ((command.name.match(/:/g) || []).length > 1)
+        violations.push(`command '${command.name}' has more than one colon`)
+      for (const alias of command.aliases ?? []) {
+        if ((alias.match(/:/g) || []).length > 1)
+          violations.push(`alias '${alias}' on '${command.name}' has more than one colon`)
+      }
+      return violations
+    })
+
+    expect(nested.sort()).toEqual([])
   })
 
   it('never gives two commands the same alias', () => {

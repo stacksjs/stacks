@@ -34,7 +34,7 @@ if (!config) throw new Error('config/desktop.ts has no macos section. Add one, o
 
 const requested = process.env.DESKTOP_DISTRIBUTION || 'development'
 if (requested !== 'development' && requested !== 'developer-id')
-  throw new Error(`DESKTOP_DISTRIBUTION is "${requested}". It is development or developer-id; the Mac App Store app is \`buddy desktop:apple:package\`.`)
+  throw new Error(`DESKTOP_DISTRIBUTION is "${requested}". It is development or developer-id; the Mac App Store app is \`buddy desktop:apple package\`.`)
 const distribution: MacosDistribution = requested
 const launching = process.env.STACKS_DESKTOP_LAUNCH === '1'
 if (distribution === 'developer-id' && launching)

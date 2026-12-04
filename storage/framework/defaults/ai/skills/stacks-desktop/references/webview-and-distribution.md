@@ -166,7 +166,7 @@ An update is one manifest per channel, platform and architecture, signed with Ed
 key; the private key stays with the releaser and never reaches the server.
 
 ```bash
-buddy desktop:update:keypair          # prints both halves once; nothing is written
+buddy desktop:keygen          # prints both halves once; nothing is written
 # public half  -> webview.updates.publicKeys in config/desktop.ts
 # private half -> DESKTOP_UPDATE_PRIVATE_KEY (a password manager or a CI secret)
 
@@ -284,12 +284,12 @@ license whose updates ended before that version.
 buddy new <name> --desktop     # a Stacks app that is also a native Mac app, API inside (macos.agent)
 buddy dev:desktop              # run the desktop app: webview, else macos, else the dev server window
 buddy build:desktop            # build it; --target and --package for a webview app, --native for macos
-buddy desktop:update:keypair   # the Ed25519 keypair that signs update manifests
+buddy desktop:keygen           # the Ed25519 keypair that signs update manifests
 buddy release:desktop          # sign, notarize, and publish a webview or macos app with signed update manifests
-buddy desktop:apple:init       # generate the reusable GitHub Actions caller
-buddy desktop:apple:doctor     # validate Apple tooling, identities, profile, and API key
-buddy desktop:apple:package    # build, sandbox, sign, and create a Store .pkg
-buddy desktop:apple:publish    # validate or upload the package to App Store Connect
+buddy desktop:apple init       # generate the reusable GitHub Actions caller
+buddy desktop:apple doctor     # validate Apple tooling, identities, profile, and API key
+buddy desktop:apple package    # build, sandbox, sign, and create a Store .pkg
+buddy desktop:apple publish    # validate or upload the package to App Store Connect
 buddy desktop:probe            # measure what a Craft window offers interactive/game content
 ```
 
@@ -297,7 +297,7 @@ A TestFlight release from the developer's Mac needs only the App Store Connect
 key (`APP_STORE_CONNECT_API_KEY*`, encrypted in `.env.production`):
 
 ```bash
-APP_ENV=production buddy desktop:apple:publish --build-number next --testflight 'My Team'
+APP_ENV=production buddy desktop:apple publish --build-number next --testflight 'My Team'
 ```
 
 `--build-number next` asks App Store Connect for the app's highest build and
@@ -322,7 +322,7 @@ would get.
 
 ## Mac App Store
 
-Run `buddy desktop:apple:init`, then configure the repository variables and
+Run `buddy desktop:apple init`, then configure the repository variables and
 secrets named by the generated workflow. The reusable Stacks workflow builds
 Craft from an immutable revision, imports signing material into an ephemeral
 keychain, embeds the provisioning profile, applies App Sandbox entitlements,
@@ -333,8 +333,8 @@ Start with `validate-only: true`. Upload only after the signed artifact passes
 local launch and UI QA.
 
 To package on a developer machine without importing distribution keys into the
-login keychain, generate keys and certificates with `buddy desktop:apple:csr`
-and `buddy desktop:apple:provision --apply`, import the two `.p12` files into a
+login keychain, generate keys and certificates with `buddy desktop:apple csr`
+and `buddy desktop:apple provision --apply`, import the two `.p12` files into a
 throwaway keychain file, and point `--keychain <path>` (or `APPLE_KEYCHAIN`) at
 it. `codesign` and `productbuild` then look for identities in that file only,
 so the search list never changes. The Mac App Distribution identity is named

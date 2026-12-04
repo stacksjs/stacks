@@ -78,10 +78,10 @@ export function desktopUpdatesProblems(updates: DesktopUpdatesConfig, key: strin
     errors.push(`${key}.feedUrl is not a URL (got ${JSON.stringify(updates.feedUrl)})`)
   }
   const keys = Object.entries(updates.publicKeys ?? {})
-  if (!keys.length) errors.push(`${key}.publicKeys needs at least one key (run \`buddy desktop:update:keypair\`)`)
+  if (!keys.length) errors.push(`${key}.publicKeys needs at least one key (run \`buddy desktop:keygen\`)`)
   for (const [id, value] of keys) {
     if (typeof value !== 'string' || !value.startsWith(UPDATE_PUBLIC_PREFIX)) errors.push(`${key}.publicKeys.${id} is not a public key (it starts with ${UPDATE_PUBLIC_PREFIX})`)
-    else if (options.decodeKeys && !isUpdatePublicKey(value)) errors.push(`${key}.publicKeys.${id} is not a readable Ed25519 public key: paste the one \`buddy desktop:update:keypair\` printed, whole`)
+    else if (options.decodeKeys && !isUpdatePublicKey(value)) errors.push(`${key}.publicKeys.${id} is not a readable Ed25519 public key: paste the one \`buddy desktop:keygen\` printed, whole`)
   }
   if (updates.checkEveryHours !== undefined && !(Number.isFinite(updates.checkEveryHours) && updates.checkEveryHours >= 0))
     errors.push(`${key}.checkEveryHours must be a number of hours, or 0 to turn the automatic check off`)

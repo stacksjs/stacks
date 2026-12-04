@@ -126,7 +126,7 @@ export default {
 `buddy build` compiles the executable, prerenders the declared routes, bundles
 local assets, and stages fresh migrations inside the payload. On macOS it
 also makes the `.app` and `.dmg`. Store packaging uses
-`buddy desktop:apple:package` with Craft's App Store host and the launcher as
+`buddy desktop:apple package` with Craft's App Store host and the launcher as
 its inherited helper. The network server entitlement is for a launcher that
 actually listens for the window's local requests.
 
@@ -256,7 +256,7 @@ export default {
   zig-js into `~/.cache/craft/toolchain` (`CRAFT_TOOLCHAIN_DIR` moves it, `CRAFT_ZIG` overrides the compiler).
 - The host reads `Contents/Resources/craft-app.json` (written by the build) when Finder launches it, so the app has no
   arguments. The API origin is `url`, and `craft.secureStorage` is the Keychain (`craft.session` is the `auth.token` item).
-- `buddy desktop:apple:package` and `publish` build the same bundle for the Mac App Store (sandbox, network client,
+- `buddy desktop:apple package` and `publish` build the same bundle for the Mac App Store (sandbox, network client,
   application identifier, Keychain group, embedded profile). Name, bundle id, team, version, category and icon come
   from `config/desktop.ts`; only the credentials (identities, profile, API key) are Apple variables. `--universal` is not
   supported for native apps yet.
@@ -361,7 +361,7 @@ macos: {
   // ...
   updates: {
     feedUrl: 'https://example.com/api/updates',         // the app asks <feedUrl>/darwin/<arch>
-    publicKeys: { main: 'ed25519-public:...' },         // buddy desktop:update:keypair
+    publicKeys: { main: 'ed25519-public:...' },         // buddy desktop:keygen
     // channel: 'stable', checkEveryHours: 24, disk, prefix: 'desktop-updates', artifactBaseUrl
   },
 }
@@ -371,7 +371,7 @@ A `macos` app is built for one of three distributions (`MacosDistribution`):
 
 | | `development` | `developer-id` | `app-store` |
 |---|---|---|---|
-| Built by | `build:desktop`, `dev:desktop` | `release:desktop`, `build:dmg` with an identity | `desktop:apple:package` / `publish` |
+| Built by | `build:desktop`, `dev:desktop` | `release:desktop`, `build:dmg` with an identity | `desktop:apple package` / `publish` |
 | Signed with | Apple Development, else ad hoc | Developer ID Application (required), hardened runtime, timestamp | Mac App Distribution + profile |
 | Sandbox | Off (`DESKTOP_SANDBOX=1` turns it on) | Always off | On |
 | Store entitlements (app id, team, Keychain group) | No | No | Yes |
@@ -393,7 +393,7 @@ A `macos` app is built for one of three distributions (`MacosDistribution`):
   comparing versions.
 
 ```bash
-buddy desktop:update:keypair            # public half -> macos.updates.publicKeys; private half -> DESKTOP_UPDATE_PRIVATE_KEY
+buddy desktop:keygen            # public half -> macos.updates.publicKeys; private half -> DESKTOP_UPDATE_PRIVATE_KEY
 buddy release:desktop --identity "Developer ID Application: Example (ABCDE12345)" --notary-profile example
 buddy release:desktop --api-key-id ABC123DEFG --api-issuer-id <uuid> --api-key-path ./AuthKey_ABC123DEFG.p8
 buddy release:desktop --dry-run         # no notarization, no upload; the signed manifest is written locally
