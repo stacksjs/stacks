@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.780...v0.75.781)
+
+## 🐛 Bug Fixes
+
+- **auth**: stop team members from changing roles through the model API ([4934639](https://github.com/stacksjs/stacks/commit/4934639)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate auto-imports and skills for team management actions ([6e2aad2](https://github.com/stacksjs/stacks/commit/6e2aad2)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.779...v0.75.780)
 
 ## ✨ Features
