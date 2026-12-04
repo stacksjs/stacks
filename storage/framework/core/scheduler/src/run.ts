@@ -1,12 +1,14 @@
 import type { Result } from '@stacksjs/error-handling'
 import type { JobOptions } from '@stacksjs/types'
 import type { SchedulableJobName } from './schedule'
+import { join } from 'node:path'
+import process from 'node:process'
 import { ok } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
 import { globSync } from '@stacksjs/storage'
-import { scheduleFrameworkMaintenance } from './maintenance'
+import { isDeployedEnvironment, scheduleFrameworkMaintenance } from './maintenance'
 
 export async function runScheduler(): Promise<Result<string, string>> {
   // A deploy's SIGTERM lets running jobs finish rather than killing them (#3364).
@@ -69,12 +71,23 @@ export async function runScheduler(): Promise<Result<string, string>> {
   // The framework's own housekeeping, last, so an app that scheduled any of
   // it in app/Scheduler.ts keeps its own timing (#3360).
   try {
-    const { config } = await import('@stacksjs/config')
+    const { complianceDefault, config } = await import('@stacksjs/config')
     const { resolveAuditRetentionDays } = await import('@stacksjs/logging/retention')
+    const backups = (config.database as { backups?: { schedule?: unknown, restoreTest?: unknown } } | undefined)?.backups
+    const flag = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined
+    // A profile schedules backups where the app is deployed; an explicit
+    // setting applies everywhere, a developer's machine included.
+    const profile = isDeployedEnvironment(process.env.APP_ENV) ? undefined : false
     scheduleFrameworkMaintenance({
       auth: config.auth as { pruneTokens?: boolean, tokenRotation?: number } | undefined,
       webhooks: (config.notification as { webhooks?: { retentionDays?: number | false } } | undefined)?.webhooks,
       audit: { retentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: (config.logging as { auditRetentionDays?: unknown } | undefined)?.auditRetentionDays }) },
+      backups: {
+        daily: complianceDefault('scheduledBackups', flag(backups?.schedule), false, profile),
+        restoreTest: complianceDefault('restoreTests', flag(backups?.restoreTest), false, profile),
+        // The same buddy the scheduler runs its background tasks with.
+        buddy: join(process.cwd(), 'buddy'),
+      },
     })
   }
   catch (error) {

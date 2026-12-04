@@ -44,6 +44,51 @@ const AUDIT_PRUNE_ALIASES = [AUDIT_PRUNE_TASK, 'Audit/Prune', 'AuditPrune']
 /** After the other daily prunes. */
 const AUDIT_PRUNE_TIME = '04:00'
 
+/**
+ * A database backup every day, and a restore test of the newest one every
+ * month, under a compliance profile or `backups.schedule` and
+ * `backups.restoreTest` (stacksjs/stacks#3617). Run as buddy commands, the
+ * way the scheduler runs its own background tasks, so a scheduled backup is
+ * exactly what `buddy db:backup` takes by hand: encrypted, with its manifest,
+ * copied offsite.
+ */
+export const BACKUP_TASK = 'db:backup'
+export const RESTORE_TEST_TASK = 'db:restore-test'
+
+/** Before the 03:15 prune, in the night's quiet. */
+const BACKUP_TIME = '02:30'
+
+/** On the first of the month, after that night's backup and prunes. */
+const RESTORE_TEST_TIME = '05:00'
+
+/** An app that runs either command from app/Scheduler.ts keeps its own timing. */
+const BACKUP_COMMAND = /\bdb:backup(?![\w:-])/
+const RESTORE_TEST_COMMAND = /\bdb:restore-test(?![\w:-])/
+
+interface MaintenanceBackupConfig {
+  /** Take a backup every day. */
+  daily: boolean
+  /** Restore-test the newest backup every month. */
+  restoreTest: boolean
+  /** The buddy executable to run, such as `<app>/buddy`. */
+  buddy: string
+}
+
+/**
+ * Is this where an app is deployed, so a profile's backup schedule applies?
+ * Not on a developer's machine, where `buddy dev` runs the scheduler too, and
+ * not in a test. An unset APP_ENV is `local`, as config/app.ts reads it.
+ */
+export function isDeployedEnvironment(appEnv: string | undefined): boolean {
+  const env = (appEnv ?? '').trim().toLowerCase() || 'local'
+  return !['local', 'dev', 'development', 'test', 'testing'].includes(env)
+}
+
+/** A path as one word of a shell command. */
+function shellWord(value: string): string {
+  return /^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
+}
+
 interface MaintenanceAuthConfig {
   /** `false` stops the framework pruning tokens. Default `true`. */
   pruneTokens?: boolean
@@ -66,7 +111,15 @@ interface MaintenanceAuditConfig {
  * print about its config. Pure, so the decision can be tested apart from the
  * scheduler.
  */
-export function frameworkMaintenancePlan(input: { auth: MaintenanceAuthConfig | undefined, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig, isScheduled: (name: string) => boolean }): { tasks: string[], warnings: string[] } {
+export function frameworkMaintenancePlan(input: {
+  auth: MaintenanceAuthConfig | undefined
+  webhooks?: MaintenanceWebhookConfig
+  audit?: MaintenanceAuditConfig
+  backups?: MaintenanceBackupConfig
+  isScheduled: (name: string) => boolean
+  /** Every task name scheduled so far, to find a command the app runs itself. */
+  scheduledNames?: string[]
+}): { tasks: string[], warnings: string[] } {
   const auth = input.auth ?? {}
   const tasks: string[] = []
   if (auth.pruneTokens !== false && !TOKEN_PRUNE_ALIASES.some(name => input.isScheduled(name)))
@@ -75,6 +128,11 @@ export function frameworkMaintenancePlan(input: { auth: MaintenanceAuthConfig | 
     tasks.push(WEBHOOK_PRUNE_TASK)
   if ((input.audit?.retentionDays ?? 0) > 0 && !AUDIT_PRUNE_ALIASES.some(name => input.isScheduled(name)))
     tasks.push(AUDIT_PRUNE_TASK)
+  const runsItself = (command: RegExp): boolean => (input.scheduledNames ?? []).some(name => command.test(name))
+  if (input.backups?.daily && !runsItself(BACKUP_COMMAND))
+    tasks.push(BACKUP_TASK)
+  if (input.backups?.restoreTest && !runsItself(RESTORE_TEST_COMMAND))
+    tasks.push(RESTORE_TEST_TASK)
 
   const warnings: string[] = []
   if (auth.tokenRotation !== undefined) {
@@ -88,8 +146,15 @@ export function frameworkMaintenancePlan(input: { auth: MaintenanceAuthConfig | 
  * `runScheduler()` after the app has registered its own tasks, so an app that
  * schedules `auth/prune` itself keeps its own timing.
  */
-export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthConfig, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig }): void {
-  const plan = frameworkMaintenancePlan({ auth: config.auth, webhooks: config.webhooks, audit: config.audit, isScheduled: name => Schedule.isScheduled(name) })
+export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthConfig, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig, backups?: MaintenanceBackupConfig }): void {
+  const plan = frameworkMaintenancePlan({
+    auth: config.auth,
+    webhooks: config.webhooks,
+    audit: config.audit,
+    backups: config.backups,
+    isScheduled: name => Schedule.isScheduled(name),
+    scheduledNames: Schedule.listJobs().map(job => job.name),
+  })
   for (const warning of plan.warnings)
     log.warn(warning)
   if (plan.tasks.includes(TOKEN_PRUNE_TASK))
@@ -98,4 +163,8 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     Schedule.action(WEBHOOK_PRUNE_TASK as SchedulableActionName).dailyAt(WEBHOOK_PRUNE_TIME)
   if (plan.tasks.includes(AUDIT_PRUNE_TASK))
     Schedule.action(AUDIT_PRUNE_TASK as SchedulableActionName).dailyAt(AUDIT_PRUNE_TIME)
+  if (config.backups && plan.tasks.includes(BACKUP_TASK))
+    Schedule.command(`${shellWord(config.backups.buddy)} db:backup`).dailyAt(BACKUP_TIME)
+  if (config.backups && plan.tasks.includes(RESTORE_TEST_TASK))
+    Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME)
 }

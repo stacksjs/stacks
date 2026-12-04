@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AUDIT_PRUNE_TASK, frameworkMaintenancePlan, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
+import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
 import { Schedule } from '../src/schedule'
 
 // stacksjs/stacks#3360. Auth tokens were never deleted unless the app
@@ -43,6 +43,27 @@ describe('the framework maintenance plan', () => {
       expect(frameworkMaintenancePlan({ auth: {}, audit: { retentionDays: 30 }, isScheduled: scheduled => scheduled === name }).tasks).not.toContain(AUDIT_PRUNE_TASK)
   })
 
+  test('backups are taken daily and restore-tested monthly only while asked for (stacksjs/stacks#3617)', () => {
+    const plan = (backups: { daily: boolean, restoreTest: boolean } | undefined, scheduledNames: string[] = []) =>
+      frameworkMaintenancePlan({ auth: { pruneTokens: false }, webhooks: { retentionDays: false }, backups: backups && { ...backups, buddy: '/srv/app/buddy' }, isScheduled: () => false, scheduledNames }).tasks
+    expect(plan({ daily: true, restoreTest: true })).toEqual([BACKUP_TASK, RESTORE_TEST_TASK])
+    expect(plan({ daily: true, restoreTest: false })).toEqual([BACKUP_TASK])
+    expect(plan({ daily: false, restoreTest: false })).toEqual([])
+    expect(plan(undefined)).toEqual([])
+    // An app that runs either command itself keeps its own timing...
+    expect(plan({ daily: true, restoreTest: true }, ['command-./buddy db:backup --destination disk://backups'])).toEqual([RESTORE_TEST_TASK])
+    expect(plan({ daily: true, restoreTest: true }, ['command-bun buddy db:restore-test'])).toEqual([BACKUP_TASK])
+    // ...and other db commands are not mistaken for them.
+    expect(plan({ daily: true, restoreTest: true }, ['command-./buddy db:backups', 'command-./buddy db:backup-key'])).toEqual([BACKUP_TASK, RESTORE_TEST_TASK])
+  })
+
+  test('a profile schedules backups where the app is deployed, not on a developer\'s machine', () => {
+    for (const env of ['production', 'staging', 'Production '])
+      expect(isDeployedEnvironment(env)).toBe(true)
+    for (const env of ['local', 'development', 'dev', 'test', 'testing', '', undefined])
+      expect(isDeployedEnvironment(env)).toBe(false)
+  })
+
   test('a config that still sets tokenRotation is told it does nothing', () => {
     const { warnings } = frameworkMaintenancePlan({ auth: { tokenRotation: 24 }, isScheduled: () => false })
     expect(warnings).toHaveLength(1)
@@ -67,6 +88,21 @@ test('the audit prune is registered daily at 04:00 when a retention is set', asy
   scheduleFrameworkMaintenance({ auth: {}, audit: { retentionDays: 2192 } })
   await Promise.resolve()
   expect(Schedule.listJobs().find(entry => entry.name === AUDIT_PRUNE_TASK)?.pattern).toBe('0 4 * * *')
+})
+
+test('the backup runs daily at 02:30 and the restore test on the first at 05:00, through buddy', async () => {
+  scheduleFrameworkMaintenance({ auth: {}, backups: { daily: true, restoreTest: true, buddy: '/srv/my app/buddy' } })
+  await Promise.resolve()
+  const jobs = Schedule.listJobs()
+  expect(jobs.find(entry => entry.name === 'command-\'/srv/my app/buddy\' db:backup')?.pattern).toBe('30 2 * * *')
+  expect(jobs.find(entry => entry.name === 'command-\'/srv/my app/buddy\' db:restore-test')?.pattern).toBe('0 5 1 * *')
+})
+
+test('runScheduler reads the backup schedule through the compliance profile, only where deployed', () => {
+  const source = readFileSync(join(import.meta.dir, '../src/run.ts'), 'utf8')
+  expect(source).toContain('const profile = isDeployedEnvironment(process.env.APP_ENV) ? undefined : false')
+  expect(source).toContain('daily: complianceDefault(\'scheduledBackups\', flag(backups?.schedule), false, profile)')
+  expect(source).toContain('restoreTest: complianceDefault(\'restoreTests\', flag(backups?.restoreTest), false, profile)')
 })
 
 test('runScheduler resolves the audit retention through the compliance profile', () => {
