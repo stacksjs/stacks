@@ -188,7 +188,7 @@
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
         "bun-plugin-stx": "^0.2.983",
-        "pickier": "^0.1.97",
+        "pickier": "^0.1.99",
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
@@ -992,7 +992,7 @@
       "name": "@stacksjs/lint",
       "version": "0.75.768",
       "dependencies": {
-        "pickier": "^0.1.97",
+        "pickier": "^0.1.99",
       },
       "devDependencies": {
         "better-dx": "^0.2.42",
@@ -2279,7 +2279,7 @@
 
     "path-to-regexp": ["path-to-regexp@8.4.2", "", {}, "sha512-qRcuIdP69NPm4qbACK+aDogI5CBDMi1jKe0ry5rSQJz8JVLsC7jV8XpiJjGRLLol3N+R5ihGYcrPLTno6pAdBA=="],
 
-    "pickier": ["pickier@0.1.98", "", { "dependencies": { "@stacksjs/clapp": "^0.2.17", "@stacksjs/clarity": "^0.3.24" }, "optionalDependencies": { "@stacksjs/ts-spell-check": "^0.1.1" }, "bin": { "pickier": "./dist/bin/cli.js" } }, "sha512-qpE1L8ApoCZsb+m7hJd5KduDq8sANCj3CmI4wllnymurMPi4GO7e6H4P1DSj3RJAk9VmK2UHqXZehYzHHuWq4w=="],
+    "pickier": ["pickier@0.1.99", "", { "dependencies": { "@stacksjs/clapp": "^0.2.17", "@stacksjs/clarity": "^0.3.24" }, "optionalDependencies": { "@stacksjs/ts-spell-check": "^0.1.1" }, "bin": { "pickier": "./dist/bin/cli.js" } }, "sha512-zOBqFQZleKEiXA9CvAEYACWnwSeRViMCZ3sOfQAZhi9eZfTq33bW8gsuXDKDI2ta2M3Ss7b1oU06f90VkH3JPw=="],
 
     "pkce-challenge": ["pkce-challenge@5.0.2", "", {}, "sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA=="],
 

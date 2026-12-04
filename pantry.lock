@@ -198,7 +198,7 @@
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
         "bun-plugin-stx": "^0.2.983",
-        "pickier": "^0.1.97"
+        "pickier": "^0.1.99"
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
@@ -976,7 +976,7 @@
       "name": "@stacksjs/lint",
       "version": "0.75.768",
       "dependencies": {
-        "pickier": "^0.1.97"
+        "pickier": "^0.1.99"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -1129,7 +1129,7 @@
         "@stacksjs/ts-validation": "^0.5.7",
         "@stacksjs/validation": "workspace:*",
         "bun-query-builder": "^0.6.7",
-        "stripe": "23.0.0"
+        "stripe": "^23.2.0"
       },
       "devDependencies": {
         "@stacksjs/types": "workspace:*",
@@ -1164,7 +1164,7 @@
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/orm": "workspace:*",
         "@stacksjs/types": "workspace:*",
-        "stripe": "23.0.0"
+        "stripe": "^23.2.0"
       },
       "devDependencies": {
         "@stacksjs/utils": "workspace:*",
@@ -1554,7 +1554,7 @@
         "@stacksjs/ts-validation": "^0.5.7",
         "bun-query-builder": "^0.6.7",
         "meilisearch": "^0.62.0",
-        "stripe": "23.0.0"
+        "stripe": "^23.2.0"
       },
       "devDependencies": {
         "@stacksjs/validation": "workspace:*",
