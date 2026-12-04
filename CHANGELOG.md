@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.787...v0.75.788)
+
+## ✨ Features
+
+- **notifications**: deleteWebhookEndpoint removes an endpoint and its delivery log ([2017d3c](https://github.com/stacksjs/stacks/commit/2017d3c)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate the native skills catalog ([fad4120](https://github.com/stacksjs/stacks/commit/fad4120)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.786...v0.75.787)
 
 ## ✨ Features
