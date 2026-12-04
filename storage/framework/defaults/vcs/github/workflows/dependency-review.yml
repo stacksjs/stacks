@@ -1,0 +1,33 @@
+name: Dependency Review
+
+# Fails a pull request that adds a dependency with a known high or critical
+# vulnerability, before it reaches main. `buddy security:scan` in CI audits the
+# lockfile as it stands; this looks at what the pull request changes.
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Dependency review
+    # Free on public repositories. A private repository needs GitHub Code
+    # Security: once it has it, set the repository variable
+    # STACKS_CODE_SECURITY to true. Until then this job is skipped rather than
+    # failing every pull request.
+    if: ${{ !github.event.repository.private || vars.STACKS_CODE_SECURITY == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Review Dependencies
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high

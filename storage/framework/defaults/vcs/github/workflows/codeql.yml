@@ -1,0 +1,49 @@
+name: CodeQL
+
+# Static analysis of the app's TypeScript and JavaScript, reported to the
+# repository's code scanning alerts and as a named check on every pull request.
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (javascript-typescript)
+    # Code scanning is free on public repositories. A private repository needs
+    # GitHub Code Security: once it has it, set the repository variable
+    # STACKS_CODE_SECURITY to true. Until then this job is skipped rather than
+    # failing every build.
+    if: ${{ !github.event.repository.private || vars.STACKS_CODE_SECURITY == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript

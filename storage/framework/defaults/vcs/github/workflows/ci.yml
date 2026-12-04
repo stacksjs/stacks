@@ -85,6 +85,40 @@ jobs:
       - name: Typecheck
         run: bun buddy test:types
 
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+
+      - name: Use cached node_modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            node-modules-
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # Leaked credentials, vulnerable dependencies (bun audit against the
+      # lockfile), dangerous calls, unsafe workflow steps and committed key
+      # material. A high or critical finding fails the build; record a reviewed
+      # exception in .security-ignore.json with its reason instead of lowering
+      # the threshold.
+      - name: Security Scan
+        run: bun buddy security:scan --fail-on high
+
   test:
     name: Test
     needs: [lint, typecheck]

@@ -313,6 +313,12 @@ jobs:
       - name: Lint
         run: bun buddy lint
 
+      # The same gate the app CI template runs (stacksjs/stacks#3628): leaked
+      # credentials, vulnerable dependencies, dangerous calls, unsafe workflow
+      # steps and committed key material. Every deploy waits for this job.
+      - name: Security scan
+        run: bun buddy security:scan --fail-on high
+
   typecheck:
     runs-on: ubuntu-latest
 
