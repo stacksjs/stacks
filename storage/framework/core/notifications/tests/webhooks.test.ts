@@ -5,6 +5,7 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { config } from '@stacksjs/config'
 import { InvalidWebhookSignature, verifySignedWebhook } from '@stacksjs/security'
 import {
   configureWebhooks,
@@ -135,13 +136,18 @@ describe('retries and disabling', () => {
   test('tells the app once when it switches an endpoint off, and a failing handler changes nothing', async () => {
     const told: Array<{ id: string, status: string, reason: string | null }> = []
     const offA = onWebhookEndpointDisabled(() => { throw new Error('mailer down') })
-    const offB = onWebhookEndpointDisabled(endpoint => { told.push({ id: endpoint.id, status: endpoint.status, reason: endpoint.disabledReason }) })
+    const handed: Array<{ secret: string, previousSecret: string | null }> = []
+    const offB = onWebhookEndpointDisabled((endpoint) => {
+      handed.push(endpoint)
+      told.push({ id: endpoint.id, status: endpoint.status, reason: endpoint.disabledReason })
+    })
     try {
       const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/gone`, events: ['*'] })
       failing.add('/gone')
       await dispatchWebhook(team, 'batch.completed', {})
       await drain()
       expect(told).toEqual([{ id: endpoint.id, status: 'disabled', reason: 'Disabled after 3 failed deliveries in a row.' }])
+      expect(handed.every(e => e.secret === '' && e.previousSecret === null)).toBe(true)
       expect((await findWebhookEndpoint(endpoint.id))!.status).toBe('disabled')
 
       // An owner switching their own endpoint off is not announced.
@@ -152,6 +158,25 @@ describe('retries and disabling', () => {
     finally {
       offA()
       offB()
+    }
+  })
+})
+
+describe('telling the owner from config', () => {
+  test('runs notification.webhooks.onEndpointDisabled, which the queue worker loads', async () => {
+    const notification = ((config as any).notification ??= {})
+    const before = notification.webhooks
+    const told: string[] = []
+    notification.webhooks = { ...before, onEndpointDisabled: (endpoint: { url: string }) => { told.push(endpoint.url) } }
+    try {
+      const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/configured`, events: ['*'] })
+      failing.add('/configured')
+      await dispatchWebhook(team, 'batch.completed', {})
+      await drain()
+      expect(told).toEqual([endpoint.url])
+    }
+    finally {
+      notification.webhooks = before
     }
   })
 })

@@ -101,6 +101,11 @@ Every request carries these headers:
     await mailTeam(endpoint.ownerId, `Webhooks to ${endpoint.url} were switched off: ${endpoint.disabledReason}`)
   })
   ```
+
+  Deliveries run in the queue worker, which loads config but not your routes,
+  so set the handler as `notification.webhooks.onEndpointDisabled` in
+  `config/notification.ts` for it to run there too. Handlers get the endpoint
+  without its secrets.
 - Requests time out after 10 seconds, and redirects are not followed. A
   redirect counts as a failed attempt.
 - Bodies over 256 KiB are refused when the event is sent. Send a reference the

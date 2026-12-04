@@ -687,9 +687,12 @@ export function onWebhookEndpointDisabled(handler: WebhookEndpointDisabledHandle
 }
 
 async function announceDisabled(endpoint: WebhookEndpoint): Promise<void> {
-  for (const handler of [...disabledHandlers]) {
+  const fromConfig = configured().onEndpointDisabled
+  // The secrets never leave this module.
+  const handed: WebhookEndpoint = { ...endpoint, secret: '', previousSecret: null }
+  for (const handler of [...(fromConfig ? [fromConfig] : []), ...disabledHandlers]) {
     try {
-      await handler(endpoint)
+      await handler(handed)
     }
     catch (error) {
       const { log } = await import('@stacksjs/cli')

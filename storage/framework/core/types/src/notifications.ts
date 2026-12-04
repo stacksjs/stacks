@@ -213,6 +213,13 @@ export interface OutboundWebhookConfig {
   timeoutMs?: number
   /** Refused larger: the event body, in bytes. @default 262_144 */
   maxPayloadBytes?: number
+  /**
+   * Runs when an endpoint is switched off for failing `disableAfterFailures`
+   * times in a row (not when its owner disables it), to tell the owner. Set
+   * here rather than with `onWebhookEndpointDisabled` because deliveries run
+   * in the queue worker, which loads config but not your routes.
+   */
+  onEndpointDisabled?: (endpoint: { id: string, ownerType: string, ownerId: string, url: string, events: string[], failureCount: number, disabledAt: number | null, disabledReason: string | null }) => Promise<void> | void
 }
 
 export type NotificationConfig = Partial<NotificationOptions>
