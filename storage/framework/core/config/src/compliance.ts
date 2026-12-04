@@ -27,11 +27,35 @@ export interface ComplianceDefaults {
    * keeps required documentation for six years.
    */
   auditRetentionDays: number
+  /**
+   * Every database dump is encrypted with the backup key, and `db:backup`
+   * fails without one rather than write plaintext. SOC 2 CC6.1 and HIPAA
+   * 164.312(a)(2)(iv) protect data at rest, and a dump is all of it.
+   */
+  encryptedBackups: boolean
+  /**
+   * In production, `db:backup` fails without an offsite destination. SOC 2
+   * A1.2 and HIPAA 164.308(a)(7)(ii)(A) ask for copies that survive losing
+   * the system they were taken from.
+   */
+  offsiteBackups: boolean
+  /** A backup is taken every day by the scheduler (SOC 2 A1.2, HIPAA 164.308(a)(7)(ii)(A)). */
+  scheduledBackups: boolean
+  /**
+   * The newest backup is restored into a scratch database every month and its
+   * row counts checked, with a dated receipt. SOC 2 A1.3 and HIPAA
+   * 164.308(a)(7)(ii)(D) ask for recovery that has been tested.
+   */
+  restoreTests: boolean
 }
 
 const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   // 366 covers a leap year, so "at least one year" holds on any date.
   auditRetentionDays: 366,
+  encryptedBackups: true,
+  offsiteBackups: true,
+  scheduledBackups: true,
+  restoreTests: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({

@@ -50,6 +50,15 @@ describe('the profiles', () => {
     expect(years(COMPLIANCE_PROFILES.soc2.auditRetentionDays)).toBeGreaterThanOrEqual(1)
     expect(years(COMPLIANCE_PROFILES.hipaa.auditRetentionDays)).toBeGreaterThanOrEqual(6)
   })
+
+  test('both encrypt, schedule, copy offsite and restore-test backups (stacksjs/stacks#3617)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile]).toMatchObject({ encryptedBackups: true, offsiteBackups: true, scheduledBackups: true, restoreTests: true })
+      // An app that turned one off keeps it off.
+      expect(complianceDefault('scheduledBackups', false, false, profile)).toBe(false)
+    }
+    expect(complianceDefault('encryptedBackups', undefined, false, false)).toBe(false)
+  })
 })
 
 describe('choosing a profile', () => {

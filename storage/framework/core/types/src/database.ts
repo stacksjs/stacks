@@ -115,6 +115,66 @@ export interface DatabaseBackupOptions {
    * @default 3600
    */
   timeout?: number
+  /**
+   * Where dumps are written on this machine, and where `db:backups`,
+   * `db:restore` and `db:restore-test` look for them. `buddy deploy` sets
+   * `DB_BACKUP_DIR` to the project's shared backups directory, outside every
+   * release, so the dumps a deploy takes and the ones the scheduler takes sit
+   * together.
+   *
+   * `DB_BACKUP_DIR` overrides this, and the `--out` flag overrides both.
+   *
+   * @default 'storage/backups/database'
+   */
+  dir?: string
+  /**
+   * The backup key, written `base64:` and 32 random bytes, as
+   * `buddy db:backup-key` prints one. With a key, every dump is encrypted on
+   * this machine before it is written, so the dumps in the backups directory
+   * and in the bucket are unreadable without it (stacksjs/stacks#3617).
+   *
+   * Keep a copy of the key somewhere other than the backups and the box: a
+   * dump cannot be restored without the key it was made with.
+   *
+   * `DB_BACKUP_KEY` overrides this.
+   */
+  key?: string
+  /**
+   * Refuse to write a dump without a backup key, rather than write it in
+   * plaintext. A key encrypts dumps whether or not this is set.
+   *
+   * @default false, and true under a compliance profile
+   */
+  encrypt?: boolean
+  /**
+   * In production (`APP_ENV=production`), fail a backup that has no
+   * `destination` to copy it to, rather than keep it only on the instance.
+   *
+   * @default false, and true under a compliance profile
+   */
+  requireDestination?: boolean
+  /**
+   * Take a backup every day, at 02:30 in the app's timezone, from the
+   * scheduler.
+   *
+   * @default false, and true under a compliance profile
+   */
+  schedule?: boolean
+  /**
+   * Run `buddy db:restore-test` on the first day of every month: restore the
+   * newest dump into a scratch database, compare its row counts with the ones
+   * recorded when the dump was taken, and write a dated receipt.
+   *
+   * @default false, and true under a compliance profile
+   */
+  restoreTest?: boolean
+  /**
+   * The scratch database `db:restore-test` creates, restores into and drops,
+   * for Postgres and MySQL. The database user needs the right to create it.
+   *
+   * @default '<database>_restore_test'
+   */
+  restoreTestDatabase?: string
 }
 
 /**
