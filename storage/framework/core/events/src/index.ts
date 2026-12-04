@@ -540,6 +540,10 @@ export interface UserRegisteredEvent {
   name?: string
   /** Convenience alias of `email` for SendWelcomeEmail-style listeners. */
   to?: string
+  /** The `auth.registration.terms` version the person agreed to, when terms are configured. */
+  termsVersion?: string
+  /** When they agreed to it (ISO 8601), when terms are configured. */
+  termsAcceptedAt?: string
 }
 
 export interface UserLoggedInEvent {

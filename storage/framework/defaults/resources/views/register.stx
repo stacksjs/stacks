@@ -17,7 +17,15 @@
  * complete a sign-in. Adding credentials to `config/services.ts` is the whole
  * of what turns one on.
  */
+import { config } from '@stacksjs/config'
 import { configuredSocialProviders } from '@stacksjs/socials'
+
+// `auth.registration.terms`: the links the form shows and the version agreed
+// to, which RegisterAction checks. Empty when the app configures none.
+const terms = config.auth?.registration?.terms
+const termsUrl = terms?.url ?? ''
+const privacyUrl = terms?.privacyUrl ?? ''
+const termsVersion = terms?.version ?? ''
 
 const PROVIDER_ICONS = {
   apple: 'i-hugeicons-apple',
@@ -34,7 +42,7 @@ const socialSignUp = configuredSocialProviders().map(provider => ({
 }))
 </script>
 
-<RegisterDashboard>
+<RegisterDashboard terms-url="{{ termsUrl }}" privacy-url="{{ privacyUrl }}" terms-version="{{ termsVersion }}">
   <template #social>
     @if (socialSignUp.length)
       <div class="mt-6">

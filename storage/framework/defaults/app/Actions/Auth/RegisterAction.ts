@@ -6,6 +6,11 @@ import { rateLimit, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE } from '../../password-policy'
 
+/** A ticked checkbox, as JSON (`true`) or as a form post (`on`, `1`, `true`). */
+function isTicked(value: unknown): boolean {
+  return value === true || value === 1 || (typeof value === 'string' && ['on', '1', 'true', 'yes'].includes(value.toLowerCase()))
+}
+
 export default new Action({
   name: 'RegisterAction',
   description: 'Register a new user',
@@ -47,6 +52,20 @@ export default new Action({
     if (perEmail !== false && typeof email === 'string')
       await rateLimit('register-email', perEmail, { identity: `email:${normalizeAuthEmail(email)}` }).per('hour')
 
+    // Configured terms are agreed to here, not only in the browser: the form's
+    // checkbox is a convenience any client can skip. A form rendered before
+    // the version changed showed different terms, so it is sent back.
+    const terms = config.auth?.registration?.terms
+    let termsAcceptedAt: string | undefined
+    if (terms) {
+      if (!isTicked(request.get('terms_accepted')))
+        return response.json({ error: 'Agree to the terms of service to create an account.' }, { status: 422 })
+      const shown = request.get('terms_version')
+      if (shown !== undefined && shown !== null && shown !== '' && String(shown) !== terms.version)
+        return response.json({ error: 'The terms of service have changed since this page was opened. Reload it and agree to the current terms.' }, { status: 422 })
+      termsAcceptedAt = new Date().toISOString()
+    }
+
     const referralCode = request.get('referralCode')
     const result = await register(
       { email, password, name, referralCode: typeof referralCode === 'string' ? referralCode : undefined },
@@ -74,6 +93,7 @@ export default new Action({
         email: user?.email ?? email,
         name: greetingName(user?.name),
         to: user?.email ?? email,
+        ...(terms && termsAcceptedAt ? { termsVersion: terms.version, termsAcceptedAt } : {}),
       })
 
       // Same OAuth2-compatible payload LoginAction returns, so a client can

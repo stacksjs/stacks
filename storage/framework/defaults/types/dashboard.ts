@@ -74,6 +74,10 @@ export interface RegisterCredentials extends AuthUser {
   _hp?: string
   /** Milliseconds the form was open before it was sent. */
   _renderedMs?: number
+  /** Whether the terms checkbox was ticked; sent only when `auth.registration.terms` is set. */
+  terms_accepted?: boolean
+  /** The terms version the form showed, checked against the one in force. */
+  terms_version?: string
 }
 
 export interface ErrorResponse {

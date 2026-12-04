@@ -13,6 +13,11 @@ const eyebrow = useReactiveProp<string>('eyebrow', '')
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
 const showLogin = useReactiveProp<boolean>('showLogin', true)
+// From `auth.registration.terms`, through the page. Without a terms link
+// there is nothing to agree to, so the checkbox is not shown at all.
+const termsUrl = useReactiveProp<string>('termsUrl', '')
+const privacyUrl = useReactiveProp<string>('privacyUrl', '')
+const termsVersion = useReactiveProp<string>('termsVersion', '')
 const name = state('')
 const email = state('')
 const password = state('')
@@ -85,7 +90,7 @@ function validateForm(): boolean {
   if (password() !== passwordConfirmation())
     newErrors.passwordConfirmation = 'Passwords do not match'
 
-  if (!agreeToTerms())
+  if (termsUrl() && !agreeToTerms())
     newErrors.terms = 'You must agree to the terms'
 
   errors.set(newErrors)
@@ -102,6 +107,7 @@ function handleSubmit(): void {
     password: password(),
     password_confirmation: passwordConfirmation(),
     ...honeypot.fields(),
+    ...(termsUrl() ? { terms_accepted: agreeToTerms(), terms_version: termsVersion() } : {}),
   })
 }
 </script>
@@ -190,7 +196,7 @@ function handleSubmit(): void {
       <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" @input="honeypot.set($event.target.value)">
 
       <!-- Terms Checkbox -->
-      <div class="mb-6">
+      <div :if="termsUrl()" class="mb-6">
         <label class="flex gap-2 items-start cursor-pointer">
           <input
             type="checkbox"
@@ -200,9 +206,9 @@ function handleSubmit(): void {
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
             I agree to the
-            <a href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
+            <a :href="termsUrl()" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><span :if="privacyUrl()">
             and
-            <a href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
+            <a :href="privacyUrl()" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a></span>
           </span>
         </label>
           <p :if="fieldError('terms')" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>

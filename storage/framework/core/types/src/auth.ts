@@ -487,6 +487,26 @@ export interface AuthOptions {
      * @default false
      */
     personalTeams?: boolean
+
+    /**
+     * The terms a person agrees to by signing up. Set, the register form shows
+     * a checkbox linking `url` (and `privacyUrl`), `RegisterAction` refuses a
+     * sign-up that did not tick it with a 422, and `user:registered` carries
+     * `termsVersion` and `termsAcceptedAt` so a listener can record what was
+     * agreed to and when. A form rendered before `version` changed is refused
+     * too, so nobody agrees to terms they were not shown.
+     *
+     * Unset, the form asks for nothing: there is no page to link to, and a
+     * checkbox pointing at one that does not exist agrees to nothing.
+     */
+    terms?: {
+      /** Where the terms of service are read, such as `/legal/terms`. */
+      url: string
+      /** Where the privacy policy is read, linked beside the terms. */
+      privacyUrl?: string
+      /** The version of the terms in force, such as a date: `2026-11-01`. */
+      version: string
+    }
   }
 
   /**

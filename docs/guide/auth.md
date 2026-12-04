@@ -320,6 +320,47 @@ export default {
 A failed send is logged and does not fail the registration; the user can ask
 for another link.
 
+## Ask for agreement to your terms
+
+Set `registration.terms` and sign-up asks for it: the register form shows a
+checkbox linking your terms (and privacy policy), and `RegisterAction` refuses
+a sign-up that did not tick it with a 422, whatever client sent it. A form
+opened before you raised `version` is refused too, so nobody agrees to terms
+they were not shown.
+
+```ts
+// config/auth.ts
+export default {
+  registration: {
+    terms: {
+      url: '/legal/terms',
+      privacyUrl: '/legal/privacy',
+      version: '2026-12-01',
+    },
+  },
+}
+```
+
+`user:registered` then carries `termsVersion` and `termsAcceptedAt`, for a
+listener that records what was agreed to:
+
+```ts
+// app/Listeners/RecordTermsAcceptance.ts
+import { defineListener } from '@stacksjs/events'
+
+export default defineListener({
+  listensTo: 'user:registered',
+  async handle({ id, termsVersion, termsAcceptedAt }) {
+    if (id && termsVersion)
+      await recordAcceptance(Number(id), termsVersion, termsAcceptedAt)
+  },
+})
+```
+
+Without `terms` the form asks for nothing. Sign-ups through a social provider
+do not pass through the form, so an app that must hold every account to its
+terms also asks for them after sign-in.
+
 ## Authorize an action
 
 Define application abilities in `app/Gates.ts`:

@@ -1,6 +1,17 @@
+<script server>
+import { config } from '@stacksjs/config'
+
+// `auth.registration.terms`, as on the site's /register: the links the form
+// shows and the version RegisterAction checks. Empty when none is configured.
+const terms = config.auth?.registration?.terms
+const termsUrl = terms?.url ?? ''
+const privacyUrl = terms?.privacyUrl ?? ''
+const termsVersion = terms?.version ?? ''
+</script>
+
 @extends('layouts/guest')
 
 @section('content')
 @title('Register - Stacks Dashboard')
-<RegisterDashboard />
+<RegisterDashboard terms-url="{{ termsUrl }}" privacy-url="{{ privacyUrl }}" terms-version="{{ termsVersion }}" />
 @endsection

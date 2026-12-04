@@ -4,6 +4,10 @@ import { describeAuthError, safeAuthRedirect, useAuth } from '../../../../functi
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
 const eyebrow = useReactiveProp<string>('eyebrow', '')
+// `auth.registration.terms`, read by the page and passed through to the form.
+const termsUrl = useReactiveProp<string>('termsUrl', '')
+const privacyUrl = useReactiveProp<string>('privacyUrl', '')
+const termsVersion = useReactiveProp<string>('termsVersion', '')
 
 const { register } = useAuth()
 const route = useRoute()
@@ -43,6 +47,9 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
   <Register
     :icon="icon()"
     :eyebrow="eyebrow()"
+    :termsUrl="termsUrl()"
+    :privacyUrl="privacyUrl()"
+    :termsVersion="termsVersion()"
     @submit="handleRegister"
     :isLoading="isLoading()"
     :error="error()"
