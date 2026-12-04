@@ -142,5 +142,12 @@ export default defineModel({
       guarded: true,
       validation: { rule: schema.timestamp() },
     },
+
+    /** Set while suspended (`suspendApiKey`): refused, but reinstatable. */
+    suspendedAt: {
+      order: 15,
+      guarded: true,
+      validation: { rule: schema.timestamp() },
+    },
   },
 } as const)

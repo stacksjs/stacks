@@ -7,7 +7,7 @@ import { Middleware } from '@stacksjs/router'
  *
  * Requires a valid API key (stacksjs/stacks#3555): read from the
  * `config.auth.apiKeys.header` header (`X-Api-Key` by default) or from
- * `Authorization: Bearer <key>`, and checked for revocation, expiry, its IP
+ * `Authorization: Bearer <key>`, and checked for revocation, expiry, suspension, its IP
  * allowlist, its origin allowlist when it is a publishable key, and the scopes
  * a route names. A missing or invalid key is a 401; a key that may not do this,
  * from here, is a 403.

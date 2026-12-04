@@ -869,10 +869,18 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
         expires_at ${nullableTimestamp},
         last_used_at ${nullableTimestamp},
         revoked_at ${nullableTimestamp},
+        suspended_at ${nullableTimestamp},
         created_at ${datetime} DEFAULT ${utcNow},
         updated_at ${nullableTimestamp}
       )
     `).execute()
+    // Added after the table first shipped: tables created before it need it.
+    try {
+      await db.unsafe(`ALTER TABLE api_keys ADD COLUMN suspended_at ${nullableTimestamp}`).execute()
+    }
+    catch (error) {
+      if (!isDuplicateColumnError(error)) throw error
+    }
     for (const statement of [
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',

@@ -39,6 +39,8 @@ export interface ApiKeyRecord {
   expiresAt: Date | null
   lastUsedAt: Date | null
   revokedAt: Date | null
+  /** Set while the key is suspended: refused, but reinstatable with `unsuspendApiKey`. */
+  suspendedAt: Date | null
   createdAt: Date | null
 }
 
@@ -110,6 +112,7 @@ function decode(row: Record<string, unknown>): ApiKeyRecord {
     expiresAt: parseDate(row.expires_at),
     lastUsedAt: parseDate(row.last_used_at),
     revokedAt: parseDate(row.revoked_at),
+    suspendedAt: parseDate(row.suspended_at),
     createdAt: parseDate(row.created_at),
   }
 }
@@ -208,6 +211,34 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   return true
 }
 
+/**
+ * Suspend a key: it is refused (403, reason `suspended`) until
+ * `unsuspendApiKey` reinstates it. Unlike revoking, nothing is lost: the key,
+ * its settings and its plaintext in the client stay as they are. Use it for
+ * abuse holds and unpaid accounts. Other processes stop accepting it within
+ * `cacheTtlSeconds`. Returns false when there is no such key.
+ */
+export async function suspendApiKey(id: number): Promise<boolean> {
+  return setSuspended(id, true)
+}
+
+/** Lift a suspension. A key that is also revoked or expired stays refused. */
+export async function unsuspendApiKey(id: number): Promise<boolean> {
+  return setSuspended(id, false)
+}
+
+async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
+  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
+  if (!row)
+    return false
+  forgetCached(String(row.key_hash))
+  if (Boolean(row.suspended_at) === suspended)
+    return true
+  const now = sqlDateTime()
+  await (db as any).updateTable(TABLE).set({ suspended_at: suspended ? now : null, updated_at: now }).where('id', '=', id).execute()
+  return true
+}
+
 /** What `updateApiKey` may change. The key itself, its owner and its kind never change. */
 export interface UpdateApiKeyOptions {
   name?: string
@@ -257,6 +288,9 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
   const old = decode(row)
   if (old.revokedAt)
     throw new Error(`[api-keys] API key ${id} is revoked; create a new one instead.`)
+  // A replacement would not carry the suspension, so rotating would lift it.
+  if (old.suspendedAt)
+    throw new Error(`[api-keys] API key ${id} is suspended; unsuspend it before rotating.`)
   const created = await createApiKey({
     owner: { type: old.ownerType, id: old.ownerId },
     name: old.name,
@@ -332,7 +366,7 @@ export function apiKeyFromRequest(request: Request): string | null {
 /** Why a key was refused, and the status to answer with. */
 export type ApiKeyFailure =
   | { ok: false, status: 401, reason: 'missing' | 'unknown' | 'revoked' | 'expired', message: string }
-  | { ok: false, status: 403, reason: 'ip' | 'origin' | 'scope', message: string }
+  | { ok: false, status: 403, reason: 'suspended' | 'ip' | 'origin' | 'scope', message: string }
 
 export type ApiKeyVerification = { ok: true, key: ApiKeyRecord } | ApiKeyFailure
 
@@ -402,7 +436,7 @@ export function apiKeyHasScopes(key: Pick<ApiKeyRecord, 'scopes'>, required: rea
 }
 
 /**
- * Verify the key a request carries: present, known, not revoked or expired,
+ * Verify the key a request carries: present, known, not revoked, expired or suspended,
  * from an allowed IP, from an allowed origin when it is publishable, and
  * holding every scope in `scopes`. A verified key's use is recorded for the
  * next `last_used_at` flush.
@@ -436,6 +470,8 @@ export async function verifyApiKeyValue(plaintext: string | null | undefined, op
     return { ok: false, status: 401, reason: 'revoked', message: 'The API key has been revoked.' }
   if (key.expiresAt && key.expiresAt.getTime() <= Date.now())
     return { ok: false, status: 401, reason: 'expired', message: 'The API key has expired.' }
+  if (key.suspendedAt)
+    return { ok: false, status: 403, reason: 'suspended', message: 'The API key is suspended.' }
   if (!ipAllowed(options.ip ?? null, key.allowedIps))
     return { ok: false, status: 403, reason: 'ip', message: 'The API key may not be used from this address.' }
   if (key.kind === 'publishable') {

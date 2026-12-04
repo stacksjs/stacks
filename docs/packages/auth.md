@@ -312,7 +312,7 @@ const revokedCount = await Auth.pruneRevokedTokens()
 For a public API, issue API keys rather than personal access tokens. A key belongs to anything (a team, a project, a user), never expires unless told to, needs no refresh token, and is checked with one indexed lookup that is then cached in process. Only its SHA-256 digest is stored; the plaintext is returned once.
 
 ```ts
-import { createApiKey, revokeApiKey, rotateApiKey } from '@stacksjs/auth'
+import { createApiKey, revokeApiKey, rotateApiKey, suspendApiKey, unsuspendApiKey } from '@stacksjs/auth'
 
 // A server key, limited to scopes and an address range.
 const { plaintext, key } = await createApiKey({
@@ -331,7 +331,9 @@ await createApiKey({
 })
 
 await rotateApiKey(key.id) // a replacement with the same settings; the old key is revoked
-await revokeApiKey(key.id)
+await suspendApiKey(key.id) // refused until reinstated, e.g. an abuse hold or an unpaid account
+await unsuspendApiKey(key.id)
+await revokeApiKey(key.id) // permanent
 ```
 
 Protect routes with the `api` middleware, naming the scopes a route needs after the colon:
@@ -342,7 +344,7 @@ route.group({ prefix: '/v1', middleware: 'api' }, () => {
 })
 ```
 
-The key is read from the `X-Api-Key` header (`config.auth.apiKeys.header`) or `Authorization: Bearer <key>` when the bearer starts with a key prefix (`pk_` / `sk_` by default, `config.auth.apiKeys.prefixes`). A missing, unknown, revoked or expired key is a `401`; a key outside its IP allowlist, a publishable key from an origin it does not list, or a key without the route's scopes is a `403`. The verified key is on `request._apiKey` and its owner on `request._apiKeyOwner`.
+The key is read from the `X-Api-Key` header (`config.auth.apiKeys.header`) or `Authorization: Bearer <key>` when the bearer starts with a key prefix (`pk_` / `sk_` by default, `config.auth.apiKeys.prefixes`). A missing, unknown, revoked or expired key is a `401`; a key outside its IP allowlist, a publishable key from an origin it does not list, a key without the route's scopes, or a suspended key is a `403` (`reason` on the verification says which). The verified key is on `request._apiKey` and its owner on `request._apiKeyOwner`.
 
 Verified keys are cached for `cacheTtlSeconds` (30) and unknown ones for `negativeCacheTtlSeconds` (5), so a revocation reaches other processes within that time. `last_used_at` is gathered and written every `usageFlushSeconds` (60), one update per key, not per request.
 

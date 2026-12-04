@@ -108,6 +108,37 @@ describe('the api middleware', () => {
     await expect(ApiMiddleware.handle(request({ 'x-api-key': expired.plaintext }))).rejects.toMatchObject({ status: 401 })
   })
 
+  test('refuses a suspended key (403, suspended) and accepts it again once unsuspended', async () => {
+    const { plaintext, key } = await keys.createApiKey({ owner: TEAM, name: 'Held' })
+    await keys.verifyApiKeyValue(plaintext) // cached as valid, so suspending must evict it
+    expect(await keys.suspendApiKey(key.id)).toBe(true)
+    expect(await keys.verifyApiKeyValue(plaintext)).toMatchObject({ ok: false, status: 403, reason: 'suspended' })
+    await expect(ApiMiddleware.handle(request({ 'x-api-key': plaintext }))).rejects.toMatchObject({ status: 403 })
+    expect((await keys.listApiKeys(TEAM))[0]!.suspendedAt).toBeInstanceOf(Date)
+
+    expect(await keys.unsuspendApiKey(key.id)).toBe(true)
+    expect(await keys.verifyApiKeyValue(plaintext)).toMatchObject({ ok: true })
+    expect((await keys.listApiKeys(TEAM))[0]!.suspendedAt).toBeNull()
+    expect(await keys.suspendApiKey(999_999)).toBe(false)
+  })
+
+  test('a suspended key cannot be rotated out of its suspension', async () => {
+    const { key } = await keys.createApiKey({ owner: TEAM, name: 'Held' })
+    await keys.suspendApiKey(key.id)
+    await expect(keys.rotateApiKey(key.id)).rejects.toThrow('suspended')
+    expect(await keys.listApiKeys(TEAM)).toHaveLength(1)
+  })
+
+  test('adds suspended_at to an api_keys table created before it existed', async () => {
+    await db.unsafe('DROP TABLE api_keys').execute()
+    await db.unsafe('CREATE TABLE api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid VARCHAR(36), owner_type VARCHAR(255) NOT NULL, owner_id VARCHAR(255) NOT NULL, name VARCHAR(255) NOT NULL, kind VARCHAR(16) NOT NULL DEFAULT \'secret\', prefix VARCHAR(64) NOT NULL, key_hash VARCHAR(64) NOT NULL, hint VARCHAR(80), scopes TEXT, allowed_origins TEXT, allowed_ips TEXT, expires_at TEXT, last_used_at TEXT, revoked_at TEXT, created_at TEXT, updated_at TEXT)').execute()
+    expect(await migrateAuthTables()).toMatchObject({ success: true })
+    const columns = await db.unsafe('PRAGMA table_info(api_keys)').execute() as unknown as Array<{ name: string }>
+    expect(columns.map(c => c.name)).toContain('suspended_at')
+    const { key } = await keys.createApiKey({ owner: TEAM, name: 'After upgrade' })
+    expect(await keys.suspendApiKey(key.id)).toBe(true)
+  })
+
   test('refuses a key lacking the route\'s scope (403); * covers anything', async () => {
     const narrow = await keys.createApiKey({ owner: TEAM, name: 'Narrow', scopes: ['tiles.read'] })
     await expect(ApiMiddleware.handle(request({ 'x-api-key': narrow.plaintext }, 'geocode.read'))).rejects.toMatchObject({ status: 403 })
