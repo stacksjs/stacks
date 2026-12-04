@@ -41,18 +41,34 @@ export function pageScrollTop(host: ScrollHost | undefined = scrollHost()): numb
 export function observePageScroll(callback: (offset: number) => void, host: ScrollHost | undefined = scrollHost()): () => void {
   if (!host) return () => {}
   let queued = false
-  const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16)
+  let stopped = false
+  let pendingId: ReturnType<typeof setTimeout> | number | null = null
+  const useRaf = typeof requestAnimationFrame === 'function'
   const listener = (): void => {
-    if (queued) return
+    if (queued || stopped) return
     queued = true
-    frame(() => {
+    const run = (): void => {
+      pendingId = null
       queued = false
+      if (stopped) return
       callback(pageScrollTop(host))
-    })
+    }
+    pendingId = useRaf ? requestAnimationFrame(run) : setTimeout(run, 16)
   }
   callback(pageScrollTop(host))
   host.addEventListener('scroll', listener, { passive: true })
-  return () => host.removeEventListener('scroll', listener)
+  return () => {
+    stopped = true
+    queued = false
+    if (pendingId !== null) {
+      if (useRaf && typeof cancelAnimationFrame === 'function')
+        cancelAnimationFrame(pendingId as number)
+      else
+        clearTimeout(pendingId as ReturnType<typeof setTimeout>)
+      pendingId = null
+    }
+    host.removeEventListener('scroll', listener)
+  }
 }
 
 export interface PullToRefreshOptions {
@@ -103,19 +119,24 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
   // Touches arrive faster than the screen draws, twice as fast again on a
   // 120Hz display, and each report restyles the indicator. A pull's moves are
   // coalesced into one report a frame; its ends report at once.
-  const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16)
+  const useRaf = typeof requestAnimationFrame === 'function'
   let queued: number | null = null
+  let pendingId: ReturnType<typeof setTimeout> | number | null = null
+  let stopped = false
   const report = (distance: number): void => {
     queued = null
+    if (stopped) return
     options.onPull?.(distance, armed, { bounce: Math.min(distance, Math.max(0, -pageScrollTop(host))) })
   }
   const reportNextFrame = (distance: number): void => {
     const scheduled = queued !== null
     queued = distance
-    if (scheduled) return
-    frame(() => {
-      if (queued !== null) report(queued)
-    })
+    if (scheduled || stopped) return
+    const run = (): void => {
+      pendingId = null
+      if (!stopped && queued !== null) report(queued)
+    }
+    pendingId = useRaf ? requestAnimationFrame(run) : setTimeout(run, 16)
   }
 
   const touchY = (event: Event): number | null => {
@@ -157,6 +178,9 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
     try {
       await options.onRefresh()
     }
+    catch {
+      // Refresh handler errors must not become unhandled rejections on touchend.
+    }
     finally {
       refreshing = false
       report(0)
@@ -176,7 +200,15 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
   host.addEventListener('touchend', onEnd)
   host.addEventListener('touchcancel', onCancel)
   return () => {
+    stopped = true
     queued = null
+    if (pendingId !== null) {
+      if (useRaf && typeof cancelAnimationFrame === 'function')
+        cancelAnimationFrame(pendingId as number)
+      else
+        clearTimeout(pendingId as ReturnType<typeof setTimeout>)
+      pendingId = null
+    }
     host.removeEventListener('touchstart', onStart)
     host.removeEventListener('touchmove', onMove)
     host.removeEventListener('touchend', onEnd)

@@ -562,7 +562,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
         if (result.id !== expectedId)
           throw Object.assign(new Error('The native recording identity changed'), { code: 'RECORDING_CONFLICT' })
         let fixes = (result?.locations ?? []) as RouteFix[]
-        if (!disposed && strap && strapRecording && heartRateRecordingId && strap.supportsRecordingOwnership?.() === true) {
+        if (strap && strapRecording && heartRateRecordingId && strap.supportsRecordingOwnership?.() === true) {
           const recorded = await strap.stopRecording({ expectedId: heartRateRecordingId }).catch(() => null)
           strapRecording = false
           heartRateSamples = recorded?.id === heartRateRecordingId ? recorded.samples : []

@@ -146,7 +146,9 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
 
   const onMove = (event: Event): void => {
     if (active === null) return
-    const index = indexAt((event as unknown as PointerLike).clientX)
+    const pointer = event as unknown as PointerLike & { pointerId?: number }
+    if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+    const index = indexAt(pointer.clientX)
     if (index === current) return
     moved = true
     current = index
@@ -177,14 +179,23 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
     event.stopPropagation()
   }
 
-  const onUp = (): void => finish(true)
-  const onCancel = (): void => finish(false)
+  const onUp = (event: Event): void => {
+    const pointer = event as unknown as { pointerId?: number }
+    if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+    finish(true)
+  }
+  const onCancel = (event: Event): void => {
+    const pointer = event as unknown as { pointerId?: number }
+    if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+    finish(false)
+  }
   track.addEventListener('pointerdown', onDown)
   track.addEventListener('pointermove', onMove)
   track.addEventListener('pointerup', onUp)
   track.addEventListener('pointercancel', onCancel)
   track.addEventListener('click', onClick, true)
   return () => {
+    finish(false)
     track.removeEventListener('pointerdown', onDown)
     track.removeEventListener('pointermove', onMove)
     track.removeEventListener('pointerup', onUp)

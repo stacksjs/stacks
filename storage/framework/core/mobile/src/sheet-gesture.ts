@@ -117,6 +117,7 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
   const onMove = (event: Event): void => {
     if (!start) return
     const pointer = event as unknown as PointerLike
+    if (pointer.pointerId !== start.pointerId) return
     const raw = start.base + pointer.clientY - start.y
     offset = raw < 0 ? -rubberBand(-raw) : raw
     samples.push({ y: offset, t: pointer.timeStamp })
@@ -130,6 +131,7 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
   const onEnd = (event: Event): void => {
     if (!start) return
     const pointer = event as unknown as PointerLike
+    if (pointer.pointerId !== start.pointerId) return
     start = null
     const first = samples[0]!
     const elapsed = Math.max(1, pointer.timeStamp - first.t)
@@ -147,6 +149,12 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
     handle.addEventListener('pointercancel', onEnd)
   }
   return () => {
+    if (start) {
+      start = null
+      panel.classList.remove('is-dragging')
+      panel.style.transform = ''
+      panel.parentElement?.style.removeProperty('--native-sheet-presence')
+    }
     for (const handle of options.handles) {
       handle.removeEventListener('pointerdown', onDown)
       handle.removeEventListener('pointermove', onMove)

@@ -402,7 +402,7 @@ export const network: NetworkApi = {
 
 export const pushNotifications: PushNotificationsApi = {
   register: () => afterBridge(() => craftPushNotifications.register()),
-  onToken: callback => craftPushNotifications.onToken(callback),
+  onToken: callback => subscribeWhenReady(() => craftPushNotifications.onToken(callback)),
   // A tap is handed over by the bridge's replay buffer, which exists only
   // once the bridge does; subscribed earlier, a cold-launch tap was missed.
   onNotification: callback => subscribeWhenReady(() => craftPushNotifications.onNotification(callback)),
@@ -439,8 +439,8 @@ export const watchConnectivity: WatchConnectivityApi = {
   send: message => afterBridge(() => craftWatchConnectivity.send(message)),
   updateContext: context => afterBridge(() => craftWatchConnectivity.updateContext(context)),
   isReachable: () => afterBridge(() => craftWatchConnectivity.isReachable()),
-  onMessage: callback => craftWatchConnectivity.onMessage(callback),
-  onReachabilityChange: callback => craftWatchConnectivity.onReachabilityChange(callback),
+  onMessage: callback => subscribeWhenReady(() => craftWatchConnectivity.onMessage(callback)),
+  onReachabilityChange: callback => subscribeWhenReady(() => craftWatchConnectivity.onReachabilityChange(callback)),
 }
 
 /**

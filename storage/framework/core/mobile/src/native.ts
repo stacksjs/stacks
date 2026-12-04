@@ -146,7 +146,26 @@ export interface BrowserApi {
   open: (url: string, options?: BrowserOpenOptions) => Promise<BrowserResult>
 }
 
+function isSafeHttpOrRelativeUrl(raw: string, allowBlobOrData = false): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\'))
+    return true
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      return true
+    if (allowBlobOrData && (parsed.protocol === 'blob:' || parsed.protocol === 'data:'))
+      return true
+    return false
+  }
+  catch {
+    return false
+  }
+}
+
 function openOnTheWeb(url: string, options: BrowserOpenOptions): BrowserResult {
+  if (!isSafeHttpOrRelativeUrl(url)) return { cancelled: true }
   const host = craftHost() as unknown as (Window & { craft?: { openURL?: (url: string) => unknown } }) | undefined
   if (!host) return { cancelled: true }
   // A shell before the in-app browser can still hand the link to Safari.
@@ -361,6 +380,7 @@ export interface FilesApi {
 }
 
 function downloadOnTheWeb(href: string, filename: string): string | null {
+  if (!isSafeHttpOrRelativeUrl(href, true)) return null
   const doc = craftHost()?.document
   if (!doc?.body) return null
   const link = doc.createElement('a')
@@ -402,6 +422,7 @@ function pickOnTheWeb(types: string[]): Promise<PickedFile | null> {
 
 export const files: FilesApi = {
   openPDF: (source, page = 0) => callNative('openPDF', [source, page], () => {
+    if (!isSafeHttpOrRelativeUrl(source, true)) return false
     const host = craftHost() as unknown as Window | undefined
     return Boolean(host?.open?.(source, '_blank', 'noopener'))
   }).then(result => result !== false),

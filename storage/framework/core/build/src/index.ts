@@ -214,16 +214,20 @@ export async function transpilePackage(options: {
     .filter(f => !f.split(/[\\/]/).some(part => part === 'tests' || part === '__tests__'))
 
   // 1. Emit .d.ts (the accompanying .js output is overwritten in step 2).
-  await Bun.build({
+  const buildResult = await Bun.build({
     entrypoints: srcFiles.map(f => p.resolve(srcDir, f)),
     outdir: distDir,
     root: srcDir,
     target: 'bun',
     format: 'esm',
     splitting: false,
-    external: options.external ?? frameworkExternal(),
+    external: options.external ?? frameworkExternal([], dir),
     plugins: [dts({ root: srcDir, outdir: distDir })],
   })
+  if (!buildResult.success) {
+    const details = buildResult.logs?.map(entry => entry.message).filter(Boolean).join('\n') || 'unknown build error'
+    throw new Error(`[build] Bun.build failed for ${dir}:\n${details}`)
+  }
 
   // 2. Clean 1:1 transpile of every src file — preserves re-exports verbatim.
   //
@@ -271,10 +275,10 @@ export function rewriteRelativeTsSpecifiers(js: string): string {
   return js.replace(/(['"])(\.\.?\/[^'"]+?)(?<!\.d)\.tsx?\1/g, '$1$2.js$1')
 }
 
-export function frameworkExternal(extras: string[] = []): string[] {
+export function frameworkExternal(extras: string[] = [], dir: string = process.cwd()): string[] {
   // A library resolves its declared dependencies from the CONSUMER's
   // node_modules — it must not bundle them in. Read the building package's own
-  // deps (build runs with cwd = the package dir) and mark them external. Besides
+  // deps and mark them external. Besides
   // keeping bundles small, this dodges a bun bundler bug that mangles a
   // re-exported named binding from a bundled dep into a non-top-level export
   // (`SyntaxError: Exported binding 'X' needs to refer to a top-level declared
@@ -283,7 +287,7 @@ export function frameworkExternal(extras: string[] = []): string[] {
   try {
     // eslint-disable-next-line ts/no-require-imports
     const fs = require('node:fs') as typeof import('node:fs')
-    const pkg = JSON.parse(fs.readFileSync(`${process.cwd()}/package.json`, 'utf8'))
+    const pkg = JSON.parse(fs.readFileSync(p.resolve(dir, 'package.json'), 'utf8'))
     ownDeps = [
       ...Object.keys(pkg.dependencies ?? {}),
       ...Object.keys(pkg.peerDependencies ?? {}),

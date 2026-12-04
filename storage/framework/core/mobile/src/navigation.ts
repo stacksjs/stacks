@@ -176,6 +176,8 @@ export function trailEntryFor(trail: NavTrailEntry[], path: string): NavTrailEnt
  * this app's origin opens its own path. A link to anywhere else is not
  * followed from inside the app.
  */
+const UNSAFE_DEEP_LINK_PROTOCOLS = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:'])
+
 export function deepLinkPath(link: string, origin: string | undefined = currentOrigin()): string | null {
   let url: URL
   try {
@@ -184,13 +186,20 @@ export function deepLinkPath(link: string, origin: string | undefined = currentO
   catch {
     return null
   }
+  if (UNSAFE_DEEP_LINK_PROTOCOLS.has(url.protocol))
+    return null
   const rest = `${url.search}${url.hash}`
   if (url.protocol === 'http:' || url.protocol === 'https:') {
     if (!origin || url.origin !== origin) return null
-    return `${url.pathname || '/'}${rest}`
+    const safePath = `/${(url.pathname || '/').replace(/\\/g, '/').replace(/^\/+/, '')}`
+    return `${safePath}${rest}`
   }
-  const path = `/${[url.host, url.pathname.replace(/^\/+/, '')].filter(Boolean).join('/')}`
-  return `${path}${rest}`
+  const combined = [url.host, url.pathname.replace(/^\/+/, '')]
+    .filter(Boolean)
+    .join('/')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+  return `/${combined}${rest}`
 }
 
 function currentOrigin(): string | undefined {

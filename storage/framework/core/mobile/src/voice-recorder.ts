@@ -24,13 +24,17 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   const listeners = new Set<(value: VoiceRecorderSnapshot) => void>()
   let owner: object = {}
   let nativeOwner: string | null = null
+  let nativeStopped = false
   let recorder: MediaRecorder | null = null
+  let stopWaiter: (() => void) | null = null
   let stream: MediaStream | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   const publish = (value: VoiceRecorderSnapshot) => { snapshot = value; for (const listener of listeners) listener({ ...value }) }
+  const resolveStopWaiter = () => { const done = stopWaiter; stopWaiter = null; done?.() }
   const stopTracks = () => { clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); stream = null }
   function cancel() {
     owner = {}
+    nativeStopped = false
     if (nativeOwner) {
       const key = nativeOwner
       nativeOwner = null
@@ -40,6 +44,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     recorder = null
     if (previous && previous.state !== 'inactive') previous.stop()
     stopTracks()
+    resolveStopWaiter()
     publish({ status: 'idle', audio: null, error: null })
   }
   async function start() {
@@ -84,6 +89,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
         stopTracks()
         const audio = new Blob(chunks, { type: current.mimeType || mimeType || 'audio/webm' })
         publish(tooLarge || !audio.size ? { status: 'error', audio: null, error: tooLarge ? 'The recording exceeds the upload limit.' : 'The recording was empty.' } : { status: 'ready', audio, error: null })
+        resolveStopWaiter()
       }
       current.start(1000)
       timer = setTimeout(() => { if (owner === mine && current.state !== 'inactive') current.stop() }, maxSeconds * 1000 - 250)
@@ -96,8 +102,19 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     }
   }
   async function stop() {
-    if (!nativeOwner) { if (recorder && recorder.state !== 'inactive') recorder.stop(); return }
+    if (!nativeOwner) {
+      if (recorder && recorder.state !== 'inactive') {
+        const active = recorder
+        await new Promise<void>((resolve) => {
+          stopWaiter = resolve
+          active.stop()
+        })
+      }
+      return
+    }
     const mine = owner
+    if (nativeStopped) return
+    nativeStopped = true
     const key = nativeOwner
     clearTimeout(timer)
     try {
