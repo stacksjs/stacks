@@ -3,6 +3,7 @@ import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
+import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 
 /**
@@ -74,6 +75,7 @@ export class CommsHqDriver extends BaseEmailDriver {
     const replyTo = this.formatAddressList(message.replyTo)
     const cc = this.formatAddresses(message.cc)
     const bcc = this.formatAddresses(message.bcc)
+    const safeHeaders = filterStringHeaders(message.headers)
     return {
       ...(from ? { from: { name: from.name, address: from.address } } : {}),
       to: this.formatAddresses(message.to),
@@ -83,7 +85,7 @@ export class CommsHqDriver extends BaseEmailDriver {
       subject: message.subject,
       ...(html ? { html } : {}),
       ...(message.text ? { text: message.text } : {}),
-      ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}),
+      ...(safeHeaders && Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}),
       ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
     }
   }

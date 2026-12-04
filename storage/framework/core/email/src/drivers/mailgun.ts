@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
+import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
 
 interface MailgunResponse {
@@ -91,9 +92,10 @@ export class MailgunDriver extends BaseEmailDriver {
       // form-field convention; the framework's `headers` map keys are
       // taken verbatim, so callers writing `{ 'List-Unsubscribe': … }`
       // get the header on the wire as written.
-      if (message.headers) {
-        for (const [k, v] of Object.entries(message.headers)) {
-          if (typeof v === 'string') formData.append(`h:${k}`, v)
+      const safeHeaders = filterStringHeaders(message.headers)
+      if (safeHeaders) {
+        for (const [k, v] of Object.entries(safeHeaders)) {
+          formData.append(`h:${k}`, v)
         }
       }
 
@@ -110,7 +112,7 @@ export class MailgunDriver extends BaseEmailDriver {
         message.attachments.forEach((attachment) => {
           const content = typeof attachment.content === 'string'
             ? attachment.content
-            : this.arrayBufferToBase64(attachment.content)
+            : new Uint8Array(attachment.content)
 
           formData.append('attachment', new Blob([content], { type: attachment.contentType }), attachment.filename)
         })
@@ -125,7 +127,7 @@ export class MailgunDriver extends BaseEmailDriver {
   }
 
   private formatMailgunAddress(address: EmailAddress): string {
-    return address.name ? `${address.name} <${address.address}>` : address.address
+    return this.formatMailgunAddresses([address])[0] ?? address.address
   }
 
   private formatMailgunAddresses(addresses: string | string[] | EmailAddress[] | undefined): string[] {
@@ -176,11 +178,12 @@ export class MailgunDriver extends BaseEmailDriver {
           Authorization: `Basic ${auth}`,
         },
         body: formData,
+        signal: AbortSignal.timeout(30_000),
       })
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(`Mailgun API error: ${response.status} - ${JSON.stringify(errorData)}`)
+        const errorText = await response.text().catch(() => '')
+        throw new Error(`Mailgun API error: ${response.status} - ${errorText}`)
       }
 
       const data = await response.json() as MailgunResponse

@@ -305,6 +305,8 @@ export async function sendWebhook(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
@@ -327,7 +329,7 @@ export async function sendWebhook(
     return {
       success: false,
       provider: 'teams',
-      message: err.message,
+      message: err.message.replace(/https?:\/\/\S+/gi, '[redacted-url]'),
     }
   }
 }
@@ -348,6 +350,8 @@ export async function sendCard(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
@@ -370,7 +374,7 @@ export async function sendCard(
     return {
       success: false,
       provider: 'teams',
-      message: err.message,
+      message: err.message.replace(/https?:\/\/\S+/gi, '[redacted-url]'),
     }
   }
 }

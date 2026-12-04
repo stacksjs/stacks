@@ -90,7 +90,7 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
         body: input === undefined ? undefined : JSON.stringify(input), redirect: 'error',
       })
       if (!response.ok) {
-        await response.body?.cancel()
+        await response.body?.cancel().catch(() => {})
         throw new SupportError(statusCode(response.status), response.status, 'upstream')
       }
       let value: unknown

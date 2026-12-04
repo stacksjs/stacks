@@ -170,8 +170,13 @@ function readOutput(output: ConverseCommandOutput): Pick<AIResult, 'content' | '
 /**
  * The Converse request for a chat completion, streamed or not.
  */
-function converseRequest(messages: AIMessage[], options: ChatCompletionOptions & { system?: string }): { input: ConverseCommandInput, region?: string } {
-  const config = resolveConfig()
+function converseRequest(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> }): { input: ConverseCommandInput, region?: string } {
+  const baseConfig = resolveConfig()
+  const config = {
+    ...baseConfig,
+    ...options.driverConfig,
+    model: options.driverConfig?.model || baseConfig.model,
+  }
   const model = options.model || config.model
 
   const inferenceConfig: NonNullable<ConverseCommandInput['inferenceConfig']> = {}
@@ -215,7 +220,7 @@ function report(model: string, usage: NonNullable<AIResult['usage']>, startedAt:
 /**
  * One chat completion. `options.model` overrides the configured model.
  */
-export async function chat(messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> {
+export async function chat(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> } = {}): Promise<AIResult> {
   const startedAt = Date.now()
   const { input, region } = converseRequest(messages, options)
   const response = await raceAbort(converse(input, region), options.signal)

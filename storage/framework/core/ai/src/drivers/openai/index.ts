@@ -171,10 +171,11 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
  * so a stream offers the model exactly what `chat()` would: the stream used
  * to send no tools, so it could never see a tool call.
  */
-function completionRequest(messages: AIMessage[], options: ChatCompletionOptions): Record<string, unknown> {
+function completionRequest(messages: AIMessage[], options: ChatCompletionOptions & { driverConfig?: Partial<OpenAIDriverConfig> }): Record<string, unknown> {
+  const config = { ...getConfig(), ...options.driverConfig }
   const {
-    model = DEFAULT_MODEL,
-    maxTokens = DEFAULT_MAX_TOKENS,
+    model = config.model || DEFAULT_MODEL,
+    maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS,
     temperature,
     topP,
     stop,
@@ -219,8 +220,8 @@ function completionRequest(messages: AIMessage[], options: ChatCompletionOptions
   return body
 }
 
-function postCompletion(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> = {}): Promise<Response> {
-  const config = getConfig()
+function postCompletion(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<OpenAIDriverConfig> } = {}): Promise<Response> {
+  const config = { ...getConfig(), ...options.driverConfig }
   return fetchWithRetry(`${config.baseUrl || DEFAULT_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -237,7 +238,7 @@ function postCompletion(body: Record<string, unknown>, options: Pick<ChatComplet
  */
 export async function chat(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OpenAIDriverConfig> } = {},
 ): Promise<AIResult> {
   // Track wall-clock duration for usage reporters (#1878 A-6).
   const startedAt = Date.now()

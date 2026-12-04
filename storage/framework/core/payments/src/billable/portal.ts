@@ -2,6 +2,7 @@ import type { SaasPortal } from '@stacksjs/types'
 import type Stripe from 'stripe'
 import { app } from '@stacksjs/config'
 import { stripe } from '../drivers/stripe'
+import { assertSameOriginUrl } from './checkout'
 
 /**
  * The Stripe customer portal: a Stripe-hosted page where a customer cancels or
@@ -129,6 +130,8 @@ export const manageBillingPortal = {
    * `session.url`; it expires after a few minutes, so create one per visit.
    */
   async createSession(customerId: string, options: BillingPortalOptions = {}): Promise<Stripe.BillingPortal.Session> {
+    if (options.returnUrl)
+      assertSameOriginUrl(options.returnUrl, 'return_url')
     const configuration = await findManagedPortalConfiguration()
     return stripe.billingPortal.sessions.create({
       customer: customerId,

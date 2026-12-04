@@ -288,7 +288,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
       const { isTrustedSnsUrl } = await import('./webhook-signatures')
       if (isTrustedSnsUrl(snsMessage.SubscribeURL, config.certUrlHostAllowlist, false)) {
         // GET the validated SubscribeURL without following redirects
-        try { await fetch(snsMessage.SubscribeURL, { redirect: 'error' }) }
+        try { await fetch(snsMessage.SubscribeURL, { redirect: 'error', signal: AbortSignal.timeout(10_000) }) }
         catch { /* topic-config issue; operator can confirm manually */ }
       }
     }
@@ -310,9 +310,10 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   // dispatch one event per recipient so listeners don't have to
   // unpack the SES envelope themselves.
   const dispatched: EmailEventClassification[] = []
-  if (innerMessage.notificationType === 'Bounce' && innerMessage.bounce) {
+  if (innerMessage.notificationType === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
     const classification: EmailEventClassification = innerMessage.bounce.bounceType === 'Permanent' ? 'bounce-hard' : 'bounce-soft'
     for (const r of innerMessage.bounce.bouncedRecipients) {
+      if (!r?.emailAddress) continue
       await dispatchClassifiedEvent(classification, {
         email: r.emailAddress,
         provider: 'ses',
@@ -322,8 +323,9 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
       dispatched.push(classification)
     }
   }
-  else if (innerMessage.notificationType === 'Complaint' && innerMessage.complaint) {
+  else if (innerMessage.notificationType === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
     for (const r of innerMessage.complaint.complainedRecipients) {
+      if (!r?.emailAddress) continue
       await dispatchClassifiedEvent('complaint', {
         email: r.emailAddress,
         provider: 'ses',
@@ -333,8 +335,9 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
       dispatched.push('complaint')
     }
   }
-  else if (innerMessage.notificationType === 'Delivery' && innerMessage.delivery) {
+  else if (innerMessage.notificationType === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
     for (const r of innerMessage.delivery.recipients) {
+      if (typeof r !== 'string' || !r) continue
       await dispatchClassifiedEvent('delivered', { email: r, provider: 'ses', raw: innerMessage })
       dispatched.push('delivered')
     }
@@ -394,8 +397,8 @@ export async function handleSendgridWebhook(
   let processed = 0
   const classifications: EmailEventClassification[] = []
   for (const ev of events) {
-    if (!ev.email) continue
-    const id = ev.sg_event_id ?? `${ev.event}:${ev.email}:${Date.now()}`
+    if (!ev || !ev.email) continue
+    const id = ev.sg_event_id ?? `${ev.event}:${ev.email}:${String(ev.timestamp ?? timestampHeader ?? '')}:${String(ev.sg_message_id ?? '')}`
     const fresh = await recordWebhookEventOrSkip('sendgrid', id)
     if (!fresh) continue
 

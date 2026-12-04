@@ -188,8 +188,9 @@ export function isReadOnlyConnection(name: string): boolean {
 
 const LEADING_NOISE = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/
 /** Words that make a WITH, EXPLAIN-less statement a write wherever they appear outside literals. */
-const WRITE_KEYWORD = /\b(?:INSERT|UPDATE|DELETE|REPLACE|UPSERT|CREATE|DROP|ALTER|TRUNCATE|ATTACH|DETACH|VACUUM|REINDEX|GRANT|REVOKE)\b/i
+const WRITE_KEYWORD = /\b(?:INSERT|UPDATE|DELETE|REPLACE|UPSERT|CREATE|DROP|ALTER|TRUNCATE|ATTACH|DETACH|VACUUM|REINDEX|GRANT|REVOKE|MERGE|COPY|CALL|DO|SET|LOCK|EXECUTE)\b/i
 const TRANSACTION_CONTROL = /^(?:BEGIN(?:\s+(?:DEFERRED|TRANSACTION|WORK))?|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE|START\s+TRANSACTION)\b/i
+const MUTATING_PRAGMA = /\b(?:wal_checkpoint|incremental_vacuum|optimize|shrink_memory)\b/i
 
 function stripLiterals(statement: string): string {
   return statement
@@ -206,9 +207,11 @@ function stripLiterals(statement: string): string {
  * read-only connection rather than let through on a guess.
  */
 export function isReadOnlyStatement(statement: string): boolean {
-  const text = stripLiterals(statement.replace(LEADING_NOISE, '')).trim()
+  const text = stripLiterals(statement.replace(LEADING_NOISE, '')).trim().replace(/;+\s*$/, '').trim()
   if (text === '')
     return true
+  if (text.includes(';'))
+    return false
   const keyword = /^[a-z]+/i.exec(text)?.[0]?.toUpperCase()
   switch (keyword) {
     case 'SELECT':
@@ -219,10 +222,10 @@ export function isReadOnlyStatement(statement: string): boolean {
     case 'DESCRIBE':
       return !WRITE_KEYWORD.test(text)
     case 'PRAGMA':
-      // `PRAGMA x` and `PRAGMA x(arg)` read; `PRAGMA x = y` sets.
-      return !text.includes('=')
+      // `PRAGMA x` and `PRAGMA x(arg)` read; `PRAGMA x = y` and maintenance pragmas mutate.
+      return !text.includes('=') && !MUTATING_PRAGMA.test(text)
     default:
-      return TRANSACTION_CONTROL.test(text) && !/\b(?:IMMEDIATE|EXCLUSIVE)\b/i.test(text)
+      return TRANSACTION_CONTROL.test(text) && !/\b(?:IMMEDIATE|EXCLUSIVE)\b/i.test(text) && !WRITE_KEYWORD.test(text)
   }
 }
 

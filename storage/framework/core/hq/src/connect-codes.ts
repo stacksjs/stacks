@@ -147,7 +147,17 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       return found && found.status !== 'consumed' ? toRecord(found) : null
     },
     async approve(codeHash, sealedGrant) {
-      return await transition(codeHash, 'pending', 'approved', sealedGrant) !== null
+      // Claim via 'approving' first so a concurrent CLI poll/consume cannot
+      // overwrite the claim or delete the row before the read-back check.
+      const claimed = await transition(codeHash, 'pending', 'approving', sealedGrant)
+      if (!claimed)
+        return false
+      await runSql(
+        client,
+        `UPDATE ${table} SET status = ${p(1)} WHERE code_hash = ${p(2)} AND status = ${p(3)} AND claim = ${p(4)}`,
+        ['approved', codeHash, 'approving', claimed.claim],
+      )
+      return true
     },
     async consume(codeHash) {
       const taken = await transition(codeHash, 'approved', 'consumed')

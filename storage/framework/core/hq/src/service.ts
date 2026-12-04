@@ -279,8 +279,13 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     return approved ? { ok: true, project: grant.project } : { ok: false, reason: 'already_approved' }
   }
 
+  function safeDecode(segment: string): string {
+    try { return decodeURIComponent(segment) }
+    catch { return '' }
+  }
+
   async function pollConnect(request: HqRequest, given?: string): Promise<Response> {
-    const code = given ?? request.params?.code ?? decodeURIComponent(pathOf(request).split('/').pop() ?? '')
+    const code = given ?? request.params?.code ?? safeDecode(pathOf(request).split('/').pop() ?? '')
     const expired = (): Response => json({ status: 'expired' } satisfies ConnectPollResponse, 404)
     const record = await live(code)
     if (!record)
@@ -335,7 +340,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     if (method === 'POST' && path === CONNECT_PATH)
       return startConnect(request)
     if (method === 'GET' && path.startsWith(`${CONNECT_PATH}/`) && !path.slice(CONNECT_PATH.length + 1).includes('/'))
-      return pollConnect(request, decodeURIComponent(path.slice(CONNECT_PATH.length + 1)))
+      return pollConnect(request, safeDecode(path.slice(CONNECT_PATH.length + 1)))
     if (metered && method === 'GET' && path === USAGE_PATH)
       return usage(request)
     return null

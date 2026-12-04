@@ -174,11 +174,12 @@ export class SendGridDriver extends BaseEmailDriver {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30_000),
       })
 
       if (!response.ok) {
-        const errorData = await response.json()
-        const err = new Error(`SendGrid API error: ${response.status} - ${JSON.stringify(errorData)}`) as Error & { status?: number }
+        const errorText = await response.text().catch(() => '')
+        const err = new Error(`SendGrid API error: ${response.status} - ${errorText}`) as Error & { status?: number }
         err.status = response.status
         throw err
       }

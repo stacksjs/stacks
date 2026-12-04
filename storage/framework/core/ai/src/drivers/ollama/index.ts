@@ -51,6 +51,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       const response = await fetch(`${host}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model,
           messages: [
@@ -75,6 +76,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       const response = await fetch(`${host}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model,
           messages: [
@@ -112,6 +114,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
         const response = await fetch(`${host}/api/embeddings`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(60_000),
           body: JSON.stringify({
             model: embeddingModel,
             prompt: text,
@@ -137,8 +140,8 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
  * stream offers the model exactly what `chat()` would: the stream used to
  * send no tools and no format, so it could never see a tool call.
  */
-function chatRequest(messages: AIMessage[], options: ChatCompletionOptions, stream: boolean): Record<string, unknown> {
-  const config = getConfig()
+function chatRequest(messages: AIMessage[], options: ChatCompletionOptions & { driverConfig?: Partial<OllamaDriverConfig> }, stream: boolean): Record<string, unknown> {
+  const config = { ...getConfig(), ...options.driverConfig }
   const {
     model = config.model,
     temperature,
@@ -214,15 +217,15 @@ function toToolCalls(calls: OllamaToolCalls, offset = 0): AIToolCall[] {
  */
 export async function chat(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OllamaDriverConfig> } = {},
 ): Promise<AIResult> {
-  const config = getConfig()
+  const config = { ...getConfig(), ...options.driverConfig }
   const startedAt = Date.now()
   const response = await fetch(`${config.host}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(chatRequest(messages, options, false)),
-    ...(options.signal ? { signal: options.signal } : {}),
+    signal: options.signal ?? AbortSignal.timeout(60_000),
   })
 
   if (!response.ok) {
@@ -267,15 +270,15 @@ export async function chat(
  */
 export async function* streamChatEvents(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OllamaDriverConfig> } = {},
 ): AsyncGenerator<AIStreamEvent> {
-  const config = getConfig()
+  const config = { ...getConfig(), ...options.driverConfig }
   const body = chatRequest(messages, options, true)
   const response = await fetch(`${config.host}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    ...(options.signal ? { signal: options.signal } : {}),
+    signal: options.signal ?? AbortSignal.timeout(60_000),
   })
 
   if (!response.ok) {

@@ -134,7 +134,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     user: UserModel,
     type: string,
     lookupKey: string,
-    _params: Partial<Stripe.SubscriptionUpdateParams> = {},
+    params: Partial<Stripe.SubscriptionUpdateParams> = {},
   ): Promise<Stripe.Response<Stripe.Subscription>> {
     const newPrice = await managePrice.retrieveByLookupKey(lookupKey)
 
@@ -171,12 +171,13 @@ export const manageSubscription: SubscriptionManager = (() => {
     // customers and trigger chargebacks. create_prorations is the
     // Stripe-recommended default for plan-switch flows.
     await stripe.subscriptions.update(subscriptionId, {
-      items: [{ id: subscriptionItemId, price: newPrice.id, quantity: 1 }],
       proration_behavior: 'create_prorations',
+      ...params,
+      items: params.items ?? [{ id: subscriptionItemId, price: newPrice.id, quantity: 1 }],
     }, {
-      // Idempotency-keyed against (subscription, new price) so a retry
-      // doesn't accidentally apply two prorations for the same swap.
-      idempotencyKey: stacksIdempotencyKey('subscription.update', subscriptionId, newPrice.id),
+      // Fresh key per swap attempt so toggling Basic -> Pro -> Basic within 24h
+      // is never rejected or replayed as a stale idempotency collision.
+      idempotencyKey: freshIdempotencyKey('subscription.update', subscriptionId, newPrice.id),
     })
 
     const updatedSubscription = await stripe.subscriptions.retrieve(subscriptionId)
@@ -185,7 +186,7 @@ export const manageSubscription: SubscriptionManager = (() => {
       throw new Error('Active subscription has no database ID')
     }
 
-    await updateSubscription(activeSubscription.subscription.id, type, updatedSubscription)
+    await updateSubscription(activeSubscription.subscription.id, type, lookupKey, updatedSubscription)
 
     return updatedSubscription
   }
@@ -353,22 +354,23 @@ export const manageSubscription: SubscriptionManager = (() => {
     return subscriptionModel as unknown as SubscriptionsTable | undefined
   }
 
-  async function updateSubscription(activeSubId: number, type: string, options: Stripe.Subscription): Promise<SubscriptionsTable | undefined> {
-    const subscription = await db.selectFrom('subscriptions').where('id', '=', activeSubId).selectAll().executeTakeFirst()
-
+  async function updateSubscription(activeSubId: number, type: string, lookupKey: string, options: Stripe.Subscription): Promise<SubscriptionsTable | undefined> {
     const firstItem = options.items.data[0]
     if (!firstItem)
       throw new Error('Stripe subscription contains no line items - cannot update subscription')
 
-    invalidateEntitlements()
     await db?.updateTable('subscriptions')
       .set({
         type,
+        plan: lookupKey,
         provider_price_id: firstItem.price.id,
         unit_price: Number(firstItem.price.unit_amount),
       })
       .where('id', '=', activeSubId)
       .executeTakeFirst()
+
+    invalidateEntitlements()
+    const subscription = await db.selectFrom('subscriptions').where('id', '=', activeSubId).selectAll().executeTakeFirst()
 
     return subscription as unknown as SubscriptionsTable | undefined
   }

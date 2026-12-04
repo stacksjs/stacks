@@ -319,7 +319,14 @@ async function readCapped(response: Response, maxBytes: number): Promise<Respons
     at += chunk.byteLength
   }
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+  const headers = new Headers(response.headers)
+  headers.delete('content-encoding')
+  if (response.status === 204 || response.status === 205 || response.status === 304) {
+    headers.delete('content-length')
+    return new Response(null, { status: response.status, statusText: response.statusText, headers })
+  }
+  headers.set('content-length', String(body.byteLength))
+  return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
 
 /**
@@ -394,6 +401,11 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
       request = { ...request, headers, method: 'GET', body: undefined }
     }
 
-    current = new URL(location, parsed).href
+    try {
+      current = new URL(location, parsed).href
+    }
+    catch {
+      throw new OutboundUrlError('The redirect location is not a valid URL', 'invalid')
+    }
   }
 }

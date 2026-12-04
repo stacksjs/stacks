@@ -282,12 +282,14 @@ export class DiscordDriver extends BaseChatDriver {
     const channelId = Array.isArray(message.to) ? message.to[0] : message.to
     if (!channelId)
       throw new Error('Discord bot-token sends need message.to: the channel ID to post in')
+    if (!/^\d+$/.test(channelId))
+      throw new Error('Discord bot-token sends require a numeric channel ID')
 
     // A bot posts as itself, so no username.
     const { username: _username, ...payload } = this.messageFor(message)
 
     const request = discordRequest(payload, message.attachments)
-    const response = await chatRequest(this.fetcher, `https://discord.com/api/v10/channels/${channelId}/messages`, {
+    const response = await chatRequest(this.fetcher, `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages`, {
       ...request,
       method: 'POST',
       headers: { ...request.headers, Authorization: `Bot ${settings.botToken}` },

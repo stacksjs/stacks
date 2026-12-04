@@ -114,54 +114,55 @@ function parseObject(content: string): unknown {
 function createGenerate(config: ConfiguredAIOptions, provider: AIProvider) {
   if (provider === 'anthropic') {
     const driver = config.drivers?.anthropic ?? {}
-    anthropic.configure({
+    const driverConfig = {
       apiKey: driver.apiKey || process.env.ANTHROPIC_API_KEY || '',
       model: driver.model,
       maxTokens: driver.maxTokens,
       anthropicVersion: driver.anthropicVersion,
-    })
+    }
     return async (messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> => {
       const systemMessages = messages.filter(message => message.role === 'system').map(message => textContent(message.content))
       const nonSystem = messages.filter(message => message.role !== 'system')
       return anthropic.chat(nonSystem, {
         ...options,
+        driverConfig,
         system: [options.system, ...systemMessages].filter(Boolean).join('\n\n') || undefined,
       })
     }
   }
   if (provider === 'bedrock') {
     const driver = config.drivers?.bedrock ?? {}
-    bedrock.configure({ model: configuredModel(config, 'bedrock'), region: driver.region, maxTokens: driver.maxTokens })
+    const driverConfig = { model: configuredModel(config, 'bedrock'), region: driver.region, maxTokens: driver.maxTokens }
     return (messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> =>
-      bedrock.chat(messages, options)
+      bedrock.chat(messages, { ...options, driverConfig })
   }
   if (provider === 'openai') {
     const driver = config.drivers?.openai ?? {}
-    openai.configure({
+    const driverConfig = {
       apiKey: driver.apiKey || process.env.OPENAI_API_KEY || '',
       model: driver.model,
       maxTokens: driver.maxTokens,
       baseUrl: driver.baseUrl,
       embeddingModel: driver.embeddingModel,
-    })
+    }
     return (messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> => {
       const finalMessages = options.system
         ? [{ role: 'system' as const, content: options.system }, ...messages]
         : messages
-      return openai.chat(finalMessages, options)
+      return openai.chat(finalMessages, { ...options, driverConfig })
     }
   }
   const driver = config.drivers?.ollama ?? {}
-  ollama.configure({
-    host: driver.host || driver.baseUrl,
-    model: driver.model,
-    embeddingModel: driver.embeddingModel,
-  })
+  const driverConfig = {
+    ...(driver.host || driver.baseUrl ? { host: driver.host || driver.baseUrl } : {}),
+    ...(driver.model ? { model: driver.model } : {}),
+    ...(driver.embeddingModel ? { embeddingModel: driver.embeddingModel } : {}),
+  }
   return (messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): Promise<AIResult> => {
     const finalMessages = options.system
       ? [{ role: 'system' as const, content: options.system }, ...messages]
       : messages
-    return ollama.chat(finalMessages, options)
+    return ollama.chat(finalMessages, { ...options, driverConfig })
   }
 }
 

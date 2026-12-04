@@ -230,13 +230,30 @@ export class SlackInboxDriver implements InboxDriver {
       return () => {}
     let stopped = false
     let socket: WebSocket | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let failures = 0
+    const scheduleReconnect = () => {
+      if (stopped)
+        return
+      if (reconnectTimer)
+        clearTimeout(reconnectTimer)
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null
+        void connect()
+      }, Math.min(60_000, 1000 * 2 ** Math.min(failures++, 6)))
+    }
     const connect = async (): Promise<void> => {
       if (stopped)
         return
       try {
-        const response = await this.fetch(`${this.apiBase}/apps.connections.open`, { method: 'POST', headers: { authorization: `Bearer ${this.appToken}` } })
+        const response = await this.fetch(`${this.apiBase}/apps.connections.open`, { method: 'POST', headers: { authorization: `Bearer ${this.appToken}` }, signal: AbortSignal.timeout(15_000) })
+        if (stopped) {
+          await response.body?.cancel().catch(() => {})
+          return
+        }
         const opened = await response.json() as { ok?: boolean, url?: string, error?: string }
+        if (stopped)
+          return
         if (!opened.ok || !opened.url)
           throw new SlackApiError('apps.connections.open', opened.error ?? `http_${response.status}`)
         const current = new Socket(opened.url)
@@ -264,20 +281,24 @@ export class SlackInboxDriver implements InboxDriver {
           queue = queue.then(() => this.onEnvelope(envelope, onEvent)).catch(() => {})
         }
         current.onclose = () => {
-          socket = null
-          if (!stopped)
-            setTimeout(connect, Math.min(60_000, 1000 * 2 ** Math.min(failures++, 6)))
+          if (socket === current)
+            socket = null
+          scheduleReconnect()
         }
       }
       catch {
-        if (!stopped)
-          setTimeout(connect, Math.min(60_000, 1000 * 2 ** Math.min(failures++, 6)))
+        scheduleReconnect()
       }
     }
     void connect()
     return () => {
       stopped = true
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
       socket?.close()
+      socket = null
     }
   }
 
@@ -298,8 +319,8 @@ export class SlackInboxDriver implements InboxDriver {
     for (let attempt = 0; ; attempt++) {
       const body = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
       const response = post
-        ? await this.fetch(`${this.apiBase}/${method}`, { method: 'POST', headers: { 'authorization': `Bearer ${this.token}`, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() })
-        : await this.fetch(`${this.apiBase}/${method}?${body}`, { headers: { authorization: `Bearer ${this.token}` } })
+        ? await this.fetch(`${this.apiBase}/${method}`, { method: 'POST', headers: { 'authorization': `Bearer ${this.token}`, 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(15_000) })
+        : await this.fetch(`${this.apiBase}/${method}?${body}`, { headers: { authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(15_000) })
       // Rate limited: Slack says how long to wait. Three tries, then give up.
       if (response.status === 429 && attempt < 3) {
         await Bun.sleep(Math.min(30, Number(response.headers.get('retry-after')) || 1) * 1000)
@@ -347,7 +368,7 @@ export class SlackInboxDriver implements InboxDriver {
   async avatar(ref: string): Promise<Response> {
     if (!onHost(ref, ['slack-edge.com', 'slack.com', 'gravatar.com']))
       return new Response('Not found', { status: 404 })
-    return this.fetch(ref)
+    return this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
   }
 
   async status(): Promise<InboxStatus> {

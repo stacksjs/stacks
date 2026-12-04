@@ -24,6 +24,7 @@
  */
 
 import { db } from '@stacksjs/database/runtime'
+import { isDuplicateSuppressionError, isMissingTableError } from './suppression-errors'
 
 let warnedAboutMissingTable = false
 
@@ -35,11 +36,6 @@ function warnOnceAboutMissingTable(): void {
     '[email/webhook-dedup] email_webhook_events table missing - webhook idempotency NOT enforced. '
     + 'Providers may double-deliver retries; run migrations to enable dedup.',
   )
-}
-
-function isMissingTableError(err: unknown): boolean {
-  const msg = (err as { message?: string } | null)?.message ?? ''
-  return msg.includes('no such table') || msg.includes("doesn't exist")
 }
 
 /**
@@ -72,9 +68,8 @@ export async function recordWebhookEventOrSkip(
       warnOnceAboutMissingTable()
       return true
     }
-    const msg = (err as { message?: string } | null)?.message ?? ''
     // UNIQUE constraint hit = duplicate retry; ack-and-skip
-    if (msg.includes('UNIQUE constraint') || msg.includes('Duplicate entry')) return false
+    if (isDuplicateSuppressionError(err)) return false
     throw err
   }
 }

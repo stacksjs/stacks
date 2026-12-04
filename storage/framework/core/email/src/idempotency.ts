@@ -37,6 +37,7 @@
 
 import type { EmailMessage, EmailResult } from '@stacksjs/types'
 import { db } from '@stacksjs/database/runtime'
+import { isDuplicateSuppressionError, isSuppressionStoreUnavailable } from './suppression-errors'
 
 let warnedAboutMissingEmailIdempotencyTable = false
 
@@ -51,18 +52,7 @@ function warnOnceAboutMissingTable(): void {
 }
 
 function isMissingTableError(err: unknown): boolean {
-  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
-  // Missing table OR the backing store being unavailable (no DB configured,
-  // connection dropped, file unopenable) — idempotency is a best-effort dedup
-  // guard and must never take down an otherwise-valid send.
-  return msg.includes('no such table')
-    || msg.includes("doesn't exist")
-    || msg.includes('connection closed')
-    || msg.includes('unable to open database')
-    || msg.includes('econnrefused')
-    || msg.includes('connection terminated')
-    || msg.includes('no database')
-    || msg.includes('database connection')
+  return isSuppressionStoreUnavailable(err)
 }
 
 /**
@@ -147,10 +137,9 @@ export async function recordEmailIdempotency(
       warnOnceAboutMissingTable()
       return
     }
-    const msg = (err as { message?: string } | null)?.message ?? ''
     // Concurrent retry won the race — the cached row from the other
     // attempt is already correct, so this is a no-op success.
-    if (msg.includes('UNIQUE constraint') || msg.includes('Duplicate entry')) return
+    if (isDuplicateSuppressionError(err)) return
     throw err
   }
 }

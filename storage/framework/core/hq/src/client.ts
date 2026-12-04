@@ -320,6 +320,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
           method: 'GET',
           headers: { Authorization: `Bearer ${config.readKey}`, Accept: 'application/json' },
           signal: controller.signal,
+          redirect: 'error',
         })
       }
       catch (error) {
@@ -333,10 +334,14 @@ export function createHqClient(options: HqClientOptions): HqClient {
 
       // A service answers 404 rather than 401 for a key that does not open the
       // project, so that a guess cannot tell "wrong key" from "no such project".
-      if (response.status === 401 || response.status === 403)
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => {})
         return unavailable(service, 'unauthorized', `${service} refused the read key`, response.status)
-      if (!response.ok)
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {})
         return unavailable(service, 'http', `${service} answered ${response.status}`, response.status)
+      }
 
       const data = parse(await response.json().catch(() => undefined))
       return data === null

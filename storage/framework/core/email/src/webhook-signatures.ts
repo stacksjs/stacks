@@ -223,7 +223,7 @@ export function isTrustedSnsUrl(rawUrl: string, allowlist: RegExp = DEFAULT_SNS_
 }
 
 async function defaultCertFetcher(url: string): Promise<string> {
-  const res = await fetch(url, { redirect: 'error' })
+  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`SNS cert fetch returned ${res.status}`)
   return await res.text()
 }
@@ -280,21 +280,34 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
   try { sigBuf = Buffer.from(msg.Signature, 'base64') }
   catch { return { ok: false, reason: 'bad-signature' } }
 
+  if (msg.SignatureVersion !== '1' && msg.SignatureVersion !== '2')
+    return { ok: false, reason: 'bad-signature' }
+
   const algo = msg.SignatureVersion === '2' ? 'SHA256' : 'SHA1'
-  const verifier = createVerify(`RSA-${algo}`)
-  verifier.update(canonical, 'utf8')
-  const valid = verifier.verify(certPem, sigBuf)
-  return valid ? { ok: true } : { ok: false, reason: 'bad-signature' }
+  try {
+    const verifier = createVerify(`RSA-${algo}`)
+    verifier.update(canonical, 'utf8')
+    const valid = verifier.verify(certPem, sigBuf)
+    return valid ? { ok: true } : { ok: false, reason: 'bad-signature' }
+  }
+  catch {
+    return { ok: false, reason: 'bad-signature' }
+  }
 }
 
 function canonicalSnsString(msg: SesSnsSignatureInput['message']): string | null {
   // Spec: https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html
   // Sorted key order with newline separators, key + \n + value + \n.
+  if (typeof msg.Message !== 'string' || typeof msg.MessageId !== 'string' || typeof msg.Timestamp !== 'string' || typeof msg.TopicArn !== 'string')
+    return null
   const fields: string[] = []
   if (msg.Type === 'Notification') {
     fields.push('Message', msg.Message)
     fields.push('MessageId', msg.MessageId)
-    if (msg.Subject !== undefined) fields.push('Subject', msg.Subject)
+    if (msg.Subject !== undefined) {
+      if (typeof msg.Subject !== 'string') return null
+      fields.push('Subject', msg.Subject)
+    }
     fields.push('Timestamp', msg.Timestamp)
     fields.push('TopicArn', msg.TopicArn)
     fields.push('Type', msg.Type)
@@ -302,7 +315,7 @@ function canonicalSnsString(msg: SesSnsSignatureInput['message']): string | null
   else if (msg.Type === 'SubscriptionConfirmation' || msg.Type === 'UnsubscribeConfirmation') {
     fields.push('Message', msg.Message)
     fields.push('MessageId', msg.MessageId)
-    if (!msg.SubscribeURL || !msg.Token) return null
+    if (typeof msg.SubscribeURL !== 'string' || !msg.SubscribeURL || typeof msg.Token !== 'string' || !msg.Token) return null
     fields.push('SubscribeURL', msg.SubscribeURL)
     fields.push('Timestamp', msg.Timestamp)
     fields.push('Token', msg.Token)
@@ -356,8 +369,13 @@ export function verifySendgridSignature(input: SendgridSignatureInput): Signatur
   try { sigBuf = Buffer.from(input.signature, 'base64') }
   catch { return { ok: false, reason: 'bad-signature' } }
 
-  const verifier = createVerify('SHA256')
-  verifier.update(`${input.timestamp}${input.body}`, 'utf8')
-  const valid = verifier.verify(input.publicKeyPem, sigBuf)
-  return valid ? { ok: true } : { ok: false, reason: 'bad-signature' }
+  try {
+    const verifier = createVerify('SHA256')
+    verifier.update(`${input.timestamp}${input.body}`, 'utf8')
+    const valid = verifier.verify(input.publicKeyPem, sigBuf)
+    return valid ? { ok: true } : { ok: false, reason: 'bad-signature' }
+  }
+  catch {
+    return { ok: false, reason: 'bad-signature' }
+  }
 }

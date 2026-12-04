@@ -158,11 +158,12 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
  */
 function messagesRequest(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string },
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<ClaudeDriverConfig> },
 ): Record<string, unknown> {
+  const config = { ...getConfig(), ...options.driverConfig }
   const {
-    model = DEFAULT_MODEL,
-    maxTokens = DEFAULT_MAX_TOKENS,
+    model = config.model || DEFAULT_MODEL,
+    maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS,
     temperature,
     topP,
     stop,
@@ -211,8 +212,8 @@ function messagesRequest(
   return body
 }
 
-function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> = {}): Promise<Response> {
-  const config = getConfig()
+function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<ClaudeDriverConfig> } = {}): Promise<Response> {
+  const config = { ...getConfig(), ...options.driverConfig }
   return fetchWithRetry(`${BASE_URL}/messages`, {
     method: 'POST',
     headers: {
@@ -231,7 +232,7 @@ function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletio
  */
 export async function chat(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string } = {},
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<ClaudeDriverConfig> } = {},
 ): Promise<AIResult> {
   // Track wall-clock duration for usage reporters (#1878 A-6).
   const startedAt = Date.now()

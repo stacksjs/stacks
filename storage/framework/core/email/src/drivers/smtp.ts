@@ -178,8 +178,11 @@ export class SMTPDriver extends BaseEmailDriver {
       // path used by the SES `SendRawEmail` branch — see
       // stacksjs/stacks#1871 M-2 / M-3 / M-4 / M-5.
       const replyToAddresses = this.formatAddressList(message.replyTo)
+      const formattedFrom = fromName
+        ? (super.formatAddresses([{ name: fromName, address: fromAddress }])[0] ?? fromAddress)
+        : fromAddress
       const built = buildMimeMessage({
-        from: fromName ? `${fromName} <${fromAddress}>` : fromAddress,
+        from: formattedFrom,
         to: toAddresses.join(', '),
         cc: message.cc ? this.formatAddresses(message.cc).join(', ') : undefined,
         replyTo: replyToAddresses.length > 0 ? replyToAddresses.join(', ') : undefined,
@@ -222,8 +225,11 @@ export class SMTPDriver extends BaseEmailDriver {
     content: string,
   ): Promise<string> {
     return new Promise((resolve, reject) => {
+      let socket: net.Socket | tls.TLSSocket | undefined
       const timeout = setTimeout(() => {
-        reject(new Error(`SMTP connection timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
+        const err = new Error(`SMTP connection timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`)
+        socket?.destroy(err)
+        reject(err)
       }, SMTPDriver.SMTP_TIMEOUT)
 
       const originalResolve = resolve
@@ -231,7 +237,6 @@ export class SMTPDriver extends BaseEmailDriver {
       resolve = (value: string | PromiseLike<string>) => { clearTimeout(timeout); originalResolve(value) }
       reject = (reason?: unknown) => { clearTimeout(timeout); originalReject(reason) }
 
-      let socket: net.Socket | tls.TLSSocket
       let buffer = ''
       const _currentCommand = ''
       const commandQueue: Array<{ cmd: string, resolve: (response: string) => void, reject: (error: Error) => void }> = []
@@ -307,21 +312,37 @@ export class SMTPDriver extends BaseEmailDriver {
 
             // Upgrade to TLS
             socket = await new Promise<tls.TLSSocket>((res, rej) => {
+              let settled = false
               const tlsSocket = tls.connect({
                 socket: plainSocket,
                 host: smtpConfig.host,
                 servername: smtpConfig.host,
               }, () => {
+                settled = true
                 log.debug('[SMTP] TLS connection established')
                 res(tlsSocket)
               })
+              tlsSocket.setTimeout(SMTPDriver.SMTP_TIMEOUT)
+              tlsSocket.on('timeout', () => {
+                tlsSocket.destroy(new Error(`SMTP TLS socket timed out after ${SMTPDriver.SMTP_TIMEOUT}ms`))
+              })
               tlsSocket.on('error', (err: any) => {
+                if (completed)
+                  return
                 log.error('[SMTP] TLS socket error:', err)
-                rej(err)
+                if (!settled) {
+                  settled = true
+                  rej(err)
+                }
+                else {
+                  reject(err)
+                }
               })
               tlsSocket.on('data', handleData)
               tlsSocket.on('close', (hadError: any) => {
                 log.debug(`[SMTP] TLS socket closed (hadError: ${hadError})`)
+                if (completed)
+                  return
                 while (commandQueue.length > 0) {
                   const pending = commandQueue.shift()
                   pending?.reject(new Error('TLS connection closed unexpectedly'))

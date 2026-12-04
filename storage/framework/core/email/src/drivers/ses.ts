@@ -47,6 +47,9 @@ export class SESDriver extends BaseEmailDriver {
             : undefined,
         )
         return this.client
+      }).catch((err) => {
+        this.clientPromise = null
+        throw err
       })
     }
 
