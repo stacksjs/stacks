@@ -99,6 +99,21 @@ While the retention is above 0, the scheduler runs the `audit/prune` action dail
 
 `buddy compliance:check` reads the same retention in its `audit-retention` check and fails it when the retention is shorter than the standard asks.
 
+### The activity feed and the request log
+
+The `activities` feed (`useActivityLog`) and the `requests` log (written while `server.captureRequests` is on) are not chained, but an auditor reads them beside the audit tables, so a profile keeps them as long:
+
+| Setting in `config/logging.ts` | Environment | No profile | `soc2` | `hipaa` |
+| --- | --- | --- | --- | --- |
+| `activityRetentionDays` | `ACTIVITY_RETENTION_DAYS` | `0`: every row is kept | 366 days | 2,192 days |
+| `requestRetentionDays` | `REQUEST_RETENTION_DAYS` | `0`: every row is kept | 366 days | 2,192 days |
+
+A value you set wins over the profile, including `0`. A `retention` declared on your own `Activity` or `Request` model in `app/Models/` wins over both. See [GDPR](/guide/gdpr#retention).
+
+The scheduler applies them, with every other model's declared retention, in the `gdpr/prune` action daily at 03:30. It deletes the rows whose `created_at` is older than the retention, and each run that deletes something writes a `retention` row to `gdpr_requests`. `buddy gdpr:prune --dry-run` shows what a run would delete, and `buddy gdpr:register` lists both periods in the processing register.
+
+Turning on a profile in an app that has captured requests for years makes the next run delete everything older than the retention at once. Run `buddy gdpr:prune --dry-run` first to see how many rows that is.
+
 ## In code
 
 ```ts
@@ -119,4 +134,4 @@ for await (const line of exportAuditChain('model_audits', { from: new Date('2026
 
 - It shows that a change happened, not who made it. Database access logs and restricted credentials answer that.
 - A rewrite of a whole chain, head included, passes `audit-log:verify`. Only a head recorded elsewhere catches it.
-- Daily log files, request logs and the `activities` feed are not chained. Daily log files have their own retention, `retentionDays`, checked by `log-retention`.
+- Daily log files, request logs and the `activities` feed are not chained. Daily log files have their own retention, `retentionDays`, checked by `log-retention`; the other two are kept for `requestRetentionDays` and `activityRetentionDays`, above.

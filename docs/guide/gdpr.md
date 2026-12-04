@@ -94,6 +94,13 @@ The framework's own models ship with declarations: `User`, `Customer`, `Order`,
 retention policy, since pruning data an app already holds is a decision for that
 app, so override the model in `app/Models/` to add one.
 
+The activity feed and the request log are the exception. `Activity` and
+`Request` are kept for `logging.activityRetentionDays` and
+`logging.requestRetentionDays`, which a [compliance profile](/compliance/profile)
+fills in: a year under `soc2`, six under `hipaa`. Without a profile or a setting,
+every row is kept. A retention declared on your own override of either model
+wins. See [Audit Logging](/compliance/audit-logging#the-activity-feed-and-the-request-log).
+
 Records the business must keep are anonymized rather than deleted: orders,
 payments and transactions keep their amounts and lose the address, card digits
 and billing email. Consent records and suppression lists are kept, because
@@ -154,7 +161,9 @@ buddy gdpr:prune --dry-run
 buddy gdpr:prune
 ```
 
-`PruneRetainedDataJob` runs the same thing daily at 03:30. Ages are compared as
+The scheduler runs the same thing daily at 03:30, as the `gdpr/prune` action.
+Scheduling `gdpr/prune`, `PruneRetainedDataJob` or `buddy gdpr:prune` in
+`app/Scheduler.ts` replaces that run with yours. Ages are compared as
 dates, so a policy of 30 days removes rows older than exactly 30 days whichever
 timestamp format the column holds. Each run that changes something writes one
 audit row.
