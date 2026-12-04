@@ -3,8 +3,8 @@
 // <EmailLayout> + <EmailSection> + ... component library
 // (stacksjs/stacks#1901). All copy / colour can be overridden by
 // passing the matching prop to the Mailable.
-const appName = props.appName || 'Stacks'
-const appUrl = props.appUrl || 'https://stacksjs.com'
+const appName = props.appName || process.env.APP_NAME || 'Stacks'
+const appUrl = props.appUrl || (process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : `https://${process.env.APP_URL}`) : '/')
 const userName = props.userName || 'there'
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || `Welcome to ${appName}`

@@ -23,7 +23,7 @@ describe('the generated app config template', () => {
     // between visitors (`cache.renderVary: 'url'`). That is a claim about this
     // site's pages, every one the same for everybody, and a new app has made
     // no such claim about pages it has not written yet.
-    expect(templates.sort()).toEqual(['analytics.ts', 'app.ts', 'blog.ts', 'buddy-bot.ts', 'cloud.ts', 'dns.ts', 'docs.ts', 'email.ts', 'library.ts', 'lint.ts', 'mobile.ts', 'server.ts', 'team.ts'])
+    expect(templates.sort()).toEqual(['analytics.ts', 'app.ts', 'blog.ts', 'buddy-bot.ts', 'changelog.ts', 'cloud.ts', 'dns.ts', 'docs.ts', 'email.ts', 'library.ts', 'lint.ts', 'mobile.ts', 'phone.ts', 'server.ts', 'sites.ts', 'socials.ts', 'team.ts'])
   })
 
   test('does not hand a new app the site\'s shared render cache', () => {
@@ -53,6 +53,10 @@ describe('the generated app config template', () => {
       'Stacks Documentation',
       "owner: '@stacksjs'",
       'Chris Breuer',
+      'Forward to Chris',
+      'home-lang',
+      'https://github.com/stacksjs/stacks',
+      'stacks.localhost',
       'com.stacksjs.app',
     ]
 

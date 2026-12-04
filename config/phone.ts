@@ -54,7 +54,7 @@ export default {
     enabled: true,
     rules: [
       {
-        name: 'Forward to Chris (Business Hours)',
+        name: 'Forward (Business Hours)',
         condition: 'always', // Forward all calls during business hours
         forwardTo: env.PHONE_FORWARD_NUMBER || '',
         ringTimeout: 20, // seconds before going to voicemail

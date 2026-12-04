@@ -66,6 +66,7 @@ export function appEnvValues(identity: AppIdentity): Record<string, string | nul
     APP_NAME: `"${identity.displayName.replaceAll('"', '')}"`,
     APP_URL: `${identity.kebab}.localhost`,
     DB_DATABASE: identity.snake,
+    AWS_PROFILE: '',
     MAIL_FROM_ADDRESS: `"no-reply@${identity.kebab}.localhost"`,
     QUEUE_PREFIX: `${identity.snake}:queue`,
     PREDICTHQ_DB_PASSWORD: null,

@@ -132,7 +132,7 @@ export function providerNextSteps(provider: ScaffoldProvider): string[] {
       return [
         'Deploying to AWS: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in .env.production (buddy env:set ... --env production).',
         'Create an IAM instance profile with AmazonSSMManagedInstanceCore and name it in config/cloud.ts (infrastructure.compute.server.iamInstanceProfile).',
-        'Preview the deploy with ./buddy deploy --plan. AWS server mode needs the ts-cloud AWS driver fixes in stacksjs/ts-cloud#250-#258.',
+        'Preview the deploy with ./buddy deploy --plan.',
       ]
     case 'ssh':
       return [

@@ -14,7 +14,7 @@ export default {
   // no description of its own.
   description: '',
   env: env.APP_ENV ?? 'local',
-  url: env.APP_URL ?? 'stacks.localhost',
+  url: env.APP_URL ?? '__APP_TAG_PREFIX__.localhost',
   redirectUrls: [],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,
@@ -25,7 +25,7 @@ export default {
   // docMode: true, // instead of example.com/docs, deploys example.com as main entry point for docs
   docMode: false,
 
-  timezone: 'America/Los_Angeles',
+  timezone: 'UTC',
   locale: 'en',
   fallbackLocale: 'en',
   cipher: 'aes-256-cbc',

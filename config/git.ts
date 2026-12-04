@@ -32,7 +32,6 @@ export default {
     'config',
     'database',
     'datetime',
-    'docs',
     'errors',
     'git',
     'lint',
