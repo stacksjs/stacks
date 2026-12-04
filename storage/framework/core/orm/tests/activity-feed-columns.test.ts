@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureOrm, releaseOrm } from 'bun-query-builder'
-import { acquireDbConfigLock } from '@stacksjs/database'
+import { acquireDbConfigLock, migrateTraitTables } from '@stacksjs/database'
 import { db, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database/runtime'
 import { defineModel } from '../src/define-model'
 import { activityChanges, logActivity } from '../src/traits/activity-log'
@@ -115,5 +115,15 @@ describe('an activities table without the new columns', () => {
     const [row] = await rows('type = \'api_key.rotated\'')
     expect(row).toMatchObject({ type: 'api_key.rotated' })
     expect(row).not.toHaveProperty('team_id')
+  })
+
+  test('gets them from `buddy migrate`', async () => {
+    expect(await migrateTraitTables()).toEqual({ success: true })
+    const columns = (await db.unsafe('PRAGMA table_info(activities)').execute() as unknown as Array<{ name: string }>).map(c => c.name)
+    expect(columns).toEqual(expect.arrayContaining(['team_id', 'request_id', 'changes']))
+    const indexes = (await db.unsafe('PRAGMA index_list(activities)').execute() as unknown as Array<{ name: string }>).map(i => i.name)
+    expect(indexes).toContain('activities_team_feed_index')
+    await logActivity({ type: 'api_key.revoked', teamId: 12 })
+    expect(await rows('team_id = 12')).toHaveLength(1)
   })
 })

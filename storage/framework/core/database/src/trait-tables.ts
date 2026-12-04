@@ -311,7 +311,18 @@ export function commentableUpvotesTableSql(sql: SqlHelpers): string {
  * that is present is left alone. Nothing here drops or retypes, so replaying
  * it against an up-to-date database is a no-op.
  */
-export function traitTableColumnGuarantees(sql: SqlHelpers): { table: string, column: string, definition: string }[] {
+export interface TraitTableColumnGuarantee {
+  table: string
+  column: string
+  definition: string
+  /**
+   * The table is a model's, created by that model's migration, not here: an
+   * app without the model has no such table and the guarantee is skipped.
+   */
+  ifTableExists?: boolean
+}
+
+export function traitTableColumnGuarantees(sql: SqlHelpers): TraitTableColumnGuarantee[] {
   return [
     {
       // Messaging predates attachments, so a database created before them
@@ -346,7 +357,26 @@ export function traitTableColumnGuarantees(sql: SqlHelpers): { table: string, co
     },
     { table: 'commentables', column: 'author_name', definition: 'VARCHAR(255)' },
     { table: 'commentables', column: 'author_email', definition: 'VARCHAR(255)' },
+    // The `useActivityLog` trait's feed. Its table is the Activity model's and
+    // reaches an app as a migration copied when the app was created, so the
+    // columns added since (MapsHQ #85) would never reach an existing app.
+    { table: 'activities', column: 'team_id', definition: 'INTEGER', ifTableExists: true },
+    { table: 'activities', column: 'request_id', definition: 'VARCHAR(100)', ifTableExists: true },
+    { table: 'activities', column: 'changes', definition: 'TEXT', ifTableExists: true },
   ]
+}
+
+function isMissingTableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /no such table|does not exist|doesn't exist/i.test(message)
+}
+
+/**
+ * Indexes the trait tables' readers need on tables a model owns. A team reads
+ * its activity feed newest first (`WHERE team_id = ? ORDER BY id DESC`).
+ */
+export function modelTableIndexSql(): string[] {
+  return ['CREATE INDEX IF NOT EXISTS activities_team_feed_index ON activities (team_id, id)']
 }
 
 export function traitTableIndexSql(): string[] {
@@ -582,15 +612,18 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
     // owner-scoping column keeps its old shape, the create is skipped in
     // silence, and the unique index below then fails with "no such column:
     // categorizable_id" on every single migrate. Reconcile before indexing.
-    for (const { table, column, definition } of traitTableColumnGuarantees(sql)) {
+    for (const { table, column, definition, ifTableExists } of traitTableColumnGuarantees(sql)) {
       try {
         await db.unsafe(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).execute()
         if (options.verbose) log.info(`Added missing ${table}.${column}`)
       }
       catch (error) {
         // Already present is the ordinary outcome; anything else is real.
-        if (!isDuplicateColumnError(error))
-          throw error
+        if (isDuplicateColumnError(error))
+          continue
+        if (ifTableExists && isMissingTableError(error))
+          continue
+        throw error
       }
     }
 
@@ -604,6 +637,17 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
         // A pre-existing index is the expected outcome on MySQL replays.
         // Anything else is a real failure and must surface.
         if (!isDuplicateIndexError(error))
+          throw error
+      }
+    }
+
+    // Indexes on a model's table, applied when the app has that model.
+    for (const statement of modelTableIndexSql()) {
+      try {
+        await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute()
+      }
+      catch (error) {
+        if (!isDuplicateIndexError(error) && !isMissingTableError(error))
           throw error
       }
     }

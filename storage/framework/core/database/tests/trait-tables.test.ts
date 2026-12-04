@@ -532,6 +532,8 @@ describe('drifted catalogue tables', () => {
     // A fresh table has to carry every guaranteed column, or the assertion
     // below would be proving the opposite of what it says.
     for (const statement of messagingTableSql(sql)) db.run(statement)
+    // The Activity model's table, as an app migrated today has it.
+    db.run('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, team_id INTEGER, request_id VARCHAR(100), changes TEXT)')
 
     for (const { table, column, definition } of traitTableColumnGuarantees(sql)) {
       // Adding a column that exists throws, and the caller tolerates exactly
@@ -548,6 +550,9 @@ describe('drifted catalogue tables', () => {
 
     expect(guarantees.map(g => `${g.table}.${g.column}`).sort())
       .toEqual([
+        'activities.changes',
+        'activities.request_id',
+        'activities.team_id',
         'categorizables.categorizable_id',
         'chat_messages.attachments',
         'chat_messages.deleted_at',
