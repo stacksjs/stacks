@@ -8,7 +8,7 @@ import { log } from '@stacksjs/logging'
 import { parseCaptureBindings, parseSensitiveColumn, persistQueryLogValues, queryLogError } from './query-log-bindings'
 import { normalizeQuery, parseQuery } from './query-parser'
 import { db, getDatabaseDialect } from './utils'
-import { isLibsqlDriver } from './dialect'
+import { isLibsqlDriver, isMysqlWire } from './dialect'
 
 /**
  * Soft dependency on the router's query tracker. Importing it directly
@@ -198,7 +198,7 @@ export async function logQuery(event: LogEvent): Promise<void> {
 
     // Add additional query analysis if necessary
     if (config.database?.queryLogging?.analysis?.enabled && (status === 'slow' || config.database.queryLogging.analysis.analyzeAll)) {
-      await enhanceWithQueryAnalysis(logRecord)
+      await queryLogContext.run(true, () => enhanceWithQueryAnalysis(logRecord, Array.isArray(parameters) ? parameters : undefined))
     }
 
     // Deferred query hooks inherit this context, so the INSERT cannot log
@@ -503,7 +503,7 @@ function extractTraceInfo(): QueryTraceInfo {
 /**
  * Enhance the query log with additional analysis
  */
-async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord): Promise<void> {
+async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord, parameters?: any[]): Promise<void> {
   try {
     // Parse the query to get affected tables
     const { tables, type } = parseQuery(logRecord.query)
@@ -511,7 +511,7 @@ async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord): Promise<void
 
     // If it's a SELECT query, try to get EXPLAIN plan
     if (type === 'SELECT' && config.database?.queryLogging?.analysis?.explainPlan) {
-      const explainResult = await getExplainPlan(logRecord.query)
+      const explainResult = await getExplainPlan(logRecord.query, parameters)
 
       if (explainResult) {
         logRecord.explain_plan = explainResult.plan
@@ -567,11 +567,10 @@ interface ExplainResult {
 // keyword fragment, which is interpolated directly into the SQL we send.
 const EXPLAIN_DIALECTS = new Set(['sqlite', 'turso', 'mysql', 'postgres'])
 
-async function getExplainPlan(query: string): Promise<ExplainResult | null> {
+async function getExplainPlan(query: string, parameters?: any[]): Promise<ExplainResult | null> {
   // SQLite & MySQL/PostgreSQL all accept `EXPLAIN <select>` as a prefix.
-  // We re-enter `db.unsafe(...)` instead of through the bun-query-builder
-  // hooks so EXPLAIN itself doesn't end up logged (which would recurse
-  // through the slow-query path forever).
+  // We re-enter `db.unsafe(...)` inside queryLogContext so EXPLAIN itself
+  // doesn't end up logged (which would recurse through the slow-query path).
   try {
     const rawDriver = (await import('@stacksjs/config')).config?.database?.default
     // Turso runs SQLite, so it explains like SQLite.
@@ -582,7 +581,9 @@ async function getExplainPlan(query: string): Promise<ExplainResult | null> {
     else if (driver === 'postgres') sqlText = `EXPLAIN (FORMAT JSON) ${query}`
     else sqlText = `EXPLAIN QUERY PLAN ${query}`
 
-    const result = await db.unsafe?.(sqlText)
+    const result = parameters && parameters.length > 0
+      ? await db.unsafe?.(sqlText, parameters)
+      : await db.unsafe?.(sqlText)
     if (!result) return null
 
     const raw = result as UnsafeRowsResult
@@ -682,7 +683,7 @@ async function queryLogTableExists(): Promise<boolean> {
     const dialect = getDatabaseDialect()
     const sql = dialect === 'postgres'
       ? `SELECT 1 AS present WHERE to_regclass('query_logs') IS NOT NULL`
-      : dialect === 'mysql'
+      : isMysqlWire(dialect)
         ? `SELECT 1 AS present FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'query_logs'`
         : `SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'query_logs'`
     const rows = await db.unsafe(sql).execute() as unknown[]

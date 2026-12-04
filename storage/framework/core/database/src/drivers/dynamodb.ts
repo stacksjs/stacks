@@ -552,11 +552,17 @@ export class EntityQueryBuilder<T = unknown> {
       exprNames[nameKey] = cond.attribute
 
       if (cond.operator === 'IN' && cond.values) {
-        const valueKeys = cond.values.map((_, i) => `:flt${idx}_${i}`)
-        cond.values.forEach((val, i) => {
-          exprValues[`:flt${idx}_${i}`] = marshallValue(val)
-        })
-        filterParts.push(`${nameKey} IN (${valueKeys.join(', ')})`)
+        if (cond.values.length === 0) {
+          // Empty IN list can never match; use a syntactically valid always-false expression.
+          filterParts.push(`attribute_not_exists(${nameKey}) AND attribute_exists(${nameKey})`)
+        }
+        else {
+          const valueKeys = cond.values.map((_, i) => `:flt${idx}_${i}`)
+          cond.values.forEach((val, i) => {
+            exprValues[`:flt${idx}_${i}`] = marshallValue(val)
+          })
+          filterParts.push(`${nameKey} IN (${valueKeys.join(', ')})`)
+        }
       }
       else if (cond.operator === 'begins_with' || cond.operator === 'contains') {
         const valueKey = `:flt${idx}`
@@ -634,9 +640,38 @@ export class EntityQueryBuilder<T = unknown> {
    * Get first result
    */
   async first(): Promise<T | undefined> {
-    this._limitValue = 1
-    const results = await this.get()
-    return results[0]
+    if (!this.client) {
+      throw new Error('DynamoDB client not configured. Call dynamo.connection() first.')
+    }
+
+    const hasFilter = Boolean(this._entityType || this._filterConditions.length > 0)
+    const savedLimit = this._limitValue
+    const savedStartKey = this._startKey
+    try {
+      // Only cap Limit=1 when there is no FilterExpression; DynamoDB applies
+      // Limit BEFORE filtering, so Limit=1 under a filter can skip matching rows.
+      if (!hasFilter)
+        this._limitValue = 1
+
+      const isQuery = this._pkValue !== undefined
+      let lastKey: Record<string, unknown> | undefined
+      do {
+        if (lastKey)
+          this._startKey = lastKey
+        const request = this.toRequest()
+        const response = isQuery
+          ? await this.client.query(request)
+          : await this.client.scan(request)
+        if (response.Items && response.Items.length > 0)
+          return unmarshall(response.Items[0]!) as T
+        lastKey = response.LastEvaluatedKey ? unmarshall(response.LastEvaluatedKey) : undefined
+      } while (lastKey && hasFilter)
+      return undefined
+    }
+    finally {
+      this._limitValue = savedLimit
+      this._startKey = savedStartKey
+    }
   }
 
   /**
@@ -841,12 +876,24 @@ class DynamoClient {
       }
     }
 
-    if (requestItems.length > 0) {
-      await this.client.batchWriteItem({
-        RequestItems: {
-          [this.tableName]: requestItems,
-        },
-      })
+    const BATCH_LIMIT = 25
+    const MAX_RETRIES = 5
+    for (let i = 0; i < requestItems.length; i += BATCH_LIMIT) {
+      let pending: Array<Record<string, unknown>> = requestItems.slice(i, i + BATCH_LIMIT)
+      for (let attempt = 0; pending.length > 0; attempt++) {
+        const response = await this.client.batchWriteItem({
+          RequestItems: {
+            [this.tableName]: pending,
+          },
+        }) as { UnprocessedItems?: Record<string, Array<Record<string, unknown>>> } | undefined
+        const unprocessed = response?.UnprocessedItems?.[this.tableName] ?? []
+        if (unprocessed.length === 0)
+          break
+        if (attempt >= MAX_RETRIES)
+          throw new Error(`[dynamodb] batchWrite left ${unprocessed.length} unprocessed item(s) after ${MAX_RETRIES} retries`)
+        pending = unprocessed
+        await new Promise(resolve => setTimeout(resolve, Math.min(1000, 25 * 2 ** attempt)))
+      }
     }
   }
 
@@ -932,15 +979,16 @@ class DynamoClient {
           updateParts.push(`REMOVE ${removeParts.join(', ')}`)
         }
 
-        transactItems.push({
-          Update: {
-            TableName: this.tableName,
-            Key: marshall(key),
-            UpdateExpression: updateParts.join(' '),
-            ExpressionAttributeNames: exprNames,
-            ExpressionAttributeValues: exprValues,
-          },
-        })
+        const updatePayload: Record<string, unknown> = {
+          TableName: this.tableName,
+          Key: marshall(key),
+          UpdateExpression: updateParts.join(' '),
+        }
+        if (Object.keys(exprNames).length > 0)
+          updatePayload.ExpressionAttributeNames = exprNames
+        if (Object.keys(exprValues).length > 0)
+          updatePayload.ExpressionAttributeValues = exprValues
+        transactItems.push({ Update: updatePayload })
       }
       else if (op.delete) {
         const deletePayload: Record<string, unknown> = {

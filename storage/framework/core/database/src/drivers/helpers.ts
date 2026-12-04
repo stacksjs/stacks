@@ -361,7 +361,7 @@ export function prepareEnumColumnType(validator: EnumValidatorType, driver = 'my
   if (!allowedValues)
     throw new Error('Enum rule found but no allowedValues defined')
 
-  const enumStructure = allowedValues.map((value: any) => `'${value}'`).join(', ')
+  const enumStructure = allowedValues.map((value: any) => `'${String(value).replace(/'/g, '\'\'')}'`).join(', ')
 
   if (driver === 'postgres')
     return `'varchar(255)'`

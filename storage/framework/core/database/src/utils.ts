@@ -1122,7 +1122,8 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
   const auth = resolved.username
     ? `${encodeURIComponent(resolved.username)}:${encodeURIComponent(resolved.password ?? '')}@`
     : ''
-  const url = `${scheme}://${auth}${resolved.host}:${resolved.port}/${resolved.database}`
+  const authority = resolved.host.includes(':') && !resolved.host.startsWith('[') ? `[${resolved.host}]` : resolved.host
+  const url = `${scheme}://${auth}${authority}:${resolved.port}/${encodeURIComponent(resolved.database ?? '')}`
 
   const sql = new SQL(url, replicaSqlOptions(scheme, toBunPoolOptions(getPoolConfig()), resolved.database))
   const instance = createQueryBuilder({ sql })

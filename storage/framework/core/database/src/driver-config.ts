@@ -284,13 +284,31 @@ export const driverDefaults: Record<StacksDialect, Partial<SqliteConfig | MysqlC
   browser: {},
 }
 
+function isEnvTrue(value: unknown): boolean {
+  return value === true || String(value).toLowerCase() === 'true' || String(value) === '1'
+}
+
 /** Keep credentials and database names separate from the URL's structure. */
-function networkConnectionString(scheme: 'postgres' | 'mysql', host: string, port: number, username: string, password: string, database: string): string {
+function networkConnectionString(
+  scheme: 'postgres' | 'mysql',
+  host: string,
+  port: number,
+  username: string,
+  password: string,
+  database: string,
+  params?: Record<string, string | undefined>,
+): string {
   const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
   const url = new URL(`${scheme}://${authority}:${port}`)
   url.username = encodeURIComponent(username)
   url.password = encodeURIComponent(password)
   url.pathname = `/${encodeURIComponent(database)}`
+  if (params) {
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== '')
+        url.searchParams.set(key, value)
+    }
+  }
   return url.href
 }
 
@@ -316,8 +334,8 @@ export function getConnectionString(driver: StacksDialect, config: DatabaseConne
     // SingleStore is MySQL wire-compatible, so it dials over `mysql://`.
     case 'singlestore': {
       const ssConfig = config as SinglestoreConfig
-      const { name, host = '127.0.0.1', port = 3306, username = 'root', password = '' } = ssConfig
-      return networkConnectionString('mysql', host, port, username, password, name)
+      const { name, host = '127.0.0.1', port = 3306, username = 'root', password = '', ssl } = ssConfig
+      return networkConnectionString('mysql', host, port, username, password, name, ssl ? { ssl: 'true' } : undefined)
     }
 
     // Vitess is reached through vtgate, which speaks the MySQL wire
@@ -326,15 +344,16 @@ export function getConnectionString(driver: StacksDialect, config: DatabaseConne
     // (`keyspace@replica`) to pin this connection to replica tablets.
     case 'vitess': {
       const vtConfig = config as VitessConfig
-      const { name, host = '127.0.0.1', port = 15306, username = 'root', password = '', tabletType } = vtConfig
+      const { name, host = '127.0.0.1', port = 15306, username = 'root', password = '', tabletType, ssl } = vtConfig
       const keyspace = tabletType ? `${name}@${tabletType}` : name
-      return networkConnectionString('mysql', host, port, username, password, keyspace)
+      return networkConnectionString('mysql', host, port, username, password, keyspace, ssl ? { ssl: 'true' } : undefined)
     }
 
     case 'postgres': {
-      const pgConfig = config as PostgresConfig
-      const { name, host = '127.0.0.1', port = 5432, username = 'postgres', password = '' } = pgConfig
-      return networkConnectionString('postgres', host, port, username, password, name)
+      const pgConfig = config as PostgresConfig & { ssl?: boolean | string, sslMode?: string }
+      const { name, host = '127.0.0.1', port = 5432, username = 'postgres', password = '', ssl, sslMode } = pgConfig
+      const mode = sslMode || (typeof ssl === 'string' ? ssl : ssl ? 'require' : undefined)
+      return networkConnectionString('postgres', host, port, username, password, name, mode ? { sslmode: mode } : undefined)
     }
 
     // The URL alone: the token travels as a bearer header, never in a URL
@@ -458,7 +477,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: env.DB_SSL === 'true' || env.DB_SSL === '1',
+        ssl: isEnvTrue(env.DB_SSL),
       } as SinglestoreConfig
 
     case 'vitess':
@@ -469,7 +488,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: env.DB_SSL === 'true' || env.DB_SSL === '1',
+        ssl: isEnvTrue(env.DB_SSL),
         sharded: !['0', 'false', 'no', 'off'].includes(String(env.DB_VITESS_SHARDED ?? 'true').toLowerCase()),
       } as VitessConfig
 

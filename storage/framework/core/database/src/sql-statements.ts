@@ -17,7 +17,7 @@
 export function sqlStatementsOf(content: string): string[] {
   const statements: string[] = []
   let current = ''
-  let quote: 'single' | 'double' | null = null
+  let quote: 'single' | 'double' | 'backtick' | null = null
   let dollarTag: string | null = null
 
   for (let i = 0; i < content.length; i++) {
@@ -38,9 +38,24 @@ export function sqlStatementsOf(content: string): string[] {
     }
 
     if (quote) {
+      if (quote === 'single' && char === '\\' && i + 1 < content.length) {
+        current += char + content[i + 1]!
+        i += 1
+        continue
+      }
       current += char
-      if ((quote === 'single' && char === '\'') || (quote === 'double' && char === '"'))
+      if (
+        (quote === 'single' && char === '\'')
+        || (quote === 'double' && char === '"')
+        || (quote === 'backtick' && char === '`')
+      ) {
+        if (content[i + 1] === char) {
+          current += content[i + 1]!
+          i += 1
+          continue
+        }
         quote = null
+      }
       continue
     }
 
@@ -51,6 +66,15 @@ export function sqlStatementsOf(content: string): string[] {
       if (newline === -1)
         break
       i = newline - 1
+      continue
+    }
+
+    // Block comments /* ... */ outside strings.
+    if (char === '/' && content[i + 1] === '*') {
+      const end = content.indexOf('*/', i + 2)
+      if (end === -1)
+        break
+      i = end + 1
       continue
     }
 
@@ -70,6 +94,12 @@ export function sqlStatementsOf(content: string): string[] {
 
     if (char === '"') {
       quote = 'double'
+      current += char
+      continue
+    }
+
+    if (char === '`') {
+      quote = 'backtick'
       current += char
       continue
     }

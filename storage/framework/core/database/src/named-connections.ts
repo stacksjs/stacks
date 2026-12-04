@@ -193,12 +193,114 @@ const TRANSACTION_CONTROL = /^(?:BEGIN(?:\s+(?:DEFERRED|TRANSACTION|WORK))?|COMM
 const MUTATING_PRAGMA = /\b(?:wal_checkpoint|incremental_vacuum|optimize|shrink_memory)\b/i
 
 function stripLiterals(statement: string): string {
-  return statement
-    .replace(/'(?:[^']|'')*'/g, '\'\'')
-    .replace(/"(?:[^"]|"")*"/g, '""')
-    .replace(/`[^`]*`/g, '``')
-    .replace(/--[^\n]*/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+  let out = ''
+  let i = 0
+  const len = statement.length
+
+  while (i < len) {
+    const ch = statement[i]!
+    const next = statement[i + 1]
+
+    // Line comment: -- ...\n
+    if (ch === '-' && next === '-') {
+      const nl = statement.indexOf('\n', i + 2)
+      out += ' '
+      if (nl === -1)
+        break
+      i = nl + 1
+      continue
+    }
+
+    // Block comment: /* ... */
+    if (ch === '/' && next === '*') {
+      const end = statement.indexOf('*/', i + 2)
+      out += ' '
+      if (end === -1)
+        break
+      i = end + 2
+      continue
+    }
+
+    // Single-quoted string literal (handles '' and \' escapes)
+    if (ch === '\'') {
+      out += '\'\''
+      i += 1
+      while (i < len) {
+        const c = statement[i]!
+        if (c === '\\' && i + 1 < len) {
+          i += 2
+          continue
+        }
+        if (c === '\'') {
+          if (statement[i + 1] === '\'') {
+            i += 2
+            continue
+          }
+          i += 1
+          break
+        }
+        i += 1
+      }
+      continue
+    }
+
+    // Double-quoted identifier (handles "" escapes)
+    if (ch === '"') {
+      out += '""'
+      i += 1
+      while (i < len) {
+        const c = statement[i]!
+        if (c === '"') {
+          if (statement[i + 1] === '"') {
+            i += 2
+            continue
+          }
+          i += 1
+          break
+        }
+        i += 1
+      }
+      continue
+    }
+
+    // Backtick-quoted identifier (handles `` escapes)
+    if (ch === '`') {
+      out += '``'
+      i += 1
+      while (i < len) {
+        const c = statement[i]!
+        if (c === '`') {
+          if (statement[i + 1] === '`') {
+            i += 2
+            continue
+          }
+          i += 1
+          break
+        }
+        i += 1
+      }
+      continue
+    }
+
+    // PostgreSQL dollar-quoted literal: $tag$...$tag$
+    if (ch === '$') {
+      const match = /^\$[A-Za-z_0-9]*\$/.exec(statement.slice(i))
+      if (match) {
+        const tag = match[0]
+        const close = statement.indexOf(tag, i + tag.length)
+        out += '\'\''
+        if (close === -1)
+          break
+        i = close + tag.length
+        continue
+      }
+    }
+
+    out += ch
+    i += 1
+  }
+
+  return out
 }
 
 /**
@@ -302,7 +404,9 @@ function networkUrl(connection: ResolvedNamedConnection): string {
     ? `${encodeURIComponent(connection.username)}:${encodeURIComponent(connection.password ?? '')}@`
     : ''
   const port = connection.port ?? (connection.driver === 'mysql' ? 3306 : 5432)
-  return `${scheme}://${auth}${connection.host ?? '127.0.0.1'}:${port}/${connection.database}`
+  const rawHost = connection.host ?? '127.0.0.1'
+  const authority = rawHost.includes(':') && !rawHost.startsWith('[') ? `[${rawHost}]` : rawHost
+  return `${scheme}://${auth}${authority}:${port}/${encodeURIComponent(connection.database ?? '')}`
 }
 
 /**
@@ -340,6 +444,13 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
     if (connection.driver === 'sqlite') {
       for (const statement of pragmaStatements(connection))
         await sql.unsafe(statement)
+    }
+    else if (connection.readonly) {
+      await sql.unsafe(
+        connection.driver === 'mysql'
+          ? 'SET SESSION TRANSACTION READ ONLY'
+          : 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY',
+      )
     }
     // Prove the handle answers before anything relies on it.
     await sql.unsafe('SELECT 1')

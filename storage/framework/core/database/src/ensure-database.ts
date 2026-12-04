@@ -227,7 +227,8 @@ export function buildConnectionUrl(target: ConnectionTarget, database: string): 
   const sslEnv = process.env.DB_SSL
   const ssl = sslEnv === 'true' || sslEnv === '1' ? '?ssl=true' : ''
 
-  return `${scheme}://${auth}@${target.host}:${target.port}/${encodeURIComponent(database)}${ssl}`
+  const authority = target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host
+  return `${scheme}://${auth}@${authority}:${target.port}/${encodeURIComponent(database)}${ssl}`
 }
 
 /**

@@ -428,7 +428,7 @@ async function createAlterTableMigration(modelPath: string) {
       ? (options.validation?.rule as Validator<any>).isRequired
       : false
 
-    migrationContent += `    .addColumn('${formattedFieldName}', '${columnType}'`
+    migrationContent += `    .addColumn('${formattedFieldName}', ${columnType}`
 
     // Check if there are configurations that require the lambda function
     if (isRequired || options.unique || options.default !== undefined) {
@@ -452,7 +452,7 @@ async function createAlterTableMigration(modelPath: string) {
   }
 
   // Remove fields that no longer exist
-  for (const fieldName of fieldsToRemove) migrationContent += `    .dropColumn('${fieldName}')\n`
+  for (const fieldName of fieldsToRemove) migrationContent += `    .dropColumn('${snakeCase(fieldName)}')\n`
 
   const fieldValidations = findDifferingKeys(lastFields, currentFields)
   for (const fieldValidation of fieldValidations) {
