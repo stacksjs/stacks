@@ -220,3 +220,27 @@ test('a named limiter can render its own refusal, which keeps the rate-limit hea
     clearThrottleLimitCache()
   }
 })
+
+test('resetThrottle forgets the counts behind every budget, so a reused key starts afresh', async () => {
+  const { config } = await import('@stacksjs/config')
+  const { resetThrottle } = await import('../../../defaults/app/Middleware/Throttle')
+  const security = config.security as Record<string, unknown>
+  const before = security.rateLimiters
+  security.rateLimiters = { reused: { key: () => 'reused-key', limit: { max: 1, per: 'hour' } } }
+  resetThrottle()
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  router.get('/reused-throttle', () => ({ ok: true })).middleware('throttle:reused')
+  const server = await router.serve({ port: 0, hostname: '127.0.0.1' })
+  try {
+    const url = `http://127.0.0.1:${server.port}/reused-throttle`
+    expect((await fetch(url)).status).toBe(200)
+    expect((await fetch(url)).status).toBe(429)
+    resetThrottle()
+    expect((await fetch(url)).status).toBe(200)
+  }
+  finally {
+    await server.stop(true)
+    security.rateLimiters = before
+    resetThrottle()
+  }
+})

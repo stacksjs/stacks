@@ -5,6 +5,12 @@ import { clientAddress, createRateLimitMiddleware, Middleware, parseThrottleStri
 // Cache for rate limiters to avoid creating new instances for each request
 const limiterCache = new Map<string, ReturnType<typeof createRateLimitMiddleware>>()
 const invalidPatterns = new Set<string>()
+/**
+ * Part of every in-process limiter's name. The router keeps limiters, and
+ * their counts, in a registry keyed by name that cannot be emptied, so
+ * `resetThrottle` moves on to new names instead.
+ */
+let generation = 0
 
 const RATE_LIMIT_HEADERS = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'] as const
 
@@ -95,6 +101,21 @@ const limitCache = new Map<string, { limit: ThrottleLimit, until: number }>()
 /** Forget cached named-limiter limits (tests, or after a plan change). */
 export function clearThrottleLimitCache(): void {
   limitCache.clear()
+}
+
+/**
+ * Forget everything the throttle holds in this process: cached limits and
+ * the in-process counters behind every budget (tests). `resetRateLimiters()`
+ * from `@stacksjs/router` resets the router's own limiters and shared
+ * storage; these counters live here, so a test that reuses key or user ids
+ * after a database reset must clear them too, or it inherits the previous
+ * owner's count for the current window.
+ */
+export function resetThrottle(): void {
+  limitCache.clear()
+  limiterCache.clear()
+  invalidPatterns.clear()
+  generation++
 }
 
 /** The key and limit a named limiter gives this request, the limit cached per key. */
@@ -241,7 +262,7 @@ export default new Middleware({
     else {
       let limiter = limiterCache.get(cacheName)
       if (!limiter) {
-        limiter = createRateLimitMiddleware({ maxAttempts: budget.max, windowMs: budget.window, keyGenerator: throttleKey }, `throttle:${cacheName}`)
+        limiter = createRateLimitMiddleware({ maxAttempts: budget.max, windowMs: budget.window, keyGenerator: throttleKey }, generation ? `throttle:${cacheName}#${generation}` : `throttle:${cacheName}`)
         limiterCache.set(cacheName, limiter)
       }
       // The limiter stamps its X-RateLimit-* headers onto whatever `next()`
