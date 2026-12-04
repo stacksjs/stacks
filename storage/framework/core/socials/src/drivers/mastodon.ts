@@ -151,15 +151,24 @@ export function normalizeInstance(value: string): string {
   const trimmed = String(value || '').trim().replace(/\/+$/, '')
   if (!trimmed)
     throw new Error('Mastodon instance URL is required.')
+  if (/\s/.test(trimmed))
+    throw new Error('Mastodon instance URL is invalid.')
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed))
+    throw new Error('Mastodon instance URL must use https:// or http://.')
 
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  let url: URL
   try {
-    const url = new URL(withScheme)
-    return `${url.protocol}//${url.host}`
+    url = new URL(withScheme)
   }
   catch {
     throw new Error('Mastodon instance URL is invalid.')
   }
+  if (url.username || url.password)
+    throw new Error('Mastodon instance URL must not contain credentials.')
+  if (!url.hostname)
+    throw new Error('Mastodon instance URL is invalid.')
+  return `${url.protocol}//${url.host}`
 }
 
 /**

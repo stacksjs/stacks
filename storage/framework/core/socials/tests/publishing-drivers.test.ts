@@ -10,7 +10,7 @@ import {
   linkedInVersionSunset,
   resolveLinkedInVersion,
 } from '../src/drivers/linkedin'
-import { MastodonPublishingDriver } from '../src/drivers/mastodon'
+import { MastodonPublishingDriver, normalizeInstance } from '../src/drivers/mastodon'
 import { ThreadsPublishingDriver } from '../src/drivers/threads'
 import { TwitterPublishingDriver } from '../src/drivers/twitter'
 import { fetchPostImage, PostImageError, readImageDimensions, resolvePostImage, sniffImageType } from '../src/media'
@@ -745,14 +745,27 @@ describe('Mastodon', () => {
 describe('Threads', () => {
   const identity = { handle: 'glenn', did: '42', accessToken: 'AT' }
 
-  function api(): Sent[] {
+  function api(statuses: string[] = ['FINISHED']): Sent[] {
     let container = 0
+    let polled = 0
     return mockFetch((url) => {
       if (url.endsWith('/threads_publish')) return { id: 'post9' }
       if (url.includes('fields=permalink')) return { permalink: 'https://threads.net/@glenn/post/9' }
+      if (url.includes('fields=status')) {
+        const status = statuses[Math.min(polled++, statuses.length - 1)]
+        return status === 'ERROR' ? { status, error_message: 'Image could not be fetched' } : { status }
+      }
       if (url.endsWith('/threads')) return { id: `c${++container}` }
       return { access_token: 'LONG', expires_in: 5184000 }
     })
+  }
+
+  /** A driver that waits no real time between container status checks, and records them. */
+  function driver(): ThreadsPublishingDriver & { waited: number[] } {
+    const made = new ThreadsPublishingDriver() as ThreadsPublishingDriver & { waited: number[] }
+    made.waited = []
+    ;(made as any).sleep = async (ms: number) => { made.waited.push(ms) }
+    return made
   }
 
   it('replies to the segment above and returns the id as the cid, so a thread chains', async () => {
@@ -803,6 +816,46 @@ describe('Threads', () => {
     ])
     expect(form(sent[0]!)).toEqual({ grant_type: 'th_exchange_token', client_secret: 'secret', access_token: 'SHORT' })
     expect(form(sent[1]!)).toEqual({ grant_type: 'th_refresh_token', access_token: 'LONG' })
+  })
+
+  it('publishes a media container only once Threads has finished processing it', async () => {
+    const sent = api(['IN_PROGRESS', 'IN_PROGRESS', 'FINISHED'])
+    const made = driver()
+    await made.publish(identity, { text: 'photo', media: [{ url: 'https://cdn.example/1.png' }] })
+
+    const order = sent.map(s => s.url.includes('fields=status') ? 'status' : s.url.endsWith('/threads_publish') ? 'publish' : s.url.endsWith('/threads') ? 'create' : 'other')
+    expect(order.slice(0, 5)).toEqual(['create', 'status', 'status', 'status', 'publish'])
+    expect(made.waited).toHaveLength(2)
+  })
+
+  it('fails with Threads\' own error_message when a media container errors, without publishing', async () => {
+    const sent = api(['ERROR'])
+    await expect(driver().publish(identity, { text: 'photo', media: [{ url: 'https://cdn.example/1.png' }] })).rejects.toThrow('Image could not be fetched')
+    expect(sent.some(s => s.url.endsWith('/threads_publish'))).toBe(false)
+  })
+
+  it('gives up on a Threads media container still processing after its timeout, without publishing', async () => {
+    const sent = api(['IN_PROGRESS'])
+    const made = driver()
+    made.containerTimeoutMs = 10_000
+    await expect(made.publish(identity, { text: 'photo', media: [{ url: 'https://cdn.example/1.png' }] })).rejects.toThrow('still processing')
+    expect(sent.some(s => s.url.endsWith('/threads_publish'))).toBe(false)
+    expect(made.waited.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(10_000)
+  })
+})
+
+describe('Mastodon normalizeInstance', () => {
+  it('normalizes bare hosts and strips trailing slashes and paths', () => {
+    expect(normalizeInstance('mastodon.social')).toBe('https://mastodon.social')
+    expect(normalizeInstance('https://mastodon.social/users/alice/')).toBe('https://mastodon.social')
+  })
+
+  it('rejects non-HTTP(S) schemes, credentials, whitespace, and empty values', () => {
+    expect(() => normalizeInstance('')).toThrow('required')
+    expect(() => normalizeInstance('ftp://mastodon.social')).toThrow('https:// or http://')
+    expect(() => normalizeInstance('mailto:alice@mastodon.social')).toThrow('https:// or http://')
+    expect(() => normalizeInstance('https://user:pass@mastodon.social')).toThrow('credentials')
+    expect(() => normalizeInstance('mastodon.social /foo')).toThrow('invalid')
   })
 })
 

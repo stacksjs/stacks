@@ -94,6 +94,11 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
   characterLimit = 500
   /** Images attached per post. Threads' own ceiling; an app may lower it. */
   maxImages = THREADS_MAX_IMAGES
+  /**
+   * How long to wait for Threads to finish a media container before giving
+   * up on the post. Meta suggests polling until `status` is `FINISHED`.
+   */
+  containerTimeoutMs = 300_000
 
   protected graphVersion: string
   protected authBase: string
@@ -133,6 +138,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
         redirect_uri: input.redirectUrl,
         code: input.code,
       }).toString(),
+      signal: AbortSignal.timeout(30_000),
     })
 
     const text = await response.text()
@@ -271,7 +277,13 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       creationId = await create({ media_type: 'TEXT', ...postFields })
     }
 
-    // 2) Publish the container.
+    // 2) For media posts (single image or carousel), wait until Threads has
+    // fetched and processed the container before publishing it.
+    if (images.length > 0) {
+      await this.waitForContainer(creationId, accessToken)
+    }
+
+    // 3) Publish the container.
     const published = await this.graph<{ id?: string }>(
       `/${threadsUserId}/threads_publish`,
       {
@@ -299,6 +311,51 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       cid: published.id,
       url: permalink?.permalink,
     }
+  }
+
+  /**
+   * Wait for a media container to be `FINISHED`. Checked at once, then after
+   * a growing pause (1, 2, 4 ... seconds, at most a minute apart) until
+   * {@link containerTimeoutMs}. `ERROR` and `EXPIRED` fail at once, with
+   * Threads' own error message.
+   */
+  protected async waitForContainer(containerId: string, accessToken: string): Promise<void> {
+    let waited = 0
+    let pause = 1000
+    for (;;) {
+      const container = await this.graph<{ status?: string, error_message?: string }>(
+        `/${containerId}?fields=status,error_message`,
+        { method: 'GET' },
+        accessToken,
+      )
+      const code = container.status
+      // FINISHED is ready to publish; PUBLISHED means it already went out.
+      if (code === 'FINISHED' || code === 'PUBLISHED' || code === undefined)
+        return
+      if (code === 'ERROR' || code === 'EXPIRED') {
+        throw new ThreadsApiError(
+          `Threads could not prepare this post (${code}${container.error_message ? `: ${container.error_message}` : ''}).`,
+          422,
+          JSON.stringify(container),
+        )
+      }
+      if (waited >= this.containerTimeoutMs) {
+        throw new ThreadsApiError(
+          `Threads was still processing this post after ${Math.round(waited / 1000)} seconds, so it was not published.`,
+          504,
+          JSON.stringify(container),
+        )
+      }
+      const next = Math.min(pause, 60_000, Math.max(this.containerTimeoutMs - waited, 0))
+      await this.sleep(next)
+      waited += next
+      pause *= 2
+    }
+  }
+
+  /** The pause between container checks; tests replace it. */
+  protected sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms))
   }
 
   /**
@@ -330,6 +387,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      signal: AbortSignal.timeout(30_000),
     })
     const text = await response.text()
     let json: any = {}
@@ -397,7 +455,11 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     const headers = new Headers(init.headers)
     if (token) headers.set('authorization', `Bearer ${token}`)
 
-    const response = await fetch(`${this.graphBase}/${this.graphVersion}${path}`, { ...init, headers })
+    const response = await fetch(`${this.graphBase}/${this.graphVersion}${path}`, {
+      ...init,
+      headers,
+      signal: init.signal ?? AbortSignal.timeout(30_000),
+    })
     const text = await response.text()
     let json: any = {}
     try {

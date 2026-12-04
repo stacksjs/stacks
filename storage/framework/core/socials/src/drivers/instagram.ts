@@ -470,7 +470,11 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     const headers = new Headers(init.headers)
     if (token) headers.set('authorization', `Bearer ${token}`)
 
-    const response = await fetch(this.graphUrl(path), { ...init, headers })
+    const response = await fetch(this.graphUrl(path), {
+      ...init,
+      headers,
+      signal: init.signal ?? AbortSignal.timeout(30_000),
+    })
     const text = await response.text()
     let json: any = {}
     try {

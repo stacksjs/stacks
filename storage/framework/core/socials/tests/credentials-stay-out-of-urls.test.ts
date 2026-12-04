@@ -134,7 +134,9 @@ describe('Threads', () => {
   it('publishes with the token in a header and nowhere else', async () => {
     const requests = await record(() => threads().publish({ ...identity, did: '98765' }, post))
 
-    expect(requests.map(r => r.method)).toEqual(['POST', 'POST', 'GET'])
+    // Four requests: create the media container, check it is finished,
+    // publish it, read the permalink.
+    expect(requests.map(r => r.method)).toEqual(['POST', 'GET', 'POST', 'GET'])
 
     for (const request of requests) {
       expect(request.url, request.path).not.toContain(TOKEN)
