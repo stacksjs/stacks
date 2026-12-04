@@ -91,8 +91,12 @@ export interface Admission extends UsageEvaluation {
   meter: string
   /** Whether to keep the event. Equal to `allowed`, named for the call site. */
   accept: boolean
-  /** The periods the unit was counted in, when one was: what `release` gives it back from. */
-  counted?: { owner: string, periods: string[] }
+  /**
+   * The periods the unit was counted in, when one was: what `release` gives
+   * it back from. `shared` marks a unit taken from the shared store's lease,
+   * which is where it goes back to.
+   */
+  counted?: { owner: string, periods: string[], shared?: true }
 }
 
 export interface UsageCounter {
@@ -320,7 +324,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
     delete admission.counted
     for (const period of counted.periods)
       bump(pending, keyOf({ owner: counted.owner, meter: admission.meter, period }), -1)
-    if (!shared)
+    // A unit decided in this process alone never touched the shared total.
+    if (!shared || !counted.shared)
       return
     const key: CounterKey = { owner: counted.owner, meter: admission.meter, period: counted.periods[0]! }
     const lease = leases.get(keyOf(key))
@@ -419,7 +424,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const used = lease.total - lease.remaining
     const evaluation = evaluate(used, limit, resolved)
     record(id, meter)
-    return { ...evaluation, allowed: true, used, meter, accept: true, counted: { owner: id, periods: currentPeriods() } }
+    return { ...evaluation, allowed: true, used, meter, accept: true, counted: { owner: id, periods: currentPeriods(), shared: true } }
   }
 
   /** Hand unspent leased units back, so they stop counting as used elsewhere. */

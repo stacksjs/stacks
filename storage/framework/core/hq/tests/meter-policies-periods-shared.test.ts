@@ -186,6 +186,21 @@ describe('release', () => {
     await a.flush()
     expect((await b.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(true)
   })
+
+  test('a unit admitted without the shared store is never given back to it', async () => {
+    const durable = createMemoryCounterStore()
+    const sharedStore = createMemoryAdmissionStore()
+    const counter = createCounter({ store: durable, flushMs: 0, sharedStore })
+    // Overage never refuses, so it is decided locally and the shared total is untouched.
+    const local = await counter.admitShared('acct', 'requests', 5, 'overage')
+    counter.release(local)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(sharedStore.value('hq:admit:' + dayPeriod().slice(0, 7) + ':acct:requests')).toBeUndefined()
+    // A hard-capped admission afterwards starts from the true total, not below it.
+    for (let i = 0; i < 5; i++)
+      expect((await counter.admitShared('acct', 'requests', 5, 'hard-request')).accept).toBe(true)
+    expect((await counter.admitShared('acct', 'requests', 5, 'hard-request')).accept).toBe(false)
+  })
 })
 
 describe('shared admission', () => {
