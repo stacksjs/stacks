@@ -8,6 +8,7 @@ import type {
   CloudConfig,
   CmsConfig,
   CommerceConfig,
+  ComplianceConfig,
   CorsConfig,
   DashboardConfig,
   DatabaseConfig,
@@ -140,6 +141,15 @@ export interface StacksOptions {
    * Top-level feature gate for the commerce bundle plus storefront defaults.
    */
   commerce: CommerceConfig
+
+  /**
+   * **Compliance Options**
+   *
+   * The standard the app is held to (`false`, `'soc2'` or `'hipaa'`). It only
+   * fills in settings left unset; see `complianceDefault()` in
+   * `@stacksjs/config`.
+   */
+  compliance: ComplianceConfig
 
   /**
    * **Dashboard Options**
