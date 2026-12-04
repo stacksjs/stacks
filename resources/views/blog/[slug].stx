@@ -24,6 +24,10 @@ const pageTitle = post ? `${post.title} - Stacks` : 'Post not found - Stacks'
 const pageDescription = post ? post.description : 'That post does not exist.'
 const canonicalPath = post ? post.url : '/blog'
 const pageStyles = ['blog']
+const ogType = post ? 'article' : 'website'
+const ogImage = post && post.image ? post.image : undefined
+const ogImageAlt = post && post.image ? post.imageAlt : undefined
+const noindex = !post
 
 // A BlogPosting beside the breadcrumb trail, so a search result can show the
 // date and the byline. Built here so the `@` keys never meet the template.
@@ -38,6 +42,7 @@ const jsonLd = post
         'datePublished': post.date,
         'url': `${site}${post.url}`,
         'mainEntityOfPage': `${site}${post.url}`,
+        ...(post.image ? { image: `${site}${post.image}` } : {}),
         'author': { '@type': 'Organization', 'name': post.author, 'url': site },
         'publisher': { '@type': 'Organization', 'name': 'Stacks', 'logo': { '@type': 'ImageObject', 'url': `${site}/images/logos/logo.png` } },
       },
@@ -60,15 +65,16 @@ const subscribeReturn = `${canonicalPath}#subscribe`
 <html lang="en">
   <head>
     @include('marketing-head')
-    <meta property="article:published_time" content="{{ post ? post.date : '' }}">
-    <link rel="alternate" type="application/rss+xml" title="The Stacks Blog" href="/blog/feed.xml">
+    @if (post)
+      <meta property="article:published_time" content="{{ post.date }}">
+    @endif
     {!! mediaStyles !!}
   </head>
   <body>
     <div class="site-content">
       @include('marketing-nav')
 
-      <main class="blog">
+      <main class="blog" id="main-content">
         @if (post)
           @include('blog-post')
         @else

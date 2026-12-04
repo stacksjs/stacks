@@ -345,7 +345,91 @@ html {
   transform: translateY(0) scale(0.98);
 }
 
-.button:focus-visible {
+.button:focus-visible,
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 120;
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  color: var(--on-accent);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--button-bg);
+  transform: translateY(-200%);
+  transition: transform 0.16s ease;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.copy-trigger {
+  display: inline-flex;
+  gap: 0.55rem;
+  align-items: center;
+  border: 1px solid rgba(126, 163, 255, 0.18);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.copy-trigger:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+
+.copy-trigger:active {
+  transform: scale(0.99);
+}
+
+.copy-state {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.92rem;
+}
+
+.copy-trigger:hover .copy-state {
+  color: var(--term-fg);
+}
+
+.copy-trigger .copied-icon {
+  display: none;
+  color: #4ade80;
+}
+
+.copy-trigger[data-copied='true'] .copy-icon {
+  display: none;
+}
+
+.copy-trigger[data-copied='true'] .copied-icon {
+  display: inline-block;
+}
+
+.copy-pill {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.copy-pill:hover code {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+}
+
+.copy-pill[data-copied='true'] code {
+  border-color: #22c55e;
+  color: #16a34a;
 }

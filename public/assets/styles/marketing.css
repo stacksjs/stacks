@@ -1134,6 +1134,7 @@ input[type="email"]:focus {
   display: grid;
   gap: 0.55rem;
   padding: 1.2rem 1.3rem;
+  overflow-x: auto;
   border: 1px solid rgba(126, 163, 255, 0.16);
   border-radius: 12px;
   color: var(--term-fg);
@@ -1142,10 +1143,30 @@ input[type="email"]:focus {
   background: var(--term-bg);
 }
 
+.command-line {
+  width: 100%;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  background: transparent;
+}
+
+.command-line:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
 .command-strip span::before {
   margin-right: 0.6rem;
   color: rgba(255, 255, 255, 0.38);
   content: "$";
+}
+
+.command-line .copy-state::before {
+  margin-right: 0;
+  content: none;
 }
 
 .related-grid {
@@ -1598,11 +1619,13 @@ input[type="email"]:focus {
 .compare-table thead th {
   position: sticky;
   top: 0;
+  z-index: 2;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.1em;
+  background: var(--surface);
   text-transform: uppercase;
   white-space: nowrap;
   background: var(--surface);

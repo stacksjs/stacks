@@ -23,14 +23,15 @@ import { navLinks, navMenus } from '../data/nav'
 const brandName = 'Stacks'
 </script>
 
-<nav class="site-nav">
+<a class="skip-link" href="#main-content">Skip to content</a>
+<nav class="site-nav" aria-label="Primary navigation">
   <div class="nav-inner site-shell">
     <a class="brand" href="/" aria-label="Stacks home">
       <img class="brand-mark" src="/images/logos/favicon.svg" alt="" width="30" height="30">
       <span class="brand-name">{{ brandName }}</span>
     </a>
 
-    <div class="nav-links" aria-label="Primary navigation">
+    <div class="nav-links">
       @foreach (navMenus as menu)
         <div class="nav-item">
           <a class="nav-trigger" href="{{ menu.url }}" aria-haspopup="true">
@@ -43,7 +44,7 @@ const brandName = 'Stacks'
               <div class="mega-groups">
                 @foreach (menu.columns as column)
                   <section class="mega-group">
-                    <h2 class="mega-group-title">{{ column.title }}</h2>
+                    <p class="mega-group-title">{{ column.title }}</p>
                     <p class="mega-group-copy">{{ column.text }}</p>
                     <ul class="mega-list">
                       @foreach (column.links as link)

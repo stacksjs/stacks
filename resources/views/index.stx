@@ -320,7 +320,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
     <div class="site-content">
       @include('marketing-nav')
 
-      <main class="home">
+      <main class="home" id="main-content">
         <section class="home-hero site-shell" aria-labelledby="hero-heading">
           <div class="home-hero-copy">
             <a class="home-badge" href="/blog/introducing-stacks" data-no-router>
@@ -336,6 +336,14 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
               <a class="button primary" href="#start">Get started<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
               <a class="button" href="/docs" data-no-router>Read the docs</a>
             </div>
+            <button type="button" class="hero-install copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy install command: panx buddy new my-app">
+              <span class="home-prompt">$</span>
+              <code>panx buddy new my-app</code>
+              <span class="copy-state" aria-hidden="true">
+                <i class="i-hugeicons-copy-01 copy-icon"></i>
+                <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+              </span>
+            </button>
           </div>
 
           <div class="home-hero-visual">
@@ -490,8 +498,8 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     <span>{{ target.note }}</span>
                   </span>
                   <span class="builds-target-commands">
-                    <code>{{ target.command }}</code>
-                    <code class="builds-target-build">{{ target.buildCommand }}</code>
+                    <button type="button" class="copy-pill" data-copy="{{ target.command }}" aria-label="Copy command: {{ target.command }}"><code>{{ target.command }}</code></button>
+                    <button type="button" class="copy-pill" data-copy="{{ target.buildCommand }}" aria-label="Copy command: {{ target.buildCommand }}"><code class="builds-target-build">{{ target.buildCommand }}</code></button>
                   </span>
                 </li>
               @endforeach
@@ -526,7 +534,13 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 <span class="start-icon" aria-hidden="true"><i class="{{ step.icon }}"></i></span>
                 <h3>{{ step.title }}</h3>
                 <p>{{ step.text }}</p>
-                <code>{{ step.command }}</code>
+                <button type="button" class="start-code-copy copy-trigger" data-copy="{{ step.command }}" aria-label="Copy command: {{ step.command }}">
+                  <code>{{ step.command }}</code>
+                  <span class="copy-state" aria-hidden="true">
+                    <i class="i-hugeicons-copy-01 copy-icon"></i>
+                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                  </span>
+                </button>
               </li>
             @endforeach
           </ol>
@@ -575,7 +589,14 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             <div class="ship-copy">
               <h2 id="deploy-heading" class="home-h2">One command to production.</h2>
               <p class="home-sub">buddy deploy builds the site, docs, blog, and API, then publishes DNS, TLS, storage, and mail from config/cloud.ts, to servers you own. A bad release rolls back with one command.</p>
-              <div class="ship-command"><span class="home-prompt">$</span> buddy deploy</div>
+              <button type="button" class="ship-command copy-trigger" data-copy="buddy deploy" aria-label="Copy command: buddy deploy">
+                <span class="home-prompt">$</span>
+                <span>buddy deploy</span>
+                <span class="copy-state" aria-hidden="true">
+                  <i class="i-hugeicons-copy-01 copy-icon"></i>
+                  <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                </span>
+              </button>
               <ul class="ship-targets" aria-label="Deploy targets">
                 @foreach (deployTargets as target)
                   <li><i class="{{ target.icon }}" aria-hidden="true"></i>{{ target.label }}</li>
@@ -664,7 +685,14 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             <img class="cta-mark" src="/images/logos/favicon.svg" alt="" width="64" height="64" loading="lazy" decoding="async">
             <h2 id="cta-heading" class="home-h2">Start building.</h2>
             <p class="home-sub">Free and open source under the MIT license.</p>
-            <div class="cta-command"><span class="home-prompt">$</span> <span class="cta-command-text">panx buddy new my-app</span></div>
+            <button type="button" class="cta-command copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
+              <span class="home-prompt">$</span>
+              <span class="cta-command-text">panx buddy new my-app</span>
+              <span class="copy-state" aria-hidden="true">
+                <i class="i-hugeicons-copy-01 copy-icon"></i>
+                <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+              </span>
+            </button>
             <div class="home-actions">
               <a class="button primary" href="/docs" data-no-router>Read the docs</a>
               <a class="button" href="https://github.com/stacksjs/stacks"><i class="i-hugeicons-github" aria-hidden="true"></i>Star on GitHub</a>

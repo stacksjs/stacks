@@ -25,6 +25,8 @@ const comparison = comparisonBySlug(requestedSlug)
 if (!comparison)
   notFound()
 
+const noindex = !comparison
+
 const pageTitle = comparison
   ? `Stacks vs ${comparison.name} - Stacks`
   : 'Comparison not found - Stacks'
@@ -78,7 +80,7 @@ const checkedOn = checked
     <div class="site-content">
       @include('marketing-nav')
 
-      <main>
+      <main id="main-content">
         @if (comparison)
           <section class="page-hero site-shell">
             <div>

@@ -35,13 +35,12 @@ const subscribeReturn = '/blog#subscribe'
 <html lang="en">
   <head>
     @include('marketing-head')
-    <link rel="alternate" type="application/rss+xml" title="The Stacks Blog" href="/blog/feed.xml">
   </head>
   <body>
     <div class="site-content">
       @include('marketing-nav')
 
-      <main class="blog">
+      <main class="blog" id="main-content">
         <section class="blog-hero site-shell" aria-labelledby="blog-heading">
           <div class="blog-hero-copy">
             <span class="kicker">The Stacks blog</span>
@@ -75,11 +74,17 @@ const subscribeReturn = '/blog#subscribe'
                 <p class="lead-excerpt">{{ lead.description }}</p>
                 <span class="read-link">Read the post<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
               </div>
-              <div class="lead-art" aria-hidden="true">
-                <span class="lead-grid"></span>
-                <img class="lead-mark" src="/images/logos/favicon.svg" alt="" width="96" height="96">
-                <span class="lead-caption">stacksjs.com/blog</span>
-              </div>
+              @if (lead.image)
+                <div class="lead-art lead-art--photo">
+                  <img class="lead-cover" src="{{ lead.image }}" alt="{{ lead.imageAlt }}" loading="eager" decoding="async">
+                </div>
+              @else
+                <div class="lead-art" aria-hidden="true">
+                  <span class="lead-grid"></span>
+                  <img class="lead-mark" src="/images/logos/favicon.svg" alt="" width="96" height="96">
+                  <span class="lead-caption">stacksjs.com/blog</span>
+                </div>
+              @endif
             </a>
           </section>
         @endif
@@ -93,6 +98,11 @@ const subscribeReturn = '/blog#subscribe'
             <div class="post-grid">
               @foreach (rest as post)
                 <a class="post-card" href="{{ post.url }}">
+                  @if (post.image)
+                    <div class="post-card-media">
+                      <img class="post-card-cover" src="{{ post.image }}" alt="{{ post.imageAlt }}" loading="lazy" decoding="async">
+                    </div>
+                  @endif
                   <p class="post-meta">
                     <time datetime="{{ post.date }}">{{ post.dateLabel }}</time>
                     <span aria-hidden="true">·</span>

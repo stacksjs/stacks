@@ -19,6 +19,19 @@ declare const pageDescription: string
 declare const canonicalPath: string
 declare const jsonLd: string | undefined
 declare const pageStyles: string[] | undefined
+declare const ogType: string | undefined
+declare const ogImage: string | undefined
+declare const ogImageAlt: string | undefined
+declare const noindex: boolean | undefined
+
+const resolvedOgType = typeof ogType !== 'undefined' && ogType ? ogType : 'website'
+const resolvedOgImage = typeof ogImage !== 'undefined' && ogImage
+  ? (ogImage.startsWith('http') ? ogImage : `https://stacksjs.com${ogImage}`)
+  : 'https://stacksjs.com/images/og-image.png'
+const resolvedOgImageAlt = typeof ogImageAlt !== 'undefined' && ogImageAlt
+  ? ogImageAlt
+  : 'Stacks - the all-in-one TypeScript framework for web, desktop, mobile, and cloud.'
+const isNoindex = typeof noindex !== 'undefined' && Boolean(noindex)
 
 // theme.css first: marketing.css builds on its tokens and primitives. A page
 // with a sheet of its own (the home page) names it in `pageStyles`, and it is
@@ -28,9 +41,13 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="{{ pageDescription }}">
+@if (isNoindex)
+  <meta name="robots" content="noindex, nofollow">
+@endif
 <title>{{ pageTitle }}</title>
 
 <link rel="canonical" href="https://stacksjs.com{{ canonicalPath }}">
+<link rel="alternate" type="application/rss+xml" title="The Stacks Blog" href="/blog/feed.xml">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)">
@@ -39,21 +56,23 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
 
 {{-- Open Graph. Defining og:title here makes stx skip its default SEO
   injection, which would otherwise stamp placeholder "stx Project" tags. --}}
-<meta property="og:type" content="website">
+<meta property="og:type" content="{{ resolvedOgType }}">
 <meta property="og:site_name" content="Stacks">
 <meta property="og:url" content="https://stacksjs.com{{ canonicalPath }}">
 <meta property="og:title" content="{{ pageTitle }}">
 <meta property="og:description" content="{{ pageDescription }}">
-<meta property="og:image" content="https://stacksjs.com/images/og-image.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="600">
-<meta property="og:image:alt" content="Stacks - the all-in-one TypeScript framework for web, desktop, mobile, and cloud.">
+<meta property="og:image" content="{{ resolvedOgImage }}">
+@if (resolvedOgImage === 'https://stacksjs.com/images/og-image.png')
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="600">
+@endif
+<meta property="og:image:alt" content="{{ resolvedOgImageAlt }}">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@stacksjs">
 <meta name="twitter:title" content="{{ pageTitle }}">
 <meta name="twitter:description" content="{{ pageDescription }}">
-<meta name="twitter:image" content="https://stacksjs.com/images/og-image.png">
+<meta name="twitter:image" content="{{ resolvedOgImage }}">
 
 {{-- Brand type: Geist and Geist Mono, from this origin. Preloaded because
   the browser only learns it needs a font once it has matched a rule that

@@ -1004,17 +1004,58 @@
   line-height: 1.55;
 }
 
+.start-code-copy {
+  display: inline-flex;
+  width: 100%;
+  max-width: 100%;
+  margin-top: auto;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  border-radius: 10px;
+  color: var(--term-fg);
+  font-size: 0.74rem;
+  text-align: left;
+  background: var(--term-bg);
+}
+
+.start-code-copy code {
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: inherit;
+  white-space: nowrap;
+  text-overflow: clip;
+  background: transparent;
+}
+
+.hero-install {
+  margin-top: 1rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  color: var(--term-fg);
+  font-size: 0.82rem;
+  background: var(--term-bg);
+}
+
+.hero-install code {
+  color: inherit;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
 .start-step code {
   max-width: 100%;
   margin-top: auto;
   padding: 0.5rem 0.75rem;
-  overflow: hidden;
+  overflow-x: auto;
   border-radius: 10px;
   color: var(--term-fg);
   font-family: var(--font-mono);
   font-size: 0.74rem;
   white-space: nowrap;
-  text-overflow: ellipsis;
   background: var(--term-bg);
   user-select: all;
 }
@@ -1715,9 +1756,10 @@
 
   .builds-target-commands {
     grid-column: 2;
-    grid-auto-flow: column;
-    justify-content: start;
-    justify-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    justify-content: flex-start;
   }
 
   .builds-targets::before {

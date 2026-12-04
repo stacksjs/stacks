@@ -23,9 +23,16 @@ export interface BlogCard {
   minutes: number
   author: string
   featured: boolean
+  image: string
+  imageAlt: string
 }
 
 function toCard(post: PostMeta): BlogCard {
+  const image = typeof post.frontmatter?.image === 'string' ? post.frontmatter.image : ''
+  const imageAlt = typeof post.frontmatter?.imageAlt === 'string' && post.frontmatter.imageAlt
+    ? post.frontmatter.imageAlt
+    : post.title
+
   return {
     slug: post.slug,
     url: `/blog/${post.slug}`,
@@ -36,6 +43,8 @@ function toCard(post: PostMeta): BlogCard {
     minutes: post.minutes,
     author: post.author || 'The Stacks Team',
     featured: post.featured,
+    image,
+    imageAlt,
   }
 }
 

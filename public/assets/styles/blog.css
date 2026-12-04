@@ -213,6 +213,59 @@
     linear-gradient(145deg, var(--grad-b), var(--grad-a));
 }
 
+.lead-art--photo {
+  background: var(--bg-subtle);
+}
+
+.lead-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  aspect-ratio: 16 / 9;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lead-card:hover .lead-cover {
+  transform: scale(1.02);
+}
+
+.post-card-media {
+  margin: -1.5rem -1.5rem 0.45rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  border-radius: 15px 15px 0 0;
+  background: var(--bg-subtle);
+}
+
+.post-card-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.post-card:hover .post-card-cover {
+  transform: scale(1.025);
+}
+
+.post-cover {
+  margin: 1.75rem 0 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.post-cover img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
 .lead-grid {
   position: absolute;
   inset: 0;

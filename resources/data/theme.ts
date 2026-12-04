@@ -80,6 +80,34 @@ function bootTheme(): void {
     document.addEventListener('DOMContentLoaded', () => mark(root.getAttribute('data-theme')), { once: true })
   else
     mark(theme)
+
+  // Delegated click-to-copy for [data-copy] buttons and Escape-key dismissal
+  // for open navigation disclosures, keeping zero runtime overhead.
+  document.addEventListener('click', (event: Event) => {
+    const target = event.target as HTMLElement | null
+    const trigger = target && typeof target.closest === 'function' ? target.closest('[data-copy]') as HTMLElement | null : null
+    if (!trigger)
+      return
+
+    const text = trigger.getAttribute('data-copy') || ''
+    if (!text || typeof navigator === 'undefined' || !navigator.clipboard)
+      return
+
+    navigator.clipboard.writeText(text).then(() => {
+      trigger.setAttribute('data-copied', 'true')
+      setTimeout(() => trigger.removeAttribute('data-copied'), 1600)
+    }).catch(() => {})
+  })
+
+  document.addEventListener('keydown', (event: Event) => {
+    if ((event as KeyboardEvent).key !== 'Escape')
+      return
+    for (const menu of document.querySelectorAll('.nav-menu[open]'))
+      menu.removeAttribute('open')
+    const active = document.activeElement as HTMLElement | null
+    if (active && typeof active.closest === 'function' && active.closest('.nav-item') && typeof active.blur === 'function')
+      active.blur()
+  })
 }
 
 /**

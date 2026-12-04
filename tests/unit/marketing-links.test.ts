@@ -118,11 +118,21 @@ describe('hardcoded links in the templates', () => {
           continue
 
         // A bare `#x` points at the page it is written on; `/#x` at the home
-        // page, which is the form the shared chrome has to use.
-        if (path === '')
-          expect(ownIds, `${relative(root, file)} -> ${href}`).toContain(fragment)
-        else if (path === '/')
+        // page, which is the form the shared chrome has to use. A skip link
+        // (`#main-content`) in the shared nav targets the landmark of every
+        // view that includes it.
+        if (path === '') {
+          if (file.endsWith('marketing-nav.stx') && fragment === 'main-content') {
+            for (const view of files.filter(candidate => candidate.startsWith(views) && readFileSync(candidate, 'utf8').includes("@include('marketing-nav')")))
+              expect(idsIn(readFileSync(view, 'utf8')), `${relative(root, view)} -> #main-content`).toContain(fragment)
+          }
+          else {
+            expect(ownIds, `${relative(root, file)} -> ${href}`).toContain(fragment)
+          }
+        }
+        else if (path === '/') {
           expect(homeIds, `${relative(root, file)} -> ${href}`).toContain(fragment)
+        }
       }
     }
   })

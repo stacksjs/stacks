@@ -31,6 +31,11 @@ declare const more: BlogCard[]
       @endif
       <span class="post-author">{{ post.author }}</span>
     </div>
+    @if (post.image)
+      <figure class="post-cover">
+        <img src="{{ post.image }}" alt="{{ post.imageAlt }}" loading="eager" decoding="async">
+      </figure>
+    @endif
   </header>
 
   <div class="post-layout">

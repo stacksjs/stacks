@@ -76,7 +76,7 @@ const total = comparisons.length
     <div class="site-content">
       @include('marketing-nav')
 
-      <main>
+      <main id="main-content">
         <section class="page-hero page-hero--solo site-shell">
           <div>
             <span class="kicker">Compare</span>
