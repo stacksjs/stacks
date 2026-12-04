@@ -148,6 +148,13 @@ function stacksConnectionAuthorizer(config: ServerConfig): NonNullable<ServerCon
       const result = await config.authorizeConnection(req, resolvedUser)
       if (result === true)
         return { ok: true, user: resolvedUser, data: accepted.data } satisfies ConnectionAuthorizationResult
+      if (result && typeof result === 'object' && result.ok) {
+        return {
+          ...result,
+          user: result.user !== undefined ? result.user : resolvedUser,
+          data: result.data !== undefined ? result.data : accepted.data,
+        } satisfies ConnectionAuthorizationResult
+      }
       return result
     }
 

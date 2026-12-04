@@ -228,13 +228,32 @@ function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearc
     ? { bool: { must: [textQuery], filter: filters } }
     : textQuery
 
+  const normalizeSortEntry = (entry: unknown): unknown => {
+    if (typeof entry === 'string') {
+      const idx = entry.lastIndexOf(':')
+      if (idx > 0) {
+        const field = entry.slice(0, idx)
+        const dir = entry.slice(idx + 1).toLowerCase()
+        if (dir === 'asc' || dir === 'desc') {
+          assertSafeField('opensearch', field)
+          return { [field]: { order: dir } }
+        }
+      }
+      assertSafeField('opensearch', entry)
+      return { [entry]: { order: 'asc' } }
+    }
+    return entry
+  }
+
   const callerSort = sort
     ? (isObjectFilter(sort)
         ? Object.entries(sort).map(([field, dir]) => {
             assertSafeField('opensearch', field)
             return { [field]: { order: String(dir).toLowerCase() === 'desc' ? 'desc' : 'asc' } }
           })
-        : sort)
+        : Array.isArray(sort)
+          ? sort.map(normalizeSortEntry)
+          : [normalizeSortEntry(sort)])
     : undefined
   const sortRules = geoRules.sort
     ? [...(callerSort === undefined ? [] : Array.isArray(callerSort) ? callerSort : [callerSort]), geoRules.sort]

@@ -64,16 +64,22 @@ export class Broadcast {
       return
     }
 
+    const baseChannel = channel.replace(/^(?:private|presence)-/, '')
     let channelName = channel
-    if (type === 'private' && !channel.startsWith('private-')) {
-      channelName = `private-${channel}`
+    if (type === 'private') {
+      channelName = `private-${baseChannel}`
     }
-    else if (type === 'presence' && !channel.startsWith('presence-')) {
-      channelName = `presence-${channel}`
+    else if (type === 'presence') {
+      channelName = `presence-${baseChannel}`
     }
 
     try {
-      server.broadcast(channelName, event, data)
+      const maybePromise = server.broadcast(channelName, event, data) as unknown
+      if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
+        ;(maybePromise as Promise<unknown>).catch((err) => {
+          log.error(`[Broadcast] Failed to broadcast event '${event}' to channel '${channelName}':`, err)
+        })
+      }
     }
     catch (err) {
       log.error(`[Broadcast] Failed to broadcast event '${event}' to channel '${channelName}':`, err)

@@ -444,8 +444,10 @@ export async function indexExists(indexName: string): Promise<boolean> {
     await request('GET', `${indexPath(indexName)}/settings`)
     return true
   }
-  catch {
-    return false
+  catch (error) {
+    if (isNotFound(error))
+      return false
+    throw error
   }
 }
 
@@ -1225,7 +1227,7 @@ async function addDocument(indexName: string, document: Record<string, unknown>)
   const object = withObjectId(document)
   const task = object.objectID == null
     ? await saveObject(indexName, object)
-    : await saveObject(indexName, object, encodeURIComponent(String(object.objectID)))
+    : await saveObject(indexName, object, String(object.objectID))
   return toTask(indexName, 'documentAdditionOrUpdate', task)
 }
 
@@ -1252,11 +1254,11 @@ async function updateDocuments(indexName: string, documents: DocumentOptions[]):
 
 async function getDocument(indexName: string, id: number | string, fields?: any): Promise<any> {
   const list: string[] | undefined = Array.isArray(fields) ? fields : Array.isArray(fields?.fields) ? fields.fields : undefined
-  return await getObject(indexName, encodeURIComponent(String(id)), list)
+  return await getObject(indexName, String(id), list)
 }
 
 async function driverDeleteDocument(indexName: string, id: number): Promise<EnqueuedTask> {
-  return toTask(indexName, 'documentDeletion', await deleteObject(indexName, encodeURIComponent(String(id))))
+  return toTask(indexName, 'documentDeletion', await deleteObject(indexName, String(id)))
 }
 
 async function deleteDocuments(indexName: string, filters: string | string[]): Promise<EnqueuedTask> {

@@ -50,6 +50,13 @@ export async function resolvePublishedPage(siteId: number, rawPath: string): Pro
   if (!row)
     return null
 
+  // Enforce published_at <= now so future-dated / scheduled rows never serve publicly.
+  if (row.published_at) {
+    const publishedMs = new Date(row.published_at).getTime()
+    if (Number.isNaN(publishedMs) || publishedMs > Date.now())
+      return null
+  }
+
   return {
     id: Number(row.id),
     siteId: Number(row.site_id),

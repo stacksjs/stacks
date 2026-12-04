@@ -214,16 +214,22 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
   // every path that changed, the page's own included.
   if (current.path && current.path !== path) {
     const moves = [{ fromPath: current.path, toPath: path }]
+    const prefix = current.path === '/' ? '/' : `${current.path}/`
+    const escapedPrefix = prefix.replace(/[\\%_]/g, ch => `\\${ch}`)
 
-    const descendants = await db
+    const candidates = await db
       .selectFrom('pages')
       .where('site_id', '=', siteId)
-      .where('path', 'like', `${current.path}/%`)
+      .where('path', 'like', `${escapedPrefix}%`)
       .select(['id', 'path'])
       .execute() as { id: number, path: string }[]
 
+    // Filter in JS as well so SQL LIKE dialects without default '\' escape never rewrite unrelated siblings.
+    const descendants = candidates.filter(row => row.id !== pageId && row.path.startsWith(prefix))
+
     for (const descendant of descendants) {
-      const nextPath = path + descendant.path.slice(current.path.length)
+      const suffix = descendant.path.slice(prefix.length)
+      const nextPath = path === '/' ? `/${suffix}` : `${path}/${suffix}`
       await db
         .updateTable('pages')
         .set({ path: nextPath, updated_at: now })

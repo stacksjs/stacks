@@ -1,7 +1,8 @@
 import type { BlogConfig } from '../../../../config/blog'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { path as p } from '@stacksjs/path'
+import { safeUrl } from './markdown'
 
 export interface BuildBlogOptions {
   config: BlogConfig
@@ -34,9 +35,13 @@ interface AuthorRow {
   social_links?: string | null
 }
 
+const SAFE_BLOG_SLUG = /^[A-Za-z0-9][\w-]{0,199}$/
+
 function getSlug(post: PostRow): string {
   if (post.slug && typeof post.slug === 'string' && post.slug !== 'null') {
-    return post.slug
+    const trimmed = post.slug.trim()
+    if (SAFE_BLOG_SLUG.test(trimmed))
+      return trimmed
   }
   return `post-${post.id}`
 }
@@ -95,8 +100,12 @@ function renderMarkdownish(text: string): string {
     str = str.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     // Inline code: `text`
     str = str.replace(/`([^`]+)`/g, '<code>$1</code>')
-    // Links: [text](url)
-    str = str.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+    // Links: [text](url) — validate scheme to block javascript:/data: XSS
+    str = str.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, rawUrl: string) => {
+      const unescaped = rawUrl.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;/g, '\'').trim()
+      const safe = safeUrl(unescaped, 'link')
+      return safe ? `<a href="${escapeHtml(safe)}">${label}</a>` : label
+    })
     return str
   }
 
@@ -271,7 +280,10 @@ async function fetchAuthors(): Promise<AuthorRow[]> {
 }
 
 function generateLayout(config: BlogConfig, title: string, content: string, _options?: { isPost?: boolean }): string {
-  const pageTitle = title === config.title ? config.title : `${escapeHtml(title)} | ${escapeHtml(config.title)}`
+  const pageTitle = title === config.title ? escapeHtml(config.title) : `${escapeHtml(title)} | ${escapeHtml(config.title)}`
+  const primaryColor = /^#[0-9a-f]{3,8}$|^(?:rgb|hsl)a?\([\d\s.,/%+-]+\)$|^[a-z]{3,20}$/i.test(String(config.theme.primaryColor ?? '').trim())
+    ? String(config.theme.primaryColor).trim()
+    : '#2d5938'
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -285,7 +297,7 @@ function generateLayout(config: BlogConfig, title: string, content: string, _opt
     ${blogFontFaces()}
 
     :root {
-      --primary: ${config.theme.primaryColor};
+      --primary: ${primaryColor};
       --primary-hover: #24472d;
       --primary-soft: #e4ead8;
       --primary-deep: #18351f;
@@ -748,7 +760,7 @@ function generateLayout(config: BlogConfig, title: string, content: string, _opt
     <nav>
       <a href="/">Posts</a>
       ${config.enableRss ? '<a href="/feed.xml">RSS</a>' : ''}
-      ${config.social.github ? `<a href="https://github.com/${config.social.github}" target="_blank" rel="noopener">GitHub</a>` : ''}
+      ${config.social.github ? `<a href="https://github.com/${encodeURIComponent(config.social.github)}" target="_blank" rel="noopener">GitHub</a>` : ''}
     </nav>
   </header>
   <main class="container">
@@ -932,9 +944,11 @@ function generateSitemap(posts: PostRow[], _config: BlogConfig, origin: string):
   const urls = posts.map((post) => {
     const slug = getSlug(post)
     const lastmod = post.updated_at || post.published_at || ''
+    const lastmodDate = lastmod ? new Date(lastmod) : null
+    const lastmodIso = lastmodDate && !Number.isNaN(lastmodDate.getTime()) ? lastmodDate.toISOString().split('T')[0] : ''
     return `  <url>
     <loc>${origin}/posts/${escapeXml(slug)}/</loc>
-    ${lastmod ? `<lastmod>${new Date(lastmod).toISOString().split('T')[0]}</lastmod>` : ''}
+    ${lastmodIso ? `<lastmod>${lastmodIso}</lastmod>` : ''}
     <changefreq>weekly</changefreq>
   </url>`
   }).join('\n')
@@ -1022,6 +1036,7 @@ export async function buildBlogSite(options: BuildBlogOptions): Promise<void> {
   }
 
   // Generate individual post pages
+  const postsRoot = resolve(outDir, 'posts')
   const generatedSlugs = new Set<string>()
   for (const post of posts) {
     const slug = getSlug(post)
@@ -1030,7 +1045,8 @@ export async function buildBlogSite(options: BuildBlogOptions): Promise<void> {
     if (generatedSlugs.has(slug)) continue
     generatedSlugs.add(slug)
 
-    const postDir = join(outDir, 'posts', slug)
+    const postDir = resolve(postsRoot, slug)
+    if (!postDir.startsWith(`${postsRoot}${sep}`)) continue
     ensureDir(postDir)
 
     const author = post.author_id ? authors.get(post.author_id) : undefined
