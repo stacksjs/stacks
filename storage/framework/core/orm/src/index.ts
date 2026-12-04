@@ -31,6 +31,9 @@ export {
 // Audit trait public API: setAuditUser is the queue/cron escape hatch for
 // attributing audit rows to a user when there's no current HTTP request.
 export { setAuditUser, createAuditMethods } from './traits/audit'
+// The activity feed's explicit entries: what is not a plain model write.
+export { logActivity } from './traits/activity-log'
+export type { ActivityEntry } from './traits/activity-log'
 
 // The polymorphic trait factories, alongside audit's. `define-model` already
 // pulls these in, and they are the documented surface for the trait methods —

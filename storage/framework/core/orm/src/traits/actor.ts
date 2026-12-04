@@ -15,13 +15,19 @@ import { log } from '@stacksjs/logging'
  * Matched case-insensitively against the attribute name, compiled once rather
  * than re-parsed per row.
  */
-const SENSITIVE_FIELD_PATTERNS = [
+export const SENSITIVE_FIELD_PATTERNS: readonly RegExp[] = [
   /^password$/i,
-  /^password_hash$/i,
-  /^api_key$/i,
+  /^secret$/i,
+  /^token$/i,
+  /api_key$/i,
+  /private_key$/i,
+  /secret_key$/i,
   /_token$/i,
   /_secret$/i,
-  /^remember_token$/i,
+  // Digests of credentials (`password_hash`, `token_hash`, `key_hash`) still
+  // let an attacker test guesses offline.
+  /_hash$/i,
+  /recovery_codes$/i,
 ]
 
 /**
@@ -91,6 +97,25 @@ export async function resolveRequestTrailActorId(): Promise<number | string | nu
     const request = getCurrentRequest() as { _authenticatedUser?: { id?: number | string }, user?: { id?: number | string }, _user?: { id?: number | string } } | null | undefined
     const support = (request as unknown as Record<symbol, { actorId?: number }> | undefined)?.[Symbol.for('stacks.auth.impersonation')]
     return support?.actorId ?? request?._authenticatedUser?.id ?? request?.user?.id ?? request?._user?.id ?? null
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * The id the router gave the current request (`X-Request-Id`, echoed in its
+ * response and logs), so a trail row can be matched to the request that wrote
+ * it. Null outside a request.
+ */
+export async function resolveTrailRequestId(): Promise<string | null> {
+  try {
+    const mod = await import('@stacksjs/router').catch(() => null)
+    const getCurrentRequest = (mod as { getCurrentRequest?: () => unknown } | null)?.getCurrentRequest
+    if (typeof getCurrentRequest !== 'function')
+      return null
+    const id = (getCurrentRequest() as { _requestId?: unknown } | null | undefined)?._requestId
+    return typeof id === 'string' && id !== '' ? id.slice(0, 100) : null
   }
   catch {
     return null

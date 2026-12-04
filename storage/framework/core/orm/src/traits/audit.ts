@@ -45,23 +45,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
-import { resolveRequestTrailActorId } from './actor'
+import { resolveRequestTrailActorId, SENSITIVE_FIELD_PATTERNS } from './actor'
 import type { TrailHooks } from './trail-scope'
 import { inStaticTrailWrite, originalAttributes, runStaticTrailWrite } from './trail-scope'
-
-/**
- * Field-name patterns whose values should never end up in an audit row.
- * Matching is case-insensitive against the attribute name. Compiled once
- * to avoid re-parsing the regex per row.
- */
-const SENSITIVE_FIELD_PATTERNS = [
-  /^password$/i,
-  /^password_hash$/i,
-  /^api_key$/i,
-  /_token$/i,
-  /_secret$/i,
-  /^remember_token$/i,
-]
 
 const AUDITS_TABLE = 'model_audits'
 

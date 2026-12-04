@@ -47,6 +47,12 @@ describe('selectLoggedProperties', () => {
     expect(logged).toEqual({ name: 'Ada' })
   })
 
+  it('never records a secret, a token, a credential digest or recovery codes', () => {
+    const logged = selectLoggedProperties({ name: 'k', secret: 's', token: 't', token_hash: 'h', key_hash: 'h', private_key: 'p', two_factor_recovery_codes: 'c', stripe_api_key: 'x' }, {})
+
+    expect(logged).toEqual({ name: 'k' })
+  })
+
   it('drops the attributes the model declared hidden', () => {
     expect(selectLoggedProperties(row, {}, ['email'])).not.toHaveProperty('email')
   })

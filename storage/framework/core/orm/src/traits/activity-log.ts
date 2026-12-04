@@ -45,7 +45,9 @@
 import { sqlDateTime } from '@stacksjs/database/runtime'
 import type { TrailHooks } from './trail-scope'
 import { inStaticTrailWrite, runStaticTrailWrite } from './trail-scope'
-import { redactSensitive, reportTrailFailure, resolveTrailActorId, resolveTrailIp } from './actor'
+import { log as logger } from '@stacksjs/logging'
+import { originalAttributes } from './trail-scope'
+import { redactSensitive, reportTrailFailure, resolveTrailActorId, resolveTrailIp, resolveTrailRequestId } from './actor'
 
 const ACTIVITIES_TABLE = 'activities'
 
@@ -128,7 +130,7 @@ export function describeActivity(modelName: string, event: ActivityEvent, id: nu
  * round - `activities` is a feed, not a ledger the application depends on. A
  * failure is reported once, by name, rather than swallowed.
  */
-export async function writeActivityRow(payload: {
+export interface ActivityRow {
   type: string
   description: string
   subject_type: string
@@ -137,24 +139,130 @@ export async function writeActivityRow(payload: {
   causer: string | null
   user_id: number | string | null
   ip_address: string | null
-}): Promise<void> {
+  /** The team the subject belongs to, so a team can read its own feed. */
+  team_id?: number | null
+  /** The router's id for the request that wrote it (`X-Request-Id`). */
+  request_id?: string | null
+  /** On an update: each attribute that changed, `{ from, to }`. */
+  changes?: Record<string, { from: unknown, to: unknown }> | null
+}
+
+/** The columns added after the feed first shipped; an app that has not migrated yet lacks them. */
+const LATER_COLUMNS = ['team_id', 'request_id', 'changes'] as const
+let warnedAboutColumns = false
+
+function isMissingColumn(error: unknown): boolean {
+  const message = String((error as { message?: unknown })?.message ?? '')
+  return /no such column|has no column named|unknown column|column .* does not exist/i.test(message)
+}
+
+export async function writeActivityRow(payload: ActivityRow): Promise<void> {
+  const row: Record<string, unknown> = {
+    type: payload.type,
+    description: payload.description,
+    subject_type: payload.subject_type,
+    subject_id: payload.subject_id,
+    causer: payload.causer,
+    properties: payload.properties ? JSON.stringify(payload.properties) : null,
+    ip_address: payload.ip_address,
+    user_id: payload.user_id,
+    created_at: sqlDateTime(),
+  }
+  if (payload.team_id != null)
+    row.team_id = payload.team_id
+  if (payload.request_id != null)
+    row.request_id = payload.request_id
+  if (payload.changes && Object.keys(payload.changes).length > 0)
+    row.changes = JSON.stringify(payload.changes)
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    await db.insertInto(ACTIVITIES_TABLE).values({
-      type: payload.type,
-      description: payload.description,
-      subject_type: payload.subject_type,
-      subject_id: payload.subject_id,
-      causer: payload.causer,
-      properties: payload.properties ? JSON.stringify(payload.properties) : null,
-      ip_address: payload.ip_address,
-      user_id: payload.user_id,
-      created_at: sqlDateTime(),
-    } as Record<string, unknown>).executeTakeFirst()
+    try {
+      await db.insertInto(ACTIVITIES_TABLE).values(row).executeTakeFirst()
+    }
+    catch (error) {
+      // An app on an older `activities` table still gets its feed row, without
+      // the columns it has yet to migrate, and is told once how to get them.
+      if (!isMissingColumn(error) || !LATER_COLUMNS.some(column => column in row))
+        throw error
+      if (!warnedAboutColumns) {
+        warnedAboutColumns = true
+        logger.warn('[orm] activities is missing team_id, request_id or changes; run `buddy migrate` to record them.')
+      }
+      for (const column of LATER_COLUMNS)
+        delete row[column]
+      await db.insertInto(ACTIVITIES_TABLE).values(row).executeTakeFirst()
+    }
   }
   catch (error) {
     reportTrailFailure('activity', `${payload.subject_type}#${String(payload.subject_id)}`, error)
   }
+}
+
+/** Each logged attribute whose value differs from before the write, as `{ from, to }`. */
+export function activityChanges(
+  before: Record<string, unknown> | null | undefined,
+  after: Record<string, unknown> | null | undefined,
+): Record<string, { from: unknown, to: unknown }> | null {
+  if (!before || !after)
+    return null
+  const changes: Record<string, { from: unknown, to: unknown }> = {}
+  for (const key of Object.keys(after)) {
+    if (key === 'updated_at' || !(key in before))
+      continue
+    const from = before[key]
+    const to = after[key]
+    if (from !== to && String(from ?? '') !== String(to ?? ''))
+      changes[key] = { from, to }
+  }
+  return changes
+}
+
+/** A `team_id` attribute as a team id, when the subject carries one. */
+function teamIdOf(attributes: Record<string, unknown> | null | undefined): number | null {
+  const value = Number(attributes?.team_id ?? attributes?.teamId)
+  return Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+export interface ActivityEntry {
+  /** What happened, `noun.verb`: `api_key.rotated`, `team.ownership_transferred`. */
+  type: string
+  /** A sentence for people; defaults to the type. */
+  description?: string
+  /** What it happened to. */
+  subject?: { type: string, id: number | string | null }
+  /** The team whose feed it belongs in. */
+  teamId?: number | null
+  /** Extra detail. Credentials are dropped, as from every feed row. */
+  properties?: Record<string, unknown> | null
+  changes?: Record<string, { from: unknown, to: unknown }> | null
+  /**
+   * Who did it. Defaults to the signed-in user (`User:<id>`); pass `'system'`
+   * for a job, a webhook or a command acting on its own.
+   */
+  causer?: string | null
+}
+
+/**
+ * Write a feed row for something that is not a plain model write: a key shown
+ * once, a password confirmed, ownership handed over, a plan changed by a
+ * webhook. Same table, redaction, actor, address and request id as the trait.
+ */
+export async function logActivity(entry: ActivityEntry): Promise<void> {
+  const actorId = await resolveTrailActorId()
+  const causer = entry.causer !== undefined ? entry.causer : (actorId == null ? null : `User:${String(actorId)}`)
+  await writeActivityRow({
+    type: entry.type,
+    description: entry.description ?? entry.type,
+    subject_type: entry.subject?.type ?? '',
+    subject_id: entry.subject?.id ?? null,
+    properties: redactSensitive(entry.properties ?? null),
+    causer,
+    user_id: causer === 'system' ? null : actorId,
+    ip_address: await resolveTrailIp(),
+    team_id: entry.teamId ?? null,
+    request_id: await resolveTrailRequestId(),
+    changes: entry.changes ?? null,
+  })
 }
 
 /**
@@ -170,10 +278,13 @@ export async function recordActivity(context: {
   primaryKey: string
   options: ActivityLogOptions
   hidden?: readonly string[]
+  /** On an update, the attributes before it, so the row says what changed. */
+  previous?: Record<string, unknown> | null
 }): Promise<void> {
   const { attributes, event, modelName, options, primaryKey } = context
   const id = (attributes?.[primaryKey] as number | string | undefined) ?? null
   const actorId = await resolveTrailActorId()
+  const properties = selectLoggedProperties(attributes, options, context.hidden)
 
   await writeActivityRow({
     // `user.created`, matching the event names `observe` dispatches and the
@@ -182,10 +293,13 @@ export async function recordActivity(context: {
     description: describeActivity(modelName, event, id),
     subject_type: modelName,
     subject_id: id,
-    properties: selectLoggedProperties(attributes, options, context.hidden),
+    properties,
     causer: actorId == null ? null : `User:${String(actorId)}`,
     user_id: actorId,
     ip_address: await resolveTrailIp(),
+    team_id: teamIdOf(attributes),
+    request_id: await resolveTrailRequestId(),
+    changes: event === 'updated' ? activityChanges(selectLoggedProperties(context.previous, options, context.hidden), properties) : null,
   })
 }
 
@@ -232,8 +346,8 @@ export function applyActivityLog(
   const readRow = async (id: number | string): Promise<Record<string, unknown> | null> =>
     typeof model.find === 'function' ? plainAttributes(await model.find(id)) : null
 
-  const log = async (event: ActivityEvent, attributes: Record<string, unknown> | null): Promise<void> => {
-    await recordActivity({ modelName, event, attributes, primaryKey, options, hidden })
+  const log = async (event: ActivityEvent, attributes: Record<string, unknown> | null, previous: Record<string, unknown> | null = null): Promise<void> => {
+    await recordActivity({ modelName, event, attributes, primaryKey, options, hidden, previous })
   }
 
   const originalCreate = baseModel.create
@@ -263,8 +377,10 @@ export function applyActivityLog(
   if (typeof originalUpdate === 'function') {
     baseModel.update = async function (id: number | string, data: Record<string, unknown>) {
       return await runStaticTrailWrite(modelName, async () => {
+        // Read first, so the row can say what each changed attribute was.
+        const previous = await readRow(id)
         const result = await (originalUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
-        await log('updated', plainAttributes(result) ?? await readRow(id))
+        await log('updated', plainAttributes(result) ?? await readRow(id), previous)
         return result
       })
     }
@@ -302,14 +418,27 @@ export function activityLogHooks(
 ): TrailHooks {
   if (modelName === 'Activity')
     return {}
-  const log = async (event: ActivityEvent, model: unknown): Promise<void> => {
+  const before = new WeakMap<object, Record<string, unknown>>()
+  const log = async (event: ActivityEvent, model: unknown, previous: Record<string, unknown> | null = null): Promise<void> => {
     if (inStaticTrailWrite(modelName))
       return
-    await recordActivity({ modelName, event, attributes: plainAttributes(model), primaryKey, options, hidden })
+    await recordActivity({ modelName, event, attributes: plainAttributes(model), primaryKey, options, hidden, previous })
   }
   return {
     afterCreate: model => log('created', model),
-    afterUpdate: model => log('updated', model),
+    beforeUpdate: (model) => {
+      if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
+        return
+      const original = originalAttributes(model)
+      if (original)
+        before.set(model, original)
+    },
+    afterUpdate: async (model) => {
+      const previous = model && typeof model === 'object' ? before.get(model) ?? null : null
+      if (model && typeof model === 'object')
+        before.delete(model)
+      await log('updated', model, previous)
+    },
     afterDelete: model => log('deleted', model),
   }
 }

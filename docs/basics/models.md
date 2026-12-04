@@ -235,6 +235,44 @@ traits: {
 
 ```
 
+### Activity Feed
+
+`useActivityLog: true` writes an `activities` row for each create, update and
+delete: what happened (`api_key.updated`), to which record, by whom
+(`User:<id>`), from which address. Narrow what a row records with
+`useActivityLog: { logOnly: ['name'] }`, `include` or `exclude`.
+
+Each row also carries:
+
+| Column | Holds |
+|---|---|
+| `team_id` | The subject's `team_id`, so a team can read its own feed |
+| `request_id` | The router's id for the request that wrote it (`X-Request-Id`), to find it in the logs |
+| `changes` | On an update, each logged attribute that changed, as `{ "name": { "from": "a", "to": "b" } }` |
+
+For something that is not a plain model write (a key shown once, ownership
+handed over, a plan changed by a webhook), file the row yourself:
+
+```typescript
+import { logActivity } from '@stacksjs/orm'
+
+await logActivity({
+  type: 'subscription.plan_changed',
+  subject: { type: 'Subscription', id: subscription.id },
+  teamId: subscription.team_id,
+  properties: { from: 'pro', to: 'business' },
+  causer: 'system', // a job or webhook; omit to record the signed-in user
+})
+```
+
+A feed row never records a credential: attributes named `password`, `secret`,
+`token`, `*_token`, `*_secret`, `*api_key`, `*private_key`, `*secret_key`,
+`*_hash` or `*recovery_codes` are dropped, as are the model's `hidden`
+attributes, whatever the selectors say. `useAudit` drops the same names.
+
+An app whose `activities` table predates `team_id`, `request_id` and `changes`
+keeps writing rows without them, and logs once that `buddy migrate` adds them.
+
 ### API Trait Configuration
 
 Generate RESTful API routes automatically:
