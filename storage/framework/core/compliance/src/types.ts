@@ -57,6 +57,8 @@ export interface ComplianceInputs {
   }
   /** Days of daily log files kept; 0 keeps every file. */
   logRetentionDays: number
+  /** Days audit rows are kept before the daily prune deletes them; 0 keeps every row. */
+  auditRetentionDays: number
   /**
    * Each env file committed to git, with the secret-shaped keys it holds in
    * plaintext. Null when the project is not a git repository.

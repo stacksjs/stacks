@@ -4,7 +4,7 @@
  *
  * Each value comes from the code that acts on it, so a check reports what the
  * app does rather than a second reading of its config: the views server's own
- * header resolver, the logger's own retention rule, the backup command's own
+ * header resolver, the logger's own retention rules, the backup command's own
  * destination parser, the env scanner `buddy env:check` runs, and the model
  * registry the API routes load.
  */
@@ -92,7 +92,7 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
   const settings = config as unknown as Loose
-  const { resolveRetentionDays } = await import('@stacksjs/logging/retention')
+  const { resolveAuditRetentionDays, resolveRetentionDays } = await import('@stacksjs/logging/retention')
 
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
@@ -102,6 +102,8 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     identityModels: await identityModels(root),
     backup: await backup(settings),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
+    // What the daily audit prune uses: the app's profile, not a --profile override.
+    auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays }),
     committedEnv: await committedEnv(root),
   }
 }

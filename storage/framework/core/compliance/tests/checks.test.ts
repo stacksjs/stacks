@@ -18,6 +18,7 @@ function clean(): ComplianceInputs {
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: { destination: 's3://backups/db' },
     logRetentionDays: 400,
+    auditRetentionDays: 366,
     committedEnv: [{ file: '.env.production', plaintext: [] }],
   }
 }
@@ -32,7 +33,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -43,7 +44,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa', 'access-review'])
-    expect(report.summary).toEqual({ pass: 9, fail: 0, manual: 2 })
+    expect(report.summary).toEqual({ pass: 10, fail: 0, manual: 2 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -173,6 +174,19 @@ describe('each check', () => {
     inputs.logRetentionDays = 0
     expect(statusOf(inputs, 'log-retention', 'hipaa').status).toBe('pass')
   })
+
+  it('audit-retention: holds the standard\'s minimum, and 0 keeps every row (stacksjs/stacks#3611)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'audit-retention', 'soc2').status).toBe('pass')
+    expect(statusOf(inputs, 'audit-retention', 'soc2').detail).toContain('`buddy audit-log:verify`')
+    // The soc2 default is a year short of what HIPAA asks for.
+    expect(statusOf(inputs, 'audit-retention', 'hipaa').status).toBe('fail')
+    expect(statusOf(inputs, 'audit-retention', 'hipaa').fix).toContain('AUDIT_RETENTION_DAYS) to at least 2192')
+    inputs.auditRetentionDays = 2192
+    expect(statusOf(inputs, 'audit-retention', 'hipaa').status).toBe('pass')
+    inputs.auditRetentionDays = 0
+    expect(statusOf(inputs, 'audit-retention', 'hipaa')).toMatchObject({ status: 'pass', detail: 'Audit rows are never pruned. `buddy audit-log:verify` checks that none was edited or deleted.' })
+  })
 })
 
 describe('the text report', () => {
@@ -187,7 +201,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('8 passed, 1 failed, 2 to check by hand')
+    expect(text).toContain('9 passed, 1 failed, 2 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })

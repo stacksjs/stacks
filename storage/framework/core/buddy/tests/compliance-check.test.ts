@@ -96,7 +96,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -106,6 +106,15 @@ describe('buddy compliance:check', () => {
   it('fails a known gap by id, and exits non-zero', () => {
     const run = check(project({ 'config/logging.ts': 'export default { retentionDays: 14 }\n' }), ['--json'])
     expect([run.code, failed(run)]).toEqual([1, ['log-retention']])
+  }, 60_000)
+
+  it('reads the audit retention the daily prune uses (stacksjs/stacks#3611)', () => {
+    // Unset, the soc2 profile fills in 366 days.
+    expect(report(check(clean, ['--json'])).checks.find(check => check.id === 'audit-retention')?.detail).toContain('kept 366 days')
+    const short = check(clean, ['--json'], { AUDIT_RETENTION_DAYS: '30' })
+    expect([short.code, failed(short)]).toEqual([1, ['audit-retention']])
+    const configured = check(project({ 'config/logging.ts': 'export default { retentionDays: 400, auditRetentionDays: 0 }\n' }), ['--json'])
+    expect([configured.code, report(configured).checks.find(check => check.id === 'audit-retention')?.detail]).toEqual([0, 'Audit rows are never pruned. `buddy audit-log:verify` checks that none was edited or deleted.'])
   }, 60_000)
 
   it('reads the env, models and committed files it reports on', () => {
@@ -126,7 +135,8 @@ describe('buddy compliance:check', () => {
   it('holds the project to --profile, and says what config sets', () => {
     const run = check(clean, ['--profile', 'hipaa', '--json'], { DB_BACKUP_DESTINATION: 's3://env-backups/db' })
     const result = report(run)
-    expect([run.code, result.profile, result.configured, failed(run)]).toEqual([1, 'hipaa', 'soc2', ['log-retention']])
+    // The app's own soc2 retentions are a year, short of HIPAA's six.
+    expect([run.code, result.profile, result.configured, failed(run)]).toEqual([1, 'hipaa', 'soc2', ['log-retention', 'audit-retention']])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://env-backups/db')
   }, 60_000)
 

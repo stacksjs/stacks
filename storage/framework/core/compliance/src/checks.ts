@@ -203,6 +203,22 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       )
     },
   },
+  {
+    id: 'audit-retention',
+    title: 'Audit records are kept long enough to audit',
+    soc2: ['CC7.2'],
+    hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    run: ({ auditRetentionDays }, profile) => {
+      const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
+      const verify = '`buddy audit-log:verify` checks that none was edited or deleted.'
+      if (auditRetentionDays === 0) return pass(`Audit rows are never pruned. ${verify}`)
+      if (auditRetentionDays >= minimum) return pass(`Audit rows are kept ${auditRetentionDays} days, then pruned daily; ${STANDARD_NAMES[profile]} asks for at least ${minimum}. ${verify}`)
+      return fail(
+        `Audit rows are kept ${auditRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
+        `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every row.`,
+      )
+    },
+  },
 ]
 
 export { STANDARD_NAMES }
