@@ -1,0 +1,128 @@
+{
+  "name": "@stacksjs/support-elements",
+  "type": "module",
+  "version": "0.75.777",
+  "description": "Framework independent HQ.support messenger and support elements compiled from stx.",
+  "author": "Chris Breuer <chris@stacksjs.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stacksjs/stacks.git",
+    "directory": "storage/framework/core/support-elements"
+  },
+  "homepage": "https://hq.support/docs/stacks",
+  "publishConfig": {
+    "access": "public"
+  },
+  "stacks": {
+    "kind": "web-components",
+    "sources": [
+      "src/components/help-search.stx",
+      "src/components/launcher.stx",
+      "src/components/messenger.stx",
+      "src/components/ticket-form.stx",
+      "src/components/ticket-status.stx"
+    ]
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/bundle.js",
+      "default": "./dist/bundle.js"
+    },
+    "./loader": {
+      "types": "./dist/loader.d.ts",
+      "import": "./dist/loader.js",
+      "default": "./dist/loader.js"
+    },
+    "./loader.js": {
+      "types": "./dist/loader.d.ts",
+      "import": "./dist/loader.js",
+      "default": "./dist/loader.js"
+    },
+    "./ssr": {
+      "types": "./dist/ssr.d.ts",
+      "import": "./dist/ssr.js",
+      "default": "./dist/ssr.js"
+    },
+    "./ssr.js": {
+      "types": "./dist/ssr.d.ts",
+      "import": "./dist/ssr.js",
+      "default": "./dist/ssr.js"
+    },
+    "./custom-elements.json": "./dist/custom-elements.json",
+    "./hq-support-help-search": {
+      "types": "./dist/hq-support-help-search.d.ts",
+      "import": "./dist/hq-support-help-search.js",
+      "default": "./dist/hq-support-help-search.js"
+    },
+    "./hq-support-help-search.js": {
+      "types": "./dist/hq-support-help-search.d.ts",
+      "import": "./dist/hq-support-help-search.js",
+      "default": "./dist/hq-support-help-search.js"
+    },
+    "./hq-support-help-search.css": "./dist/hq-support-help-search.css",
+    "./hq-support-launcher": {
+      "types": "./dist/hq-support-launcher.d.ts",
+      "import": "./dist/hq-support-launcher.js",
+      "default": "./dist/hq-support-launcher.js"
+    },
+    "./hq-support-launcher.js": {
+      "types": "./dist/hq-support-launcher.d.ts",
+      "import": "./dist/hq-support-launcher.js",
+      "default": "./dist/hq-support-launcher.js"
+    },
+    "./hq-support-launcher.css": "./dist/hq-support-launcher.css",
+    "./hq-support-messenger": {
+      "types": "./dist/hq-support-messenger.d.ts",
+      "import": "./dist/hq-support-messenger.js",
+      "default": "./dist/hq-support-messenger.js"
+    },
+    "./hq-support-messenger.js": {
+      "types": "./dist/hq-support-messenger.d.ts",
+      "import": "./dist/hq-support-messenger.js",
+      "default": "./dist/hq-support-messenger.js"
+    },
+    "./hq-support-messenger.css": "./dist/hq-support-messenger.css",
+    "./hq-support-ticket-form": {
+      "types": "./dist/hq-support-ticket-form.d.ts",
+      "import": "./dist/hq-support-ticket-form.js",
+      "default": "./dist/hq-support-ticket-form.js"
+    },
+    "./hq-support-ticket-form.js": {
+      "types": "./dist/hq-support-ticket-form.d.ts",
+      "import": "./dist/hq-support-ticket-form.js",
+      "default": "./dist/hq-support-ticket-form.js"
+    },
+    "./hq-support-ticket-form.css": "./dist/hq-support-ticket-form.css",
+    "./hq-support-ticket-status": {
+      "types": "./dist/hq-support-ticket-status.d.ts",
+      "import": "./dist/hq-support-ticket-status.js",
+      "default": "./dist/hq-support-ticket-status.js"
+    },
+    "./hq-support-ticket-status.js": {
+      "types": "./dist/hq-support-ticket-status.d.ts",
+      "import": "./dist/hq-support-ticket-status.js",
+      "default": "./dist/hq-support-ticket-status.js"
+    },
+    "./hq-support-ticket-status.css": "./dist/hq-support-ticket-status.css"
+  },
+  "module": "dist/bundle.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "README.md",
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "bun build.ts",
+    "typecheck": "bun tsc --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@stacksjs/i18n": "workspace:*",
+    "@stacksjs/stx": "^0.2.983",
+    "better-dx": "^0.2.42"
+  },
+  "sideEffects": true
+}

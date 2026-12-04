@@ -1527,6 +1527,15 @@
         "better-dx": "^0.2.42",
       },
     },
+    "storage/framework/core/support-elements": {
+      "name": "@stacksjs/support-elements",
+      "version": "0.75.776",
+      "devDependencies": {
+        "@stacksjs/i18n": "workspace:*",
+        "@stacksjs/stx": "^0.2.983",
+        "better-dx": "^0.2.42",
+      },
+    },
     "storage/framework/core/telephony": {
       "name": "@stacksjs/telephony",
       "version": "0.75.777",
@@ -1964,6 +1973,8 @@
     "@stacksjs/stx": ["@stacksjs/stx@0.2.983", "", { "dependencies": { "@stacksjs/clapp": "^0.2.17", "@stacksjs/desktop": "0.2.983", "@stacksjs/sanitizer": "0.2.983", "@stacksjs/ts-css": "^0.3.29", "@stacksjs/ts-i18n": "^0.1.11", "acorn": "^8.16.0", "bunfig": "^0.15.21", "entities": "^6.0.1", "eslint-scope": "^9.1.2", "stx-router": "0.2.983", "ts-broadcasting": "^0.0.13", "ts-images": "^0.2.22", "ts-syntax-highlighter": "^0.2.1" }, "bin": { "stx": "./dist/cli.js" } }, "sha512-zwRj5umZXC2d2dvHTWYppolCR/VTcpKSuHU9G3ON/w3bQAgI5NwkQGgNrCbPuOFK/NYlQDeaAwSztYc2vmCIUg=="],
 
     "@stacksjs/support": ["@stacksjs/support@workspace:storage/framework/core/support"],
+
+    "@stacksjs/support-elements": ["@stacksjs/support-elements@workspace:storage/framework/core/support-elements"],
 
     "@stacksjs/telephony": ["@stacksjs/telephony@workspace:storage/framework/core/telephony"],
 

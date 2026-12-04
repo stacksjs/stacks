@@ -1489,6 +1489,15 @@
         "better-dx": "^0.2.42"
       }
     },
+    "storage/framework/core/support-elements": {
+      "name": "@stacksjs/support-elements",
+      "version": "0.75.776",
+      "devDependencies": {
+        "@stacksjs/i18n": "workspace:*",
+        "@stacksjs/stx": "^0.2.983",
+        "better-dx": "^0.2.42"
+      }
+    },
     "storage/framework/core/telephony": {
       "name": "@stacksjs/telephony",
       "version": "0.75.777",

@@ -1,0 +1,57 @@
+button:
+  about: Über
+  back: Zurück
+  go: Los
+  home: Startseite
+  toggle_dark: Dunkelmodus umschalten
+  toggle_langs: Sprachen ändern
+intro:
+  desc: Rapid Application Development
+  dynamic_route: Demo einer dynamischen Route
+  hi: 'Hi, {name}!'
+  aka: Auch bekannt als
+  whats_your_name: Wie heißt du?
+  not_found: Nicht gefunden
+
+messenger:
+  region: "Kundensupport"
+  heading: "Wie können wir helfen?"
+  introduction: "Schreiben Sie unserem Team."
+  close: "Support schließen"
+  conversation: "Unterhaltung"
+  loadEarlier: "Frühere Nachrichten anzeigen"
+  loadingEarlier: "Frühere Nachrichten werden geladen …"
+  retryEarlier: "Frühere Nachrichten erneut laden"
+  showLatest: "Neueste Nachrichten anzeigen"
+  welcome: "Ein wenig Kontext hilft."
+  context: "Erzählen Sie uns, woran Sie arbeiten und wo Sie Hilfe brauchen."
+  you: "Sie"
+  support: "Support"
+  typing: "Der Support schreibt gerade …"
+  message: "Ihre Nachricht"
+  messageRequired: "Geben Sie eine Nachricht ein."
+  placeholder: "Nachricht schreiben …"
+  powered: "Bereitgestellt von HQ.support"
+  sending: "Wird gesendet …"
+  connecting: "Verbindung wird hergestellt …"
+  send: "Nachricht senden"
+  launcher: "Support kontaktieren"
+  unread: "Ungelesene Nachrichten"
+  feedbackResponse: "Ihre Zufriedenheitsbewertung"
+  feedbackReceived: "Feedback erhalten"
+  questionRevision: "Frageversion {revision}"
+  rateConversation: "Bewerten Sie diese abgeschlossene Unterhaltung · Frageversion {revision}"
+  ratingScale: "1 = sehr unzufrieden · 5 = sehr zufrieden"
+  feedbackComment: "Optionaler Kommentar"
+  feedbackPlaceholder: "Was lief gut und was könnte besser sein?"
+  questionChanged: "Die Frage wurde geändert. Die ursprüngliche Frage und Ihr Entwurf bleiben erhalten. Prüfen Sie vor dem Senden die aktuelle Frage."
+  reviewQuestion: "Aktuelle Frage prüfen"
+  sendFeedback: "Feedback senden"
+  savingFeedback: "Feedback wird gespeichert …"
+  feedback: "Feedback zur Zufriedenheit"
+  checkFeedback: "Verfügbarkeit der Bewertung prüfen"
+  score1: "Sehr unzufrieden"
+  score2: "Unzufrieden"
+  score3: "Weder zufrieden noch unzufrieden"
+  score4: "Zufrieden"
+  score5: "Sehr zufrieden"

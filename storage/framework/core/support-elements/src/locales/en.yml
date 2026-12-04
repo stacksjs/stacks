@@ -1,0 +1,57 @@
+button:
+  about: About
+  back: Back
+  go: GO
+  home: Home
+  toggle_dark: Toggle dark mode
+  toggle_langs: Change languages
+intro:
+  desc: Rapid Application Development
+  dynamic_route: Demo of dynamic route
+  hi: 'Hi, {name}!'
+  aka: Also known as
+  whats_your_name: What’s your name?
+  not_found: Not found
+
+messenger:
+  region: "Customer support"
+  heading: "How can we help?"
+  introduction: "Send a message to the team."
+  close: "Close support"
+  conversation: "Conversation"
+  loadEarlier: "Show earlier messages"
+  loadingEarlier: "Loading earlier messages…"
+  retryEarlier: "Retry loading earlier messages"
+  showLatest: "Show latest messages"
+  welcome: "A little context goes a long way."
+  context: "Tell us what you are working on and where you got stuck."
+  you: "You"
+  support: "Support"
+  typing: "Support is typing…"
+  message: "Your message"
+  messageRequired: "Enter a message."
+  placeholder: "Write your message..."
+  powered: "Powered by HQ.support"
+  sending: "Sending…"
+  connecting: "Connecting…"
+  send: "Send message"
+  launcher: "Contact support"
+  unread: "Unread messages"
+  feedbackResponse: "Your satisfaction response"
+  feedbackReceived: "Feedback received"
+  questionRevision: "Question revision {revision}"
+  rateConversation: "Rate this resolved conversation · Question revision {revision}"
+  ratingScale: "1 = very dissatisfied · 5 = very satisfied"
+  feedbackComment: "Optional comment"
+  feedbackPlaceholder: "What worked, or what could improve?"
+  questionChanged: "The question changed. Your original question and draft are preserved. Review the current question before sending."
+  reviewQuestion: "Review current question"
+  sendFeedback: "Send feedback"
+  savingFeedback: "Saving feedback..."
+  feedback: "Satisfaction feedback"
+  checkFeedback: "Check feedback availability"
+  score1: "Very dissatisfied"
+  score2: "Dissatisfied"
+  score3: "Neither satisfied nor dissatisfied"
+  score4: "Satisfied"
+  score5: "Very satisfied"

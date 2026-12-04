@@ -6,6 +6,7 @@ interface WorkspaceManifest {
   name: string
   exports?: Record<string, ExportTarget>
   main?: string
+  stacks?: { kind?: string }
 }
 export interface WorkspacePackage {
   directory: string
@@ -38,7 +39,7 @@ function runtimeTarget(target: ExportTarget | undefined): string | null | undefi
 }
 
 /** Match published dist entries to their authored source, without consulting dist. */
-function sourceTarget(pkg: WorkspacePackage, target: string, core: string): string {
+function sourceTarget(pkg: WorkspacePackage, target: string, core: string): string | undefined {
   if (!target.startsWith('./') || target.split('/').includes('..')) throw new Error(`Invalid workspace export: ${pkg.manifest.name} -> ${target}`)
   const base = pkg.manifest.name === '@stacksjs/defaults' && target !== './package.json' ? join(dirname(core), 'defaults') : pkg.directory
   const path = resolve(base, target.replace(/^\.\/dist\//, './src/'))
@@ -50,7 +51,16 @@ function sourceTarget(pkg: WorkspacePackage, target: string, core: string): stri
   }
   const stem = path.replace(/\.js$/, '')
   const source = [path.endsWith('.js') ? `${stem}.ts` : path, `${stem}.tsx`, path].find(candidate => existsSync(candidate) && statSync(candidate).isFile())
-  if (!source) throw new Error(`Missing workspace export source: ${pkg.manifest.name} -> ${target}`)
+  if (!source) {
+    // Compiled stx web-component packages emit generated bundles, per-element
+    // modules, CSS, and custom-elements.json into dist/ from src/components/*.stx.
+    if (pkg.manifest.stacks?.kind === 'web-components') {
+      const indexEntry = resolve(base, 'src/index.ts')
+      if (target === './dist/bundle.js' && existsSync(indexEntry)) return indexEntry
+      return undefined
+    }
+    throw new Error(`Missing workspace export source: ${pkg.manifest.name} -> ${target}`)
+  }
   return source
 }
 
@@ -63,7 +73,8 @@ export function workspaceSourceAliases(core: string): Record<string, string> {
       const target = runtimeTarget(value)
       if (!target) continue
       if (subpath !== '.' && !subpath.startsWith('./')) throw new Error(`Invalid workspace export key: ${name} ${subpath}`)
-      aliases[name + (subpath === '.' ? '' : subpath.slice(1))] = sourceTarget(pkg, target, core)
+      const resolved = sourceTarget(pkg, target, core)
+      if (resolved) aliases[name + (subpath === '.' ? '' : subpath.slice(1))] = resolved
     }
   }
   const umbrella = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')) as WorkspaceManifest

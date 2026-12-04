@@ -15,6 +15,7 @@ const PACKAGE_SKILLS: Record<string, string> = {
   defaults: 'stacks-build',
   github: 'stacks-git',
   'model-meta': 'stacks-models',
+  'support-elements': 'stacks-support',
   tinker: 'stacks-repl',
   waf: 'stacks-security',
 }

@@ -93,6 +93,7 @@ Browser runtime bindings are documented separately in `stacks-auto-imports`.
 | `@stacksjs/storage` | [`stacks-storage`](../stacks-storage/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/index.ts) | 60 |
 | `@stacksjs/strings` | [`stacks-strings`](../stacks-strings/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/strings/src/index.ts) | 13 |
 | `@stacksjs/support` | [`stacks-support`](../stacks-support/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/index.ts) | 6 |
+| `@stacksjs/support-elements` | [`stacks-support`](../stacks-support/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts) | 1 |
 | `@stacksjs/telephony` | [`stacks-telephony`](../stacks-telephony/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/telephony/src/index.ts) | 5 |
 | `@stacksjs/testing` | [`stacks-testing`](../stacks-testing/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/testing/src/index.ts) | 29 |
 | `@stacksjs/tinker` | [`stacks-repl`](../stacks-repl/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/tinker/src/index.ts) | 4 |
@@ -913,6 +914,16 @@ Declared runtime exports: `SupportError`, `createAuthenticatedSupportSession`, `
 Local source modules: [src/server.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/src/server.ts).
 
 Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+
+### @stacksjs/support-elements
+
+Guidance: [`stacks-support`](../stacks-support/SKILL.md). Source: [storage/framework/core/support-elements/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/index.ts).
+
+Declared runtime exports: `createSupport`, `default`, `messengerDate`, `messengerDirection`, `messengerLocale`, `messengerText`, `support`, `supportElementTags`, `supportLayoutCss`.
+
+Local source modules: [src/functions/loader.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/functions/loader.ts), [src/functions/messenger-locale.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/src/functions/messenger-locale.ts).
+
+Evidence directory: [1 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/support-elements/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/telephony
 
