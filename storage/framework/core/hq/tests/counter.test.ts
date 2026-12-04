@@ -1,7 +1,7 @@
 import type { CounterStore, SqlClient } from '../src/meter'
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { createCounter, createMemoryCounterStore, droppedMeter, ensureUsageCountersTable, periodOf, sqlCounterStore, usageCountersMigrationSql } from '../src/meter'
+import { createCounter, createMemoryCounterStore, detectSqlDialect, droppedMeter, ensureUsageCountersTable, periodOf, sqlCounterStore, usageCountersMigrationSql } from '../src/meter'
 
 function sqlite(): SqlClient & { db: Database } {
   const db = new Database(':memory:')
@@ -207,5 +207,42 @@ describe('usage_counters schema and SQL store', () => {
     expect(seen[0]).toContain('VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP) ON CONFLICT (owner, meter, period) DO UPDATE SET used = usage_counters.used + EXCLUDED.used')
     expect(seen[1]).toContain('ON DUPLICATE KEY UPDATE used = used + VALUES(used)')
     expect(seen[2]).toContain('SELECT used FROM usage_counters WHERE owner = ? AND meter = ? AND period = ?')
+  })
+
+  test('with dialect auto, asks the database once which dialect it speaks', async () => {
+    // A real SQLite database answers the probe as SQLite.
+    const client = sqlite()
+    expect(await detectSqlDialect(client)).toBe('sqlite')
+    await ensureUsageCountersTable(client, { dialect: 'auto' })
+    const store = sqlCounterStore(client, { dialect: 'auto' })
+    expect(await store.add({ owner: '1', meter: 'm', period: '2026-01', delta: 3 })).toBe(3)
+
+    // Clients answering as PostgreSQL and MySQL would.
+    for (const [answer, spoken] of [[{ loose: true, ci: false }, 'postgres'], [{ loose: 1, ci: 1 }, 'mysql']] as const) {
+      const seen: string[] = []
+      const fake: SqlClient = { unsafe: async (sql) => { seen.push(sql); return sql.startsWith('SELECT (1') ? [answer] : [{ used: 1 }] } }
+      expect(await detectSqlDialect(fake)).toBe(spoken)
+      seen.length = 0
+      const auto = sqlCounterStore(fake, { dialect: 'auto' })
+      await auto.add({ owner: '1', meter: 'm', period: '2026-01', delta: 1 })
+      await auto.read({ owner: '1', meter: 'm', period: '2026-01' })
+      expect(seen.filter(sql => sql.startsWith('SELECT (1'))).toHaveLength(1)
+      expect(seen.some(sql => sql.includes(spoken === 'postgres' ? 'ON CONFLICT' : 'ON DUPLICATE KEY'))).toBe(true)
+    }
+  })
+
+  test('with dialect auto, a failed probe is asked again rather than remembered', async () => {
+    let up = false
+    const flaky: SqlClient = {
+      unsafe: async (sql) => {
+        if (!up)
+          throw new Error('connection refused')
+        return sql.startsWith('SELECT (1') ? [{ loose: 0, ci: 0 }] : [{ used: 2 }]
+      },
+    }
+    const store = sqlCounterStore(flaky, { dialect: 'auto' })
+    await expect(store.add({ owner: '1', meter: 'm', period: '2026-01', delta: 2 })).rejects.toThrow('connection refused')
+    up = true
+    expect(await store.add({ owner: '1', meter: 'm', period: '2026-01', delta: 2 })).toBe(2)
   })
 })

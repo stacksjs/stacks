@@ -1,12 +1,18 @@
 import type { CounterKey, CounterStore } from './counter'
-import type { SqlClient, SqlDialect } from './types'
-import { placeholder, runSql, tableName } from './sql'
+import type { SqlClient, SqlDialect, SqlDialectOption } from './types'
+import { dialectOf, placeholder, runSql, tableName } from './sql'
 
 export const USAGE_COUNTERS_TABLE = 'usage_counters'
 
 export interface UsageCountersSchemaOptions {
   table?: string
   dialect?: SqlDialect
+}
+
+export interface UsageCountersStoreOptions {
+  table?: string
+  /** `'auto'` asks the database on first use. Default `'sqlite'`. */
+  dialect?: SqlDialectOption
 }
 
 /**
@@ -50,8 +56,9 @@ export function usageCountersWidenPeriodSql(options: UsageCountersSchemaOptions 
 }
 
 /** Explicitly provision the table using the package-owned schema. */
-export async function ensureUsageCountersTable(client: SqlClient, options: UsageCountersSchemaOptions = {}): Promise<void> {
-  for (const sql of usageCountersMigrationSql(options))
+export async function ensureUsageCountersTable(client: SqlClient, options: UsageCountersStoreOptions = {}): Promise<void> {
+  const dialect = await dialectOf(client, options.dialect)()
+  for (const sql of usageCountersMigrationSql({ table: options.table, dialect }))
     await runSql(client, sql)
 }
 
@@ -64,20 +71,20 @@ export async function ensureUsageCountersTable(client: SqlClient, options: Usage
  * total, so the counter never issues a separate read to learn where an
  * account stands.
  */
-export function sqlCounterStore(client: SqlClient, options: UsageCountersSchemaOptions = {}): CounterStore {
+export function sqlCounterStore(client: SqlClient, options: UsageCountersStoreOptions = {}): CounterStore {
   const table = tableName(options.table ?? USAGE_COUNTERS_TABLE)
-  const dialect = options.dialect ?? 'sqlite'
-  const p = (n: number): string => placeholder(dialect, n)
-  const select = `SELECT used FROM ${table} WHERE owner = ${p(1)} AND meter = ${p(2)} AND period = ${p(3)} LIMIT 1`
+  const dialect = dialectOf(client, options.dialect)
 
   async function read(key: CounterKey): Promise<number> {
-    const row = (await runSql(client, select, [key.owner, key.meter, key.period]))[0]
+    const p = placeholderFor(await dialect())
+    const row = (await runSql(client, `SELECT used FROM ${table} WHERE owner = ${p(1)} AND meter = ${p(2)} AND period = ${p(3)} LIMIT 1`, [key.owner, key.meter, key.period]))[0]
     return Number(row?.used ?? 0)
   }
 
   return {
     read,
     async range(owner, meter, from, to) {
+      const p = placeholderFor(await dialect())
       const rows = await runSql(
         client,
         `SELECT period, used FROM ${table} WHERE owner = ${p(1)} AND meter = ${p(2)} AND period >= ${p(3)} AND period <= ${p(4)} ORDER BY period`,
@@ -87,7 +94,8 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersSchemaO
     },
     async add({ owner, meter, period, delta }) {
       const values = [owner, meter, period, delta]
-      if (dialect === 'mysql') {
+      const spoken = await dialect()
+      if (spoken === 'mysql') {
         // No RETURNING on MySQL, so the total costs a second statement.
         await runSql(
           client,
@@ -97,6 +105,7 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersSchemaO
         )
         return read({ owner, meter, period })
       }
+      const p = placeholderFor(spoken)
       const row = (await runSql(
         client,
         `INSERT INTO ${table} (owner, meter, period, used, updated_at) VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, CURRENT_TIMESTAMP) `
@@ -107,4 +116,8 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersSchemaO
       return row ? Number(row.used ?? 0) : null
     },
   }
+}
+
+function placeholderFor(dialect: SqlDialect): (n: number) => string {
+  return n => placeholder(dialect, n)
 }

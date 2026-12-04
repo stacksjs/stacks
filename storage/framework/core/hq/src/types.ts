@@ -24,6 +24,14 @@ export interface UsageReport {
 export type SqlDialect = 'sqlite' | 'mysql' | 'postgres'
 
 /**
+ * What a store is told about its database: a dialect, or `'auto'` to ask the
+ * database it is connected to on first use (`detectSqlDialect`). `'auto'` is
+ * for apps whose connection is decided at runtime, so a store built at module
+ * load cannot know it.
+ */
+export type SqlDialectOption = SqlDialect | 'auto'
+
+/**
  * The slice of a database client this package needs. `db` from
  * `@stacksjs/database` satisfies it; so does anything else that can run a
  * parameterised statement, which is what keeps this package free of a

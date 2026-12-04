@@ -35,7 +35,9 @@ service is one entry there, plus its `.env` lines in `config/env.ts` and
 ```ts
 import { createCounter, formatUsageHeader, sqlCounterStore, USAGE_HEADER } from '@stacksjs/hq/meter'
 
-const counter = createCounter({ store: sqlCounterStore(db, { dialect: 'postgres' }) })
+// `dialect: 'auto'` asks the database on first use: right for an app whose
+// connection (SQLite locally, Postgres in production) is decided at runtime.
+const counter = createCounter({ store: sqlCounterStore(db, { dialect: 'auto' }) })
 
 route.post('/errors', async (request) => {
   const admission = counter.admit(project.owner_id, 'errors', limits.errors)
@@ -103,7 +105,7 @@ const hq = createHqService({
   service: 'bughq',
   approveUrl: code => `https://bughq.example/cli/connect?code=${code}`,
   upgradeUrl: 'https://bughq.example/pricing',
-  codes: sqlConnectCodeStore(db, { dialect: 'postgres' }),
+  codes: sqlConnectCodeStore(db, { dialect: 'auto' }),
   provision: (user, { app }) => createOrReuseProject(user, app),
   authenticateReadKey: key => principalForReadKey(key),
   usage: principal => [{ meter: 'errors', used: usedBy(principal.owner), limit: limitFor(principal.owner) }],

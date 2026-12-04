@@ -1,5 +1,5 @@
-import type { SqlClient, SqlDialect } from './types'
-import { placeholder, runSql, tableName } from './sql'
+import type { SqlClient, SqlDialectOption } from './types'
+import { dialectOf, placeholder, runSql, tableName } from './sql'
 
 /**
  * One pending or approved connect attempt.
@@ -71,7 +71,8 @@ export const CONNECT_CODES_TABLE = 'hq_connect_codes'
 
 export interface ConnectCodesSchemaOptions {
   table?: string
-  dialect?: SqlDialect
+  /** `'auto'` asks the database on first use. Default `'sqlite'`. */
+  dialect?: SqlDialectOption
 }
 
 /** The package-owned schema for connect codes, for a migration or `ensureConnectCodesTable`. */
@@ -104,9 +105,13 @@ export async function ensureConnectCodesTable(client: SqlClient, options: Connec
  */
 export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSchemaOptions = {}): ConnectCodeStore {
   const table = tableName(options.table ?? CONNECT_CODES_TABLE)
-  const dialect = options.dialect ?? 'sqlite'
-  const p = (n: number): string => placeholder(dialect, n)
+  const dialect = dialectOf(client, options.dialect)
   const columns = 'code_hash, app, status, sealed_grant, claim, expires_at'
+
+  const placeholders = async (): Promise<(n: number) => string> => {
+    const spoken = await dialect()
+    return n => placeholder(spoken, n)
+  }
 
   const toRecord = (row: Record<string, unknown>): ConnectCodeRecord => ({
     codeHash: String(row.code_hash),
@@ -117,12 +122,14 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
   })
 
   async function row(codeHash: string): Promise<Record<string, unknown> | null> {
+    const p = await placeholders()
     return (await runSql(client, `SELECT ${columns} FROM ${table} WHERE code_hash = ${p(1)} LIMIT 1`, [codeHash]))[0] ?? null
   }
 
   /** Move a record from one status to another; true only for the caller whose claim landed. */
   async function transition(codeHash: string, from: string, to: string, sealedGrant?: string): Promise<Record<string, unknown> | null> {
     const claim = crypto.randomUUID()
+    const p = await placeholders()
     if (sealedGrant === undefined) {
       await runSql(client, `UPDATE ${table} SET status = ${p(1)}, claim = ${p(2)} WHERE code_hash = ${p(3)} AND status = ${p(4)}`, [to, claim, codeHash, from])
     }
@@ -135,6 +142,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
 
   return {
     async create(record) {
+      const p = await placeholders()
       await runSql(
         client,
         `INSERT INTO ${table} (code_hash, app, status, sealed_grant, expires_at) VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)})`,
@@ -152,6 +160,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const claimed = await transition(codeHash, 'pending', 'approving', sealedGrant)
       if (!claimed)
         return false
+      const p = await placeholders()
       await runSql(
         client,
         `UPDATE ${table} SET status = ${p(1)} WHERE code_hash = ${p(2)} AND status = ${p(3)} AND claim = ${p(4)}`,
@@ -163,10 +172,12 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const taken = await transition(codeHash, 'approved', 'consumed')
       if (!taken)
         return null
+      const p = await placeholders()
       await runSql(client, `DELETE FROM ${table} WHERE code_hash = ${p(1)}`, [codeHash])
       return toRecord(taken)
     },
     async prune(now) {
+      const p = await placeholders()
       await runSql(client, `DELETE FROM ${table} WHERE expires_at < ${p(1)}`, [now])
     },
   }
