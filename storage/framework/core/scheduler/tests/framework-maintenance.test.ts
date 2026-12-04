@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
+import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, RETENTION_PRUNE_TASK, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
 import { Schedule } from '../src/schedule'
 
 // stacksjs/stacks#3360. Auth tokens were never deleted unless the app
@@ -14,28 +14,42 @@ afterEach(async () => {
 })
 
 describe('the framework maintenance plan', () => {
-  test('prunes tokens and webhook deliveries daily by default', () => {
-    expect(frameworkMaintenancePlan({ auth: {}, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
-    expect(frameworkMaintenancePlan({ auth: undefined, webhooks: { retentionDays: 30 }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
+  test('prunes tokens, retained data and webhook deliveries daily by default', () => {
+    expect(frameworkMaintenancePlan({ auth: {}, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, RETENTION_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
+    expect(frameworkMaintenancePlan({ auth: undefined, webhooks: { retentionDays: 30 }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, RETENTION_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
   })
 
   test('auth.pruneTokens: false turns the token prune off', () => {
-    expect(frameworkMaintenancePlan({ auth: { pruneTokens: false }, isScheduled: () => false }).tasks).toEqual([WEBHOOK_PRUNE_TASK])
+    expect(frameworkMaintenancePlan({ auth: { pruneTokens: false }, isScheduled: () => false }).tasks).toEqual([RETENTION_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
   })
 
   test('notification.webhooks.retentionDays: false keeps webhook deliveries', () => {
-    expect(frameworkMaintenancePlan({ auth: {}, webhooks: { retentionDays: false }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK])
+    expect(frameworkMaintenancePlan({ auth: {}, webhooks: { retentionDays: false }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, RETENTION_PRUNE_TASK])
   })
 
   test('an app that schedules a prune itself keeps its own', () => {
     for (const name of ['auth/prune', 'Auth/Prune', 'AuthPrune'])
-      expect(frameworkMaintenancePlan({ auth: {}, isScheduled: scheduled => scheduled === name }).tasks).toEqual([WEBHOOK_PRUNE_TASK])
+      expect(frameworkMaintenancePlan({ auth: {}, isScheduled: scheduled => scheduled === name }).tasks).toEqual([RETENTION_PRUNE_TASK, WEBHOOK_PRUNE_TASK])
     for (const name of ['webhooks/prune', 'Webhooks/Prune', 'WebhooksPrune'])
-      expect(frameworkMaintenancePlan({ auth: {}, isScheduled: scheduled => scheduled === name }).tasks).toEqual([TOKEN_PRUNE_TASK])
+      expect(frameworkMaintenancePlan({ auth: {}, isScheduled: scheduled => scheduled === name }).tasks).toEqual([TOKEN_PRUNE_TASK, RETENTION_PRUNE_TASK])
+  })
+
+  // stacksjs/stacks#3618. PruneRetainedDataJob declared a daily 03:30
+  // schedule that nothing read, so no model's retention was ever applied.
+  test('retention is applied daily, unless the app runs it itself', () => {
+    const plan = (isScheduled: (name: string) => boolean, scheduledNames: string[] = []) =>
+      frameworkMaintenancePlan({ auth: { pruneTokens: false }, webhooks: { retentionDays: false }, isScheduled, scheduledNames }).tasks
+    expect(plan(() => false)).toEqual([RETENTION_PRUNE_TASK])
+    // As the action, or as the default job scheduled from app/Scheduler.ts or by its own rate...
+    for (const name of ['gdpr/prune', 'Gdpr/Prune', 'GdprPrune', 'PruneRetainedDataJob'])
+      expect(plan(scheduled => scheduled === name)).toEqual([])
+    // ...or as the buddy command, which other gdpr commands are not mistaken for.
+    expect(plan(() => false, ['command-./buddy gdpr:prune'])).toEqual([])
+    expect(plan(() => false, ['command-./buddy gdpr:register --check', 'command-buddy gdpr:pruned'])).toEqual([RETENTION_PRUNE_TASK])
   })
 
   test('audit rows are pruned daily only while a retention is set (stacksjs/stacks#3611)', () => {
-    expect(frameworkMaintenancePlan({ auth: {}, audit: { retentionDays: 366 }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK, AUDIT_PRUNE_TASK])
+    expect(frameworkMaintenancePlan({ auth: {}, audit: { retentionDays: 366 }, isScheduled: () => false }).tasks).toEqual([TOKEN_PRUNE_TASK, RETENTION_PRUNE_TASK, WEBHOOK_PRUNE_TASK, AUDIT_PRUNE_TASK])
     // 0 keeps every row, and is what an app with no profile and no setting has.
     expect(frameworkMaintenancePlan({ auth: {}, audit: { retentionDays: 0 }, isScheduled: () => false }).tasks).not.toContain(AUDIT_PRUNE_TASK)
     expect(frameworkMaintenancePlan({ auth: {}, isScheduled: () => false }).tasks).not.toContain(AUDIT_PRUNE_TASK)
@@ -45,7 +59,7 @@ describe('the framework maintenance plan', () => {
 
   test('backups are taken daily and restore-tested monthly only while asked for (stacksjs/stacks#3617)', () => {
     const plan = (backups: { daily: boolean, restoreTest: boolean } | undefined, scheduledNames: string[] = []) =>
-      frameworkMaintenancePlan({ auth: { pruneTokens: false }, webhooks: { retentionDays: false }, backups: backups && { ...backups, buddy: '/srv/app/buddy' }, isScheduled: () => false, scheduledNames }).tasks
+      frameworkMaintenancePlan({ auth: { pruneTokens: false }, webhooks: { retentionDays: false }, backups: backups && { ...backups, buddy: '/srv/app/buddy' }, isScheduled: name => name === RETENTION_PRUNE_TASK, scheduledNames }).tasks
     expect(plan({ daily: true, restoreTest: true })).toEqual([BACKUP_TASK, RESTORE_TEST_TASK])
     expect(plan({ daily: true, restoreTest: false })).toEqual([BACKUP_TASK])
     expect(plan({ daily: false, restoreTest: false })).toEqual([])
@@ -80,6 +94,7 @@ test('the prune is registered with the scheduler, daily', async () => {
   const job = Schedule.listJobs().find(entry => entry.name === TOKEN_PRUNE_TASK)
   expect(job?.pattern).toBe('15 3 * * *')
   expect(Schedule.isScheduled(WEBHOOK_PRUNE_TASK)).toBe(true)
+  expect(Schedule.listJobs().find(entry => entry.name === RETENTION_PRUNE_TASK)?.pattern).toBe('30 3 * * *')
   expect(Schedule.listJobs().find(entry => entry.name === WEBHOOK_PRUNE_TASK)?.pattern).toBe('45 3 * * *')
   expect(Schedule.isScheduled(AUDIT_PRUNE_TASK)).toBe(false)
 })

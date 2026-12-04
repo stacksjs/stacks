@@ -28,8 +28,26 @@ export const WEBHOOK_PRUNE_TASK = 'webhooks/prune'
 
 const WEBHOOK_PRUNE_ALIASES = [WEBHOOK_PRUNE_TASK, 'Webhooks/Prune', 'WebhooksPrune']
 
-/** After the token prune and the 03:30 retention job, so they do not contend. */
+/** After the token prune and the 03:30 retention run, so they do not contend. */
 const WEBHOOK_PRUNE_TIME = '03:45'
+
+/**
+ * Every model's declared retention, and the retention a compliance profile
+ * gives the activity feed and the request log, applied daily
+ * (stacksjs/stacks#3618). It used to be a default job, PruneRetainedDataJob,
+ * that nothing ever scheduled: the scheduler only reads app/Jobs. Without a
+ * profile and with no model declaring one, the run changes nothing.
+ */
+export const RETENTION_PRUNE_TASK = 'gdpr/prune'
+
+/** The same run, scheduled by the app as an action or as the default job. */
+const RETENTION_PRUNE_ALIASES = [RETENTION_PRUNE_TASK, 'Gdpr/Prune', 'GdprPrune', 'PruneRetainedDataJob']
+
+/** An app that runs `buddy gdpr:prune` from app/Scheduler.ts keeps its own timing. */
+const RETENTION_PRUNE_COMMAND = /\bgdpr:prune(?![\w:-])/
+
+/** The 03:30 slot PruneRetainedDataJob always declared. */
+const RETENTION_PRUNE_TIME = '03:30'
 
 /**
  * Audit rows past `logging.auditRetentionDays`, which a compliance profile
@@ -124,11 +142,13 @@ export function frameworkMaintenancePlan(input: {
   const tasks: string[] = []
   if (auth.pruneTokens !== false && !TOKEN_PRUNE_ALIASES.some(name => input.isScheduled(name)))
     tasks.push(TOKEN_PRUNE_TASK)
+  const runsItself = (command: RegExp): boolean => (input.scheduledNames ?? []).some(name => command.test(name))
+  if (!RETENTION_PRUNE_ALIASES.some(name => input.isScheduled(name)) && !runsItself(RETENTION_PRUNE_COMMAND))
+    tasks.push(RETENTION_PRUNE_TASK)
   if (input.webhooks?.retentionDays !== false && !WEBHOOK_PRUNE_ALIASES.some(name => input.isScheduled(name)))
     tasks.push(WEBHOOK_PRUNE_TASK)
   if ((input.audit?.retentionDays ?? 0) > 0 && !AUDIT_PRUNE_ALIASES.some(name => input.isScheduled(name)))
     tasks.push(AUDIT_PRUNE_TASK)
-  const runsItself = (command: RegExp): boolean => (input.scheduledNames ?? []).some(name => command.test(name))
   if (input.backups?.daily && !runsItself(BACKUP_COMMAND))
     tasks.push(BACKUP_TASK)
   if (input.backups?.restoreTest && !runsItself(RESTORE_TEST_COMMAND))
@@ -159,6 +179,8 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     log.warn(warning)
   if (plan.tasks.includes(TOKEN_PRUNE_TASK))
     Schedule.action(TOKEN_PRUNE_TASK as SchedulableActionName).dailyAt(TOKEN_PRUNE_TIME)
+  if (plan.tasks.includes(RETENTION_PRUNE_TASK))
+    Schedule.action(RETENTION_PRUNE_TASK as SchedulableActionName).dailyAt(RETENTION_PRUNE_TIME)
   if (plan.tasks.includes(WEBHOOK_PRUNE_TASK))
     Schedule.action(WEBHOOK_PRUNE_TASK as SchedulableActionName).dailyAt(WEBHOOK_PRUNE_TIME)
   if (plan.tasks.includes(AUDIT_PRUNE_TASK))

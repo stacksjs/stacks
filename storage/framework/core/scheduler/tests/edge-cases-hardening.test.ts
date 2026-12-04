@@ -230,7 +230,7 @@ describe('@stacksjs/scheduler hardening edge cases', () => {
       isScheduled: () => false,
       scheduledNames: ['command-./buddy db:backup-custom'], // prefix collision must NOT suppress db:backup
     })
-    expect(full.tasks).toEqual(['auth/prune', 'webhooks/prune', 'audit/prune', 'db:backup', 'db:restore-test'])
+    expect(full.tasks).toEqual(['auth/prune', 'gdpr/prune', 'webhooks/prune', 'audit/prune', 'db:backup', 'db:restore-test'])
     expect(full.warnings.length).toBe(1)
     expect(full.warnings[0]).toContain('tokenRotation')
 
@@ -241,7 +241,7 @@ describe('@stacksjs/scheduler hardening edge cases', () => {
       audit: { retentionDays: 0 },
       backups: { daily: true, restoreTest: true, buddy: '/app/buddy' },
       isScheduled: () => false,
-      scheduledNames: ['command-buddy db:backup', 'command-buddy db:restore-test'],
+      scheduledNames: ['command-buddy db:backup', 'command-buddy db:restore-test', 'command-buddy gdpr:prune'],
     })
     expect(suppressed.tasks).toEqual([])
     expect(suppressed.warnings).toEqual([])
