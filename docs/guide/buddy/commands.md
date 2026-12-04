@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **395 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **396 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -30,7 +30,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `core` | 1 |
 | `daemon` | 5 |
 | `dashboard` | 2 |
-| `db` | 3 |
+| `db` | 4 |
 | `deploy` | 2 |
 | `desktop` | 3 |
 | `dev` | 11 |
@@ -1382,7 +1382,7 @@ Dump the application database to a file
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--out` | Where to write the dump (default: storage/backups/database) | value, optional | - |
+| `--out` | Where to write the dump (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
 | `--retain` | How many dumps to keep (default: DB_BACKUP_RETAIN, backups.retain, or 7) | value, optional | - |
 | `--timeout` | Stop a dump that runs longer than this and fail (default: DB_BACKUP_TIMEOUT, backups.timeout, or 3600) | value, optional | - |
 | `--before-migrations` | Deploy mode: succeed quietly when there is no database yet | boolean, optional | `false` |
@@ -1397,6 +1397,22 @@ buddy db:backup --out /var/backups/app --retain 30
 buddy db:backup --destination disk://backups/daily
 ```
 
+### `db:backup-key`
+
+Print a new key for encrypting database dumps
+
+- Usage: `$ buddy db:backup-key`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+Examples:
+
+```bash
+buddy db:backup-key
+buddy db:backup-key | buddy env:set DB_BACKUP_KEY --stdin --file .env.production
+```
+
 ### `db:backups`
 
 List the database dumps that have been taken
@@ -1408,7 +1424,7 @@ List the database dumps that have been taken
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--out` | Where dumps are kept (default: storage/backups/database) | value, optional | - |
+| `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
 
 Examples:
 
@@ -1427,7 +1443,7 @@ Restore the application database from a dump
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--out` | Where dumps are kept (default: storage/backups/database) | value, optional | - |
+| `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
 | `--force` | Skip the confirmation prompt | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

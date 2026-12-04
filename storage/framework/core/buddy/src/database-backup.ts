@@ -38,6 +38,7 @@
  * database it owns. No superuser, so no copy of that rule to drift.
  */
 
+import type { ComplianceProfile } from '@stacksjs/types'
 import type { BackupKey } from './backup-encryption'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
@@ -1026,4 +1027,80 @@ export function resolveBackupDestination(
     return null
 
   return parseBackupDestination(configured)
+}
+
+/** Where dumps go when nothing says otherwise, relative to the project. */
+export const DEFAULT_BACKUP_DIR = 'storage/backups/database'
+
+/**
+ * Where dumps are written and looked for: `--out`, then `DB_BACKUP_DIR`, then
+ * `backups.dir`, then {@link DEFAULT_BACKUP_DIR}. `buddy deploy` sets
+ * `DB_BACKUP_DIR` to the project's shared backups directory, so a scheduled
+ * dump lands beside the ones the deploy takes, outside every release.
+ */
+export function resolveBackupDir(
+  databaseConfig: unknown,
+  env: Record<string, string | undefined> = {},
+  flag?: string,
+): string {
+  const configured = (databaseConfig as { backups?: { dir?: unknown } } | null | undefined)?.backups?.dir
+  for (const candidate of [flag, env.DB_BACKUP_DIR, configured]) {
+    if (typeof candidate === 'string' && candidate.trim())
+      return candidate.trim()
+  }
+  return DEFAULT_BACKUP_DIR
+}
+
+/** What is required of backups: the app's own `backups` settings, then the compliance profile's. */
+export interface BackupPolicy {
+  /** Fail a backup without a backup key, rather than write plaintext. */
+  encrypt: boolean
+  /** In production, fail a backup with no offsite destination. */
+  requireDestination: boolean
+  /** The scheduler takes a backup every day. */
+  schedule: boolean
+  /** The scheduler runs `db:restore-test` every month. */
+  restoreTest: boolean
+}
+
+/**
+ * The {@link BackupPolicy} for a database config. A setting the app wrote
+ * wins, one it left unset takes the compliance profile's value, and with no
+ * profile every one is off. `profile` defaults to the app's.
+ */
+export async function resolveBackupPolicy(databaseConfig: unknown, profile?: ComplianceProfile): Promise<BackupPolicy> {
+  const backups = (databaseConfig as { backups?: Record<string, unknown> } | null | undefined)?.backups ?? {}
+  const flag = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined
+  const { complianceDefault } = await import('@stacksjs/config')
+  return {
+    encrypt: complianceDefault('encryptedBackups', flag(backups.encrypt), false, profile),
+    requireDestination: complianceDefault('offsiteBackups', flag(backups.requireDestination), false, profile),
+    schedule: complianceDefault('scheduledBackups', flag(backups.schedule), false, profile),
+    restoreTest: complianceDefault('restoreTests', flag(backups.restoreTest), false, profile),
+  }
+}
+
+/**
+ * Why a backup may not be taken as things stand, or nothing. Checked before
+ * the dump, so a backup that would break the policy costs no dump's worth of
+ * time and disk, and is never written in plaintext.
+ */
+export function backupPolicyProblems(
+  policy: Pick<BackupPolicy, 'encrypt' | 'requireDestination'>,
+  state: { hasKey: boolean, hasDestination: boolean, production: boolean },
+): string[] {
+  const problems: string[] = []
+  if (policy.encrypt && !state.hasKey) {
+    problems.push(
+      'Backups must be encrypted (`backups.encrypt`, on under a compliance profile), and no backup key is set. '
+      + 'Make one with `buddy db:backup-key`, keep a copy somewhere other than the backups, and set it as DB_BACKUP_KEY.',
+    )
+  }
+  if (policy.requireDestination && state.production && !state.hasDestination) {
+    problems.push(
+      'Production backups must be copied offsite (`backups.requireDestination`, on under a compliance profile), and no destination is set. '
+      + 'Set `backups.destination` in config/database.ts, or DB_BACKUP_DESTINATION, to s3://bucket/prefix or disk://name/prefix.',
+    )
+  }
+  return problems
 }

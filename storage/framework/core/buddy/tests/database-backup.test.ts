@@ -12,15 +12,17 @@
  * only checked a file appeared would be testing the same hypothesis.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { Buffer } from 'node:buffer'
 import {
   backupFileName,
+  backupPolicyProblems,
+  DEFAULT_BACKUP_DIR,
   DEFAULT_DUMP_TIMEOUT_SECONDS,
   DEFAULT_RETAIN,
   dumpCommand,
@@ -33,6 +35,8 @@ import {
   backupObjectKey,
   parseBackupDestination,
   resolveBackupDestination,
+  resolveBackupDir,
+  resolveBackupPolicy,
   resolveBackupRetain,
   resolveBackupTimeout,
   restoreCommand,
@@ -766,4 +770,132 @@ describe('an encrypted dump (stacksjs/stacks#3617)', () => {
     expect(restored.query('SELECT name FROM patients ORDER BY id').all()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
     restored.close()
   })
+})
+
+describe('what a backup requires (stacksjs/stacks#3617)', () => {
+  it('reads the directory from --out, then DB_BACKUP_DIR, then backups.dir', () => {
+    const cfg = { backups: { dir: 'from-config' } }
+    expect(resolveBackupDir(cfg, { DB_BACKUP_DIR: 'from-env' }, 'from-flag')).toBe('from-flag')
+    expect(resolveBackupDir(cfg, { DB_BACKUP_DIR: 'from-env' })).toBe('from-env')
+    expect(resolveBackupDir(cfg, { DB_BACKUP_DIR: ' ' }, '')).toBe('from-config')
+    expect(resolveBackupDir({}, {})).toBe(DEFAULT_BACKUP_DIR)
+  })
+
+  it('turns every requirement on under a profile, and keeps what the app set', async () => {
+    const all = { encrypt: true, requireDestination: true, schedule: true, restoreTest: true }
+    const none = { encrypt: false, requireDestination: false, schedule: false, restoreTest: false }
+    expect(await resolveBackupPolicy({}, 'soc2')).toEqual(all)
+    expect(await resolveBackupPolicy({}, 'hipaa')).toEqual(all)
+    expect(await resolveBackupPolicy({}, false)).toEqual(none)
+    expect(await resolveBackupPolicy({ backups: { schedule: false, encrypt: 'yes' } }, 'hipaa')).toEqual({ ...all, schedule: false })
+    expect(await resolveBackupPolicy({ backups: { encrypt: true } }, false)).toEqual({ ...none, encrypt: true })
+  })
+
+  it('stops a backup without a key, or without an offsite copy in production', () => {
+    const policy = { encrypt: true, requireDestination: true }
+    expect(backupPolicyProblems(policy, { hasKey: true, hasDestination: true, production: true })).toEqual([])
+    expect(backupPolicyProblems(policy, { hasKey: true, hasDestination: false, production: false })).toEqual([])
+    const problems = backupPolicyProblems(policy, { hasKey: false, hasDestination: false, production: true })
+    expect(problems).toHaveLength(2)
+    expect(problems[0]).toContain('buddy db:backup-key')
+    expect(problems[1]).toContain('DB_BACKUP_DESTINATION')
+    expect(backupPolicyProblems({ encrypt: false, requireDestination: false }, { hasKey: false, hasDestination: false, production: true })).toEqual([])
+  })
+})
+
+describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617)', () => {
+  const root = resolve(import.meta.dir, '../../../../..')
+  const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
+  const project = mkdtempSync(join(tmpdir(), 'buddy-db-backup-'))
+  const database = join(project, 'database/stacks.sqlite')
+  const dumps = join(project, 'shared-backups')
+  const key = generateBackupKey()
+  const base = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(),
+    APP_KEY: `base64:${'k'.repeat(44)}`, APP_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
+
+  function run(args: string[], env: Record<string, string> = {}): { code: number, out: string, stdout: string } {
+    const child = Bun.spawnSync([process.execPath, '--no-env-file', CLI, ...args], { cwd: project, env: { ...base, ...env }, stdout: 'pipe', stderr: 'pipe' })
+    const stdout = child.stdout.toString()
+    return { code: child.exitCode ?? -1, out: `${stdout}${child.stderr.toString()}`, stdout }
+  }
+  function names(): string[] {
+    return existsSync(dumps) ? readdirSync(dumps).sort() : []
+  }
+  function patients(): unknown[] {
+    const db = new Database(database, { readonly: true })
+    try {
+      return db.query('SELECT name FROM patients ORDER BY id').all()
+    }
+    finally {
+      db.close()
+    }
+  }
+
+  mkdirSync(join(project, 'storage/framework/core'), { recursive: true })
+  mkdirSync(join(project, 'config'), { recursive: true })
+  mkdirSync(join(project, 'database'), { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(project, 'node_modules'), 'dir')
+  symlinkSync(join(root, 'storage/framework/core/buddy'), join(project, 'storage/framework/core/buddy'), 'dir')
+  writeFileSync(join(project, 'package.json'), '{"name":"db-backup-fixture","private":true}')
+  // No preload key at all: Bun 1.3 rejects an empty `preload = []`, and this
+  // file also runs under the oldest supported Bun (database-backup-min-bun).
+  writeFileSync(join(project, 'bunfig.toml'), '# No application preloads in this isolated process.\n')
+  writeFileSync(join(project, 'config/database.ts'), `export default { default: 'sqlite', connections: { sqlite: { database: ${JSON.stringify(database)} } } }\n`)
+  const seed = new Database(database)
+  seed.exec('CREATE TABLE patients (id INTEGER PRIMARY KEY, name TEXT)')
+  seed.exec(`INSERT INTO patients (name) VALUES ('Ada Lovelace'), ('Grace Hopper')`)
+  seed.close()
+
+  afterAll(() => rmSync(project, { recursive: true, force: true }))
+
+  it('prints a key alone on standard output, ready for env:set --stdin', () => {
+    const printed = run(['db:backup-key'])
+    expect(printed.code, printed.out).toBe(0)
+    expect(printed.stdout).toMatch(/^base64:[A-Za-z0-9+/]{43}=\n$/)
+    expect(parseBackupKey(printed.stdout).id).toMatch(/^[0-9a-f]{16}$/)
+    expect(printed.out).toContain('cannot be restored without the key')
+  }, 60_000)
+
+  it('writes ciphertext to DB_BACKUP_DIR, and restores it only with the key', () => {
+    const taken = run(['db:backup'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
+    expect(taken.code, taken.out).toBe(0)
+    expect(taken.out).toContain(`encrypted with backup key ${parseBackupKey(key).id}`)
+    expect(names()).toHaveLength(1)
+    expect(names()[0]).toMatch(/\.sqlite\.sqlite\.enc$/)
+    expect(readFileSync(join(dumps, names()[0]!)).includes(Buffer.from('Grace Hopper'))).toBe(false)
+
+    const db = new Database(database)
+    db.exec('DELETE FROM patients')
+    db.close()
+
+    const keyless = run(['db:restore', '--force'], { DB_BACKUP_DIR: dumps })
+    expect(keyless.code).toBe(1)
+    expect(keyless.out).toContain('is encrypted. Set DB_BACKUP_KEY')
+    expect(patients()).toEqual([])
+
+    const restored = run(['db:restore', '--force'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
+    expect(restored.code, restored.out).toBe(0)
+    expect(patients()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
+  }, 120_000)
+
+  it('under a profile, refuses to write a dump without a key, or without an offsite copy in production', () => {
+    writeFileSync(join(project, 'config/compliance.ts'), `export default { profile: 'soc2' }\n`)
+    try {
+      const before = names()
+      const keyless = run(['db:backup'], { DB_BACKUP_DIR: dumps })
+      expect(keyless.code).toBe(1)
+      expect(keyless.out).toContain('Backups must be encrypted')
+      const offsite = run(['db:backup'], { DB_BACKUP_DIR: dumps, DB_BACKUP_KEY: key, APP_ENV: 'production' })
+      expect(offsite.code).toBe(1)
+      expect(offsite.out).toContain('Production backups must be copied offsite')
+      expect(names()).toEqual(before)
+
+      const allowed = run(['db:backup'], { DB_BACKUP_DIR: dumps, DB_BACKUP_KEY: key })
+      expect(allowed.code, allowed.out).toBe(0)
+      expect(names()).toHaveLength(before.length + 1)
+    }
+    finally {
+      rmSync(join(project, 'config/compliance.ts'), { force: true })
+    }
+  }, 120_000)
 })

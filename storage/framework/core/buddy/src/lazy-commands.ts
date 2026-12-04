@@ -101,9 +101,10 @@ const commandRegistry: Record<string, CommandLoader> = {
   'queue:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'queue:uninstall': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'db:backup': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
-  // db.ts also registers the list and restore halves.
+  // db.ts also registers the list and restore halves, and the backup key.
   'db:backups': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   'db:restore': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
+  'db:backup-key': { path: './commands/db.ts', load: () => import('./commands/db.ts'), exportName: 'db' },
   // migrate/fresh/seed aliases under the db: prefix
   'db:migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'db:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },

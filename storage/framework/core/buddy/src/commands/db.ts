@@ -1,13 +1,17 @@
 import type { CLI } from '@stacksjs/types'
-import type { BackupDestination, BackupTarget } from '../database-backup'
+import type { BackupKey } from '../backup-encryption'
+import type { BackupDestination, BackupPolicy, BackupTarget } from '../database-backup'
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { confirmOrNull, intro, log, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
+import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
 import {
   backupFileName,
   backupObjectKey,
+  backupPolicyProblems,
+  DEFAULT_BACKUP_DIR,
   DEFAULT_DUMP_TIMEOUT_SECONDS,
   DEFAULT_RETAIN,
   describeCommand,
@@ -19,15 +23,14 @@ import {
   resolveBackupTarget,
   parseBackupDestination,
   readDump,
+  resolveBackupDir,
+  resolveBackupPolicy,
   resolveBackupRetain,
   resolveBackupTimeout,
   restoreCommand,
   restoreSqlite,
   writeDump,
 } from '../database-backup'
-
-/** Where dumps go when nothing said otherwise. */
-const DEFAULT_BACKUP_DIR = 'storage/backups/database'
 
 /**
  * The database this app actually opens.
@@ -125,6 +128,32 @@ export async function backupTimeout(flag?: string): Promise<number> {
   return resolveBackupTimeout((config)?.database, process.env, flag)
 }
 
+/** `config.database`, behind the same barrier as {@link backupTarget}. */
+async function loadedDatabaseConfig(): Promise<unknown> {
+  const { config, overridesReady } = await import('@stacksjs/config')
+  await overridesReady.catch(() => {})
+  return (config)?.database
+}
+
+/**
+ * The backup key (`DB_BACKUP_KEY`, then `backups.key`), or null. One that is
+ * set but malformed throws: a dump is never written in plaintext because its
+ * key was mistyped.
+ */
+export async function backupKey(): Promise<BackupKey | null> {
+  return resolveBackupKey(await loadedDatabaseConfig(), process.env)
+}
+
+/** What the app, or its compliance profile, requires of a backup. */
+export async function backupPolicy(): Promise<BackupPolicy> {
+  return resolveBackupPolicy(await loadedDatabaseConfig())
+}
+
+/** Is this a production deploy, where the policy asks for an offsite copy? */
+function isProduction(): boolean {
+  return (process.env.APP_ENV ?? '').trim().toLowerCase() === 'production'
+}
+
 async function uploadBackup(destination: BackupDestination, file: string, fileName: string): Promise<string> {
   const { Storage } = await import('@stacksjs/storage')
   const key = backupObjectKey(destination, fileName)
@@ -149,8 +178,9 @@ async function uploadBackup(destination: BackupDestination, file: string, fileNa
     : `s3://${destination.target}/${key}`
 }
 
-function backupDir(out?: string): string {
-  const dir = out?.trim() || DEFAULT_BACKUP_DIR
+/** Where dumps are written and looked for, as an absolute path: see {@link resolveBackupDir}. */
+async function backupDir(out?: string): Promise<string> {
+  const dir = resolveBackupDir(await loadedDatabaseConfig(), process.env, out)
   return isAbsolute(dir) ? dir : resolve(process.cwd(), dir)
 }
 
@@ -190,7 +220,7 @@ function prune(dir: string, retain: number): string[] {
 export function db(buddy: CLI): void {
   buddy
     .command('db:backup', 'Dump the application database to a file')
-    .option('--out [dir]', `Where to write the dump (default: ${DEFAULT_BACKUP_DIR})`)
+    .option('--out [dir]', `Where to write the dump (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
     // No default here: a default would always be "set" and shadow
     // DB_BACKUP_RETAIN and backups.retain, which the deploy relies on (#3079).
     .option('--retain [count]', `How many dumps to keep (default: DB_BACKUP_RETAIN, backups.retain, or ${DEFAULT_RETAIN})`)
@@ -231,24 +261,36 @@ export function db(buddy: CLI): void {
         const retain = await backupRetain(options.retain)
         const timeoutMs = await backupTimeout(options.timeout)
 
-        const dir = backupDir(options.out)
+        // The key and the policy are read before the dump too: a dump the
+        // policy forbids is never written, so it is never written in plaintext.
+        const key = await backupKey()
+        const policy = await backupPolicy()
+        const production = isProduction()
+        // Resolved early only when the policy needs it. Otherwise a malformed
+        // destination must not stop a pre-migration dump from existing at all.
+        const requiredOffsite = policy.requireDestination && production ? await backupDestination(options.destination) : undefined
+        const problems = backupPolicyProblems(policy, { hasKey: Boolean(key), hasDestination: Boolean(requiredOffsite), production })
+        if (problems.length)
+          throw new Error(problems.join('\n'))
+
+        const dir = await backupDir(options.out)
         mkdirSync(dir, { recursive: true })
 
-        const name = backupFileName(target, new Date())
+        const name = backupFileName(target, new Date(), { encrypted: Boolean(key) })
         const destination = join(dir, name)
 
         const command = dumpCommand(target)
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))
-          await writeDump(command, destination, target.password, { timeoutMs })
+          await writeDump(command, destination, target.password, key ? { timeoutMs, encrypt: key } : { timeoutMs })
         }
         else {
-          await dumpSqlite(sqliteFile(target), destination)
+          await dumpSqlite(sqliteFile(target), destination, key ?? undefined)
         }
 
         const size = existsSync(destination) ? statSync(destination).size : 0
-        log.success(`Wrote ${destination} (${(size / 1024).toFixed(1)} KB)`)
+        log.success(`Wrote ${destination} (${(size / 1024).toFixed(1)} KB${key ? `, encrypted with backup key ${key.id}` : ''})`)
 
         const removed = prune(dir, retain)
         if (removed.length)
@@ -258,7 +300,7 @@ export function db(buddy: CLI): void {
         // URI, but the dump is what the deploy is waiting on and a malformed
         // destination should not be the thing that stops a pre-migration
         // backup from existing at all.
-        const offsite = await backupDestination(options.destination)
+        const offsite = requiredOffsite ?? await backupDestination(options.destination)
 
         if (offsite) {
           const uploaded = await uploadBackup(offsite, destination, name)
@@ -295,10 +337,10 @@ export function db(buddy: CLI): void {
 
   buddy
     .command('db:backups', 'List the database dumps that have been taken')
-    .option('--out [dir]', `Where dumps are kept (default: ${DEFAULT_BACKUP_DIR})`)
+    .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
     .example('buddy db:backups')
     .action(async (options: { out?: string }) => {
-      const dir = backupDir(options.out)
+      const dir = await backupDir(options.out)
       const backups = existingBackups(dir)
 
       if (!backups.length) {
@@ -319,7 +361,7 @@ export function db(buddy: CLI): void {
 
   buddy
     .command('db:restore [file]', 'Restore the application database from a dump')
-    .option('--out [dir]', `Where dumps are kept (default: ${DEFAULT_BACKUP_DIR})`)
+    .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
     .option('--force', 'Skip the confirmation prompt', { default: false })
     .option('--verbose', 'Enable verbose output', { default: false })
     .example('buddy db:restore')
@@ -334,7 +376,7 @@ export function db(buddy: CLI): void {
           process.exit(ExitCode.FatalError)
         }
 
-        const dir = backupDir(options.out)
+        const dir = await backupDir(options.out)
         const backups = existingBackups(dir)
 
         // No argument means the newest, which is what someone typing this in a
@@ -366,14 +408,18 @@ export function db(buddy: CLI): void {
           }
         }
 
+        // Only an encrypted dump needs the key, so only then can a malformed
+        // one stop a restore.
+        const key = isEncryptedBackup(name) ? await backupKey() : null
+
         const command = restoreCommand(target)
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))
-          await readDump(command, source, target.password)
+          await readDump(command, source, target.password, key ? { key } : {})
         }
         else {
-          const displaced = await restoreSqlite(source, sqliteFile(target), Date.now())
+          const displaced = await restoreSqlite(source, sqliteFile(target), Date.now(), key ?? undefined)
           if (displaced)
             log.info(`The database that was there is kept at ${displaced}`)
         }
@@ -386,6 +432,25 @@ export function db(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
+      process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('db:backup-key', 'Print a new key for encrypting database dumps')
+    .example('buddy db:backup-key')
+    .example('buddy db:backup-key | buddy env:set DB_BACKUP_KEY --stdin --file .env.production')
+    .action(async () => {
+      const written = generateBackupKey()
+      // The key alone on standard output, so it can be piped into env:set;
+      // what to do with it goes to standard error.
+      process.stdout.write(`${written}\n`)
+      process.stderr.write([
+        `Backup key ${parseBackupKey(written).id}. Set it as DB_BACKUP_KEY wherever backups are taken and restored:`,
+        '  buddy db:backup-key | buddy env:set DB_BACKUP_KEY --stdin --file .env.production',
+        'Keep a copy somewhere other than the backups and the server, such as a password manager.',
+        'A dump cannot be restored without the key it was made with.',
+        '',
+      ].join('\n'))
       process.exit(ExitCode.Success)
     })
 }
