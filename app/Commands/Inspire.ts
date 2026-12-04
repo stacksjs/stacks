@@ -14,7 +14,7 @@ interface InspireOptions {
 export default defineCommand((cli) => {
   cli
     .command('inspire', 'Inspire yourself with a random quote')
-    .option('--two, -t', 'Inspire yourself with two random quotes', {
+    .option('-t, --two', 'Inspire yourself with two random quotes', {
       default: false,
     })
     .alias('insp')
@@ -35,6 +35,7 @@ export default defineCommand((cli) => {
       }
       catch (error) {
         console.error('Error:', error)
+        process.exit(ExitCode.FatalError)
       }
       process.exit(ExitCode.Success)
     })

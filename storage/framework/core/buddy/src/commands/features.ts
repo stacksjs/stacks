@@ -724,7 +724,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
   const configRel = `config/${feature}.ts`
 
   buddy
-    .command(`${feature}:install`, `Activate the ${feature} feature bundle. ${desc}`)
+    .command(`${feature}:install`, `Activate the ${feature} feature bundle — ${desc.replace(/\.$/, '')}`)
     .option('--publish-all', `Also copy every ${feature} file into the project so you can edit it in place. Not needed to run the feature - see \`publish:action\`/\`publish:model\` to take ownership of one file at a time.`)
     .option('--force', `With --publish-all, overwrite existing ${feature} files (default skips existing paths so the copy is idempotent).`)
     .option('--dry-run', `Say what ${feature}:install would change, and change nothing.`, { default: false })
@@ -792,7 +792,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
     })
 
   buddy
-    .command(`${feature}:uninstall`, `Deactivate the ${feature} feature bundle.`)
+    .command(`${feature}:uninstall`, `Deactivate the ${feature} feature bundle`)
     .option('--keep-files', `Don't delete the ${feature} scaffolding (action/model/view files). Flip the flag only.`)
     .option('--force', `Delete the ${feature} scaffolding even where you have edited it. Without this, changed files are kept.`)
     .option('--dry-run', `Say what ${feature}:uninstall would change, and change nothing.`, { default: false })
@@ -867,7 +867,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
  */
 function registerStatus(buddy: CLI): void {
   buddy
-    .command('features', 'Show which framework feature bundles are active.')
+    .command('features', 'Show which framework feature bundles are active')
     .action(async () => {
       try {
         const { feature, overridesReady } = await import('@stacksjs/config')

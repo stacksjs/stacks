@@ -130,7 +130,6 @@ export function security(buddy: CLI): void {
 
   buddy
     .command('security:scan', descriptions.scan)
-    .alias('audit')
     .option('--only <checks>', descriptions.only)
     .option('--skip <checks>', descriptions.skip)
     .option('--json', descriptions.json, { default: false })
@@ -185,6 +184,7 @@ export function security(buddy: CLI): void {
 
   buddy
     .command('security:audit', descriptions.audit)
+    .alias('audit')
     .option('-f, --format <format>', 'Output format: pretty, markdown, json, or sarif', { default: 'pretty' })
     .option('--severity <level>', 'Minimum severity to report: low, moderate, high, or critical', { default: 'low' })
     .option('--fail-on <level>', 'Exit non-zero at or above severity: low, moderate, high, critical, or none', { default: 'moderate' })

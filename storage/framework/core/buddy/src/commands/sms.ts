@@ -1,5 +1,6 @@
 import type { AwsSmsConfig, SmsOptions } from '@stacksjs/types'
 import type { CLI } from '@stacksjs/types'
+import { onUnknownSubcommand } from '@stacksjs/cli'
 import { getErrorMessage } from '@stacksjs/utils'
 import { readFileSync, existsSync } from 'node:fs'
 
@@ -62,10 +63,11 @@ export function sms(buddy: CLI): void {
       try {
         const { getSmsInfrastructureStatus } = await import('@stacksjs/ts-cloud')
 
+        const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
         const status: any = await withTimeout(
           getSmsInfrastructureStatus({
             region: process.env.AWS_REGION || 'us-east-1',
-            accountName: 'stacks',
+            accountName: appName,
           }),
           30000
         )
@@ -135,7 +137,8 @@ export function sms(buddy: CLI): void {
           }
         }
         catch {
-          console.log('\n❌ Could not connect to AWS. Check credentials.')
+          console.error('\n❌ Could not connect to AWS. Check credentials.')
+          process.exit(1)
         }
       }
       process.exit(0)
@@ -202,7 +205,8 @@ export function sms(buddy: CLI): void {
           }
         }
         else {
-          console.log('❌ SMS send failed')
+          console.error('❌ SMS send failed')
+          process.exit(1)
         }
       }
       catch (error: unknown) {
@@ -222,6 +226,7 @@ export function sms(buddy: CLI): void {
           console.log('\n💡 Phone number is still pending verification (24-72 hours for toll-free).')
           console.log('   Run `buddy sms:status` to check current status.')
         }
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -313,10 +318,11 @@ export function sms(buddy: CLI): void {
           console.log('   - Run `buddy sms:status` to check current status')
         }
         else {
-          console.log('\n❌ SMS setup completed with errors:\n')
+          console.error('\n❌ SMS setup completed with errors:\n')
           for (const error of result.errors) {
-            console.log(`   - ${error}`)
+            console.error(`   - ${error}`)
           }
+          process.exit(1)
         }
       }
       catch (error: unknown) {
@@ -325,6 +331,7 @@ export function sms(buddy: CLI): void {
           console.log('\n💡 Setup timed out. Some operations may have completed.')
           console.log('   Run `buddy sms:status` to check current status.')
         }
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -363,6 +370,7 @@ export function sms(buddy: CLI): void {
           console.log('\n💡 Phone number may already be in the sandbox.')
           console.log('   Run `buddy sms:status` to check sandbox numbers.')
         }
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -386,14 +394,16 @@ export function sms(buddy: CLI): void {
           console.log(`   Run: buddy sms:send ${result.phoneNumber} "Test message"`)
         }
         else {
-          console.log('❌ Verification failed')
-          console.log(`   Error: ${result.message}`)
+          console.error('❌ Verification failed')
+          console.error(`   Error: ${result.message}`)
           console.log('\n💡 Make sure you entered the correct 6-digit code.')
           console.log('   Run `buddy sms:add-phone <phone>` to resend the code.')
+          process.exit(1)
         }
       }
       catch (error: unknown) {
         console.error('Error verifying phone:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -425,7 +435,10 @@ export function sms(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('Error listing sandbox phones:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
+
+  onUnknownSubcommand(buddy, 'sms')
 }

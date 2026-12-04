@@ -941,7 +941,7 @@ List deployed sites with what a remote session needs: host, SSH user and key, ap
 
 ### `cms:install`
 
-Activate the cms feature bundle. Post/Page/Author/Comment/Tag models + content edit dashboards.
+Activate the cms feature bundle — Post/Page/Author/Comment/Tag models + content edit dashboards
 
 - Usage: `$ buddy cms:install`
 - Namespace: `cms`
@@ -956,7 +956,7 @@ Activate the cms feature bundle. Post/Page/Author/Comment/Tag models + content e
 
 ### `cms:uninstall`
 
-Deactivate the cms feature bundle.
+Deactivate the cms feature bundle
 
 - Usage: `$ buddy cms:uninstall`
 - Namespace: `cms`
@@ -1106,7 +1106,7 @@ SHOPIFY_ADMIN_TOKEN=shpat_... buddy commerce:import https://shop.example.com --f
 
 ### `commerce:install`
 
-Activate the commerce feature bundle. Order/Cart/Product/Customer/Coupon/GiftCard/Shipping + storefront API.
+Activate the commerce feature bundle — Order/Cart/Product/Customer/Coupon/GiftCard/Shipping + storefront API
 
 - Usage: `$ buddy commerce:install`
 - Namespace: `commerce`
@@ -1121,7 +1121,7 @@ Activate the commerce feature bundle. Order/Cart/Product/Customer/Coupon/GiftCar
 
 ### `commerce:uninstall`
 
-Deactivate the commerce feature bundle.
+Deactivate the commerce feature bundle
 
 - Usage: `$ buddy commerce:uninstall`
 - Namespace: `commerce`
@@ -1343,7 +1343,7 @@ Open a project's dashboard, starting it in the background if needed
 
 ### `dashboard:install`
 
-Activate the dashboard feature bundle. Admin SPA shell + Activity/Log/Request/Deployment/Notification dashboards.
+Activate the dashboard feature bundle — Admin SPA shell + Activity/Log/Request/Deployment/Notification dashboards
 
 - Usage: `$ buddy dashboard:install`
 - Namespace: `dashboard`
@@ -1358,7 +1358,7 @@ Activate the dashboard feature bundle. Admin SPA shell + Activity/Log/Request/De
 
 ### `dashboard:uninstall`
 
-Deactivate the dashboard feature bundle.
+Deactivate the dashboard feature bundle
 
 - Usage: `$ buddy dashboard:uninstall`
 - Namespace: `dashboard`
@@ -2323,7 +2323,7 @@ Reprocess raw emails from S3 into mailbox structure
 | --- | --- | --- | --- |
 | `--bucket` | S3 bucket name override | value, required | - |
 | `--prefix` | S3 prefix to scan | value, required | `"inbox/"` |
-| `--domain` | Email domain | value, required | `"stacksjs.com"` |
+| `--domain` | Email domain (defaults to config/email.ts or MAIL_DOMAIN) | value, required | - |
 
 ### `email:status`
 
@@ -2694,7 +2694,7 @@ buddy extension:status
 
 ### `features`
 
-Show which framework feature bundles are active.
+Show which framework feature bundles are active
 
 - Usage: `$ buddy features`
 - Namespace: none
@@ -2806,7 +2806,7 @@ buddy format:check docs
 
 ### `forms:install`
 
-Activate the forms feature bundle. User-defined forms: builder models, conditional fields, public submit + CSV export.
+Activate the forms feature bundle — User-defined forms: builder models, conditional fields, public submit + CSV export
 
 - Usage: `$ buddy forms:install`
 - Namespace: `forms`
@@ -2821,7 +2821,7 @@ Activate the forms feature bundle. User-defined forms: builder models, condition
 
 ### `forms:uninstall`
 
-Deactivate the forms feature bundle.
+Deactivate the forms feature bundle
 
 - Usage: `$ buddy forms:uninstall`
 - Namespace: `forms`
@@ -3299,7 +3299,7 @@ Inspire yourself with a random quote
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--two`, `-t` | Inspire yourself with two random quotes | boolean, optional | `false` |
+| `-t`, `--two` | Inspire yourself with two random quotes | boolean, optional | `false` |
 
 ### `inspire:two`
 
@@ -4224,7 +4224,7 @@ Create a new page
 
 ### `marketing:install`
 
-Activate the marketing feature bundle. /api/email/subscribe, /api/contact, Campaign/EmailList/SocialPost.
+Activate the marketing feature bundle — /api/email/subscribe, /api/contact, Campaign/EmailList/SocialPost
 
 - Usage: `$ buddy marketing:install`
 - Namespace: `marketing`
@@ -4239,7 +4239,7 @@ Activate the marketing feature bundle. /api/email/subscribe, /api/contact, Campa
 
 ### `marketing:uninstall`
 
-Deactivate the marketing feature bundle.
+Deactivate the marketing feature bundle
 
 - Usage: `$ buddy marketing:uninstall`
 - Namespace: `marketing`
@@ -4318,7 +4318,7 @@ Drop all tables and re-run every migration (destroys all data)
 
 ### `migrate:project`
 
-Port an existing project (Laravel, Rails) into a Stacks project.
+Port an existing project (Laravel, Rails) into a Stacks project
 
 - Usage: `$ buddy migrate:project [target]`
 - Namespace: `migrate`
@@ -4328,9 +4328,9 @@ Port an existing project (Laravel, Rails) into a Stacks project.
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--from` | Source framework - one of: laravel, rails | value, required | `"laravel"` |
-| `--source` | Path to the existing source project. Defaults to the current working directory. | value, required | `false` |
-| `--dry-run` | Show what would be translated without writing files. | boolean, optional | `false` |
-| `--verbose` | Print the per-entry table after the summary. | boolean, optional | `false` |
+| `--source` | Path to the existing source project (defaults to current working directory) | value, required | `false` |
+| `--dry-run` | Show what would be translated without writing files | boolean, optional | `false` |
+| `--verbose` | Print the per-entry table after the summary | boolean, optional | `false` |
 
 ### `migrate:regenerate`
 
@@ -4377,7 +4377,7 @@ Pre-flight check + plan for switching DB_CONNECTION between sqlite / mysql / vit
 
 ### `monitoring:install`
 
-Activate the monitoring feature bundle. Error model + error-tracking views and actions.
+Activate the monitoring feature bundle — Error model + error-tracking views and actions
 
 - Usage: `$ buddy monitoring:install`
 - Namespace: `monitoring`
@@ -4392,7 +4392,7 @@ Activate the monitoring feature bundle. Error model + error-tracking views and a
 
 ### `monitoring:uninstall`
 
-Deactivate the monitoring feature bundle.
+Deactivate the monitoring feature bundle
 
 - Usage: `$ buddy monitoring:uninstall`
 - Namespace: `monitoring`
@@ -4901,7 +4901,7 @@ Inspect a specific job
 
 ### `queue:install`
 
-Activate the queue feature bundle. Job + FailedJob models + queue dashboard pages.
+Activate the queue feature bundle — Job + FailedJob models + queue dashboard pages
 
 - Usage: `$ buddy queue:install`
 - Namespace: `queue`
@@ -5059,7 +5059,7 @@ Create a migration for the jobs database table
 
 ### `queue:uninstall`
 
-Deactivate the queue feature bundle.
+Deactivate the queue feature bundle
 
 - Usage: `$ buddy queue:uninstall`
 - Namespace: `queue`
@@ -5118,7 +5118,7 @@ Start processing jobs on the queue
 
 ### `realtime:install`
 
-Activate the realtime feature bundle. WebSocket broadcaster + Websocket model + realtime-stats actions.
+Activate the realtime feature bundle — WebSocket broadcaster + Websocket model + realtime-stats actions
 
 - Usage: `$ buddy realtime:install`
 - Namespace: `realtime`
@@ -5133,7 +5133,7 @@ Activate the realtime feature bundle. WebSocket broadcaster + Websocket model + 
 
 ### `realtime:uninstall`
 
-Deactivate the realtime feature bundle.
+Deactivate the realtime feature bundle
 
 - Usage: `$ buddy realtime:uninstall`
 - Namespace: `realtime`
@@ -5650,7 +5650,7 @@ Audit direct and transitive lockfile dependencies against OSV security advisorie
 
 - Usage: `$ buddy security:audit`
 - Namespace: `security`
-- Aliases: none
+- Aliases: `audit`
 - Arguments: none
 
 | Option | Description | Contract | Default |
@@ -5678,7 +5678,7 @@ Scan the project for security vulnerabilities: vulnerable dependencies, committe
 
 - Usage: `$ buddy security:scan`
 - Namespace: `security`
-- Aliases: `audit`
+- Aliases: none
 - Arguments: none
 
 | Option | Description | Contract | Default |

@@ -1,21 +1,65 @@
 import type { CLI, CliOptions } from '@stacksjs/types'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import process from 'node:process'
-import { bold, dim, green, intro, log, onUnknownSubcommand } from "@stacksjs/cli"
+import { bold, dim, green, intro, log, onUnknownSubcommand } from '@stacksjs/cli'
 
-// Telemetry stub - telemetry feature is not yet implemented in @stacksjs/clapp
-const telemetry = {
+interface TelemetryState {
+  enabled: boolean
+  updatedAt?: string
+  lastSent: string | null
+}
+
+function telemetryConfigPath(): string {
+  return process.env.STACKS_TELEMETRY_CONFIG || join(homedir(), '.stacks', 'telemetry.json')
+}
+
+function readTelemetryState(): TelemetryState {
+  const path = telemetryConfigPath()
+  if (!existsSync(path))
+    return { enabled: false, lastSent: null }
+
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<TelemetryState>
+    return {
+      enabled: parsed.enabled === true,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+      lastSent: typeof parsed.lastSent === 'string' ? parsed.lastSent : null,
+    }
+  }
+  catch {
+    return { enabled: false, lastSent: null }
+  }
+}
+
+function writeTelemetryState(enabled: boolean): void {
+  const path = telemetryConfigPath()
+  const existing = readTelemetryState()
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, `${JSON.stringify({
+    enabled,
+    updatedAt: new Date().toISOString(),
+    lastSent: existing.lastSent,
+  }, null, 2)}\n`, 'utf8')
+}
+
+export const telemetry = {
   async enable() {
-    // TODO: Implement telemetry when @stacksjs/clapp adds telemetry support
+    writeTelemetryState(true)
   },
   async disable() {
-    // TODO: Implement telemetry when @stacksjs/clapp adds telemetry support
+    writeTelemetryState(false)
   },
   async status() {
+    const state = readTelemetryState()
+    const doNotTrack = Boolean(process.env.DO_NOT_TRACK && process.env.DO_NOT_TRACK !== '0' && process.env.DO_NOT_TRACK !== 'false')
     return {
-      enabled: false,
-      doNotTrack: !!process.env.DO_NOT_TRACK,
+      enabled: state.enabled && !doNotTrack,
+      configuredEnabled: state.enabled,
+      doNotTrack,
       eventsQueued: 0,
-      lastSent: null as string | null,
+      lastSent: state.lastSent,
     }
   },
 }
@@ -58,6 +102,7 @@ export function telemetryCommand(buddy: CLI): void {
           log.info(dim('You can disable telemetry anytime with:'))
           log.info(dim('  buddy telemetry --disable'))
           log.info('')
+          await log.flush()
           return
         }
 
@@ -68,6 +113,7 @@ export function telemetryCommand(buddy: CLI): void {
           log.info('')
           log.info(dim('No usage statistics will be collected.'))
           log.info('')
+          await log.flush()
           return
         }
 

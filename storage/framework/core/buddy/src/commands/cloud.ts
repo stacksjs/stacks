@@ -1028,10 +1028,11 @@ export function cloud(buddy: CLI): void {
           log.info(`Status: pending`)
         }
         catch (err: any) {
-          log.error(`Failed to invalidate CloudFront cache: ${err.message}`)
+          await log.error(`Failed to invalidate CloudFront cache: ${err.message}`)
+          process.exit(ExitCode.FatalError)
         }
 
-        await outro('Exited', { startTime, useSeconds: true })
+        await outro('CloudFront cache invalidation submitted', { startTime, useSeconds: true })
         process.exit(ExitCode.Success)
       }
 
@@ -1046,7 +1047,7 @@ export function cloud(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      log.info('Not implemented yet. Read more about `buddy cloud` here: https://stacksjs.com/docs/cloud')
+      log.info('Pass a cloud flag (--ssh, --diff, --invalidate-cache) or run a cloud:* subcommand (`buddy cloud --help`).')
       await log.flush()
       process.exit(ExitCode.Success)
     })
@@ -1087,7 +1088,7 @@ export function cloud(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      log.info('This functionality is not yet implemented.')
+      log.info('Pass a resource flag to add (e.g. `buddy cloud:add --jump-box`). Run `buddy cloud:add --help` for options.')
       await log.flush()
       process.exit(ExitCode.Success)
     })

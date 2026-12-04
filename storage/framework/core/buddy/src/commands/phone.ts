@@ -1,4 +1,5 @@
 import type { CLI } from '@stacksjs/types'
+import { onUnknownSubcommand } from '@stacksjs/cli'
 import { getErrorMessage } from '@stacksjs/utils'
 import { readFileSync, existsSync } from 'node:fs'
 
@@ -106,6 +107,7 @@ export function phone(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('Error checking status:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -156,6 +158,7 @@ export function phone(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('Error listing numbers:', getErrorMessage(error))
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -209,9 +212,7 @@ export function phone(buddy: CLI): void {
         /*
          * There is no `phone:claim`. This told every caller to run a command
          * that was never built - the phone namespace registers `phone`,
-         * `phone:status`, `phone:numbers`, `phone:search` and `phone:setup`,
-         * and claiming is still on the roadmap in
-         * `docs/communication-services-todo.md`.
+         * `phone:status`, `phone:numbers`, `phone:search` and `phone:setup`.
          *
          * Naming the search result and stopping is honest. Naming a command
          * that does not exist sends the reader to `buddy --help` to work out
@@ -221,12 +222,13 @@ export function phone(buddy: CLI): void {
       }
       catch (error: unknown) {
         if (getErrorMessage(error).includes('not authorized')) {
-          console.log('Not authorized to search phone numbers.')
-          console.log('Make sure your AWS account has Amazon Connect permissions.')
+          console.error('Not authorized to search phone numbers.')
+          console.error('Make sure your AWS account has Amazon Connect permissions.')
         }
         else {
           console.error('Error searching numbers:', getErrorMessage(error))
         }
+        process.exit(1)
       }
       process.exit(0)
     })
@@ -251,4 +253,6 @@ export function phone(buddy: CLI): void {
       console.log('')
       process.exit(0)
     })
+
+  onUnknownSubcommand(buddy, 'phone')
 }

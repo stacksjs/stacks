@@ -31,11 +31,11 @@ interface MigrateProjectOptions {
 
 export function migrateProject(buddy: CLI): void {
   buddy
-    .command('migrate:project [target]', 'Port an existing project (Laravel, Rails) into a Stacks project.')
+    .command('migrate:project [target]', 'Port an existing project (Laravel, Rails) into a Stacks project')
     .option('--from <framework>', `Source framework - one of: ${Object.keys(DRIVERS).join(', ')}`, { default: 'laravel' })
-    .option('--source <path>', 'Path to the existing source project. Defaults to the current working directory.', { default: false })
-    .option('--dry-run', 'Show what would be translated without writing files.', { default: false })
-    .option('--verbose', 'Print the per-entry table after the summary.', { default: false })
+    .option('--source <path>', 'Path to the existing source project (defaults to current working directory)', { default: false })
+    .option('--dry-run', 'Show what would be translated without writing files', { default: false })
+    .option('--verbose', 'Print the per-entry table after the summary', { default: false })
     .action(async (target: string | undefined, options: MigrateProjectOptions) => {
       const from = (options.from ?? 'laravel') as SourceFramework
       if (!(from in DRIVERS)) {

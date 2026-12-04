@@ -150,7 +150,7 @@ export function email(buddy: CLI): void {
         const { SESClient } = await import('@stacksjs/ts-cloud')
         const ses = new SESClient(process.env.AWS_REGION || 'us-east-1')
 
-        const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || 'stacksjs.com'
+        const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
         console.log(`Domain: ${emailDomain}`)
 
         const identity = await withTimeout(ses.getEmailIdentity(emailDomain))
@@ -200,7 +200,7 @@ export function email(buddy: CLI): void {
         const { mail } = await import('@stacksjs/email')
         const from = {
           name: emailConfig?.from?.name || 'Stacks',
-          address: emailConfig?.from?.address || `hello@${(emailConfig)?.domain || 'stacksjs.com'}`,
+          address: emailConfig?.from?.address || `hello@${(emailConfig)?.domain || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'}`,
         }
         const result: any = await mail.send({
           to: [to],
@@ -240,7 +240,7 @@ export function email(buddy: CLI): void {
     .action(async () => {
       console.log('\n📧 Configured Mailboxes\n')
 
-      const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || 'stacksjs.com'
+      const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
       const mailboxes = emailConfig?.mailboxes || []
 
       console.log(`Domain: ${emailDomain}`)
@@ -388,7 +388,7 @@ export function email(buddy: CLI): void {
 
       const region = process.env.AWS_REGION || 'us-east-1'
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-      const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || 'stacksjs.com'
+      const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
       const bucketName = options?.bucket || `${appName}-production-email`
 
       // Precheck the bucket so failures surface with actionable hints
@@ -548,7 +548,7 @@ export function email(buddy: CLI): void {
 
         // Display emails
         console.log(`   Source: ${source} (${inboxEmails.length} emails)\n`)
-        console.log('   %-4s  %-20s  %-30s  %s', '#', 'Date', 'From', 'Subject')
+        console.log(`   ${'#'.padEnd(4)}  ${'Date'.padEnd(20)}  ${'From'.padEnd(20)}  Subject`)
         console.log('   ' + '-'.repeat(90))
 
         for (let i = 0; i < Math.min(inboxEmails.length, limit); i++) {
@@ -574,7 +574,7 @@ export function email(buddy: CLI): void {
     .command('email:reprocess', descriptions.reprocess)
     .option('--bucket <name>', 'S3 bucket name override')
     .option('--prefix <prefix>', 'S3 prefix to scan', { default: 'inbox/' })
-    .option('--domain <domain>', 'Email domain', { default: 'stacksjs.com' })
+    .option('--domain <domain>', 'Email domain (defaults to config/email.ts or MAIL_DOMAIN)')
     .action(async (options?: { bucket?: string; prefix?: string; domain?: string }) => {
       await loadAwsCredentials()
 
@@ -582,7 +582,7 @@ export function email(buddy: CLI): void {
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const bucketName = options?.bucket || `${appName}-production-email`
       const prefix = options?.prefix || 'inbox/'
-      const domain = options?.domain || 'stacksjs.com'
+      const domain = options?.domain || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || 'example.com'
 
       console.log(`\n📧 Reprocessing emails from s3://${bucketName}/${prefix}\n`)
 
