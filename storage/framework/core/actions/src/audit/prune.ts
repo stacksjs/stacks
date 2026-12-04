@@ -4,7 +4,7 @@ import { pruneAuditChains } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { resolveAuditRetentionDays } from '@stacksjs/logging/retention'
 
-// `buddy audit:prune` and the scheduler's daily run (stacksjs/stacks#3611):
+// `buddy audit-log:prune` and the scheduler's daily run (stacksjs/stacks#3611):
 // delete audit rows older than the retention window, `--days <n>` or
 // `logging.auditRetentionDays`, which the compliance profile fills in when it
 // is unset. Rows go oldest first, and never past one that does not verify.
@@ -35,7 +35,7 @@ try {
 
   const stopped = results.filter(result => result.stopped)
   for (const result of stopped)
-    log.error(`${result.stopped!.message} Rows from ${result.stopped!.seq} on were not pruned. Run \`buddy audit:verify\`.`)
+    log.error(`${result.stopped!.message} Rows from ${result.stopped!.seq} on were not pruned. Run \`buddy audit-log:verify\`.`)
   await log.flush()
   process.exit(stopped.length ? 1 : 0)
 }

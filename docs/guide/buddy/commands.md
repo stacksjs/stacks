@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **434 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **437 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -15,6 +15,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `access` | 1 |
 | `ai` | 2 |
 | `api-key` | 1 |
+| `audit-log` | 3 |
 | `auth` | 4 |
 | `build` | 16 |
 | `cdn` | 1 |
@@ -208,6 +209,63 @@ Revoke an API key by its id
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `audit-log:export`
+
+Write audit rows with their hashes as JSON lines, for an auditor to check without the database
+
+- Usage: `$ buddy audit-log:export`
+- Namespace: `audit-log`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--chain` | Export only this table: model_audits or auth_privileged_audits | value, optional | - |
+| `--from` | Rows written at or after this date, e.g. 2030-04-01 | value, optional | - |
+| `--to` | Rows written before this date | value, optional | - |
+| `--out` | Write to this file instead of standard output | value, optional | - |
+
+Examples:
+
+```bash
+buddy audit-log:export --from 2030-04-01 --to 2030-05-01 --out audit-2030-04.jsonl
+```
+
+### `audit-log:prune`
+
+Delete audit rows older than the retention window, oldest first, never past a row that does not verify
+
+- Usage: `$ buddy audit-log:prune`
+- Namespace: `audit-log`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--days` | Keep rows written within this many days (default: logging.auditRetentionDays, which the compliance profile fills in) | value, optional | - |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `audit-log:verify`
+
+Check that no audit row was edited, deleted or inserted around its hash chain
+
+- Usage: `$ buddy audit-log:verify`
+- Namespace: `audit-log`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--file` | Check an `audit-log:export` file instead of the database | value, optional | - |
+| `--json` | Print the reports as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy audit-log:verify
+buddy audit-log:verify --file audit-2030-04.jsonl
+```
 
 ### `auth:client`
 
