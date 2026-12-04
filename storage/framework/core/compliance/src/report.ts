@@ -1,0 +1,72 @@
+import type { ComplianceProfile } from '@stacksjs/types'
+import type { ComplianceInputs, ComplianceReport, ComplianceStandard, ComplianceStatus } from './types'
+import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
+
+export interface RunComplianceOptions {
+  /** The standard to hold the app to. */
+  profile: ComplianceStandard
+  /** What `config/compliance.ts` sets. Defaults to `profile`. */
+  configured?: ComplianceProfile
+  /** Defaults to now. */
+  generatedAt?: string
+}
+
+/** Run every check against `inputs`. */
+export function runComplianceChecks(inputs: ComplianceInputs, options: RunComplianceOptions): ComplianceReport {
+  const checks = COMPLIANCE_CHECKS.map((check) => {
+    const finding = check.run(inputs, options.profile)
+    return {
+      id: check.id,
+      title: check.title,
+      status: finding.status,
+      soc2: [...check.soc2],
+      hipaa: [...check.hipaa],
+      detail: finding.detail,
+      fix: finding.fix,
+    }
+  })
+
+  const summary: Record<ComplianceStatus, number> = { pass: 0, fail: 0, manual: 0 }
+  for (const check of checks) summary[check.status]++
+
+  return {
+    version: 1,
+    profile: options.profile,
+    configured: options.configured ?? options.profile,
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    summary,
+    checks,
+  }
+}
+
+/** 1 when any check failed, so a deploy can gate on the command. */
+export function complianceExitCode(report: Pick<ComplianceReport, 'summary'>): 0 | 1 {
+  return report.summary.fail > 0 ? 1 : 0
+}
+
+const LABELS: Record<ComplianceStatus, string> = { pass: 'pass', fail: 'FAIL', manual: 'manual' }
+
+/** The report as `buddy compliance:check` prints it. */
+export function formatComplianceReport(report: ComplianceReport): string {
+  const why = report.configured === false
+    ? 'config/compliance.ts sets no profile, so this is the SOC 2 baseline'
+    : report.configured === report.profile
+      ? `the profile in config/compliance.ts`
+      : `config/compliance.ts sets ${STANDARD_NAMES[report.configured]}`
+  const width = Math.max(...report.checks.map(check => check.id.length))
+  const lines = [`Checked against ${STANDARD_NAMES[report.profile]} (${why}).`, '']
+
+  for (const check of report.checks) {
+    const criteria = report.profile === 'hipaa' ? check.hipaa : check.soc2
+    lines.push(`  ${LABELS[check.status].padEnd(6)}  ${check.id.padEnd(width)}  ${check.title}${criteria.length ? ` [${criteria.join(', ')}]` : ''}`)
+    if (check.status !== 'pass') {
+      const indent = ' '.repeat(12 + width)
+      lines.push(`${indent}${check.detail}`)
+      if (check.fix) lines.push(`${indent}Fix: ${check.fix}`)
+    }
+  }
+
+  const { pass, fail, manual } = report.summary
+  lines.push('', `${pass} passed, ${fail} failed, ${manual} to check by hand`)
+  return lines.join('\n')
+}

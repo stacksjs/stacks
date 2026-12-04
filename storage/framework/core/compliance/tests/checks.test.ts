@@ -1,0 +1,193 @@
+/**
+ * The compliance check catalog (stacksjs/stacks#3600), run against inputs
+ * written out by hand so each check's rule is pinned on its own. The CLI that
+ * gathers these inputs from a real project is tested in
+ * `core/buddy/tests/compliance-check.test.ts`.
+ */
+import type { ComplianceInputs } from '../src'
+import { describe, expect, it } from 'bun:test'
+import { COMPLIANCE_CHECKS, complianceExitCode, formatComplianceReport, runComplianceChecks } from '../src'
+
+/** An app with every check satisfied, so each test changes one thing. */
+function clean(): ComplianceInputs {
+  return {
+    app: { key: `base64:${'k'.repeat(44)}`, url: 'https://app.example.com' },
+    headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'off' },
+    database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
+    auth: { idleTimeoutMs: 15 * 60_000 },
+    identityModels: [{ name: 'User', audit: true, activityLog: false }],
+    backup: { destination: 's3://backups/db' },
+    logRetentionDays: 400,
+    committedEnv: [{ file: '.env.production', plaintext: [] }],
+  }
+}
+
+function statusOf(inputs: ComplianceInputs, id: string, profile: 'soc2' | 'hipaa' = 'soc2') {
+  const result = runComplianceChecks(inputs, { profile }).checks.find(check => check.id === id)
+  if (!result) throw new Error(`no check named ${id}`)
+  return result
+}
+
+describe('the check catalog', () => {
+  it('names each check once, with a criterion for each standard it supports', () => {
+    const ids = COMPLIANCE_CHECKS.map(check => check.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'audit-trail', 'backups', 'log-retention'])
+    for (const check of COMPLIANCE_CHECKS) {
+      expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
+      expect(check.title).not.toMatch(/[–—]/)
+    }
+  })
+
+  it('passes a clean app, leaving only what a person has to confirm', () => {
+    const report = runComplianceChecks(clean(), { profile: 'soc2' })
+    expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
+    expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa'])
+    expect(report.summary).toEqual({ pass: 9, fail: 0, manual: 1 })
+    expect(complianceExitCode(report)).toBe(0)
+  })
+
+  it('gives every result the same fields, and a fix only when it is not a pass', () => {
+    const inputs = clean()
+    inputs.logRetentionDays = 14
+    const report = runComplianceChecks(inputs, { profile: 'hipaa', configured: 'hipaa', generatedAt: '2026-12-04T00:00:00.000Z' })
+    expect(Object.keys(report)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
+    expect(report.version).toBe(1)
+    for (const check of report.checks) {
+      expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
+      expect(check.fix === null).toBe(check.status === 'pass')
+    }
+    expect(complianceExitCode(report)).toBe(1)
+  })
+})
+
+describe('each check', () => {
+  it('app-key: fails a missing, placeholder or short key and never prints it', () => {
+    for (const key of ['', 'changeme', 'base64:', 'short-key']) {
+      const inputs = clean()
+      inputs.app.key = key
+      const result = statusOf(inputs, 'app-key')
+      expect(result.status).toBe('fail')
+      if (key) expect(result.detail).not.toContain(key)
+    }
+    expect(statusOf(clean(), 'app-key').detail).not.toContain('k'.repeat(44))
+  })
+
+  it('env-encrypted: fails on plaintext secrets by key name, and asks by hand outside git', () => {
+    const inputs = clean()
+    inputs.committedEnv = [{ file: '.env.production', plaintext: ['MAIL_PASSWORD', 'STRIPE_SECRET'] }, { file: '.env.staging', plaintext: [] }]
+    const failed = statusOf(inputs, 'env-encrypted')
+    expect(failed.status).toBe('fail')
+    expect(failed.detail).toContain('.env.production: MAIL_PASSWORD, STRIPE_SECRET')
+    expect(failed.detail).not.toContain('.env.staging')
+
+    inputs.committedEnv = []
+    expect(statusOf(inputs, 'env-encrypted').status).toBe('pass')
+    inputs.committedEnv = null
+    expect(statusOf(inputs, 'env-encrypted').status).toBe('manual')
+  })
+
+  it('security-headers: fails when a default header is turned off', () => {
+    for (const off of ['crossOriginOpenerPolicy', 'permissionsPolicy'] as const) {
+      const inputs = clean()
+      inputs.headers[off] = null
+      const result = statusOf(inputs, 'security-headers')
+      expect(result.status).toBe('fail')
+      expect(result.fix).toContain(off)
+    }
+    const enforced = clean()
+    enforced.headers.csp = 'enforced'
+    expect(statusOf(enforced, 'security-headers').detail).toContain('Content-Security-Policy is enforced')
+  })
+
+  it('hsts: says whether config turned it off or APP_URL keeps it off', () => {
+    const local = clean()
+    local.headers.hsts = null
+    local.app.url = 'http://localhost:3000'
+    expect(statusOf(local, 'hsts').status).toBe('fail')
+    expect(statusOf(local, 'hsts').fix).toContain('APP_URL')
+
+    const off = clean()
+    off.headers.hsts = null
+    off.headers.hstsTurnedOff = true
+    expect(statusOf(off, 'hsts').fix).toContain('hsts: false')
+  })
+
+  it('database-tls: passes TLS, a local file or same-host server, and fails a remote plain connection', () => {
+    const cases: Array<[ComplianceInputs['database'], string]> = [
+      [{ driver: 'sqlite', ssl: false }, 'pass'],
+      [{ driver: 'postgres', host: '127.0.0.1', ssl: false }, 'pass'],
+      [{ driver: 'mysql', host: '/var/run/mysqld/mysqld.sock', ssl: false }, 'pass'],
+      [{ driver: 'postgres', host: 'db.internal.example.com', ssl: false }, 'fail'],
+      [{ driver: 'turso', url: 'libsql://app-org.turso.io', ssl: false }, 'pass'],
+      [{ driver: 'turso', url: 'http://db.example.com:8080', ssl: false }, 'fail'],
+      [{ driver: 'dynamodb', url: 'http://localhost:8000', ssl: false }, 'pass'],
+      [{ driver: 'dynamodb', url: 'http://dynamo.example.com', ssl: false }, 'fail'],
+      [{ driver: 'something-new', ssl: false }, 'manual'],
+    ]
+    for (const [database, expected] of cases) {
+      const inputs = clean()
+      inputs.database = database
+      expect([database, statusOf(inputs, 'database-tls').status]).toEqual([database, expected])
+    }
+  })
+
+  it('idle-timeout: fails without one and reports the effective value', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'idle-timeout').detail).toContain('15 minutes')
+    inputs.auth.idleTimeoutMs = 0
+    expect(statusOf(inputs, 'idle-timeout').status).toBe('fail')
+  })
+
+  it('mfa: stays a manual check while nothing can require it', () => {
+    expect(statusOf(clean(), 'mfa').status).toBe('manual')
+    expect(statusOf(clean(), 'mfa').detail).toContain('nothing in config/auth.ts can require them')
+  })
+
+  it('audit-trail: names each identity model with no audit trait', () => {
+    const inputs = clean()
+    inputs.identityModels = [{ name: 'User', audit: false, activityLog: true }, { name: 'Author', audit: false, activityLog: false }]
+    const result = statusOf(inputs, 'audit-trail')
+    expect(result.status).toBe('fail')
+    expect(result.detail).toContain('Author')
+    expect(result.detail).not.toContain('User')
+
+    inputs.identityModels = []
+    expect(statusOf(inputs, 'audit-trail').status).toBe('manual')
+  })
+
+  it('backups: fails without an offsite destination or with one it cannot use', () => {
+    const inputs = clean()
+    inputs.backup = { destination: null }
+    expect(statusOf(inputs, 'backups').status).toBe('fail')
+    inputs.backup = { destination: './backups', invalid: 'Backup destination must be `s3://bucket/prefix` or `disk://name/prefix`' }
+    expect(statusOf(inputs, 'backups').detail).toContain('s3://bucket/prefix')
+  })
+
+  it('log-retention: holds the standard\'s minimum, and 0 keeps everything', () => {
+    const inputs = clean()
+    inputs.logRetentionDays = 400
+    expect(statusOf(inputs, 'log-retention', 'soc2').status).toBe('pass')
+    expect(statusOf(inputs, 'log-retention', 'hipaa').status).toBe('fail')
+    expect(statusOf(inputs, 'log-retention', 'hipaa').detail).toContain('2192')
+    inputs.logRetentionDays = 0
+    expect(statusOf(inputs, 'log-retention', 'hipaa').status).toBe('pass')
+  })
+})
+
+describe('the text report', () => {
+  it('says which standard it checked and why, and leads failures with the fix', () => {
+    const inputs = clean()
+    inputs.backup = { destination: null }
+    const text = formatComplianceReport(runComplianceChecks(inputs, { profile: 'soc2', configured: false }))
+    expect(text).toContain('SOC 2')
+    expect(text).toContain('config/compliance.ts sets no profile')
+    expect(text).toMatch(/FAIL\s+backups/)
+    // Detail and fix lines start under the title, not under the id.
+    const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
+    expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
+    expect(text).toContain('Fix: ')
+    expect(text).toContain('8 passed, 1 failed, 1 to check by hand')
+    expect(text).not.toMatch(/[–—]/)
+  })
+})

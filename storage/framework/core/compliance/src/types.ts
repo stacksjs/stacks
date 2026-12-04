@@ -1,0 +1,111 @@
+import type { ComplianceStandard } from '@stacksjs/config'
+import type { ComplianceProfile } from '@stacksjs/types'
+
+export type { ComplianceStandard }
+
+/**
+ * `pass` and `fail` are what the app's own settings show. `manual` is a
+ * control a person has to confirm, because nothing in the app can show it
+ * yet. Only `fail` makes `buddy compliance:check` exit non-zero.
+ */
+export type ComplianceStatus = 'pass' | 'fail' | 'manual'
+
+/**
+ * Everything the checks read, gathered once from the app's config, env and
+ * files. Plain data, so each check is a pure function of it and a test can
+ * write one out by hand. Secret values never appear here: `app.key` is read
+ * for its shape and never printed, and committed env files carry key names.
+ */
+export interface ComplianceInputs {
+  app: {
+    /** `config.app.key`. */
+    key: string
+    /** `config.app.url`. */
+    url: string
+  }
+  /** The page security headers as the views server resolves them at boot. */
+  headers: {
+    /** The `Strict-Transport-Security` value it sends, or null when it sends none. */
+    hsts: string | null
+    /** Whether `server.security.hsts` is `false`. */
+    hstsTurnedOff: boolean
+    crossOriginOpenerPolicy: string | null
+    permissionsPolicy: string | null
+    csp: 'off' | 'report-only' | 'enforced'
+  }
+  /** The default connection. */
+  database: {
+    driver: string
+    /** The server host, or a socket path. */
+    host?: string
+    /** Turso's database URL, or DynamoDB's endpoint. */
+    url?: string
+    /** `DB_SSL`, read the way the query builder reads it. */
+    ssl: boolean
+  }
+  auth: {
+    /** `auth.idleTimeout`; 0 means none. */
+    idleTimeoutMs: number
+  }
+  /** Each loaded model with the `useAuth` trait, and its audit traits. */
+  identityModels: Array<{ name: string, audit: boolean, activityLog: boolean }>
+  backup: {
+    /** `DB_BACKUP_DESTINATION`, then `database.backups.destination`. */
+    destination: string | null
+    /** Why the destination cannot be used, when it cannot. */
+    invalid?: string
+  }
+  /** Days of daily log files kept; 0 keeps every file. */
+  logRetentionDays: number
+  /**
+   * Each env file committed to git, with the secret-shaped keys it holds in
+   * plaintext. Null when the project is not a git repository.
+   */
+  committedEnv: Array<{ file: string, plaintext: string[] }> | null
+}
+
+/** What one check found. */
+export interface ComplianceFinding {
+  status: ComplianceStatus
+  /** What the check saw, in a sentence or two. */
+  detail: string
+  /** What to change. Null on a pass. */
+  fix: string | null
+}
+
+/** One check: its rule and the criteria it gives evidence for. */
+export interface ComplianceCheck {
+  /** Stable; reports, `--json` consumers and later evidence files key on it. */
+  id: string
+  /** What a passing app does, as a statement. */
+  title: string
+  /** SOC 2 Trust Services Criteria. */
+  soc2: readonly string[]
+  /** HIPAA Security Rule sections of 45 CFR. */
+  hipaa: readonly string[]
+  run: (inputs: ComplianceInputs, profile: ComplianceStandard) => ComplianceFinding
+}
+
+/** One line of a report. The key order is part of the `--json` shape. */
+export interface ComplianceCheckResult {
+  id: string
+  title: string
+  status: ComplianceStatus
+  soc2: string[]
+  hipaa: string[]
+  detail: string
+  fix: string | null
+}
+
+/** A full report. The key order is part of the `--json` shape. */
+export interface ComplianceReport {
+  /** Bumped only when a field changes meaning or goes away. */
+  version: 1
+  /** The standard the checks were held to. */
+  profile: ComplianceStandard
+  /** What `config/compliance.ts` sets, which may differ from `profile`. */
+  configured: ComplianceProfile
+  generatedAt: string
+  summary: Record<ComplianceStatus, number>
+  checks: ComplianceCheckResult[]
+}

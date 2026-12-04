@@ -1,0 +1,198 @@
+/**
+ * The checks `buddy compliance:check` runs (stacksjs/stacks#3600).
+ *
+ * Each one reads {@link ComplianceInputs} and nothing else, says what it saw,
+ * and names the SOC 2 criteria and HIPAA sections it gives evidence for. A
+ * later slice of stacksjs/stacks#3595 adds its own check here, and its row to
+ * `docs/guide/buddy/compliance.md`.
+ */
+import type { ComplianceCheck, ComplianceFinding, ComplianceInputs } from './types'
+import { COMPLIANCE_PROFILES } from '@stacksjs/config'
+
+const PLACEHOLDER_KEYS = new Set(['changeme', 'secret', 'your-app-key', 'base64:'])
+
+const STANDARD_NAMES = { soc2: 'SOC 2', hipaa: 'HIPAA' } as const
+
+function pass(detail: string): ComplianceFinding {
+  return { status: 'pass', detail, fix: null }
+}
+
+function fail(detail: string, fix: string): ComplianceFinding {
+  return { status: 'fail', detail, fix }
+}
+
+function manual(detail: string, fix: string): ComplianceFinding {
+  return { status: 'manual', detail, fix }
+}
+
+/** A host on this machine: loopback, or a Unix socket path. */
+function isLocalHost(host: string | undefined): boolean {
+  if (!host) return false
+  if (host.startsWith('/')) return true
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
+  return bare === 'localhost' || bare === '::1' || /^127\.\d+\.\d+\.\d+$/.test(bare)
+}
+
+function hostOf(url: string): string | undefined {
+  try { return new URL(url).hostname }
+  catch { return undefined }
+}
+
+function minutes(ms: number): string {
+  const value = Math.round(ms / 60_000)
+  return value === 1 ? '1 minute' : `${value} minutes`
+}
+
+function databaseTls(database: ComplianceInputs['database']): ComplianceFinding {
+  const fix = 'Set DB_SSL=true in the production env, so the connection uses TLS.'
+  switch (database.driver) {
+    case 'sqlite':
+      return pass('SQLite is a file on this host, so no connection crosses the network.')
+    case 'postgres':
+    case 'mysql':
+    case 'singlestore':
+    case 'vitess':
+      if (database.ssl) return pass(`The ${database.driver} connection uses TLS (DB_SSL).`)
+      if (isLocalHost(database.host)) return pass(`The ${database.driver} server is on this host (${database.host}), so the connection does not cross the network.`)
+      return fail(`The ${database.driver} connection to ${database.host ?? 'its host'} does not use TLS: DB_SSL is not set.`, fix)
+    case 'turso':
+    case 'dynamodb': {
+      const url = database.url ?? ''
+      const scheme = url.split(':')[0]?.toLowerCase()
+      const name = database.driver === 'turso' ? 'Turso' : 'DynamoDB'
+      if (database.driver === 'dynamodb' && !url) return pass('DynamoDB is reached over the AWS SDK, which uses HTTPS.')
+      if (scheme === 'https' || scheme === 'wss' || scheme === 'libsql') return pass(`${name} is reached over TLS (${scheme}://).`)
+      if (isLocalHost(hostOf(url))) return pass(`${name} is on this host (${url}), so the connection does not cross the network.`)
+      return fail(`${name} is reached at ${url || 'an unset address'}, which is not TLS.`, `Point ${database.driver === 'turso' ? 'TURSO_DATABASE_URL' : 'the DynamoDB endpoint'} at an https:// (or libsql://) address.`)
+    }
+    default:
+      return manual(`compliance:check does not know how the ${database.driver} driver connects.`, 'Confirm the connection uses TLS and keep the evidence.')
+  }
+}
+
+/** Every check, in report order. */
+export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
+  {
+    id: 'app-key',
+    title: 'The application encryption key is set',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(a)(2)(iv)'],
+    run: ({ app }) => {
+      const key = app.key.trim()
+      const body = key.startsWith('base64:') ? key.slice(7) : key
+      // The key is never quoted: this output goes to terminals and CI logs.
+      if (!key) return fail('APP_KEY is not set, so encryption, sealed secrets and signed cookies have no key.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
+      if (PLACEHOLDER_KEYS.has(key.toLowerCase()) || body.length < 32) return fail('APP_KEY is a placeholder or shorter than 32 characters.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
+      return pass('APP_KEY is set and at least 32 characters long.')
+    },
+  },
+  {
+    id: 'env-encrypted',
+    title: 'Committed env files hold no plaintext secrets',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(a)(2)(iv)'],
+    run: ({ committedEnv }) => {
+      if (committedEnv === null) return manual('This project is not a git repository, so which env files are committed cannot be told.', 'Run the check in the repository, or confirm no committed env file holds a plaintext secret.')
+      const leaking = committedEnv.filter(file => file.plaintext.length > 0)
+      if (leaking.length === 0) {
+        return pass(committedEnv.length === 0
+          ? 'No env file is committed.'
+          : `No plaintext secrets in ${committedEnv.map(file => file.file).join(', ')}.`)
+      }
+      return fail(
+        `Plaintext secrets in committed env files: ${leaking.map(file => `${file.file}: ${file.plaintext.join(', ')}`).join('; ')}.`,
+        'Run `buddy env:encrypt`, then rotate those secrets: they are in git history.',
+      )
+    },
+  },
+  {
+    id: 'security-headers',
+    title: 'Pages carry the browser security headers',
+    soc2: ['CC6.6'],
+    hipaa: ['164.312(c)(1)'],
+    run: ({ headers }) => {
+      const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
+      const csp = headers.csp === 'off' ? 'Content-Security-Policy is off' : headers.csp === 'report-only' ? 'Content-Security-Policy only reports' : 'Content-Security-Policy is enforced'
+      if (off.length) return fail(`${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} turned off. ${csp}.`, `Remove \`${off.join(': false` and `')}: false\` from \`server.security\`.`)
+      return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.`)
+    },
+  },
+  {
+    id: 'hsts',
+    title: 'HTTPS is enforced with Strict-Transport-Security',
+    soc2: ['CC6.7'],
+    hipaa: ['164.312(e)(1)', '164.312(e)(2)(ii)'],
+    run: ({ app, headers }) => {
+      if (headers.hsts) return pass(`Pages send Strict-Transport-Security: ${headers.hsts}.`)
+      if (headers.hstsTurnedOff) return fail('`server.security.hsts` is false, so no Strict-Transport-Security header is sent.', 'Remove `hsts: false` from `server.security`.')
+      return fail(`APP_URL is ${app.url || 'not set'}, which is not https on a public host, so no Strict-Transport-Security header is sent.`, 'Set APP_URL to the https:// production address, and run this check with the production env.')
+    },
+  },
+  {
+    id: 'database-tls',
+    title: 'The database connection is encrypted in transit',
+    soc2: ['CC6.7'],
+    hipaa: ['164.312(e)(1)', '164.312(e)(2)(ii)'],
+    run: ({ database }) => databaseTls(database),
+  },
+  {
+    id: 'idle-timeout',
+    title: 'Idle sessions sign out automatically',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(a)(2)(iii)'],
+    run: ({ auth }) => auth.idleTimeoutMs > 0
+      ? pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
+      : fail('`auth.idleTimeout` is not set, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds: `15 * 60_000` is 15 minutes.'),
+  },
+  {
+    id: 'mfa',
+    title: 'Multi-factor authentication is required',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(d)'],
+    run: () => manual(
+      'Two-factor sign-in and passkeys are each user\'s choice: nothing in config/auth.ts can require them yet (stacksjs/stacks#3601).',
+      'Require MFA by policy, or at the identity provider, and keep the evidence.',
+    ),
+  },
+  {
+    id: 'audit-trail',
+    title: 'Changes to user accounts leave an audit trail',
+    soc2: ['CC6.2', 'CC7.2'],
+    hipaa: ['164.312(b)'],
+    run: ({ identityModels }) => {
+      if (identityModels.length === 0) return manual('No loaded model has the `useAuth` trait.', 'Confirm where accounts live and that changes to them are recorded.')
+      const missing = identityModels.filter(model => !model.audit && !model.activityLog).map(model => model.name)
+      if (missing.length) return fail(`${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} neither \`useAudit\` nor \`useActivityLog\`, so changes to ${missing.length === 1 ? 'its' : 'their'} rows are not recorded.`, `Add \`useAudit: true\` to the traits of ${missing.join(', ')}.`)
+      return pass(`${identityModels.map(model => model.name).join(', ')} ${identityModels.length === 1 ? 'records' : 'record'} every change.`)
+    },
+  },
+  {
+    id: 'backups',
+    title: 'Database backups are copied offsite',
+    soc2: ['A1.2'],
+    hipaa: ['164.308(a)(7)(ii)(A)'],
+    run: ({ backup }) => {
+      const fix = 'Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.'
+      if (backup.invalid) return fail(`The backup destination cannot be used: ${backup.invalid}`, fix)
+      if (!backup.destination) return fail('No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.', fix)
+      return pass(`\`buddy db:backup\` copies each dump to ${backup.destination}.`)
+    },
+  },
+  {
+    id: 'log-retention',
+    title: 'Logs are kept long enough to audit',
+    soc2: ['CC7.2'],
+    hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    run: ({ logRetentionDays }, profile) => {
+      const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
+      if (logRetentionDays === 0) return pass('Daily log files are never pruned.')
+      if (logRetentionDays >= minimum) return pass(`Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`)
+      return fail(
+        `Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
+        `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to at least ${minimum}, or 0 to keep every file.`,
+      )
+    },
+  },
+]
+
+export { STANDARD_NAMES }
