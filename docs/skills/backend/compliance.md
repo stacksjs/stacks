@@ -13,8 +13,9 @@ Read the skill for the implementation workflow and its current signatures. The
 source and retained evidence. Operators running the check should read
 [Compliance Check](/guide/buddy/compliance),
 [Compliance Profile](/compliance/profile),
-[Access Reviews](/compliance/access-reviews) and
-[Audit Logging](/compliance/audit-logging).
+[Access Reviews](/compliance/access-reviews),
+[Audit Logging](/compliance/audit-logging) and
+[Backups](/compliance/backups).
 
 ## Inside the skill
 

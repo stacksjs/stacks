@@ -30,10 +30,14 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 | Setting | No profile | `soc2` | `hipaa` | Why |
 | --- | --- | --- | --- | --- |
 | Audit record retention (`logging.auditRetentionDays`) | every row kept | 366 days | 2,192 days (6 years) | SOC 2 auditors sample a year of evidence. HIPAA requires six years for security documentation (45 CFR 164.316(b)(2)). |
+| Encrypted backups (`database.backups.encrypt`) | off | on | on | `buddy db:backup` fails without a backup key rather than write a plaintext dump (SOC 2 CC6.1, HIPAA 164.312(a)(2)(iv)). |
+| Offsite backups (`database.backups.requireDestination`) | off | on | on | A production backup fails without an offsite destination (SOC 2 A1.2, HIPAA 164.308(a)(7)(ii)(A)). |
+| Daily backup (`database.backups.schedule`) | off | on | on | The scheduler runs `buddy db:backup` every day at 02:30 where the app is deployed (SOC 2 A1.2, HIPAA 164.308(a)(7)(ii)(A)). |
+| Monthly restore test (`database.backups.restoreTest`) | off | on | on | The scheduler runs `buddy db:restore-test` on the first of every month at 05:00, with a dated receipt (SOC 2 A1.3, HIPAA 164.308(a)(7)(ii)(D)). |
 
-The audit retention is applied by a daily prune of the audit tables. See [Audit Logging](/compliance/audit-logging#retention).
+The audit retention is applied by a daily prune of the audit tables. See [Audit Logging](/compliance/audit-logging#retention). The backup settings need a backup key and a destination from you, and `buddy deploy` refuses a release that lacks them. See [Backups](/compliance/backups).
 
-More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, automatic logoff, password policy, encryption at rest, database TLS and backups.
+More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, automatic logoff, password policy, encryption at rest and database TLS.
 
 ## See what is still missing
 
