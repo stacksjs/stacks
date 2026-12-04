@@ -161,7 +161,9 @@ test('release waiting keeps the last interruption at the deadline and surfaces p
     await expect(waitForWorkflowRelease(root, config, 1, failedClient)).rejects.toThrow('failed')
   }
   finally { rmSync(root, { recursive: true, force: true }) }
-})
+// The fixture commits to a real Git repository, which on a Windows runner can
+// take most of the default five seconds before the first assertion runs.
+}, 20_000)
 
 // This fixture exercises real commits and an atomic push between two Git repositories.
 test('a normal workflow release atomically publishes aligned metadata, notes and its immutable tag', () => {
