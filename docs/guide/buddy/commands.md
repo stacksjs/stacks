@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **432 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **433 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -22,6 +22,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `coming-soon` | 1 |
 | `comments` | 4 |
 | `commerce` | 3 |
+| `compliance` | 1 |
 | `config` | 1 |
 | `configure` | 1 |
 | `core` | 1 |
@@ -1064,6 +1065,28 @@ buddy completion bash
 buddy completion zsh
 buddy completion fish
 buddy completion bash > /usr/local/etc/bash_completion.d/buddy
+```
+
+### `compliance:check`
+
+Check the app against SOC 2 or HIPAA: each control it can show, mapped to the criteria it supports, failing on a gap
+
+- Usage: `$ buddy compliance:check`
+- Namespace: `compliance`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
+| `--json` | Print the report as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy compliance:check
+buddy compliance:check --profile hipaa
+NODE_ENV=production buddy compliance:check --json
 ```
 
 ### `config:migrate`

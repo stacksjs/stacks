@@ -33,6 +33,10 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 
 More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, automatic logoff, password policy, audit logging, encryption at rest, database TLS and backups.
 
+## See what is still missing
+
+`buddy compliance:check` holds the app to its profile, or to `--profile soc2|hipaa`, and reports each control as pass, fail or a manual check, mapped to SOC 2 criteria and HIPAA sections. It exits non-zero on a gap, so a deploy can gate on it. See [Compliance Check](/guide/buddy/compliance).
+
 ## Reading a profile in your own code
 
 Packages read these settings through `complianceDefault()` from `@stacksjs/config`, and your code can do the same:

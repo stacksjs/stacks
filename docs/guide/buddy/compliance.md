@@ -1,0 +1,125 @@
+---
+title: Compliance Check
+description: "Ask what a SOC 2 or HIPAA auditor would flag in your app. buddy compliance:check reports each control the app can show, maps it to the criteria it supports, and exits non-zero on a gap."
+---
+
+# Compliance Check
+
+`buddy compliance:check` answers "what would an auditor flag in this app?" without reading every config file. It checks the settings a SOC 2 or HIPAA audit asks about, says what it found, names the criteria each check gives evidence for, and tells you what to change.
+
+```bash
+./buddy compliance:check                  # against the profile in config/compliance.ts
+./buddy compliance:check --profile hipaa  # against a standard you have not adopted yet
+./buddy compliance:check --json           # for CI, dashboards and evidence files
+```
+
+```text
+Checked against SOC 2 (the profile in config/compliance.ts).
+
+  pass    app-key           The application encryption key is set [CC6.1]
+  pass    env-encrypted     Committed env files hold no plaintext secrets [CC6.1]
+  pass    security-headers  Pages carry the browser security headers [CC6.6]
+  pass    hsts              HTTPS is enforced with Strict-Transport-Security [CC6.7]
+  pass    database-tls      The database connection is encrypted in transit [CC6.7]
+  pass    idle-timeout      Idle sessions sign out automatically [CC6.1]
+  manual  mfa               Multi-factor authentication is required [CC6.1]
+                            Two-factor sign-in and passkeys are each user's choice: nothing in config/auth.ts can require them yet (stacksjs/stacks#3601).
+                            Fix: Require MFA by policy, or at the identity provider, and keep the evidence.
+  pass    audit-trail       Changes to user accounts leave an audit trail [CC6.2, CC7.2]
+  FAIL    backups           Database backups are copied offsite [A1.2]
+                            No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.
+                            Fix: Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.
+  pass    log-retention     Logs are kept long enough to audit [CC7.2]
+
+8 passed, 1 failed, 1 to check by hand
+```
+
+## Which standard it checks against
+
+- `--profile soc2` or `--profile hipaa` picks the standard for this run.
+- Without the flag, the check uses the profile in `config/compliance.ts`. See [Compliance Profile](/compliance/profile).
+- With no profile set there, it checks against SOC 2 as a baseline and says so on the first line.
+
+HIPAA holds the app to everything SOC 2 does, with longer retention.
+
+## Check the production settings
+
+The check reads the settings of the process it runs in. On a laptop that is the development env, where `APP_URL` is a local address and HSTS is off by design, so `hsts` fails. Run it with the production env to see what production does:
+
+```bash
+NODE_ENV=production ./buddy compliance:check
+```
+
+`NODE_ENV` picks the env file, so this loads `.env.production`, decrypted with its private key (`DOTENV_PRIVATE_KEY_PRODUCTION` or `.env.keys`). Without the key, encrypted values stay unset and the checks that read them fail.
+
+## Statuses and the exit code
+
+| Status | Meaning |
+| --- | --- |
+| `pass` | The app's own settings show the control is in place. |
+| `fail` | They show a gap. The report says what it saw and how to close it. |
+| `manual` | Nothing in the app can show this control yet, so a person has to confirm it and keep the evidence. |
+
+The command exits `1` when any check fails, and `0` otherwise. `manual` never fails the command. An unknown `--profile`, or an invalid `profile` in `config/compliance.ts`, exits `9`.
+
+Because of the exit code, a deploy can be gated on it, like `migrate:status --require-applied`:
+
+```yaml
+# a CI step that runs with the production env and its key
+- name: Compliance check
+  run: NODE_ENV=production bun buddy compliance:check
+  env:
+    DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+```
+
+## The checks
+
+| Id | Passes when | SOC 2 | HIPAA |
+| --- | --- | --- | --- |
+| `app-key` | `APP_KEY` is set, is not a placeholder and is at least 32 characters. The key itself is never printed. | CC6.1 | 164.312(a)(2)(iv) |
+| `env-encrypted` | No env file committed to git holds a secret-shaped value in plaintext. The rule is the one `buddy env:check` uses: a value equal to its `.env.example` counterpart counts as a placeholder. Only key names are reported. `manual` outside a git repository. | CC6.1 | 164.312(a)(2)(iv) |
+| `security-headers` | `Cross-Origin-Opener-Policy` and `Permissions-Policy` are not turned off in `server.security`. The frame, MIME and referrer headers are always sent. The detail also says whether a Content-Security-Policy is off, report-only or enforced. | CC6.6 | 164.312(c)(1) |
+| `hsts` | Pages send `Strict-Transport-Security`: `APP_URL` is https on a public host and `server.security.hsts` is not `false`. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
+| `database-tls` | The default connection is encrypted in transit. SQLite passes (it is a local file), as does a server on the same host. Postgres and MySQL need `DB_SSL=true`. Turso and DynamoDB need an `https://`, `wss://` or `libsql://` address. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
+| `idle-timeout` | `auth.idleTimeout` is set, so an unused session stops working. The detail gives the value. | CC6.1 | 164.312(a)(2)(iii) |
+| `mfa` | Always `manual` for now: users can turn on two-factor sign-in and passkeys, but nothing can require them yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)). | CC6.1 | 164.312(d) |
+| `audit-trail` | Every loaded model with the `useAuth` trait (`User`, and CMS `Author` when the CMS is on) has `useAudit` or `useActivityLog`. | CC6.2, CC7.2 | 164.312(b) |
+| `backups` | `buddy db:backup` has an offsite destination: `DB_BACKUP_DESTINATION`, or `backups.destination` in `config/database.ts`. | A1.2 | 164.308(a)(7)(ii)(A) |
+| `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2, 2,192 days (6 years) for HIPAA. `0` keeps every file. Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+
+More checks arrive as the rest of the [compliance work](https://github.com/stacksjs/stacks/issues/3595) lands, each with its row here.
+
+## The JSON report
+
+`--json` prints only the report, so it can be piped or saved:
+
+```json
+{
+  "version": 1,
+  "profile": "soc2",
+  "configured": "soc2",
+  "generatedAt": "2026-12-04T15:41:31.350Z",
+  "summary": { "pass": 8, "fail": 1, "manual": 1 },
+  "checks": [
+    {
+      "id": "backups",
+      "title": "Database backups are copied offsite",
+      "status": "fail",
+      "soc2": ["A1.2"],
+      "hipaa": ["164.308(a)(7)(ii)(A)"],
+      "detail": "No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.",
+      "fix": "Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`."
+    }
+  ]
+}
+```
+
+- `profile` is the standard the checks used; `configured` is what `config/compliance.ts` sets (`false` when nothing).
+- `fix` is `null` on a pass.
+- Check ids are stable. `version` changes only when a field changes meaning or goes away.
+
+The checks are also a library. `@stacksjs/compliance` exports `runComplianceChecks(inputs, { profile })`, `COMPLIANCE_CHECKS` and `formatComplianceReport()`, so other tools get the same answer from the same inputs.
+
+## What it cannot check
+
+The command reads the app. It cannot see your AWS account, your GitHub settings, or anything outside the code: written policies, training, vendor agreements, the risk analysis, penetration tests. See [Compliance Profile](/compliance/profile) for that list and [Secure Development](/compliance/secure-development) for the GitHub side.

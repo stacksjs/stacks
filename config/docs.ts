@@ -158,6 +158,7 @@ const config: BunPressOptions = {
             { text: 'Make', link: '/guide/buddy/make' },
             { text: 'Migrate', link: '/guide/buddy/migrate' },
             { text: 'Database Backups', link: '/guide/buddy/db' },
+            { text: 'Compliance Check', link: '/guide/buddy/compliance' },
             { text: 'Test', link: '/guide/buddy/test' },
           ],
         },
@@ -221,6 +222,7 @@ const config: BunPressOptions = {
           collapsed: true,
           items: [
             { text: 'Compliance Profile', link: '/compliance/profile' },
+            { text: 'Compliance Check', link: '/guide/buddy/compliance' },
             { text: 'Secure Development', link: '/compliance/secure-development' },
           ],
         },
@@ -391,6 +393,7 @@ const config: BunPressOptions = {
             { text: 'API', link: '/skills/backend/api' },
             { text: 'Auth', link: '/skills/backend/auth' },
             { text: 'Cache', link: '/skills/backend/cache' },
+            { text: 'Compliance', link: '/skills/backend/compliance' },
             { text: 'Cron', link: '/skills/backend/cron' },
             { text: 'Error handling', link: '/skills/backend/error-handling' },
             { text: 'Events', link: '/skills/backend/events' },

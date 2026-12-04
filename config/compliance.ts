@@ -10,6 +10,9 @@ import type { ComplianceConfig } from '@stacksjs/types'
  *
  * A profile only fills in settings you leave unset: anything you write
  * explicitly in another config file still wins. See docs/compliance/profile.md.
+ *
+ * `buddy compliance:check` reports what the app still needs for this
+ * standard, and exits non-zero on a gap so a deploy can gate on it.
  */
 export default {
   profile: false,
