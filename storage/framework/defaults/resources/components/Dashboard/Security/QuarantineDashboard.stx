@@ -171,10 +171,10 @@ onMount(() => {
 </script>
 
 <section data-quarantine-dashboard class="flex flex-col gap-6 p-6">
-  <header class="flex flex-wrap items-center justify-between gap-4">
+  <header class="flex flex-wrap gap-4 items-center justify-between">
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Malware Quarantine</h1>
-      <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+      <p class="mt-1 text-neutral-600 text-sm dark:text-neutral-400">
         Refused uploads stored privately under SHA-256 with no original extension. Retention: {{ retentionDays() }} days.
       </p>
     </div>
@@ -188,11 +188,11 @@ onMount(() => {
     <div><Button variant="secondary" @click="applyFilters()">Apply</Button></div>
   </div>
 
-  <div :if="errorMessage()" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+  <div :if="errorMessage()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900/50">
     {{ errorMessage() }}
   </div>
 
-  <div :if="noticeMessage()" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
+  <div :if="noticeMessage()" role="status" class="px-4 py-3 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-lg dark:border-emerald-900/50">
     {{ noticeMessage() }}
   </div>
 

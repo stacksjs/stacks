@@ -98,11 +98,11 @@ async function run(): Promise<void> {
     <p class="text-sm" :class="succeeded() ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">{{ outcome() }}</p>
     <div :if="stdout()">
       <p class="mb-1 font-medium text-neutral-500 text-xs dark:text-neutral-400">Output</p>
-      <pre class="overflow-auto p-3 max-h-80 font-mono text-neutral-800 text-xs whitespace-pre-wrap break-words dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-700" data-command-run-stdout>{{ stdout() }}</pre>
+      <pre class="overflow-auto p-3 max-h-80 break-words font-mono text-neutral-800 text-xs whitespace-pre-wrap dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-700" data-command-run-stdout>{{ stdout() }}</pre>
     </div>
     <div :if="stderr()">
       <p class="mb-1 font-medium text-neutral-500 text-xs dark:text-neutral-400">{{ succeeded() ? 'Logs and warnings' : 'Errors' }}</p>
-      <pre class="overflow-auto p-3 max-h-60 font-mono text-xs whitespace-pre-wrap break-words border rounded-lg" :class="succeeded() ? 'text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700' : 'text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900'" data-command-run-stderr>{{ stderr() }}</pre>
+      <pre class="overflow-auto p-3 max-h-60 break-words font-mono text-xs whitespace-pre-wrap border rounded-lg" :class="succeeded() ? 'text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700' : 'text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900'" data-command-run-stderr>{{ stderr() }}</pre>
     </div>
     <p :if="!stdout() && !stderr()" class="text-neutral-500 text-sm dark:text-neutral-400">It printed nothing.</p>
     <p :if="truncated()" class="text-neutral-500 text-xs dark:text-neutral-400">The output was longer than 256 KB and was cut.</p>

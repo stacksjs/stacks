@@ -185,7 +185,7 @@ Pitch decks show hockey sticks. Real growth is a series of S-curves with plateau
 
 Strategy lives in-house. Execution can - and often should - be outsourced. Full framework in `references/team-and-agency-model.md`. Three implications for every plan:
 
-1. **First hire is a strategist, not a tactician.** Look for a **π-shaped marketer** (two deep skill sets) - common high-leverage combos: Product Marketing + Growth Marketing, Product Marketing + Content Marketing, Growth Marketing + Content Marketing.
+1. **First hire is a strategist, not a tactician.**Look for a**π-shaped marketer** (two deep skill sets) - common high-leverage combos: Product Marketing + Growth Marketing, Product Marketing + Content Marketing, Growth Marketing + Content Marketing.
 2. **Title conservatively.** First marketing hire is almost always Manager or Lead, not VP or CMO. Inflated titles paint the org into a corner when you scale.
 3. **Use contractors and small niche agencies for execution.** Most pre-Series-A companies should rely on individual contractors for nearly all outsourced work; deepen agency relationships as the company moves into Growth Stage and Scale Stage.
 
@@ -273,8 +273,8 @@ The full schema for `progress.md` and the resumption decision tree live in `refe
 - **`emails`** - Deep work on Section 6 (Retention) + onboarding emails in Section 5.
 - **`referrals`** - Deep work on Section 7 (Referral).
 - **`pricing`** - Deep work on Section 8 (Revenue).
-- **`seo-audit`** / **`ai-seo`** / **`programmatic-seo`** - Deep work on the SEO portion of Section 4 (Acquisition).
-- **`ads`** / **`ad-creative`** - Deep work on the paid portion of Section 4 once budget unlocks.
+- **`seo-audit`**/**`ai-seo`**/**`programmatic-seo`** - Deep work on the SEO portion of Section 4 (Acquisition).
+- **`ads`**/**`ad-creative`** - Deep work on the paid portion of Section 4 once budget unlocks.
 - **`launch`** - Deep work on launch moments inside Section 4 / Section 9.
 
 ## Task-specific questions (used during INIT)

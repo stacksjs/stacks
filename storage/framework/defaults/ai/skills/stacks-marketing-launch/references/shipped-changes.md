@@ -15,7 +15,7 @@ Only market what customers can use today. Anything behind a flag, in internal be
 
 ## Translate before you write
 
-Engineering changes are described by what changed in the code. Customers care about what changed for them. For each change, write one line: **"You can now ___"** or **"___ no longer ___."** If you can't fill that in, the change is invisible to customers. Refactors, dependency bumps, CI, and test changes go in no marketing output at all.
+Engineering changes are described by what changed in the code. Customers care about what changed for them. For each change, write one line: **"You can now _**"**or**"**_no longer___."** If you can't fill that in, the change is invisible to customers. Refactors, dependency bumps, CI, and test changes go in no marketing output at all.
 
 Then group the visible changes with the tiers in the Ongoing Launch Strategy section of `SKILL.md`:
 

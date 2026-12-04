@@ -35,7 +35,7 @@ Point the agent at a competitor's active paid creative and get back a structured
 
 **Prompt pattern** (fill the brackets, paste the real link):
 
-> Do a creative analysis on **[brand]**. Their Facebook Ad Library is here: **[exact ad-library URL]**. Open it with the Chrome connector. Report on the schema below. If a field can't be verified from the library, mark it "unknown" - don't guess.
+> Do a creative analysis on **[brand]**. Their Facebook Ad Library is here:**[exact ad-library URL]**. Open it with the Chrome connector. Report on the schema below. If a field can't be verified from the library, mark it "unknown" - don't guess.
 
 **Output schema** (one report per brand):
 
@@ -76,7 +76,7 @@ A monthly organic teardown of a competitor's (or an admired brand's) owned socia
 
 **Prompt pattern:**
 
-> Do an organic teardown of **[brand]** on **[platform]**: **[exact profile URL]**. Open it with the Chrome connector. Give me follower count, top reels/posts by likes **with direct links**, what they're **doubling down on**, and their strengths + gaps I can exploit.
+> Do an organic teardown of **[brand]**on**[platform]**:**[exact profile URL]**. Open it with the Chrome connector. Give me follower count, top reels/posts by likes **with direct links**, what they're **doubling down on**, and their strengths + gaps I can exploit.
 
 **Output:**
 

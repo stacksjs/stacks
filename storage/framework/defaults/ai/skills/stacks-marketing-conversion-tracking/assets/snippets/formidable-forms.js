@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Formidable Forms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: formidable_forms_submitted
  *  From the conversion-tracking skill in Marketing Skills */
@@ -88,7 +90,7 @@
   // jQuery(document).trigger(name, [form, response]). addEventListener does not
   // receive these success events. The response is used only by object identity
   // so the redirect and completion callbacks for one response count once.
-  function onAjaxSuccess(event, form, response) {
+  function onAjaxSuccess(_event, form, response) {
     var id = formId(form);
     if (!id || !response || responseWasHandled(response)) return;
     emitAccepted(id, form, 'ajax');

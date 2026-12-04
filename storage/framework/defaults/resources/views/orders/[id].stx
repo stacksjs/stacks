@@ -150,7 +150,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
 </script>
 
 @section('content')
-  <div class="mx-auto px-4 sm:px-6 py-16 max-w-3xl">
+  <div class="mx-auto px-4 py-16 sm:px-6 max-w-3xl">
 
     @if (!order)
       <div class="py-16 text-center">
@@ -161,7 +161,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
     @else
       <div class="text-center">
         <div class="inline-flex items-center justify-center h-14 w-14 bg-emerald-100 rounded-full">
-          <span class="i-hugeicons-tick-02 h-7 w-7 text-emerald-700" aria-hidden="true"></span>
+          <span class="h-7 w-7 text-emerald-700 i-hugeicons-tick-02" aria-hidden="true"></span>
         </div>
         <p class="mt-5 font-medium text-stone-500 text-xs tracking-wider uppercase">Order #{{ order.id }}</p>
         <h1 class="mt-2 font-bold text-4xl text-stone-900 tracking-tight">Order confirmed.</h1>
@@ -178,20 +178,20 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
       @foreach (offers as offer)
         <section class="mt-10" aria-labelledby="offer-{{ offer.offerId }}">
           <div class="flex gap-3 items-start p-5 bg-stone-100 border border-stone-200 rounded-2xl">
-            <span class="i-hugeicons-gift mt-0.5 h-5 w-5 flex-shrink-0 text-stone-700" aria-hidden="true"></span>
+            <span class="flex-shrink-0 mt-0.5 h-5 w-5 text-stone-700 i-hugeicons-gift" aria-hidden="true"></span>
             <div>
               <h2 id="offer-{{ offer.offerId }}" class="font-semibold text-stone-900">{{ offer.headline }}</h2>
               @if (offer.message)
-                <p class="mt-1 text-stone-700 text-sm">{{ offer.message }}</p>
+                <p class="mt-1 text-sm text-stone-700">{{ offer.message }}</p>
               @endif
               <p class="mt-1 text-stone-500 text-xs">Only on this page, until {{ offer.expiresLabel }}. Charged to the payment method you just used.</p>
             </div>
           </div>
 
-          <ul class="flex gap-4 overflow-x-auto mt-4 pb-3 snap-x snap-mandatory">
+          <ul class="flex overflow-x-auto gap-4 mt-4 pb-3 snap-mandatory snap-x">
             @foreach (offer.products as product)
               <li class="flex flex-col flex-shrink-0 w-64 sm:w-72 snap-start">
-                <div class="overflow-hidden aspect-square bg-stone-100 border border-stone-200 rounded-2xl">
+                <div class="aspect-square overflow-hidden bg-stone-100 border border-stone-200 rounded-2xl">
                   @if (product.image)
                     <img src="{{ product.image }}" alt="{{ product.name }}" class="object-cover h-full w-full" loading="lazy">
                   @endif
@@ -210,7 +210,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
                 @if (product.added)
                   <p class="mt-4 px-4 py-3 font-semibold text-center text-emerald-800 text-sm bg-emerald-50 rounded-xl">Added to your order</p>
                 @elseif (product.pending)
-                  <p class="mt-4 px-4 py-3 font-semibold text-center text-stone-700 text-sm bg-stone-100 rounded-xl">Confirming payment</p>
+                  <p class="mt-4 px-4 py-3 font-semibold text-center text-sm text-stone-700 bg-stone-100 rounded-xl">Confirming payment</p>
                 @elseif (product.available)
                   <form method="POST" action="/api/orders/offers/accept" class="flex flex-col gap-3 mt-4">
                     <input type="hidden" name="order_id" value="{{ order.id }}">
@@ -218,23 +218,23 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
                     <input type="hidden" name="offer_id" value="{{ offer.offerId }}">
                     <input type="hidden" name="product_id" value="{{ product.productId }}">
                     @if (product.hasVariants)
-                      <label class="block px-4 pt-2 pb-2 border border-stone-300 rounded-xl focus-within:border-stone-900">
+                      <label class="block pb-2 pt-2 px-4 border border-stone-300 rounded-xl focus-within:border-stone-900">
                         <span class="block text-stone-500 text-xs">Option</span>
-                        <select name="variant_id" required class="block w-full text-stone-900 text-sm bg-transparent focus:outline-none">
+                        <select name="variant_id" required class="block w-full text-sm text-stone-900 bg-transparent focus:outline-none">
                           @foreach (product.variants as variant)
                             <option value="{{ variant.id }}" {{ variant.disabled ? 'disabled' : '' }}>{{ variant.label }}</option>
                           @endforeach
                         </select>
                       </label>
                     @endif
-                    <label class="block px-4 pt-2 pb-2 border border-stone-300 rounded-xl focus-within:border-stone-900">
+                    <label class="block pb-2 pt-2 px-4 border border-stone-300 rounded-xl focus-within:border-stone-900">
                       <span class="block text-stone-500 text-xs">Quantity</span>
-                      <input type="number" name="quantity" value="{{ offer.defaultQuantity }}" min="{{ offer.minQuantity }}" max="{{ offer.maxQuantity }}" step="1" required inputmode="numeric" class="block w-full text-stone-900 text-sm bg-transparent focus:outline-none">
+                      <input type="number" name="quantity" value="{{ offer.defaultQuantity }}" min="{{ offer.minQuantity }}" max="{{ offer.maxQuantity }}" step="1" required inputmode="numeric" class="block w-full text-sm text-stone-900 bg-transparent focus:outline-none">
                     </label>
-                    <button type="submit" class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 active:scale-[0.98] rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-stone-900 transition">Add to order</button>
+                    <button type="submit" class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-stone-900 transition active:scale-[0.98]">Add to order</button>
                   </form>
                 @else
-                  <p class="mt-4 px-4 py-3 font-medium text-center text-stone-500 text-sm bg-stone-100 rounded-xl">Sold out</p>
+                  <p class="mt-4 px-4 py-3 font-medium text-center text-sm text-stone-500 bg-stone-100 rounded-xl">Sold out</p>
                 @endif
               </li>
             @endforeach
@@ -244,7 +244,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
             <input type="hidden" name="order_id" value="{{ order.id }}">
             <input type="hidden" name="key" value="{{ key }}">
             <input type="hidden" name="offer_id" value="{{ offer.offerId }}">
-            <button type="submit" class="font-medium text-stone-500 text-sm hover:text-stone-900 underline underline-offset-4">No thanks</button>
+            <button type="submit" class="font-medium text-sm text-stone-500 underline underline-offset-4 hover:text-stone-900">No thanks</button>
           </form>
         </section>
       @endforeach
@@ -284,7 +284,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
 
         @if (savingsLabel)
           <p class="flex gap-2 items-center mt-4 font-semibold text-emerald-700 text-sm tracking-wide uppercase">
-            <span class="i-hugeicons-discount-tag-01 h-4 w-4" aria-hidden="true"></span>
+            <span class="h-4 w-4 i-hugeicons-discount-tag-01" aria-hidden="true"></span>
             Total savings {{ savingsLabel }}
           </p>
         @endif
@@ -298,21 +298,21 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
       <div class="grid gap-4 sm:grid-cols-3 mt-10 text-sm">
         <div class="p-5 border border-stone-200 rounded-2xl">
           <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="i-hugeicons-mail-01 h-4 w-4 text-stone-700" aria-hidden="true"></span>
+            <span class="h-4 w-4 text-stone-700 i-hugeicons-mail-01" aria-hidden="true"></span>
           </div>
           <p class="mt-3 font-semibold text-stone-900">Receipt sent</p>
           <p class="mt-1 text-stone-600">Check your inbox at <span class="text-stone-900">{{ order.customer_email }}</span>.</p>
         </div>
         <div class="p-5 border border-stone-200 rounded-2xl">
           <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="i-hugeicons-delivery-truck-01 h-4 w-4 text-stone-700" aria-hidden="true"></span>
+            <span class="h-4 w-4 text-stone-700 i-hugeicons-delivery-truck-01" aria-hidden="true"></span>
           </div>
           <p class="mt-3 font-semibold text-stone-900">Ships in 1-2 days</p>
           <p class="mt-1 text-stone-600">We'll email tracking the moment it leaves the warehouse.</p>
         </div>
         <div class="p-5 border border-stone-200 rounded-2xl">
           <div class="inline-flex items-center justify-center h-9 w-9 bg-stone-100 rounded-full">
-            <span class="i-hugeicons-checkmark-badge-01 h-4 w-4 text-stone-700" aria-hidden="true"></span>
+            <span class="h-4 w-4 text-stone-700 i-hugeicons-checkmark-badge-01" aria-hidden="true"></span>
           </div>
           <p class="mt-3 font-semibold text-stone-900">100% guaranteed</p>
           <p class="mt-1 text-stone-600">Not right? We'll refund or replace it.</p>
@@ -322,7 +322,7 @@ const formError = typeof requestContext !== 'undefined' ? requestContext.formErr
       <div class="flex flex-col gap-3 justify-center sm:flex-row mt-10">
         <a href="/products" class="inline-flex gap-2 items-center justify-center px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">
           Keep shopping
-          <span class="i-hugeicons-arrow-right-02 h-4 w-4" aria-hidden="true"></span>
+          <span class="h-4 w-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
         </a>
         <a href="/" class="inline-flex items-center justify-center px-6 py-3 font-semibold text-sm text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">Back home</a>
       </div>

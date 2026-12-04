@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Thank-you page conversion detection (MIT)
  *  Detects: arrival on a confirmation page. Pushes dataLayer event: thank_you_page_view
  *  From the conversion-tracking skill in Marketing Skills */

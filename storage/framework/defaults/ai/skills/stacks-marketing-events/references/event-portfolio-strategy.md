@@ -73,7 +73,7 @@ Budget the full investment (money *and* time/opportunity cost) against pipeline,
 | Happy hour | $50 / person |
 | Private meeting room | $500-1,500 / day |
 
-**Rule of thumb:** a significant show needs to generate **~5-10 solid opportunities** to justify sending a team. For the sponsor-specific go/no-go math and cost-per-qualified-meeting comparison against other channels, see [sponsorship-roi.md](sponsorship-roi.md).
+**Rule of thumb:**a significant show needs to generate**~5-10 solid opportunities** to justify sending a team. For the sponsor-specific go/no-go math and cost-per-qualified-meeting comparison against other channels, see [sponsorship-roi.md](sponsorship-roi.md).
 
 ---
 

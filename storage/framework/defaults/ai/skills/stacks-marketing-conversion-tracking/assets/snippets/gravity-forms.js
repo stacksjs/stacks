@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Gravity Forms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: gravity_form_submitted
  *  From the conversion-tracking skill in Marketing Skills */
@@ -178,7 +180,7 @@ function acceptedIframe(frame){
 document.addEventListener('load',function(event){acceptedIframe(event.target);},true);
 var jqueryHooked=false;
 function hook(){
- if(!jqueryHooked&&typeof window.jQuery==='function'){jqueryHooked=true;window.jQuery(document).on('gform_confirmation_loaded.ctGallery',function(event,id){fireLegacy(id);});}
+ if(!jqueryHooked&&typeof window.jQuery==='function'){jqueryHooked=true;window.jQuery(document).on('gform_confirmation_loaded.ctGallery',function(_event,id){fireLegacy(id);});}
  if(modernHookInstalled||!window.gform||!gform.utils||!gform.utils.addAsyncFilter)return;
  modernHookInstalled=true;
  gform.utils.addAsyncFilter('gform/submission/pre_submission',function(data){

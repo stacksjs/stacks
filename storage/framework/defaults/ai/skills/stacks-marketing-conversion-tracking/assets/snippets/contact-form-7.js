@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Contact Form 7 conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: contact_form_7_submitted
  *  From the conversion-tracking skill in Marketing Skills */

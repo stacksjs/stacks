@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Generic AJAX form conversion detection (MIT)
  *  Detects: inline success after an AJAX form submit. Pushes dataLayer event: form_submitted
  *  From the conversion-tracking skill in Marketing Skills */

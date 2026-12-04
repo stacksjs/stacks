@@ -49,7 +49,7 @@ How long after click does affiliate get credit?
 
 ## Affiliate Recruitment
 
-### Where to find affiliates:
+### Where to find affiliates
 - Existing customers who create content
 - Industry bloggers and reviewers
 - YouTubers in your niche
@@ -57,7 +57,7 @@ How long after click does affiliate get credit?
 - Complementary tool companies
 - Consultants and agencies
 
-### Outreach template:
+### Outreach template
 ```
 Subject: Partnership opportunity - [Your Product]
 

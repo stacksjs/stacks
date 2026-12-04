@@ -278,10 +278,10 @@
     let height = Math.ceil(shell.getBoundingClientRect().height + 48);
     let clone = root.cloneNode(true);
     const liveCode = all('pre',shell);
-    const exportCode = all('pre',clone.querySelector('.shell')).filter((pre,index)=>liveCode[index].scrollWidth > liveCode[index].clientWidth + 1);
+    const exportCode = all('pre',clone.querySelector('.shell')).filter((_pre,index)=>liveCode[index].scrollWidth > liveCode[index].clientWidth + 1);
     exportCode.forEach(pre=>pre.classList.add('export-code'));
     const liveDiff = all('.diff-scroll');
-    const exportDiff = all('.diff-scroll',clone).filter((diff,index)=>liveDiff[index].scrollWidth > liveDiff[index].clientWidth + 1);
+    const exportDiff = all('.diff-scroll',clone).filter((_diff,index)=>liveDiff[index].scrollWidth > liveDiff[index].clientWidth + 1);
     exportDiff.forEach(diff=>diff.classList.add('export-diff'));
     // Wrapping changes panel height; release measured row spans in the export only.
     if (exportCode.length || exportDiff.length) {
@@ -551,7 +551,7 @@
     all('ol.steps').forEach(list=>{
       const steps = all(':scope>li',list).filter(item=>item.querySelector('[data-diagram-link]'));
       if (steps.length < 2) return;
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'walk-start interactive'; button.textContent = `▶ ${words.walk}`; button.setAttribute('aria-pressed','false');
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'interactive walk-start'; button.textContent = `▶ ${words.walk}`; button.setAttribute('aria-pressed','false');
       list.before(button);
       button.addEventListener('click',()=>walk(button,steps,index=>{
         steps.forEach((step,i)=>step.classList.toggle('walk-current',i === index));
@@ -708,7 +708,7 @@
       const first = source.lines?.[0] || 1;
       const excerpt = lines.length ? `<pre><code>${lines.slice(0,14).map((line,index)=>`<span class="line"><i>${first + index}</i>${escapeText(line) || ' '}</span>`).join('')}${lines.length > 14 ? `<span class="line more"><i></i>…</span>` : ''}</code></pre>` : '';
       const note = !source.path && (source.text || source.method) ? `<p class="source-note">${escapeText(source.text || '')}${source.method ? `<span>${escapeText(source.method)}</span>` : ''}</p>` : '';
-      const contentNote = content ? `<p class="source-note source-content">${escapeText((content.innerText || content.textContent).trim())}</p>` : '';
+      const contentNote = content ? `<p class="source-content source-note">${escapeText((content.innerText || content.textContent).trim())}</p>` : '';
       const title = content ? link.getAttribute('data-node-label') || content.closest('.panel')?.querySelector('h2')?.textContent : source.title || source.path || id;
       const number = /^\d+$/.test(link.textContent.trim()) ? link.textContent.trim() : '';
       card.innerHTML = `<header><span class="source-icon" data-kind="${kind}" aria-hidden="true">${sourceIcons[kind]}</span><span class="source-head"><b>${escapeText(title)}</b>${where ? `<span class="source-where">${escapeText(where)}</span>` : ''}</span>${number ? `<span class="source-number">${number}</span>` : ''}</header>${contentNote}${excerpt}${note}${source.revision || source.url || content ? `<footer>${content ? `<a href="#${encodeURIComponent(blockId)}">${say('Read this paragraph','阅读这段')} ↗</a>` : ''}${source.revision ? `<span class="source-pin">${say('Pinned at','固定在')} <code>${escapeText(String(source.revision).slice(0,7))}</code></span>` : ''}${source.url ? `<a href="${escapeText(source.url)}" target="_blank" rel="noopener noreferrer">${say('Open source','打开原文')} ↗</a>` : ''}</footer>` : ''}`;

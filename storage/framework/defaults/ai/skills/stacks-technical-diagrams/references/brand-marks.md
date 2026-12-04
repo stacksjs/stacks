@@ -7,20 +7,20 @@
 > untrusted. The HTTP client treats every URL in this chain as untrusted and
 > enforces:
 > - **Byte caps**: `MAX_IMAGE_BYTES = 1024 * 1024` (1 MB) for icons;
->   `MAX_HTML_BYTES = 256 * 1024` (256 KB) for favicon head reads.
+> `MAX_HTML_BYTES = 256 * 1024` (256 KB) for favicon head reads.
 > - **Timeout** (default 8 s; `ARCHIFY_BRAND_CAPTURE_TIMEOUT_MS` overrides in
->   the range `[100, 30000]`).
+> the range `[100, 30000]`).
 > - **Content-encoding forced to `identity`** (no compressed body to decode).
 > - **DNS-pinned lookup** - the socket opens against the *exact* resolved
->   address that passed validation, closing the TOCTOU window between
->   hostname check and socket open.
+> address that passed validation, closing the TOCTOU window between
+> hostname check and socket open.
 > - **Content-type allowlist** for icon responses
->   (`image/png`, `image/jpeg`, `image/webp`, `image/x-icon`,
->   `image/vnd.microsoft.icon`). The favicon signature is then matched
->   against the declared type before any bytes are hashed or stored, so a
->   hostile page cannot swap a script payload into a permitted MIME slot.
+> (`image/png`, `image/jpeg`, `image/webp`, `image/x-icon`,
+> `image/vnd.microsoft.icon`). The favicon signature is then matched
+> against the declared type before any bytes are hashed or stored, so a
+> hostile page cannot swap a script payload into a permitted MIME slot.
 > - **Length- and encoding-bounded parsing** before any artifact is hashed
->   or stored.
+> or stored.
 >
 > A fetched page can choose the next favicon URL through its HTML head. The
 > same URL validation, response-type checks, and byte limits apply to that

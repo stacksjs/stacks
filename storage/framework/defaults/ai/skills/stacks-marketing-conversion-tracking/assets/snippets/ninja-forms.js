@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! Ninja Forms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: ninja_forms_submitted
  *  From the conversion-tracking skill in Marketing Skills */
@@ -97,7 +99,7 @@
 
   runtime.inspectResponse = inspectResponse;
 
-  function handleSubmitResponse(response, textStatus, jqXHR, callbackFormId) {
+  function handleSubmitResponse(response, _textStatus, _jqXHR, callbackFormId) {
       var accepted = inspectResponse(response, callbackFormId);
       if (!accepted) {
         if (typeof window.__ctNinjaMethod2AfterResponse === 'function') {

@@ -182,7 +182,7 @@ Detailed targeting strategies for each major ad platform.
 
 ## Twitter/X Audiences
 
-### Targeting options:
+### Targeting options
 - Follower lookalikes (accounts similar to followers of X)
 - Interest categories
 - Keywords (in tweets)
@@ -190,7 +190,7 @@ Detailed targeting strategies for each major ad platform.
 - Events
 - Tailored audiences (your lists)
 
-### Best practices:
+### Best practices
 - Follower lookalikes of relevant accounts work well
 - Keyword targeting catches active conversations
 - Lower CPMs than LinkedIn/Meta
@@ -200,7 +200,7 @@ Detailed targeting strategies for each major ad platform.
 
 ## TikTok Audiences
 
-### Targeting options:
+### Targeting options
 - Demographics (age, gender, location)
 - Interests (TikTok's categories)
 - Behaviors (video interactions)
@@ -208,7 +208,7 @@ Detailed targeting strategies for each major ad platform.
 - Custom audiences (pixel, customer file)
 - Lookalike audiences
 
-### Best practices:
+### Best practices
 - Younger skew (18-34 primarily)
 - Interest targeting is broad
 - Creative matters more than targeting

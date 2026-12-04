@@ -6,7 +6,7 @@ When the user requests Google Ads RSAs (Responsive Search Ads), output MUST comp
 
 - **Headlines:** exactly **15** per RSA, each **≤ 30 characters** (count characters, including spaces). Render as `1. ... (NN chars)` so the reader can verify.
 - **Descriptions:** exactly **4** per RSA, each **≤ 90 characters**.
-- **Paths:** up to 2 path fields, each **≤ 15 characters**.
+- **Paths:**up to 2 path fields, each**≤ 15 characters**.
 - **Final URL:** present, https.
 - **Pinning:** state any pinned positions explicitly. Default = unpinned unless user asks.
 - **Per-account guardrail:** Google enforces **3 RSAs max per ad group**. When the user asks for >3, group them by ad group.

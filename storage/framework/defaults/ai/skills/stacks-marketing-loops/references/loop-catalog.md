@@ -441,7 +441,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is their audience your buyer, or just adjacent? Reach without fit doesn't count.
 - **State / idempotency**: Track every creator scouted, contacted, and declined; never re-pitch inside the cooldown.
 - **Stop / bail-out**: No qualified creators → skip. Human-approve all outreach.
-- **Output**: A creator watchlist with notes and drafted first touches.
+- **Output**: A creator watchlist with notes and drafted first touches
 ---
 
 ## Outbound
@@ -924,7 +924,7 @@ Loops are grouped by function. Naming follows the "The X loop" convention.
 - **Self-check**: Is a theme a pattern, or one loud thread? Weight by count and by who's saying it.
 - **State / idempotency**: One run log per launch; track threads already answered.
 - **Stop / bail-out**: Stops after 24 hours, then hands off to the campaign-postmortem loop. Escalate a crisis or a security report to a human immediately.
-- **Output**: A reaction digest with themes, drafted replies, and messaging fixes.
+- **Output**: A reaction digest with themes, drafted replies, and messaging fixes
 ---
 
 ## Adapting and authoring loops

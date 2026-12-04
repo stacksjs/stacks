@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! WS Form conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: ws_form_submitted
  *  From the conversion-tracking skill in Marketing Skills */
@@ -8,7 +10,7 @@
   var seenEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
   var lastSuccessByInstance = {};
   function unwrap(value) { return value && value.jquery ? value[0] : (value && value[0] && value[0].nodeType ? value[0] : value); }
-  function onAcceptedSubmit(event, formObject, formId, instanceId, formEl) {
+  function onAcceptedSubmit(event, _formObject, formId, instanceId, formEl) {
     if (event && seenEvents) {
       if (seenEvents.has(event)) return;
       seenEvents.add(event);

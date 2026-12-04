@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! HubSpot Forms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: hubspot_form_submitted
  *  From the conversion-tracking skill in Marketing Skills */

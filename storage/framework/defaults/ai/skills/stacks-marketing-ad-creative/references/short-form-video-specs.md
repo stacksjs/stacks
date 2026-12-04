@@ -204,7 +204,7 @@ For **founder-led video ads** and organic-native brand content, four narrative s
 - **2-3 second clips only** - many small clips, never long roaming takes (easy timeline assembly).
 - **Motion rule:** if the subject is moving, hold the phone static; if nothing's moving, add a slow push-in or side-slide.
 - Do the activity first, then run back through at the end (~5 min) grabbing three angles of 10-12 things - less interrupting.
-- One phone folder per trip; **favorite your single best "hook shot"** so the opener is pre-chosen. Get **≥5 shots of yourself** - you're the through-line.
+- One phone folder per trip; **favorite your single best "hook shot"**so the opener is pre-chosen. Get**≥5 shots of yourself** - you're the through-line.
 
 **The 0.5-1s cut formula** (the edit): every shot is **0.5-1 second** - a 45-second voiceover becomes ~45 one-second shots. Record the voiceover/talk track first, lay clips under it, reorder, trim. Cut in CapCut or Instagram's Edits app - don't reach for Premiere/DaVinci. This cut cadence is the vlog-speed cousin of Format 1's hard cut, and it's what makes the footage read as energetic rather than slow.
 

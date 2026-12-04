@@ -1,3 +1,5 @@
+// Upstream GTM Custom HTML asset: retain ES5 syntax and callback signatures.
+/* eslint-disable prefer-const, pickier/no-unused-vars */
 /*! WPForms conversion detection (MIT)
  *  Detects: form submission. Pushes dataLayer event: wpforms_form_submitted
  *  From the conversion-tracking skill in Marketing Skills */

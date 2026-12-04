@@ -36,7 +36,7 @@ Score each dimension **Pass / Partial / Gap** (or 1-5 if you want a number). Two
 | 9 | **Per-tier depth in text** | Each plan's inclusions, limits, and quotas stated in words | Differences shown only as checkmark columns in an image; limits unnamed |
 | 10 | **Structured data & extractability** | `Product`/`Offer` schema markup, clean semantic HTML, AI search/agent bots allowed to crawl (`llms.txt` is a nice-to-have, not yet a standard) | No schema; pricing behind auth/interaction; AI *search* bots blocked in robots.txt |
 
-Dimensions 7 and 10 hand off to **`schema`** (Product/Offer JSON-LD) and **`ai-seo`** (extractability, AI-bot access, `llms.txt`) for implementation.
+Dimensions 7 and 10 hand off to **`schema`**(Product/Offer JSON-LD) and**`ai-seo`** (extractability, AI-bot access, `llms.txt`) for implementation.
 
 ## How to run it
 
