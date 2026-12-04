@@ -81,6 +81,12 @@ fail. The profile's backup switches (`encryptedBackups`, `offsiteBackups`,
 `scheduledBackups`, `restoreTests`) resolve through `resolveBackupPolicy` in
 `core/buddy/src/database-backup.ts`; see `stacks-database` for the commands.
 
+The profile's retention settings (`auditRetentionDays`,
+`activityRetentionDays`, `requestRetentionDays`) resolve through
+`resolveProfileRetentionDays` in `@stacksjs/logging/retention`. Only the audit
+one has a check; the other two are applied by the daily `gdpr/prune` through
+the GDPR retention plan (`gdprRetentionDefaults()` in `@stacksjs/orm`).
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in

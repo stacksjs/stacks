@@ -274,6 +274,16 @@ when `config/auth.ts` still sets the dead `tokenRotation`. `buddy dev` starts
 the scheduler only for an app with an app/Scheduler.ts or a job, so an app
 with neither prunes only where `schedule:run` runs.
 
+It runs `gdpr/prune` daily at 03:30 for every app (stacksjs/stacks#3618):
+every model's `traits.gdpr.retention`, plus the activity feed's and request
+log's retention (`logging.activityRetentionDays`,
+`logging.requestRetentionDays`, filled in by a compliance profile). Without a
+profile and with no declared retention it changes nothing. It is skipped when
+the app schedules `gdpr/prune`, `PruneRetainedDataJob` or a `buddy gdpr:prune`
+command itself. A default job's `config.schedule` is not a schedule: the
+framework only reads app/Jobs, and only a `rate`, which is why
+PruneRetainedDataJob's 03:30 never ran.
+
 It also runs `<cwd>/buddy db:backup` daily at 02:30 and
 `<cwd>/buddy db:restore-test` monthly at 05:00 when
 `database.backups.schedule` and `database.backups.restoreTest` say so

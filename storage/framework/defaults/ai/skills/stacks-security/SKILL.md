@@ -186,7 +186,7 @@ request: `personal: true` on an attribute and `traits.gdpr` on the model (see
 ```bash
 buddy gdpr:export <id|email> --out file.json   # access (Art. 15/20)
 buddy gdpr:erase <id|email> --dry-run          # then without --dry-run, or --yes
-buddy gdpr:prune --dry-run                     # retention; PruneRetainedDataJob runs daily
+buddy gdpr:prune --dry-run                     # retention; the scheduler runs gdpr/prune daily
 buddy gdpr:register && buddy gdpr:register --check
 ```
 
