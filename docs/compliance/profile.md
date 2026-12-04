@@ -55,4 +55,4 @@ The profiles and their values are exported as `COMPLIANCE_PROFILES`.
 
 ## What a profile cannot do
 
-A profile configures software. SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. See [Secure Development](/compliance/secure-development) for the GitHub side.
+A profile configures software. SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.

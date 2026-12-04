@@ -6,12 +6,13 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **433 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **434 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
 | Group | Commands |
 | --- | ---: |
+| `access` | 1 |
 | `ai` | 2 |
 | `api-key` | 1 |
 | `auth` | 4 |
@@ -101,6 +102,28 @@ Display diagnostic information about Stacks
 - Namespace: none
 - Aliases: none
 - Arguments: none
+
+### `access:review`
+
+List every account with its roles, direct permissions, second factors and last sign-in, for an access review
+
+- Usage: `$ buddy access:review`
+- Namespace: `access`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Print the review as JSON | boolean, optional | `false` |
+| `--csv` | Print the review as CSV, for a spreadsheet | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy access:review
+buddy access:review --csv > access-review.csv
+NODE_ENV=production buddy access:review --json
+```
 
 ### `add`
 
