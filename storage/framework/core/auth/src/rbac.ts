@@ -539,6 +539,17 @@ export async function getUserPermissions(user: UserModel | { id: number } | numb
 }
 
 /**
+ * Get the permissions given to a user directly, not through a role.
+ *
+ * An access review lists these apart from roles: a permission granted to one
+ * person is the exception a reviewer is there to question. Read from the
+ * store each time, not the cache, so the review sees what the database holds.
+ */
+export async function getUserDirectPermissions(user: UserModel | { id: number } | number): Promise<PermissionRecord[]> {
+  return getStore().getUserDirectPermissions(getUserId(user))
+}
+
+/**
  * Give a direct permission to a user
  */
 export async function givePermission(user: UserModel | { id: number } | number, permissionName: string, guardName: string = 'web'): Promise<void> {
@@ -767,6 +778,7 @@ export const Rbac = {
 
   // User-Permission
   getUserPermissions,
+  getUserDirectPermissions,
   givePermission,
   revokePermission,
   revokeAllPermissions,

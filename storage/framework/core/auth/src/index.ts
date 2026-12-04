@@ -53,6 +53,8 @@ export * from './permissions'
 
 // Role-Based Access Control (RBAC)
 export * from './rbac'
+export { accessReview } from './access-review'
+export type { AccessGrant, AccessReview, AccessReviewUser } from './access-review'
 export { createBqbRbacStore } from './rbac-store-bqb'
 export { DEFAULT_ROLE_PACKS, seedDefaultRoles } from './rbac-seed'
 export { adminEmails, databaseAdminAccounts, nameFromEmail, provisionAdmins } from './admins'
