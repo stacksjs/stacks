@@ -438,6 +438,8 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
   ['EmailList', [''], 'auth'],
   ['EmailListSubscriber', [''], 'auth'],
   ['Subscription', [''], 'auth'],
+  // Every verified payment webhook, subscriptions' included: not commerce's alone.
+  ['PaymentWebhookEvent', [''], 'auth'],
 
   // CMS (Content subdir on disk uses the capital C)
   ['Categorizable', ['Content'], 'cms'],
@@ -562,7 +564,6 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
   ['LoyaltyPoint', ['commerce'], 'commerce'],
   ['LoyaltyReward', ['commerce'], 'commerce'],
   ['Payment', ['commerce'], 'commerce'],
-  ['PaymentWebhookEvent', ['commerce'], 'commerce'],
   ['Transaction', ['commerce'], 'commerce'],
 ]
 
@@ -684,7 +685,7 @@ export const OutboundWebhookDelivery = lazyModel<typeof import('../../../default
 export const OrderItem = lazyModel<typeof import('../../../defaults/app/Models/commerce/OrderItem').default>('OrderItem')
 export const Page = lazyModel<typeof import('../../../defaults/app/Models/Content/Page').default>('Page')
 export const Payment = lazyModel<typeof import('../../../defaults/app/Models/commerce/Payment').default>('Payment')
-export const PaymentWebhookEvent = lazyModel<typeof import('../../../defaults/app/Models/commerce/PaymentWebhookEvent').default>('PaymentWebhookEvent')
+export const PaymentWebhookEvent = lazyModel<typeof import('../../../defaults/app/Models/PaymentWebhookEvent').default>('PaymentWebhookEvent')
 export const PaymentMethod = lazyModel<typeof import('../../../defaults/app/Models/PaymentMethod').default>('PaymentMethod')
 export const PaymentProduct = lazyModel<typeof import('../../../defaults/app/Models/PaymentProduct').default>('PaymentProduct')
 export const PaymentTransaction = lazyModel<typeof import('../../../defaults/app/Models/PaymentTransaction').default>('PaymentTransaction')

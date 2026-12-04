@@ -3,8 +3,11 @@ import { schema } from '@stacksjs/validation/runtime'
 
 /**
  * A payment webhook delivery already applied. Providers retry until they are
- * answered, so commerce records each event here in the same transaction as the
- * order update it makes, and a retry finds its row and does nothing.
+ * answered, so each verified event is recorded here: commerce in the same
+ * transaction as the order update it makes, the billing handlers (subscription
+ * sync, `onInvoice`, `onSubscription`) once they ran. A retry finds its row
+ * and does nothing. Every app that takes payments has the table, commerce on
+ * or off.
  */
 export default defineModel({
   name: 'PaymentWebhookEvent',

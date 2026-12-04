@@ -190,6 +190,8 @@ describe('migrationFeature', () => {
     // SaaS billing's table runs in every app: entitlements() reads it with commerce off.
     expect(migrationFeature('0000000036-create-subscriptions-table.sql')).toBeNull()
     expect(FEATURE_FILES.commerce).not.toContain('app/Models/Subscription.ts')
+    // So does the record of applied payment webhooks: subscription sync dedupes on it.
+    expect(migrationFeature('1789486698559-create-payment_webhook_events-table.sql')).toBeNull()
     expect(migrationFeature('0000000134-auto-misc.sql')).toBeNull()
   })
 })

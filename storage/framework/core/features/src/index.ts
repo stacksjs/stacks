@@ -186,7 +186,7 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
     'categories',
     'products', 'product_variants', 'product_units', 'manufacturers',
     'orders', 'order_items', 'order_idempotency', 'carts', 'cart_items',
-    'payments', 'payment_methods', 'payment_products', 'payment_transactions', 'payment_webhook_events',
+    'payments', 'payment_methods', 'payment_products', 'payment_transactions',
     // Not `subscribers` or `subscriber_emails`. They are newsletter
     // subscribers, not commerce: nothing in commerce uses them, while the
     // newsletter signup, marketing's campaign sends and list memberships, and
@@ -200,6 +200,13 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
     // and write it in any app that bills, commerce or not. Gated here, every
     // app with commerce off (the default) answered its first entitlement check
     // with 'no such table: subscriptions'.
+    //
+    // Nor `payment_webhook_events`, for the same reason: it is where every
+    // verified Stripe delivery is remembered, so a retried
+    // `customer.subscription.updated` or `invoice.payment_failed` is applied
+    // once. Gated here, an app that sells plans with commerce off deduplicated
+    // webhooks only in memory, and a restart or a second process applied a
+    // retry again.
     'customers',
     'gift_cards', 'coupons', 'transactions', 'reviews',
     // Automatic and code discounts, and post-purchase offers with their
