@@ -8,7 +8,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { log } from '@stacksjs/cli'
 import { appConfigFileNames, userConfigFileNames } from '@stacksjs/config/sources'
-import { AGENT_MANIFEST, agentHostArguments, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
+import { AGENT_MANIFEST, agentHostArguments, compareVersions, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderVersion } from './craft-entry'
 
@@ -25,7 +25,7 @@ import { craftBuilderVersion } from './craft-entry'
  */
 
 interface CraftMacosBuilder {
-  buildMacOSNative: (options: { outdir: string, nativeBundle: string, webkit?: boolean, updater?: boolean, maps?: boolean }) => Promise<{ executable: string, bundle: string }>
+  buildMacOSNative: (options: { outdir: string, nativeBundle: string, minimumSystemVersion: string, webkit?: boolean, updater?: boolean, maps?: boolean }) => Promise<{ executable: string, bundle: string }>
 }
 
 /** The file an entry URL names: the Craft source in a checkout, or the published `dist` module. */
@@ -93,8 +93,9 @@ function craftMacosEntry(root: string): string {
 }
 
 /** What the host binary depends on, so a rebuilt screen reuses it and a new Craft does not. */
-function hostKey(entry: string, root: string, webkit = false, updater = false, maps = false): string {
+function hostKey(entry: string, root: string, minimumSystemVersion: string, webkit = false, updater = false, maps = false): string {
   const hash = createHash('sha256')
+  hash.update(`minimumSystemVersion:${minimumSystemVersion}`)
   // A host with WebKit linked is a different binary from one without, and so is one with the updater or MapKit.
   if (webkit) hash.update('webkit')
   if (updater) hash.update('updater')
@@ -107,6 +108,16 @@ function hostKey(entry: string, root: string, webkit = false, updater = false, m
     if (existsSync(templates)) for (const file of readdirSync(templates).sort()) hash.update(readFileSync(join(templates, file)))
   }
   return hash.digest('hex').slice(0, 16)
+}
+
+export function macosHostMinimumVersionProblem(output: string, declared: string): string | undefined {
+  const targets = Array.from(output.matchAll(/^[ \t]*minos[ \t]+(\d+(?:\.\d+){0,2})[ \t]*$/gm), match => match[1]!)
+  if (targets.length === 0) return 'The deployment target of the Craft AppKit executable could not be verified.'
+  const semver = (version: string) => `${version}.0.0`.split('.').slice(0, 3).join('.')
+  const requested = semver(declared)
+  const unsupported = targets.find(target => compareVersions(semver(target), requested) > 0)
+  if (unsupported)
+    return `The Craft AppKit executable requires macOS ${unsupported}, but macos.minimumSystemVersion is ${declared}. Use a Craft builder that compiles for the declared version.`
 }
 
 export interface PreparedMacosNative {
@@ -190,7 +201,8 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
       updater = false
     }
   }
-  const key = hostKey(entry, root, webkit, updater, maps)
+  const { minimumSystemVersion } = config
+  const key = hostKey(entry, root, minimumSystemVersion, webkit, updater, maps)
   const hostDirectory = storagePath(`framework/desktop/host/${key}`)
   const host = join(hostDirectory, 'craft-native-macos')
   if (!existsSync(host)) {
@@ -198,7 +210,13 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
     await log.info(`Building the AppKit host${parts.length ? ` with ${parts.join(' and ')}` : ''} (first build for this Craft; the toolchain installs through Pantry)`)
     const builder = await import(entry) as CraftMacosBuilder
     mkdirSync(hostDirectory, { recursive: true })
-    await builder.buildMacOSNative({ outdir: hostDirectory, nativeBundle, ...(webkit ? { webkit: true } : {}), ...(maps ? { maps: true } : {}), ...(updater ? { updater: true } : {}) })
+    await builder.buildMacOSNative({ outdir: hostDirectory, nativeBundle, minimumSystemVersion, ...(webkit ? { webkit: true } : {}), ...(maps ? { maps: true } : {}), ...(updater ? { updater: true } : {}) })
+  }
+  const buildVersion = Bun.spawnSync(['xcrun', 'vtool', '-show-build', host], { stdout: 'pipe', stderr: 'pipe' })
+  const targetProblem = macosHostMinimumVersionProblem(buildVersion.exitCode === 0 ? buildVersion.stdout.toString() : '', minimumSystemVersion)
+  if (targetProblem) {
+    if (options.distribution !== 'development') throw new Error(targetProblem)
+    await log.warn(targetProblem)
   }
 
   return { root, output, nativeBundle, host, hostKey: key, updater }

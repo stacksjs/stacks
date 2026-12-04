@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolveMacosDesktop } from '@stacksjs/desktop-build'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry } from '../src/build/macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
 
 /**
  * The build side of `macos.agent` and `macos.webkit`: which routes the agent
@@ -367,5 +367,14 @@ describe('appClientScripts', () => {
     finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+describe('macOS AppKit executable deployment target', () => {
+  test('requires each built architecture to support the declared minimum', () => {
+    expect(macosHostMinimumVersionProblem('  minos 13.0\n    sdk 27.2\n', '13')).toBeUndefined()
+    expect(macosHostMinimumVersionProblem('  minos 13.0\n  minos 12.6\n', '13.0.0')).toBeUndefined()
+    expect(macosHostMinimumVersionProblem('  minos 13.0\n  minos 14.1\n', '13.0')).toContain('requires macOS 14.1')
+    expect(macosHostMinimumVersionProblem('  minos 13.0.1\n', '13.0')).toContain('requires macOS 13.0.1')
+    expect(macosHostMinimumVersionProblem('no build version', '13.0')).toContain('could not be verified')
   })
 })
