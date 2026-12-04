@@ -199,6 +199,18 @@ export interface LoggingOptions {
   retentionDays?: number
 
   /**
+   * **Audit Retention**
+   *
+   * Days a row of the audit tables (`model_audits`, `auth_privileged_audits`)
+   * is kept before the daily `audit/prune` deletes it. `0` keeps every row.
+   * `AUDIT_RETENTION_DAYS` overrides it. Unset, it is 0, or the compliance
+   * profile's minimum: 366 days under `soc2`, 2192 under `hipaa`.
+   *
+   * @default 0
+   */
+  auditRetentionDays?: number
+
+  /**
    * **LogHQ**
    *
    * Remote log delivery. Supplying an ingest key registers the transport in

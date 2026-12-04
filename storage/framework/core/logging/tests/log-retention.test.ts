@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs, resolveRetentionDays } from '../src/retention'
+import { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs, resolveAuditRetentionDays, resolveRetentionDays } from '../src/retention'
 
 // stacksjs/stacks#3365. The logger writes one `stacks-YYYY-MM-DD.log` a day
 // and nothing ever deleted one: a project's storage/logs held 120 of them,
@@ -81,3 +81,26 @@ test('the logger prunes its own directory when it starts', async () => {
   }
   finally { rmSync(project, { recursive: true, force: true }) }
 }, 30_000)
+
+// stacksjs/stacks#3611: audit rows are kept as long as the compliance profile
+// asks, unless the app says otherwise, and forever without a profile.
+describe('audit retention', () => {
+  test('a profile supplies the minimum when nothing is set', async () => {
+    expect(await resolveAuditRetentionDays({ profile: false })).toBe(0)
+    expect(await resolveAuditRetentionDays({ profile: 'soc2' })).toBe(366)
+    expect(await resolveAuditRetentionDays({ profile: 'hipaa' })).toBe(6 * 365 + 2)
+  })
+
+  test('AUDIT_RETENTION_DAYS, then config/logging.ts, win over the profile', async () => {
+    expect(await resolveAuditRetentionDays({ env: '30', cfg: 400, profile: 'hipaa' })).toBe(30)
+    expect(await resolveAuditRetentionDays({ cfg: 400, profile: 'soc2' })).toBe(400)
+    // 0 is a choice, to keep every row, and a profile does not override it.
+    expect(await resolveAuditRetentionDays({ env: '0', profile: 'hipaa' })).toBe(0)
+    expect(await resolveAuditRetentionDays({ cfg: 0, profile: 'soc2' })).toBe(0)
+  })
+
+  test('a value that is not a whole number of days is ignored', async () => {
+    expect(await resolveAuditRetentionDays({ env: 'a year', cfg: 1.5, profile: 'soc2' })).toBe(366)
+    expect(await resolveAuditRetentionDays({ env: '-5', cfg: -1, profile: false })).toBe(0)
+  })
+})
