@@ -188,7 +188,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
    * Mastodon's default. An instance can raise it, and many do, so `publish`
    * goes by {@link instanceLimits} and this is only the fallback.
    */
-  characterLimit = MASTODON_DEFAULT_LIMITS.characters
+  characterLimit: number = MASTODON_DEFAULT_LIMITS.characters
   /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
   fetchImage = fetchPostImage
 
