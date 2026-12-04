@@ -20,7 +20,7 @@ function existingPortal(): Stripe.BillingPortal.Configuration {
     default_return_url: null,
     business_profile: { headline: null },
     features: {
-      customer_update: { enabled: true },
+      customer_update: { enabled: true, allowed_updates: ['email'] },
       invoice_history: { enabled: true },
       payment_method_update: { enabled: true },
       subscription_cancel: { enabled: true, mode: 'at_period_end' },
@@ -77,4 +77,18 @@ test('omitting subscription settings hands control to Stripe and false disables 
   expect(portalConfigurationMatches(existing, disabled)).toBe(false)
   existing.features.subscription_update.enabled = false
   expect(portalConfigurationMatches(existing, disabled)).toBe(true)
+})
+
+test('lets customers change what a tax invoice needs, and notices when the live portal does not', () => {
+  const params = portalConfigurationParams({ customerUpdate: ['email', 'address', 'tax_id'] })
+  expect(params.features.customer_update).toEqual({ enabled: true, allowed_updates: ['email', 'address', 'tax_id'] })
+  expect(portalConfigurationParams({}).features.customer_update).toEqual({ enabled: true, allowed_updates: ['email'] })
+  expect(portalConfigurationParams({ emailUpdate: false }).features.customer_update).toEqual({ enabled: false })
+  expect(portalConfigurationParams({ customerUpdate: [] }).features.customer_update).toEqual({ enabled: false })
+
+  const live = existingPortal()
+  const emailOnly = { ...live, features: { ...live.features, customer_update: { enabled: true, allowed_updates: ['email'] } } } as typeof live
+  expect(portalConfigurationMatches(emailOnly, params)).toBe(false)
+  const matching = { ...live, features: { ...live.features, customer_update: { enabled: true, allowed_updates: ['tax_id', 'email', 'address'] } } } as typeof live
+  expect(portalConfigurationMatches(matching, { ...params, features: { ...params.features, subscription_update: undefined } })).toBe(true)
 })

@@ -148,6 +148,12 @@ export interface SaasPortal {
   invoiceHistory?: boolean
   /** Change the email on the customer. Default true. */
   emailUpdate?: boolean
+  /**
+   * What a customer may change about themselves: `address` and `tax_id` are
+   * what a business needs for a tax invoice. Replaces `emailUpdate` when set;
+   * an empty list turns customer updates off.
+   */
+  customerUpdate?: Array<'email' | 'address' | 'name' | 'phone' | 'shipping' | 'tax_id'>
   /** Manage subscription changes, disable them with false, or omit to preserve Stripe's settings. */
   subscriptionUpdate?: false | SaasPortalSubscriptionUpdate
 }

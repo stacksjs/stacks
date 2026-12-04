@@ -181,6 +181,8 @@ const session = await planCheckout(user, 'pro_monthly', {
 
 `changePlan(providerId, pricingKey, { at })` moves a subscription to another plan. `at: 'now'` (the default) swaps every price at once with prorations, keeping the subscription items of the licensed price and of each meter, and writes the row. `at: 'period_end'` schedules the swap for the end of the current period through a Stripe subscription schedule, so a downgrading customer keeps what they paid for. `pendingPlanChange(providerId)` reports a scheduled change and `cancelPendingPlanChange(providerId)` takes it back. `manageSubscription.cancelAtPeriodEnd` and `resume` stop and restart renewal, and `manageBillingPortal.createSession(customerId)` opens the customer portal.
 
+`listInvoices(customerId, { limit, startingAfter })` lists a customer's finalized invoices, newest first, as summaries: number, status, period, subtotal, tax, total, amounts due and paid, and the hosted page and PDF links. `config/saas.ts` `portal.customerUpdate` (`['email', 'address', 'tax_id']`) lets customers keep the billing address and tax id a tax invoice needs up to date in the portal.
+
 ### Keeping subscriptions in step
 
 Every subscription, checkout and invoice webhook writes the subscription's current state to its row in `subscriptions` (`syncStripeSubscription`), creating the row for a checkout. The state is read from Stripe, not from the event, so late or reordered deliveries never move a row backwards. The row's `user_id` is the user whose `stripe_id` is the customer, `owner_type`/`owner_id` come from the subscription's metadata (set by `owner`), and `plan` is the lookup key of its licensed price. Entitlements of the owner and the payer are invalidated.

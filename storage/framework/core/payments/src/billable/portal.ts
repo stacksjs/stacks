@@ -22,7 +22,7 @@ export function managedPortalTag(appName: string = app?.name || 'stacks'): Recor
 
 /** What `config/saas.ts` asks the portal to allow, as Stripe configuration params. */
 export function portalConfigurationParams(portal: SaasPortal, appName?: string): Stripe.BillingPortal.ConfigurationCreateParams {
-  const emailUpdate = portal.emailUpdate !== false
+  const customerUpdates = portal.customerUpdate ?? (portal.emailUpdate !== false ? ['email' as const] : [])
   const cancel = portal.cancel ?? 'at_period_end'
   const subscriptionUpdate = portal.subscriptionUpdate
   const businessProfile: Stripe.BillingPortal.ConfigurationCreateParams.BusinessProfile = {}
@@ -35,7 +35,7 @@ export function portalConfigurationParams(portal: SaasPortal, appName?: string):
 
   return {
     features: {
-      customer_update: emailUpdate ? { enabled: true, allowed_updates: ['email'] } : { enabled: false },
+      customer_update: customerUpdates.length > 0 ? { enabled: true, allowed_updates: [...customerUpdates] } : { enabled: false },
       invoice_history: { enabled: portal.invoiceHistory !== false },
       payment_method_update: { enabled: portal.paymentMethodUpdate !== false },
       subscription_cancel: cancel === false ? { enabled: false } : { enabled: true, mode: cancel },
@@ -102,6 +102,7 @@ export function portalConfigurationMatches(live: Stripe.BillingPortal.Configurat
   return have.invoice_history.enabled === want.invoice_history?.enabled
     && have.payment_method_update.enabled === want.payment_method_update?.enabled
     && have.customer_update.enabled === want.customer_update?.enabled
+    && (!want.customer_update?.enabled || sameStrings(have.customer_update.allowed_updates ?? [], [...(want.customer_update.allowed_updates as string[] | undefined ?? [])]))
     && have.subscription_cancel.enabled === cancelWanted?.enabled
     && (!cancelWanted?.enabled || have.subscription_cancel.mode === cancelWanted.mode)
     && subscriptionUpdateMatches(have.subscription_update, want.subscription_update)
