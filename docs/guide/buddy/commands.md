@@ -3598,7 +3598,7 @@ Show SMTP credentials for email access
 
 ### `mail:dev`
 
-Run the local mail catcher: accepts every message, delivers none, shows them in the webmail UI
+Run the local mail catcher and webmail UI
 
 - Usage: `$ buddy mail:dev`
 - Namespace: `mail`
@@ -3671,7 +3671,7 @@ Check outbound port 25 status or request an unblock for direct SMTP delivery
 | `--instance-id` | AWS EC2 instance ID (auto-detected if not provided) | value, required | - |
 | `--server-id` | Hetzner server ID (auto-detected if not provided) | value, required | - |
 | `--elastic-ip` | AWS Elastic IP address | value, required | - |
-| `--rdns` | Reverse DNS hostname (e.g. mail.stacksjs.com) | value, required | - |
+| `--rdns` | Reverse DNS hostname (e.g. mail.example.com) | value, required | - |
 | `--use-case` | Description of email use case | value, required | - |
 
 Examples:
@@ -3706,7 +3706,7 @@ buddy mail:preview --port 4000
 
 ### `mail:provision`
 
-Provision this app's mail from config/email.ts onto the shared mail server (domain + DKIM + mailboxes + MX/SPF/DKIM/DMARC DNS). Reusable + idempotent; the same reconcile buddy deploy runs.
+Provision mail domains, DKIM, mailboxes, and DNS records
 
 - Usage: `$ buddy mail:provision`
 - Namespace: `mail`
@@ -3756,7 +3756,7 @@ Show mail server status
 
 ### `mail:storage`
 
-Manage encrypted mail storage (status, unlock, lock, backup, escrow, externalize, machine-bind, key-verify, recovery-add, recovery-verify, slot-remove, kms-ensure, volume-migrate, maildir-migrate, restic-configure, restore-check)
+Manage encrypted mail storage and backups
 
 - Usage: `$ buddy mail:storage <action>`
 - Namespace: `mail`

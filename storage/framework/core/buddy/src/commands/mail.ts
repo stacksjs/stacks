@@ -178,14 +178,49 @@ function loadMailStorageAws(options: MailStorageOptions): { profile: string, reg
   return { profile, region }
 }
 
-function mailStorageSecretId(options: MailStorageOptions): string {
-  if (options.secret)
-    return options.secret
-  if (process.env.MAIL_STORAGE_SECRET_ID)
-    return process.env.MAIL_STORAGE_SECRET_ID
+function mailStorageNames(options?: MailStorageOptions) {
   const app = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
   const environment = (process.env.APP_ENV || 'production').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-  return `${app}/${environment}/mail-storage-key`
+  const storageSecretId = options?.secret || process.env.MAIL_STORAGE_SECRET_ID || `${app}/${environment}/mail-storage-key`
+  const resticSecretId = `${app}/${environment}/mail-restic`
+  const backupsBucket = options?.bucket || `${app}-${environment}-s3-backups`
+
+  return {
+    app,
+    environment,
+    serverName: `${app}-${environment}-app`,
+    volumeName: `${app}-${environment}-mail`,
+    kmsAlias: `alias/${app}-${environment}-mail`,
+    storageSecretId,
+    resticSecretId,
+    backupsBucket,
+    encryptedBuckets: Array.from(new Set([
+      backupsBucket,
+      `${app}-${environment}-s3-email`,
+      `${app}-${environment}-email`,
+    ])),
+    backupIamUser: `${app}-${environment}-mail-backup`,
+    keychainService: `com.${app}.${environment}.mail.luks`,
+    keychainLabel: `${app} ${environment} mail LUKS recovery key`,
+  }
+}
+
+async function resolveMailDomain(): Promise<string> {
+  if (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)
+    return (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)!
+  try {
+    const { email } = await import('@stacksjs/config')
+    if (email?.domain)
+      return email.domain
+  }
+  catch {
+    // Fall back to placeholder domain when config cannot be loaded.
+  }
+  return 'example.com'
+}
+
+function mailStorageSecretId(options: MailStorageOptions): string {
+  return mailStorageNames(options).storageSecretId
 }
 
 async function mailStorageHost(options: MailStorageOptions): Promise<string> {
@@ -216,10 +251,11 @@ function runMailStorageSsh(host: string, command: string, input?: Buffer): Buffe
 }
 
 function readMailRecoveryKey(): Buffer {
+  const { keychainService } = mailStorageNames()
   const result = spawnSync('/usr/bin/security', [
     'find-generic-password',
     '-a', 'mail-storage-recovery',
-    '-s', 'com.stacks.production.mail.luks',
+    '-s', keychainService,
     '-w',
   ], {
     maxBuffer: 1024 * 1024,
@@ -269,15 +305,16 @@ async function ensureMailStorageVolume(
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
   }
+  const names = mailStorageNames(options)
   const host = await mailStorageHost(options)
-  const serverResponse = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent('stacks-production-app')}`, { headers })
+  const serverResponse = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(names.serverName)}`, { headers })
   const serverData = await serverResponse.json()
   const server = serverData.servers?.[0]
   if (!server)
-    throw new Error('Hetzner server stacks-production-app was not found.')
+    throw new Error(`Hetzner server ${names.serverName} was not found.`)
 
-  const app = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-  const name = `${app}-production-mail`
+  const app = names.app
+  const name = names.volumeName
   const requestedSize = Number.parseInt(options.size || '20', 10)
   if (!Number.isFinite(requestedSize) || requestedSize < 10 || requestedSize > 1024)
     throw new Error('Mail volume size must be between 10 and 1024 GiB.')
@@ -296,7 +333,7 @@ async function ensureMailStorageVolume(
         automount: false,
         labels: {
           application: app,
-          environment: 'production',
+          environment: names.environment,
           purpose: 'mail-storage',
         },
       }),
@@ -348,17 +385,18 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     body: JSON.stringify(body),
   })
 
-  const alias = 'alias/stacks-production-mail'
+  const names = mailStorageNames(options)
+  const alias = names.kmsAlias
   const aliases = await request('ListAliases', { Limit: 100 })
   let keyId = aliases.Aliases?.find((item: any) => item.AliasName === alias)?.TargetKeyId
   if (!keyId) {
     const created = await request('CreateKey', {
-      Description: 'Customer-managed key for production mail secrets and backups',
+      Description: `Customer-managed key for ${names.environment} mail secrets and backups`,
       KeyUsage: 'ENCRYPT_DECRYPT',
       Origin: 'AWS_KMS',
       Tags: [
-        { TagKey: 'Application', TagValue: 'stacks' },
-        { TagKey: 'Environment', TagValue: 'production' },
+        { TagKey: 'Application', TagValue: names.app },
+        { TagKey: 'Environment', TagValue: names.environment },
         { TagKey: 'Purpose', TagValue: 'mail-storage' },
       ],
     })
@@ -374,7 +412,7 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     throw new Error('AWS KMS did not return a key ARN.')
 
   const secrets = new SecretsManagerClient(region)
-  for (const secretId of ['stacks/production/mail-storage-key', 'stacks/production/mail-restic']) {
+  for (const secretId of [names.storageSecretId, names.resticSecretId]) {
     try {
       await secrets.updateSecret({ SecretId: secretId, KmsKeyId: arn })
     }
@@ -384,7 +422,7 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     }
   }
   const s3 = new S3Client(region)
-  for (const bucket of ['stacks-production-s3-backups', 'stacks-production-s3-email', 'stacks-production-email']) {
+  for (const bucket of names.encryptedBuckets) {
     try {
       await s3.putBucketEncryption(bucket, 'aws:kms', arn)
     }
@@ -397,8 +435,9 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
 
 async function configureMailRestic(options: MailStorageOptions): Promise<{ repository: string; secretId: string }> {
   const { region } = loadMailStorageAws(options)
+  const names = mailStorageNames(options)
   const host = await mailStorageHost(options)
-  const bucket = options.bucket || 'stacks-production-s3-backups'
+  const bucket = names.backupsBucket
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket))
     throw new Error(`Unsafe S3 bucket name: ${bucket}`)
   const kms = await ensureMailKmsKey(options)
@@ -417,7 +456,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
       ...params,
     }).toString(),
   })
-  const userName = 'stacks-production-mail-backup'
+  const userName = names.backupIamUser
   try {
     await iamRequest('GetUser', { UserName: userName })
   }
@@ -427,9 +466,9 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     await iamRequest('CreateUser', {
       UserName: userName,
       'Tags.member.1.Key': 'Application',
-      'Tags.member.1.Value': 'stacks',
+      'Tags.member.1.Value': names.app,
       'Tags.member.2.Key': 'Environment',
-      'Tags.member.2.Value': 'production',
+      'Tags.member.2.Value': names.environment,
       'Tags.member.3.Key': 'Purpose',
       'Tags.member.3.Value': 'mail-backup',
     })
@@ -481,8 +520,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     throw new Error('AWS IAM did not return the Restic access key.')
   const password = randomBytes(48).toString('base64url')
   const repository = `s3:s3.amazonaws.com/${bucket}/restic-mail`
-  // security-ignore: secret/hardcoded-credential AWS Secrets Manager name identifier, not a secret value
-  const secretId = 'stacks/production/mail-restic'
+  const secretId = names.resticSecretId
   const secretPayload = JSON.stringify({
     version: 1,
     repository,
@@ -496,12 +534,12 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   try {
     await secrets.createSecret({
       Name: secretId,
-      Description: 'Restic credentials for production mail backups',
+      Description: `Restic credentials for ${names.environment} mail backups`,
       KmsKeyId: kms.arn,
       SecretString: secretPayload,
       Tags: [
-        { Key: 'Application', Value: 'stacks' },
-        { Key: 'Environment', Value: 'production' },
+        { Key: 'Application', Value: names.app },
+        { Key: 'Environment', Value: names.environment },
         { Key: 'Purpose', Value: 'mail-backup' },
       ],
     })
@@ -681,7 +719,7 @@ export function resolveProvisionEnvironment(option?: string, appEnv?: string): s
 
 export function mailCommands(buddy: CLI): void {
   buddy
-    .command('mail:provision', 'Provision this app\'s mail from config/email.ts onto the shared mail server (domain + DKIM + mailboxes + MX/SPF/DKIM/DMARC DNS). Reusable + idempotent; the same reconcile buddy deploy runs.')
+    .command('mail:provision', 'Provision mail domains, DKIM, mailboxes, and DNS records')
     .option('--ip <ip>', 'Mail server IP (defaults to the A record of config.email.domain)')
     .option('--dry-run', 'Report the mailbox, DKIM, certificate and DNS actions, and make no server, ACME or DNS calls', { default: false })
     .action(async (options: { ip?: string, env?: string, dryRun?: boolean }) => {
@@ -716,7 +754,7 @@ export function mailCommands(buddy: CLI): void {
       const { email: emailConfig } = await import('@stacksjs/config')
       const domain: string | undefined = (emailConfig)?.domain
       if (!domain) {
-        await log.error('config/email.ts has no `domain` - set it (e.g. domain: \'bughq.org\') and add `mailboxes`.')
+        await log.error('config/email.ts has no `domain` - set it (e.g. domain: \'example.com\') and add `mailboxes`.')
         process.exit(ExitCode.FatalError)
       }
 
@@ -789,7 +827,7 @@ export function mailCommands(buddy: CLI): void {
     })
 
   addMailStorageOptions(
-    buddy.command('mail:storage <action>', 'Manage encrypted mail storage (status, unlock, lock, backup, escrow, externalize, machine-bind, key-verify, recovery-add, recovery-verify, slot-remove, kms-ensure, volume-migrate, maildir-migrate, restic-configure, restore-check)'),
+    buddy.command('mail:storage <action>', 'Manage encrypted mail storage and backups'),
   )
     .option('--size <gib>', 'Hetzner volume size in GiB (volume-migrate)', { default: '20' })
     .option('--slot <number>', 'LUKS keyslot number to remove (slot-remove)')
@@ -901,8 +939,10 @@ export function mailCommands(buddy: CLI): void {
             Buffer.concat([currentKey, recoveryKey]),
           )
 
+          const names = mailStorageNames(options)
           const account = 'mail-storage-recovery'
-          const service = 'com.stacks.production.mail.luks'
+          const service = names.keychainService
+          const label = names.keychainLabel
           const encoded = recoveryKey.toString('base64')
           const keychainWriter = `
             import Foundation
@@ -930,7 +970,7 @@ export function mailCommands(buddy: CLI): void {
             }
             var access: SecAccess?
             guard SecAccessCreate(
-              "Stacks production mail LUKS recovery key" as CFString,
+              "${label}" as CFString,
               trustedApplications as CFArray,
               &access
             ) == errSecSuccess, let access
@@ -938,7 +978,7 @@ export function mailCommands(buddy: CLI): void {
 
             let attributes: [CFString: Any] = [
               kSecValueData: secret,
-              kSecAttrLabel: "Stacks production mail LUKS recovery key",
+              kSecAttrLabel: "${label}",
               kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
               kSecAttrSynchronizable: false,
               kSecAttrAccess: access,
@@ -1435,7 +1475,7 @@ export function mailCommands(buddy: CLI): void {
         console.log('  SSL:              No (local connection)')
         console.log('  Outgoing Server:  localhost')
         console.log(`  Outgoing Port:    ${options.port}`)
-        console.log('  Username:         your-email@stacksjs.com')
+        console.log('  Username:         your-email@example.com')
         console.log('  Password:         your-password')
         console.log('═══════════════════════════════════════════════════════')
         console.log('')
@@ -1491,10 +1531,11 @@ export function mailCommands(buddy: CLI): void {
         const apiUrl = mailApiOutput.OutputValue
         log.info(`Testing Mail API at ${apiUrl}`)
 
+        const domain = await resolveMailDomain()
         // Test the API
         const response = await fetch(`${apiUrl}/mailboxes`, {
           headers: {
-            'Authorization': `Basic ${Buffer.from('test@stacksjs.com:test').toString('base64')}`,
+            'Authorization': `Basic ${Buffer.from(`test@${domain}:test`).toString('base64')}`,
           },
         })
 
@@ -1505,7 +1546,8 @@ export function mailCommands(buddy: CLI): void {
           const data = await response.json()
           console.log('Response:', JSON.stringify(data, null, 2))
         } else {
-          log.warn(`Mail API returned status ${response.status}`)
+          await log.error(`Mail API returned status ${response.status}`)
+          process.exit(ExitCode.FatalError)
         }
 
         await log.flush()
@@ -1521,7 +1563,7 @@ export function mailCommands(buddy: CLI): void {
     .action(async (emailAddress?: string) => {
       loadEnvFiles()
 
-      const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
+      const domain = await resolveMailDomain()
       const mailHost = `mail.${domain}`
       const email = emailAddress || process.env.MAIL_FROM_ADDRESS || `admin@${domain}`
       const localPart = email.includes('@') ? email.split('@')[0]! : email
@@ -1672,7 +1714,11 @@ export function mailCommands(buddy: CLI): void {
         console.log('==========================================================')
         console.log('')
 
-        await fetchLogs()
+        const fetched = await fetchLogs()
+        if (!fetched && !options.follow) {
+          await log.flush()
+          process.exit(ExitCode.FatalError)
+        }
 
         if (options.follow) {
           console.log('')
@@ -1696,6 +1742,7 @@ export function mailCommands(buddy: CLI): void {
         }
 
         console.log('')
+        await log.flush()
         process.exit(ExitCode.Success)
       } catch (error: unknown) {
         await log.error(`Failed to fetch logs: ${getErrorMessage(error)}`)
@@ -1768,13 +1815,13 @@ export function mailCommands(buddy: CLI): void {
           for (const line of result.output.trim().split('\n')) {
             console.log(`  ${line}`)
           }
+          console.log('')
+          await log.flush()
+          process.exit(ExitCode.Success)
         } else {
-          log.error(`Failed: ${result.error}`)
+          await log.error(`Failed: ${result.error || 'No status output returned'}`)
+          process.exit(ExitCode.FatalError)
         }
-
-        console.log('')
-        await log.flush()
-        process.exit(ExitCode.Success)
       } catch (error: unknown) {
         await log.error(`Failed to get status: ${getErrorMessage(error)}`)
         process.exit(ExitCode.FatalError)
@@ -1788,7 +1835,7 @@ export function mailCommands(buddy: CLI): void {
     .option('--instance-id <id>', 'AWS EC2 instance ID (auto-detected if not provided)')
     .option('--server-id <id>', 'Hetzner server ID (auto-detected if not provided)')
     .option('--elastic-ip <ip>', 'AWS Elastic IP address')
-    .option('--rdns <hostname>', 'Reverse DNS hostname (e.g. mail.stacksjs.com)')
+    .option('--rdns <hostname>', 'Reverse DNS hostname (e.g. mail.example.com)')
     .option('--use-case <text>', 'Description of email use case')
     .example('buddy mail:port25')
     .example('buddy mail:port25 --provider hetzner')
@@ -1804,7 +1851,7 @@ export function mailCommands(buddy: CLI): void {
     }) => {
       loadEnvFiles()
 
-      const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
+      const domain = await resolveMailDomain()
       const provider = options.provider.toLowerCase()
 
       if (options.request) {
@@ -1857,7 +1904,8 @@ export function mailCommands(buddy: CLI): void {
               ], { encoding: 'utf-8' })
               printPort25Status(result.trim(), 'Hetzner', serverIp)
             } else {
-              log.error('No mail server found on Hetzner')
+              await log.error('No mail server found on Hetzner')
+              process.exit(ExitCode.FatalError)
             }
           } else {
             const result = execFileSync('ssh', [
@@ -1868,10 +1916,12 @@ export function mailCommands(buddy: CLI): void {
             ], { encoding: 'utf-8' })
             printPort25Status(result.trim(), 'Hetzner', ip)
           }
+          await log.flush()
+          process.exit(ExitCode.Success)
         } catch (error: unknown) {
           await log.error(`Failed: ${getErrorMessage(error)}`)
+          process.exit(ExitCode.FatalError)
         }
-        process.exit(ExitCode.Success)
       }
 
       // AWS: use SSM to test
@@ -1901,7 +1951,13 @@ export function mailCommands(buddy: CLI): void {
           'timeout 5 bash -c "echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25" 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
         ], { timeoutSeconds: 15, maxWaitMs: 20000, pollIntervalMs: 2000 })
 
+        if (!result.success) {
+          await log.error(`Failed to test port 25: ${result.error || 'Unknown SSM error'}`)
+          process.exit(ExitCode.FatalError)
+        }
+
         printPort25Status(result.output?.trim() || 'PORT_25_BLOCKED', 'AWS', publicIp)
+        await log.flush()
         process.exit(ExitCode.Success)
       } catch (error: unknown) {
         await log.error(`Failed: ${getErrorMessage(error)}`)
@@ -1915,7 +1971,7 @@ export function mailCommands(buddy: CLI): void {
     .action(async (options: { port: string }) => {
       loadEnvFiles()
 
-      const domain = process.env.APP_DOMAIN || process.env.MAIL_DOMAIN || 'stacksjs.com'
+      const domain = await resolveMailDomain()
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const environment = (process.env.APP_ENV || 'production').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const port = Number.parseInt(options.port, 10)
@@ -2027,7 +2083,7 @@ export function mailCommands(buddy: CLI): void {
     })
 
   buddy
-    .command('mail:dev', 'Run the local mail catcher: accepts every message, delivers none, shows them in the webmail UI')
+    .command('mail:dev', 'Run the local mail catcher and webmail UI')
     .option('--port <port>', `SMTP port (default: ${LOCAL_MAIL_SMTP_PORT})`)
     .option('--ui-port <port>', `Webmail UI port (default: ${LOCAL_MAIL_UI_PORT})`)
     .option('--no-open', 'Do not open the webmail UI in a browser')
