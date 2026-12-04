@@ -545,7 +545,7 @@ try {
   const frameworkTablesSpinner = spinner('Ensuring framework tables (auth, notifications, RBAC, traits)...')
   frameworkTablesSpinner.start()
   try {
-    const { ensureUtcDatetimeColumns, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
+    const { ensureUtcDatetimeColumns, migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
 
     const failures: string[] = []
     const steps = [
@@ -562,6 +562,11 @@ try {
 
     const { migrateEnabledImpersonationTables } = await import('@stacksjs/auth/impersonation-store')
     await migrateEnabledImpersonationTables()
+
+    // Audit tables are hash chains (stacksjs/stacks#3611), set up once the
+    // trait and impersonation tables above hold the rows they chain.
+    const chains = await migrateAuditChains({ verbose: isVerbose })
+    if (!chains.success) failures.push(`audit chain: ${chains.error}`)
 
     if (failures.length > 0) {
       frameworkTablesSpinner.stop()

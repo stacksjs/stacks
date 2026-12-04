@@ -17,7 +17,7 @@ describe('deploy action ensures framework tables (stacksjs/stacks#1948)', () => 
   const source = readFileSync(deployPath, 'utf-8')
 
   it('runs every framework-table guarantee, including the trait tables and the UTC datetime repair', () => {
-    expect(source).toContain(`const { ensureUtcDatetimeColumns, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')`)
+    expect(source).toContain(`const { ensureUtcDatetimeColumns, migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')`)
     // MySQL TIMESTAMP columns convert through the session timezone; a deploy
     // against a database migrated before the tables declared DATETIME has to
     // repair them or its timestamps stay timezone-fragile.
@@ -26,6 +26,11 @@ describe('deploy action ensures framework tables (stacksjs/stacks#1948)', () => 
     // The polymorphic trait tables (commentables/taggables/categorizables)
     // have no model, so nothing else in the deploy path creates them.
     expect(source).toContain(`['trait', migrateTraitTables]`)
+    // The audit hash chains (stacksjs/stacks#3611) come after the trait and
+    // impersonation tables, which create the tables they chain.
+    const chains = source.indexOf('await migrateAuditChains({ verbose: isVerbose })')
+    expect(chains).toBeGreaterThan(source.indexOf(`['trait', migrateTraitTables]`))
+    expect(chains).toBeGreaterThan(source.indexOf('await migrateEnabledImpersonationTables()'))
   })
 
   it('runs the guarantees outside the model-migration try/catch so a migration failure cannot skip them (stacksjs/stacks#1952)', () => {

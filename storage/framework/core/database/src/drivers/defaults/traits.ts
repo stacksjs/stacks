@@ -54,6 +54,10 @@ export function commonTableNames(): string[] {
     'comments',
     'categories_models',
     'activities',
+    // The audit chains' heads (stacksjs/stacks#3611). Kept after a reset
+    // they would point at rows that no longer exist, and every chain would
+    // verify as truncated.
+    'audit_chains',
   ]
 }
 

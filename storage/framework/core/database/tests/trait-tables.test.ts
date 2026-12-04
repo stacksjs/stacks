@@ -197,7 +197,7 @@ describe('what migrate creates, migrate:fresh drops', () => {
   test('the drop list still covers the non-trait framework tables', () => {
     // Regression guard for the MySQL/SQLite vs Postgres drift: the Postgres
     // copy never dropped these three.
-    for (const table of ['categorizable_models', 'categories_models', 'activities'])
+    for (const table of ['categorizable_models', 'categories_models', 'activities', 'audit_chains'])
       expect(commonTableNames()).toContain(table)
   })
 
