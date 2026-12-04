@@ -116,8 +116,11 @@ export async function renewUniqueLock(claim: UniqueLockClaim): Promise<void> {
  */
 export async function unlockUniqueJob(jobName: string, key?: string): Promise<number> {
   const db = await database()
+  // Range bounds (`>= "<name>:"` and `< "<name>;"`, since ASCII ';' is ':' + 1)
+  // match every key for this job cleanly across SQLite/Postgres/MySQL without
+  // relying on dialect-specific LIKE ESCAPE behavior for `_` or `%` in names.
   const query = key === undefined
-    ? db.deleteFrom(TABLE).where('lock_key', 'like', `${jobName.replace(/[\\%_]/g, '\\$&')}:%`)
+    ? db.deleteFrom(TABLE).where('lock_key', '>=', `${jobName}:`).where('lock_key', '<', `${jobName};`)
     : db.deleteFrom(TABLE).where('lock_key', '=', `${jobName}:${key}`)
   const result = await query.executeTakeFirst()
   return Number((result as { numDeletedRows?: unknown, changes?: unknown } | undefined)?.numDeletedRows ?? (result as { changes?: unknown } | undefined)?.changes ?? 0)

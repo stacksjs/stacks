@@ -373,6 +373,7 @@ export class FailedJobNotifier {
           icon_emoji: config.iconEmoji || ':warning:',
           blocks,
         }),
+        signal: AbortSignal.timeout(10_000),
       })
 
       if (!response.ok) {
@@ -412,6 +413,7 @@ export class FailedJobNotifier {
           content: `🚨 **${jobs.length} Job(s) Failed**`,
           embeds,
         }),
+        signal: AbortSignal.timeout(10_000),
       })
 
       if (!response.ok) {
@@ -461,6 +463,7 @@ export class FailedJobNotifier {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
       })
 
       if (!response.ok) {

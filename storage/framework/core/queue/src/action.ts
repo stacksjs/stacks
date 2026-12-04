@@ -3,6 +3,7 @@ import type { JobOptions } from '@stacksjs/types'
 import { assertEnvelopeSerializable, createEnvelope, serializeEnvelope } from './envelope'
 import { runNamedAction } from './action-runner'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
+import { getFakeQueue, isFaked } from './testing'
 
 let testingModule: Promise<typeof import('./testing')> | undefined
 let databaseModule: Promise<typeof import('@stacksjs/database/runtime')> | undefined
@@ -159,6 +160,16 @@ export class Job<T = unknown> {
    * Dispatch with a delay (in seconds).
    */
   async dispatchAfter(delaySeconds: number, ...[payload]: JobPayloadArgs<T>): Promise<void> {
+    if (isFaked()) {
+      getFakeQueue()?.dispatch(this.name || 'UnknownJob', payload, {
+        queue: this.queue,
+        delay: delaySeconds,
+        tries: this.tries,
+        timeout: this.timeout,
+      })
+      return
+    }
+
     const driver = getQueueDriver()
 
     if (driver === 'redis') {
@@ -169,9 +180,22 @@ export class Job<T = unknown> {
       return this.dispatchToDatabase(payload, { delay: delaySeconds })
     }
 
-    // Sync: wait then execute
-    await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000))
-    return await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
+    if (driver === 'sync') {
+      await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000))
+      return await this.dispatchNow(...([payload] as JobPayloadArgs<T>))
+    }
+
+    if (driver === 'sqs' || driver === 'memory' || driver === 'beanstalkd') {
+      throw new Error(
+        `[queue] Driver "${driver}" is not implemented yet. `
+        + `Set QUEUE_DRIVER to one of: redis, database, sync.`,
+      )
+    }
+
+    throw new Error(
+      `[queue] Unknown QUEUE_DRIVER "${driver}". `
+      + `Allowed values: redis, database, sync.`,
+    )
   }
 
   /**

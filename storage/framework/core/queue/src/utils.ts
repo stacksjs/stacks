@@ -82,6 +82,22 @@ export function buildScheduledJobRow(name: string, options: QueueOption): Schedu
 
 export async function storeJob(name: string, options: QueueOption): Promise<void> {
   const row = buildScheduledJobRow(name, options)
+  const { resolveQueueDriver } = await import('./driver')
+  const driver = resolveQueueDriver()
+
+  if (driver === 'redis') {
+    const { queue: queueConfig } = await import('@stacksjs/config')
+    const redisConfig = queueConfig?.connections?.redis
+    if (!redisConfig)
+      throw new Error('[queue] Redis queue connection is not configured')
+    const { sharedRedisQueue } = await import('./drivers/redis')
+    const redisQueue = sharedRedisQueue(row.queue, redisConfig as Parameters<typeof sharedRedisQueue>[1])
+    await redisQueue.add(name, JSON.parse(row.payload), {
+      delay: options.delay ? options.delay * 1000 : undefined,
+      attempts: options.maxTries ?? 3,
+    })
+    return
+  }
 
   const { db } = await import('@stacksjs/database/runtime')
 

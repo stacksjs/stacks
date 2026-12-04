@@ -158,10 +158,10 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
 
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    // Neither table is in the generated database types, so both come back as
-    // generic rows; every field below is coerced before use.
-    const jobs = await db.selectFrom('jobs').selectAll().execute() as unknown as QueuedJobRow[]
-    const failedJobs = await db.selectFrom('failed_jobs').selectAll().execute() as unknown as QueuedJobRow[]
+    // Project only the columns health checks need instead of pulling full job
+    // payloads and stack traces into memory.
+    const jobs = await db.selectFrom('jobs').select(['queue', 'reserved_at', 'available_at', 'created_at'] as never).execute() as unknown as QueuedJobRow[]
+    const failedJobs = await db.selectFrom('failed_jobs').select(['queue'] as never).execute() as unknown as QueuedJobRow[]
 
     // Group jobs by queue
     const queueMap = new Map<string, { pending: number; processing: number; delayed: number; oldestAge?: number }>()

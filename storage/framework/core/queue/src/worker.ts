@@ -341,7 +341,9 @@ export async function startProcessor(
 
     if (queueDriver === 'redis') {
       log.info('Using Redis queue driver (bun-queue)')
-      await processJobsFromRedis(queueName || 'default', concurrency)
+      const named = namedWorkerQueues(queueName)
+      const redisQueues = named.length > 0 ? named : ['default']
+      await Promise.all(redisQueues.map(q => processJobsFromRedis(q, concurrency)))
       return ok(undefined)
     }
 
@@ -623,13 +625,13 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
       })
       if (renewed > 0) {
         job.reserved_at = now
+        if (uniqueClaim?.until === 'processed')
+          await renewUniqueLock(uniqueClaim)
       }
       else {
         lost = true
         log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
       }
-      if (uniqueClaim?.until === 'processed')
-        await renewUniqueLock(uniqueClaim)
     }
     catch (error) {
       log.warn(`[queue] Heartbeat for job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -686,8 +688,9 @@ async function processJob(job: any): Promise<void> {
       const { isBatchCancelled } = await import('./batch')
       if (await isBatchCancelled(batchId)) {
         log.info(`[Queue] Skipping job ${jobId} - batch ${batchId} has been cancelled`)
-        await deleteJob(jobId, job.reserved_at)
-        await releaseProcessedLock()
+        const deleted = await deleteJob(jobId, job.reserved_at)
+        if (deleted > 0)
+          await releaseProcessedLock()
         activeJobCount--
         tracker.markIdle(workerId)
         return
@@ -736,36 +739,41 @@ async function processJob(job: any): Promise<void> {
 
   // Handle success or failure
   if (!jobError) {
-    // Success - delete the job
+    // Success - delete the job (fenced on our reservation timestamp)
     try {
-      await deleteJob(jobId, job.reserved_at)
-      await releaseProcessedLock()
-      log.info(`[Queue] Job ${jobId} completed`)
-      tracker.recordCompletion(workerId)
-      // Feed the circuit breaker so successful jobs offset failures
-      // in the rolling-window failure rate (stacksjs/stacks#1885).
-      try {
-        const { recordCircuitSuccess } = await import('./circuit-breaker')
-        await recordCircuitSuccess(job.queue ?? 'default')
+      const deleted = await deleteJob(jobId, job.reserved_at)
+      if (deleted === 0) {
+        log.warn(`[Queue] Job ${jobId} finished after losing its reservation; skipping lock release and batch completion accounting`)
       }
-      catch { /* best-effort observability */ }
-      await emitQueueEvent('job:completed', {
-        jobId: String(jobId),
-        queueName,
-        duration: Date.now() - startTime,
-      })
-
-      // Track batch completion if this job belongs to a batch
-      try {
-        const payload = JSON.parse(job.payload || '{}')
-        const batchId = batchMembershipId(payload.payload)
-        if (batchId) {
-          const { recordBatchJobCompletion } = await import('./batch')
-          await recordBatchJobCompletion(batchId)
+      else {
+        await releaseProcessedLock()
+        log.info(`[Queue] Job ${jobId} completed`)
+        tracker.recordCompletion(workerId)
+        // Feed the circuit breaker so successful jobs offset failures
+        // in the rolling-window failure rate (stacksjs/stacks#1885).
+        try {
+          const { recordCircuitSuccess } = await import('./circuit-breaker')
+          await recordCircuitSuccess(job.queue ?? 'default')
         }
-      }
-      catch (batchErr) {
-        log.warn(`[Queue] Batch completion tracking failed for job ${jobId}:`, batchErr)
+        catch { /* best-effort observability */ }
+        await emitQueueEvent('job:completed', {
+          jobId: String(jobId),
+          queueName,
+          duration: Date.now() - startTime,
+        })
+
+        // Track batch completion if this job belongs to a batch
+        try {
+          const payload = JSON.parse(job.payload || '{}')
+          const batchId = batchMembershipId(payload.payload)
+          if (batchId) {
+            const { recordBatchJobCompletion } = await import('./batch')
+            await recordBatchJobCompletion(batchId)
+          }
+        }
+        catch (batchErr) {
+          log.warn(`[Queue] Batch completion tracking failed for job ${jobId}:`, batchErr)
+        }
       }
     }
     catch {
@@ -847,9 +855,10 @@ async function processJob(job: any): Promise<void> {
           persisted = false
         }
       }
+      let deleted = 0
       if (persisted) {
         try {
-          await deleteJob(jobId, job.reserved_at)
+          deleted = await deleteJob(jobId, job.reserved_at)
         }
         catch {
           log.info(`[Queue] Failed to delete failed job ${jobId}`)
@@ -858,8 +867,8 @@ async function processJob(job: any): Promise<void> {
       else {
         log.error(`[Queue] Job ${jobId} exhausted its retries but could NOT be persisted to failed_jobs - leaving it in the queue to avoid data loss (the reservation sweep will retry it). Check that the failed_jobs table exists and is writable.`)
       }
-      // Failed for good: a new copy may be queued.
-      if (persisted)
+      // Failed for good: a new copy may be queued only if this worker still owned the row.
+      if (persisted && deleted > 0)
         await releaseProcessedLock()
 
       // Poison-message detection + circuit-breaker accounting
@@ -955,12 +964,12 @@ async function runQueueWrite<T>(fn: (runner: any) => Promise<T>): Promise<T> {
  * Delete a job from the queue, fenced on the caller's reservation timestamp so
  * a stale worker that lost its lease cannot delete another worker's claim.
  */
-async function deleteJob(jobId: number, claimedAt?: number | null): Promise<void> {
-  await runQueueWrite(async (runner) => {
+async function deleteJob(jobId: number, claimedAt?: number | null): Promise<number> {
+  return runQueueWrite(async (runner) => {
     let query = runner.deleteFrom('jobs').where('id', '=', jobId)
     if (claimedAt != null)
       query = query.where('reserved_at', '=', claimedAt)
-    await query.execute()
+    return updatedRowCount(await query.executeTakeFirst())
   })
 }
 
@@ -1166,7 +1175,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number): Pro
     if (!parsed.ok) {
       activeJobCount--
       tracker.markIdle(workerId)
-      log.error(`[Queue] Skipping Redis job ${bunJob.id} - unparseable envelope: ${parsed.reason}${parsed.detail ? ` (${parsed.detail})` : ''}`)
+      const detail = `${parsed.reason}${parsed.detail ? ` (${parsed.detail})` : ''}`
+      log.error(`[Queue] Redis job ${bunJob.id} has unparseable envelope: ${detail}`)
+      if (parsed.reason === 'unknown-version')
+        throw new Error(`Unsupported queue envelope version for Redis job ${bunJob.id}: ${detail}`)
       return
     }
     const data = parsed.envelope
@@ -1357,13 +1369,22 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
   if (pending.size > 0 && graceMs > 0) {
     log.info(`[queue] Draining database reservations and in-flight jobs (grace ${graceMs}ms)`)
     const drain = Promise.allSettled([...pending])
-    const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), graceMs))
-    const outcome = await Promise.race([drain.then(() => 'drained' as const), timeout])
-    if (outcome === 'timeout' && (inFlightJobs.size > 0 || inFlightDatabaseBatches.size > 0)) {
-      log.warn(
-        `[queue] Drain timed out with reservations or jobs still active. `
-        + `Their reservations will be reclaimed by the next worker's sweep (Q-2).`,
-      )
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<'timeout'>((resolve) => {
+      graceTimer = setTimeout(() => resolve('timeout'), graceMs)
+    })
+    try {
+      const outcome = await Promise.race([drain.then(() => 'drained' as const), timeout])
+      if (outcome === 'timeout' && (inFlightJobs.size > 0 || inFlightDatabaseBatches.size > 0)) {
+        log.warn(
+          `[queue] Drain timed out with reservations or jobs still active. `
+          + `Their reservations will be reclaimed by the next worker's sweep (Q-2).`,
+        )
+      }
+    }
+    finally {
+      if (graceTimer !== undefined)
+        clearTimeout(graceTimer)
     }
   }
 

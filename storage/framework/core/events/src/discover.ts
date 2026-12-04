@@ -223,11 +223,15 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
           continue
 
         // The name is passed as a second argument so one handler can serve
-        // several events. The emitter calls handlers with the payload alone,
-        // so without this wrapper a multi-event listener has to be told which
-        // event fired by whoever emitted it - which every emitter then has to
-        // remember, and one of them will not.
-        listen(event as never, ((payload: unknown) => exported.handle(payload as never, event as EventName)) as never)
+        // several events. Exact listeners receive `(payload)`, whereas wildcard
+        // and glob listeners receive `(firedEvent, payload)`.
+        const isPattern = event === '*' || event.includes('*')
+        listen(
+          event as never,
+          (isPattern
+            ? (firedEvent: unknown, payload: unknown) => exported.handle(payload as never, String(firedEvent) as EventName)
+            : (payload: unknown) => exported.handle(payload as never, event as EventName)) as never,
+        )
         registered++
       }
     }
@@ -253,7 +257,13 @@ function collectFiles(dir: string, extensions: string[]): string[] {
   const entries = readdirSync(dir)
   for (const name of entries) {
     const full = join(dir, name)
-    const st = statSync(full)
+    let st
+    try {
+      st = statSync(full)
+    }
+    catch {
+      continue
+    }
     if (st.isDirectory()) {
       out.push(...collectFiles(full, extensions))
     }
@@ -386,7 +396,11 @@ export function bootAppListeners(options: RegisterOptions = {}): Promise<number>
     }
 
     return registered
-  })()
+  })().catch((error) => {
+    if (host[BOOT_SLOT] === booting)
+      delete host[BOOT_SLOT]
+    throw error
+  })
 
   host[BOOT_SLOT] = booting
   return booting
@@ -553,10 +567,20 @@ async function registerFromMap(
 
       const handle = resolved.handle
       const validations = resolved.validations
-      listen(event as never, ((payload: unknown) => {
-        warnOnPayloadMismatch(event, name, payload, validations, logger)
-        return handle(payload, event)
-      }) as never)
+      const isPattern = event === '*' || event.includes('*')
+      listen(
+        event as never,
+        (isPattern
+          ? (firedEvent: unknown, payload: unknown) => {
+              const actualEvent = String(firedEvent)
+              warnOnPayloadMismatch(actualEvent, name, payload, validations, logger)
+              return handle(payload, actualEvent)
+            }
+          : (payload: unknown) => {
+              warnOnPayloadMismatch(event, name, payload, validations, logger)
+              return handle(payload, event)
+            }) as never,
+      )
       registered++
     }
   }
@@ -651,7 +675,11 @@ async function loadNameRegistry(base: string, file: string, exportName: string):
       throw new Error(`Invalid ${exportName} registry: ${registryPath}`)
 
     return map
-  })()
+  })().catch((error) => {
+    if (registryCache.get(key) === loading)
+      registryCache.delete(key)
+    throw error
+  })
 
   registryCache.set(key, loading)
 

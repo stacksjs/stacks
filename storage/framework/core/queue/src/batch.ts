@@ -311,15 +311,17 @@ export class PendingBatch {
       const { job, payload } = entry
       const jobPayload = batchMemberPayload(payload, batchId, i)
 
-      // Override queue if set on batch
-      if (this.options.queue && !job.queue) {
-        job.queue = this.options.queue
-      }
+      // Apply batch queue without mutating the shared Job singleton
+      const targetJob = this.options.queue && !job.queue
+        ? Object.assign(Object.create(Object.getPrototypeOf(job)), job, { queue: this.options.queue })
+        : job
 
       if (driver === 'sync') {
+        if (await isBatchCancelled(batchId))
+          break
         // For sync driver, execute immediately and track
         try {
-          await job.dispatchNow(jobPayload)
+          await targetJob.dispatchNow(jobPayload)
           await recordBatchJobCompletion(batchId)
         }
         catch (error) {
@@ -327,7 +329,7 @@ export class PendingBatch {
         }
       }
       else {
-        await job.dispatch(jobPayload)
+        await targetJob.dispatch(jobPayload)
       }
     }
 
@@ -461,6 +463,10 @@ export class DispatchedBatch {
    * Cancel the batch - prevents remaining jobs from processing
    */
   async cancel(): Promise<void> {
+    const existing = await this.fresh()
+    if (!existing || existing.cancelled_at)
+      return
+
     const driver = getQueueDriver()
 
     if (driver === 'redis') {
@@ -472,7 +478,7 @@ export class DispatchedBatch {
 
     log.info(`[Batch] Cancelled batch ${this.id}`)
 
-    // Run finally callbacks
+    // Run finally callbacks once, then clean up in-memory callbacks
     const callbacks = getBatchCallbacks(this.id)
     if (callbacks) {
       for (const cb of callbacks.finallyCallbacks) {
@@ -483,7 +489,12 @@ export class DispatchedBatch {
           log.error(`[Batch] Error in finally callback for batch ${this.id}:`, e)
         }
       }
+      removeBatchCallbacks(this.id)
     }
+
+    const persistentFinally = parsePersistentHandler(existing.finally_handler)
+    if (persistentFinally)
+      await firePersistentHandler(persistentFinally, this.id)
   }
 
   /**
@@ -1135,8 +1146,11 @@ async function pruneBatchesFromRedis(olderThanHours: number): Promise<number> {
 
     for (const batch of batches) {
       if (batch.finished_at) {
-        const finishedTime = new Date(batch.finished_at).getTime()
-        if (finishedTime < cutoff) {
+        const iso = batch.finished_at.includes('T')
+          ? (batch.finished_at.endsWith('Z') ? batch.finished_at : `${batch.finished_at}Z`)
+          : `${batch.finished_at.replace(' ', 'T')}Z`
+        const finishedTime = new Date(iso).getTime()
+        if (Number.isFinite(finishedTime) && finishedTime < cutoff) {
           await deleteBatchFromRedis(batch.id)
           pruned++
         }

@@ -91,6 +91,26 @@ export async function persistLastRun(jobName: string, when: Date): Promise<void>
 
 /** Commit the queue row and its once-per-minute marker together. */
 export async function storeScheduledRun(jobName: string, when: Date, options: Parameters<typeof storeJob>[1]): Promise<boolean> {
+  const { resolveQueueDriver } = await import('./driver')
+  const driver = resolveQueueDriver()
+  if (driver === 'redis') {
+    if (await ensureTable()) {
+      const { db, lockRow } = await import('@stacksjs/database/runtime')
+      const claimed = await db.transaction(async (tx) => {
+        await seedStateRow(tx, 'scheduled_job_runs', ['job_name'], { job_name: jobName, last_run_at: '' })
+        const previous = await lockRow(tx, 'scheduled_job_runs', { job_name: jobName })
+        if (previous && Math.floor(new Date(String(previous.last_run_at)).getTime() / 60_000) === Math.floor(when.getTime() / 60_000))
+          return false
+        await tx.updateTable('scheduled_job_runs').set({ last_run_at: when.toISOString() }).where('job_name', '=', jobName).execute()
+        return true
+      }, sqliteWriteOptions())
+      if (!claimed)
+        return false
+    }
+    await storeJob(jobName, options)
+    return true
+  }
+
   if (!await ensureTable()) {
     await storeJob(jobName, options)
     return true
