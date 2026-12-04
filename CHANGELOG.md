@@ -1,5 +1,23 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.788...v0.75.789)
+
+## ✨ Features
+
+- **notifications**: findWebhookDelivery answers one attempt by id ([d140c1a](https://github.com/stacksjs/stacks/commit/d140c1a)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **notifications**: idempotent webhook dispatch fans out once under a race, and a refused URL is an invalid WebhookError ([5eb019d](https://github.com/stacksjs/stacks/commit/5eb019d)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate the native skills catalog ([0f98dc2](https://github.com/stacksjs/stacks/commit/0f98dc2)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.787...v0.75.788)
 
 ## ✨ Features
