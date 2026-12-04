@@ -158,6 +158,13 @@ describe('receivePaymentWebhook', () => {
     expect(await state(orderId, 'pi_8')).toMatchObject({ order: 'PROCESSING', payment: 'succeeded' })
   })
 
+  it('leaves orders alone in an app without the commerce surface', async () => {
+    const { orderId } = await seed('pi_9')
+    const response = await receivePaymentWebhook(delivery(), driverThat(() => [event({ id: 'evt_h', reference: 'pi_9' })]), { orders: false })
+    expect(response.status).toBe(202)
+    expect(await state(orderId, 'pi_9')).toMatchObject({ order: 'PENDING', payment: 'pending' })
+  })
+
   it('applies nothing, and says so, while the webhook secret is not configured', async () => {
     const response = await receivePaymentWebhook(delivery(), driverThat(() => {
       throw new WebhookNotConfiguredError('stripe', 'set STRIPE_WEBHOOK_SECRET')

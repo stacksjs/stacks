@@ -73,6 +73,12 @@ function mounts(bundle: keyof typeof DEFAULT_ROUTE_BUNDLE_FEATURES): boolean {
   return bundleMounts(selection, bundle, feature(DEFAULT_ROUTE_BUNDLE_FEATURES[bundle]))
 }
 
+/** Whether the app sells subscriptions: a `config/saas.ts` plan with a price. */
+function sellsPlans(): boolean {
+  const plans = (config as { saas?: { plans?: Array<{ pricing?: unknown[] }> } }).saas?.plans ?? []
+  return plans.some(plan => Array.isArray(plan.pricing) && plan.pricing.length > 0)
+}
+
 /**
  * Every default bundle this app mounts, registered in one place so the
  * admission check below covers all of them.
@@ -173,9 +179,11 @@ async function registerDefaultBundles(): Promise<void> {
   }
 
   // The payment provider's webhook, which applies payments and refunds to
-  // orders. Gated with the commerce surface; it answers 401 until the driver's
-  // webhook secret is configured.
-  if (mounts('payments')) {
+  // orders and keeps subscriptions in step with Stripe. Mounted with the
+  // commerce surface, and in an app that sells `config/saas.ts` plans, whose
+  // subscriptions only reach the app through it; it answers 401 until the
+  // driver's webhook secret is configured.
+  if (mounts('payments') || bundleMounts(selection, 'payments', sellsPlans())) {
     await route.register(frameworkPath('defaults/routes/payments.ts'))
   }
 

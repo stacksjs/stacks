@@ -1,4 +1,5 @@
 import { licensing, orders } from '@stacksjs/commerce'
+import { feature } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { sendLicenseEmail } from '../app/Mail/LicenseEmail'
 
@@ -29,4 +30,6 @@ import { sendLicenseEmail } from '../app/Mail/LicenseEmail'
 // An app that set its own `onIssued` keeps it; this is only the fallback.
 licensing.registerDefaultLicenseMailer(sendLicenseEmail)
 
-route.post('/webhooks/payments', request => orders.receivePaymentWebhook(request)).skipCsrf()
+// Orders are only touched in an app with the commerce surface: a SaaS app's
+// subscription payments have no order to apply to.
+route.post('/webhooks/payments', request => orders.receivePaymentWebhook(request, undefined, { orders: feature('commerce') })).skipCsrf()

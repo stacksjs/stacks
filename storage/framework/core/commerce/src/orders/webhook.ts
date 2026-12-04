@@ -354,9 +354,11 @@ export async function handleCommercePaymentEvent(event: PaymentEvent): Promise<b
  *   makes the provider retry. The event's dedup row rolled back with it, so
  *   the retry is applied, not skipped.
  *
- * `driver` defaults to the configured one; tests pass their own.
+ * `driver` defaults to the configured one; tests pass their own. `orders:
+ * false` skips applying payments to orders, for an app that sells plans and
+ * has no commerce surface.
  */
-export async function receivePaymentWebhook(request: Request, driver?: PaymentDriver): Promise<Response> {
+export async function receivePaymentWebhook(request: Request, driver?: PaymentDriver, options: { orders?: boolean } = {}): Promise<Response> {
   const { handleWebhookEvent, paymentDriver, WebhookNotConfiguredError, WebhookSignatureError } = await import('@stacksjs/payments')
   const payments = driver ?? paymentDriver()
 
@@ -373,7 +375,9 @@ export async function receivePaymentWebhook(request: Request, driver?: PaymentDr
   }
 
   for (const event of events) {
-    await handleCommercePaymentEvent(event)
+    // `orders: false` in an app without the commerce surface: no orders to apply payments to.
+    if (options.orders !== false)
+      await handleCommercePaymentEvent(event)
     // A license purchase is recognised by its reference, so every other
     // event passes through untouched (see `licensing/service.ts`).
     await handleLicensePaymentEvent(event)
