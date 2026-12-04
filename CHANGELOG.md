@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.779...v0.75.780)
+
+## ✨ Features
+
+- **payments**: set plan tax codes on Stripe products ([51d70d7](https://github.com/stacksjs/stacks/commit/51d70d7)) _(by Chris Breuer)_
+- **payments**: list a customer's invoices, and let the portal update tax details ([19ec0ac](https://github.com/stacksjs/stacks/commit/19ec0ac)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **support-elements**: declare the stx source's imports as optional peers ([daf07b5](https://github.com/stacksjs/stacks/commit/daf07b5)) _(by Chris Breuer)_
+- **payments**: migrate payment_webhook_events in apps without commerce ([ec728f1](https://github.com/stacksjs/stacks/commit/ec728f1)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: count the invoice listing tests in the native catalog ([507ac8d](https://github.com/stacksjs/stacks/commit/507ac8d)) _(by Chris Breuer)_
+- **skills**: count the payments subscription-sync tests in the native catalog ([78fedad](https://github.com/stacksjs/stacks/commit/78fedad)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- regenerate auto-imports and skills for the PaymentWebhookEvent move ([fed577d](https://github.com/stacksjs/stacks/commit/fed577d)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.778...v0.75.779)
 
 ## ✨ Features
