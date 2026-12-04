@@ -724,6 +724,11 @@ async function announceDisabled(endpoint: WebhookEndpoint): Promise<void> {
   }
 }
 
+/** One delivery attempt by id, or null: to check it belongs to an endpoint before acting on it. */
+export async function findWebhookDelivery(deliveryId: string): Promise<WebhookDelivery | null> {
+  return await current().store.getDelivery(deliveryId)
+}
+
 /** An endpoint's attempts, newest first: the delivery log. */
 export async function webhookDeliveries(endpointId: string, limit = 100): Promise<WebhookDelivery[]> {
   return await current().store.deliveriesOf(endpointId, limit)

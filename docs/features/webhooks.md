@@ -122,6 +122,7 @@ import {
   deleteWebhookEndpoint,
   disableWebhookEndpoint,
   enableWebhookEndpoint,
+  findWebhookDelivery,
   redeliverWebhook,
   rotateWebhookSecret,
   sendTestWebhook,
@@ -134,6 +135,7 @@ const endpoints = await webhookEndpoints({ type: 'team', id: team.id }) // oldes
 await updateWebhookEndpoint(endpoint.id, { url: 'https://example.com/v2/hooks', events: ['batch.completed'] })
 await sendTestWebhook(endpoint.id) // a `webhook.test` event
 const log = await webhookDeliveries(endpoint.id) // every attempt, newest first
+await findWebhookDelivery(log[0].id) // one attempt, to check its endpoint before acting on it
 await redeliverWebhook(log[0].id) // the same body, under the same message id
 const { secret } = await rotateWebhookSecret(endpoint.id, { overlapSeconds: 86_400 })
 await disableWebhookEndpoint(endpoint.id, 'Paused by the customer')

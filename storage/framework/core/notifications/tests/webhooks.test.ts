@@ -14,6 +14,7 @@ import {
   deliverWebhook,
   disableWebhookEndpoint,
   dispatchWebhook,
+  findWebhookDelivery,
   findWebhookEndpoint,
   memoryWebhookStore,
   onWebhookEndpointDisabled,
@@ -160,6 +161,15 @@ describe('retries and disabling', () => {
       offA()
       offB()
     }
+  })
+})
+
+describe('finding a delivery', () => {
+  test('answers an attempt by id, and null for one that does not exist', async () => {
+    const { endpoint } = await createWebhookEndpoint(team, { url: `${base}/found`, events: ['*'] })
+    const [delivery] = await dispatchWebhook(team, 'batch.completed', { id: 1 })
+    expect(await findWebhookDelivery(delivery!.id)).toMatchObject({ id: delivery!.id, endpointId: endpoint.id, event: 'batch.completed' })
+    expect(await findWebhookDelivery('nope')).toBeNull()
   })
 })
 
