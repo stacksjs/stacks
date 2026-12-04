@@ -1,0 +1,91 @@
+---
+name: stacks-compliance
+description: Use for SOC 2/HIPAA readiness - buddy compliance:check, its checks and criteria mapping, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
+license: MIT
+compatibility: Bun >= 1.3.0, TypeScript
+allowed-tools: Read Edit Write Bash Grep Glob
+---
+
+# Compliance
+
+`@stacksjs/compliance` answers "what would a SOC 2 or HIPAA auditor flag in
+this app?" from the app's own settings. Source:
+`storage/framework/core/compliance/src/`. The work is tracked in
+stacksjs/stacks#3595; each slice adds its check here.
+
+## Running the check
+
+```bash
+buddy compliance:check                    # against config/compliance.ts's profile
+buddy compliance:check --profile hipaa    # against a standard not adopted yet
+NODE_ENV=production buddy compliance:check --json
+```
+
+- The standard is `--profile`, then `config/compliance.ts`'s `profile`, then
+  SOC 2 as the baseline when the profile is `false`.
+- Exit `1` when any check fails, `0` otherwise, `9` for an unknown
+  `--profile` or a misspelled configured profile. `manual` never fails.
+- It reads the process's own config and env. `NODE_ENV` picks the env file,
+  so check production with `NODE_ENV=production` and the production private
+  key. On a dev machine `hsts` fails because `APP_URL` is local.
+- `--json` prints only the report: `{ version: 1, profile, configured,
+  generatedAt, summary, checks: [{ id, title, status, soc2, hipaa, detail,
+  fix }] }`. Ids are stable; `fix` is null on a pass.
+
+## The library
+
+```ts
+import { COMPLIANCE_CHECKS, complianceExitCode, formatComplianceReport, runComplianceChecks } from '@stacksjs/compliance'
+
+const report = runComplianceChecks(inputs, { profile: 'soc2', configured: false })
+```
+
+Checks are pure functions of `ComplianceInputs` (`src/types.ts`), plain data
+with no secret values: `app.key` is read for its shape and never printed, and
+committed env files carry key names. Buddy gathers the inputs in
+`core/buddy/src/compliance-inputs.ts`, each from the code that acts on the
+setting: `resolveViewSecurityRules` (server headers), `resolveRetentionDays`
+(logging), `resolveBackupDestination` (db:backup), `plaintextSecrets` with
+`trackedEnvFiles` (env:check's rule), and the ORM model registry filtered by
+`frameworkModelFeature` (models a disabled feature never loads are skipped).
+
+## The checks
+
+| Id | Reads | SOC 2 | HIPAA |
+| --- | --- | --- | --- |
+| `app-key` | `config.app.key`, at least 32 characters | CC6.1 | 164.312(a)(2)(iv) |
+| `env-encrypted` | git-tracked env files, plaintext secret keys | CC6.1 | 164.312(a)(2)(iv) |
+| `security-headers` | COOP and Permissions-Policy not turned off; CSP state | CC6.6 | 164.312(c)(1) |
+| `hsts` | resolved HSTS header; `hsts: false` vs a local `APP_URL` | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
+| `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
+| `idle-timeout` | `auth.idleTimeout` | CC6.1 | 164.312(a)(2)(iii) |
+| `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
+| `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
+| `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
+| `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+
+`DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
+bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
+
+## Adding a check
+
+1. Add the data it needs to `ComplianceInputs` and gather it in
+   `compliance-inputs.ts` from the code that enforces the setting, not a
+   second reading of config.
+2. Append a `ComplianceCheck` to `COMPLIANCE_CHECKS` with a stable id, a
+   statement title, its criteria, and a `run` that returns `pass`, `fail` or
+   `manual` with a detail and a fix. Never put a secret value in a detail.
+3. Pin the rule in `core/compliance/tests/checks.test.ts` (the id list there
+   is deliberate), and add the gathering to
+   `core/buddy/tests/compliance-check.test.ts` if it reads something new.
+4. Add its row to `docs/guide/buddy/compliance.md` and the table above.
+
+A setting a profile changes goes through `complianceDefault()` from
+`@stacksjs/config`; see `stacks-config`.
+
+## Limits
+
+The command reads the app. It cannot see the AWS account, GitHub settings,
+policies, training, vendor agreements or the risk analysis. Say so rather than
+implying a passing report means an app is compliant. `docs/compliance/`
+covers the profile and the secure development settings.
