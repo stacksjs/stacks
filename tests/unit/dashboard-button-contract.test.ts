@@ -16,8 +16,14 @@ function dashboardTemplates(directory: string): string[] {
 
 describe('dashboard button contract', () => {
   test('documents the canonical dashboard action contract', () => {
-    const skill = readFileSync(
+    // The contract lives in the skill's components reference, which SKILL.md links.
+    const entry = readFileSync(
       resolve('storage/framework/defaults/ai/skills/stacks-dashboard/SKILL.md'),
+      'utf8',
+    )
+    expect(entry).toContain('(references/components-and-actions.md)')
+    const skill = readFileSync(
+      resolve('storage/framework/defaults/ai/skills/stacks-dashboard/references/components-and-actions.md'),
       'utf8',
     )
 
