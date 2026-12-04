@@ -485,6 +485,24 @@ If you read or write the column yourself, use `openTwoFactorSecret(stored)` and 
 | `POST /disable-two-factor` `{ password }` | Turns it off after the password is confirmed |
 | `POST /verify-two-factor-login` `{ challenge_token, code }` | The second sign-in step; takes an authenticator code or a recovery code, which works once |
 
+### Signing in with a passkey
+
+Turn passkeys on in `config/auth.ts`:
+
+```ts
+passkeys: { enabled: true, origin: 'https://example.com', name: 'Example' },
+```
+
+The `/login` page then shows **Sign in with a passkey** under the form, in browsers that support WebAuthn. It runs a discoverable ceremony, so the person picks their passkey without typing an email first, and signs them in the way a password does, honouring "Remember me" and `?redirect=`. A passkey stands in for both the password and the two-factor code.
+
+On a page of your own, call it from the auth composable:
+
+```ts
+const result = await useAuth().loginWithPasskey(remember)
+```
+
+It answers the session, or the server's `{ error }`, and rejects with `NotAllowedError` when the person dismisses the browser's prompt. Passkeys are added from a signed-in page with `POST /auth/passkeys/registration/options`, `startRegistration()` from `@stacksjs/auth/passkeys-browser`, and `POST /auth/passkeys/registration`; `GET /auth/passkeys` lists them and `DELETE /auth/passkeys/{id}` removes one.
+
 Every change to how an account signs in dispatches an event after it is stored, so a listener can email the account holder, who then hears of a change they did not make: `user:two-factor-enabled`, `user:two-factor-disabled`, `user:recovery-codes-regenerated`, `user:passkey-added` and `user:passkey-removed`, each with `{ id, email }`.
 
 Never log tokens, passkey challenges, reset tokens, or two-factor secrets.

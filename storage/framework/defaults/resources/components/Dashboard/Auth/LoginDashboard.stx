@@ -1,12 +1,17 @@
 @import('./Login')
 <script client>
 import type { AuthUser } from '../../../../types/dashboard'
+import { browserSupportsWebAuthn } from '@stacksjs/auth/passkeys-browser'
 import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
 const eyebrow = useReactiveProp<string>('eyebrow', '')
+// `passkeys="true"` from the page that mounts this, when `auth.passkeys.enabled`
+// is on. The button shows only where the browser can also use one.
+const passkeys = useReactiveProp<string>('passkeys', '')
+const showPasskey = () => ['true', '1'].includes(String(passkeys()).trim()) && browserSupportsWebAuthn()
 
-const { login, verifyTwoFactorLogin } = useAuth()
+const { login, loginWithPasskey, verifyTwoFactorLogin } = useAuth()
 const route = useRoute()
 
 const isLoading = state(false)
@@ -73,6 +78,32 @@ async function handleTwoFactor(code: string): Promise<void> {
   }
 }
 
+async function handlePasskey(options: { remember?: boolean } = {}): Promise<void> {
+  if (isLoading()) return
+  isLoading.set(true)
+  error.set('')
+  let handedOff = false
+
+  try {
+    const result = await loginWithPasskey(Boolean(options.remember))
+    if (!isLoginResponse(result)) {
+      error.set(describeAuthError(result, 'That passkey was not recognised.'))
+      return
+    }
+
+    navigate(safeRedirect(), { replace: true, reload: true })
+    handedOff = true
+  }
+  catch (err) {
+    // Dismissing the browser's prompt is a choice, not a failure worth a message.
+    if (!(err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')))
+      error.set(err instanceof Error ? err.message : 'Passkey sign-in failed')
+  }
+  finally {
+    if (!handedOff) isLoading.set(false)
+  }
+}
+
 function restartLogin(): void {
   if (isLoading()) return
   challengeToken.set('')
@@ -86,6 +117,8 @@ function restartLogin(): void {
     :eyebrow="eyebrow()"
     :if="!challengeToken()"
     @submit="handleLogin"
+    @passkey="handlePasskey"
+    :showPasskey="showPasskey()"
     :isLoading="isLoading()"
     :error="error()"
     :data-auth-status="isLoading() ? 'loading' : 'ready'"

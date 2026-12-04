@@ -1,7 +1,7 @@
 @import('../UI/Input', '../UI/Button')
 
 <script client>
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'passkey'])
 const title = useReactiveProp<string>('title', 'Welcome back')
 const subtitle = useReactiveProp<string>('subtitle', 'Sign in to your account')
 const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
@@ -11,6 +11,8 @@ const error = useReactiveProp<string>('error', '')
 const showRememberMe = useReactiveProp<boolean>('showRememberMe', true)
 const showForgotPassword = useReactiveProp<boolean>('showForgotPassword', true)
 const showSignUp = useReactiveProp<boolean>('showSignUp', true)
+// The container decides: the app turned passkeys on and this browser can use them.
+const showPasskey = useReactiveProp<boolean>('showPasskey', false)
 const email = state('')
 const password = state('')
 const rememberMe = state(false)
@@ -44,6 +46,11 @@ function validatePassword(): boolean {
   }
   setFieldError('password', '')
   return true
+}
+
+function handlePasskey(): void {
+  if (isLoading()) return
+  emit('passkey', { remember: rememberMe() })
 }
 
 function handleSubmit(): void {
@@ -124,6 +131,18 @@ function handleSubmit(): void {
         <span :if="!isLoading()">Sign in</span>
       </Button>
     </form>
+
+    <button
+      :if="showPasskey()"
+      type="button"
+      class="flex gap-2 items-center justify-center mt-3 px-3 py-2.5 w-full font-medium text-neutral-900 text-sm dark:text-white bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-300 rounded-lg dark:border-neutral-600 disabled:opacity-60"
+      :disabled="isLoading()"
+      @click="handlePasskey"
+      data-auth-passkey
+    >
+      <i class="h-5 w-5 i-hugeicons-finger-print" aria-hidden="true"></i>
+      <span>Sign in with a passkey</span>
+    </button>
 
     {{--
       Anything that belongs with the credentials, inside the same card:

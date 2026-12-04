@@ -21,7 +21,12 @@
  * whole of what turns one on. Icons come from hugeicons, the collection Stacks
  * defaults to; swap the map if your app standardises on another.
  */
+import { config } from '@stacksjs/config'
 import { configuredSocialProviders } from '@stacksjs/socials'
+
+// `auth.passkeys.enabled`: offer "Sign in with a passkey" under the form. The
+// container still hides it in browsers without WebAuthn.
+const passkeys = config.auth?.passkeys?.enabled ? 'true' : ''
 
 const PROVIDER_ICONS = {
   apple: 'i-hugeicons-apple',
@@ -38,7 +43,7 @@ const socialSignIn = configuredSocialProviders().map(provider => ({
 }))
 </script>
 
-<LoginDashboard>
+<LoginDashboard passkeys="{{ passkeys }}">
   <template #social>
     @if (socialSignIn.length)
       <div class="mt-6">

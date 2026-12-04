@@ -1,6 +1,7 @@
 import { resolveApiBaseUrl } from './api-url'
 import type { Ref } from '@stacksjs/stx'
 import type { AuthUser, LoginError, LoginResponse, LoginResult, MeResponse, RegisterCredentials, RegisterError, RegisterResponse, ResponseError, TwoFactorLoginChallenge, UserData } from '../types/dashboard'
+import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { useStorage } from '@stacksjs/browser/composables/useStorage'
 import { ref } from '@stacksjs/stx'
@@ -73,6 +74,12 @@ export interface AuthComposable {
   user: { value: UserData | null }
   login: (user: AuthUser) => Promise<LoginResult | LoginError>
   verifyTwoFactorLogin: (challengeToken: string, code: string) => Promise<LoginResponse | LoginError>
+  /**
+   * Sign in with a discoverable passkey: asks the server for a ceremony, lets
+   * the browser pick the credential, and stores the session like `login`.
+   * Rejects when the person dismisses the browser's prompt.
+   */
+  loginWithPasskey: (remember?: boolean) => Promise<LoginResponse | LoginError>
   register: (user: RegisterCredentials) => Promise<RegisterResponse | RegisterError>
   fetchAuthUser: () => Promise<UserData | null>
   checkAuthentication: () => Promise<boolean>
@@ -210,6 +217,31 @@ export function useAuth(): AuthComposable {
     return data
   }
 
+  async function loginWithPasskey(remember = false): Promise<LoginResponse | LoginError> {
+    const begun = await fetch(`${baseUrl}/auth/passkeys/authentication/options`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+    if (!begun.ok)
+      return await begun.json().catch(() => ({ error: 'Passkey sign-in is not available.' })) as LoginError
+    const { ceremony, options } = await begun.json() as { ceremony: string, options: Parameters<typeof startAuthentication>[0] }
+
+    const credential = await startAuthentication(options)
+    const response = await fetch(`${baseUrl}/auth/passkeys/authentication`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ ceremony, credential, remember }),
+    })
+    const data = await response.json().catch(() => ({ error: 'That passkey was not recognised.' })) as LoginResponse | LoginError
+    if (!response.ok || !isLoginResponse(data))
+      return data
+
+    storeLogin(data)
+    return data
+  }
+
   async function logout() {
     notifyAuthSession('changing')
     const currentToken = token.value
@@ -238,6 +270,7 @@ export function useAuth(): AuthComposable {
     register,
     login,
     verifyTwoFactorLogin,
+    loginWithPasskey,
     logout,
     fetchAuthUser,
     checkAuthentication,
