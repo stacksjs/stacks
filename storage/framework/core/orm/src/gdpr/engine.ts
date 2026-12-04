@@ -360,7 +360,7 @@ async function deleteRows(handle: Handle, model: GdprModelPlan, rows: Row[]): Pr
     await handle.deleteFrom(model.table).where(model.primaryKey, 'in', ids).execute()
 }
 
-async function recordAudit(handle: Handle, type: 'access' | 'erasure' | 'retention', subjectId: number | string | null, actor: string, summary: unknown): Promise<void> {
+async function recordAudit(handle: Handle, type: 'access' | 'erasure' | 'retention', subjectId: number | string | null, actor: string, summary: unknown, status: 'completed' | 'failed' = 'completed'): Promise<void> {
   const now = sqlDateTime(new Date())
   await handle.insertInto(GDPR_AUDIT_TABLE).values({
     uuid: randomUUID(),
@@ -369,7 +369,7 @@ async function recordAudit(handle: Handle, type: 'access' | 'erasure' | 'retenti
     // userland User keyed by uuid) is recorded in the summary instead.
     subject_id: subjectId !== null && Number.isSafeInteger(Number(subjectId)) ? Number(subjectId) : null,
     actor,
-    status: 'completed',
+    status,
     summary: JSON.stringify(subjectId !== null && !Number.isSafeInteger(Number(subjectId)) ? { subject: String(subjectId), ...summary as object } : summary),
     occurred_at: now,
     created_at: now,
@@ -568,8 +568,10 @@ const DAY_MS = 86_400_000
  * in the direction of deleting too much. The wider bound can only over-select,
  * and the date comparison removes what it over-selected.
  *
- * One transaction per model, so a large table does not hold a lock over the
- * whole run, with a `retention` audit row when anything changed.
+ * One transaction per page of rows, so a backlog of years is never held in
+ * memory or behind one lock, with a `retention` audit row when anything
+ * changed. A run that fails part way records what it had written, as
+ * `failed`, before it throws; the next run carries on from there.
  */
 export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise<GdprPruneResult> {
   const dryRun = options.dryRun === true
@@ -590,71 +592,82 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
   const changes: GdprModelChange[] = []
   const cutoffs: Record<string, string> = {}
 
-  for (const model of present) {
-    const retention = model.retention!
-    const cutoff = new Date(now.getTime() - retention.days * DAY_MS)
-    const bound = sqlDateTime(new Date(cutoff.getTime() + DAY_MS))
-    cutoffs[model.model] = cutoff.toISOString()
+  const actor = options.actor ?? 'scheduler'
+  const summarize = (): Array<Pick<GdprModelChange, 'model' | 'action' | 'matched' | 'changed'>> =>
+    changes.map(({ model, action, matched, changed }) => ({ model, action, matched, changed }))
 
-    const expired: Row[] = []
-    let last: unknown = options.after?.[model.model]
-    for (;;) {
-      const handle: Handle = db
-      let query = handle.selectFrom(model.table).selectAll().where(retention.column, '<', bound)
-      if (last !== undefined)
-        query = query.where(model.primaryKey, '>', last)
-      const size = options.batchSize ?? CHUNK
-      const page: Row[] = await query.orderBy(model.primaryKey, 'asc').limit(size).execute()
-      if (!page.length)
-        break
-      for (const row of page) {
-        const at = parseSqlDateTime(row[retention.column])
-        if (at && at.getTime() < cutoff.getTime())
-          expired.push(row)
+  try {
+    for (const model of present) {
+      const retention = model.retention!
+      const cutoff = new Date(now.getTime() - retention.days * DAY_MS)
+      const bound = sqlDateTime(new Date(cutoff.getTime() + DAY_MS))
+      cutoffs[model.model] = cutoff.toISOString()
+      const change: GdprModelChange = {
+        model: model.model,
+        table: model.table,
+        action: retention.action,
+        matched: 0,
+        changed: 0,
+        fields: retention.action === 'anonymize' ? model.personal.map(field => field.column) : [],
       }
-      last = page[page.length - 1]![model.primaryKey]
-      if (options.batchSize !== undefined) {
-        if (page.length === size) {
+      changes.push(change)
+
+      const size = options.batchSize ?? CHUNK
+      let last: unknown = options.after?.[model.model]
+      for (;;) {
+        const handle: Handle = db
+        let query = handle.selectFrom(model.table).selectAll().where(retention.column, '<', bound)
+        if (last !== undefined)
+          query = query.where(model.primaryKey, '>', last)
+        const page: Row[] = await query.orderBy(model.primaryKey, 'asc').limit(size).execute()
+        if (!page.length)
+          break
+        const expired = page.filter((row) => {
+          const at = parseSqlDateTime(row[retention.column])
+          return Boolean(at && at.getTime() < cutoff.getTime())
+        })
+        const pending = retention.action === 'delete' ? expired : expired.filter(row => needsAnonymizing(model, row))
+        last = page[page.length - 1]![model.primaryKey]
+        if (options.batchSize !== undefined && page.length === size) {
           if (typeof last === 'bigint') last = last.toString()
           if (typeof last !== 'string' && typeof last !== 'number') throw new TypeError('Retention requires a string or numeric primary key')
           next[model.model] = last
         }
-        break
+
+        // Written a page at a time, so a backlog of years is never held in
+        // memory or in one long transaction. A bounded call records its page
+        // in the same transaction.
+        if (!dryRun && pending.length) {
+          await transaction(async (tx: Handle) => {
+            if (retention.action === 'delete')
+              await deleteRows(tx, model, pending)
+            else
+              await anonymizeRows(tx, model, pending)
+            if (options.batchSize !== undefined) await recordAudit(tx, 'retention', null, actor, {
+              changes: [{ model: model.model, action: retention.action, matched: expired.length, changed: pending.length }],
+              cutoffs: { [model.model]: cutoff.toISOString() },
+            })
+          })
+        }
+        change.matched += expired.length
+        change.changed += pending.length
+
+        if (options.batchSize !== undefined || page.length < CHUNK)
+          break
       }
-      if (page.length < CHUNK)
-        break
     }
-
-    const pending = retention.action === 'delete' ? expired : expired.filter(row => needsAnonymizing(model, row))
-    if (!dryRun && pending.length) {
-      await transaction(async (handle: Handle) => {
-        if (retention.action === 'delete')
-          await deleteRows(handle, model, pending)
-        else
-          await anonymizeRows(handle, model, pending)
-        if (options.batchSize !== undefined) await recordAudit(handle, 'retention', null, options.actor ?? 'scheduler', {
-          changes: [{ model: model.model, action: retention.action, matched: expired.length, changed: pending.length }],
-          cutoffs: { [model.model]: cutoff.toISOString() },
-        })
-      })
+  }
+  catch (error) {
+    // The pages before the failure stay written, so the ledger says so.
+    if (!dryRun && options.batchSize === undefined && changes.some(change => change.changed > 0)) {
+      await recordAudit(db, 'retention', null, actor, { changes: summarize(), cutoffs, error: error instanceof Error ? error.message : String(error) }, 'failed')
+        .catch(() => {})
     }
-
-    changes.push({
-      model: model.model,
-      table: model.table,
-      action: retention.action,
-      matched: expired.length,
-      changed: pending.length,
-      fields: retention.action === 'anonymize' ? model.personal.map(field => field.column) : [],
-    })
+    throw error
   }
 
-  if (!dryRun && options.batchSize === undefined && changes.some(change => change.changed > 0)) {
-    await recordAudit(db, 'retention', null, options.actor ?? 'scheduler', {
-      changes: changes.map(({ model, action, matched, changed }) => ({ model, action, matched, changed })),
-      cutoffs,
-    })
-  }
+  if (!dryRun && options.batchSize === undefined && changes.some(change => change.changed > 0))
+    await recordAudit(db, 'retention', null, actor, { changes: summarize(), cutoffs })
 
   return { dryRun, cutoffs, changes: changes.sort((a, b) => a.model.localeCompare(b.model)), skipped, ...(options.batchSize === undefined ? {} : { next }) }
 }

@@ -545,6 +545,31 @@ describe('retention', () => {
     expect(await rows('gdpr_requests')).toHaveLength(0)
   })
 
+  test('a backlog is written a page at a time, and a run that fails part way records what it wrote', async () => {
+    // 600 more expired visits, so the expired rows span two pages of 500.
+    await db.unsafe(`INSERT INTO visits (ip_address, path, created_at) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600) SELECT '10.1.0.1', 'backlog', '2026-01-01 00:00:00' FROM n`).execute()
+    const backlog = (await rows('visits')).filter(row => row.path === 'backlog')
+    const failAt = backlog[550]!.id
+    await db.unsafe(`CREATE TRIGGER reject_one_visit BEFORE DELETE ON visits WHEN OLD.id = ${Number(failAt)} BEGIN SELECT RAISE(ABORT, 'disk full'); END`).execute()
+    try {
+      await expect(pruneRetainedData({ models: { Visit: models.Visit }, now })).rejects.toThrow('disk full')
+    }
+    finally { await db.unsafe('DROP TRIGGER reject_one_visit').execute() }
+
+    // The first page (ids up to backlog[496], with three older rows) stays
+    // deleted, the failing page does not, and the ledger says how many went.
+    const left = await rows('visits')
+    expect(left.filter(row => row.path === 'backlog').map(row => row.id)).toEqual(backlog.slice(497).map(row => row.id))
+    const [failed] = await rows('gdpr_requests')
+    expect(failed).toMatchObject({ type: 'retention', status: 'failed' })
+    expect(JSON.parse(failed!.summary)).toMatchObject({ changes: [{ model: 'Visit', changed: 499 }], error: expect.stringContaining('disk full') })
+
+    // The next run carries on from there.
+    const rerun = await pruneRetainedData({ models: { Visit: models.Visit }, now })
+    expect(rerun.changes[0]).toMatchObject({ changed: 103 })
+    expect((await rows('visits')).map(row => row.path)).toEqual(['/edge-inside', '/new', '/undated'])
+  })
+
   test('bounded deletion rolls back when its audit cannot be saved', async () => {
     const before = await rows('visits')
     await db.unsafe("CREATE TRIGGER reject_retention_audit BEFORE INSERT ON gdpr_requests BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END").execute()

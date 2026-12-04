@@ -168,6 +168,11 @@ dates, so a policy of 30 days removes rows older than exactly 30 days whichever
 timestamp format the column holds. Each run that changes something writes one
 audit row.
 
+Rows are written 500 at a time, each page in its own transaction, so a backlog
+of years is never held in memory or behind one lock. A run that fails part way
+records what it had written as a `failed` audit row, and the next run carries on
+from there.
+
 ## The audit ledger
 
 Every access export, every erasure, and every retention run that changed rows
