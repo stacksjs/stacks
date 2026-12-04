@@ -25,6 +25,7 @@ import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
+import { recordSignIn } from './last-login'
 import { tokenDate, tokenTimestamps } from './token-dates'
 import { schedulePasswordRehash } from './password-rehash'
 import { IMPERSONATION_HEADER } from './impersonation'
@@ -468,6 +469,7 @@ export class Auth {
   > {
     const result = await this.withVerifiedCredentials(credentials, async (user) => {
       const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, options)
+      await recordSignIn(user.id as number)
       return { user, token: plainTextToken, refreshToken, expiresIn }
     })
     if (!result) return null
@@ -479,8 +481,12 @@ export class Auth {
   /**
    * Login a user directly without credentials
    * Similar to Laravel's Auth::loginUsingId()
+   *
+   * Every shipped sign-in action ends here once the user has proved who they
+   * are, so this stamps `users.last_login_at`. Pass `recordSignIn: false` when
+   * the person signing in is not the user, as the debugbar's "Sign in as" is.
    */
-  public static async loginUsingId(userId: number, options?: TokenCreateOptions): Promise<
+  public static async loginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
     let user: UserModel | null | undefined
@@ -502,7 +508,9 @@ export class Auth {
       return null
 
     const state = authStateOrNull()
-    const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, options)
+    const { recordSignIn: record = true, ...tokenOptions } = options ?? {}
+    const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, tokenOptions)
+    if (record) await recordSignIn(user.id as number)
     // A failed mint must not authenticate a guest or replace the request's
     // previous principal. Publish the new user only after issuance succeeds.
     if (state) state.authUser = user
@@ -731,6 +739,7 @@ export class Auth {
       if (!current || current.revoked || current.secret !== client.secret)
         throw new HttpError(401, 'Invalid client credentials')
       const issued = await this.createTokenForUser(user, { name: 'user-auth-token', clientId: client.id })
+      await recordSignIn(user.id as number)
       return { user, token: issued.plainTextToken }
     })
     const state = authStateOrNull()

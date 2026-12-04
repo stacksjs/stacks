@@ -158,10 +158,12 @@ describe('sign in as', () => {
     { id: 2, name: 'Grace Courier', email: 'grace@example.com', description: 'Delivers in Ventura' },
   ]
   const calls: number[] = []
+  const signInOptions: unknown[] = []
   const auth: SignInAuth = {
     Auth: {
-      async loginUsingId(id: number) {
+      async loginUsingId(id: number, options?: { recordSignIn?: boolean }) {
         calls.push(id)
+        signInOptions.push(options)
         return id === 404 ? null : { user: { id, name: users.find(user => user.id === id)?.name, email: 'x@example.com' }, token: `issued-token-for-${id}` }
       },
     },
@@ -172,6 +174,7 @@ describe('sign in as', () => {
 
   function boot(extra: Record<string, unknown> = {}): DebugbarRuntime {
     calls.length = 0
+    signInOptions.length = 0
     return bootLocal('views', { signInAs: { users: () => users, tokenStorageKey: 'app-token', ...extra } })
   }
   function signIn(runtime: DebugbarRuntime, id: unknown, headers: Record<string, string> = {}, ctx: EndpointContext = context): Promise<Response> {
@@ -198,6 +201,9 @@ describe('sign in as', () => {
     expect(await response.json()).toEqual({ token: 'issued-token-for-2', user: { id: 2, name: 'Grace Courier', email: 'x@example.com' }, tokenStorageKey: 'app-token' })
     expect(response.headers.get('set-cookie')).toBe('auth-token=issued-token-for-2; Path=/; HttpOnly')
     expect(calls).toEqual([2])
+    // A developer acting as the user must not count as the user's sign-in in
+    // an access review (stacksjs/stacks#3606).
+    expect(signInOptions).toEqual([{ recordSignIn: false }])
   })
 
   it('marks the cookie Secure when the page was served over HTTPS', async () => {

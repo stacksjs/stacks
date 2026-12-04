@@ -19,7 +19,7 @@ export const DEBUGBAR_TOKEN_HEADER = 'x-debugbar-token'
 
 /** The three things "Sign in as" needs from `@stacksjs/auth`. */
 export interface SignInAuth {
-  Auth: { loginUsingId: (id: number) => Promise<{ user: unknown, token: unknown } | null> }
+  Auth: { loginUsingId: (id: number, options?: { recordSignIn?: boolean }) => Promise<{ user: unknown, token: unknown } | null> }
   authCookie: (token: string, options?: { secure?: boolean }) => string
   clearAuthCookie: (options?: { secure?: boolean }) => string
 }
@@ -139,7 +139,9 @@ async function signInAs(request: Request, runtime: DebugbarRuntime, context: End
     return refused(404, 'That user is not offered for sign in.')
 
   const auth = await loadAuth(context)
-  const result = await withoutCollection(() => auth.Auth.loginUsingId(offered.id as number))
+  // A developer acting as the user is not the user signing in, so this does
+  // not move users.last_login_at, which access reviews read.
+  const result = await withoutCollection(() => auth.Auth.loginUsingId(offered.id as number, { recordSignIn: false }))
   if (!result)
     return refused(404, 'That user no longer exists.')
 

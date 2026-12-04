@@ -37,6 +37,7 @@ export * from './password/reset'
 export * from './password/reset-token'
 
 export * from './register'
+export { recordSignIn } from './last-login'
 export * from './display-name'
 
 export * from './user'
