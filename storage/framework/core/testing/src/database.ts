@@ -8,6 +8,7 @@ import {
   dropSqliteTables,
   fetchSqliteFile,
   fetchTables,
+  migrateAuditChains,
   migrateAuthTables,
   migrateNotificationTables,
   migrateRbacTables,
@@ -86,6 +87,8 @@ function guaranteesAfter(): Guarantee[] {
     ['notification', migrateNotificationTables],
     ['RBAC', migrateRbacTables],
     ['trait', migrateTraitTables],
+    // After the trait tables, which create model_audits (stacksjs/stacks#3611).
+    ['audit chain', migrateAuditChains],
     ['utc-datetime', ensureUtcDatetimeColumns],
     ['utc-defaults', ensureUtcTimestampDefaults],
   ]

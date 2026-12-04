@@ -51,6 +51,10 @@ mock.module('@stacksjs/database', () => ({
     calls.push('migrateTraitTables')
     return { success: true }
   },
+  migrateAuditChains: async () => {
+    calls.push('migrateAuditChains')
+    return { success: true }
+  },
   runDatabaseMigration: async () => {
     calls.push('runDatabaseMigration')
     return migrationResult
@@ -85,6 +89,9 @@ describe('test database framework-table guarantees (stacksjs/stacks#1948)', () =
     // runDatabaseMigration() creates them — a test DB without this step
     // fails any commentable/taggable trait call with "no such table".
     expect(calls).toContain('migrateTraitTables')
+    // Audit rows written by a test are chained as in the app, so the chain
+    // is set up once the trait tables have created model_audits.
+    expect(calls.indexOf('migrateAuditChains')).toBeGreaterThan(calls.indexOf('migrateTraitTables'))
   })
 
   it('truncateSqlite throws when the model migrations fail, after the guarantees ran', async () => {
