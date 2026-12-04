@@ -223,11 +223,15 @@ export async function retainLibraryRelease(options: RetainLibraryReleaseOptions)
   // Exclusive directory creation prevents replacing an earlier immutable candidate.
   await mkdir(dirname(resolve(options.directory)), { recursive: true })
   await mkdir(options.directory, { recursive: false })
-  const bun = Bun.which('bun')
-  if (!bun) fail('Bun packer is unavailable')
-  const probe = Bun.spawnSync([bun, '--version'], { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
-  if (probe.exitCode !== 0) fail('Bun packer version probe failed')
-  const version = probe.stdout.toString().trim()
+  const needsPack = options.packages.some(plan => !plan.archivePath)
+  const bun = (typeof Bun !== 'undefined' && process.execPath ? process.execPath : undefined) ?? Bun.which('bun')
+  if (needsPack && !bun) fail('Bun packer is unavailable')
+  let version = typeof Bun !== 'undefined' ? Bun.version : ''
+  if (needsPack && bun) {
+    const probe = Bun.spawnSync([bun, '--version'], { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
+    if (probe.exitCode !== 0) fail('Bun packer version probe failed')
+    version = probe.stdout.toString().trim()
+  }
   const record: LibraryReleaseCandidate = { schemaVersion: 1, source: { ...options.source }, toolchain: { bun: version, packer: 'bun', packerVersion: version, ...(options.compiler ? { compiler: options.compiler } : {}) }, packages: [], checks: options.checks ?? [] }
   await mkdir(join(options.directory, 'archives'))
   for (let i = 0; i < options.packages.length; i++) {
@@ -238,7 +242,7 @@ export async function retainLibraryRelease(options: RetainLibraryReleaseOptions)
       await writeFile(join(options.directory, path), bytes, { flag: 'wx' })
     }
     else {
-      const packed = Bun.spawnSync([bun, 'pm', 'pack', '--ignore-scripts', '--filename', resolve(options.directory, path)], { cwd: plan.dir, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
+      const packed = Bun.spawnSync([bun!, 'pm', 'pack', '--ignore-scripts', '--filename', resolve(options.directory, path)], { cwd: plan.dir, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
       if (packed.exitCode !== 0) fail(`Packing ${plan.name} failed: ${packed.stderr.toString().slice(0, 1000)}`)
     }
     const bytes = await retainedBytes(options.directory, path, budget.archive)

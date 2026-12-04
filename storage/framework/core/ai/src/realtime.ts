@@ -231,6 +231,9 @@ export function connectRealtime(options: RealtimeOptions): Promise<RealtimeSessi
         else if (value.type === 'response.output_audio_transcript.delta' && typeof value.delta === 'string') {
           options.onEvent({ type: 'transcript', role: 'assistant', text: value.delta, final: false })
         }
+        else if (value.type === 'response.output_audio_transcript.done' && typeof value.transcript === 'string') {
+          options.onEvent({ type: 'transcript', role: 'assistant', text: value.transcript, final: true })
+        }
         else if (value.type === 'conversation.item.input_audio_transcription.completed' && typeof value.transcript === 'string') {
           options.onEvent({ type: 'transcript', role: 'customer', text: value.transcript, final: true })
         }
