@@ -85,6 +85,7 @@
       "@stacksjs/commerce/*.js": ["./core/commerce/src/*.ts"],
       "@stacksjs/composables": ["./core/composables/src/index.ts"],
       "@stacksjs/composables/*": ["./core/composables/src/*.ts"],
+      "@stacksjs/compliance": ["./core/compliance/src/index.ts"],
       "@stacksjs/config": ["./core/config/src/index.ts"],
       "@stacksjs/config/*": ["./core/config/src/*.ts"],
       "@stacksjs/config/*.js": ["./core/config/src/*.ts"],
