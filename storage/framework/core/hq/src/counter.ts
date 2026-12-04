@@ -141,6 +141,12 @@ export interface UsageCounter {
   flush: () => Promise<void>
   /** The durable total plus anything buffered, for surfaces that may pay for a query. */
   read: (owner: string | number, meter: string, period?: string) => Promise<number>
+  /**
+   * Forget everything this process holds: buffered units, known totals,
+   * leases and priming. Does not flush, and leased units are not handed back.
+   * For tests that empty the store underneath a long-lived counter.
+   */
+  reset: () => void
   /** Stop the timer and the signal handlers. Does not flush. */
   stop: () => void
 }
@@ -527,7 +533,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
       exitFlushes().delete(flush)
   }
 
-  return { record, usageOf, admit, admitShared, release, prime, flush, read, stop }
+  function reset(): void {
+    pending.clear()
+    inFlight.clear()
+    known.clear()
+    leases.clear()
+    sharedPrimed.clear()
+  }
+
+  return { record, usageOf, admit, admitShared, release, prime, flush, read, reset, stop }
 }
 
 /** A `CounterStore` held in memory, for tests and for local development. */

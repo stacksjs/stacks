@@ -82,6 +82,9 @@ if (response.status >= 400)
   counter.release(admission)
 ```
 
+Tests that empty the store under a long-lived counter call `counter.reset()`
+afterwards: it forgets buffered units, known totals and leases without writing.
+
 ### Reservation (sends)
 
 `reserveUsage(store, meter, quantity)` and `releaseUsage(store, reservation)`

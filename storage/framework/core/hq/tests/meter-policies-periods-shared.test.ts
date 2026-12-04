@@ -203,6 +203,19 @@ describe('release', () => {
   })
 })
 
+describe('reset', () => {
+  test('forgets buffered units, known totals and leases', async () => {
+    const durable = createMemoryCounterStore()
+    const counter = createCounter({ store: durable, flushMs: 0, sharedStore: createMemoryAdmissionStore() })
+    counter.record('acct', 'requests', 3)
+    await counter.admitShared('acct', 'requests', 2, 'hard-request')
+    counter.reset()
+    expect(counter.usageOf('acct', 'requests')).toBeNull()
+    await counter.flush()
+    expect(durable.totals()).toEqual([])
+  })
+})
+
 describe('shared admission', () => {
   test('four processes sharing a store never admit past the limit together', async () => {
     const durable = createMemoryCounterStore()
