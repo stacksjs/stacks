@@ -212,7 +212,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
     // The presigned URL's `dir` option already produces sub-paths
     // off the disk root; we scope by prepending `scope/` to it so
     // the upload still lands inside the tenant's space.
-    const scopedDir = options.dir ? `${this.scope}/${options.dir.replace(/^\/+/, '')}` : this.scope
+    const scopedDir = options.dir ? this.scopePath(options.dir) : this.scope
     const result = await this.inner.presignedUploadUrl({ ...options, dir: scopedDir })
     return { ...result, path: this.unscopePath(result.path), key: this.unscopePath(result.key) }
   }

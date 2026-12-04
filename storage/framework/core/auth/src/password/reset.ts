@@ -341,12 +341,19 @@ const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL
   }
 
   async function resetPassword(token: string, newPassword: string): Promise<PasswordResetResult> {
+    if (typeof newPassword !== 'string' || newPassword.length < 8)
+      return { success: false, message: 'Password must be at least 8 characters long' }
+
     const owner = await findAuthUserRowByEmail(email)
-    if (!owner)
+    if (!owner) {
+      await verifyHash(token, DUMMY_RESET_HASH)
       return { success: false, message: 'Invalid or expired reset token' }
+    }
     const ownerId = Number(owner.id)
-    if (!Number.isSafeInteger(ownerId) || ownerId <= 0)
+    if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
+      await verifyHash(token, DUMMY_RESET_HASH)
       return { success: false, message: 'Invalid or expired reset token' }
+    }
 
     const result = await db.transaction(async (rawTrx) => {
       // The transaction callback receives bun-query-builder's raw `QueryBuilder<DB>`,
@@ -358,8 +365,10 @@ const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL
       let userQuery = trx.selectFrom('users').where('id', '=', ownerId).selectAll()
       if (getDatabaseDialect() !== 'sqlite') userQuery = userQuery.lockForUpdate()
       const user = await userQuery.executeTakeFirst()
-      if (!user || normalizeAuthEmail(String(user.email ?? '')) !== email)
+      if (!user || normalizeAuthEmail(String(user.email ?? '')) !== email) {
+        await verifyHash(token, DUMMY_RESET_HASH)
         return { success: false as const, message: 'Invalid or expired reset token' }
+      }
 
       // First verify the token exists
       let resetQuery = trx
@@ -371,20 +380,21 @@ const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL
       if (getDatabaseDialect() !== 'sqlite') resetQuery = resetQuery.lockForUpdate()
       const resetRecord = await resetQuery.executeTakeFirst()
 
-      // If no reset record, return generic error (don't leak if user exists)
+      // If no reset record, run dummy hash verification to avoid timing oracle
       if (!resetRecord) {
+        await verifyHash(token, DUMMY_RESET_HASH)
         return { success: false as const, message: 'Invalid or expired reset token' }
       }
 
-      // Check token expiration first (before verifying hash to save compute).
-      // Same expires_at-or-created_at logic as `verifyToken` above.
+      // Check token expiration (verify dummy hash & return uniform message to prevent oracle)
       if (!isWithinExpiry(resetRecord)) {
         await trx
           .deleteFrom('password_resets')
           .where('email', '=', email)
           .execute()
+        await verifyHash(token, DUMMY_RESET_HASH)
 
-        return { success: false as const, message: 'This password reset link has expired. Please request a new one.' }
+        return { success: false as const, message: 'Invalid or expired reset token' }
       }
 
       // Verify the hashed token

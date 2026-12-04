@@ -22,7 +22,7 @@
  * to the route registration itself.
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { Buffer } from 'node:buffer'
 
@@ -49,14 +49,25 @@ interface UnsubscribeClaims {
 const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60 // 30 days
 const DEFAULT_ROUTE = '/_stacks/email/unsubscribe'
 
+let ephemeralDevKey: string | undefined
+
+function isLocalOrTestEnv(): boolean {
+  const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+  return env === 'development' || env === 'local' || env === 'test'
+}
+
 function getAppKey(): string {
-  const k = process.env.APP_KEY
-  if (!k || k.length < 16) {
-    if (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production') {
-      throw new Error('[email/unsubscribe] APP_KEY is missing or too short (need ≥16 chars). Cannot sign unsubscribe URL.')
-    }
+  const k = process.env.APP_KEY?.trim()
+  if (k) {
+    if (k.length < 16)
+      throw new Error('[email/unsubscribe] APP_KEY is too short (need ≥16 chars). Cannot sign unsubscribe URL.')
+    return k
   }
-  return k || 'stacks-default-key-dev-only-do-not-use-prod'
+  if (!isLocalOrTestEnv()) {
+    throw new Error('[email/unsubscribe] APP_KEY is missing (need ≥16 chars). Cannot sign unsubscribe URL.')
+  }
+  ephemeralDevKey ??= randomBytes(32).toString('base64')
+  return ephemeralDevKey
 }
 
 function b64UrlEncode(buf: Buffer): string {

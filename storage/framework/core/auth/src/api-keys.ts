@@ -203,11 +203,13 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at']).executeTakeFirst()
   if (!row)
     return false
-  forgetCached(String(row.key_hash))
-  if (row.revoked_at)
+  if (row.revoked_at) {
+    forgetCached(String(row.key_hash))
     return true
+  }
   const now = sqlDateTime()
   await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
+  forgetCached(String(row.key_hash))
   return true
 }
 
@@ -231,11 +233,13 @@ async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
   if (!row)
     return false
-  forgetCached(String(row.key_hash))
-  if (Boolean(row.suspended_at) === suspended)
+  if (Boolean(row.suspended_at) === suspended) {
+    forgetCached(String(row.key_hash))
     return true
+  }
   const now = sqlDateTime()
   await (db as any).updateTable(TABLE).set({ suspended_at: suspended ? now : null, updated_at: now }).where('id', '=', id).execute()
+  forgetCached(String(row.key_hash))
   return true
 }
 
@@ -264,8 +268,15 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
     set.name = changes.name.trim()
   }
   if (changes.scopes !== undefined) set.scopes = JSON.stringify(changes.scopes)
-  if (changes.allowedOrigins !== undefined) set.allowed_origins = JSON.stringify(changes.allowedOrigins)
-  if (changes.allowedIps !== undefined) set.allowed_ips = JSON.stringify(changes.allowedIps)
+  if (changes.allowedOrigins !== undefined) {
+    if (String(row.kind) === 'publishable' && changes.allowedOrigins.length === 0)
+      throw new Error('[api-keys] A publishable API key must keep at least one allowed origin.')
+    set.allowed_origins = JSON.stringify(changes.allowedOrigins)
+  }
+  if (changes.allowedIps !== undefined) {
+    validateIps(changes.allowedIps)
+    set.allowed_ips = JSON.stringify(changes.allowedIps)
+  }
   if (changes.expiresAt !== undefined) set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
   await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
   forgetCached(String(row.key_hash))
@@ -422,10 +433,16 @@ export function ipAllowed(address: string | null, allowed: readonly string[]): b
     if (!entryFamily)
       continue
     const type = entryFamily === 4 ? 'ipv4' : 'ipv6'
-    if (bits === undefined)
+    if (bits === undefined) {
       list.addAddress(range!, type)
-    else
-      list.addSubnet(range!, Number(bits), type)
+    }
+    else {
+      const prefix = Number(bits)
+      const maxBits = entryFamily === 4 ? 32 : 128
+      if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits)
+        continue
+      list.addSubnet(range!, prefix, type)
+    }
   }
   return list.check(plain, family === 4 ? 'ipv4' : 'ipv6')
 }

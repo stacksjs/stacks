@@ -149,6 +149,8 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   async deleteDirectory(path: string): Promise<void> {
     const fullPath = this.resolvePath(path)
+    if (fullPath === this.resolvePath(''))
+      throw new Error('[storage/local] Refusing to delete the storage root directory')
     await rm(fullPath, { recursive: true, force: true })
   }
 

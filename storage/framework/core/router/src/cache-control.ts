@@ -218,9 +218,15 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   if ((request.method !== 'GET' && request.method !== 'HEAD') || !CACHEABLE_STATUSES.has(response.status))
     return response
 
-  // The safety rule: never share what may be one visitor's.
-  const unsafeCookies = response.headers.has('set-cookie') && !policy.allowCookies
-  const unsafeAuthorization = request.headers.has('authorization') && !policy.allowAuthorization
+  // The safety rule: never share what may be one visitor's. Incoming browser
+  // auth/session cookies (or an already-authenticated request) make the
+  // response visitor-specific even when no `Authorization` or outgoing
+  // `Set-Cookie` header is present.
+  const incomingCookie = request.headers.get('cookie') ?? ''
+  const hasAuthCookie = /(?:^|;\s*)(?:auth-token|session_id|stacks_session)=/i.test(incomingCookie)
+  const hasAuthenticatedUser = Boolean((request as { _authenticatedUser?: unknown })._authenticatedUser)
+  const unsafeCookies = (response.headers.has('set-cookie') || hasAuthCookie) && !policy.allowCookies
+  const unsafeAuthorization = (request.headers.has('authorization') || hasAuthenticatedUser) && !policy.allowAuthorization
   const shared = isSharedCachePolicy(policy) && !unsafeCookies && !unsafeAuthorization
 
   const headers = new Headers(response.headers)
@@ -233,7 +239,11 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   }
   if (shared && policy.tags?.length)
     headers.set('cache-tag', policy.tags.map(tag => tag.trim()).filter(Boolean).join(','))
-  mergeVary(headers, [...(policy.vary ?? []), ...(unsafeAuthorization ? ['Authorization'] : [])])
+  mergeVary(headers, [
+    ...(policy.vary ?? []),
+    ...(unsafeAuthorization ? ['Authorization'] : []),
+    ...(hasAuthCookie && !policy.allowCookies ? ['Cookie'] : []),
+  ])
 
   let body: ArrayBuffer | ReadableStream<Uint8Array> | null = response.body
   const isStream = (headers.get('content-type') ?? '').includes('text/event-stream')

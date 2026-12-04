@@ -28,7 +28,8 @@ export class HttpErrorHandler {
     isDevelopment?: boolean
     config?: ErrorPageConfig
   }) {
-    this.isDevelopment = options?.isDevelopment ?? process.env.NODE_ENV !== 'production'
+    const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+    this.isDevelopment = options?.isDevelopment ?? (env === 'development' || env === 'local')
 
     if (options?.config) {
       this.handler = createErrorHandler(options.config)
@@ -183,9 +184,8 @@ export function errorMiddleware(options?: {
   isDevelopment?: boolean
   config?: ErrorPageConfig
 }) {
-  const handler = createHttpErrorHandler(options)
-
   return async (error: Error, request: Request): Promise<Response> => {
+    const handler = createHttpErrorHandler(options)
     handler.setRequest(request)
 
     // Determine status code

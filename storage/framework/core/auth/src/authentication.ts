@@ -422,22 +422,8 @@ export class Auth {
    * Similar to Laravel's Auth::validate()
    */
   public static async validate(credentials: AuthCredentials): Promise<boolean> {
-    const username = config.auth.username || 'email'
-    const password = config.auth.password || 'password'
-
-    const rawEmail = credentials[username]
-    if (!rawEmail)
-      return false
-    const email = normalizeAuthEmail(rawEmail)
-
-    const user = await findAuthUserByEmail(email)
-    const authPass = credentials[password] || ''
-
-    // Always run hash verification to prevent timing-based user enumeration
-    const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
-    const hashCheck = await verifyHash(authPass, hashToVerify)
-
-    return hashCheck && !!user
+    const verified = await this.verifyCredentials(credentials)
+    return verified !== null
   }
 
   /**
@@ -1263,28 +1249,13 @@ export class Auth {
    * Similar to Laravel's Auth::once()
    */
   public static async once(credentials: AuthCredentials): Promise<boolean> {
-    const username = config.auth.username || 'email'
-    const password = config.auth.password || 'password'
-
-    const rawEmail = credentials[username]
-    if (!rawEmail)
+    const verified = await this.verifyCredentials(credentials)
+    if (!verified)
       return false
-    const email = normalizeAuthEmail(rawEmail)
 
-    const user = await findAuthUserByEmail(email)
-    const authPass = credentials[password] || ''
-
-    // Always run hash verification to prevent timing-based user enumeration
-    const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
-    const hashCheck = await verifyHash(authPass, hashToVerify)
-
-    if (hashCheck && user) {
-      const state = authStateOrNull()
-      if (state) state.authUser = user
-      return true
-    }
-
-    return false
+    const state = authStateOrNull()
+    if (state) state.authUser = verified.user
+    return true
   }
 
   /**
