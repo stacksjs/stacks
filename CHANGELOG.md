@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.775...v0.75.776)
+
+## ✨ Features
+
+- **hq**: counters can forget what a process holds, for tests ([a92b6c8](https://github.com/stacksjs/stacks/commit/a92b6c8)) _(by Chris Breuer)_
+- **payments**: optionally keep a plan while its renewal is past due ([fa11bfd](https://github.com/stacksjs/stacks/commit/fa11bfd)) _(by Chris Breuer)_
+- **hq**: release gives back a unit an admission counted ([1fc3c8f](https://github.com/stacksjs/stacks/commit/1fc3c8f)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **hq**: release returns a unit to the shared total only if it came from there ([714cf5d](https://github.com/stacksjs/stacks/commit/714cf5d)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.774...v0.75.775)
 
 ## ✨ Features

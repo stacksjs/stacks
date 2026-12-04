@@ -1,6 +1,6 @@
 {
   "name": "@stacksjs/development",
-  "version": "0.75.775",
+  "version": "0.75.776",
   "sideEffects": false,
   "private": true,
   "main": "index.ts"
