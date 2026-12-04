@@ -12,13 +12,38 @@ export interface ModifierOption {
   name: string
   priceDeltaCents: number
   isDefault?: boolean
+  photo?: string | null
 }
+
+export type ModifierGroupLayout = 'visual-grid' | 'checkbox-list' | 'radio-list'
 
 export interface ModifierGroup {
   id: number
+  name?: string
   min: number
   max: number
+  layout?: ModifierGroupLayout
   options: ModifierOption[]
+}
+
+export interface PopularModifierPreset {
+  rank: number
+  orderCount: number
+  countLabel: string
+  summary: string
+  choices: Record<number, number[]>
+}
+
+export interface CrossSellGroups<TItem extends CatalogItem = CatalogItem> {
+  sides: TItem[]
+  desserts: TItem[]
+  moreToExplore: TItem[]
+}
+
+export interface MenuPhotoRewardEvaluation {
+  eligible: boolean
+  rewardCents: number
+  reason?: 'disabled' | 'already_submitted' | 'not_delivered'
 }
 
 export interface CatalogItem {
@@ -168,4 +193,188 @@ export function parseMoneyTextToCents(text: string): number | null {
   if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
     return null
   return Math.round(Number(amount) * 100)
+}
+
+/**
+ * Classify how a modifier group should render in a dish configuration sheet:
+ * - `radio-list`: single required choice (e.g. "Salsa Macha Option · Required")
+ * - `visual-grid`: multi-select add-ons with thumbnails (e.g. "Choose up to 3" toppings/proteins)
+ * - `checkbox-list`: optional toggles or removals (e.g. "No Kale", "GF Cassava Tortilla")
+ */
+export function classifyModifierGroupLayout(group: Pick<ModifierGroup, 'name' | 'min' | 'max' | 'layout' | 'options'>): ModifierGroupLayout {
+  if (group.layout)
+    return group.layout
+  if (group.min >= 1 && group.max === 1)
+    return 'radio-list'
+
+  const opts = group.options ?? []
+  const removalLike = opts.length > 0 && opts.every(o => /^(?:no|without|remove|omit|hold)\b/i.test(o.name.trim()))
+  if (removalLike)
+    return 'checkbox-list'
+
+  const hasVisualPhotos = opts.filter(o => Boolean(o.photo)).length >= Math.min(3, opts.length)
+  const hasPricedAddons = opts.some(o => o.priceDeltaCents > 0)
+  if (group.max > 1 && opts.length >= 3 && (hasVisualPhotos || hasPricedAddons))
+    return 'visual-grid'
+
+  return group.max === 1 ? 'radio-list' : 'checkbox-list'
+}
+
+/** Format an order count into a social proof count label such as "50+ people". */
+export function formatPopularPresetCount(count: number): string {
+  const n = Math.max(0, Math.round(Number(count) || 0))
+  if (n >= 100)
+    return `${Math.floor(n / 50) * 50}+ people`
+  if (n >= 50)
+    return '50+ people'
+  if (n >= 20)
+    return '20+ people'
+  if (n >= 10)
+    return '10+ people'
+  return `${Math.max(1, n)} ${n === 1 ? 'person' : 'people'}`
+}
+
+/**
+ * Rank the most popular modifier combinations for an item from historical
+ * order line modifier id lists (or synthesize sensible defaults from its groups).
+ */
+export function rankPopularModifierPresets(
+  item: Pick<CatalogItem, 'groups'>,
+  historicalModifierSets: Array<{ modifierIds: number[], count?: number }>,
+  maxPresets = 3,
+): PopularModifierPreset[] {
+  const groups = item.groups ?? []
+  if (groups.length === 0)
+    return []
+
+  const optionById = new Map<number, { groupId: number, name: string }>()
+  for (const group of groups) {
+    for (const option of group.options)
+      optionById.set(option.id, { groupId: group.id, name: option.name })
+  }
+
+  const buckets = new Map<string, { ids: number[], count: number }>()
+  for (const entry of historicalModifierSets) {
+    const validIds = [...new Set((entry.modifierIds ?? []).filter(id => optionById.has(id)))].sort((a, b) => a - b)
+    if (validIds.length === 0)
+      continue
+    const key = validIds.join(',')
+    const add = Math.max(1, Math.round(Number(entry.count ?? 1)))
+    const current = buckets.get(key)
+    if (current)
+      current.count += add
+    else
+      buckets.set(key, { ids: validIds, count: add })
+  }
+
+  const ranked = [...buckets.values()]
+    .sort((a, b) => b.count - a.count || a.ids.length - b.ids.length)
+    .slice(0, Math.max(1, maxPresets))
+
+  return ranked.map((bucket, idx) => {
+    const choices: Record<number, number[]> = {}
+    for (const group of groups)
+      choices[group.id] = []
+    const names: string[] = []
+    for (const id of bucket.ids) {
+      const info = optionById.get(id)
+      if (!info)
+        continue
+      choices[info.groupId] = [...(choices[info.groupId] ?? []), id]
+      names.push(info.name)
+    }
+    return {
+      rank: idx + 1,
+      orderCount: bucket.count,
+      countLabel: formatPopularPresetCount(bucket.count),
+      summary: names.slice(0, 3).join(', '),
+      choices,
+    }
+  })
+}
+
+/** Apply a popular preset onto an item's modifier choices, respecting group defaults for untouched required groups. */
+export function applyModifierPreset(
+  item: Pick<CatalogItem, 'groups'>,
+  preset: Pick<PopularModifierPreset, 'choices'>,
+): Record<number, number[]> {
+  const base = defaultModifierChoices(item)
+  for (const group of item.groups ?? []) {
+    const picked = preset.choices[group.id]
+    if (Array.isArray(picked) && picked.length > 0)
+      base[group.id] = picked.slice(0, Math.max(1, group.max))
+  }
+  return base
+}
+
+/**
+ * Partition complementary menu items into "Add sides", "Add desserts", and
+ * "More to explore" rails for a dish detail screen.
+ */
+export function selectCrossSellGroups<TItem extends CatalogItem & { popular?: boolean }>(
+  sections: Array<{ name: string, items: TItem[] }>,
+  currentItemId: number,
+  limits: { sides?: number, desserts?: number, explore?: number } = {},
+): CrossSellGroups<TItem> {
+  const maxSides = limits.sides ?? 4
+  const maxDesserts = limits.desserts ?? 4
+  const maxExplore = limits.explore ?? 8
+  const sides: TItem[] = []
+  const desserts: TItem[] = []
+  const explore: TItem[] = []
+  const used = new Set<number>([currentItemId])
+
+  const sidePattern = /\b(side|sides|fries|potato|rice|beans|salad|soup|bread|chips|guac|salsa|appetizer|starter|bacon)\b/i
+  const dessertPattern = /\b(dessert|desserts|sweet|sweets|pastry|pastries|bakery|cake|cookie|muffin|croissant|brownie|churro|ice cream|pie|tart|donut)\b/i
+
+  for (const section of sections) {
+    const secName = String(section.name ?? '')
+    for (const item of section.items) {
+      if (used.has(item.id))
+        continue
+      const hay = `${secName} ${item.name}`
+      if (dessertPattern.test(hay) && desserts.length < maxDesserts) {
+        desserts.push(item)
+        used.add(item.id)
+      }
+      else if (sidePattern.test(hay) && sides.length < maxSides) {
+        sides.push(item)
+        used.add(item.id)
+      }
+    }
+  }
+
+  for (const section of sections) {
+    for (const item of section.items) {
+      if (used.has(item.id) || explore.length >= maxExplore)
+        continue
+      explore.push(item)
+      used.add(item.id)
+    }
+  }
+
+  // Prefer popular items first in each cross-sell group.
+  const byPop = (a: TItem, b: TItem) => Number(Boolean(b.popular)) - Number(Boolean(a.popular))
+  sides.sort(byPop)
+  desserts.sort(byPop)
+  explore.sort(byPop)
+
+  return { sides, desserts, moreToExplore: explore }
+}
+
+/** Evaluate whether a customer can earn platform credit for submitting a menu dish photo after delivery. */
+export function evaluateMenuPhotoReward(input: {
+  enabled: boolean
+  rewardCents: number
+  orderDelivered: boolean
+  alreadySubmitted: boolean
+}): MenuPhotoRewardEvaluation {
+  const rewardCents = Math.max(0, Math.round(Number(input.rewardCents) || 0))
+  if (!input.enabled || rewardCents <= 0)
+    return { eligible: false, rewardCents: 0, reason: 'disabled' }
+  if (input.alreadySubmitted)
+    return { eligible: false, rewardCents: 0, reason: 'already_submitted' }
+  if (!input.orderDelivered)
+    return { eligible: false, rewardCents, reason: 'not_delivered' }
+  return { eligible: true, rewardCents }
 }

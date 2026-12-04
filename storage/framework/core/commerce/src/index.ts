@@ -24,6 +24,7 @@ import * as marketplacePricing from './marketplace-pricing'
 import * as menuImport from './menu-import'
 import * as modifiers from './modifiers'
 import * as money from './money'
+import * as multiCart from './multi-cart'
 import * as orders from './orders'
 import * as payments from './payments'
 import * as products from './products'
@@ -32,6 +33,7 @@ import * as ranking from './ranking'
 import * as register from './register'
 import * as releases from './releases'
 import * as receipts from './receipts'
+import * as reservations from './reservations'
 import * as shippings from './shippings'
 import * as splits from './splits'
 import * as tax from './tax'
@@ -50,9 +52,11 @@ type GeoModule = typeof geo
 type HoursModule = typeof hours
 type MarketplacePricingModule = typeof marketplacePricing
 type ModifiersModule = typeof modifiers
+type MultiCartModule = typeof multiCart
 type PromoModule = typeof promo
 type RegisterModule = typeof register
 type ReleasesModule = typeof releases
+type ReservationsModule = typeof reservations
 type SplitsModule = typeof splits
 type CouponsModule = typeof coupons
 type CustomersModule = typeof customers
@@ -118,6 +122,8 @@ export interface CommerceNamespace {
   menuImport: MenuImportModule
   /** Product modifier groups, selection rules, and configured cart line pricing. */
   modifiers: ModifiersModule
+  /** Multi-merchant active cart summaries and next-open store status formatting. */
+  multiCart: MultiCartModule
   orders: OrdersModule
   payments: PaymentsModule
   products: ProductsModule
@@ -129,6 +135,8 @@ export interface CommerceNamespace {
   register: RegisterModule
   /** When each part of a digital product opens for a buyer: all at once, a drip, or a schedule. */
   releases: ReleasesModule
+  /** Dine-out table reservation slots, cashback offers, and structured dining metadata. */
+  reservations: ReservationsModule
   restaurant: RestaurantModule
   shippings: ShippingsModule
   /** Exact integer bill splitting, weighted cent allocation, and order-stable refund shares. */
@@ -165,6 +173,7 @@ export const commerce: CommerceNamespace = {
   marketplace: marketplacePricing,
   menuImport,
   modifiers,
+  multiCart,
   orders,
   payments,
   products,
@@ -173,6 +182,7 @@ export const commerce: CommerceNamespace = {
   receipts,
   register,
   releases,
+  reservations,
   restaurant,
   shippings,
   splits,
@@ -210,6 +220,7 @@ export {
   menuImport,
   modifiers,
   money,
+  multiCart,
   orders,
   payments,
   products,
@@ -218,6 +229,7 @@ export {
   receipts,
   register,
   releases,
+  reservations,
   restaurant,
   shippings,
   splits,
@@ -324,23 +336,62 @@ export {
 } from './cadence'
 export type { FulfillmentCadence, ZonedCalendarDate } from './cadence'
 export {
+  applyModifierPreset,
   buildConfiguredLine,
+  classifyModifierGroupLayout,
   configuredLineCents,
   configuredSelectionCents,
   defaultModifierChoices,
+  evaluateMenuPhotoReward,
   firstUnansweredModifierGroup,
+  formatPopularPresetCount,
   indexCatalogItems,
   parseMoneyTextToCents,
+  rankPopularModifierPresets,
+  selectCrossSellGroups,
   toggleModifierChoice,
 } from './modifiers'
 export type {
   CatalogItem,
   CatalogSection,
   ConfiguredLine,
+  CrossSellGroups,
   ItemConfiguration,
+  MenuPhotoRewardEvaluation,
   ModifierGroup,
+  ModifierGroupLayout,
   ModifierOption,
+  PopularModifierPreset,
 } from './modifiers'
+export {
+  DEFAULT_CART_MAX_AGE_MS,
+  formatStoreNextAvailable,
+  summarizeMerchantCarts,
+  totalCartItemCount,
+} from './multi-cart'
+export type {
+  MerchantCartLine,
+  MerchantCartSnapshot,
+  MerchantCartSummary,
+  SummarizeCartsOptions,
+} from './multi-cart'
+export {
+  evaluateReservationCashback,
+  formatReservationTime,
+  generateReservationSlots,
+  priceRangeForTier,
+  resolveDiningMetadata,
+  validateReservationRequest,
+} from './reservations'
+export type {
+  DiningMetadata,
+  DiningMetadataInput,
+  ReservationCashbackOffer,
+  ReservationRequestInput,
+  ReservationSlot,
+  ReservationSlotInput,
+  ReservationValidationResult,
+} from './reservations'
 export {
   aggregateDishSentiment,
   bayesianRating,

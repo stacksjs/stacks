@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  applyModifierPreset,
+  classifyModifierGroupLayout,
+  evaluateMenuPhotoReward,
+  rankPopularModifierPresets,
+  selectCrossSellGroups,
+} from '../modifiers'
+import { formatStoreNextAvailable, summarizeMerchantCarts, totalCartItemCount } from '../multi-cart'
+import {
+  evaluateReservationCashback,
+  generateReservationSlots,
+  resolveDiningMetadata,
+  validateReservationRequest,
+} from '../reservations'
+
+describe('commerce reservations, multi-cart, and enhanced dish modifiers', () => {
+  test('generateReservationSlots filters past times and respects party capacity', () => {
+    const slots = generateReservationSlots({
+      date: '2026-12-05',
+      partySize: 4,
+      openMinute: 17 * 60,
+      closeMinute: 20 * 60,
+      stepMinutes: 30,
+      nowMinute: 17 * 60 + 10,
+      cashbackPercent: 20,
+      slotCapacity: 8,
+      bookedByTime: { '18:00': 6 },
+    })
+    expect(slots.map(s => s.time)).toEqual(['18:30', '19:00', '19:30'])
+    expect(slots[0]?.label).toBe('6:30 PM')
+    expect(slots[0]?.cashbackPercent).toBe(20)
+  })
+
+  test('evaluateReservationCashback applies percentage and honors cap', () => {
+    const uncapped = evaluateReservationCashback(8000, { percent: 20, capCents: 2500 })
+    expect(uncapped.creditCents).toBe(1600)
+    expect(uncapped.capped).toBe(false)
+
+    const capped = evaluateReservationCashback(20000, { percent: 20, capCents: 2500 })
+    expect(capped.creditCents).toBe(2500)
+    expect(capped.capped).toBe(true)
+  })
+
+  test('validateReservationRequest and resolveDiningMetadata normalize valid inputs', () => {
+    expect(validateReservationRequest({ guestName: 'A', partySize: 2, date: '2026-12-05', time: '19:00' }).ok).toBe(false)
+    const ok = validateReservationRequest({ guestName: 'Maya Lin', partySize: 2, date: '2026-12-05', time: '19:00', guestPhone: '+13106488231' })
+    expect(ok.ok).toBe(true)
+
+    const meta = resolveDiningMetadata({ priceTier: 3, cuisine: 'Mexican', phone: '+13106488231' })
+    expect(meta.priceRange).toBe('$31 to $50')
+    expect(meta.dressCode).toBe('Business Casual')
+    expect(meta.paymentOptions.length).toBeGreaterThan(0)
+  })
+
+  test('summarizeMerchantCarts prunes expired/empty carts and sums total items', () => {
+    const now = Date.now()
+    const summaries = summarizeMerchantCarts([
+      { slug: 'millet-crepe', businessName: 'Millet Crepe', savedAt: now - 1000, lines: [{ productId: 1, quantity: 2, unitCents: 1395 }] },
+      { slug: 'expired-place', savedAt: now - 48 * 3600 * 1000, lines: [{ productId: 2, quantity: 1, unitCents: 900 }] },
+      { slug: 'taste-of-india', businessName: 'Taste of India', savedAt: now - 5000, lines: [{ productId: 3, quantity: 3, unitCents: 2199 }] },
+    ], { nowMs: now })
+
+    expect(summaries.map(c => c.slug)).toEqual(['millet-crepe', 'taste-of-india'])
+    expect(summaries[0]?.subtotalCents).toBe(2790)
+    expect(totalCartItemCount(summaries)).toBe(5)
+    expect(formatStoreNextAvailable({ openState: 'closed', opensInMinutes: 30 })).toBe('Closed · Available in 30 min')
+    expect(formatStoreNextAvailable({ openState: 'closed', nextOpenLabel: '12:30PM' })).toBe('Closed · Available at 12:30PM')
+  })
+
+  test('classifyModifierGroupLayout, rankPopularModifierPresets, selectCrossSellGroups, and evaluateMenuPhotoReward', () => {
+    const item = {
+      id: 10,
+      name: 'Chicken Caesar Wrap',
+      priceCents: 2529,
+      groups: [
+        { id: 1, name: 'Salsa Macha Option', min: 1, max: 1, options: [{ id: 11, name: 'No Salsa Macha', priceDeltaCents: 0 }, { id: 12, name: 'Salsa Macha on Side', priceDeltaCents: 0 }] },
+        { id: 2, name: 'Add-ons', min: 0, max: 3, options: [{ id: 21, name: 'Half Avocado', priceDeltaCents: 300, photo: '/a.jpg' }, { id: 22, name: 'Bacon', priceDeltaCents: 595, photo: '/b.jpg' }, { id: 23, name: 'Cheddar', priceDeltaCents: 200, photo: '/c.jpg' }] },
+        { id: 3, name: 'Removals', min: 0, max: 4, options: [{ id: 31, name: 'No Kale', priceDeltaCents: 0 }, { id: 32, name: 'No Parmigiano', priceDeltaCents: 0 }] },
+      ],
+    }
+
+    expect(classifyModifierGroupLayout(item.groups[0]!)).toBe('radio-list')
+    expect(classifyModifierGroupLayout(item.groups[1]!)).toBe('visual-grid')
+    expect(classifyModifierGroupLayout(item.groups[2]!)).toBe('checkbox-list')
+
+    const presets = rankPopularModifierPresets(item, [
+      { modifierIds: [11], count: 64 },
+      { modifierIds: [12, 21], count: 28 },
+    ])
+    expect(presets[0]?.rank).toBe(1)
+    expect(presets[0]?.countLabel).toBe('50+ people')
+    expect(presets[0]?.summary).toBe('No Salsa Macha')
+    expect(applyModifierPreset(item, presets[1]!)[2]).toEqual([21])
+
+    const cross = selectCrossSellGroups([
+      { name: 'Wraps', items: [item, { id: 11, name: 'Wagyu Beef Patty', priceCents: 1323, popular: true }] },
+      { name: 'Sides', items: [{ id: 12, name: 'Roasted Potatoes', priceCents: 750, popular: true }] },
+      { name: 'Desserts', items: [{ id: 13, name: 'Croissant- Plain', priceCents: 791, popular: true }] },
+    ], 10)
+    expect(cross.sides.map(i => i.id)).toEqual([12])
+    expect(cross.desserts.map(i => i.id)).toEqual([13])
+    expect(cross.moreToExplore.map(i => i.id)).toEqual([11])
+
+    expect(evaluateMenuPhotoReward({ enabled: true, rewardCents: 300, orderDelivered: true, alreadySubmitted: false })).toEqual({ eligible: true, rewardCents: 300 })
+  })
+})
