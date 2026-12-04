@@ -418,8 +418,18 @@ export function createCounter(options: CounterOptions): UsageCounter {
   }
 
   let timer: ReturnType<typeof setInterval> | undefined
-  const onSignal = (): void => {
-    void flush()
+  // Listening for a signal replaces the runtime's default, which is to exit.
+  // So once the flush settles, a handler that finds itself the only listener
+  // left takes itself off and re-raises the signal, and the process ends as
+  // it would have. When something else listens too (a server draining its
+  // requests), ending the process is that listener's call.
+  const onSignal = (signal: NodeJS.Signals): void => {
+    void flush().finally(() => {
+      if (process.listenerCount(signal) > 1)
+        return
+      process.off(signal, onSignal)
+      process.kill(process.pid, signal)
+    })
   }
   const signals = ['SIGTERM', 'SIGINT'] as const
 

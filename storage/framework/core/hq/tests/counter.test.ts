@@ -246,3 +246,42 @@ describe('usage_counters schema and SQL store', () => {
     expect(await store.add({ owner: '1', meter: 'm', period: '2026-01', delta: 2 })).toBe(2)
   })
 })
+
+describe('exit hooks', () => {
+  async function run(env: Record<string, string> = {}): Promise<{ code: number | null, signal: string | null, output: string }> {
+    const child = Bun.spawn(['bun', new URL('./fixtures/counter-signal.ts', import.meta.url).pathname], { stdout: 'pipe', env: { ...process.env, ...env } })
+    const reader = child.stdout.getReader()
+    let output = ''
+    while (!output.includes('READY')) {
+      const { value, done } = await reader.read()
+      if (done)
+        break
+      output += new TextDecoder().decode(value)
+    }
+    child.kill('SIGTERM')
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 5000)
+    await child.exited
+    clearTimeout(timeout)
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done)
+        break
+      output += new TextDecoder().decode(value)
+    }
+    return { code: child.exitCode, signal: child.signalCode, output }
+  }
+
+  test('SIGTERM flushes what is buffered and still ends the process', async () => {
+    const result = await run()
+    expect(result.output).toContain('FLUSHED 7/requests=3')
+    expect(result.signal).toBe('SIGTERM')
+  })
+
+  test('leaves ending the process to another SIGTERM listener when there is one', async () => {
+    const result = await run({ EXTRA_LISTENER: '1' })
+    expect(result.output).toContain('FLUSHED 7/requests=3')
+    expect(result.code).toBe(0)
+    expect(result.signal).toBeNull()
+  })
+})
+
