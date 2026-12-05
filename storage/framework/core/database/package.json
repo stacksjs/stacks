@@ -86,6 +86,6 @@
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/router": "workspace:*",
     "@stacksjs/utils": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   }
 }
