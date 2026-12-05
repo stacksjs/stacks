@@ -111,7 +111,7 @@
     "very-happy-dom": "^0.4.2"
   },
   "devDependencies": {
-    "@dtsx/dtsx": "^0.11.56",
+    "@dtsx/dtsx": "^0.11.57",
     "better-dx": "^0.2.42"
   }
 }
