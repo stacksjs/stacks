@@ -319,7 +319,7 @@ describe('multi-turn runAgent & client.runAgent', () => {
     const res = await runAgent({
       client: mockClient,
       prompt: 'Loop forever',
-      maxSteps: 2,
+      maxSteps: 3,
       tools: {
         strictTool: {
           schema: { type: 'object', required: ['count'], properties: { count: { type: 'integer' } } },
@@ -328,11 +328,14 @@ describe('multi-turn runAgent & client.runAgent', () => {
       },
     })
     expect(res.finishReason).toBe('max_steps')
-    expect(res.steps).toHaveLength(2)
+    expect(res.steps).toHaveLength(3)
+    expect(res.toolCalls).toHaveLength(2)
     expect(res.toolCalls[0]!.isError).toBe(true)
     expect(res.toolCalls[0]!.result).toContain('Invalid arguments')
     expect(res.toolCalls[1]!.isError).toBe(true)
     expect(res.toolCalls[1]!.result).toContain('Unknown tool')
+    // Final exhausted step must not execute tools whose results would be discarded
+    expect(res.steps[2]!.toolCalls).toEqual([])
 
     const ac = new AbortController()
     ac.abort(new Error('user cancelled'))

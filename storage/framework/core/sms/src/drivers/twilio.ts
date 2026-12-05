@@ -19,6 +19,7 @@ import type {
 
 const API_BASE = 'https://api.twilio.com/2010-04-01'
 const VERIFY_API_BASE = 'https://verify.twilio.com/v2'
+const DEFAULT_TWILIO_BULK_CONCURRENCY = 20
 
 export interface TwilioTransportOptions {
   fetch?: typeof fetch
@@ -66,6 +67,7 @@ async function fetchWithRetry(fetcher: typeof fetch, url: string, init: RequestI
     if (response.status !== 429 || attempt >= maxRetries)
       return response
     const retryHeader = response.headers.get('retry-after')
+    await response.body?.cancel().catch(() => {})
     const seconds = retryHeader === null ? 2 ** attempt : Number(retryHeader)
     await new Promise(r => setTimeout(r, Math.max(0, Math.min(Number.isFinite(seconds) ? seconds : 2 ** attempt, 30)) * 1000))
     attempt++
@@ -259,12 +261,25 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
   }
 
   /**
-   * Send multiple SMS messages
+   * Send multiple SMS messages with bounded concurrency (default 20)
    */
-  async sendBulk(messages: SmsMessage[]): Promise<SmsSendResult[]> {
-    return Promise.all(
-      messages.map(msg => this.send(msg)),
-    )
+  async sendBulk(messages: SmsMessage[], options?: { concurrency?: number }): Promise<SmsSendResult[]> {
+    const rawLimit = options?.concurrency ?? DEFAULT_TWILIO_BULK_CONCURRENCY
+    const limit = Number.isFinite(rawLimit) && rawLimit >= 1
+      ? Math.floor(rawLimit)
+      : DEFAULT_TWILIO_BULK_CONCURRENCY
+    const results: SmsSendResult[] = Array.from({ length: messages.length })
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(limit, messages.length) }, async () => {
+      while (true) {
+        const index = cursor++
+        if (index >= messages.length)
+          break
+        results[index] = await this.send(messages[index]!)
+      }
+    })
+    await Promise.all(workers)
+    return results
   }
 
   /**
@@ -281,6 +296,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
     )
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio message status API error: ${response.status}`)
     }
 
@@ -301,8 +317,10 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       headers: { Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}` },
       redirect: 'error', signal: AbortSignal.timeout(15000),
     })
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio messaging resource HTTP ${response.status}`)
+    }
     return await response.json() as Record<string, unknown>
   }
 
@@ -339,8 +357,10 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     })
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio receipt API error: ${response.status}`)
+    }
     const data = await response.json() as TwilioMessageResponse
     if (data.sid !== messageId)
       throw new Error('Twilio receipt SID mismatch')
@@ -364,6 +384,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       )
 
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {})
         return { valid: false }
       }
 
@@ -394,6 +415,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
     )
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio balance API error: ${response.status}`)
     }
 
@@ -549,6 +571,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         },
       )
 
+      await response.body?.cancel().catch(() => {})
       return response.ok
     }
     catch {

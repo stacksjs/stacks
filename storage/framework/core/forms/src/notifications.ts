@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { log } from '@stacksjs/logging'
 import { notify } from '@stacksjs/notifications'
+import { fetchPublicUrl, OutboundUrlError, outboundUrlProblem } from '@stacksjs/security'
 
 export interface FormWebhookOptions {
   /** Destination URL. Falls back to `form.settings.webhook?.url ?? form.settings.webhookUrl`. */
@@ -18,6 +19,10 @@ export interface FormWebhookOptions {
   fetch?: typeof fetch
   /** Base backoff delay in ms between retries (multiplied by 2^attempt). Default 250. */
   retryDelayMs?: number
+  /** Request timeout in ms. Default 10,000. */
+  timeoutMs?: number
+  /** Allow private/loopback webhook destinations (local dev/tests only). Default false. */
+  allowPrivate?: boolean
 }
 
 export interface FormWebhookDeliveryResult {
@@ -113,9 +118,27 @@ function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+const MAX_WEBHOOK_RETRIES = 5
+const MAX_WEBHOOK_BACKOFF_MS = 30_000
+const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000
+
+function sanitizeUserWebhookHeaders(raw: Record<string, string>): Record<string, string> {
+  const sanitized: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const lower = key.trim().toLowerCase()
+    if (!lower)
+      continue
+    if (lower === 'host' || lower === 'content-type' || lower === 'user-agent' || lower.startsWith('x-stacks-'))
+      continue
+    sanitized[key] = value
+  }
+  return sanitized
+}
+
 /**
  * Deliver an HMAC-SHA256 signed JSON webhook payload for a form submission,
- * retrying transient network/5xx/429 failures with exponential backoff.
+ * enforcing SSRF protections and retrying transient network/5xx/429 failures
+ * with bounded exponential backoff.
  */
 export async function deliverFormWebhook(
   form: FormDefinition,
@@ -137,10 +160,24 @@ export async function deliverFormWebhook(
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')
     return { ok: false, attempts: 0, error: 'Webhook URL must use http or https' }
 
+  const allowPrivate = options.allowPrivate === true
+  const urlProblem = outboundUrlProblem(parsedUrl.toString(), { allowHttp: true, allowPrivate })
+  if (urlProblem)
+    return { ok: false, attempts: 0, error: urlProblem.message }
+
   const webhookSecret = options.webhookSecret ?? form.settings.webhook?.secret ?? form.settings.webhookSecret
-  const maxRetries = Math.max(0, Math.floor(options.retries ?? form.settings.webhook?.retries ?? form.settings.webhookRetries ?? 3))
-  const retryDelayMs = options.retryDelayMs ?? 250
-  const fetchImpl = options.fetch ?? globalThis.fetch
+  const rawRetries = options.retries ?? form.settings.webhook?.retries ?? form.settings.webhookRetries ?? 3
+  const maxRetries = Number.isFinite(rawRetries)
+    ? Math.min(MAX_WEBHOOK_RETRIES, Math.max(0, Math.floor(rawRetries)))
+    : 3
+  const rawDelay = options.retryDelayMs ?? 250
+  const retryDelayMs = Number.isFinite(rawDelay)
+    ? Math.min(MAX_WEBHOOK_BACKOFF_MS, Math.max(0, rawDelay))
+    : 250
+  const rawTimeout = options.timeoutMs ?? DEFAULT_WEBHOOK_TIMEOUT_MS
+  const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0
+    ? Math.min(60_000, rawTimeout)
+    : DEFAULT_WEBHOOK_TIMEOUT_MS
 
   const payload = {
     event: 'form.submission.created',
@@ -163,14 +200,19 @@ export async function deliverFormWebhook(
   }
   const body = JSON.stringify(payload)
 
+  const userHeaders = sanitizeUserWebhookHeaders({
+    ...(form.settings.webhook?.headers ?? {}),
+    ...(options.headers ?? {}),
+  })
+  // Place protected headers AFTER user headers so callers cannot spoof Stacks
+  // metadata, Content-Type, or Host.
   const baseHeaders: Record<string, string> = {
+    ...userHeaders,
     'Content-Type': 'application/json',
     'User-Agent': 'Stacks-Forms-Webhook/1.0',
     'X-Stacks-Event': 'form.submission.created',
     'X-Stacks-Form-Uuid': form.uuid,
     'X-Stacks-Submission-Uuid': result.submissionUuid,
-    ...(form.settings.webhook?.headers ?? {}),
-    ...(options.headers ?? {}),
   }
 
   let lastStatus: number | undefined
@@ -185,26 +227,36 @@ export async function deliverFormWebhook(
     }
 
     try {
-      const response = await fetchImpl(parsedUrl.toString(), {
-        method: 'POST',
-        headers,
-        body,
-      })
+      const response = options.fetch
+        ? await options.fetch(parsedUrl.toString(), {
+            method: 'POST',
+            headers,
+            body,
+            redirect: 'error',
+            signal: AbortSignal.timeout(timeoutMs),
+          })
+        : await fetchPublicUrl(
+            parsedUrl.toString(),
+            { method: 'POST', headers, body },
+            { allowHttp: true, allowPrivate, maxRedirects: 0, timeoutMs },
+          )
       lastStatus = response.status
       if (response.ok)
         return { ok: true, attempts: attempt, status: response.status }
 
+      await response.body?.cancel().catch(() => {})
       lastError = `HTTP ${response.status}`
       if (!isRetryableStatus(response.status) || attempt > maxRetries)
         return { ok: false, attempts: attempt, status: response.status, error: lastError }
     }
     catch (error) {
       lastError = (error as Error).message
-      if (attempt > maxRetries)
+      if (error instanceof OutboundUrlError || attempt > maxRetries)
         return { ok: false, attempts: attempt, status: lastStatus, error: lastError }
     }
 
-    await sleep(retryDelayMs * (2 ** (attempt - 1)))
+    const backoffMs = Math.min(MAX_WEBHOOK_BACKOFF_MS, retryDelayMs * (2 ** (attempt - 1)))
+    await sleep(backoffMs)
   }
 
   return { ok: false, attempts: maxRetries + 1, status: lastStatus, error: lastError }

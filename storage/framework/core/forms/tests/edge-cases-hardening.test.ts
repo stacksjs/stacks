@@ -313,9 +313,20 @@ describe('@stacksjs/forms hardening — uploads, webhooks & draft isolation', ()
       nowMs: t0,
     }, TEST_SECRET)
 
+    // Attempting to update draftA's draftId without a resumeToken must throw (IDOR protection)
+    await expect(saveFormDraft(store, {
+      draftId: draftA.draftId,
+      formUuid: 'form-A',
+      stepIndex: 0,
+      values: { secret_field: 'overwritten' },
+      ttlMs: 10_000,
+      nowMs: t0 + 1000,
+    }, TEST_SECRET)).rejects.toThrow('resumeToken')
+
     // Attempting to update draftA's draftId under form-B must throw instead of leaking/overwriting
     await expect(saveFormDraft(store, {
       draftId: draftA.draftId,
+      resumeToken: draftA.token,
       formUuid: 'form-B',
       stepIndex: 0,
       values: {},

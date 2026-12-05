@@ -137,16 +137,16 @@ describe('@stacksjs/chat Round 2 hardening', () => {
     const pingBody = JSON.stringify({ type: 1 })
     const dTs = '1700000000'
     const pingSig = await signDiscord(dTs, pingBody)
-    expect(await verifyDiscordInteraction(pingBody, pingSig, dTs, pubHex)).toBe(true)
-    expect(await verifyDiscordInteraction(`${pingBody} `, pingSig, dTs, pubHex)).toBe(false)
-    expect(await verifyDiscordInteraction(pingBody, 'zz'.repeat(64), dTs, pubHex)).toBe(false)
-    expect(await verifyDiscordInteraction(pingBody, pingSig, dTs, 'abcd')).toBe(false)
+    expect(await verifyDiscordInteraction(pingBody, pingSig, dTs, pubHex, 300, now)).toBe(true)
+    expect(await verifyDiscordInteraction(`${pingBody} `, pingSig, dTs, pubHex, 300, now)).toBe(false)
+    expect(await verifyDiscordInteraction(pingBody, 'zz'.repeat(64), dTs, pubHex, 300, now)).toBe(false)
+    expect(await verifyDiscordInteraction(pingBody, pingSig, dTs, 'abcd', 300, now)).toBe(false)
 
     const pongRes = await router.handleDiscordRequest(new Request('https://app.example.com/discord', {
       method: 'POST',
       headers: { 'x-signature-ed25519': pingSig, 'x-signature-timestamp': dTs },
       body: pingBody,
-    }), { publicKey: pubHex })
+    }), { publicKey: pubHex, now })
     expect(pongRes.status).toBe(200)
     expect(await pongRes.json()).toEqual({ type: 1 })
 
@@ -160,7 +160,7 @@ describe('@stacksjs/chat Round 2 hardening', () => {
       method: 'POST',
       headers: { 'x-signature-ed25519': cmdSig, 'x-signature-timestamp': dTs },
       body: cmdBody,
-    }), { publicKey: pubHex })
+    }), { publicKey: pubHex, now })
     expect(cmdRes.status).toBe(200)
     expect(await cmdRes.json()).toEqual({ type: 4, data: { content: 'pong:env:prod', flags: 64 } })
   })

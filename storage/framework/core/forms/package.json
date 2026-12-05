@@ -60,7 +60,8 @@
     "@stacksjs/database": "workspace:*",
     "@stacksjs/datetime": "workspace:*",
     "@stacksjs/logging": "workspace:*",
-    "@stacksjs/notifications": "workspace:*"
+    "@stacksjs/notifications": "workspace:*",
+    "@stacksjs/security": "workspace:*"
   },
   "devDependencies": {
     "@stacksjs/storage": "workspace:*",

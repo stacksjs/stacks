@@ -60,10 +60,63 @@ export interface SlackRequestHandlerOptions {
   signingSecret: string
   toleranceSeconds?: number
   now?: number
+  /** Maximum request body size in bytes read before signature verification. Default 256 KiB. */
+  maxBodyBytes?: number
 }
 
 export interface DiscordRequestHandlerOptions {
   publicKey: string
+  /** Replay tolerance window in seconds (default 300). Pass negative to disable. */
+  toleranceSeconds?: number
+  /** Clock override in milliseconds for deterministic testing. */
+  now?: number
+  /** Maximum request body size in bytes read before signature verification. Default 256 KiB. */
+  maxBodyBytes?: number
+}
+
+const DEFAULT_MAX_WEBHOOK_BODY_BYTES = 256 * 1024
+
+async function readBoundedRequestBody(
+  request: Request,
+  maxBytes: number = DEFAULT_MAX_WEBHOOK_BODY_BYTES,
+): Promise<{ ok: true, text: string } | { ok: false, status: 413 }> {
+  const limit = Number.isFinite(maxBytes) && maxBytes >= 1 ? Math.floor(maxBytes) : DEFAULT_MAX_WEBHOOK_BODY_BYTES
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
+  if (Number.isFinite(declared) && declared > limit) {
+    await request.body?.cancel().catch(() => {})
+    return { ok: false, status: 413 }
+  }
+
+  if (!request.body)
+    return { ok: true, text: '' }
+
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      total += value.byteLength
+      if (total > limit) {
+        await reader.cancel().catch(() => {})
+        return { ok: false, status: 413 }
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return { ok: true, text: new TextDecoder().decode(combined) }
 }
 
 /**
@@ -120,15 +173,30 @@ function hexToBytes(hex: string): Uint8Array | null {
 
 /**
  * Verify a Discord Interactions webhook using WebCrypto Ed25519 signature verification
- * over `timestamp + rawBody`.
+ * over `timestamp + rawBody`, enforcing a numeric replay timestamp window.
  */
 export async function verifyDiscordInteraction(
   rawBody: string | Uint8Array,
   signatureHex: string | null | undefined,
   timestamp: string | null | undefined,
   publicKeyHex: string,
+  toleranceSeconds = 300,
+  now: number = Date.now(),
 ): Promise<boolean> {
   if (!signatureHex || !timestamp || !publicKeyHex)
+    return false
+
+  const tsStr = String(timestamp).trim()
+  if (!/^\d+$/.test(tsStr))
+    return false
+  const tsSeconds = Number.parseInt(tsStr, 10)
+  if (!Number.isSafeInteger(tsSeconds))
+    return false
+
+  if (typeof toleranceSeconds !== 'number' || !Number.isFinite(toleranceSeconds))
+    return false
+  const nowSeconds = Math.floor(now / 1000)
+  if (toleranceSeconds >= 0 && Math.abs(nowSeconds - tsSeconds) > toleranceSeconds)
     return false
 
   const sigBytes = hexToBytes(signatureHex)
@@ -297,7 +365,10 @@ export function createChatCommandRouter(): ChatCommandRouter {
     },
 
     async handleSlackRequest(request: Request, options: SlackRequestHandlerOptions): Promise<Response> {
-      const rawBody = await request.text()
+      const read = await readBoundedRequestBody(request, options.maxBodyBytes)
+      if (!read.ok)
+        return new Response('Payload too large', { status: 413 })
+      const rawBody = read.text
       const signature = request.headers.get('x-slack-signature')
       const timestamp = request.headers.get('x-slack-request-timestamp')
 
@@ -392,11 +463,14 @@ export function createChatCommandRouter(): ChatCommandRouter {
     },
 
     async handleDiscordRequest(request: Request, options: DiscordRequestHandlerOptions): Promise<Response> {
-      const rawBody = await request.text()
+      const read = await readBoundedRequestBody(request, options.maxBodyBytes)
+      if (!read.ok)
+        return new Response('Payload too large', { status: 413 })
+      const rawBody = read.text
       const signature = request.headers.get('x-signature-ed25519')
       const timestamp = request.headers.get('x-signature-timestamp')
 
-      if (!await verifyDiscordInteraction(rawBody, signature, timestamp, options.publicKey))
+      if (!await verifyDiscordInteraction(rawBody, signature, timestamp, options.publicKey, options.toleranceSeconds ?? 300, options.now))
         return new Response('Invalid Discord signature', { status: 401 })
 
       let interaction: Record<string, any>

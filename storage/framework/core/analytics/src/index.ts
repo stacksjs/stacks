@@ -5,12 +5,14 @@ export {
   isPageviewRequest,
   recordPageview,
   referrerHost,
+  resolveClientIpFromHeaders,
   trackEvent,
   UTM_PARAM_KEYS,
 } from './capture'
 export type {
   AgentBrowser,
   AgentDevice,
+  ClientIpResolutionOptions,
   RecordPageviewOptions,
   TrackEventInput,
   TrackEventOptions,

@@ -56,6 +56,7 @@ interface PooledApnsSession {
   authority: string
   session: http2.ClientHttp2Session
   lastUsedAt: number
+  activeStreams: number
   idleTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -77,20 +78,28 @@ function evictPooledSession(key: string, target?: http2.ClientHttp2Session): voi
     return
   if (target && entry.session !== target)
     return
-  if (entry.idleTimer)
+  if (entry.idleTimer) {
     clearTimeout(entry.idleTimer)
+    entry.idleTimer = undefined
+  }
   sessionPool.delete(key)
   if (!entry.session.destroyed)
     entry.session.destroy()
 }
 
 function scheduleIdleEviction(entry: PooledApnsSession): void {
-  if (entry.idleTimer)
+  if (entry.idleTimer) {
     clearTimeout(entry.idleTimer)
-  if (poolIdleTtlMs <= 0)
+    entry.idleTimer = undefined
+  }
+  if (entry.activeStreams > 0 || poolIdleTtlMs <= 0)
+    return
+  if (sessionPool.get(entry.key) !== entry || entry.session.destroyed || entry.session.closed)
     return
   entry.idleTimer = setTimeout(() => {
-    evictPooledSession(entry.key, entry.session)
+    entry.idleTimer = undefined
+    if (entry.activeStreams === 0)
+      evictPooledSession(entry.key, entry.session)
   }, poolIdleTtlMs)
   if (typeof entry.idleTimer === 'object' && entry.idleTimer && 'unref' in entry.idleTimer)
     (entry.idleTimer as { unref: () => void }).unref()
@@ -106,8 +115,12 @@ function acquireApnsSession(authority: string): PooledApnsSession {
   const key = authorityKey(authority)
   const existing = sessionPool.get(key)
   if (existing && !existing.session.destroyed && !existing.session.closed) {
+    if (existing.idleTimer) {
+      clearTimeout(existing.idleTimer)
+      existing.idleTimer = undefined
+    }
+    existing.activeStreams++
     existing.lastUsedAt = Date.now()
-    scheduleIdleEviction(existing)
     return existing
   }
   if (existing)
@@ -119,6 +132,7 @@ function acquireApnsSession(authority: string): PooledApnsSession {
     authority,
     session,
     lastUsedAt: Date.now(),
+    activeStreams: 1,
   }
   sessionPool.set(key, entry)
 
@@ -129,8 +143,14 @@ function acquireApnsSession(authority: string): PooledApnsSession {
   session.on('goaway', drop)
   session.on('close', drop)
 
-  scheduleIdleEviction(entry)
   return entry
+}
+
+function releaseApnsSession(entry: PooledApnsSession): void {
+  entry.activeStreams = Math.max(0, entry.activeStreams - 1)
+  entry.lastUsedAt = Date.now()
+  if (entry.activeStreams === 0)
+    scheduleIdleEviction(entry)
 }
 
 /**
@@ -361,6 +381,35 @@ interface Delivery { success: boolean, status: number, reason?: string, messageI
 
 const MAX_APNS_CONCURRENT_STREAMS = 50
 const MAX_CACHED_PROVIDER_TOKENS = 256
+const MAX_APNS_RESPONSE_BODY_BYTES = 64 * 1024
+
+function resolveProviderToken(
+  teamId: string,
+  keyId: string,
+  privateKey: string,
+  forceRefresh = false,
+): { identity: string, token: string } {
+  const now = Math.floor(Date.now() / 1000)
+  const keyDigest = createHash('sha256').update(privateKey).digest('hex')
+  const identity = `${teamId}:${keyId}:${keyDigest}`
+  if (forceRefresh)
+    cached.delete(identity)
+  let entry = cached.get(identity)
+  if (!entry || now - entry.issuedAt >= 3000 || now < entry.issuedAt) {
+    for (const [k, v] of cached) {
+      if (now - v.issuedAt >= 3000 || now < v.issuedAt)
+        cached.delete(k)
+    }
+    if (cached.size >= MAX_CACHED_PROVIDER_TOKENS) {
+      const oldest = cached.keys().next().value
+      if (oldest !== undefined)
+        cached.delete(oldest)
+    }
+    entry = { token: buildProviderToken(teamId, keyId, privateKey, now), issuedAt: now }
+    cached.set(identity, entry)
+  }
+  return { identity, token: entry.token }
+}
 
 function sendOnSession(
   session: http2.ClientHttp2Session,
@@ -403,18 +452,34 @@ function sendOnSession(
 
     let status = 0
     let body = ''
+    let bodyBytes = 0
     let messageId: string | undefined
     stream.setEncoding('utf8')
     deadline = setTimeout(() => {
       stream.close(constants.NGHTTP2_CANCEL)
       finish({ success: false, status: 0, reason: 'Timeout' })
     }, 15_000)
+    if (typeof deadline === 'object' && deadline && 'unref' in deadline)
+      (deadline as { unref: () => void }).unref()
     stream.on('close', () => finish({ success: false, status, reason: 'TransportClosed', transportRetryable: status === 0 }))
     stream.on('response', (resHeaders) => {
       status = Number(resHeaders[':status'])
       messageId = String(resHeaders['apns-id'] ?? '') || undefined
     })
-    stream.on('data', (chunk) => { body += chunk })
+    stream.on('data', (chunk: string) => {
+      if (bodyBytes >= MAX_APNS_RESPONSE_BODY_BYTES)
+        return
+      const chunkBuf = Buffer.from(chunk, 'utf8')
+      const remaining = MAX_APNS_RESPONSE_BODY_BYTES - bodyBytes
+      if (chunkBuf.byteLength <= remaining) {
+        body += chunk
+        bodyBytes += chunkBuf.byteLength
+      }
+      else {
+        body += chunkBuf.subarray(0, remaining).toString('utf8')
+        bodyBytes = MAX_APNS_RESPONSE_BODY_BYTES
+      }
+    })
     stream.on('error', () => finish({ success: false, status, reason: 'TransportError', transportRetryable: status === 0 }))
     stream.on('end', () => {
       let reason: string | undefined
@@ -428,7 +493,7 @@ function sendOnSession(
   })
 }
 
-/** Pooled persistent HTTP/2 delivery with bounded concurrent streams and automatic GOAWAY reconnect. */
+/** Pooled persistent HTTP/2 delivery with bounded concurrent streams and automatic GOAWAY/JWT recovery. */
 async function deliver(
   tokens: string[],
   payload: string,
@@ -436,40 +501,47 @@ async function deliver(
   credentials: Required<Pick<APNSConfig, 'teamId' | 'keyId' | 'privateKey'>> & { sandbox?: boolean },
 ): Promise<Delivery[]> {
   const { teamId, keyId, privateKey } = credentials
-  const now = Math.floor(Date.now() / 1000)
-  const keyDigest = createHash('sha256').update(privateKey).digest('hex')
-  const identity = `${teamId}:${keyId}:${keyDigest}`
-  let entry = cached.get(identity)
-  if (!entry || now - entry.issuedAt >= 3000 || now < entry.issuedAt) {
-    for (const [k, v] of cached) {
-      if (now - v.issuedAt >= 3000 || now < v.issuedAt)
-        cached.delete(k)
-    }
-    if (cached.size >= MAX_CACHED_PROVIDER_TOKENS) {
-      const oldest = cached.keys().next().value
-      if (oldest !== undefined)
-        cached.delete(oldest)
-    }
-    entry = { token: buildProviderToken(teamId, keyId, privateKey, now), issuedAt: now }
-    cached.set(identity, entry)
-  }
-  const token = entry.token
+  // Validate signing key eagerly before launching workers
+  resolveProviderToken(teamId, keyId, privateKey)
   const authority = credentials.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
 
-  const sendOne = async (deviceToken: string): Promise<Delivery> => {
+  const sendWithToken = async (deviceToken: string, token: string): Promise<Delivery> => {
     const pooled = acquireApnsSession(authority)
-    const first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
+    let first: Delivery & { transportRetryable?: boolean }
+    try {
+      first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
+    }
+    finally {
+      releaseApnsSession(pooled)
+    }
+
     if (first.transportRetryable) {
       evictPooledSession(pooled.key, pooled.session)
       const fresh = acquireApnsSession(authority)
-      const retry = await sendOnSession(fresh.session, deviceToken, token, payload, headers)
-      fresh.lastUsedAt = Date.now()
-      scheduleIdleEviction(fresh)
-      return { success: retry.success, status: retry.status, reason: retry.reason, messageId: retry.messageId }
+      try {
+        const retry = await sendOnSession(fresh.session, deviceToken, token, payload, headers)
+        return { success: retry.success, status: retry.status, reason: retry.reason, messageId: retry.messageId }
+      }
+      finally {
+        releaseApnsSession(fresh)
+      }
     }
-    pooled.lastUsedAt = Date.now()
-    scheduleIdleEviction(pooled)
+
     return { success: first.success, status: first.status, reason: first.reason, messageId: first.messageId }
+  }
+
+  const sendOne = async (deviceToken: string): Promise<Delivery> => {
+    // Resolve/refresh provider JWT per worker iteration so long batches never
+    // send an expired token, and invalidate + retry once on 403 ExpiredProviderToken.
+    const { identity, token } = resolveProviderToken(teamId, keyId, privateKey)
+    const outcome = await sendWithToken(deviceToken, token)
+    if (outcome.status === 403 && outcome.reason === 'ExpiredProviderToken') {
+      if (cached.get(identity)?.token === token)
+        cached.delete(identity)
+      const refreshed = resolveProviderToken(teamId, keyId, privateKey, true)
+      return await sendWithToken(deviceToken, refreshed.token)
+    }
+    return outcome
   }
 
   const results: Delivery[] = Array.from({ length: tokens.length })

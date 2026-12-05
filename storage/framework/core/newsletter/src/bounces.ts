@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { normalizeEmail, subscriberIdsForEmail, unsubscribeAll } from './subscriptions'
 
@@ -10,21 +12,85 @@ export interface BounceCounterStore {
   reset: (email: string) => Promise<void> | void
 }
 
-class InMemoryBounceCounterStore implements BounceCounterStore {
-  private readonly counts = new Map<string, number>()
+export interface InMemoryBounceCounterStoreOptions {
+  /** Maximum tracked addresses before eviction. Default 10,000. */
+  maxEntries?: number
+  /** Time-to-live in milliseconds for soft-bounce counters. Default 24 hours. */
+  ttlMs?: number
+  /** Clock function for deterministic testing. Default `Date.now`. */
+  now?: () => number
+}
+
+const DEFAULT_MAX_BOUNCE_ENTRIES = 10_000
+const DEFAULT_BOUNCE_TTL_MS = 24 * 60 * 60 * 1000
+
+export class InMemoryBounceCounterStore implements BounceCounterStore {
+  private readonly counts = new Map<string, { count: number, expiresAt: number }>()
+  private readonly maxEntries: number
+  private readonly ttlMs: number
+  private readonly now: () => number
+
+  constructor(options: InMemoryBounceCounterStoreOptions = {}) {
+    const max = options.maxEntries ?? DEFAULT_MAX_BOUNCE_ENTRIES
+    if (!Number.isFinite(max) || max < 1)
+      throw new RangeError('[newsletter] InMemoryBounceCounterStore maxEntries must be >= 1')
+    const ttl = options.ttlMs ?? DEFAULT_BOUNCE_TTL_MS
+    if (!Number.isFinite(ttl) || ttl <= 0)
+      throw new RangeError('[newsletter] InMemoryBounceCounterStore ttlMs must be > 0')
+    this.maxEntries = Math.floor(max)
+    this.ttlMs = ttl
+    this.now = options.now ?? Date.now
+  }
 
   increment(email: string): number {
-    const next = (this.counts.get(email) ?? 0) + 1
-    this.counts.set(email, next)
+    const ts = this.now()
+    const existing = this.counts.get(email)
+    const prev = existing && ts < existing.expiresAt ? existing.count : 0
+    const next = prev + 1
+
+    this.counts.delete(email)
+    this.counts.set(email, { count: next, expiresAt: ts + this.ttlMs })
+
+    if (this.counts.size > this.maxEntries) {
+      this.pruneExpired(ts)
+      while (this.counts.size > this.maxEntries) {
+        const oldest = this.counts.keys().next().value
+        if (oldest === undefined)
+          break
+        this.counts.delete(oldest)
+      }
+    }
     return next
   }
 
   get(email: string): number {
-    return this.counts.get(email) ?? 0
+    const existing = this.counts.get(email)
+    if (!existing)
+      return 0
+    if (this.now() >= existing.expiresAt) {
+      this.counts.delete(email)
+      return 0
+    }
+    return existing.count
   }
 
   reset(email: string): void {
     this.counts.delete(email)
+  }
+
+  pruneExpired(nowMs: number = this.now()): number {
+    let removed = 0
+    for (const [key, entry] of this.counts.entries()) {
+      if (nowMs >= entry.expiresAt) {
+        this.counts.delete(key)
+        removed++
+      }
+    }
+    return removed
+  }
+
+  get size(): number {
+    return this.counts.size
   }
 
   clear(): void {
@@ -591,9 +657,98 @@ export function parseMailgunWebhook(payload: unknown): NormalizedWebhookEvent[] 
   return []
 }
 
+function constantTimeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB)
+}
+
+function readWebhookHeader(
+  headers: Record<string, string | undefined> | Headers | undefined,
+  name: string,
+): string | undefined {
+  if (!headers)
+    return undefined
+  if (typeof Headers !== 'undefined' && headers instanceof Headers)
+    return headers.get(name) ?? undefined
+  const target = name.toLowerCase()
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target)
+      return v
+  }
+  return undefined
+}
+
+/**
+ * Verify a Mailgun webhook `signature` block (`{ timestamp, token, signature }`)
+ * using HMAC-SHA256 with constant-time comparison and replay tolerance.
+ */
+export function verifyMailgunWebhookSignature(
+  payload: unknown,
+  signingKey: string,
+  options: { toleranceSeconds?: number, nowMs?: number } = {},
+): boolean {
+  if (!signingKey)
+    return false
+  let obj: unknown = payload
+  if (typeof payload === 'string') {
+    try {
+      obj = JSON.parse(payload)
+    }
+    catch {
+      return false
+    }
+  }
+  if (!obj || typeof obj !== 'object')
+    return false
+  const record = obj as Record<string, unknown>
+  const sigBlock = (record.signature && typeof record.signature === 'object' ? record.signature : record) as Record<string, unknown>
+  const timestamp = sigBlock.timestamp !== undefined ? String(sigBlock.timestamp) : ''
+  const token = typeof sigBlock.token === 'string' ? sigBlock.token : ''
+  const signature = typeof sigBlock.signature === 'string' ? sigBlock.signature : ''
+  if (!timestamp || !token || !signature || !/^\d+$/.test(timestamp))
+    return false
+
+  const tolerance = options.toleranceSeconds ?? 900
+  const nowSec = Math.floor((options.nowMs ?? Date.now()) / 1000)
+  const tsNum = Number(timestamp)
+  if (!Number.isSafeInteger(tsNum) || (tolerance > 0 && Math.abs(nowSec - tsNum) > tolerance))
+    return false
+
+  const expected = createHmac('sha256', signingKey)
+    .update(`${timestamp}${token}`)
+    .digest('hex')
+  return constantTimeEqualHex(signature.toLowerCase(), expected)
+}
+
+export interface IngestWebhookSignatureContext {
+  provider: NewsletterWebhookProvider
+  payload: unknown
+  rawBody?: string
+  headers?: Record<string, string | undefined> | Headers
+}
+
 export interface IngestWebhookOptions {
   softBounceThreshold?: number
   store?: BounceCounterStore
+  /**
+   * Optional custom signature verifier executed BEFORE applying any events.
+   * Returning `false` rejects the webhook and leaves database state untouched.
+   */
+  verifySignature?: (context: IngestWebhookSignatureContext) => Promise<boolean> | boolean
+  /**
+   * Optional shared HMAC signing secret for built-in verification (Mailgun
+   * `signature` block or `x-webhook-signature` / `x-signature` header).
+   */
+  signingSecret?: string
+  /** Raw request body forwarded to signature verification. */
+  rawBody?: string
+  /** Request headers forwarded to signature verification. */
+  headers?: Record<string, string | undefined> | Headers
+  /** Replay tolerance in seconds for built-in signature verification. Default 900. */
+  toleranceSeconds?: number
+  /** Clock override for deterministic replay-window tests. */
+  nowMs?: number
 }
 
 export interface IngestWebhookResult {
@@ -614,6 +769,37 @@ export async function ingestNewsletterWebhook(
   payload: unknown,
   options: IngestWebhookOptions = {},
 ): Promise<IngestWebhookResult> {
+  if (options.verifySignature) {
+    const valid = await options.verifySignature({
+      provider,
+      payload,
+      rawBody: options.rawBody,
+      headers: options.headers,
+    })
+    if (!valid)
+      throw new Error(`[newsletter] Invalid ${provider} webhook signature`)
+  }
+  else if (options.signingSecret) {
+    let valid = false
+    if (provider === 'mailgun') {
+      valid = verifyMailgunWebhookSignature(payload, options.signingSecret, {
+        toleranceSeconds: options.toleranceSeconds,
+        nowMs: options.nowMs,
+      })
+    }
+    else {
+      const sigHeader = readWebhookHeader(options.headers, 'x-webhook-signature')
+        ?? readWebhookHeader(options.headers, 'x-signature')
+      if (sigHeader) {
+        const raw = options.rawBody ?? (typeof payload === 'string' ? payload : JSON.stringify(payload))
+        const expected = createHmac('sha256', options.signingSecret).update(raw).digest('hex')
+        const cleaned = sigHeader.trim().replace(/^sha256=/i, '').toLowerCase()
+        valid = constantTimeEqualHex(cleaned, expected)
+      }
+    }
+    if (!valid)
+      throw new Error(`[newsletter] Invalid ${provider} webhook signature`)
+  }
   let events: NormalizedWebhookEvent[]
   switch (provider) {
     case 'ses':

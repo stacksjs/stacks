@@ -99,11 +99,12 @@ describe('@stacksjs/communication deep edge cases', () => {
   })
 
   test('quiet hours handles same-day windows, overnight windows, exact boundaries, and DST transitions', () => {
-    // Same-day quiet window: 09:00 - 17:00 UTC
+    // Same-day quiet window: half-open [09:00, 17:00) UTC so 17:00 is outside quiet hours
     const sameDay = { start: '09:00', end: '17:00', timezone: 'UTC' }
     expect(isWithinQuietHours(sameDay, new Date('2026-06-01T08:59:00Z'))).toBe(false)
     expect(isWithinQuietHours(sameDay, new Date('2026-06-01T09:00:00Z'))).toBe(true)
-    expect(isWithinQuietHours(sameDay, new Date('2026-06-01T17:00:00Z'))).toBe(true)
+    expect(isWithinQuietHours(sameDay, new Date('2026-06-01T16:59:00Z'))).toBe(true)
+    expect(isWithinQuietHours(sameDay, new Date('2026-06-01T17:00:00Z'))).toBe(false)
     expect(isWithinQuietHours(sameDay, new Date('2026-06-01T17:01:00Z'))).toBe(false)
 
     // Spring-forward DST in America/New_York: 2026-03-08 02:00 EST -> 03:00 EDT

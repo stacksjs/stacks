@@ -119,16 +119,21 @@ function getLocalClockMinutes(at: Date, timezone?: string): number {
 
 /**
  * Determine whether `at` falls inside the configured quiet hours window
- * evaluated in the user's IANA timezone (or local runtime timezone if omitted).
+ * `[start, end)` evaluated in the user's IANA timezone (or local runtime
+ * timezone if omitted). Uses a half-open interval so the exact `end` minute
+ * returned by `calculateQuietHoursEnd()` is outside quiet hours and never
+ * causes an infinite deferral loop.
  */
 export function isWithinQuietHours(quietHours: QuietHoursConfig, at: Date = new Date()): boolean {
   const currentMinutes = getLocalClockMinutes(at, quietHours.timezone)
   const startMinutes = parseTimeMinutes(quietHours.start)
   const endMinutes = parseTimeMinutes(quietHours.end)
 
-  if (startMinutes <= endMinutes)
-    return currentMinutes >= startMinutes && currentMinutes <= endMinutes
-  return currentMinutes >= startMinutes || currentMinutes <= endMinutes
+  if (startMinutes === endMinutes)
+    return false
+  if (startMinutes < endMinutes)
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes
+  return currentMinutes >= startMinutes || currentMinutes < endMinutes
 }
 
 /**
@@ -315,6 +320,8 @@ export class PushSDK {
   }
 }
 
+const DEFAULT_MAX_DEFERRED_QUEUE_SIZE = 1_000
+
 /**
  * Unified Communication class
  */
@@ -323,6 +330,7 @@ export class Communication {
   public sms: SmsSDK
   public push: PushSDK
   private readonly deferredQueue: DeferredNotification[] = []
+  private readonly maxDeferredQueueSize: number
 
   constructor(options?: {
     region?: string
@@ -331,10 +339,15 @@ export class Communication {
     email?: EmailSDK
     sms?: SmsSDK
     push?: PushSDK
+    maxDeferredQueueSize?: number
   }) {
     this.email = options?.email ?? new EmailSDK({ region: options?.region })
     this.sms = options?.sms ?? new SmsSDK({ region: options?.region, concurrency: options?.smsConcurrency })
     this.push = options?.push ?? new PushSDK({ driver: options?.pushDriver })
+    const rawMax = options?.maxDeferredQueueSize ?? DEFAULT_MAX_DEFERRED_QUEUE_SIZE
+    this.maxDeferredQueueSize = Number.isFinite(rawMax) && rawMax >= 1
+      ? Math.floor(rawMax)
+      : DEFAULT_MAX_DEFERRED_QUEUE_SIZE
   }
 
   /** Inspect notifications deferred during quiet hours when `onQuietHours: 'defer'` is used. */
@@ -365,8 +378,14 @@ export class Communication {
         if (options.onQuietHours === 'defer') {
           const deliverAt = calculateQuietHoursEnd(user.preferences.quietHours, now)
           const deferred: DeferredNotification = { user, options, deliverAt }
-          this.deferredQueue.push(deferred)
-          await options.onDefer?.(deferred)
+          if (options.onDefer) {
+            await options.onDefer(deferred)
+          }
+          else {
+            while (this.deferredQueue.length >= this.maxDeferredQueueSize)
+              this.deferredQueue.shift()
+            this.deferredQueue.push(deferred)
+          }
           return {
             success: true,
             deferred: true,

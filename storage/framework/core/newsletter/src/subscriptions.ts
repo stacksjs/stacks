@@ -615,7 +615,7 @@ export async function sendConfirmationEmail(
  */
 export async function confirm(
   token: string,
-  options: { secret?: string, nowMs?: number } = {},
+  options: { secret?: string, nowMs?: number, allowLegacyUuid?: boolean } = {},
 ): Promise<ConfirmResult> {
   if (!token)
     return { ok: false }
@@ -653,12 +653,15 @@ export async function confirm(
         .executeTakeFirst() as { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
     }
   }
-  else {
+  else if (options.allowLegacyUuid === true) {
     pivot = await db
       .selectFrom('email_list_subscribers')
       .selectAll()
       .where('uuid', '=', token)
       .executeTakeFirst() as { id: number, status: string, subscriber_id: number, email_list_id: number } | undefined
+  }
+  else {
+    return { ok: false }
   }
 
   if (!pivot || pivot.status === 'unsubscribed' || pivot.status === 'bounced' || pivot.status === 'complained')

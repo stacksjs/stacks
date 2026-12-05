@@ -648,6 +648,7 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
     }
   }
 
+  throwIfAborted(input.signal)
   const final = postProcessCompletion(raw, {
     before: prepared.before,
     after: prepared.after,
@@ -655,6 +656,7 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
     maxTokens: prepared.maxTokens,
     truncated: LENGTH_STOPS.has(String(finishReason ?? '')),
   })
+  throwIfAborted(input.signal)
   if (useCache)
     cacheSet(key, final)
   if (final !== last)

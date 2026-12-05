@@ -105,7 +105,9 @@ function discordRequest(message: DiscordMessage, attachments: ChatMessage['attac
  * Discord's host. Same reasoning as the Slack driver — `http://` URLs
  * leak the webhook token; off-domain URLs are typo'd configuration.
  */
-/** Refuse a webhook URL that would leak its token or send somewhere that is not Discord. */
+const DISCORD_WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'])
+
+/** Refuse a webhook URL that would leak its token or send somewhere that is not a Discord webhook endpoint. */
 function assertWebhookUrl(webhookUrl: string): void {
   let parsed: URL
   try {
@@ -120,8 +122,11 @@ function assertWebhookUrl(webhookUrl: string): void {
   if (parsed.username || parsed.password) {
     throw new Error('[chat/discord] webhookUrl must not include embedded credentials.')
   }
-  if (!/(?:^|\.)discord(?:app)?\.com$/i.test(parsed.hostname)) {
-    throw new Error(`[chat/discord] webhookUrl host "${parsed.hostname}" is not a Discord-owned domain.`)
+  if (!DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`[chat/discord] webhookUrl host "${parsed.hostname}" is not a Discord-owned webhook domain.`)
+  }
+  if (!/^\/api(?:\/v\d+)?\/webhooks\/[^/]+\/[^/]+/.test(parsed.pathname)) {
+    throw new Error('[chat/discord] webhookUrl must be an https://discord.com/api/webhooks/... URL')
   }
 }
 
@@ -196,12 +201,11 @@ export class DiscordDriver extends BaseChatDriver {
       if (!message.attachments?.length)
         this.validateMessage(message)
       const settings = this.explicitSettings ?? await resolveConfig()
-      this.config = {
-        ...this.config,
+      const retryPolicy = {
         maxRetries: this.explicitRetries.maxRetries ?? settings.maxRetries ?? this.config.maxRetries,
         retryTimeout: this.explicitRetries.retryTimeout ?? settings.retryTimeout ?? this.config.retryTimeout,
       }
-      return await this.sendWithRetry(message, settings, options)
+      return await this.sendWithRetry(message, settings, retryPolicy, options)
     }
     catch (error) {
       const result = await this.handleError(error, message)
@@ -209,7 +213,13 @@ export class DiscordDriver extends BaseChatDriver {
     }
   }
 
-  private async sendWithRetry(message: ChatMessage, settings: DiscordConfig, options?: RenderOptions, attempt = 1): Promise<ChatResult> {
+  private async sendWithRetry(
+    message: ChatMessage,
+    settings: DiscordConfig,
+    retryPolicy: { maxRetries: number, retryTimeout: number },
+    options?: RenderOptions,
+    attempt = 1,
+  ): Promise<ChatResult> {
     try {
       const response = await this.sendMessage(message, settings, options)
       let result: ChatResult
@@ -222,10 +232,10 @@ export class DiscordDriver extends BaseChatDriver {
       return { ...result, messageId: response.id, data: { ...result.data, outcome: 'accepted' } }
     }
     catch (error) {
-      if (error instanceof ChatTransportError && error.httpStatus === 429 && attempt < this.config.maxRetries) {
-        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${this.config.maxRetries})`)
-        await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? this.config.retryTimeout))
-        return this.sendWithRetry(message, settings, options, attempt + 1)
+      if (error instanceof ChatTransportError && error.httpStatus === 429 && attempt < retryPolicy.maxRetries) {
+        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${retryPolicy.maxRetries})`)
+        await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? retryPolicy.retryTimeout))
+        return this.sendWithRetry(message, settings, retryPolicy, options, attempt + 1)
       }
       throw error
     }
@@ -333,18 +343,8 @@ export async function send(message: ChatMessage, options?: RenderOptions): Promi
   return driver.send(message, options)
 }
 
-const DISCORD_WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'])
-
 function assertDiscordWebhookUrl(webhookUrl: string): void {
-  let parsed: URL
-  try {
-    parsed = new URL(webhookUrl)
-  }
-  catch {
-    throw new Error('Invalid Discord webhook URL')
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) || !/^\/api(?:\/v\d+)?\/webhooks\//.test(parsed.pathname))
-    throw new Error('Discord webhook URL must be an https://discord.com/api/webhooks/... URL')
+  assertWebhookUrl(webhookUrl)
 }
 
 /**

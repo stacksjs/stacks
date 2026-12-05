@@ -152,7 +152,7 @@ async function invokeToolCall(
     throw createAbortError(signal)
 
   const started = performance.now()
-  const def = registry[call.name]
+  const def = Object.hasOwn(registry, call.name) ? registry[call.name] : undefined
   if (!def) {
     const content = `Error: Unknown tool "${call.name}"`
     const durationMs = Math.round((performance.now() - started) * 100) / 100
@@ -241,7 +241,9 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
 
   let finalText = ''
   let finishReason: string | undefined
-  const limit = Math.max(1, Math.floor(maxSteps))
+  if (typeof maxSteps !== 'number' || !Number.isFinite(maxSteps) || maxSteps < 1)
+    throw new RangeError('runAgent `maxSteps` must be a finite number >= 1')
+  const limit = Math.floor(maxSteps)
 
   for (let step = 1; step <= limit; step++) {
     if (signal?.aborted)
@@ -296,6 +298,23 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
     }
 
     history.push(assistantTurn(result))
+
+    // On the final exhausted step, no subsequent LLM turn will consume tool results —
+    // skip executing side-effecting tools whose results would be discarded.
+    if (step >= limit) {
+      const stepResult: AgentStepResult = {
+        step,
+        text: result.content,
+        toolCalls: [],
+        finishReason: 'max_steps',
+        usage: result.usage,
+        model: result.model,
+      }
+      steps.push(stepResult)
+      await onStepFinish?.(stepResult)
+      break
+    }
+
     const historySnapshot = [...history]
 
     const executed = parallelToolCalls

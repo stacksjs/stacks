@@ -205,9 +205,10 @@ describe('@stacksjs/forms deep edge cases — multi-step wizard', () => {
       nowMs: t0,
     }, SIGNING_SECRET)
 
-    // Resume merges updated step and supports resetting stepIndex back to 0
+    // Resume merges updated step and supports resetting stepIndex back to 0 (requires verified resumeToken)
     const updated = await saveFormDraft(store, {
       draftId: saved.draftId,
+      resumeToken: saved.token,
       formUuid: 'form-A',
       stepIndex: 0,
       values: { plan: 'personal' },

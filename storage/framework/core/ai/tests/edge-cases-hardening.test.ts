@@ -87,7 +87,7 @@ describe('ai hardening: SSE & NDJSON stream parsing and toAISseResponse', () => 
       await gen.next()
     })()).rejects.toThrow('The stream ended without a result')
 
-    // toAISseResponse error frame + onError callback
+    // toAISseResponse redacts error message by default, and exposes details only when opted in
     let capturedErr: unknown
     async function* failing() {
       yield 'hello'
@@ -99,9 +99,16 @@ describe('ai hardening: SSE & NDJSON stream parsing and toAISseResponse', () => 
     })
     const bodyText = await errRes.text()
     expect(bodyText).toContain('data: {"type":"text","text":"hello"}\n\n')
-    expect(bodyText).toContain('data: {"type":"error","message":"upstream boom"}\n\n')
+    expect(bodyText).toContain('data: {"type":"error","message":"Stream error"}\n\n')
+    expect(bodyText).not.toContain('upstream boom')
     expect(bodyText).not.toContain('[DONE]')
     expect(capturedErr).toBeInstanceOf(Error)
+
+    const detailedRes = toAISseResponse(failing(), {
+      includeDone: false,
+      exposeErrorDetails: true,
+    })
+    expect(await detailedRes.text()).toContain('data: {"type":"error","message":"upstream boom"}\n\n')
 
     // Pre-aborted signal terminates immediately without yielding
     const controller = new AbortController()

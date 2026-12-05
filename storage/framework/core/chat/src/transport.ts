@@ -25,6 +25,7 @@ export async function chatRequest(fetcher: typeof fetch, url: string, init: Requ
   if (!response.ok) {
     const retryHeader = response.headers.get('retry-after')
     const retrySeconds = retryHeader !== null && retryHeader.trim() !== '' ? Number(retryHeader) : Number.NaN
+    await response.body?.cancel().catch(() => {})
     throw new ChatTransportError(`Provider HTTP ${response.status}`, response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', response.status,
       response.status === 429 && Number.isFinite(retrySeconds) && retrySeconds >= 0 ? Math.min(retrySeconds * 1000, 30000) : undefined)
   }

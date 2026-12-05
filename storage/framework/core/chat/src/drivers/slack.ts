@@ -80,7 +80,9 @@ let config: SlackConfig = {}
  * traffic; a typo'd domain would silently send messages to whatever
  * server happens to accept them.
  */
-/** Refuse a webhook URL that would leak its token or send somewhere that is not Slack. */
+const SLACK_WEBHOOK_HOSTS = new Set(['hooks.slack.com', 'hooks.slack-gov.com'])
+
+/** Refuse a webhook URL that would leak its token or send somewhere that is not a Slack incoming webhook. */
 function assertWebhookUrl(webhookUrl: string): void {
   let parsed: URL
   try {
@@ -95,8 +97,11 @@ function assertWebhookUrl(webhookUrl: string): void {
   if (parsed.username || parsed.password) {
     throw new Error('[chat/slack] webhookUrl must not include embedded credentials.')
   }
-  if (!/(?:^|\.)slack(?:-gov)?\.com$/i.test(parsed.hostname)) {
-    throw new Error(`[chat/slack] webhookUrl host "${parsed.hostname}" is not a Slack-owned domain.`)
+  if (!SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`[chat/slack] webhookUrl host "${parsed.hostname}" is not a Slack-owned webhook domain (expected hooks.slack.com or hooks.slack-gov.com).`)
+  }
+  if (!/^\/services\/[^/]+\/[^/]+\/[^/]+/.test(parsed.pathname)) {
+    throw new Error('[chat/slack] webhookUrl path must be a Slack incoming webhook (/services/...).')
   }
 }
 
@@ -170,12 +175,11 @@ export class SlackDriver extends BaseChatDriver {
     try {
       this.validateMessage(message)
       const settings = this.explicitSettings ?? await resolveConfig()
-      this.config = {
-        ...this.config,
+      const retryPolicy = {
         maxRetries: this.explicitRetries.maxRetries ?? settings.maxRetries ?? this.config.maxRetries,
         retryTimeout: this.explicitRetries.retryTimeout ?? settings.retryTimeout ?? this.config.retryTimeout,
       }
-      return await this.sendWithRetry(message, settings, options)
+      return await this.sendWithRetry(message, settings, retryPolicy, options)
     }
     catch (error) {
       const result = await this.handleError(error, message)
@@ -183,7 +187,13 @@ export class SlackDriver extends BaseChatDriver {
     }
   }
 
-  private async sendWithRetry(message: ChatMessage, settings: SlackConfig, options?: RenderOptions, attempt = 1): Promise<ChatResult> {
+  private async sendWithRetry(
+    message: ChatMessage,
+    settings: SlackConfig,
+    retryPolicy: { maxRetries: number, retryTimeout: number },
+    options?: RenderOptions,
+    attempt = 1,
+  ): Promise<ChatResult> {
     try {
       const response = await this.sendMessage(message, settings, options)
       let result: ChatResult
@@ -196,10 +206,10 @@ export class SlackDriver extends BaseChatDriver {
       return { ...result, messageId: response.ts, data: { ...result.data, outcome: 'accepted' } }
     }
     catch (error) {
-      if (error instanceof ChatTransportError && error.httpStatus === 429 && attempt < this.config.maxRetries) {
-        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${this.config.maxRetries})`)
-        await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? this.config.retryTimeout))
-        return this.sendWithRetry(message, settings, options, attempt + 1)
+      if (error instanceof ChatTransportError && error.httpStatus === 429 && attempt < retryPolicy.maxRetries) {
+        log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${retryPolicy.maxRetries})`)
+        await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? retryPolicy.retryTimeout))
+        return this.sendWithRetry(message, settings, retryPolicy, options, attempt + 1)
       }
       throw error
     }
@@ -320,18 +330,8 @@ export async function send(message: ChatMessage, options?: RenderOptions): Promi
   return driver.send(message, options)
 }
 
-const SLACK_WEBHOOK_HOSTS = new Set(['hooks.slack.com', 'hooks.slack-gov.com'])
-
 function assertSlackWebhookUrl(webhookUrl: string): void {
-  let parsed: URL
-  try {
-    parsed = new URL(webhookUrl)
-  }
-  catch {
-    throw new Error('Invalid Slack webhook URL')
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()))
-    throw new Error('Slack webhook URL must use https://hooks.slack.com')
+  assertWebhookUrl(webhookUrl)
 }
 
 /**

@@ -302,10 +302,18 @@ export interface ResolvedCampaignVariant extends CampaignVariantInput, DeliveryV
 }
 
 function normalizeCampaignVariants(variants: CampaignVariantInput[]): ResolvedCampaignVariant[] {
-  const normalized = variants.map((variant, index) => ({
-    ...variant,
-    id: variant.id ?? (variant.name || `variant-${index + 1}`),
-  }))
+  const seenIds = new Set<string>()
+  const normalized = variants.map((variant, index) => {
+    const id = variant.id ?? (variant.name || `variant-${index + 1}`)
+    const key = String(id)
+    if (seenIds.has(key))
+      throw new Error(`[newsletter] Duplicate campaign variant id '${key}'`)
+    seenIds.add(key)
+    return {
+      ...variant,
+      id,
+    }
+  })
   // Validate allocations immediately using delivery's canonical allocator.
   allocateDeliveryVariant('validate', normalized)
   return normalized
@@ -589,14 +597,38 @@ function parseSendMetadata(raw: unknown): Record<string, unknown> {
   return {}
 }
 
-async function findCampaignSend(input: {
-  campaignId: number
-  sendId?: number
-  recipient?: string
-  subscriberId?: number
-}): Promise<CampaignSendRecord | undefined> {
+const MAX_CLICK_URL_LENGTH = 2048
+const MAX_CLICKED_URLS = 50
+
+function validateClickUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > MAX_CLICK_URL_LENGTH)
+    throw new Error(`[newsletter] Invalid click URL: must be a non-empty http(s) URL <= ${MAX_CLICK_URL_LENGTH} characters`)
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  }
+  catch {
+    throw new Error('[newsletter] Invalid click URL: must be a valid http(s) URL')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new Error('[newsletter] Invalid click URL: only http: and https: protocols are allowed')
+  return parsed.toString()
+}
+
+type CampaignDbExecutor = Pick<typeof db, 'selectFrom' | 'updateTable' | 'unsafe'>
+
+async function findCampaignSend(
+  input: {
+    campaignId: number
+    sendId?: number
+    recipient?: string
+    subscriberId?: number
+  },
+  executor: CampaignDbExecutor = db,
+): Promise<CampaignSendRecord | undefined> {
   if (input.sendId !== undefined) {
-    return await db
+    return await executor
       .selectFrom('campaign_sends')
       .selectAll()
       .where('id', '=', input.sendId)
@@ -604,7 +636,7 @@ async function findCampaignSend(input: {
       .executeTakeFirst() as CampaignSendRecord | undefined
   }
   if (input.subscriberId !== undefined) {
-    return await db
+    return await executor
       .selectFrom('campaign_sends')
       .selectAll()
       .where('campaign_id', '=', input.campaignId)
@@ -614,7 +646,7 @@ async function findCampaignSend(input: {
   if (input.recipient) {
     const normalized = normalizeEmail(input.recipient)
     const helpers = sqlHelpers(getDatabaseDialect())
-    const rows = await db.unsafe(
+    const rows = await executor.unsafe(
       `SELECT * FROM campaign_sends WHERE campaign_id = ${helpers.param(1)} AND lower(recipient) = ${helpers.param(2)} LIMIT 1`,
       [input.campaignId, normalized],
     ) as unknown as CampaignSendRecord[]
@@ -634,39 +666,43 @@ export interface RecordCampaignOpenInput {
 /**
  * Record an email open event for a campaign send.
  * Stamps `opened_at` on the first open and increments `metadata.openCount` on every open.
+ * Executed atomically inside a transaction so concurrent open/click events never clobber metadata.
  */
 export async function recordCampaignOpen(
   input: RecordCampaignOpenInput,
 ): Promise<{ ok: boolean, firstOpen: boolean, sendId?: number, openCount?: number }> {
-  const row = await findCampaignSend(input)
-  if (!row)
-    return { ok: false, firstOpen: false }
-
   const atDate = input.openedAt instanceof Date
     ? input.openedAt
     : input.openedAt
       ? new Date(input.openedAt)
       : new Date()
   const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
-  const metadata = parseSendMetadata(row.metadata)
-  const prevCount = typeof metadata.openCount === 'number' ? metadata.openCount : (row.opened_at ? 1 : 0)
-  const nextCount = prevCount + 1
-  const firstOpen = !row.opened_at
 
-  metadata.openCount = nextCount
-  metadata.lastOpenedAt = atSql
+  return await db.transaction(async (tx) => {
+    const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
+    if (!row)
+      return { ok: false, firstOpen: false }
 
-  await db
-    .updateTable('campaign_sends')
-    .set({
-      ...(firstOpen ? { opened_at: atSql } : {}),
-      metadata: JSON.stringify(metadata),
-      updated_at: sqlDateTime(),
-    } as never)
-    .where('id', '=', Number(row.id))
-    .execute()
+    const metadata = parseSendMetadata(row.metadata)
+    const prevCount = typeof metadata.openCount === 'number' ? metadata.openCount : (row.opened_at ? 1 : 0)
+    const nextCount = prevCount + 1
+    const firstOpen = !row.opened_at
 
-  return { ok: true, firstOpen, sendId: Number(row.id), openCount: nextCount }
+    metadata.openCount = nextCount
+    metadata.lastOpenedAt = atSql
+
+    await tx
+      .updateTable('campaign_sends')
+      .set({
+        ...(firstOpen ? { opened_at: atSql } : {}),
+        metadata: JSON.stringify(metadata),
+        updated_at: sqlDateTime(),
+      } as never)
+      .where('id', '=', Number(row.id))
+      .execute()
+
+    return { ok: true, firstOpen, sendId: Number(row.id), openCount: nextCount }
+  })
 }
 
 export interface RecordCampaignClickInput {
@@ -681,44 +717,49 @@ export interface RecordCampaignClickInput {
 /**
  * Record a link click event for a campaign send.
  * Stamps `clicked_at` on the first click and records click counts + URLs in `metadata`.
+ * Executed atomically inside a transaction so concurrent open/click events never clobber metadata.
  */
 export async function recordCampaignClick(
   input: RecordCampaignClickInput,
 ): Promise<{ ok: boolean, firstClick: boolean, sendId?: number, clickCount?: number }> {
-  const row = await findCampaignSend(input)
-  if (!row)
-    return { ok: false, firstClick: false }
-
+  const validatedUrl = input.url !== undefined ? validateClickUrl(input.url) : undefined
   const atDate = input.clickedAt instanceof Date
     ? input.clickedAt
     : input.clickedAt
       ? new Date(input.clickedAt)
       : new Date()
   const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
-  const metadata = parseSendMetadata(row.metadata)
-  const prevCount = typeof metadata.clickCount === 'number' ? metadata.clickCount : (row.clicked_at ? 1 : 0)
-  const nextCount = prevCount + 1
-  const firstClick = !row.clicked_at
 
-  metadata.clickCount = nextCount
-  metadata.lastClickedAt = atSql
-  if (input.url) {
-    const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
-    urls.push(input.url)
-    metadata.clickedUrls = urls
-  }
+  return await db.transaction(async (tx) => {
+    const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
+    if (!row)
+      return { ok: false, firstClick: false }
 
-  await db
-    .updateTable('campaign_sends')
-    .set({
-      ...(firstClick ? { clicked_at: atSql } : {}),
-      metadata: JSON.stringify(metadata),
-      updated_at: sqlDateTime(),
-    } as never)
-    .where('id', '=', Number(row.id))
-    .execute()
+    const metadata = parseSendMetadata(row.metadata)
+    const prevCount = typeof metadata.clickCount === 'number' ? metadata.clickCount : (row.clicked_at ? 1 : 0)
+    const nextCount = prevCount + 1
+    const firstClick = !row.clicked_at
 
-  return { ok: true, firstClick, sendId: Number(row.id), clickCount: nextCount }
+    metadata.clickCount = nextCount
+    metadata.lastClickedAt = atSql
+    if (validatedUrl) {
+      const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
+      urls.push(validatedUrl)
+      metadata.clickedUrls = urls.length > MAX_CLICKED_URLS ? urls.slice(-MAX_CLICKED_URLS) : urls
+    }
+
+    await tx
+      .updateTable('campaign_sends')
+      .set({
+        ...(firstClick ? { clicked_at: atSql } : {}),
+        metadata: JSON.stringify(metadata),
+        updated_at: sqlDateTime(),
+      } as never)
+      .where('id', '=', Number(row.id))
+      .execute()
+
+    return { ok: true, firstClick, sendId: Number(row.id), clickCount: nextCount }
+  })
 }
 
 /**

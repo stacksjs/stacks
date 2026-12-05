@@ -63,6 +63,52 @@ export interface TwilioInboundOptions {
   onConsentChange?: (change: InboundConsentChange) => unknown
   /** Every verified message, keywords included, after consent is recorded. */
   onMessage?: (message: InboundSmsMessage) => unknown
+  /** Maximum request body bytes read before signature verification. Default 256 KiB. */
+  maxBodyBytes?: number
+}
+
+const DEFAULT_MAX_INBOUND_BODY_BYTES = 256 * 1024
+
+async function readBoundedSmsBody(
+  request: Request,
+  maxBytes: number = DEFAULT_MAX_INBOUND_BODY_BYTES,
+): Promise<{ ok: true, text: string } | { ok: false, status: 413 }> {
+  const limit = Number.isFinite(maxBytes) && maxBytes >= 1 ? Math.floor(maxBytes) : DEFAULT_MAX_INBOUND_BODY_BYTES
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
+  if (Number.isFinite(declared) && declared > limit) {
+    await request.body?.cancel().catch(() => {})
+    return { ok: false, status: 413 }
+  }
+  if (!request.body)
+    return { ok: true, text: '' }
+
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      total += value.byteLength
+      if (total > limit) {
+        await reader.cancel().catch(() => {})
+        return { ok: false, status: 413 }
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return { ok: true, text: new TextDecoder().decode(combined) }
 }
 
 function twiml(message?: string): Response {
@@ -110,8 +156,12 @@ export async function handleTwilioInbound(request: Request, options: TwilioInbou
   if (!authToken)
     return new Response('Inbound SMS is not configured', { status: 503 })
 
+  const bodyRead = await readBoundedSmsBody(request, options.maxBodyBytes)
+  if (!bodyRead.ok)
+    return new Response('Payload too large', { status: 413 })
+
   const fields: Record<string, string> = {}
-  for (const [key, value] of new URLSearchParams(await request.text()))
+  for (const [key, value] of new URLSearchParams(bodyRead.text))
     fields[key] = value
 
   const signature = request.headers.get('x-twilio-signature') || ''
@@ -155,6 +205,8 @@ export interface VonageInboundOptions {
   onConsentChange?: (change: InboundConsentChange) => unknown
   /** Every verified message, keywords included, after consent is recorded. */
   onMessage?: (message: VonageInboundMessage) => unknown
+  /** Maximum request body bytes read before signature verification. Default 256 KiB. */
+  maxBodyBytes?: number
 }
 
 function timingSafeHexEquals(expectedHex: string, actualHex: string): boolean {
@@ -243,7 +295,7 @@ export function verifyVonageJwtWebhook(
 
   if (header.alg !== 'HS256')
     return false
-  if (claims.exp !== undefined && (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= now))
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= now)
     return false
 
   const expectedSig = createHmac('sha256', signatureSecret)
@@ -254,10 +306,18 @@ export function verifyVonageJwtWebhook(
   if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf))
     return false
 
-  if (claims.payload_hash !== undefined) {
+  const bodyBytes = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody
+  if (bodyBytes.byteLength > 0) {
+    if (typeof claims.payload_hash !== 'string' || !claims.payload_hash.trim())
+      return false
+    const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
+    if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
+      return false
+  }
+  else if (claims.payload_hash !== undefined) {
     if (typeof claims.payload_hash !== 'string')
       return false
-    const bodyHash = createHash('sha256').update(rawBody).digest('hex')
+    const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
     if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
       return false
   }
@@ -289,7 +349,10 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
       fields[key] = value
   }
   else {
-    rawBody = await request.text()
+    const bodyRead = await readBoundedSmsBody(request, options.maxBodyBytes)
+    if (!bodyRead.ok)
+      return new Response('Payload too large', { status: 413 })
+    rawBody = bodyRead.text
     if (contentType.includes('application/json')) {
       try {
         const parsed = JSON.parse(rawBody) as Record<string, unknown>

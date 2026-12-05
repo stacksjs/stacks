@@ -255,7 +255,7 @@ describe('signed render timestamps & CAPTCHA verification', () => {
 
     // Signed renderToken satisfies requireFields & rejects too_fast or tampered tokens
     const now = new Date('2026-06-01T12:00:10Z')
-    const fastToken = signFormRenderTimestamp(now.getTime() - 1000, TEST_SECRET)
+    const fastToken = signFormRenderTimestamp(now.getTime() - 1000, TEST_SECRET, { formUuid: form.uuid })
     const fastRes = await submitForm(form, {
       full_name: 'Ada Lovelace',
       email: 'ada@example.com',
@@ -269,7 +269,7 @@ describe('signed render timestamps & CAPTCHA verification', () => {
     expect(fastRes.ok).toBe(false)
     if (!fastRes.ok) expect(fastRes.status).toBe(429)
 
-    const goodToken = signFormRenderTimestamp(now.getTime() - 10_000, TEST_SECRET)
+    const goodToken = signFormRenderTimestamp(now.getTime() - 10_000, TEST_SECRET, { formUuid: form.uuid })
 
     // Failing CAPTCHA verifier rejects before write
     const badCaptcha = await submitForm(form, {
@@ -535,9 +535,10 @@ describe('multi-step wizards & save/resume drafts', () => {
       expect(resumed.draft.values).toEqual({ full_name: 'Ada', account_type: 'business' })
     }
 
-    // Update existing draft merges values
+    // Update existing draft merges values (requires verified resumeToken)
     const updated = await saveFormDraft(store, {
       draftId: saved.draftId,
+      resumeToken: saved.token,
       formUuid: wizardForm.uuid,
       stepIndex: 2,
       values: { company_name: 'Analytical Engines Ltd' },

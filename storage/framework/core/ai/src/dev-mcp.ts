@@ -208,14 +208,27 @@ const FORBIDDEN_SQL_KEYWORDS = new Set([
   'ANALYZE',
 ])
 
+interface SqlStripAnalysis {
+  stripped: string
+  hasBackslashEscapeInLiteral: boolean
+  hasUnclosedLiteralOrComment: boolean
+}
+
+const DOLLAR_QUOTE_TAG_RE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/
+
 /**
  * Strip SQL comments and replace string/quoted literals with placeholders so
  * structural validation never gets tricked by comments or string contents.
+ * Handles standard SQL `''` escapes, backslash-escaped quotes (`\'` inside
+ * `'...'` and PostgreSQL `E'...'`), and PostgreSQL `$$...$$` / `$tag$...$tag$`
+ * dollar-quoted literals.
  */
-function stripCommentsAndStrings(sql: string): string {
+function analyzeAndStripSql(sql: string): SqlStripAnalysis {
   let out = ''
   let i = 0
   const len = sql.length
+  let hasBackslashEscapeInLiteral = false
+  let hasUnclosedLiteralOrComment = false
 
   while (i < len) {
     const ch = sql[i]!
@@ -228,51 +241,128 @@ function stripCommentsAndStrings(sql: string): string {
       out += ' '
       continue
     }
-    // Block comment /* ... */
+    // Block comment /* ... */ (supports PostgreSQL nested block comments)
     if (ch === '/' && next === '*') {
       i += 2
-      while (i < len && !(sql[i] === '*' && sql[i + 1] === '/')) i++
-      i += 2
+      let depth = 1
+      while (i < len && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth++
+          i += 2
+          continue
+        }
+        if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth--
+          i += 2
+          continue
+        }
+        i++
+      }
+      if (depth > 0)
+        hasUnclosedLiteralOrComment = true
       out += ' '
       continue
     }
-    // Single-quoted string literal '...'
-    if (ch === '\'') {
-      i++
+    // PostgreSQL escape string literal E'...' / e'...'
+    if ((ch === 'E' || ch === 'e') && next === '\'' && (i === 0 || !/[A-Za-z0-9_$]/.test(sql[i - 1]!))) {
+      i += 2
+      let closed = false
       while (i < len) {
+        if (sql[i] === '\\') {
+          hasBackslashEscapeInLiteral = true
+          i += i + 1 < len ? 2 : 1
+          continue
+        }
         if (sql[i] === '\'' && sql[i + 1] === '\'') {
           i += 2
           continue
         }
         if (sql[i] === '\'') {
           i++
+          closed = true
           break
         }
         i++
       }
+      if (!closed)
+        hasUnclosedLiteralOrComment = true
       out += ' \'\' '
       continue
     }
-    // Double-quoted identifier "..."
+    // Single-quoted string literal '...'
+    if (ch === '\'') {
+      i++
+      let closed = false
+      while (i < len) {
+        if (sql[i] === '\\') {
+          hasBackslashEscapeInLiteral = true
+          i += i + 1 < len ? 2 : 1
+          continue
+        }
+        if (sql[i] === '\'' && sql[i + 1] === '\'') {
+          i += 2
+          continue
+        }
+        if (sql[i] === '\'') {
+          i++
+          closed = true
+          break
+        }
+        i++
+      }
+      if (!closed)
+        hasUnclosedLiteralOrComment = true
+      out += ' \'\' '
+      continue
+    }
+    // PostgreSQL dollar-quoted literal $$...$$ or $tag$...$tag$
+    if (ch === '$') {
+      const tagMatch = DOLLAR_QUOTE_TAG_RE.exec(sql.slice(i))
+      if (tagMatch) {
+        const tag = tagMatch[0]
+        i += tag.length
+        const closeIdx = sql.indexOf(tag, i)
+        if (closeIdx === -1) {
+          hasUnclosedLiteralOrComment = true
+          i = len
+        }
+        else {
+          i = closeIdx + tag.length
+        }
+        out += ' \'\' '
+        continue
+      }
+    }
+    // Double-quoted identifier / MySQL string "..."
     if (ch === '"') {
       i++
+      let closed = false
       while (i < len) {
+        if (sql[i] === '\\') {
+          hasBackslashEscapeInLiteral = true
+          i += i + 1 < len ? 2 : 1
+          continue
+        }
         if (sql[i] === '"' && sql[i + 1] === '"') {
           i += 2
           continue
         }
         if (sql[i] === '"') {
           i++
+          closed = true
           break
         }
         i++
       }
+      if (!closed)
+        hasUnclosedLiteralOrComment = true
       out += ' "" '
       continue
     }
     // Backtick-quoted identifier `...`
     if (ch === '`') {
       i++
+      let closed = false
       while (i < len) {
         if (sql[i] === '`' && sql[i + 1] === '`') {
           i += 2
@@ -280,10 +370,13 @@ function stripCommentsAndStrings(sql: string): string {
         }
         if (sql[i] === '`') {
           i++
+          closed = true
           break
         }
         i++
       }
+      if (!closed)
+        hasUnclosedLiteralOrComment = true
       out += ' `` '
       continue
     }
@@ -292,7 +385,11 @@ function stripCommentsAndStrings(sql: string): string {
     i++
   }
 
-  return out
+  return {
+    stripped: out,
+    hasBackslashEscapeInLiteral,
+    hasUnclosedLiteralOrComment,
+  }
 }
 
 export type ReadOnlySqlValidation =
@@ -308,7 +405,13 @@ export function validateReadOnlySql(sql: string): ReadOnlySqlValidation {
   if (typeof sql !== 'string' || !sql.trim())
     return { ok: false, reason: 'SQL query must be a non-empty string.' }
 
-  const stripped = stripCommentsAndStrings(sql).trim()
+  const analysis = analyzeAndStripSql(sql)
+  if (analysis.hasUnclosedLiteralOrComment)
+    return { ok: false, reason: 'SQL query contains an unclosed string literal, identifier, or comment.' }
+  if (analysis.hasBackslashEscapeInLiteral)
+    return { ok: false, reason: 'Backslash escape sequences inside SQL literals are not allowed in read-only mode.' }
+
+  const stripped = analysis.stripped.trim()
   if (!stripped)
     return { ok: false, reason: 'SQL query contains no executable statement.' }
 
@@ -352,6 +455,84 @@ export function validateReadOnlySql(sql: string): ReadOnlySqlValidation {
 
   const normalized = sql.trim().replace(/;+\s*$/, '')
   return { ok: true, normalized }
+}
+
+/**
+ * Execute a validated SQL query with database-engine read-only enforcement
+ * where supported (`PRAGMA query_only = ON` on SQLite with restoration in
+ * `finally`; `BEGIN READ ONLY` / `START TRANSACTION READ ONLY` on Postgres/MySQL).
+ */
+async function executeReadOnlyQuery(
+  runner: DevMCPQueryRunner,
+  sql: string,
+): Promise<Record<string, unknown>[]> {
+  const driver = (runner.driver ?? '').toLowerCase()
+
+  if (driver === 'sqlite' || driver === 'sqlite3') {
+    let priorQueryOnly: number | null = null
+    try {
+      const priorRows = await runner.query('PRAGMA query_only')
+      const rawVal = priorRows[0] ? Object.values(priorRows[0])[0] : undefined
+      if (rawVal !== undefined)
+        priorQueryOnly = Number(rawVal)
+    }
+    catch {
+      // Ignore if runner does not support inspecting PRAGMA query_only.
+    }
+
+    let enabledQueryOnly = false
+    try {
+      await runner.query('PRAGMA query_only = ON')
+      enabledQueryOnly = true
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      if (!/readonly|read-only/i.test(msg))
+        throw error
+    }
+
+    try {
+      return await runner.query(sql)
+    }
+    finally {
+      if (enabledQueryOnly && priorQueryOnly !== 1) {
+        try {
+          await runner.query('PRAGMA query_only = OFF')
+        }
+        catch {
+          // Ignore restoration failures on closed or read-only connections.
+        }
+      }
+    }
+  }
+
+  if (driver === 'postgres' || driver === 'postgresql') {
+    await runner.query('BEGIN READ ONLY')
+    try {
+      const rows = await runner.query(sql)
+      await runner.query('COMMIT').catch(() => {})
+      return rows
+    }
+    catch (error) {
+      await runner.query('ROLLBACK').catch(() => {})
+      throw error
+    }
+  }
+
+  if (driver === 'mysql' || driver === 'mariadb') {
+    await runner.query('START TRANSACTION READ ONLY')
+    try {
+      const rows = await runner.query(sql)
+      await runner.query('COMMIT').catch(() => {})
+      return rows
+    }
+    catch (error) {
+      await runner.query('ROLLBACK').catch(() => {})
+      throw error
+    }
+  }
+
+  return await runner.query(sql)
 }
 
 // ============================================================================
@@ -1658,7 +1839,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
           return mcpTextResult({ error: 'No database connection available.' }, true)
 
         try {
-          const allRows = await runner.query(validation.normalized)
+          const allRows = await executeReadOnlyQuery(runner, validation.normalized)
           const truncated = allRows.length > limit
           const rows = truncated ? allRows.slice(0, limit) : allRows
           return mcpTextResult({

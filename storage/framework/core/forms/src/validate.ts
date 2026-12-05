@@ -9,7 +9,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // school would rather have "(310) 555-0199 cell" than a rejection.
 const PHONE_RE = /^[\d\s()+.\-ext]{7,32}$/i
 const TIME_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/
-const SAFE_SIGNATURE_DATA_URL_RE = new RegExp('^data:image/(?:png|jpeg|webp|svg\\+xml);base64,[A-Za-z0-9+/=]+$')
+const SAFE_SIGNATURE_DATA_URL_RE = new RegExp('^data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')
 
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
@@ -170,10 +170,15 @@ export function checkFieldValue(field: FormFieldDefinition, value: unknown, form
       const max = options.max ?? 500_000
       if (trimmed.length > max)
         return `${field.label} signature is too large`
-      if (/^javascript:/i.test(trimmed))
+      if (/^(?:javascript|vbscript):/i.test(trimmed))
         return `${field.label} must be a valid signature`
-      if (/^data:/i.test(trimmed) && !SAFE_SIGNATURE_DATA_URL_RE.test(trimmed))
-        return `${field.label} must be a valid image signature`
+      if (/^data:/i.test(trimmed)) {
+        if (!SAFE_SIGNATURE_DATA_URL_RE.test(trimmed))
+          return `${field.label} must be a valid image signature`
+        return null
+      }
+      if (/[<>]/.test(trimmed))
+        return `${field.label} must be a valid signature`
       return null
     }
 

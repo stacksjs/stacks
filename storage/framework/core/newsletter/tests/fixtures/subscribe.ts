@@ -88,19 +88,22 @@ assert.equal(askedAgain.confirms, true)
 assert.equal(askedAgain.pending, true)
 assert.equal(askedAgain.token, asked.token)
 
-// The link in the email.
-const confirmed = await confirm(asked.token)
+// Legacy non-expiring UUID tokens are rejected by default unless explicitly opted in.
+assert.equal((await confirm(asked.token)).ok, false)
+
+// The link in the email (with explicit legacy UUID opt-in).
+const confirmed = await confirm(asked.token, { allowLegacyUuid: true })
 assert.equal(confirmed.ok, true)
 assert.equal(confirmed.email, 'new@example.com')
 assert.equal((await membership(asked.token)).status, 'subscribed')
 assert.ok((await membership(asked.token)).subscribed_at, 'confirming stamps subscribed_at')
 const confirmedPerson = await db.selectFrom('subscribers').selectAll().where('id', '=', asked.subscriberId).executeTakeFirst() as { status: string }
 assert.equal(confirmedPerson.status, 'subscribed')
-assert.equal((await confirm(asked.token)).alreadyConfirmed, true)
+assert.equal((await confirm(asked.token, { allowLegacyUuid: true })).alreadyConfirmed, true)
 
 // An old confirmation link cannot undo an opt-out, and coming back asks again.
 await unsubscribe(asked.token)
-assert.equal((await confirm(asked.token)).ok, false)
+assert.equal((await confirm(asked.token, { allowLegacyUuid: true })).ok, false)
 const returning = await subscribe('new@example.com', { list: 'digest', confirmation: 'list' })
 assert.equal(returning.reactivated, true)
 assert.equal(returning.pending, true)

@@ -127,6 +127,41 @@ export async function resolveConfig(): Promise<TeamsConfig> {
   }
 }
 
+/**
+ * Escape Markdown link/image syntax (`[label](url)` / `![alt](url)`) in plain
+ * text rendered inside Teams Adaptive Card `TextBlock.text` so untrusted
+ * content cannot inject spoofed clickable links.
+ */
+export function escapeTeamsMarkdownLinks(text: string): string {
+  return text.replace(/\[([^\]]*)\]\(([^)]*)\)/g, '\\[$1\\]($2)')
+}
+
+class TeamsHttpError extends Error {
+  readonly status?: number
+  readonly retryable: boolean
+  readonly retryAfterMs?: number
+
+  constructor(message: string, status: number | undefined, retryable: boolean, retryAfterMs?: number) {
+    super(message)
+    this.name = 'TeamsHttpError'
+    this.status = status
+    this.retryable = retryable
+    this.retryAfterMs = retryAfterMs
+  }
+}
+
+function parseTeamsRetryAfterMs(header: string | null): number | undefined {
+  if (!header || !header.trim())
+    return undefined
+  const seconds = Number(header.trim())
+  if (Number.isFinite(seconds) && seconds >= 0)
+    return Math.min(seconds * 1000, 30_000)
+  const parsedDate = Date.parse(header)
+  if (Number.isFinite(parsedDate))
+    return Math.min(Math.max(0, parsedDate - Date.now()), 30_000)
+  return undefined
+}
+
 export class TeamsDriver extends BaseChatDriver {
   public name = 'teams'
 
@@ -175,9 +210,10 @@ export class TeamsDriver extends BaseChatDriver {
       return this.handleSuccess(message)
     }
     catch (error) {
-      if (attempt < maxRetries) {
+      if (error instanceof TeamsHttpError && error.retryable && attempt < maxRetries) {
         log.warn(`[${this.name}] Message send failed, retrying (${attempt}/${maxRetries})`)
-        await new Promise(resolve => setTimeout(resolve, retryTimeout))
+        const delayMs = error.retryAfterMs ?? retryTimeout
+        await new Promise(resolve => setTimeout(resolve, delayMs))
         return this.sendWithRetry(message, settings, options, attempt + 1)
       }
       throw error
@@ -199,17 +235,26 @@ export class TeamsDriver extends BaseChatDriver {
 
     const payload = this.buildPayload(message)
 
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-    })
+    let response: Response
+    try {
+      response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+      })
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      throw new TeamsHttpError(msg, undefined, true)
+    }
 
     if (!response.ok) {
+      const retryAfterMs = response.status === 429 ? parseTeamsRetryAfterMs(response.headers.get('retry-after')) : undefined
       await response.body?.cancel().catch(() => {})
-      throw new Error(`Teams webhook failed: HTTP ${response.status}`)
+      const retryable = response.status === 429 || response.status >= 500
+      throw new TeamsHttpError(`Teams webhook failed: HTTP ${response.status}`, response.status, retryable, retryAfterMs)
     }
   }
 
@@ -229,7 +274,7 @@ export class TeamsDriver extends BaseChatDriver {
     if (message.subject) {
       body.push({
         type: 'TextBlock',
-        text: message.subject,
+        text: escapeTeamsMarkdownLinks(message.subject),
         size: 'Large',
         weight: 'Bolder',
         wrap: true,
@@ -240,7 +285,7 @@ export class TeamsDriver extends BaseChatDriver {
     if (message.content) {
       body.push({
         type: 'TextBlock',
-        text: message.content,
+        text: escapeTeamsMarkdownLinks(message.content),
         wrap: true,
       })
     }

@@ -92,6 +92,7 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
     const verified = verifyFormRenderTimestamp(options.renderToken, {
       minElapsedMs,
       secret: options.renderTokenSecret,
+      formUuid: form.uuid,
       nowMs,
     })
     if (!verified.ok) {
@@ -135,60 +136,69 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
   if (!validated.ok)
     return { ok: false, status: 422, errors: validated.errors }
 
-  if (typeof form.settings.maxSubmissions === 'number' && Number.isInteger(form.settings.maxSubmissions) && form.settings.maxSubmissions >= 0) {
-    const helpers = sqlHelpers(getDatabaseDialect())
-    const rows = await db.unsafe(
-      `SELECT COUNT(*) AS total FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam'`,
-      [form.id],
-    ) as unknown as Array<{ total: number | string }>
-    const currentCount = Number(rows[0]?.total ?? 0)
-    if (currentCount >= form.settings.maxSubmissions)
-      return { ok: false, status: 409, message: 'This form has reached its maximum number of submissions.' }
-  }
-
-  if (form.settings.preventDuplicateEmail && validated.email) {
-    const helpers = sqlHelpers(getDatabaseDialect())
-    const rows = await db.unsafe(
-      `SELECT id FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam' AND lower(email) = ${helpers.param(2)} LIMIT 1`,
-      [form.id, validated.email.toLowerCase()],
-    ) as unknown as Array<{ id: number | string }>
-    if (rows.length > 0)
-      return { ok: false, status: 409, message: 'A submission with this email address has already been received.' }
-  }
-
   const wantsPayment = form.settings.payment && (validated.amountCents ?? 0) > 0
   const status = wantsPayment ? 'pending_payment' : 'complete'
   const uuid = randomUUID()
   const now = sqlDateTime(nowDate)
+  const helpers = sqlHelpers(getDatabaseDialect())
 
-  await db
-    .insertInto('form_submissions')
-    .values({
-      uuid,
-      form_id: form.id,
-      site_id: form.siteId,
-      data: JSON.stringify(validated.values),
-      email: validated.email,
-      name: validated.name,
-      status,
-      amount_cents: validated.amountCents,
-      ip: options.ip ?? null,
-      submitted_at: now,
-      created_at: now,
-      updated_at: now,
-    } as never)
-    .execute()
+  const txResult = await db.transaction(async (tx): Promise<
+    | { ok: true, submissionId: number }
+    | { ok: false, status: 409, message: string }
+  > => {
+    if (typeof form.settings.maxSubmissions === 'number' && Number.isInteger(form.settings.maxSubmissions) && form.settings.maxSubmissions >= 0) {
+      const rows = await tx.unsafe(
+        `SELECT COUNT(*) AS total FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam'`,
+        [form.id],
+      ) as unknown as Array<{ total: number | string }>
+      const currentCount = Number(rows[0]?.total ?? 0)
+      if (currentCount >= form.settings.maxSubmissions)
+        return { ok: false, status: 409, message: 'This form has reached its maximum number of submissions.' }
+    }
 
-  const row = await db
-    .selectFrom('form_submissions')
-    .where('uuid', '=', uuid)
-    .select(['id'])
-    .executeTakeFirst() as { id: number } | undefined
+    if (form.settings.preventDuplicateEmail && validated.email) {
+      const rows = await tx.unsafe(
+        `SELECT id FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam' AND lower(email) = ${helpers.param(2)} LIMIT 1`,
+        [form.id, validated.email.toLowerCase()],
+      ) as unknown as Array<{ id: number | string }>
+      if (rows.length > 0)
+        return { ok: false, status: 409, message: 'A submission with this email address has already been received.' }
+    }
+
+    await tx
+      .insertInto('form_submissions')
+      .values({
+        uuid,
+        form_id: form.id,
+        site_id: form.siteId,
+        data: JSON.stringify(validated.values),
+        email: validated.email,
+        name: validated.name,
+        status,
+        amount_cents: validated.amountCents,
+        ip: options.ip ?? null,
+        submitted_at: now,
+        created_at: now,
+        updated_at: now,
+      } as never)
+      .execute()
+
+    const row = await tx
+      .selectFrom('form_submissions')
+      .where('uuid', '=', uuid)
+      .select(['id'])
+      .executeTakeFirst() as { id: number } | undefined
+
+    return { ok: true, submissionId: Number(row?.id ?? 0) }
+  })
+
+  if (!txResult.ok)
+    return txResult
 
   const confirmation = form.settings.confirmation
   return {
     ok: true,
-    submissionId: Number(row?.id ?? 0),
+    submissionId: txResult.submissionId,
     submissionUuid: uuid,
     status,
     amountCents: validated.amountCents,

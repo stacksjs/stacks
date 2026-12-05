@@ -26,19 +26,82 @@ import { getAnalyticsHead } from './registry'
 /** Paths that get no tag unless `injectHeadExcept` says otherwise. */
 export const DEFAULT_INJECT_HEAD_EXCEPT: readonly string[] = ['/dashboard/**']
 
+type GlobToken = { kind: 'lit', ch: string } | { kind: 'seg' } | { kind: 'any' }
+
+function tokenizeGlob(pattern: string): GlobToken[] {
+  const tokens: GlobToken[] = []
+  let i = 0
+  while (i < pattern.length) {
+    const ch = pattern[i]!
+    if (ch === '*') {
+      if (pattern[i + 1] === '*') {
+        while (i < pattern.length && pattern[i] === '*')
+          i++
+        const prev = tokens[tokens.length - 1]
+        if (prev?.kind === 'seg')
+          tokens[tokens.length - 1] = { kind: 'any' }
+        else if (prev?.kind !== 'any')
+          tokens.push({ kind: 'any' })
+      }
+      else {
+        i++
+        const prev = tokens[tokens.length - 1]
+        if (prev?.kind !== 'any' && prev?.kind !== 'seg')
+          tokens.push({ kind: 'seg' })
+      }
+    }
+    else {
+      tokens.push({ kind: 'lit', ch })
+      i++
+    }
+  }
+  return tokens
+}
+
 /**
- * Does `pathname` match `pattern`? `*` matches within one segment, `**` across
- * segments, and a trailing `/**` also matches the path itself (`/dashboard/**`
- * matches `/dashboard`).
+ * Does `pathname` match `pattern`? `*` matches within one segment (`[^/]*`),
+ * `**` across segments (`.*`), and a trailing `/**` also matches the path
+ * itself (`/dashboard/**` matches `/dashboard`).
+ *
+ * Implemented with bounded-time DP instead of regex generation so adversarial
+ * patterns with repeated wildcards can never trigger catastrophic backtracking.
  */
 export function matchesPathPattern(pattern: string, pathname: string): boolean {
   if (pattern.endsWith('/**') && pathname === pattern.slice(0, -3))
     return true
-  const source = pattern
-    .split(/(\*\*|\*)/)
-    .map(part => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')))
-    .join('')
-  return new RegExp(`^${source}$`).test(pathname)
+
+  const tokens = tokenizeGlob(pattern)
+  const tokenCount = tokens.length
+  let dp = new Uint8Array(tokenCount + 1)
+  dp[0] = 1
+  for (let j = 1; j <= tokenCount; j++) {
+    const tok = tokens[j - 1]!
+    if (dp[j - 1] && (tok.kind === 'any' || tok.kind === 'seg'))
+      dp[j] = 1
+  }
+
+  for (let i = 0; i < pathname.length; i++) {
+    const ch = pathname[i]!
+    const next = new Uint8Array(tokenCount + 1)
+    for (let j = 1; j <= tokenCount; j++) {
+      const tok = tokens[j - 1]!
+      if (tok.kind === 'lit') {
+        if (dp[j - 1] && tok.ch === ch)
+          next[j] = 1
+      }
+      else if (tok.kind === 'seg') {
+        if (next[j - 1] || (ch !== '/' && dp[j]))
+          next[j] = 1
+      }
+      else {
+        if (next[j - 1] || dp[j])
+          next[j] = 1
+      }
+    }
+    dp = next
+  }
+
+  return dp[tokenCount] === 1
 }
 
 /** Is automatic injection on, and does it apply to this path? */
@@ -91,6 +154,90 @@ function alreadyCarries(html: string, tags: AnalyticsHeadTag[]): boolean {
   })
 }
 
+const RAW_TEXT_TAGS = new Set(['script', 'style', 'title', 'textarea'])
+
+function skipTagAttributes(html: string, start: number): number {
+  let i = start
+  const len = html.length
+  while (i < len) {
+    const ch = html[i]!
+    if (ch === '"' || ch === '\'') {
+      const quote = ch
+      i++
+      while (i < len && html[i] !== quote)
+        i++
+      if (i < len)
+        i++
+      continue
+    }
+    if (ch === '>')
+      return i + 1
+    i++
+  }
+  return len
+}
+
+/**
+ * Locate the document's real `</head>` closing tag while ignoring `</head>`
+ * substrings inside HTML comments (`<!-- ... -->`), `<script>`, `<style>`,
+ * `<title>`, `<textarea>`, or quoted HTML attributes.
+ */
+function findHeadCloseIndex(html: string): number {
+  const len = html.length
+  let i = 0
+
+  while (i < len) {
+    const lt = html.indexOf('<', i)
+    if (lt === -1)
+      return -1
+
+    // HTML comment <!-- ... -->
+    if (html.startsWith('<!--', lt)) {
+      const endComment = html.indexOf('-->', lt + 4)
+      if (endComment === -1)
+        return -1
+      i = endComment + 3
+      continue
+    }
+
+    // Closing tag </...>
+    if (html[lt + 1] === '/') {
+      const closeMatch = /^<\/([a-z][a-z0-9-]*)\s*>/i.exec(html.slice(lt, lt + 32))
+      if (closeMatch) {
+        if (closeMatch[1]!.toLowerCase() === 'head')
+          return lt
+        i = lt + closeMatch[0].length
+        continue
+      }
+      i = lt + 2
+      continue
+    }
+
+    // Opening tag <name ...>
+    const openMatch = /^<([a-z][a-z0-9-]*)(?=[\s/>]|$)/i.exec(html.slice(lt, lt + 32))
+    if (openMatch) {
+      const tagName = openMatch[1]!.toLowerCase()
+      const afterOpen = skipTagAttributes(html, lt + openMatch[0].length)
+      if (RAW_TEXT_TAGS.has(tagName)) {
+        // Advance past matching </tagName> so literal `</head>` inside scripts/styles is ignored
+        const endRe = new RegExp(`</${tagName}\\s*>`, 'gi')
+        endRe.lastIndex = afterOpen
+        const endMatch = endRe.exec(html)
+        if (!endMatch)
+          return -1
+        i = endMatch.index + endMatch[0].length
+        continue
+      }
+      i = afterOpen
+      continue
+    }
+
+    i = lt + 1
+  }
+
+  return -1
+}
+
 /**
  * Put the tags before the document's `</head>`. Leaves the page as it is when
  * there are no tags, no `</head>`, or the page already loads the script.
@@ -100,7 +247,7 @@ export function insertAnalyticsHead(html: string, tags: AnalyticsHeadTag[]): Ana
     return { outcome: 'no-tags', html }
   if (alreadyCarries(html, tags))
     return { outcome: 'duplicate', html }
-  const close = html.search(/<\/head\s*>/i)
+  const close = findHeadCloseIndex(html)
   if (close < 0)
     return { outcome: 'no-head', html }
   return { outcome: 'injected', html: `${html.slice(0, close)}${renderHeadTags(tags)}\n${html.slice(close)}` }

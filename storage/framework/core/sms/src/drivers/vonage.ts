@@ -20,8 +20,9 @@ import type {
 
 const API_BASE = 'https://rest.nexmo.com'
 const MESSAGES_API_BASE = 'https://api.nexmo.com/v1/messages'
-const _VERIFY_API_BASE = 'https://api.nexmo.com/verify'
 const VERIFY_V2_API_BASE = 'https://api.nexmo.com/v2/verify'
+const DEFAULT_VONAGE_BULK_CONCURRENCY = 20
+const VONAGE_FETCH_TIMEOUT_MS = 15_000
 
 export class VonageDriver implements SmsDriver, SmsVerificationDriver {
   private config: VonageConfig
@@ -135,6 +136,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
     })
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Vonage SMS API error: ${response.status}`)
     }
 
@@ -254,12 +256,25 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
   }
 
   /**
-   * Send multiple SMS messages
+   * Send multiple SMS messages with bounded concurrency (default 20)
    */
-  async sendBulk(messages: SmsMessage[]): Promise<SmsSendResult[]> {
-    return Promise.all(
-      messages.map(msg => this.send(msg)),
-    )
+  async sendBulk(messages: SmsMessage[], options?: { concurrency?: number }): Promise<SmsSendResult[]> {
+    const rawLimit = options?.concurrency ?? DEFAULT_VONAGE_BULK_CONCURRENCY
+    const limit = Number.isFinite(rawLimit) && rawLimit >= 1
+      ? Math.floor(rawLimit)
+      : DEFAULT_VONAGE_BULK_CONCURRENCY
+    const results: SmsSendResult[] = Array.from({ length: messages.length })
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(limit, messages.length) }, async () => {
+      while (true) {
+        const index = cursor++
+        if (index >= messages.length)
+          break
+        results[index] = await this.send(messages[index]!)
+      }
+    })
+    await Promise.all(workers)
+    return results
   }
 
   /**
@@ -283,6 +298,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
     })
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Vonage message status API error: ${response.status}`)
     }
 
@@ -314,9 +330,12 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: body.toString(),
+        redirect: 'error',
+        signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
       })
 
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {})
         throw new Error(`Vonage number insight API error: ${response.status}`)
       }
 
@@ -353,9 +372,12 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
 
     const response = await fetch(`${API_BASE}/account/get-balance`, {
       headers: { Authorization: `Basic ${auth}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
     })
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Vonage balance API error: ${response.status}`)
     }
 
@@ -410,6 +432,8 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
       })
 
       const data = await response.json() as VonageVerifyResponse
@@ -468,6 +492,8 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
           method: 'POST',
           headers,
           body: JSON.stringify({ code: request.code }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
         },
       )
 
@@ -514,7 +540,10 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       const response = await fetch(`${VERIFY_V2_API_BASE}/${encodeURIComponent(verificationId)}`, {
         method: 'DELETE',
         headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
       })
+      await response.body?.cancel().catch(() => {})
 
       return response.ok
     }

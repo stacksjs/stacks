@@ -268,6 +268,7 @@ export async function* streamChatEvents(
   options: ChatCompletionOptions & { driverConfig?: Partial<OllamaDriverConfig> } = {},
 ): AsyncGenerator<AIStreamEvent> {
   const config = { ...getConfig(), ...options.driverConfig }
+  const startedAt = Date.now()
   const body = chatRequest(messages, options, true)
   const response = await fetch(`${config.host}/api/chat`, {
     method: 'POST',
@@ -313,6 +314,17 @@ export async function* streamChatEvents(
     }
   }
 
+  recordUsage({
+    provider: 'ollama',
+    model,
+    promptTokens: usage?.promptTokens ?? 0,
+    completionTokens: usage?.completionTokens ?? 0,
+    totalTokens: usage?.totalTokens ?? 0,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    ...(options.usageMetadata ? { metadata: options.usageMetadata } : {}),
+  })
+
   yield {
     type: 'done',
     result: {
@@ -350,6 +362,7 @@ export async function generate(
     raw?: boolean
     format?: 'json'
     images?: string[]
+    signal?: AbortSignal
   } = {},
 ): Promise<AIResult> {
   const config = getConfig()
@@ -357,6 +370,7 @@ export async function generate(
   const response = await fetch(`${config.host}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: options.signal ?? AbortSignal.timeout(60_000),
     body: JSON.stringify({
       model: options.model || config.model,
       prompt,
@@ -439,6 +453,7 @@ export async function listModels(): Promise<Array<{
 
   const response = await fetch(`${config.host}/api/tags`, {
     method: 'GET',
+    signal: AbortSignal.timeout(15_000),
   })
 
   if (!response.ok) {
@@ -450,18 +465,25 @@ export async function listModels(): Promise<Array<{
   return data.models
 }
 
+const MAX_PULL_LINE_BYTES = 1024 * 1024
+
 /**
  * Pull a model from the library
  */
 export async function pullModel(
   name: string,
   onProgress?: (status: string, completed?: number, total?: number) => void,
+  options: { signal?: AbortSignal, timeoutMs?: number } = {},
 ): Promise<void> {
   const config = getConfig()
+  const timeoutMs = options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : 300_000
 
   const response = await fetch(`${config.host}/api/pull`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: options.signal ?? AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({ name, stream: true }),
   })
 
@@ -476,31 +498,52 @@ export async function pullModel(
   const decoder = new TextDecoder()
   let buffer = ''
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
-
-    for (const line of lines) {
-      if (!line.trim()) continue
-
-      try {
-        const data = JSON.parse(line) as { status?: string; completed?: number; total?: number; error?: string }
-        if (data.error)
-          throw new Error(`Ollama pull error: ${data.error}`)
-        if (onProgress) {
-          onProgress(data.status ?? '', data.completed, data.total)
-        }
-      }
-      catch (err) {
-        if (err instanceof Error && err.message.startsWith('Ollama pull error:'))
-          throw err
-        // Skip invalid JSON
-      }
+  const processLine = (line: string): void => {
+    if (!line.trim())
+      return
+    try {
+      const data = JSON.parse(line) as { status?: string, completed?: number, total?: number, error?: string }
+      if (data.error)
+        throw new Error(`Ollama pull error: ${data.error}`)
+      if (onProgress)
+        onProgress(data.status ?? '', data.completed, data.total)
     }
+    catch (err) {
+      if (err instanceof Error && err.message.startsWith('Ollama pull error:'))
+        throw err
+      // Skip invalid JSON
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+      if (buffer.length > MAX_PULL_LINE_BYTES)
+        throw new Error('Ollama pull error: response line exceeded maximum buffer size')
+
+      for (const line of lines)
+        processLine(line)
+    }
+
+    buffer += decoder.decode()
+    if (buffer.length > MAX_PULL_LINE_BYTES)
+      throw new Error('Ollama pull error: response line exceeded maximum buffer size')
+    if (buffer.trim())
+      processLine(buffer)
+  }
+  finally {
+    try {
+      await reader.cancel()
+    }
+    catch {
+      // Ignore cancel errors on already-closed streams.
+    }
+    reader.releaseLock()
   }
 }
 
@@ -513,6 +556,7 @@ export async function deleteModel(name: string): Promise<void> {
   const response = await fetch(`${config.host}/api/delete`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({ name }),
   })
 
@@ -525,7 +569,7 @@ export async function deleteModel(name: string): Promise<void> {
 /**
  * Show model information
  */
-export async function showModel(_name: string): Promise<{
+export async function showModel(name: string): Promise<{
   modelfile: string
   parameters: string
   template: string
@@ -542,7 +586,8 @@ export async function showModel(_name: string): Promise<{
   const response = await fetch(`${config.host}/api/show`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: _name }),
+    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify({ name }),
   })
 
   if (!response.ok) {
@@ -562,6 +607,7 @@ export async function isRunning(): Promise<boolean> {
   try {
     const response = await fetch(`${config.host}/api/tags`, {
       method: 'GET',
+      signal: AbortSignal.timeout(5_000),
     })
     return response.ok
   }

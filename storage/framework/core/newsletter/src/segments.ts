@@ -321,15 +321,47 @@ export async function resolveCampaignRecipients(
     return []
 
   const excludedSubscriberIds = new Set<number>()
-  for (const excludeListId of filter.excludeListIds ?? []) {
+  const excludeListIds = filter.excludeListIds ?? []
+  const BATCH_SIZE = 500
+  for (let i = 0; i < excludeListIds.length; i += BATCH_SIZE) {
+    const batch = excludeListIds.slice(i, i + BATCH_SIZE)
     const excludedRows = await db
       .selectFrom('email_list_subscribers')
       .select(['subscriber_id'])
-      .where('email_list_id', '=', excludeListId)
+      .where('email_list_id', 'in', batch)
       .where('status', 'in', ['subscribed', 'pending'])
       .execute() as Array<{ subscriber_id: number }>
     for (const row of excludedRows)
       excludedSubscriberIds.add(Number(row.subscriber_id))
+  }
+
+  interface SubscriberLookupRow {
+    id: number
+    email: string
+    status: string
+    source?: string | null
+    created_at?: string | null
+    tags?: unknown
+    attributes?: unknown
+    metadata?: unknown
+  }
+
+  const candidateSubscriberIds = [...new Set(
+    pivots
+      .map(pivot => Number(pivot.subscriber_id))
+      .filter(subscriberId => !excludedSubscriberIds.has(subscriberId)),
+  )]
+
+  const subscriberById = new Map<number, SubscriberLookupRow>()
+  for (let i = 0; i < candidateSubscriberIds.length; i += BATCH_SIZE) {
+    const batch = candidateSubscriberIds.slice(i, i + BATCH_SIZE)
+    const subscriberRows = await db
+      .selectFrom('subscribers')
+      .selectAll()
+      .where('id', 'in', batch)
+      .execute() as SubscriberLookupRow[]
+    for (const row of subscriberRows)
+      subscriberById.set(Number(row.id), row)
   }
 
   const seenEmails = new Set<string>()
@@ -340,21 +372,7 @@ export async function resolveCampaignRecipients(
     if (excludedSubscriberIds.has(subscriberId))
       continue
 
-    const subscriber = await db
-      .selectFrom('subscribers')
-      .selectAll()
-      .where('id', '=', subscriberId)
-      .executeTakeFirst() as {
-      id: number
-      email: string
-      status: string
-      source?: string | null
-      created_at?: string | null
-      tags?: unknown
-      attributes?: unknown
-      metadata?: unknown
-    } | undefined
-
+    const subscriber = subscriberById.get(subscriberId)
     if (!subscriber)
       continue
     if (subscriber.status === 'unsubscribed' || subscriber.status === 'bounced' || subscriber.status === 'complained')

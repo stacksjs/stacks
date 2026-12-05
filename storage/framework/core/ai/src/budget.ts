@@ -52,6 +52,17 @@ const customPricing = new Map<string, ModelPricingRate>()
 export function registerModelPricing(model: string, rates: ModelPricingRate): void {
   if (!model || !model.trim())
     throw new Error('Model name is required to register pricing')
+  if (
+    !rates
+    || typeof rates.inputPerMillion !== 'number'
+    || !Number.isFinite(rates.inputPerMillion)
+    || rates.inputPerMillion < 0
+    || typeof rates.outputPerMillion !== 'number'
+    || !Number.isFinite(rates.outputPerMillion)
+    || rates.outputPerMillion < 0
+  ) {
+    throw new RangeError('Model pricing rates must be finite non-negative numbers')
+  }
   customPricing.set(model.trim().toLowerCase(), {
     inputPerMillion: rates.inputPerMillion,
     outputPerMillion: rates.outputPerMillion,
@@ -189,8 +200,19 @@ export interface AIBudgetGuardOptions {
   defaultTenant?: string
   /** Custom extractor for tenant id from a `UsageRecord`. */
   resolveTenant?: (record: UsageRecord) => string | undefined
+  /** Maximum number of tenant entries retained by the default in-memory store. Default: 10,000. */
+  maxTenants?: number
   /** Clock function for deterministic testing. Default: `Date.now`. */
   now?: () => number
+}
+
+export interface BudgetReservation {
+  readonly id: string
+  readonly tenantId: string
+  readonly costUsd: number
+  readonly tokens: number
+  /** Release this in-flight reservation (idempotent). */
+  release: () => void
 }
 
 export interface BudgetRecordInput {
@@ -211,16 +233,30 @@ export class BudgetGuard {
   private readonly maxCostUsd?: number
   private readonly maxTokens?: number
   private readonly windowMs?: number
+  private readonly maxTenants: number
   private readonly store: BudgetStore
   private readonly defaultTenant: string
   private readonly resolveTenant: (record: UsageRecord) => string | undefined
   private readonly now: () => number
+  private readonly reservations = new Map<string, { tenantId: string, costUsd: number, tokens: number }>()
+  private readonly reservedByTenant = new Map<string, { costUsd: number, tokens: number }>()
+  private nextReservationSeq = 0
   private unregisterUsage?: () => void
 
   constructor(options: AIBudgetGuardOptions = {}) {
+    if (options.maxCostUsd !== undefined && (typeof options.maxCostUsd !== 'number' || !Number.isFinite(options.maxCostUsd) || options.maxCostUsd < 0))
+      throw new RangeError('maxCostUsd must be a finite non-negative number')
+    if (options.maxTokens !== undefined && (typeof options.maxTokens !== 'number' || !Number.isFinite(options.maxTokens) || options.maxTokens < 0))
+      throw new RangeError('maxTokens must be a finite non-negative number')
+    if (options.windowMs !== undefined && (typeof options.windowMs !== 'number' || !Number.isFinite(options.windowMs) || options.windowMs <= 0))
+      throw new RangeError('windowMs must be a finite positive number')
+    if (options.maxTenants !== undefined && (typeof options.maxTenants !== 'number' || !Number.isFinite(options.maxTenants) || options.maxTenants < 1))
+      throw new RangeError('maxTenants must be a finite number >= 1')
+
     this.maxCostUsd = options.maxCostUsd
     this.maxTokens = options.maxTokens
     this.windowMs = options.windowMs
+    this.maxTenants = options.maxTenants !== undefined ? Math.floor(options.maxTenants) : 10_000
     this.defaultTenant = options.defaultTenant ?? 'default'
     this.now = options.now ?? Date.now
     this.resolveTenant = options.resolveTenant ?? ((record: UsageRecord) => {
@@ -235,10 +271,40 @@ export class BudgetGuard {
     }
     else {
       const map = new Map<string, BudgetUsageSnapshot>()
+      const maxTenants = this.maxTenants
+      const evictOverflow = (): void => {
+        if (map.size <= maxTenants)
+          return
+        if (this.windowMs !== undefined) {
+          const ts = this.now()
+          for (const [key, snap] of map.entries()) {
+            if (ts - snap.windowStartedAt >= this.windowMs)
+              map.delete(key)
+          }
+        }
+        while (map.size > maxTenants) {
+          const oldest = map.keys().next().value
+          if (oldest === undefined)
+            break
+          map.delete(oldest)
+        }
+      }
       this.store = {
-        get: key => map.get(key),
-        set: (key, val) => { map.set(key, val) },
-        delete: key => { map.delete(key) },
+        get: (key) => {
+          const val = map.get(key)
+          if (val !== undefined) {
+            // Refresh LRU recency
+            map.delete(key)
+            map.set(key, val)
+          }
+          return val
+        },
+        set: (key, val) => {
+          map.delete(key)
+          map.set(key, val)
+          evictOverflow()
+        },
+        delete: (key) => { map.delete(key) },
         clear: () => { map.clear() },
       }
     }
@@ -256,6 +322,10 @@ export class BudgetGuard {
         })
       })
     }
+  }
+
+  private getReservedTotals(tenantId: string): { costUsd: number, tokens: number } {
+    return this.reservedByTenant.get(tenantId) ?? { costUsd: 0, tokens: 0 }
   }
 
   private freshSnapshot(tenantId: string): BudgetUsageSnapshot {
@@ -290,13 +360,27 @@ export class BudgetGuard {
     totalTokens: number
   }): BudgetUsageSnapshot {
     const current = this.getActiveSnapshot(entry.tenantId)
+    const safeCost = nonNegativeFinite(entry.costUsd)
+    const safePrompt = nonNegativeFinite(entry.promptTokens)
+    const safeCompletion = nonNegativeFinite(entry.completionTokens)
+    const safeTotalRaw = nonNegativeFinite(entry.totalTokens)
+    const safeTotal = safeTotalRaw === 0 && (safePrompt > 0 || safeCompletion > 0)
+      ? (safePrompt + safeCompletion)
+      : safeTotalRaw
+
+    const baseCost = nonNegativeFinite(current.costUsd)
+    const basePrompt = nonNegativeFinite(current.promptTokens)
+    const baseCompletion = nonNegativeFinite(current.completionTokens)
+    const baseTotal = nonNegativeFinite(current.totalTokens)
+    const baseRequests = nonNegativeFinite(current.requests)
+
     const updated: BudgetUsageSnapshot = {
       tenantId: entry.tenantId,
-      costUsd: Math.round((current.costUsd + entry.costUsd) * 1e10) / 1e10,
-      promptTokens: current.promptTokens + entry.promptTokens,
-      completionTokens: current.completionTokens + entry.completionTokens,
-      totalTokens: current.totalTokens + entry.totalTokens,
-      requests: current.requests + 1,
+      costUsd: Math.round((baseCost + safeCost) * 1e10) / 1e10,
+      promptTokens: basePrompt + safePrompt,
+      completionTokens: baseCompletion + safeCompletion,
+      totalTokens: baseTotal + safeTotal,
+      requests: baseRequests + 1,
       windowStartedAt: current.windowStartedAt,
     }
     this.store.set(entry.tenantId, updated)
@@ -304,17 +388,21 @@ export class BudgetGuard {
   }
 
   /**
-   * Assert that `tenantId` is within budget (optionally accounting for an
-   * upcoming estimated call). Throws {@link AIBudgetExceededError} if over limit.
+   * Assert that `tenantId` is within budget (accounting for active in-flight
+   * reservations and an optional upcoming estimate). Throws
+   * {@link AIBudgetExceededError} if over limit.
    */
   check(tenantId = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
     const snap = this.getActiveSnapshot(tenantId)
+    const reserved = this.getReservedTotals(tenantId)
     const estCost = nonNegativeFinite(estimate?.costUsd)
     const estTokens = nonNegativeFinite(estimate?.tokens)
-    const projectedCost = snap.costUsd + estCost
-    const projectedTokens = snap.totalTokens + estTokens
+    const committedCost = Math.round((snap.costUsd + reserved.costUsd) * 1e10) / 1e10
+    const committedTokens = snap.totalTokens + reserved.tokens
+    const projectedCost = Math.round((committedCost + estCost) * 1e10) / 1e10
+    const projectedTokens = committedTokens + estTokens
 
-    if (this.maxCostUsd !== undefined && (snap.costUsd >= this.maxCostUsd || (estCost > 0 && projectedCost > this.maxCostUsd))) {
+    if (this.maxCostUsd !== undefined && (committedCost >= this.maxCostUsd || (estCost > 0 && projectedCost > this.maxCostUsd))) {
       throw new AIBudgetExceededError({
         tenantId,
         limitType: 'cost',
@@ -323,7 +411,7 @@ export class BudgetGuard {
       })
     }
 
-    if (this.maxTokens !== undefined && (snap.totalTokens >= this.maxTokens || (estTokens > 0 && projectedTokens > this.maxTokens))) {
+    if (this.maxTokens !== undefined && (committedTokens >= this.maxTokens || (estTokens > 0 && projectedTokens > this.maxTokens))) {
       throw new AIBudgetExceededError({
         tenantId,
         limitType: 'tokens',
@@ -331,6 +419,55 @@ export class BudgetGuard {
         limit: this.maxTokens,
       })
     }
+  }
+
+  /**
+   * Atomically check and reserve budget for an in-flight request so concurrent
+   * callers cannot bypass limits before actual usage is recorded. Always call
+   * `reservation.release()` (or `guard.release(reservation)`) in a `finally` block.
+   */
+  reserve(tenantId = this.defaultTenant, estimate: { costUsd?: number, tokens?: number } = {}): BudgetReservation {
+    this.check(tenantId, estimate)
+    const costUsd = nonNegativeFinite(estimate.costUsd)
+    const tokens = nonNegativeFinite(estimate.tokens)
+    const id = `res_${++this.nextReservationSeq}`
+
+    this.reservations.set(id, { tenantId, costUsd, tokens })
+    const prev = this.reservedByTenant.get(tenantId) ?? { costUsd: 0, tokens: 0 }
+    this.reservedByTenant.set(tenantId, {
+      costUsd: Math.round((prev.costUsd + costUsd) * 1e10) / 1e10,
+      tokens: prev.tokens + tokens,
+    })
+
+    return {
+      id,
+      tenantId,
+      costUsd,
+      tokens,
+      release: () => {
+        this.release(id)
+      },
+    }
+  }
+
+  /** Release an active in-flight reservation by id or handle (idempotent). */
+  release(reservationOrId: string | BudgetReservation): boolean {
+    const id = typeof reservationOrId === 'string' ? reservationOrId : reservationOrId.id
+    const existing = this.reservations.get(id)
+    if (!existing)
+      return false
+    this.reservations.delete(id)
+
+    const prev = this.reservedByTenant.get(existing.tenantId)
+    if (prev) {
+      const nextCost = Math.max(0, Math.round((prev.costUsd - existing.costUsd) * 1e10) / 1e10)
+      const nextTokens = Math.max(0, prev.tokens - existing.tokens)
+      if (nextCost === 0 && nextTokens === 0)
+        this.reservedByTenant.delete(existing.tenantId)
+      else
+        this.reservedByTenant.set(existing.tenantId, { costUsd: nextCost, tokens: nextTokens })
+    }
+    return true
   }
 
   /**
@@ -384,18 +521,28 @@ export class BudgetGuard {
   /** Return remaining cost & token allowance for a tenant (`null` when unlimited). */
   remaining(tenantId = this.defaultTenant): BudgetRemaining {
     const snap = this.getActiveSnapshot(tenantId)
+    const reserved = this.getReservedTotals(tenantId)
     return {
-      costUsd: this.maxCostUsd !== undefined ? Math.max(0, Math.round((this.maxCostUsd - snap.costUsd) * 1e10) / 1e10) : null,
-      tokens: this.maxTokens !== undefined ? Math.max(0, this.maxTokens - snap.totalTokens) : null,
+      costUsd: this.maxCostUsd !== undefined ? Math.max(0, Math.round((this.maxCostUsd - snap.costUsd - reserved.costUsd) * 1e10) / 1e10) : null,
+      tokens: this.maxTokens !== undefined ? Math.max(0, this.maxTokens - snap.totalTokens - reserved.tokens) : null,
     }
   }
 
-  /** Reset recorded usage for one tenant or all tenants. */
+  /** Reset recorded usage and active reservations for one tenant or all tenants. */
   reset(tenantId?: string): void {
-    if (tenantId !== undefined)
+    if (tenantId !== undefined) {
       this.store.delete(tenantId)
-    else
+      this.reservedByTenant.delete(tenantId)
+      for (const [id, res] of this.reservations.entries()) {
+        if (res.tenantId === tenantId)
+          this.reservations.delete(id)
+      }
+    }
+    else {
       this.store.clear()
+      this.reservations.clear()
+      this.reservedByTenant.clear()
+    }
   }
 
   /** Detach automatic `onUsage()` subscription. */

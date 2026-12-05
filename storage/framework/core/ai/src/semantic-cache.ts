@@ -15,10 +15,32 @@ export interface SemanticCacheOptions {
   maxEntries?: number
   /** Optional time-to-live in milliseconds for cache entries. */
   ttlMs?: number
+  /** Optional default tenant/partition scope for exact and semantic lookups. */
+  scope?: string
+  /** Alias for `scope`. */
+  namespace?: string
   /** Optional embedding function used for semantic lookup and storage. */
   embedder?: (text: string) => Promise<number[]> | number[]
   /** Clock function for deterministic testing. Default: `Date.now`. */
   now?: () => number
+}
+
+export interface SemanticCacheScopeOptions {
+  /** Partition scope enforced on both exact and semantic lookups. */
+  scope?: string
+  /** Alias for `scope`. */
+  namespace?: string
+}
+
+export interface SemanticCacheWrapOptions<TArgs extends unknown[] = unknown[]> extends SemanticCacheScopeOptions {
+  /** Derive a custom cache key from `(prompt, ...rest)`. */
+  keyExtractor?: (prompt: string, ...rest: TArgs) => string
+  /** Derive a tenant/partition scope from `(prompt, ...rest)`. */
+  scopeExtractor?: (prompt: string, ...rest: TArgs) => string | undefined
+  /** Optional per-wrapper TTL override in milliseconds. */
+  ttlMs?: number
+  /** Optional per-wrapper similarity threshold override. */
+  threshold?: number
 }
 
 export interface SemanticCacheHit<T = string> {
@@ -39,30 +61,91 @@ export interface SemanticCacheStats {
 }
 
 export interface SemanticCache<T = string> {
-  get: (key: string, options?: { embedding?: number[], threshold?: number }) => Promise<SemanticCacheHit<T> | undefined>
-  set: (key: string, value: T, options?: { embedding?: number[], ttlMs?: number }) => Promise<void>
-  wrap: <TArgs extends unknown[]>(fn: (prompt: string, ...rest: TArgs) => Promise<T> | T) => (prompt: string, ...rest: TArgs) => Promise<T>
+  get: (key: string, options?: SemanticCacheScopeOptions & { embedding?: number[], threshold?: number }) => Promise<SemanticCacheHit<T> | undefined>
+  set: (key: string, value: T, options?: SemanticCacheScopeOptions & { embedding?: number[], ttlMs?: number }) => Promise<void>
+  wrap: <TArgs extends unknown[]>(
+    fn: (prompt: string, ...rest: TArgs) => Promise<T> | T,
+    options?: SemanticCacheWrapOptions<TArgs>,
+  ) => (prompt: string, ...rest: TArgs) => Promise<T>
   stats: () => SemanticCacheStats
-  delete: (key: string) => boolean
+  delete: (key: string, options?: SemanticCacheScopeOptions) => boolean
   clear: () => void
 }
 
 interface CacheEntry<T> {
   hash: string
+  scope: string
   key: string
   value: T
   embedding?: number[]
   expiresAt?: number
 }
 
-function hashPrompt(key: string): string {
-  return createHash('sha256').update(key).digest('hex')
+function hashPrompt(scope: string, key: string): string {
+  return createHash('sha256').update(`${scope.length}:${scope}\0${key}`).digest('hex')
+}
+
+function canonicalizeValue(value: unknown, seen = new WeakSet<object>()): string {
+  if (value === null)
+    return 'null'
+  if (value === undefined)
+    return 'undefined'
+  const type = typeof value
+  if (type === 'string' || type === 'number' || type === 'boolean')
+    return JSON.stringify(value)
+  if (type === 'bigint')
+    return `"${value}n"`
+  if (type === 'symbol')
+    return JSON.stringify(String(value))
+  if (type === 'function')
+    return `"[Function ${(value as { name?: string }).name || 'anonymous'}]"`
+
+  const obj = value as object
+  if (seen.has(obj))
+    return '"[Circular]"'
+  if (obj instanceof Date)
+    return JSON.stringify(`Date:${Number.isNaN(obj.getTime()) ? 'Invalid' : obj.toISOString()}`)
+  if (obj instanceof RegExp)
+    return JSON.stringify(`RegExp:${obj.toString()}`)
+  if (typeof AbortSignal !== 'undefined' && obj instanceof AbortSignal)
+    return '"[AbortSignal]"'
+
+  seen.add(obj)
+  try {
+    if (Array.isArray(obj))
+      return `[${obj.map(item => canonicalizeValue(item, seen)).join(',')}]`
+    if (obj instanceof Map) {
+      const entries = [...obj.entries()]
+        .map(([k, v]) => `${canonicalizeValue(k, seen)}:${canonicalizeValue(v, seen)}`)
+        .sort()
+      return `Map{${entries.join(',')}}`
+    }
+    if (obj instanceof Set) {
+      const items = [...obj.values()].map(v => canonicalizeValue(v, seen)).sort()
+      return `Set[${items.join(',')}]`
+    }
+
+    const record = obj as Record<string, unknown>
+    const keys = Object.keys(record).sort()
+    const parts: string[] = []
+    for (const k of keys) {
+      const v = record[k]
+      if (v === undefined)
+        continue
+      parts.push(`${JSON.stringify(k)}:${canonicalizeValue(v, seen)}`)
+    }
+    return `{${parts.join(',')}}`
+  }
+  finally {
+    seen.delete(obj)
+  }
 }
 
 export function createSemanticCache<T = string>(options: SemanticCacheOptions = {}): SemanticCache<T> {
   const defaultThreshold = Number.isFinite(options.threshold) ? options.threshold! : 0.92
   const maxEntries = Number.isFinite(options.maxEntries) ? Math.max(1, Math.floor(options.maxEntries!)) : 500
   const defaultTtlMs = options.ttlMs !== undefined && Number.isFinite(options.ttlMs) ? options.ttlMs : undefined
+  const defaultScope = options.scope ?? options.namespace ?? ''
   const embedder = options.embedder
   const now = options.now ?? Date.now
 
@@ -73,6 +156,10 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   let semanticHits = 0
   let misses = 0
   let evictions = 0
+
+  function resolveScope(scopeOptions?: SemanticCacheScopeOptions): string {
+    return scopeOptions?.scope ?? scopeOptions?.namespace ?? defaultScope
+  }
 
   function isExpired(entry: CacheEntry<T>, timestamp: number): boolean {
     return entry.expiresAt !== undefined && timestamp >= entry.expiresAt
@@ -103,10 +190,11 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
   async function get(
     key: string,
-    getOptions: { embedding?: number[], threshold?: number } = {},
+    getOptions: SemanticCacheScopeOptions & { embedding?: number[], threshold?: number } = {},
   ): Promise<SemanticCacheHit<T> | undefined> {
     const timestamp = now()
-    const hash = hashPrompt(key)
+    const scope = resolveScope(getOptions)
+    const hash = hashPrompt(scope, key)
 
     // 1. O(1) exact-hash fast path (never calls embedder!)
     const exact = entries.get(hash)
@@ -126,7 +214,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
       }
     }
 
-    // 2. Cosine-similarity lookup across cached embeddings
+    // 2. Cosine-similarity lookup across cached embeddings within the SAME scope
     const queryEmbedding = await resolveEmbedding(key, getOptions.embedding)
     if (queryEmbedding && queryEmbedding.length > 0) {
       const threshold = getOptions.threshold !== undefined && Number.isFinite(getOptions.threshold)
@@ -141,6 +229,8 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
           expiredHashes.push(entry.hash)
           continue
         }
+        if (entry.scope !== scope)
+          continue
         if (!entry.embedding || entry.embedding.length !== queryEmbedding.length)
           continue
         const sim = cosineSimilarity(queryEmbedding, entry.embedding)
@@ -172,17 +262,26 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   async function set(
     key: string,
     value: T,
-    setOptions: { embedding?: number[], ttlMs?: number } = {},
+    setOptions: SemanticCacheScopeOptions & { embedding?: number[], ttlMs?: number } = {},
   ): Promise<void> {
-    const hash = hashPrompt(key)
-    const embedding = await resolveEmbedding(key, setOptions.embedding)
+    const scope = resolveScope(setOptions)
+    const hash = hashPrompt(scope, key)
     const ttl = setOptions.ttlMs !== undefined && Number.isFinite(setOptions.ttlMs)
       ? setOptions.ttlMs
       : defaultTtlMs
+
+    // Never insert immediately-expired entries when ttlMs <= 0
+    if (ttl !== undefined && ttl <= 0) {
+      entries.delete(hash)
+      return
+    }
+
+    const embedding = await resolveEmbedding(key, setOptions.embedding)
     const expiresAt = ttl !== undefined ? now() + ttl : undefined
 
     const entry: CacheEntry<T> = {
       hash,
+      scope,
       key,
       value,
       ...(embedding ? { embedding } : {}),
@@ -196,9 +295,31 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
   function wrap<TArgs extends unknown[]>(
     fn: (prompt: string, ...rest: TArgs) => Promise<T> | T,
+    wrapOptions: SemanticCacheWrapOptions<TArgs> = {},
   ): (prompt: string, ...rest: TArgs) => Promise<T> {
     return async (prompt: string, ...rest: TArgs): Promise<T> => {
-      const hash = hashPrompt(prompt)
+      const baseScope = wrapOptions.scopeExtractor
+        ? (wrapOptions.scopeExtractor(prompt, ...rest) ?? resolveScope(wrapOptions))
+        : resolveScope(wrapOptions)
+
+      let cacheKey: string
+      let effectiveScope = baseScope
+      if (wrapOptions.keyExtractor) {
+        cacheKey = wrapOptions.keyExtractor(prompt, ...rest)
+      }
+      else if (rest.length > 0) {
+        // Fold canonicalized `...rest` into both exact key and semantic partition
+        // so calls with different options/tenants never collide on exact OR semantic lookups.
+        const argsCanonical = canonicalizeValue(rest)
+        const argsHash = createHash('sha256').update(argsCanonical).digest('hex')
+        cacheKey = `${prompt}\0args:${argsHash}`
+        effectiveScope = `${baseScope}\0args:${argsHash}`
+      }
+      else {
+        cacheKey = prompt
+      }
+
+      const hash = hashPrompt(effectiveScope, cacheKey)
       const timestamp = now()
       const exact = entries.get(hash)
       if (exact && !isExpired(exact, timestamp)) {
@@ -209,12 +330,20 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
       // Compute embedding once on exact miss so both semantic lookup and set reuse it
       const embedding = embedder ? await embedder(prompt) : undefined
-      const hit = await get(prompt, { embedding })
+      const hit = await get(cacheKey, {
+        scope: effectiveScope,
+        embedding,
+        ...(wrapOptions.threshold !== undefined ? { threshold: wrapOptions.threshold } : {}),
+      })
       if (hit)
         return hit.value
 
       const computed = await fn(prompt, ...rest)
-      await set(prompt, computed, { embedding })
+      await set(cacheKey, computed, {
+        scope: effectiveScope,
+        embedding,
+        ...(wrapOptions.ttlMs !== undefined ? { ttlMs: wrapOptions.ttlMs } : {}),
+      })
       return computed
     }
   }
@@ -233,8 +362,9 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
     }
   }
 
-  function remove(key: string): boolean {
-    return entries.delete(hashPrompt(key))
+  function remove(key: string, deleteOptions: SemanticCacheScopeOptions = {}): boolean {
+    const scope = resolveScope(deleteOptions)
+    return entries.delete(hashPrompt(scope, key))
   }
 
   function clear(): void {

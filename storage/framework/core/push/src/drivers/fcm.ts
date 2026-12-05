@@ -65,7 +65,7 @@ export function configure(options: FCMConfig): void {
 /** Forget what `configure()` set. For tests, and for a process that rotates keys. */
 export function resetConfiguration(): void {
   config = {}
-  accessTokens.clear()
+  clearAccessTokens()
 }
 
 /**
@@ -189,14 +189,17 @@ export async function buildServiceAccountAssertion(
  */
 const accessTokens = new Map<string, { token: string, expiresAt: number }>()
 const inFlightTokens = new Map<string, Promise<string>>()
+const MAX_ACCESS_TOKENS = 500
 const MAX_MULTICAST_CONCURRENCY = 25
 const FCM_FETCH_TIMEOUT_MS = 15_000
+let tokenGeneration = 0
 
 /** Renew this long before Google's expiry, so a token never lapses mid-request. */
 const TOKEN_EXPIRY_MARGIN_MS = 60_000
 
-/** Forget every cached access token. For tests, and after rotating a key. */
+/** Forget every cached access token and invalidate in-flight exchanges. For tests, and after rotating a key. */
 export function clearAccessTokens(): void {
+  tokenGeneration++
   accessTokens.clear()
   inFlightTokens.clear()
 }
@@ -204,6 +207,35 @@ export function clearAccessTokens(): void {
 function tokenCacheKey(clientEmail: string, privateKey: string): string {
   const keyDigest = createHash('sha256').update(privateKey).digest('hex').slice(0, 16)
   return `${clientEmail}:${keyDigest}`
+}
+
+function evictAccessToken(credentials: FCMConfig, failedToken?: string): void {
+  if (!credentials.serviceAccount)
+    return
+  const cacheKey = tokenCacheKey(credentials.serviceAccount.clientEmail, credentials.serviceAccount.privateKey)
+  const existing = accessTokens.get(cacheKey)
+  if (!existing)
+    return
+  if (failedToken === undefined || existing.token === failedToken)
+    accessTokens.delete(cacheKey)
+}
+
+function storeAccessToken(cacheKey: string, token: string, expiresAt: number): void {
+  accessTokens.delete(cacheKey)
+  accessTokens.set(cacheKey, { token, expiresAt })
+  if (accessTokens.size > MAX_ACCESS_TOKENS) {
+    const now = Date.now()
+    for (const [k, v] of accessTokens.entries()) {
+      if (v.expiresAt - TOKEN_EXPIRY_MARGIN_MS <= now)
+        accessTokens.delete(k)
+    }
+    while (accessTokens.size > MAX_ACCESS_TOKENS) {
+      const oldest = accessTokens.keys().next().value
+      if (oldest === undefined)
+        break
+      accessTokens.delete(oldest)
+    }
+  }
 }
 
 /**
@@ -218,13 +250,17 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
   const cacheKey = tokenCacheKey(clientEmail, privateKey)
 
   const cached = accessTokens.get(cacheKey)
-  if (cached && cached.expiresAt - TOKEN_EXPIRY_MARGIN_MS > Date.now())
+  if (cached && cached.expiresAt - TOKEN_EXPIRY_MARGIN_MS > Date.now()) {
+    accessTokens.delete(cacheKey)
+    accessTokens.set(cacheKey, cached)
     return cached.token
+  }
 
   const pending = inFlightTokens.get(cacheKey)
   if (pending)
     return pending
 
+  const generation = tokenGeneration
   const exchange = (async (): Promise<string> => {
     const jwt = await buildServiceAccountAssertion(
       clientEmail,
@@ -242,15 +278,16 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
     })
 
     if (!tokenResponse.ok) {
+      await tokenResponse.body?.cancel().catch(() => {})
       throw new Error(`Failed to get access token: ${tokenResponse.status}`)
     }
 
     const tokenData = await tokenResponse.json() as { access_token: string, expires_in?: number }
     const lifetimeSeconds = Number(tokenData.expires_in)
-    accessTokens.set(cacheKey, {
-      token: tokenData.access_token,
-      expiresAt: Date.now() + (Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 ? lifetimeSeconds : 3600) * 1000,
-    })
+    const expiresAt = Date.now() + (Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 ? lifetimeSeconds : 3600) * 1000
+    // Skip caching stale tokens if configuration/tokens were reset while exchange was in flight
+    if (generation === tokenGeneration)
+      storeAccessToken(cacheKey, tokenData.access_token, expiresAt)
     return tokenData.access_token
   })()
 
@@ -259,7 +296,8 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
     return await exchange
   }
   finally {
-    inFlightTokens.delete(cacheKey)
+    if (inFlightTokens.get(cacheKey) === exchange)
+      inFlightTokens.delete(cacheKey)
   }
 }
 
@@ -366,6 +404,8 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
     })
 
     if (!response.ok) {
+      if (response.status === 401)
+        evictAccessToken(credentials, accessToken)
       const errorText = await response.text()
       log.error(`FCM v1 push failed: ${errorText}`)
       return {
@@ -464,6 +504,9 @@ async function setTopicSubscription(credentials: FCMConfig, token: string, topic
     signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
   })
   await response.body?.cancel().catch(() => {})
+
+  if (response.status === 401)
+    evictAccessToken(credentials, accessToken)
 
   // 409 on subscribe means the subscription already exists, which is the state
   // the caller asked for.

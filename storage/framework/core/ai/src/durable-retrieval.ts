@@ -90,6 +90,7 @@ export function createDurableRetrievalStore(options: { dialect: 'sqlite' | 'post
       }
       else {
         const terms = [...new Set(request.query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 12)
+        if (!terms.length) return []
         for (const term of terms) predicates.push(`LOWER(c.content) LIKE ${param(`%${term}%`)}`)
       }
       const top = param(limit)

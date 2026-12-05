@@ -145,10 +145,109 @@ export function referrerHost(referrer: string | null, ownHost: string): string |
   }
 }
 
-export interface RecordPageviewOptions {
+export interface ClientIpResolutionOptions {
+  /**
+   * Trusted reverse proxy IP addresses, IPv4 CIDR ranges (e.g. `'10.0.0.0/8'`),
+   * or predicate function. When provided, `X-Forwarded-For` is walked from
+   * right to left and the rightmost untrusted hop is returned.
+   */
+  trustedProxies?: readonly string[] | ((ip: string) => boolean)
+  /**
+   * Number of trusted proxy hops appending to `X-Forwarded-For` (default 1,
+   * meaning the rightmost entry is the peer observed by the edge proxy).
+   */
+  trustedProxyHops?: number
+}
+
+function parseIpv4Uint32(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4)
+    return null
+  let value = 0
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part))
+      return null
+    const octet = Number(part)
+    if (octet < 0 || octet > 255)
+      return null
+    value = (value * 256) + octet
+  }
+  return value >>> 0
+}
+
+function matchesTrustedProxyRule(ip: string, rule: string): boolean {
+  const normalizedIp = ip.trim().toLowerCase()
+  const normalizedRule = rule.trim().toLowerCase()
+  if (!normalizedRule)
+    return false
+  if (normalizedRule === '*')
+    return true
+  if (!normalizedRule.includes('/'))
+    return normalizedIp === normalizedRule
+
+  const [network, prefixStr] = normalizedRule.split('/')
+  if (!network || !prefixStr || !/^\d{1,2}$/.test(prefixStr))
+    return false
+  const prefix = Number(prefixStr)
+  if (prefix < 0 || prefix > 32)
+    return false
+  const ipInt = parseIpv4Uint32(normalizedIp)
+  const netInt = parseIpv4Uint32(network)
+  if (ipInt === null || netInt === null)
+    return false
+  const mask = prefix === 0 ? 0 : ((0xFFFFFFFF << (32 - prefix)) >>> 0)
+  return (ipInt & mask) === (netInt & mask)
+}
+
+const DEFAULT_PRIVATE_PROXY_RULES = [
+  '127.0.0.0/8',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '::1',
+]
+
+/**
+ * Extract the client IP from request headers using the rightmost untrusted hop
+ * of `X-Forwarded-For` so clients cannot spoof their IP by prepending entries.
+ */
+export function resolveClientIpFromHeaders(
+  headers: Headers,
+  options: ClientIpResolutionOptions = {},
+): string {
+  const xff = headers.get('x-forwarded-for')
+  if (xff) {
+    const hops = xff.split(',').map(part => part.trim()).filter(Boolean)
+    if (hops.length > 0) {
+      if (options.trustedProxies) {
+        const isTrusted = typeof options.trustedProxies === 'function'
+          ? options.trustedProxies
+          : (ip: string) => (options.trustedProxies as readonly string[]).some(rule => matchesTrustedProxyRule(ip, rule))
+        for (let i = hops.length - 1; i >= 0; i--) {
+          if (!isTrusted(hops[i]!))
+            return hops[i]!
+        }
+        return hops[0]!
+      }
+      if (typeof options.trustedProxyHops === 'number' && Number.isInteger(options.trustedProxyHops) && options.trustedProxyHops >= 1) {
+        return hops[Math.max(0, hops.length - options.trustedProxyHops)]!
+      }
+      // Default: walk right-to-left skipping private/loopback proxy hops so
+      // attacker-spoofed leftmost entries cannot override the real client IP.
+      for (let i = hops.length - 1; i >= 0; i--) {
+        if (!DEFAULT_PRIVATE_PROXY_RULES.some(rule => matchesTrustedProxyRule(hops[i]!, rule)))
+          return hops[i]!
+      }
+      return hops[hops.length - 1]!
+    }
+  }
+  return headers.get('x-real-ip')?.trim() ?? ''
+}
+
+export interface RecordPageviewOptions extends ClientIpResolutionOptions {
   /** Optional daily rotating salt to compute a cookie-free `visitorHash`. */
   dailySalt?: string
-  /** Optional client IP override (defaults to `x-forwarded-for` / `x-real-ip`). */
+  /** Optional client IP override (defaults to rightmost untrusted `x-forwarded-for` / `x-real-ip`). */
   ip?: string
   /** Injectable database client (defaults to `@stacksjs/database/runtime` `db`). */
   db?: typeof db
@@ -187,9 +286,10 @@ export async function recordPageview(req: Request, options: RecordPageviewOption
     let visitorHash: string | undefined
     if (options.dailySalt) {
       const clientIp = options.ip
-        ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-        ?? req.headers.get('x-real-ip')?.trim()
-        ?? ''
+        ?? resolveClientIpFromHeaders(req.headers, {
+          trustedProxies: options.trustedProxies,
+          trustedProxyHops: options.trustedProxyHops,
+        })
       if (clientIp)
         visitorHash = dailyVisitorHash(clientIp, agent, options.dailySalt, nowDate)
     }

@@ -14,7 +14,16 @@ export interface AISseResponseOptions {
   includeDone?: boolean
   /** Optional callback invoked when the underlying stream throws an error. */
   onError?: (error: unknown) => void
+  /**
+   * Expose raw `error.message` in SSE error frames.
+   * Defaults to `false` so internal error details are not leaked to clients.
+   */
+  exposeErrorDetails?: boolean
+  /** Optional custom formatter for SSE error frame messages. */
+  formatError?: (error: unknown) => string
 }
+
+const DEFAULT_SSE_ERROR_MESSAGE = 'Stream error'
 
 /**
  * Convert an async iterable of text deltas or {@link AIStreamEvent} objects into
@@ -31,11 +40,23 @@ export function toAISseResponse(
     signal,
     includeDone = true,
     onError,
+    exposeErrorDetails = false,
+    formatError,
   } = options
 
   const encoder = new TextEncoder()
   let iterator: AsyncIterator<string | AIStreamEvent> | undefined
   let closed = false
+  let abortHandler: (() => void) | undefined
+  let resolveAbort: (() => void) | undefined
+  const abortSentinel = Symbol('abort')
+
+  const cleanupAbortListener = (): void => {
+    if (abortHandler) {
+      signal?.removeEventListener('abort', abortHandler)
+      abortHandler = undefined
+    }
+  }
 
   const closeIterator = (): void => {
     if (iterator && typeof iterator.return === 'function') {
@@ -73,7 +94,12 @@ export function toAISseResponse(
         }
       }
 
+      const abortPromise = new Promise<typeof abortSentinel>((resolve) => {
+        resolveAbort = () => resolve(abortSentinel)
+      })
+
       const onAbort = (): void => {
+        resolveAbort?.()
         closeIterator()
         safeClose()
       }
@@ -82,12 +108,23 @@ export function toAISseResponse(
         onAbort()
         return
       }
-      signal?.addEventListener('abort', onAbort, { once: true })
+      if (signal) {
+        abortHandler = onAbort
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
 
       try {
         iterator = stream[Symbol.asyncIterator]()
         while (!closed && !signal?.aborted) {
-          const step = await iterator.next()
+          const nextPromise = iterator.next()
+          const step = signal
+            ? await Promise.race([nextPromise, abortPromise])
+            : await nextPromise
+          if (step === abortSentinel) {
+            // Suppress unhandled rejection if the abandoned next() rejects later
+            nextPromise.catch(() => {})
+            break
+          }
           if (closed || signal?.aborted || step.done)
             break
 
@@ -104,17 +141,23 @@ export function toAISseResponse(
       catch (error) {
         if (!closed && !signal?.aborted) {
           onError?.(error)
-          const message = error instanceof Error ? error.message : String(error)
+          const message = formatError
+            ? formatError(error)
+            : exposeErrorDetails
+              ? (error instanceof Error ? error.message : String(error))
+              : DEFAULT_SSE_ERROR_MESSAGE
           safeEnqueue(`data: ${JSON.stringify({ type: 'error', message })}\n\n`)
         }
       }
       finally {
-        signal?.removeEventListener('abort', onAbort)
+        cleanupAbortListener()
         safeClose()
       }
     },
     cancel() {
       closed = true
+      cleanupAbortListener()
+      resolveAbort?.()
       closeIterator()
     },
   })

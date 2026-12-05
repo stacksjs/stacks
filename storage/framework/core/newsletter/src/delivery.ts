@@ -38,15 +38,21 @@ export function allocateDeliveryVariant(recipientKey: string, variants: Delivery
 
   // Scale uniformly into [0, total) so fractional weights (e.g. 0.5 + 0.5)
   // split accurately rather than collapsing under integer `% total`.
+  // Skip 0-allocation variants and fall back to the last positive variant so
+  // floating-point rounding can never select a 0-allocation variant.
   const bucket = (stableHash(recipientKey) / 0x100000000) * total
   let cursor = 0
+  let lastPositive: DeliveryVariant | undefined
   for (const variant of variants) {
+    if (variant.allocation <= 0)
+      continue
+    lastPositive = variant
     cursor += variant.allocation
     if (bucket < cursor)
       return variant
   }
 
-  return variants[variants.length - 1]!
+  return lastPositive!
 }
 
 export function deliveryIdempotencyKey(input: {

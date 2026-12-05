@@ -308,15 +308,37 @@ export interface FormDraftStore {
   delete: (draftId: string) => Promise<void> | void
 }
 
-/** Ready-to-use in-memory `FormDraftStore` with TTL expiry. */
+const DEFAULT_MAX_IN_MEMORY_DRAFTS = 5_000
+
+/** Ready-to-use in-memory `FormDraftStore` with bounded capacity and TTL expiry. */
 export class InMemoryFormDraftStore implements FormDraftStore {
   private readonly drafts = new Map<string, StoredFormDraft>()
+  private readonly maxEntries: number
+
+  constructor(options: { maxEntries?: number } = {}) {
+    const max = options.maxEntries ?? DEFAULT_MAX_IN_MEMORY_DRAFTS
+    if (!Number.isFinite(max) || max < 1)
+      throw new RangeError('[forms] InMemoryFormDraftStore maxEntries must be a finite number >= 1')
+    this.maxEntries = Math.floor(max)
+  }
 
   save(draft: StoredFormDraft): void {
+    const nowMs = Number.isFinite(draft.updatedAt) ? draft.updatedAt : Date.now()
+    if (this.drafts.size >= this.maxEntries)
+      this.pruneExpired(nowMs)
+
+    this.drafts.delete(draft.draftId)
     this.drafts.set(draft.draftId, {
       ...draft,
       values: { ...draft.values },
     })
+
+    while (this.drafts.size > this.maxEntries) {
+      const oldestKey = this.drafts.keys().next().value
+      if (oldestKey === undefined)
+        break
+      this.drafts.delete(oldestKey)
+    }
   }
 
   get(draftId: string, nowMs: number = Date.now()): StoredFormDraft | null {
@@ -358,6 +380,8 @@ export interface SaveFormDraftInput {
   stepIndex: number
   values: Record<string, unknown>
   draftId?: string
+  /** Signed resume token required when updating an existing draft to prevent IDOR hijacking. */
+  resumeToken?: string
   ttlMs?: number
   nowMs?: number
 }
@@ -370,10 +394,36 @@ export async function saveFormDraft(
 ): Promise<{ draftId: string, token: string, expiresAt: number }> {
   const nowMs = input.nowMs ?? Date.now()
   const expiresAt = nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS)
-  const draftId = input.draftId ?? randomUUID()
-  const existing = input.draftId ? await store.get(input.draftId, nowMs) : null
-  if (existing && existing.formUuid !== input.formUuid)
-    throw new Error('[forms] Draft belongs to a different form')
+
+  let draftId: string
+  let existing: StoredFormDraft | null = null
+
+  if (input.draftId !== undefined || input.resumeToken !== undefined) {
+    if (!input.resumeToken)
+      throw new Error('[forms] A valid resumeToken is required to update an existing draft')
+
+    const verified = verifyFormDraftToken(input.resumeToken, {
+      formUuid: input.formUuid,
+      secret,
+      nowMs,
+    })
+    if (!verified.ok) {
+      if (verified.reason === 'form_mismatch')
+        throw new Error('[forms] Draft belongs to a different form')
+      throw new Error(`[forms] Invalid or expired resumeToken for draft update (${verified.reason})`)
+    }
+
+    if (input.draftId !== undefined && verified.payload.draftId !== input.draftId)
+      throw new Error('[forms] resumeToken does not match the specified draftId')
+
+    draftId = verified.payload.draftId
+    existing = await store.get(draftId, nowMs)
+    if (existing && existing.formUuid !== input.formUuid)
+      throw new Error('[forms] Draft belongs to a different form')
+  }
+  else {
+    draftId = randomUUID()
+  }
 
   const draft: StoredFormDraft = {
     draftId,

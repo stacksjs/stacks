@@ -166,6 +166,16 @@ describe('Communication notify', () => {
     expect(deferred.deferred).toBe(true)
     expect(deferred.deliverAt?.toISOString()).toBe('2026-06-01T11:00:00.000Z')
     expect(deferredEvents).toHaveLength(1)
+    // When onDefer is provided, deferredQueue does not also retain a copy
+    expect(comm.getDeferredNotifications()).toHaveLength(0)
+
+    // Without onDefer, notifications are retained in bounded deferredQueue
+    await comm.notify(user, {
+      message: 'Queued locally',
+      channels: ['email'],
+      onQuietHours: 'defer',
+      now: nyNight,
+    })
     expect(comm.getDeferredNotifications()).toHaveLength(1)
     comm.clearDeferredNotifications()
     expect(comm.getDeferredNotifications()).toHaveLength(0)

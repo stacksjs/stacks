@@ -46,17 +46,20 @@ describe('verifySlackInteraction', () => {
 })
 
 describe('verifyDiscordInteraction', () => {
-  test('verifies valid Ed25519 signatures via WebCrypto and rejects tampering or malformed hex', async () => {
+  test('verifies valid Ed25519 signatures via WebCrypto and rejects tampering, replay, or malformed hex', async () => {
     const { publicKeyHex, sign } = await createDiscordKeypair()
+    const nowMs = 1_700_000_000_000
     const timestamp = '1700000000'
     const body = JSON.stringify({ type: 1 })
     const sigHex = await sign(body, timestamp)
 
-    expect(await verifyDiscordInteraction(body, sigHex, timestamp, publicKeyHex)).toBe(true)
-    expect(await verifyDiscordInteraction(`${body} `, sigHex, timestamp, publicKeyHex)).toBe(false)
-    expect(await verifyDiscordInteraction(body, sigHex, '1700000001', publicKeyHex)).toBe(false)
-    expect(await verifyDiscordInteraction(body, 'deadbeef', timestamp, publicKeyHex)).toBe(false)
-    expect(await verifyDiscordInteraction(body, sigHex, timestamp, 'not-hex')).toBe(false)
+    expect(await verifyDiscordInteraction(body, sigHex, timestamp, publicKeyHex, 300, nowMs)).toBe(true)
+    expect(await verifyDiscordInteraction(`${body} `, sigHex, timestamp, publicKeyHex, 300, nowMs)).toBe(false)
+    expect(await verifyDiscordInteraction(body, sigHex, '1700000001', publicKeyHex, 300, nowMs)).toBe(false)
+    expect(await verifyDiscordInteraction(body, 'deadbeef', timestamp, publicKeyHex, 300, nowMs)).toBe(false)
+    expect(await verifyDiscordInteraction(body, sigHex, timestamp, 'not-hex', 300, nowMs)).toBe(false)
+    // Stale replay beyond tolerance is rejected
+    expect(await verifyDiscordInteraction(body, sigHex, timestamp, publicKeyHex, 300, nowMs + 600_000)).toBe(false)
   })
 })
 
@@ -153,6 +156,7 @@ describe('createChatCommandRouter', () => {
 
   test('routes Discord PING, slash commands, interactive components, and rejects invalid Ed25519 signatures', async () => {
     const { publicKeyHex, sign } = await createDiscordKeypair()
+    const nowMs = 1_700_000_000_000
     const timestamp = '1700000000'
 
     const router = createChatCommandRouter()
@@ -172,7 +176,7 @@ describe('createChatCommandRouter', () => {
         'X-Signature-Ed25519': await sign(pingBody, timestamp),
       },
       body: pingBody,
-    }), { publicKey: publicKeyHex })
+    }), { publicKey: publicKeyHex, now: nowMs })
     expect(pingRes.status).toBe(200)
     expect(await pingRes.json()).toEqual({ type: 1 })
 
@@ -192,7 +196,7 @@ describe('createChatCommandRouter', () => {
         'X-Signature-Ed25519': await sign(cmdBody, timestamp),
       },
       body: cmdBody,
-    }), { publicKey: publicKeyHex })
+    }), { publicKey: publicKeyHex, now: nowMs })
     expect(cmdRes.status).toBe(200)
     expect(await cmdRes.json()).toEqual({
       type: 4,
@@ -213,7 +217,7 @@ describe('createChatCommandRouter', () => {
         'X-Signature-Ed25519': await sign(compBody, timestamp),
       },
       body: compBody,
-    }), { publicKey: publicKeyHex })
+    }), { publicKey: publicKeyHex, now: nowMs })
     expect(compRes.status).toBe(200)
     expect(await compRes.json()).toEqual({
       type: 4,
@@ -229,7 +233,7 @@ describe('createChatCommandRouter', () => {
         'X-Signature-Ed25519': '00'.repeat(64),
       },
       body: pingBody,
-    }), { publicKey: publicKeyHex })
+    }), { publicKey: publicKeyHex, now: nowMs })
     expect(badRes.status).toBe(401)
   })
 })

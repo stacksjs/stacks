@@ -120,15 +120,31 @@ const RENDER_TOKEN_PREFIX = 'frt.'
 const DEFAULT_MIN_ELAPSED_MS = 3000
 const DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
+export interface SignRenderTimestampOptions {
+  /** Override HMAC signing secret. */
+  secret?: string
+  /** Optional form UUID to bind the render token to a specific form. */
+  formUuid?: string
+}
+
 /**
  * Issue an HMAC-SHA256 signed render timestamp token so the client cannot forge
- * `renderedAtMs`. Embed this token in a hidden form field when rendering.
+ * `renderedAtMs`. Optionally bind the token to a specific `formUuid` to prevent
+ * cross-form replay. Embed this token in a hidden form field when rendering.
  */
-export function signFormRenderTimestamp(renderedAtMs: number = Date.now(), secret?: string): string {
+export function signFormRenderTimestamp(
+  renderedAtMs: number = Date.now(),
+  secretOrOptions?: string | SignRenderTimestampOptions,
+  options?: { formUuid?: string },
+): string {
   if (!Number.isSafeInteger(renderedAtMs) || renderedAtMs < 0)
     throw new RangeError('[forms] renderedAtMs must be a non-negative safe integer')
+  const secret = typeof secretOrOptions === 'string' ? secretOrOptions : secretOrOptions?.secret
+  const formUuid = typeof secretOrOptions === 'string' ? options?.formUuid : secretOrOptions?.formUuid
   const key = resolveFormSigningSecret(secret)
-  const payload = String(renderedAtMs)
+  const payload = formUuid !== undefined && formUuid !== ''
+    ? `${renderedAtMs}.${Buffer.from(formUuid, 'utf8').toString('base64url')}`
+    : String(renderedAtMs)
   const signature = hmacSign(`${RENDER_TOKEN_PREFIX}${payload}`, key)
   return `${RENDER_TOKEN_PREFIX}${payload}.${signature}`
 }
@@ -140,13 +156,15 @@ export interface VerifyRenderTimestampOptions {
   maxAgeMs?: number
   /** Override HMAC signing secret. */
   secret?: string
+  /** If supplied, requires the token to be bound to this exact `formUuid`. */
+  formUuid?: string
   /** Injectable clock for testing. Defaults to `Date.now()`. */
   nowMs?: number
 }
 
 export type VerifyRenderTimestampResult
-  = | { ok: true, renderedAtMs: number, elapsedMs: number }
-    | { ok: false, reason: 'invalid' | 'too_fast' | 'expired' | 'future', renderedAtMs?: number, elapsedMs?: number }
+  = | { ok: true, renderedAtMs: number, elapsedMs: number, formUuid?: string }
+    | { ok: false, reason: 'invalid' | 'too_fast' | 'expired' | 'future' | 'form_mismatch', renderedAtMs?: number, elapsedMs?: number }
 
 /**
  * Verify an HMAC-signed render timestamp token issued by `signFormRenderTimestamp`.
@@ -159,12 +177,13 @@ export function verifyFormRenderTimestamp(
     return { ok: false, reason: 'invalid' }
 
   const rest = token.slice(RENDER_TOKEN_PREFIX.length)
-  const dot = rest.indexOf('.')
-  if (dot <= 0 || dot === rest.length - 1 || rest.indexOf('.', dot + 1) !== -1)
+  const parts = rest.split('.')
+  if ((parts.length !== 2 && parts.length !== 3) || parts.some(part => part.length === 0))
     return { ok: false, reason: 'invalid' }
 
-  const rawTs = rest.slice(0, dot)
-  const sig = rest.slice(dot + 1)
+  const rawTs = parts[0]!
+  const encodedFormUuid = parts.length === 3 ? parts[1]! : undefined
+  const sig = parts[parts.length - 1]!
   if (!/^\d+$/.test(rawTs))
     return { ok: false, reason: 'invalid' }
 
@@ -176,9 +195,23 @@ export function verifyFormRenderTimestamp(
     return { ok: false, reason: 'invalid' }
   }
 
-  const expected = hmacSign(`${RENDER_TOKEN_PREFIX}${rawTs}`, key)
+  const signedPayload = encodedFormUuid !== undefined ? `${rawTs}.${encodedFormUuid}` : rawTs
+  const expected = hmacSign(`${RENDER_TOKEN_PREFIX}${signedPayload}`, key)
   if (!constantTimeEquals(sig, expected))
     return { ok: false, reason: 'invalid' }
+
+  let tokenFormUuid: string | undefined
+  if (encodedFormUuid !== undefined) {
+    try {
+      tokenFormUuid = Buffer.from(encodedFormUuid, 'base64url').toString('utf8')
+    }
+    catch {
+      return { ok: false, reason: 'invalid' }
+    }
+  }
+
+  if (options.formUuid !== undefined && tokenFormUuid !== options.formUuid)
+    return { ok: false, reason: 'form_mismatch' }
 
   const renderedAtMs = Number(rawTs)
   if (!Number.isSafeInteger(renderedAtMs))
@@ -197,7 +230,12 @@ export function verifyFormRenderTimestamp(
   if (minElapsedMs > 0 && elapsedMs < minElapsedMs)
     return { ok: false, reason: 'too_fast', renderedAtMs, elapsedMs }
 
-  return { ok: true, renderedAtMs, elapsedMs }
+  return {
+    ok: true,
+    renderedAtMs,
+    elapsedMs,
+    ...(tokenFormUuid !== undefined ? { formUuid: tokenFormUuid } : {}),
+  }
 }
 
 export interface CaptchaVerifyContext {
@@ -224,9 +262,12 @@ export interface TurnstileVerifyOptions {
   idempotencyKey?: string
   endpoint?: string
   fetch?: typeof fetch
+  signal?: AbortSignal
+  timeoutMs?: number
 }
 
 const DEFAULT_TURNSTILE_ENDPOINT = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const DEFAULT_TURNSTILE_TIMEOUT_MS = 10_000
 
 /**
  * Verify a Cloudflare Turnstile response token against the siteverify API.
@@ -242,6 +283,9 @@ export async function verifyTurnstileToken(
 
   const fetchImpl = options.fetch ?? globalThis.fetch
   const endpoint = options.endpoint ?? DEFAULT_TURNSTILE_ENDPOINT
+  const timeoutMs = options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : DEFAULT_TURNSTILE_TIMEOUT_MS
   const body = new URLSearchParams({
     secret: options.secret,
     response: token.trim(),
@@ -256,6 +300,8 @@ export async function verifyTurnstileToken(
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
+      signal: options.signal ?? AbortSignal.timeout(timeoutMs),
     })
     if (!response.ok)
       return { ok: false, errorCodes: [`http-${response.status}`] }
