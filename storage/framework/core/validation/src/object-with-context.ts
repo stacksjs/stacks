@@ -69,16 +69,32 @@ function isWildcardOrNestedKey(key: string, parent: Record<string, unknown>): bo
   return false
 }
 
-/**
- * Expand a dot-wildcard pattern like `'items.*.email'` or `'tags.*'` against
- * `parent` into concrete per-index targets (`'items.0.email'`, `'tags.0'`, etc.).
- */
-export function expandWildcardTargets(
+interface WildcardInvalidPath {
+  path: string
+  message: string
+  rule: string
+  localParent: Record<string, unknown>
+}
+
+interface WildcardMissingPath {
+  path: string
+  localParent: Record<string, unknown>
+}
+
+interface DetailedWildcardExpansion {
+  targets: ExpandedWildcardTarget[]
+  invalidPaths: WildcardInvalidPath[]
+  missingPaths: WildcardMissingPath[]
+}
+
+function expandWildcardTargetsDetailed(
   pattern: string,
   parent: Record<string, unknown>,
-): ExpandedWildcardTarget[] {
+): DetailedWildcardExpansion {
   const parts = pattern.split('.')
-  const results: ExpandedWildcardTarget[] = []
+  const targets: ExpandedWildcardTarget[] = []
+  const invalidPaths: WildcardInvalidPath[] = []
+  const missingPaths: WildcardMissingPath[] = []
 
   const walk = (
     current: unknown,
@@ -92,13 +108,29 @@ export function expandWildcardTargets(
     const isLast = index === parts.length - 1
 
     if (seg === '*') {
-      if (!Array.isArray(current))
+      if (!Array.isArray(current)) {
+        if (current === undefined || current === null) {
+          missingPaths.push({
+            path: [...concreteParts, ...parts.slice(index)].join('.'),
+            localParent,
+          })
+        }
+        else {
+          const arrayPath = concreteParts.length > 0 ? concreteParts.join('.') : pattern
+          invalidPaths.push({
+            path: arrayPath,
+            message: `The ${arrayPath} field must be an array.`,
+            rule: 'array',
+            localParent,
+          })
+        }
         return
+      }
       for (let i = 0; i < current.length; i++) {
         const nextParts: Array<string | number> = [...concreteParts, i]
         const item = current[i]
         if (isLast) {
-          results.push({
+          targets.push({
             concretePath: nextParts.join('.'),
             segments: nextParts,
             value: item,
@@ -121,11 +153,17 @@ export function expandWildcardTargets(
     if (current === null || current === undefined || typeof current !== 'object' || Array.isArray(current)) {
       if (isLast) {
         const nextParts: Array<string | number> = [...concreteParts, seg]
-        results.push({
+        targets.push({
           concretePath: nextParts.join('.'),
           segments: nextParts,
           value: undefined,
           present: false,
+          localParent,
+        })
+      }
+      else {
+        missingPaths.push({
+          path: [...concreteParts, ...parts.slice(index)].join('.'),
           localParent,
         })
       }
@@ -138,7 +176,7 @@ export function expandWildcardTargets(
     const nextParts: Array<string | number> = [...concreteParts, seg]
 
     if (isLast) {
-      results.push({
+      targets.push({
         concretePath: nextParts.join('.'),
         segments: nextParts,
         value: nextVal,
@@ -152,7 +190,18 @@ export function expandWildcardTargets(
   }
 
   walk(parent, 0, [], parent)
-  return results
+  return { targets, invalidPaths, missingPaths }
+}
+
+/**
+ * Expand a dot-wildcard pattern like `'items.*.email'` or `'tags.*'` against
+ * `parent` into concrete per-index targets (`'items.0.email'`, `'tags.0'`, etc.).
+ */
+export function expandWildcardTargets(
+  pattern: string,
+  parent: Record<string, unknown>,
+): ExpandedWildcardTarget[] {
+  return expandWildcardTargetsDetailed(pattern, parent).targets
 }
 
 function defineOwn(target: Record<string, unknown>, key: string | number, value: unknown): void {
@@ -272,6 +321,7 @@ function runSyncFieldValidators(
 }
 
 const ASYNC_ONLY_SYMBOL = Symbol.for('stacks.validation.validateAsyncOnly')
+const ARRAY_ELEMENT_SYMBOL = Symbol.for('stacks.validation.arrayElement')
 
 type AsyncCapableValidator = Validator<any> & {
   validateAsync?: (value: unknown, fieldName?: string) => Promise<ValidationResult>
@@ -378,7 +428,38 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
         declaredRoots.add(rootSegment)
 
         if (isWildcardOrNestedKey(key, parent)) {
-          const targets = expandWildcardTargets(key, parent)
+          const { targets, invalidPaths, missingPaths } = expandWildcardTargetsDetailed(key, parent)
+
+          for (const invalid of invalidPaths) {
+            const contextParent = invalid.localParent !== parent
+              ? { ...parent, ...invalid.localParent }
+              : parent
+            if (ruleList.some(r => evaluateFieldConditions(r, contextParent).excluded))
+              continue
+            hasErrors = true
+            errors[invalid.path] = [validationFailure(invalid.message, invalid.rule)]
+          }
+
+          for (const missing of missingPaths) {
+            const outcome = runSyncFieldValidators(
+              ruleList,
+              missing.path,
+              undefined,
+              missing.localParent,
+              parent,
+            )
+            if (outcome.excluded || outcome.valid)
+              continue
+            hasErrors = true
+            if (!Array.isArray(outcome.errors)) {
+              for (const [nestedKey, nestedErrors] of Object.entries(outcome.errors))
+                errors[`${missing.path}.${nestedKey}`] = nestedErrors
+            }
+            else {
+              errors[missing.path] = outcome.errors
+            }
+          }
+
           for (const target of targets) {
             const outcome = runSyncFieldValidators(
               ruleList,
@@ -470,6 +551,15 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       const asyncErrors: Record<string, { message: string }[]> = Object.create(null)
 
       const runOneAsync = async (rule: Validator<any>, val: unknown, fieldPath: string, columnHint?: string): Promise<void> => {
+        const elementRule = (rule as unknown as Record<symbol, Validator<any> | undefined>)[ARRAY_ELEMENT_SYMBOL]
+        if (elementRule && Array.isArray(val)) {
+          for (let i = 0; i < val.length; i++) {
+            const elem = val[i]
+            if (elem === undefined || elem === null) continue
+            await runOneAsync(elementRule, elem, `${fieldPath}.${i}`, columnHint)
+          }
+          return
+        }
         const asyncRule = rule as AsyncCapableValidator
         if (typeof asyncRule[ASYNC_ONLY_SYMBOL] === 'function') {
           const nested = await asyncRule[ASYNC_ONLY_SYMBOL](val)

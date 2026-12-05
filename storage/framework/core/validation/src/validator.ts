@@ -12,6 +12,7 @@ import { applyFieldMessages } from './messages'
 // would self-circular through `index.ts`'s re-exports and leave `schema` as
 // an empty namespace placeholder for any consumer that arrives mid-eval).
 import { beginValidation, reportError } from './reporter'
+import { assertSafeIdentifier } from './db-rules'
 import { schema } from './schema'
 
 export { validate, validateWithBag } from './request-validator'
@@ -203,11 +204,14 @@ export function getCustomRule(name: string): AsyncValidator | undefined {
 /**
  * Built-in async rule: checks that a value is unique in a database table.
  */
-export function unique(table: string, column: string, exceptId?: number): AsyncValidator {
+export function unique(table: string, column: string, exceptId?: number | string | null): AsyncValidator {
+  assertSafeIdentifier(table, 'unique table')
+  assertSafeIdentifier(column, 'unique column')
   return async (value: unknown): Promise<boolean | string> => {
     const { db } = await import('@stacksjs/database/runtime')
     let query: any = db.selectFrom(table).where(column, '=', value)
-    if (exceptId !== undefined) query = query.where('id', '!=', exceptId)
+    if (exceptId !== undefined && exceptId !== null)
+      query = query.where('id', '!=', exceptId)
     const existing = await query.selectAll().executeTakeFirst()
     return existing ? `The ${column} has already been taken` : true
   }
@@ -217,6 +221,8 @@ export function unique(table: string, column: string, exceptId?: number): AsyncV
  * Built-in async rule: checks that a value exists in a database table.
  */
 export function exists(table: string, column: string): AsyncValidator {
+  assertSafeIdentifier(table, 'exists table')
+  assertSafeIdentifier(column, 'exists column')
   return async (value: unknown): Promise<boolean | string> => {
     const { db } = await import('@stacksjs/database/runtime')
     const existing = await db.selectFrom(table).where(column, '=', value).selectAll().executeTakeFirst()

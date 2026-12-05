@@ -182,6 +182,21 @@ function liveEnum(validator: Validator<any>, values: () => readonly string[]): V
   return validator
 }
 
+const FINITE_NUMBER_FACTORIES = new Set(['number', 'float', 'double', 'decimal'])
+
+function enforceFiniteNumber(validator: Validator<any>): Validator<any> {
+  const withCustom = validator as Validator<any> & {
+    custom?: (fn: (value: unknown) => boolean, message: string) => Validator<any>
+  }
+  if (typeof withCustom.custom === 'function') {
+    withCustom.custom(
+      (value: unknown) => typeof value !== 'number' || Number.isFinite(value),
+      'Must be a finite number',
+    )
+  }
+  return validator
+}
+
 const wrappedFactories: Record<string, (...args: any[]) => Validator<any>> = Object.create(null)
 
 /**
@@ -208,7 +223,12 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
           return withConditionals(liveEnum(factory([...values()]), values))
         }
         const validator = factory(...args)
-        return withConditionals(prop === 'array' ? projectArray(validator) : validator)
+        const hardened = prop === 'array'
+          ? projectArray(validator)
+          : FINITE_NUMBER_FACTORIES.has(prop)
+            ? enforceFiniteNumber(validator)
+            : validator
+        return withConditionals(hardened)
       }
       wrappedFactories[prop] = wrapped
       return wrapped

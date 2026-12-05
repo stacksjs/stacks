@@ -341,6 +341,14 @@ export class FileValidator {
   }
 
   /**
+   * Boolean convenience matching `@stacksjs/ts-validation`'s `Validator.test()`
+   * contract so `schema.array().each(schema.file())` works seamlessly.
+   */
+  test(value: unknown): boolean {
+    return this.validate(value).valid
+  }
+
+  /**
    * Run all configured rules against a value. Returns the standard
    * `{ valid, errors }` shape the router's `validateActionInput`
    * expects.

@@ -4,9 +4,9 @@
  * Load translations from JSON, YAML, or TypeScript/JavaScript files.
  */
 
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { log } from '@stacksjs/logging'
 import type { TranslationMessages, Translations } from './types'
 import { addTranslations, loadTranslations } from './translator'
@@ -34,6 +34,57 @@ export interface LoaderOptions {
    * @default '.'
    */
   namespaceSeparator?: string
+
+  /**
+   * Allow dynamically importing `.ts`/`.js` translation modules.
+   * Defaults to `false` in `createLoader().loadLocale()` to prevent arbitrary
+   * code execution from untrusted locale filenames.
+   */
+  allowCodeExecution?: boolean
+}
+
+export interface LoadFileOptions {
+  /** Optional root directory that `filePath` must stay contained within. */
+  rootDir?: string
+  /**
+   * Whether `.ts`/`.js` dynamic `import()` is allowed (default: `true` for
+   * direct `loadFile()` calls on trusted paths; `false` in `createLoader().loadLocale()`
+   * unless explicitly enabled).
+   */
+  allowCodeExecution?: boolean
+}
+
+export interface TranslationLoader {
+  load: () => Promise<Translations>
+  loadLocale: (locale: string, filename: string) => Promise<TranslationMessages>
+}
+
+function assertSafeContainedPath(rootDir: string, filename: string): string {
+  if (!filename || typeof filename !== 'string')
+    throw new Error('[i18n] Invalid translation filename: path must be a non-empty string')
+  if (filename.includes('\0') || rootDir.includes('\0'))
+    throw new Error('[i18n] Invalid translation path: null bytes are not allowed')
+  if (isAbsolute(filename))
+    throw new Error(`[i18n] Path traversal rejected: absolute path "${filename}" is not allowed`)
+
+  const root = resolve(rootDir)
+  const fullPath = resolve(root, filename)
+  const rel = relative(root, fullPath)
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
+    throw new Error(`[i18n] Path traversal rejected: "${filename}" escapes translation root "${root}"`)
+  }
+
+  // Also verify realpath containment when the target exists on disk (blocks symlink escapes).
+  if (existsSync(root) && existsSync(fullPath)) {
+    const realRoot = realpathSync(root)
+    const realTarget = realpathSync(fullPath)
+    const realRel = relative(realRoot, realTarget)
+    if (!realRel || realRel === '..' || realRel.startsWith(`..${sep}`) || realRel.startsWith('../') || realRel.startsWith('..\\') || isAbsolute(realRel)) {
+      throw new Error(`[i18n] Path traversal rejected: symlink "${filename}" escapes translation root`)
+    }
+  }
+
+  return fullPath
 }
 
 /**
@@ -175,27 +226,46 @@ async function loadLocaleDirectory(
 /**
  * Load a single translation file
  */
-export async function loadFile(filePath: string): Promise<TranslationMessages> {
-  const ext = extname(filePath).toLowerCase()
-  const content = await readFile(filePath, 'utf8')
+export async function loadFile(filePath: string, options: LoadFileOptions = {}): Promise<TranslationMessages> {
+  if (!filePath || filePath.includes('\0'))
+    throw new Error('[i18n] Invalid translation file path')
+
+  const resolvedPath = options.rootDir
+    ? (() => {
+        const root = resolve(options.rootDir)
+        const target = resolve(root, filePath)
+        const rel = relative(root, target)
+        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel))
+          throw new Error(`[i18n] Path traversal rejected: "${filePath}" escapes "${root}"`)
+        return target
+      })()
+    : filePath
+
+  const ext = extname(resolvedPath).toLowerCase()
 
   switch (ext) {
-    case '.json':
+    case '.json': {
+      const content = await readFile(resolvedPath, 'utf8')
       try {
         return JSON.parse(content) as TranslationMessages
       }
       catch {
-        throw new Error(`Invalid JSON in translation file: ${filePath}`)
+        throw new Error(`Invalid JSON in translation file: ${resolvedPath}`)
       }
+    }
 
     case '.yaml':
-    case '.yml':
+    case '.yml': {
+      const content = await readFile(resolvedPath, 'utf8')
       return parseYaml(content)
+    }
 
     case '.ts':
     case '.js': {
+      if (options.allowCodeExecution === false)
+        throw new Error(`[i18n] Refusing to execute JS/TS translation module "${resolvedPath}" without allowCodeExecution: true`)
       // Dynamic import for JS/TS files
-      const module = await import(filePath)
+      const module = await import(resolvedPath)
       return module.default || module
     }
 
@@ -210,8 +280,9 @@ export async function loadFile(filePath: string): Promise<TranslationMessages> {
 export async function loadLocale(
   locale: string,
   path: string,
+  options: LoadFileOptions = {},
 ): Promise<TranslationMessages> {
-  const messages = await loadFile(path)
+  const messages = await loadFile(path, options)
   addTranslations(locale, messages)
   return messages
 }
@@ -307,10 +378,22 @@ function deepMerge(target: TranslationMessages, source: TranslationMessages): Tr
 /**
  * Create a translation loader for a specific directory
  */
-export function createLoader(directory: string, options: Partial<Omit<LoaderOptions, 'directory'>> = {}) {
+export function createLoader(directory: string, options: Partial<Omit<LoaderOptions, 'directory'>> = {}): TranslationLoader {
+  const root = resolve(directory)
+  const allowCodeExecution = options.allowCodeExecution ?? false
+  const allowedExtensions = options.extensions
+    ? options.extensions.map(e => e.toLowerCase())
+    : null
+
   return {
-    load: () => loadFromDirectory({ directory, ...options }),
-    loadLocale: (locale: string, filename: string) => loadLocale(locale, join(directory, filename)),
+    load: () => loadFromDirectory({ directory: root, ...options }),
+    loadLocale: async (locale: string, filename: string): Promise<TranslationMessages> => {
+      const fullPath = assertSafeContainedPath(root, filename)
+      const ext = extname(fullPath).toLowerCase()
+      if (allowedExtensions && !allowedExtensions.includes(ext))
+        throw new Error(`[i18n] Disallowed translation file extension "${ext}" for "${filename}"`)
+      return await loadLocale(locale, fullPath, { rootDir: root, allowCodeExecution })
+    },
   }
 }
 

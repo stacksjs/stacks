@@ -6,7 +6,7 @@ button:
   toggle_dark: Dunkelmodus umschalten
   toggle_langs: Sprachen ändern
 intro:
-  desc: Rapid Application Development
+  desc: Schnelle Anwendungsentwicklung
   dynamic_route: Demo einer dynamischen Route
   hi: 'Hi, {name}!'
   aka: Auch bekannt als

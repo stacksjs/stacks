@@ -36,15 +36,42 @@ export interface DbRuleQueryScope {
   withoutTrashed: (deletedAtColumn?: string) => DbRuleQueryScope
 }
 
+const SAFE_IDENTIFIER_RE = /^[A-Z_][A-Z0-9_]*$/i
+const RESERVED_JS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/**
+ * Validate a SQL table or column identifier before passing it to a query
+ * builder. Blocks SQL injection payloads, quotes, dots, spaces, and JS
+ * prototype-poisoning keys.
+ */
+export function assertSafeIdentifier(value: unknown, context?: string): asserts value is string {
+  if (
+    typeof value !== 'string'
+    || value.length === 0
+    || value.length > 64
+    || !SAFE_IDENTIFIER_RE.test(value)
+    || RESERVED_JS_KEYS.has(value)
+  ) {
+    const ctx = context ? ` in ${context}` : ''
+    throw new Error(`[validation] Refusing to use ${JSON.stringify(value)} as a SQL identifier${ctx}`)
+  }
+}
+
 let customDatabaseRunner: DbRuleQueryRunner | null = null
 
 async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
+  assertSafeIdentifier(spec.table, 'database rule table')
+  assertSafeIdentifier(spec.column, 'database rule column')
+
   const { db } = await import('@stacksjs/database/runtime')
   let query: any = db.selectFrom(spec.table).where(spec.column, '=', spec.value)
-  if (spec.ignore !== undefined)
+  if (spec.ignore !== undefined && spec.ignore.id !== undefined && spec.ignore.id !== null) {
+    assertSafeIdentifier(spec.ignore.idColumn, 'database rule ignore idColumn')
     query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)
+  }
 
   for (const cond of spec.conditions) {
+    assertSafeIdentifier(cond.column, 'database rule condition column')
     if (cond.type === 'eq')
       query = query.where(cond.column, '=', cond.value)
     else if (cond.type === 'neq')
@@ -71,6 +98,9 @@ abstract class BaseDbRule implements Validator<any> {
   protected readonly rules: ValidationRule<any>[] = []
 
   constructor(kind: 'unique' | 'exists', table: string, column?: string) {
+    assertSafeIdentifier(table, `Rule.${kind} table`)
+    if (column !== undefined)
+      assertSafeIdentifier(column, `Rule.${kind} column`)
     this.ruleKind = kind
     this.table = table
     this.column = column
@@ -81,30 +111,34 @@ abstract class BaseDbRule implements Validator<any> {
   where(columnOrCallback: string | ((scope: DbRuleQueryScope) => void), value?: unknown): this {
     if (typeof columnOrCallback === 'function') {
       const scope: DbRuleQueryScope = {
-        where: (col, val) => { this.conditions.push({ type: 'eq', column: col, value: val }); return scope },
-        whereNot: (col, val) => { this.conditions.push({ type: 'neq', column: col, value: val }); return scope },
-        whereNull: (col) => { this.conditions.push({ type: 'null', column: col }); return scope },
-        whereNotNull: (col) => { this.conditions.push({ type: 'notNull', column: col }); return scope },
-        withoutTrashed: (col = 'deleted_at') => { this.conditions.push({ type: 'null', column: col }); return scope },
+        where: (col, val) => { assertSafeIdentifier(col, 'Rule.where column'); this.conditions.push({ type: 'eq', column: col, value: val }); return scope },
+        whereNot: (col, val) => { assertSafeIdentifier(col, 'Rule.whereNot column'); this.conditions.push({ type: 'neq', column: col, value: val }); return scope },
+        whereNull: (col) => { assertSafeIdentifier(col, 'Rule.whereNull column'); this.conditions.push({ type: 'null', column: col }); return scope },
+        whereNotNull: (col) => { assertSafeIdentifier(col, 'Rule.whereNotNull column'); this.conditions.push({ type: 'notNull', column: col }); return scope },
+        withoutTrashed: (col = 'deleted_at') => { assertSafeIdentifier(col, 'Rule.withoutTrashed column'); this.conditions.push({ type: 'null', column: col }); return scope },
       }
       columnOrCallback(scope)
       return this
     }
+    assertSafeIdentifier(columnOrCallback, 'Rule.where column')
     this.conditions.push({ type: 'eq', column: columnOrCallback, value })
     return this
   }
 
   whereNot(column: string, value: unknown): this {
+    assertSafeIdentifier(column, 'Rule.whereNot column')
     this.conditions.push({ type: 'neq', column, value })
     return this
   }
 
   whereNull(column: string): this {
+    assertSafeIdentifier(column, 'Rule.whereNull column')
     this.conditions.push({ type: 'null', column })
     return this
   }
 
   whereNotNull(column: string): this {
+    assertSafeIdentifier(column, 'Rule.whereNotNull column')
     this.conditions.push({ type: 'notNull', column })
     return this
   }
@@ -172,17 +206,26 @@ export class UniqueRule extends BaseDbRule {
   }
 
   ignore(id: unknown, idColumn = 'id'): this {
+    assertSafeIdentifier(idColumn, 'Rule.unique ignore idColumn')
+    if (id === undefined || id === null) {
+      this.ignoreSpec = undefined
+      return this
+    }
     this.ignoreSpec = { id, idColumn }
     return this
   }
 
   buildSpec(value: unknown, fieldName?: string): DbRuleQuerySpec {
+    const column = this.column ?? fieldName ?? 'value'
+    assertSafeIdentifier(column, 'Rule.unique column')
     return {
       kind: 'unique',
       table: this.table,
-      column: this.column ?? fieldName ?? 'value',
+      column,
       value,
-      ignore: this.ignoreSpec ? { ...this.ignoreSpec } : undefined,
+      ignore: this.ignoreSpec && this.ignoreSpec.id !== undefined && this.ignoreSpec.id !== null
+        ? { ...this.ignoreSpec }
+        : undefined,
       conditions: this.conditions.map(c => ({ ...c })),
     }
   }
@@ -210,10 +253,12 @@ export class ExistsRule extends BaseDbRule {
   }
 
   buildSpec(value: unknown, fieldName?: string): DbRuleQuerySpec {
+    const column = this.column ?? fieldName ?? 'id'
+    assertSafeIdentifier(column, 'Rule.exists column')
     return {
       kind: 'exists',
       table: this.table,
-      column: this.column ?? fieldName ?? 'id',
+      column,
       value,
       conditions: this.conditions.map(c => ({ ...c })),
     }

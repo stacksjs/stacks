@@ -104,14 +104,25 @@ export function parsePluralForms(
     forms.set('one', parts[1] ?? '')
     forms.set('other', parts[2] ?? '')
   }
-  else if (parts.length >= 4) {
-    // Extended format: zero | one | two | few | many | other
+  else if (parts.length === 4) {
+    // 4-part Slavic / extended format: one | few | many | other
+    const categories: PluralCategory[] = ['one', 'few', 'many', 'other']
+    for (let i = 0; i < categories.length; i++) {
+      forms.set(categories[i]!, parts[i] ?? '')
+    }
+  }
+  else if (parts.length === 5) {
+    // 5-part extended format: zero | one | few | many | other
+    const categories: PluralCategory[] = ['zero', 'one', 'few', 'many', 'other']
+    for (let i = 0; i < categories.length; i++) {
+      forms.set(categories[i]!, parts[i] ?? '')
+    }
+  }
+  else if (parts.length >= 6) {
+    // 6-part full CLDR format: zero | one | two | few | many | other
     const categories: PluralCategory[] = ['zero', 'one', 'two', 'few', 'many', 'other']
-    for (let i = 0; i < parts.length && i < categories.length; i++) {
-      const category = categories[i]
-      const part = parts[i]
-      if (category !== undefined && part !== undefined)
-        forms.set(category, part)
+    for (let i = 0; i < categories.length; i++) {
+      forms.set(categories[i]!, parts[i] ?? '')
     }
   }
 

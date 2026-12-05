@@ -370,7 +370,7 @@ export function t(key: string, values?: InterpolationValues, locale?: string): s
 /**
  * Alias for t()
  */
-export const trans = t
+export const trans: (key: string, values?: InterpolationValues, locale?: string) => string = t
 
 /**
  * Translate with pluralization
