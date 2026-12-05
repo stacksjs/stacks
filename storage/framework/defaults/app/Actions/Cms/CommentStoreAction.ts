@@ -31,17 +31,19 @@ export default new Action({
 
     const rawType = String(request.get<string>('commentables_type') ?? '').trim().toLowerCase()
     const rawTargetId = Number(request.get<number>('commentables_id'))
-    if (rawType && !ALLOWED_COMMENTABLE_TYPES.has(rawType))
+    // A comment belongs to something: `comments.store` refuses one without a
+    // target, so a missing one is the caller's error (422), not a 500.
+    if (!rawType || !ALLOWED_COMMENTABLE_TYPES.has(rawType))
       return response.json({ error: 'Unsupported comment target type.' }, 422)
-    if (request.get('commentables_id') !== undefined && (!Number.isSafeInteger(rawTargetId) || rawTargetId <= 0))
+    if (!Number.isSafeInteger(rawTargetId) || rawTargetId <= 0)
       return response.json({ error: 'Invalid comment target ID.' }, 422)
 
     const data = {
-      title: request.get('title'),
-      body: request.get('body'),
+      title: String(request.get('title')),
+      body: String(request.get('body')),
       status: 'pending',
-      commentables_id: Number.isSafeInteger(rawTargetId) && rawTargetId > 0 ? rawTargetId : undefined,
-      commentables_type: rawType || undefined,
+      commentables_id: rawTargetId,
+      commentables_type: rawType,
       user_id: Number(user.id),
     }
 

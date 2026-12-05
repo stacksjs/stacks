@@ -33,12 +33,12 @@ export default new Action({
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid comment ID' }, 400)
 
-    const existing = await comments.fetchById(id)
+    const existing = await comments.fetchCommentById(id)
     if (!existing)
       return response.json({ error: 'Comment not found' }, 404)
 
     const isModerator = await hasAnyRole(user, ['admin', 'superadmin', 'super-admin', 'owner', 'moderator', 'editor'])
-    const ownerId = (existing as Record<string, unknown>).user_id
+    const ownerId = existing.user_id
     if (!isModerator && Number(ownerId) !== Number(user.id))
       return response.json({ error: 'Forbidden' }, 403)
 
