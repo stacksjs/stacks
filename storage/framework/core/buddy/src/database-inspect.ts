@@ -189,11 +189,14 @@ export function createSqlClientAdapter(client: {
 }
 
 async function openServerSqlClient(conn: ResolvedDbConnection): Promise<ServerSqlClient> {
-  const bunWithSql = Bun as unknown as { SQL?: new (url: string) => any }
+  const bunWithSql = Bun as unknown as { SQL?: new (options: { url: string, database: string }) => any }
   if (typeof bunWithSql.SQL !== 'function') {
     throw new Error(`Bun.SQL is unavailable in this runtime to inspect ${conn.driver} connections.`)
   }
-  const client = new bunWithSql.SQL(buildSqlConnectionUrl(conn))
+  // The database is named again on its own: Bun lets PGDATABASE or
+  // MYSQL_DATABASE in the environment override the one in the URL, so a
+  // shell with either set inspected that database instead of this one.
+  const client = new bunWithSql.SQL({ url: buildSqlConnectionUrl(conn), database: conn.database })
   return createSqlClientAdapter(client)
 }
 
