@@ -14,6 +14,10 @@ describe('@stacksjs/lint', () => {
     expect(codeStyleConfig.pluginRules?.['stx/html-indent']).toBe('warn')
     expect(codeStyleConfig.pluginRules?.['stx/require-for-key']).toBe('error')
     expect(codeStyleConfig.pluginRules?.['stx/no-duplicate-attributes']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/no-unclosed-tags']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/no-aria-hidden-on-focusable']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/script-no-var']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/script-sort-imports']).toBe('warn')
   })
   it('retains default and namespace type bindings through the public formatter', () => {
     const source = `import type Emitter from 'node:events'
