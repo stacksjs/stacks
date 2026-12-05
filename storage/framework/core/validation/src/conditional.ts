@@ -177,7 +177,7 @@ function getSiblingValue(
   if (field.includes('.')) {
     let cur: unknown = parent
     for (const part of field.split('.')) {
-      if (cur === null || cur === undefined || typeof cur !== 'object')
+      if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.hasOwn(cur, part))
         return undefined
       cur = (cur as Record<string, unknown>)[part]
     }

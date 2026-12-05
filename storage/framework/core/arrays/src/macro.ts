@@ -141,5 +141,3 @@ export const Arr = {
     return mode(arr)
   },
 }
-
-export const arr: typeof Arr = Arr

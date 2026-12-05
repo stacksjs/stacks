@@ -321,7 +321,7 @@ interface CompletionChunk {
  */
 export async function* streamChatEvents(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OpenAIDriverConfig> } = {},
 ): AsyncGenerator<AIStreamEvent> {
   const startedAt = Date.now()
   const body = completionRequest(messages, options)
@@ -416,7 +416,7 @@ export async function* streamChatEvents(
  */
 export function streamChat(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OpenAIDriverConfig> } = {},
 ): AsyncGenerator<string, AIResult, undefined> {
   return streamText(streamChatEvents(messages, options))
 }

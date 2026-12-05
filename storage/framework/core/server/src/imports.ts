@@ -1456,7 +1456,14 @@ export async function injectGlobalAutoImports(): Promise<void> {
   // the dev process. Once is enough.
   if ((globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected) return
   ;(globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected = true
-  platformGlobalNames ??= new Set(Object.getOwnPropertyNames(globalThis))
+  const platformGlobalsSymbol = Symbol.for('stacks.platformGlobals')
+  const sharedPlatformGlobals = (globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol]
+  if (!platformGlobalNames) {
+    platformGlobalNames = sharedPlatformGlobals instanceof Set
+      ? (sharedPlatformGlobals as Set<string>)
+      : new Set(Object.getOwnPropertyNames(globalThis))
+    ;(globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol] = platformGlobalNames
+  }
 
   const errors: Error[] = []
 

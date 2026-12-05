@@ -1,0 +1,396 @@
+import type {
+  CampaignRecipient,
+  SegmentAttributePredicate,
+  SegmentFilter,
+} from './types'
+import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
+import { normalizeEmail } from './subscriptions'
+
+function toTimestampMs(value: string | Date | null | undefined): number | null {
+  if (value === null || value === undefined || value === '')
+    return null
+  if (value instanceof Date)
+    return Number.isFinite(value.getTime()) ? value.getTime() : null
+  const sqlParsed = parseSqlDateTime(value)
+  if (sqlParsed && Number.isFinite(sqlParsed.getTime()))
+    return sqlParsed.getTime()
+  const parsed = new Date(value)
+  return Number.isFinite(parsed.getTime()) ? parsed.getTime() : null
+}
+
+function normalizeTagList(tags: string[] | undefined): string[] {
+  if (!Array.isArray(tags))
+    return []
+  return [...new Set(tags.map(tag => String(tag).trim().toLowerCase()).filter(Boolean))]
+}
+
+function getNestedValue(attributes: Record<string, unknown> | undefined, field: string): unknown {
+  if (!attributes)
+    return undefined
+  if (Object.hasOwn(attributes, field))
+    return attributes[field]
+  if (!field.includes('.'))
+    return undefined
+
+  let cursor: unknown = attributes
+  for (const part of field.split('.')) {
+    if (!cursor || typeof cursor !== 'object' || !Object.hasOwn(cursor, part))
+      return undefined
+    cursor = (cursor as Record<string, unknown>)[part]
+  }
+  return cursor
+}
+
+/** Evaluate a single attribute predicate against a subscriber's custom attributes. */
+export function evaluateAttributePredicate(
+  attributes: Record<string, unknown> | undefined,
+  predicate: SegmentAttributePredicate,
+): boolean {
+  const actual = getNestedValue(attributes, predicate.field)
+  const expected = predicate.value
+
+  switch (predicate.op) {
+    case 'exists':
+      return actual !== undefined && actual !== null && actual !== ''
+    case 'notExists':
+      return actual === undefined || actual === null || actual === ''
+    case 'eq':
+      return actual === expected || (actual != null && expected != null && String(actual) === String(expected))
+    case 'neq':
+      return !(actual === expected || (actual != null && expected != null && String(actual) === String(expected)))
+    case 'contains':
+      if (Array.isArray(actual))
+        return actual.includes(expected)
+      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().includes(String(expected).toLowerCase())
+    case 'startsWith':
+      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().startsWith(String(expected).toLowerCase())
+    case 'endsWith':
+      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().endsWith(String(expected).toLowerCase())
+    case 'in':
+      return Array.isArray(expected) && expected.includes(actual)
+    case 'notIn':
+      return !Array.isArray(expected) || !expected.includes(actual)
+    case 'gt':
+      return typeof actual === 'number' && typeof expected === 'number' && actual > expected
+    case 'gte':
+      return typeof actual === 'number' && typeof expected === 'number' && actual >= expected
+    case 'lt':
+      return typeof actual === 'number' && typeof expected === 'number' && actual < expected
+    case 'lte':
+      return typeof actual === 'number' && typeof expected === 'number' && actual <= expected
+    default:
+      return false
+  }
+}
+
+/** Merge shorthand options (`tags`, `excludeListIds`, `excludeTags`) with a `SegmentFilter`. */
+export function normalizeSegmentFilter(input: {
+  tags?: string[]
+  segment?: SegmentFilter
+  excludeListIds?: number[]
+  excludeTags?: string[]
+} = {}): SegmentFilter {
+  const base = input.segment ?? {}
+  const tags = normalizeTagList([...(base.tags ?? []), ...(input.tags ?? [])])
+  const excludeTags = normalizeTagList([...(base.excludeTags ?? []), ...(input.excludeTags ?? [])])
+  const excludeListIds = [...new Set([...(base.excludeListIds ?? []), ...(input.excludeListIds ?? [])].filter(id => Number.isSafeInteger(id) && id > 0))]
+
+  return {
+    ...base,
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(excludeTags.length > 0 ? { excludeTags } : {}),
+    ...(excludeListIds.length > 0 ? { excludeListIds } : {}),
+  }
+}
+
+/** Parse a stored `campaigns.segment_definition` JSON value into a `SegmentFilter`. */
+export function parseSegmentDefinition(raw: unknown): SegmentFilter {
+  let decoded = raw
+  if (typeof raw === 'string') {
+    if (!raw.trim())
+      return {}
+    try {
+      decoded = JSON.parse(raw)
+    }
+    catch {
+      return {}
+    }
+  }
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))
+    return {}
+  return normalizeSegmentFilter({ segment: decoded as SegmentFilter })
+}
+
+/**
+ * Evaluate whether a recipient matches a `SegmentFilter` (tags, exclusion tags,
+ * exclusion list membership, subscription date window, source, and custom
+ * attribute predicates).
+ */
+export function matchesSegment(
+  recipient: CampaignRecipient,
+  filter: SegmentFilter,
+  excludedSubscriberIds?: Set<number>,
+): boolean {
+  if (excludedSubscriberIds?.has(recipient.subscriberId))
+    return false
+
+  const recipientTags = new Set(normalizeTagList(recipient.tags))
+
+  const excludeTags = normalizeTagList(filter.excludeTags)
+  if (excludeTags.length > 0 && excludeTags.some(tag => recipientTags.has(tag)))
+    return false
+
+  const requiredTags = normalizeTagList(filter.tags)
+  if (requiredTags.length > 0) {
+    const mode = filter.tagsMatch ?? 'all'
+    const matched = mode === 'any'
+      ? requiredTags.some(tag => recipientTags.has(tag))
+      : requiredTags.every(tag => recipientTags.has(tag))
+    if (!matched)
+      return false
+  }
+
+  if (filter.sources && filter.sources.length > 0) {
+    const allowedSources = new Set(filter.sources.map(source => source.trim().toLowerCase()))
+    const source = (recipient.source ?? '').trim().toLowerCase()
+    if (!allowedSources.has(source))
+      return false
+  }
+
+  const afterMs = toTimestampMs(filter.subscribedAfter)
+  const beforeMs = toTimestampMs(filter.subscribedBefore)
+  if (afterMs !== null || beforeMs !== null) {
+    const joinedMs = toTimestampMs(recipient.subscribedAt)
+    if (joinedMs === null)
+      return false
+    if (afterMs !== null && joinedMs < afterMs)
+      return false
+    if (beforeMs !== null && joinedMs > beforeMs)
+      return false
+  }
+
+  if (filter.attributes && filter.attributes.length > 0) {
+    const logic = filter.attributeLogic ?? 'all'
+    const results = filter.attributes.map(predicate => evaluateAttributePredicate(recipient.attributes, predicate))
+    const ok = logic === 'any' ? results.some(Boolean) : results.every(Boolean)
+    if (!ok)
+      return false
+  }
+
+  return true
+}
+
+/** Filter an in-memory recipient array with a `SegmentFilter` and optional exclusion set. */
+export function filterRecipientsBySegment(
+  recipients: CampaignRecipient[],
+  filter: SegmentFilter,
+  excludedSubscriberIds?: Set<number>,
+): CampaignRecipient[] {
+  return recipients.filter(recipient => matchesSegment(recipient, filter, excludedSubscriberIds))
+}
+
+export interface SubscriberMetadataRecord {
+  tags?: string[]
+  attributes?: Record<string, unknown>
+}
+
+export interface ResolveCampaignRecipientsOptions {
+  tags?: string[]
+  segment?: SegmentFilter
+  excludeListIds?: number[]
+  excludeTags?: string[]
+  /**
+   * Optional per-subscriber tags/attributes lookup keyed by numeric subscriberId
+   * or normalized email address (merged with any JSON metadata stored on the row).
+   */
+  subscriberMetadata?: Map<number | string, SubscriberMetadataRecord> | Record<string, SubscriberMetadataRecord>
+}
+
+function parseRowTags(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.map(String)
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      if (Array.isArray(parsed))
+        return parsed.map(String)
+    }
+    catch {
+      return value.split(',').map(part => part.trim()).filter(Boolean)
+    }
+  }
+  return []
+}
+
+function parseRowObject(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value))
+    return value as Record<string, unknown>
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        return parsed as Record<string, unknown>
+    }
+    catch {
+      return {}
+    }
+  }
+  return {}
+}
+
+function lookupExternalMetadata(
+  source: ResolveCampaignRecipientsOptions['subscriberMetadata'],
+  subscriberId: number,
+  email: string,
+): SubscriberMetadataRecord | undefined {
+  if (!source)
+    return undefined
+  if (source instanceof Map)
+    return source.get(subscriberId) ?? source.get(email) ?? source.get(String(subscriberId))
+  return source[email] ?? source[String(subscriberId)]
+}
+
+/**
+ * Resolve eligible campaign recipients from the database, honoring:
+ * - active list membership (`email_list_subscribers.status = 'subscribed'`)
+ * - global suppression (`subscribers.status` not in `unsubscribed`, `bounced`, `complained`)
+ * - exclusion lists (`excludeListIds`)
+ * - tag filters (`tags`, `excludeTags`)
+ * - subscription date ranges (`subscribedAfter`, `subscribedBefore`)
+ * - custom attribute predicates (`attributes`)
+ * - email deduplication (case-insensitive)
+ */
+export async function resolveCampaignRecipients(
+  campaignOrListId: number | { email_list_id?: number | null, emailListId?: number | null, segment_definition?: unknown, segmentDefinition?: unknown },
+  options: ResolveCampaignRecipientsOptions = {},
+): Promise<CampaignRecipient[]> {
+  const listId = typeof campaignOrListId === 'number'
+    ? campaignOrListId
+    : Number(campaignOrListId.email_list_id ?? campaignOrListId.emailListId ?? 0)
+
+  if (!listId)
+    return []
+
+  const storedSegment = typeof campaignOrListId === 'number'
+    ? {}
+    : parseSegmentDefinition(campaignOrListId.segment_definition ?? campaignOrListId.segmentDefinition)
+
+  const filter = normalizeSegmentFilter({
+    segment: {
+      ...storedSegment,
+      ...(options.segment ?? {}),
+      tags: [...(storedSegment.tags ?? []), ...(options.segment?.tags ?? [])],
+      excludeTags: [...(storedSegment.excludeTags ?? []), ...(options.segment?.excludeTags ?? [])],
+      excludeListIds: [...(storedSegment.excludeListIds ?? []), ...(options.segment?.excludeListIds ?? [])],
+      attributes: [...(storedSegment.attributes ?? []), ...(options.segment?.attributes ?? [])],
+    },
+    tags: options.tags,
+    excludeListIds: options.excludeListIds,
+    excludeTags: options.excludeTags,
+  })
+
+  const pivots = await db
+    .selectFrom('email_list_subscribers')
+    .selectAll()
+    .where('email_list_id', '=', listId)
+    .where('status', '=', 'subscribed')
+    .execute() as Array<{
+    subscriber_id: number
+    email_list_id: number
+    uuid: string
+    status: string
+    source?: string | null
+    subscribed_at?: string | null
+    created_at?: string | null
+    tags?: unknown
+    attributes?: unknown
+    metadata?: unknown
+  }>
+
+  if (!pivots.length)
+    return []
+
+  const excludedSubscriberIds = new Set<number>()
+  for (const excludeListId of filter.excludeListIds ?? []) {
+    const excludedRows = await db
+      .selectFrom('email_list_subscribers')
+      .select(['subscriber_id'])
+      .where('email_list_id', '=', excludeListId)
+      .where('status', 'in', ['subscribed', 'pending'])
+      .execute() as Array<{ subscriber_id: number }>
+    for (const row of excludedRows)
+      excludedSubscriberIds.add(Number(row.subscriber_id))
+  }
+
+  const seenEmails = new Set<string>()
+  const recipients: CampaignRecipient[] = []
+
+  for (const pivot of pivots) {
+    const subscriberId = Number(pivot.subscriber_id)
+    if (excludedSubscriberIds.has(subscriberId))
+      continue
+
+    const subscriber = await db
+      .selectFrom('subscribers')
+      .selectAll()
+      .where('id', '=', subscriberId)
+      .executeTakeFirst() as {
+      id: number
+      email: string
+      status: string
+      source?: string | null
+      created_at?: string | null
+      tags?: unknown
+      attributes?: unknown
+      metadata?: unknown
+    } | undefined
+
+    if (!subscriber)
+      continue
+    if (subscriber.status === 'unsubscribed' || subscriber.status === 'bounced' || subscriber.status === 'complained')
+      continue
+
+    const email = normalizeEmail(subscriber.email)
+    if (seenEmails.has(email))
+      continue
+
+    const subMeta = parseRowObject(subscriber.metadata)
+    const pivotMeta = parseRowObject(pivot.metadata)
+    const externalMeta = lookupExternalMetadata(options.subscriberMetadata, subscriberId, email)
+
+    const tags = normalizeTagList([
+      ...parseRowTags(subscriber.tags),
+      ...parseRowTags(subMeta.tags),
+      ...parseRowTags(pivot.tags),
+      ...parseRowTags(pivotMeta.tags),
+      ...(externalMeta?.tags ?? []),
+    ])
+
+    const attributes: Record<string, unknown> = {
+      ...subMeta,
+      ...parseRowObject(subscriber.attributes),
+      ...pivotMeta,
+      ...parseRowObject(pivot.attributes),
+      ...(externalMeta?.attributes ?? {}),
+    }
+
+    const recipient: CampaignRecipient = {
+      subscriberId,
+      email,
+      listId,
+      token: pivot.uuid,
+      status: pivot.status,
+      source: pivot.source ?? subscriber.source ?? null,
+      subscribedAt: pivot.subscribed_at ?? pivot.created_at ?? subscriber.created_at ?? null,
+      tags,
+      attributes,
+    }
+
+    if (matchesSegment(recipient, filter, excludedSubscriberIds)) {
+      seenEmails.add(email)
+      recipients.push(recipient)
+    }
+  }
+
+  return recipients
+}

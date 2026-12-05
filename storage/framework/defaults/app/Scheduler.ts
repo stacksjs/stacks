@@ -1,6 +1,8 @@
 import process from 'node:process'
 import { schedule } from '@stacksjs/scheduler'
 
+type JobName = Parameters<typeof schedule.job>[0]
+
 /**
  * **Scheduler**
  *
@@ -15,6 +17,36 @@ export default function () {
     .job('Inspire')
     .hourly()
     .setTimeZone('America/Los_Angeles')
+
+  // Framework default maintenance jobs (each safely no-ops if its backing table
+  // has not been migrated in this application)
+  schedule
+    .job('PublishScheduledPagesJob' as JobName)
+    .everyMinute()
+
+  schedule
+    .job('Database/RelayOutboxJob' as JobName)
+    .everyMinute()
+
+  schedule
+    .job('Workflows/ResumeSleepingWorkflowsJob' as JobName)
+    .everyMinute()
+
+  schedule
+    .job('Commerce/ReleaseExpiredHoldsJob' as JobName)
+    .everyFiveMinutes()
+
+  schedule
+    .job('Commerce/DispatchAbandonedCartRecoveryJob' as JobName)
+    .hourly()
+
+  schedule
+    .job('Analytics/RollupDailyAnalyticsJob' as JobName)
+    .dailyAt('01:00')
+
+  schedule
+    .job('Analytics/PruneAnalyticsEventsJob' as JobName)
+    .dailyAt('02:30')
 
   // Run a custom action every five minutes
   // schedule.action('CleanupTempFiles').everyFiveMinutes()

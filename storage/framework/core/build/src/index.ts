@@ -221,12 +221,12 @@ export async function transpilePackage(options: {
     target: 'bun',
     format: 'esm',
     splitting: false,
-    external: options.external ?? frameworkExternal([], dir),
+    external: options.external ?? frameworkExternal([], options.dir),
     plugins: [dts({ root: srcDir, outdir: distDir })],
   })
   if (!buildResult.success) {
     const details = buildResult.logs?.map(entry => entry.message).filter(Boolean).join('\n') || 'unknown build error'
-    throw new Error(`[build] Bun.build failed for ${dir}:\n${details}`)
+    throw new Error(`[build] Bun.build failed for ${options.dir}:\n${details}`)
   }
 
   // 2. Clean 1:1 transpile of every src file — preserves re-exports verbatim.

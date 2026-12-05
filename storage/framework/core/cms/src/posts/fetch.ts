@@ -44,7 +44,7 @@ export async function fetchAll(): Promise<PostJsonResponse[]> {
 /**
  * Fetch posts by status
  */
-export async function fetchByStatus(status: 'published' | 'draft' | 'archived'): Promise<PostJsonResponse[]> {
+export async function fetchByStatus(status: 'published' | 'draft' | 'scheduled' | 'archived'): Promise<PostJsonResponse[]> {
   const db = await getDb()
   return asPosts(await db
     .selectFrom('posts')

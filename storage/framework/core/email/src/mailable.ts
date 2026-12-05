@@ -53,6 +53,8 @@ export interface MailableSendOptions {
   driver?: string
   /** Bypass `shouldQueue` and send synchronously right now. */
   immediate?: boolean
+  /** Optional queue connection override when dispatching queued mail. */
+  connection?: string
 }
 
 /**
@@ -545,7 +547,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     const transport = options.driver ? mail.use(options.driver) : mail
 
     if (this.shouldQueue && !options.immediate) {
-      await this.dispatchQueued(transport, message)
+      await this.dispatchQueued(transport, message, undefined, options.connection)
       return {
         success: true,
         message: 'Email queued successfully',
@@ -562,7 +564,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   async queue(queueName?: string, options: MailableSendOptions = {}): Promise<EmailResult> {
     const message = await this.buildMessage()
     const transport = options.driver ? mail.use(options.driver) : mail
-    await this.dispatchQueued(transport, message, queueName)
+    await this.dispatchQueued(transport, message, queueName, options.connection)
     return {
       success: true,
       message: 'Email queued successfully',
@@ -581,9 +583,10 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     const message = await this.buildMessage()
     const transport = options.driver ? mail.use(options.driver) : mail
     const targetQueue = queueName ?? this._queue
+    const targetConnection = options.connection ?? this._connection
     await transport.later(delaySeconds, message, {
       ...(targetQueue ? { queue: targetQueue } : {}),
-      ...(this._connection ? { connection: this._connection } : {}),
+      ...(targetConnection ? { connection: targetConnection } : {}),
     })
     return {
       success: true,
@@ -596,11 +599,13 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     transport: typeof mail,
     message: EmailMessage,
     explicitQueue?: string,
+    explicitConnection?: string,
   ): Promise<void> {
     const targetQueue = explicitQueue ?? this._queue
+    const targetConnection = explicitConnection ?? this._connection
     const queueOpts = {
       ...(targetQueue ? { queue: targetQueue } : {}),
-      ...(this._connection ? { connection: this._connection } : {}),
+      ...(targetConnection ? { connection: targetConnection } : {}),
     }
 
     if (this._delay && this._delay > 0) {
@@ -608,7 +613,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     }
     else if (targetQueue) {
       await transport.queueOn(targetQueue, message, {
-        ...(this._connection ? { connection: this._connection } : {}),
+        ...(targetConnection ? { connection: targetConnection } : {}),
       })
     }
     else {

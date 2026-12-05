@@ -2,7 +2,7 @@ import type { BuildOptions, BuildTarget, ExtensionConfig, ExtensionPage, Extensi
 import { Glob } from 'bun'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { bundleScript, loadModuleValue } from './bundle'
 import { contentScriptOut, generateManifest } from './manifest'
 import { sanitizeExtensionHtml } from './sanitize'
@@ -58,7 +58,9 @@ function pageEntries(pages?: ExtensionPages): Array<{ name: string, page: Extens
 }
 
 async function buildScript(entry: string, out: string, outdir: string, cwd: string, minify: boolean): Promise<void> {
-  await Bun.write(join(outdir, out), await bundleScript(entry, cwd, minify))
+  const dest = join(outdir, out)
+  await mkdir(dirname(dest), { recursive: true })
+  await Bun.write(dest, await bundleScript(entry, cwd, minify))
 }
 
 /**
@@ -115,26 +117,33 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     const resourcesPartials = resolve(cwd, 'resources/partials')
     const legacyPartials = resolve(cwd, 'partials')
     const partialsDir = existsSync(resourcesPartials) ? resourcesPartials : legacyPartials
-    const result = await Bun.build({
-      entrypoints: pages.map(p => resolve(cwd, p.page.template)),
-      outdir,
-      minify,
-      naming: { entry: '[name].html' },
-      plugins: [(stxPlugin as unknown as (options: { partialsDir: string }) => any)({ partialsDir })],
-    })
-    if (!result.success)
-      throw new Error(`[browser-extension] failed to build pages: ${result.logs.join('\n')}`)
-
     for (const { name, page } of pages) {
-      const file = join(outdir, `${name}.html`)
-      if (!existsSync(file))
-        continue
-      const own = page.script ? [`${name}.js`] : []
-      await Bun.write(file, sanitizeExtensionHtml(await Bun.file(file).text(), own))
+      const result = await Bun.build({
+        entrypoints: [resolve(cwd, page.template)],
+        outdir,
+        minify,
+        naming: { entry: `${name}.html` },
+        plugins: [(stxPlugin as unknown as (options: { partialsDir: string }) => any)({ partialsDir })],
+      })
+      if (!result.success)
+        throw new Error(`[browser-extension] failed to build page "${name}": ${result.logs.join('\n')}`)
+
+      const targetFile = join(outdir, `${name}.html`)
+      const builtFile = existsSync(targetFile)
+        ? targetFile
+        : result.outputs.find(output => output.path.endsWith('.html'))?.path
+      if (builtFile && existsSync(builtFile)) {
+        const own = page.script ? [`${name}.js`] : []
+        const sanitized = sanitizeExtensionHtml(await Bun.file(builtFile).text(), own)
+        await mkdir(dirname(targetFile), { recursive: true })
+        await Bun.write(targetFile, sanitized)
+        if (builtFile !== targetFile)
+          await rm(builtFile, { force: true })
+      }
     }
 
     // stx emits `chunk-*.js` helpers that extension pages must not ship.
-    for await (const chunk of new Glob('chunk-*.js').scan(outdir))
+    for await (const chunk of new Glob('**/chunk-*.js').scan(outdir))
       await rm(join(outdir, chunk), { force: true })
   }
 
@@ -148,9 +157,9 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
 
   // 4b. Safari: promise-style chrome.* does not exist there (Safari's chrome.*
   //     is callback-flavoured; browser.* is promise-native), so every shipped
-  //     bundle is rewritten to the browser.* namespace.
+  //     bundle (including nested scripts) is rewritten to the browser.* namespace.
   if (target === 'safari') {
-    for await (const file of new Glob('*.js').scan(outdir)) {
+    for await (const file of new Glob('**/*.js').scan(outdir)) {
       const path = join(outdir, file)
       const { code, replacements } = rewriteBrowserNamespace(await Bun.file(path).text())
       if (replacements)

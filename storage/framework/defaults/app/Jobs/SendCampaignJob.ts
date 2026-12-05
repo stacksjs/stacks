@@ -1,17 +1,19 @@
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
-import { buildUnsubscribeHeaders, shouldRunScheduledCampaign } from '@stacksjs/newsletter'
-import { Campaign, CampaignSend, EmailList, EmailListSubscriber, Subscriber } from '@stacksjs/orm'
+import { buildUnsubscribeHeaders, campaigns, shouldRunScheduledCampaign } from '@stacksjs/newsletter'
+import { Campaign, CampaignSend, EmailList } from '@stacksjs/orm'
 import { Job } from '@stacksjs/queue'
 import { bundleRouteUrl } from '@stacksjs/router'
 
 /**
  * Newsletter campaign dispatcher.
  *
- * Loads the campaign + its target list, walks every active pivot row,
- * renders the template, attaches per-recipient `List-Unsubscribe`
- * headers (RFC 8058), and hands each envelope to `@stacksjs/email`.
+ * Loads the campaign + its target list, resolves eligible recipients through
+ * `campaigns.recipients()` (honoring segments, exclusion lists/tags, global
+ * suppressions, and deterministic A/B variant allocation), renders each
+ * recipient's template, attaches per-recipient `List-Unsubscribe` headers
+ * (RFC 8058), and hands each envelope to `@stacksjs/email`.
  *
  * Why per-recipient sends instead of one fan-out send?  The pivot
  * UUID is the unsubscribe token — embedding it means we can't share
@@ -47,7 +49,7 @@ export default new Job({
     if (!campaign)
       throw new Error(`[SendCampaign] Campaign ${payload.campaignId} not found`)
 
-    if (campaign.status === 'sent' || campaign.status === 'cancelled') {
+    if (campaign.status === 'sent' || campaign.status === 'cancelled' || campaign.status === 'paused') {
       log.warn(`[SendCampaign] Skipping campaign ${campaign.id} in status '${campaign.status}'`)
       return { sent: 0, skipped: true }
     }
@@ -76,56 +78,49 @@ export default new Job({
     }
     const unsubscribeMailbox = (config as any)?.email?.unsubscribeMailbox
 
-    const chunkSize = payload.chunkSize ?? 50
+    const chunkSize = Math.max(1, payload.chunkSize ?? 50)
     const dryRun = payload.dryRun ?? false
+
+    // Resolve eligible recipients via `campaigns.recipients()` so audience
+    // segments, exclusion lists/tags, global suppressions, and A/B test
+    // variant assignments are all honored consistently.
+    const recipients = await campaigns.recipients(campaign.id)
 
     let sent = 0
     let failed = 0
-    let lastPivotId = 0
 
-    // Walk active pivots in chunks using keyset pagination on id so mid-send
-    // unsubscribes never shift offsets and skip subscribers. We never load the
-    // full list into memory — large lists (100k+) would OOM the worker, and we
-    // want crash safety: if the worker dies mid-send we can resume from the
-    // first subscriber without a CampaignSend row for this campaign.
-    while (true) {
+    for (let offset = 0; offset < recipients.length; offset += chunkSize) {
       const currentCampaign = await (Campaign as any).find(campaign.id)
-      if (!currentCampaign || ['cancelled', 'sent'].includes(currentCampaign.status)) {
+      if (!currentCampaign || ['cancelled', 'sent', 'paused'].includes(currentCampaign.status)) {
         log.warn(`[SendCampaign] Stopping campaign ${campaign.id} in status '${currentCampaign?.status || 'missing'}'`)
         return { sent, failed, stopped: true }
       }
 
-      const pivots = await (EmailListSubscriber as any)
-        .where('email_list_id', campaign.email_list_id)
-        .where('status', 'subscribed')
-        .where('id', '>', lastPivotId)
-        .orderBy('id', 'asc')
-        .limit(chunkSize)
-        .get()
+      const chunk = recipients.slice(offset, offset + chunkSize)
 
-      if (!pivots || pivots.length === 0)
-        break
+      for (const recipient of chunk) {
+        if (!recipient.email)
+          continue
 
-      for (const pivot of pivots) {
         // Skip if we've already sent for this (campaign, subscriber).
-        // The unique index protects us, but checking up front avoids a
-        // try/catch round-trip per existing row when we resume.
+        // Checking up front avoids a duplicate send when resuming a paused
+        // or retried campaign.
         const existing = await (CampaignSend as any)
           .where('campaign_id', campaign.id)
-          .where('subscriber_id', pivot.subscriber_id)
+          .where('subscriber_id', recipient.subscriberId)
           .first()
         if (existing && existing.status === 'sent')
           continue
 
-        const subscriber = await (Subscriber as any).find(pivot.subscriber_id)
-        if (!subscriber || !subscriber.email)
-          continue
+        const variant = recipient.variant
+        const effectiveSubject = variant?.subject || campaign.subject
+        const effectiveTemplate = variant?.template || campaign.template
+        const effectiveText = variant?.text ?? campaign.text ?? undefined
 
-        // The pivot UUID is the per-list unsubscribe token. Both the
-        // header and the in-body link point to the same handler so
-        // RFC 8058 one-click and "click the link" land in the same
-        // place.
-        const unsubscribeUrl = bundleRouteUrl('email.unsubscribe', { token: pivot.uuid })
+        // The pivot UUID (`recipient.token`) is the per-list unsubscribe token.
+        // Both the header and the in-body link point to the same handler so
+        // RFC 8058 one-click and "click the link" land in the same place.
+        const unsubscribeUrl = bundleRouteUrl('email.unsubscribe', { token: recipient.token })
         const headers = buildUnsubscribeHeaders({
           url: unsubscribeUrl,
           mailto: unsubscribeMailbox,
@@ -133,33 +128,48 @@ export default new Job({
 
         let html: string
         let text: string | undefined
-        try {
-          const rendered = await template(campaign.template, {
-            variables: {
-              email: subscriber.email,
-              unsubscribeUrl,
-              listName: list.name,
-              campaignName: campaign.name,
-            },
-            subject: campaign.subject,
-          })
-          html = rendered.html
-          text = rendered.text
+        if (typeof effectiveTemplate === 'string' && effectiveTemplate.trimStart().startsWith('<')) {
+          // Raw HTML passed directly on the campaign/variant — skip template file lookup.
+          html = effectiveTemplate
+          text = effectiveText || undefined
         }
-        catch {
-          // Template name didn't resolve to a file — fall back to
-          // treating campaign.template as raw HTML. Saves you from
-          // having to scaffold a .stx file for one-off blasts.
-          html = campaign.template
-          text = campaign.text || undefined
+        else {
+          try {
+            const rendered = await template(effectiveTemplate, {
+              variables: {
+                email: recipient.email,
+                unsubscribeUrl,
+                listName: list.name,
+                campaignName: campaign.name,
+                ...(variant ? { variantId: variant.id, variantName: variant.name } : {}),
+              },
+              subject: effectiveSubject,
+            })
+            html = rendered.html || effectiveTemplate
+            text = rendered.text || effectiveText || undefined
+          }
+          catch {
+            // Template name didn't resolve to a file — fall back to
+            // treating the template string as raw HTML. Saves you from
+            // having to scaffold a .stx file for one-off blasts.
+            html = effectiveTemplate
+            text = effectiveText || undefined
+          }
         }
+
+        const sendMetadata = variant
+          ? JSON.stringify({ variantId: variant.id, variantName: variant.name })
+          : undefined
 
         const sendRow = existing
           ?? (await (CampaignSend as any).create({
             campaign_id: campaign.id,
-            subscriber_id: pivot.subscriber_id,
+            subscriber_id: recipient.subscriberId,
             email_list_id: campaign.email_list_id,
+            recipient: recipient.email,
+            idempotency_key: `campaign:${campaign.id}:subscriber:${recipient.subscriberId}`,
             status: 'queued',
+            ...(sendMetadata ? { metadata: sendMetadata } : {}),
           }))
 
         if (dryRun) {
@@ -170,9 +180,9 @@ export default new Job({
 
         try {
           const result = await mail.send({
-            to: [subscriber.email],
+            to: [recipient.email],
             from: fromAddress,
-            subject: campaign.subject,
+            subject: effectiveSubject,
             html,
             text,
             // `headers` is optional on EmailMessage — drivers that
@@ -202,16 +212,11 @@ export default new Job({
           failed++
         }
       }
-
-      const nextCursor = Number(pivots[pivots.length - 1]?.id ?? 0)
-      if (!Number.isFinite(nextCursor) || nextCursor <= lastPivotId)
-        break
-      lastPivotId = nextCursor
     }
 
     const completedCampaign = await (Campaign as any).find(campaign.id)
-    if (!completedCampaign || completedCampaign.status === 'cancelled') {
-      log.warn(`[SendCampaign] Not completing cancelled campaign ${campaign.id}`)
+    if (!completedCampaign || ['cancelled', 'paused'].includes(completedCampaign.status)) {
+      log.warn(`[SendCampaign] Not completing ${completedCampaign?.status || 'missing'} campaign ${campaign.id}`)
       return { sent, failed, stopped: true }
     }
 

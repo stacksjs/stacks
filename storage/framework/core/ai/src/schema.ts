@@ -1,5 +1,6 @@
 /** Shared JSON shape validation for AI output and MCP input. Supports type, enum, const,
- * properties, required, additionalProperties:false, items, bounds and pattern.
+ * properties, required, additionalProperties:false, items, bounds, pattern, format
+ * (email, uri/url, uuid, date-time, date), and combinators (anyOf, oneOf, allOf).
  * This is a constrained schema vocabulary, not a general JSON Schema engine. */
 function typeMatches(value: unknown, type: string): boolean {
   if (type === 'array') return Array.isArray(value)
@@ -10,6 +11,63 @@ function typeMatches(value: unknown, type: string): boolean {
 }
 
 const MAX_SCHEMA_DEPTH = 32
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i
+const URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31)
+    return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+function validateStringFormat(value: string, format: string): boolean {
+  switch (format) {
+    case 'email':
+      return EMAIL_RE.test(value) && !value.includes('..')
+    case 'uri':
+    case 'url': {
+      if (!URI_SCHEME_RE.test(value))
+        return false
+      try {
+        // eslint-disable-next-line no-new
+        new URL(value)
+        return true
+      }
+      catch {
+        return false
+      }
+    }
+    case 'uuid':
+      return UUID_RE.test(value)
+    case 'date': {
+      const m = DATE_RE.exec(value)
+      if (!m) return false
+      return isValidCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]))
+    }
+    case 'date-time': {
+      const m = DATE_TIME_RE.exec(value)
+      if (!m) return false
+      const year = Number(m[1])
+      const month = Number(m[2])
+      const day = Number(m[3])
+      const hour = Number(m[4])
+      const minute = Number(m[5])
+      const second = Number(m[6])
+      return isValidCalendarDate(year, month, day)
+        && hour >= 0 && hour <= 23
+        && minute >= 0 && minute <= 59
+        && second >= 0 && second <= 60
+        && !Number.isNaN(Date.parse(value.replace(' ', 'T')))
+    }
+    default:
+      // Unknown formats are ignored per JSON Schema specification.
+      return true
+  }
+}
 
 export function validateSchema(value: unknown, schema: Record<string, any>, path = '$', depth = 0): string[] {
   if (depth > MAX_SCHEMA_DEPTH)
@@ -32,6 +90,8 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
       errors.push(`${path} must contain at least ${schema.minLength} characters`)
     if (schema.maxLength !== undefined && length > schema.maxLength)
       errors.push(`${path} must contain at most ${schema.maxLength} characters`)
+    if (typeof schema.format === 'string' && !validateStringFormat(value, schema.format))
+      errors.push(`${path} must be a valid ${schema.format}`)
   }
   if (typeof value === 'number') {
     if (schema.minimum !== undefined && value < schema.minimum)
@@ -66,6 +126,25 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
       }
     }
   }
+  if (Array.isArray(schema.allOf)) {
+    for (const branch of schema.allOf) {
+      if (branch && typeof branch === 'object')
+        errors.push(...validateSchema(value, branch as Record<string, any>, path, depth + 1))
+    }
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    const matched = schema.anyOf.some((branch: unknown) =>
+      branch && typeof branch === 'object' && validateSchema(value, branch as Record<string, any>, path, depth + 1).length === 0,
+    )
+    if (!matched)
+      errors.push(`${path} does not match any allowed schema in anyOf`)
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    const matchCount = schema.oneOf.filter((branch: unknown) =>
+      branch && typeof branch === 'object' && validateSchema(value, branch as Record<string, any>, path, depth + 1).length === 0,
+    ).length
+    if (matchCount !== 1)
+      errors.push(`${path} must match exactly one schema in oneOf (matched ${matchCount})`)
+  }
   return errors
 }
-

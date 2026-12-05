@@ -2,7 +2,7 @@ import type { ConnectCodeStore } from './connect-codes'
 import type { MeterPolicy, MeterPolicyName } from './policy'
 import type { UsageReport } from './types'
 import { confirmationCode, confirmationMatches } from './confirm'
-import { isPeriod, periodOf } from './period'
+import { isAnyPeriod, periodOf } from './period'
 import { evaluate } from './policy'
 
 export * from './confirm'
@@ -96,6 +96,12 @@ export interface HqServiceAdapter<User = unknown> {
 export interface HqServiceOptions {
   /** How long a code may wait for approval and collection. Default ten minutes. */
   codeTtlMs?: number
+  /**
+   * Maximum failed confirmation attempts per connect code before lockout.
+   * Defaults to 5 to block brute-forcing the 6-char confirmation code while
+   * allowing a few human typos.
+   */
+  maxConfirmationAttempts?: number
   now?: () => Date
 }
 
@@ -116,7 +122,7 @@ export type ConnectPollResponse
 
 export type ApproveResult
   = | { ok: true, project: ConnectGrant['project'] }
-    | { ok: false, reason: 'expired' | 'already_approved' | 'confirmation_mismatch' }
+    | { ok: false, reason: 'expired' | 'already_approved' | 'confirmation_mismatch' | 'too_many_attempts' }
 
 export interface HqRoute {
   method: 'GET' | 'POST'
@@ -229,6 +235,23 @@ function bearer(request: HqRequest): string | null {
 export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>, options: HqServiceOptions = {}): HqService<User> {
   const now = options.now ?? (() => new Date())
   const ttl = options.codeTtlMs ?? 10 * 60 * 1000
+  const maxAttempts = Math.max(1, Math.floor(options.maxConfirmationAttempts ?? 5))
+  const MAX_TRACKED_ATTEMPTS = 10_000
+  const failedAttempts = new Map<string, { count: number, expiresAt: number }>()
+  const claiming = new Set<string>()
+
+  function pruneFailedAttempts(at: number): void {
+    for (const [hash, entry] of failedAttempts) {
+      if (entry.expiresAt <= at)
+        failedAttempts.delete(hash)
+    }
+    while (failedAttempts.size > MAX_TRACKED_ATTEMPTS) {
+      const oldest = failedAttempts.keys().next().value
+      if (oldest === undefined)
+        break
+      failedAttempts.delete(oldest)
+    }
+  }
 
   /** A record that exists and has time left, else null. */
   async function live(code: string) {
@@ -248,6 +271,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
 
     const code = base64Url(crypto.getRandomValues(new Uint8Array(32)))
     const at = now().getTime()
+    pruneFailedAttempts(at)
     await adapter.codes.prune(at).catch(() => {})
     await adapter.codes.create({
       codeHash: await hashConnectCode(code),
@@ -263,20 +287,71 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
 
   async function describeConnect(code: string): Promise<{ app: string, expiresAt: number } | null> {
     const record = await live(code)
-    return record && record.status === 'pending' ? { app: record.app, expiresAt: record.expiresAt } : null
+    if (!record || record.status !== 'pending')
+      return null
+    const attempts = failedAttempts.get(record.codeHash)
+    if (attempts && attempts.count >= maxAttempts)
+      return null
+    return { app: record.app, expiresAt: record.expiresAt }
   }
 
   async function approveConnect(code: string, user: User, confirmation: unknown): Promise<ApproveResult> {
+    const at = now().getTime()
+    pruneFailedAttempts(at)
+
     const record = await live(code)
     if (!record)
       return { ok: false, reason: 'expired' }
     if (record.status !== 'pending')
       return { ok: false, reason: 'already_approved' }
-    if (!await confirmationMatches(code, confirmation))
+
+    const existingAttempts = failedAttempts.get(record.codeHash)
+    if (existingAttempts && existingAttempts.count >= maxAttempts)
+      return { ok: false, reason: 'too_many_attempts' }
+
+    if (!await confirmationMatches(code, confirmation)) {
+      const nextCount = (existingAttempts?.count ?? 0) + 1
+      failedAttempts.set(record.codeHash, { count: nextCount, expiresAt: record.expiresAt })
+      if (nextCount >= maxAttempts)
+        return { ok: false, reason: 'too_many_attempts' }
       return { ok: false, reason: 'confirmation_mismatch' }
-    const grant = await adapter.provision(user, { app: record.app })
-    const approved = await adapter.codes.approve(record.codeHash, await sealGrant(code, grant))
-    return approved ? { ok: true, project: grant.project } : { ok: false, reason: 'already_approved' }
+    }
+
+    // Atomically claim the pending connect code BEFORE provisioning resources
+    // so concurrent approvals cannot double-provision.
+    if (claiming.has(record.codeHash))
+      return { ok: false, reason: 'already_approved' }
+    claiming.add(record.codeHash)
+    let claimToken: string | null = null
+    try {
+      if (adapter.codes.claim) {
+        claimToken = await adapter.codes.claim(record.codeHash)
+        if (!claimToken)
+          return { ok: false, reason: 'already_approved' }
+      }
+
+      let grant: ConnectGrant | LicenseGrant
+      try {
+        grant = await adapter.provision(user, { app: record.app })
+      }
+      catch (error) {
+        if (claimToken && adapter.codes.releaseClaim)
+          await adapter.codes.releaseClaim(record.codeHash, claimToken).catch(() => {})
+        throw error
+      }
+
+      const sealed = await sealGrant(code, grant)
+      const approved = claimToken && adapter.codes.completeApproval
+        ? await adapter.codes.completeApproval(record.codeHash, claimToken, sealed)
+        : await adapter.codes.approve(record.codeHash, sealed)
+      if (!approved)
+        return { ok: false, reason: 'already_approved' }
+      failedAttempts.delete(record.codeHash)
+      return { ok: true, project: grant.project }
+    }
+    finally {
+      claiming.delete(record.codeHash)
+    }
   }
 
   function safeDecode(segment: string): string {
@@ -290,7 +365,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     const record = await live(code)
     if (!record)
       return expired()
-    if (record.status === 'pending')
+    if (record.status === 'pending' || record.status === 'approving')
       return json({ status: 'pending' } satisfies ConnectPollResponse)
 
     // Approved: hand the keys over exactly once. Whoever loses the take, or
@@ -320,7 +395,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
         meter: reading.meter,
         used: evaluation.used,
         limit: evaluation.limit,
-        period: isPeriod(reading.period) ? reading.period : period,
+        period: isAnyPeriod(reading.period) ? reading.period : period,
         state: evaluation.state,
         upgradeUrl,
       }

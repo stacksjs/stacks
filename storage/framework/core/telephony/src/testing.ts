@@ -14,7 +14,45 @@ interface FakeState {
   failure?: 'before-request' | 'after-write' | 'rejected'
 }
 function nextSid(state: FakeState, prefix: string): string { return `${prefix}${(++state.sequence).toString(16).padStart(32, '0')}` }
-function callJson(call: Call): Record<string, unknown> { return { ...call, sid: call.sid, duration: call.durationSeconds == null ? null : String(call.durationSeconds), price: call.priceMicros == null ? null : `-${Math.floor(call.priceMicros / 1_000_000)}.${String(call.priceMicros % 1_000_000).padStart(6, '0')}`, price_unit: call.priceCurrency ?? null, time_limit: call.timeLimitSeconds ?? null } }
+function formatPriceMicros(micros: number): string {
+  const sign = micros < 0 ? '-' : ''
+  const abs = Math.abs(micros)
+  return `${sign}${Math.floor(abs / 1_000_000)}.${String(abs % 1_000_000).padStart(6, '0')}`
+}
+function callJson(call: Call): Record<string, unknown> {
+  return {
+    ...call,
+    sid: call.sid,
+    parent_call_sid: call.parentSid ?? null,
+    duration: call.durationSeconds == null ? null : String(call.durationSeconds),
+    price: call.priceMicros == null ? null : formatPriceMicros(call.priceMicros),
+    price_unit: call.priceCurrency ?? null,
+    time_limit: call.timeLimitSeconds ?? null,
+  }
+}
+function spawnDialedChildren(state: FakeState, parent: Call, twiml: string | null): void {
+  if (!twiml)
+    return
+  const matches = twiml.matchAll(/<Dial\b[^>]*>[\s\S]*?<Number\b[^>]*>([^<]+)<\/Number>[\s\S]*?<\/Dial>/gi)
+  for (const match of matches) {
+    const dialed = match[1]?.trim()
+    if (!dialed)
+      continue
+    const child: Call = {
+      sid: nextSid(state, 'CA'),
+      from: parent.direction === 'inbound' ? parent.to : parent.from,
+      to: dialed,
+      status: 'queued',
+      direction: 'outbound-dial',
+      parentSid: parent.sid,
+      durationSeconds: null,
+      priceMicros: null,
+      priceCurrency: null,
+      timeLimitSeconds: null,
+    }
+    state.calls.set(child.sid, child)
+  }
+}
 function numberJson(number: PhoneNumber): Record<string, string | null> { return { sid: number.sid, phone_number: number.phoneNumber, voice_url: number.voiceUrl, sms_url: number.smsUrl ?? null, voice_method: number.voiceMethod ?? null, sms_method: number.smsMethod ?? null } }
 function notFound(): Response { return Response.json({ code: 20404 }, { status: 404 }) }
 
@@ -56,8 +94,9 @@ function respond(state: FakeState, url: URL, method: string, params: URLSearchPa
     }
     // Simulate the verified caller-ID requirement rather than accepting arbitrary outbound sources.
     if (![...state.numbers.values()].some(number => number.phoneNumber === params.get('From'))) return Response.json({}, { status: 400 })
-    const call: Call = { sid: nextSid(state, 'CA'), from: params.get('From')!, to: params.get('To')!, status: 'queued', direction: 'outbound-api', timeLimitSeconds: params.has('TimeLimit') ? Number(params.get('TimeLimit')) : null }
+    const call: Call = { sid: nextSid(state, 'CA'), from: params.get('From')!, to: params.get('To')!, status: 'queued', direction: 'outbound-api', parentSid: null, timeLimitSeconds: params.has('TimeLimit') ? Number(params.get('TimeLimit')) : null }
     state.calls.set(call.sid, call)
+    spawnDialedChildren(state, call, params.get('Twiml'))
     return Response.json(callJson(call), { status: 201 })
   }
   if (path.startsWith('Calls/')) {
@@ -67,7 +106,10 @@ function respond(state: FakeState, url: URL, method: string, params: URLSearchPa
     if (method === 'POST') {
       if (['completed', 'busy', 'failed', 'no-answer', 'canceled'].includes(call.status)) return Response.json({}, { status: 400 })
       if (params.has('Status')) call.status = params.get('Status') as CallStatus
-      else if (params.has('Twiml') || params.has('Url')) call.status = 'in-progress'
+      else if (params.has('Twiml') || params.has('Url')) {
+        call.status = 'in-progress'
+        spawnDialedChildren(state, call, params.get('Twiml'))
+      }
       if (params.has('TimeLimit')) call.timeLimitSeconds = Number(params.get('TimeLimit'))
     }
     return Response.json(callJson(call))
@@ -108,20 +150,37 @@ export class FakeTelephony extends TwilioTelephony {
   }
 
   failNext(mode: 'before-request' | 'after-write' | 'rejected'): void { this.state.failure = mode }
-  receiveCall(input: { from: string, to: string }): Call {
+  receiveCall(input: { from: string, to: string, parentSid?: string | null }): Call {
     phone(input.from)
     phone(input.to)
     if (![...this.state.numbers.values()].some(number => number.phoneNumber === input.to)) throw new TelephonyError('not_found', 'The fake destination number has not been provisioned.')
-    const call: Call = { sid: nextSid(this.state, 'CA'), from: input.from, to: input.to, status: 'ringing', direction: 'inbound' }
+    const call: Call = { sid: nextSid(this.state, 'CA'), from: input.from, to: input.to, status: 'ringing', direction: 'inbound', parentSid: input.parentSid ?? null }
     this.state.calls.set(call.sid, call)
     return structuredClone(call)
+  }
+
+  /** Create a simulated dialed child call linked to an existing parent call. */
+  createChildCall(parentSid: string, to: string): Call {
+    phone(to)
+    const parent = this.state.calls.get(parentSid)
+    if (!parent) throw new TelephonyError('not_found', 'Fake parent call was not found.')
+    const child: Call = {
+      sid: nextSid(this.state, 'CA'),
+      from: parent.direction === 'inbound' ? parent.to : parent.from,
+      to,
+      status: 'queued',
+      direction: 'outbound-dial',
+      parentSid: parent.sid,
+    }
+    this.state.calls.set(child.sid, child)
+    return structuredClone(child)
   }
 
   /** Explicit simulated billing, never a live provider price. */
   setCallBilling(callSid: string, input: { durationSeconds: number, priceMicros: number, currency: string }): void {
     const call = this.state.calls.get(callSid)
     if (!call) throw new TelephonyError('not_found', 'Fake call was not found.')
-    if (!Number.isSafeInteger(input.durationSeconds) || input.durationSeconds < 0 || !Number.isSafeInteger(input.priceMicros) || input.priceMicros < 0 || !/^[A-Z]{3}$/.test(input.currency)) throw new TelephonyError('validation', 'Invalid simulated billing.')
+    if (!Number.isSafeInteger(input.durationSeconds) || input.durationSeconds < 0 || !Number.isSafeInteger(input.priceMicros) || !/^[A-Z]{3}$/.test(input.currency)) throw new TelephonyError('validation', 'Invalid simulated billing.')
     Object.assign(call, { durationSeconds: input.durationSeconds, priceMicros: input.priceMicros, priceCurrency: input.currency })
   }
 

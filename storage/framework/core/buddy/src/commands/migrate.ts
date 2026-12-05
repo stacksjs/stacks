@@ -743,6 +743,11 @@ function currentDatabaseLabel(): string {
   return process.env.DB_DATABASE || 'stacks'
 }
 
+async function executeSeedersAfterRefresh(): Promise<void> {
+  const { seed } = await loadSeeders()
+  await seed()
+}
+
 export function migrate(buddy: CLI): void {
   const descriptions = {
     migrate: 'Migrates your database',
@@ -2143,6 +2148,150 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
       await outro('Reconciled.', { startTime: perf!, useSeconds: true })
       process.exit(handWrittenFails ? ExitCode.FatalError : ExitCode.Success)
+    })
+
+  buddy
+    .command('migrate:rollback', 'Rollback the last database migration batch (or N steps)')
+    .option('--step <n>', 'Number of migrations to rollback')
+    .option('--batch <n>', 'Specific migration batch number to rollback')
+    .option('--pretend', 'Dump the SQL queries that would be run without executing them', { default: false })
+    .option('--json', 'Output rollback results as JSON', { default: false })
+    .example('buddy migrate:rollback')
+    .example('buddy migrate:rollback --step 2')
+    .example('buddy migrate:rollback --batch 3 --pretend')
+    .action(async (options: { step?: string | number, batch?: string | number, pretend?: boolean, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy migrate:rollback')
+
+      try {
+        let step: number | undefined
+        if (options.step !== undefined && options.step !== '') {
+          step = Number.parseInt(String(options.step), 10)
+          if (!Number.isFinite(step) || step < 1) {
+            await log.error(`Invalid --step value "${options.step}": expected a positive integer.`)
+            process.exit(ExitCode.InvalidArgument)
+          }
+        }
+
+        let batch: number | undefined
+        if (options.batch !== undefined && options.batch !== '') {
+          batch = Number.parseInt(String(options.batch), 10)
+          if (!Number.isFinite(batch) || batch < 1) {
+            await log.error(`Invalid --batch value "${options.batch}": expected a positive integer.`)
+            process.exit(ExitCode.InvalidArgument)
+          }
+        }
+
+        const { rollbackMigrations } = await import('@stacksjs/database')
+        const result = await rollbackMigrations({
+          step,
+          batch,
+          pretend: Boolean(options.pretend),
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        if (result.rolledBack.length === 0) {
+          log.info('Nothing to rollback.')
+        }
+        else {
+          for (const name of result.rolledBack)
+            log.info(`  ${result.pretended ? '[pretend]' : 'Rolled back:'} ${name}`)
+          if (result.pretended && result.statements.length > 0) {
+            for (const stmt of result.statements)
+              log.info(`    SQL (${stmt.migration}): ${stmt.sql}`)
+          }
+        }
+
+        await outro(
+          result.pretended
+            ? `Previewed rollback of ${result.rolledBack.length} migration(s)`
+            : `Rolled back ${result.rolledBack.length} migration(s)`,
+          { startTime: perf, useSeconds: true },
+        )
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Migration rollback failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('migrate:refresh', 'Rollback and re-run migrations (optionally re-seeding)')
+    .option('--step <n>', 'Number of migrations to rollback before re-running')
+    .option('--seed', 'Run database seeders after refreshing migrations', { default: false })
+    .option('--json', 'Output refresh results as JSON', { default: false })
+    .example('buddy migrate:refresh')
+    .example('buddy migrate:refresh --step 2 --seed')
+    .action(async (options: { step?: string | number, seed?: boolean, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy migrate:refresh')
+
+      try {
+        let step: number | undefined
+        if (options.step !== undefined && options.step !== '') {
+          step = Number.parseInt(String(options.step), 10)
+          if (!Number.isFinite(step) || step < 1) {
+            await log.error(`Invalid --step value "${options.step}": expected a positive integer.`)
+            process.exit(ExitCode.InvalidArgument)
+          }
+        }
+
+        const runPostRefreshSeeding = Boolean(options.seed)
+        const { refreshMigrations } = await import('@stacksjs/database')
+        const result = await refreshMigrations({ step })
+
+        if (runPostRefreshSeeding) {
+          await executeSeedersAfterRefresh()
+          result.seeded = true
+        }
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.info(`Rolled back ${result.rolledBack.length} migration(s), re-applied ${result.migrated.length} migration(s)${result.seeded ? ', and seeded database' : ''}.`)
+        await outro('Database migrations refreshed', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Migration refresh failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('migrate:reset', 'Rollback and reset all database migrations')
+    .option('--json', 'Output reset result as JSON', { default: false })
+    .example('buddy migrate:reset')
+    .action(async (options: { json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy migrate:reset')
+
+      try {
+        const { resetDatabase } = await import('@stacksjs/database')
+        const result = await resetDatabase()
+
+        if (result.isErr) {
+          await log.error('Database migration reset failed:', result.error)
+          process.exit(ExitCode.FatalError)
+        }
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ reset: true, message: result.value }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(result.value || 'All migrations reset.')
+        await outro('Database migrations reset', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Database migration reset failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
     })
 
   onUnknownSubcommand(buddy, "migrate")

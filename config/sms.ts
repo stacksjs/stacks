@@ -72,7 +72,7 @@ export default {
   },
 
   quietHours: {
-    enabled: true,
+    enabled: false,
     startHour: 20,
     endHour: 8,
     timezone: 'UTC',

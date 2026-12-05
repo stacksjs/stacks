@@ -4,15 +4,51 @@ import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { log } from '@stacksjs/logging/runtime'
-import { getDatabaseDialect, hasReadReplicas, markContextWrote, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as modelEvents from '@stacksjs/events'
 import { type CursorPaginator, type Paginator, type SimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '@stacksjs/pagination'
 import { enrichPaginatorUrls, resolveCursorArgs, resolvePageArgs } from './paginator-request'
-import { dateTimeWriteKeys, hasWriteValidators, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
+import { dateTimeWriteKeys, hasWriteValidators, isUniqueViolation, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
 import type { BelongsToForeignKeys } from './model-types'
 import type { GdprTraitOptions, PersonalAttribute } from './gdpr/types'
+import {
+  clearObservers,
+  getObservers,
+  observe,
+  ObserverCancelledError,
+  runObserverHook,
+  type ModelObserver,
+  type ModelObserverConstructor,
+  type ModelObserverInput,
+  type ObserverHookName,
+} from './observers'
+import {
+  resolveOptimisticLockingConfig,
+  StaleObjectError,
+  type OptimisticLockingOptions,
+} from './optimistic-lock'
+import {
+  MissingTenantError,
+  resolveTenancyConfig,
+  Tenancy,
+  type BelongsToTenantOptions,
+  type TenantId,
+} from './tenancy'
+import {
+  applyStateDefaultsToPayload,
+  createModelStateMachineHelper,
+  defineStateMachine,
+  InvalidTransitionError,
+  type ModelStateMachineMethods,
+  type ModelStatesConfig,
+  type StateMachine,
+  type StateMachineConfig,
+  type StateTransitionContext,
+  type StateTransitionHistoryEntry,
+} from './state-machine'
+import { inStaticTrailWrite } from './traits/trail-scope'
 import {
   applyMultiAttributeSet,
   builtInCasters,
@@ -53,6 +89,7 @@ import {
   loadRelationTree,
   mergeWithArgs,
   parseAggregateSpecs,
+  quoteSqlIdent,
   touchInstance,
   touchParents,
   type AggregateKind,
@@ -65,6 +102,14 @@ import {
 
 export { builtInCasters, enumCast, InvalidEnumCastError }
 export type { CastDefinition, CasterInterface, CastsAttributes, CastType, EnumCastDefinition }
+export { clearObservers, getObservers, observe, ObserverCancelledError }
+export type { ModelObserver, ModelObserverConstructor, ModelObserverInput, ObserverHookName }
+export { StaleObjectError }
+export type { OptimisticLockingOptions }
+export { MissingTenantError, Tenancy }
+export type { BelongsToTenantOptions, TenantId }
+export { defineStateMachine, InvalidTransitionError }
+export type { ModelStateMachineMethods, ModelStatesConfig, StateMachine, StateMachineConfig, StateTransitionContext, StateTransitionHistoryEntry }
 
 // Cache only the loaded namespace; listener state stays in the live event bus.
 /**
@@ -476,8 +521,10 @@ function resolveRelationPath(
  * already notes is shared across every instance of the model - which the
  * `(target)` reads made invisible at the point of assignment.
  */
-type MutableModelDefinition = Omit<ModelDefinition, 'set'> & {
+type MutableModelDefinition = Omit<ModelDefinition, 'set' | 'traits'> & {
   set?: ModelDefinition['set']
+  appends?: readonly string[]
+  traits?: ModelDefinition['traits'] & { useAudit?: boolean | Record<string, unknown> }
   /** Trait method bags, attached by the trait installers. */
   __traitMethods?: unknown
   /** Stamped by `defineModel`: whether this model's writes wait (see `modelWritesWait`). */
@@ -487,12 +534,15 @@ type MutableModelDefinition = Omit<ModelDefinition, 'set'> & {
 interface WrappedModelInstance {
   /** Guaranteed: `wrapModelInstance` returns early when it is absent. */
   _attributes: Record<string, unknown>
+  _original?: Record<string, unknown>
   _definition: MutableModelDefinition
   _relations?: Record<string, unknown>
   id?: unknown
   isDirty?: (_key?: string) => boolean
   getChanges?: () => Record<string, unknown>
   fill?: (_data: Record<string, unknown>) => unknown
+  toJSON?: () => Record<string, unknown>
+  fresh?: () => unknown
   _exists?: boolean
   save: () => unknown
   update: (_data: Record<string, unknown>) => unknown
@@ -641,6 +691,726 @@ function prepareInstanceWrite(target: WrappedModelInstance): void {
   }
 }
 
+interface InstanceSerializationState {
+  hidden: Set<string> | null
+  visible: Set<string> | null
+  appends: Set<string>
+}
+
+const serializationStateByTarget = new WeakMap<object, InstanceSerializationState>()
+const retrievedObserverFired = new WeakSet<object>()
+let suppressRetrievedObserverDepth = 0
+
+function withoutRetrievedObserver<T>(fn: () => T): T {
+  suppressRetrievedObserverDepth++
+  let out: T
+  try {
+    out = fn()
+  }
+  catch (err) {
+    suppressRetrievedObserverDepth--
+    throw err
+  }
+  if (out && typeof (out as unknown as PromiseLike<unknown>).then === 'function') {
+    return (out as unknown as Promise<unknown>).finally(() => {
+      suppressRetrievedObserverDepth--
+    }) as unknown as T
+  }
+  suppressRetrievedObserverDepth--
+  return out
+}
+
+function getOrCreateSerializationState(rawTarget: object): InstanceSerializationState {
+  let state = serializationStateByTarget.get(rawTarget)
+  if (!state) {
+    state = { hidden: null, visible: null, appends: new Set() }
+    serializationStateByTarget.set(rawTarget, state)
+  }
+  return state
+}
+
+function normalizeAttrList(attrs: string | readonly string[]): string[] {
+  return Array.isArray(attrs) ? attrs.map(String) : [String(attrs)]
+}
+
+function matchesAttrSet(set: Set<string>, key: string): boolean {
+  if (set.has(key)) return true
+  const col = toColumnName(key)
+  if (set.has(col)) return true
+  const camel = key.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+  return set.has(camel)
+}
+
+function serializeModelInstance(
+  rawTarget: object,
+  target: WrappedModelInstance,
+  recv: any,
+): Record<string, unknown> {
+  const state = serializationStateByTarget.get(rawTarget)
+  const defAppends = Array.isArray(target._definition?.appends)
+    ? target._definition.appends
+    : []
+  const defaultHidden = hiddenAttributeNames(target._definition as BQBModelDefinition | undefined)
+
+  if (!state && defAppends.length === 0 && defaultHidden.size === 0 && typeof target.toJSON === 'function') {
+    return target.toJSON()
+  }
+
+  const out: Record<string, unknown> = {}
+  const attrs = target._attributes ?? {}
+  const effectiveHidden = state?.hidden ?? defaultHidden
+  const effectiveVisible = state?.visible ?? null
+
+  const isKeyIncluded = (key: string): boolean => {
+    if (effectiveVisible !== null) return matchesAttrSet(effectiveVisible, key)
+    return !matchesAttrSet(effectiveHidden, key)
+  }
+
+  for (const [k, v] of Object.entries(attrs)) {
+    if (isKeyIncluded(k)) out[k] = v
+  }
+
+  const rels = target._relations
+  if (rels && typeof rels === 'object') {
+    for (const [relName, relVal] of Object.entries(rels)) {
+      if (!isKeyIncluded(relName)) continue
+      if (Array.isArray(relVal)) {
+        out[relName] = relVal.map(item => (item && typeof (item as { toJSON?: () => unknown }).toJSON === 'function') ? (item as { toJSON: () => unknown }).toJSON() : item)
+      }
+      else if (relVal && typeof (relVal as { toJSON?: () => unknown }).toJSON === 'function') {
+        out[relName] = (relVal as { toJSON: () => unknown }).toJSON()
+      }
+      else {
+        out[relName] = relVal
+      }
+    }
+  }
+
+  const allAppends = new Set<string>([...defAppends, ...(state?.appends ?? [])])
+  for (const attr of allAppends) {
+    if (effectiveVisible !== null && !matchesAttrSet(effectiveVisible, attr)) continue
+    if (effectiveVisible === null && state?.hidden && matchesAttrSet(state.hidden, attr)) continue
+    out[attr] = recv[attr]
+  }
+
+  return out
+}
+
+function notifyRetrievedInstance(instance: any): void {
+  if (suppressRetrievedObserverDepth > 0) return
+  if (!instance || typeof instance !== 'object') return
+  const raw = (instance as { _attributes?: Record<string, unknown>, _definition?: Record<string, any>, _exists?: boolean })
+  if (!raw._attributes || !raw._definition || raw._exists === false) return
+  if (retrievedObserverFired.has(raw._attributes)) return
+  if (getObservers(raw._definition).length === 0) return
+  retrievedObserverFired.add(raw._attributes)
+  void runObserverHook(raw._definition, 'retrieved', instance, eventsAreSuppressed)
+}
+
+async function executeAtomicIncrement(
+  table: string,
+  columnDeltas: Record<string, number>,
+  extra: Record<string, unknown>,
+  whereSql: string,
+  whereParams: unknown[],
+  hasTimestamps: boolean,
+): Promise<number> {
+  assertSafeIdentifier(table, { context: 'increment table' })
+  const entries = Object.entries(columnDeltas)
+  if (entries.length === 0) return 0
+
+  const setClauses: string[] = []
+  const params: unknown[] = []
+
+  for (const [rawCol, delta] of entries) {
+    const col = toColumnName(rawCol)
+    assertSafeIdentifier(col, { context: 'increment column' })
+    const amount = Number(delta)
+    if (!Number.isFinite(amount))
+      throw new TypeError(`[ORM] Increment amount for '${rawCol}' must be a finite number`)
+    if (amount >= 0) {
+      setClauses.push(`${col} = COALESCE(${col}, 0) + ?`)
+      params.push(amount)
+    }
+    else {
+      setClauses.push(`${col} = COALESCE(${col}, 0) - ?`)
+      params.push(Math.abs(amount))
+    }
+  }
+
+  const extraColumns = new Set<string>()
+  if (extra && typeof extra === 'object') {
+    for (const [k, v] of Object.entries(extra)) {
+      const col = toColumnName(k)
+      assertSafeIdentifier(col, { context: 'increment extra column' })
+      setClauses.push(`${col} = ?`)
+      params.push(v)
+      extraColumns.add(col)
+    }
+  }
+
+  if (hasTimestamps && !extraColumns.has('updated_at')) {
+    setClauses.push('updated_at = ?')
+    params.push(sqlDateTime())
+  }
+
+  const sql = `UPDATE ${table} SET ${setClauses.join(', ')}${whereSql ? ` WHERE ${whereSql}` : ''}`
+  return await executeOrmWrite(sql, [...params, ...whereParams])
+}
+
+async function executeInstanceIncrement(
+  target: WrappedModelInstance,
+  columnDeltas: Record<string, number>,
+  extra: Record<string, unknown> = {},
+): Promise<number> {
+  const def = target._definition as BQBModelDefinition | undefined
+  if (!def?.table)
+    throw new Error('[ORM] increment/decrement requires a model with a table definition')
+  const pk = def.primaryKey || 'id'
+  const pkVal = target._attributes?.[pk] ?? target.id
+  if (pkVal == null)
+    throw new Error(`[ORM] Cannot increment/decrement unsaved ${def.name} instance without primary key '${pk}'`)
+
+  assertSafeIdentifier(pk, { context: 'increment primary key' })
+  const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
+  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, `${pk} = ?`, [pkVal], hasTimestamps)
+
+  if (affected > 0 && target._attributes) {
+    for (const [rawCol, delta] of Object.entries(columnDeltas)) {
+      const col = toColumnName(rawCol)
+      const current = Number(target._attributes[col] ?? target._attributes[rawCol] ?? 0)
+      const next = current + Number(delta)
+      target._attributes[col] = next
+      if (target._original && typeof target._original === 'object')
+        target._original[col] = next
+    }
+    if (extra && typeof extra === 'object') {
+      for (const [k, v] of Object.entries(extra)) {
+        const col = toColumnName(k)
+        target._attributes[col] = v
+        if (target._original && typeof target._original === 'object')
+          target._original[col] = v
+      }
+    }
+  }
+
+  return affected
+}
+
+async function executeOptimisticInstanceUpdate(
+  rawTarget: object,
+  target: WrappedModelInstance,
+  recv: any,
+  versionCol: string,
+): Promise<unknown> {
+  const def = target._definition as (BQBModelDefinition & { hooks?: Record<string, (...a: any[]) => any>, touches?: readonly string[] }) | undefined
+  if (!def?.table)
+    throw new Error('[ORM] Optimistic locking requires a table definition')
+
+  const pk = def.primaryKey || 'id'
+  const pkVal = target._attributes?.[pk] ?? target.id
+  if (pkVal == null)
+    throw new Error(`[ORM] Cannot update ${def.name} without primary key '${pk}'`)
+
+  assertSafeIdentifier(def.table, { context: 'optimistic lock table' })
+  assertSafeIdentifier(pk, { context: 'optimistic lock primary key' })
+  assertSafeIdentifier(versionCol, { context: 'optimistic lock version column' })
+
+  const setters = def.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
+  if (setters && typeof target.isDirty === 'function') {
+    for (const [key, fn] of Object.entries(setters)) {
+      if (typeof fn !== 'function') continue
+      if (!target.isDirty(key)) continue
+      target._attributes[key] = await fn(target._attributes as Record<string, unknown>)
+    }
+  }
+
+  // Run observer before-hooks (`saving`, `updating`) + model `beforeUpdate` hooks
+  if (!(await runObserverHook(def, 'saving', recv, eventsAreSuppressed)))
+    return false
+  if (!(await runObserverHook(def, 'updating', recv, eventsAreSuppressed)))
+    return false
+  if (typeof def.hooks?.beforeUpdate === 'function') {
+    try {
+      await (def.hooks.beforeUpdate as (model: unknown) => unknown)(recv)
+    }
+    catch (err) {
+      if (err instanceof ObserverCancelledError) return false
+      throw err
+    }
+  }
+
+  const expectedVersion = Number(target._original?.[versionCol] ?? target._attributes?.[versionCol] ?? 1)
+  const nextVersion = expectedVersion + 1
+  const dirtyBeforeSave = computeDirtyAttributes(target)
+
+  const setClauses: string[] = []
+  const params: unknown[] = []
+  const writtenCols = new Set<string>()
+
+  for (const [k, v] of Object.entries(dirtyBeforeSave)) {
+    const col = toColumnName(k)
+    if (col === pk || col === versionCol) continue
+    assertSafeIdentifier(col, { context: 'optimistic lock update column' })
+    setClauses.push(`${col} = ?`)
+    params.push(v)
+    writtenCols.add(col)
+  }
+
+  const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
+  const now = hasTimestamps && !writtenCols.has('updated_at') ? sqlDateTime() : undefined
+  if (now !== undefined) {
+    setClauses.push('updated_at = ?')
+    params.push(now)
+  }
+
+  setClauses.push(`${versionCol} = ${versionCol} + 1`)
+
+  const sql = `UPDATE ${def.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`
+  const affected = await executeOrmWrite(sql, [...params, pkVal, expectedVersion])
+
+  if (affected === 0)
+    throw new StaleObjectError(def.name, pkVal, expectedVersion, versionCol)
+
+  target._attributes[versionCol] = nextVersion
+  if (now !== undefined) target._attributes.updated_at = now
+  target._original = { ...target._attributes }
+  persistedChangesByTarget.set(rawTarget, { ...dirtyBeforeSave, [versionCol]: nextVersion })
+
+  await runObserverHook(def, 'updated', recv, eventsAreSuppressed)
+  await runObserverHook(def, 'saved', recv, eventsAreSuppressed)
+  if (typeof def.hooks?.afterUpdate === 'function')
+    await def.hooks.afterUpdate(recv)
+
+  return recv
+}
+
+function applyTenancyDefaultsToPayload(
+  definition: Record<string, any>,
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
+  if (!tenancyCfg || Tenancy.isSuspended()) return payload
+
+  const col = tenancyCfg.column
+  const camelCol = col.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+  const alreadyProvided = (payload[col] !== undefined && payload[col] !== null)
+    || (payload[camelCol] !== undefined && payload[camelCol] !== null)
+
+  if (alreadyProvided) return payload
+
+  const tenantId = Tenancy.current()
+  if (tenantId !== null) {
+    return { ...payload, [col]: tenantId }
+  }
+
+  if (tenancyCfg.required) {
+    throw new MissingTenantError(String(definition.name ?? 'Model'), col)
+  }
+
+  return payload
+}
+
+interface ProxyMethodContext {
+  rawTarget: object
+  target: WrappedModelInstance
+  recv: any
+  casts?: Record<string, CastDefinition>
+}
+
+type ProxyMethodFactory = (ctx: ProxyMethodContext) => unknown
+
+const STATE_MACHINE_METHOD_NAMES = new Set<string>([
+  'canTransitionTo',
+  'canTransitionFieldTo',
+  'availableTransitions',
+  'transitionTo',
+  'transitionFieldTo',
+  'stateHistory',
+])
+
+const instanceMethodCache = new WeakMap<object, Map<string | symbol, unknown>>()
+const instanceRelationWrapperCache = new WeakMap<object, Map<string, { raw: unknown, wrapped: unknown }>>()
+const instanceBoundFnCache = new WeakMap<object, Map<string | symbol, { rawFn: unknown, bound: unknown }>>()
+
+function getOrCreateMethodCache(rawTarget: object): Map<string | symbol, unknown> {
+  let cache = instanceMethodCache.get(rawTarget)
+  if (!cache) {
+    cache = new Map<string | symbol, unknown>()
+    instanceMethodCache.set(rawTarget, cache)
+  }
+  return cache
+}
+
+function createSaveMethod(
+  rawTarget: object,
+  target: WrappedModelInstance,
+  recv: any,
+  asAsync: boolean,
+): () => unknown {
+  const executeSave = (): unknown => settle(function* (): Generator<unknown, unknown, unknown> {
+    prepareInstanceWrite(target)
+    markContextWrote()
+    const def = target._definition
+    const isNew = target._exists === false
+
+    // Auto-fill tenant column, initial state defaults, and optimistic-lock version column on insert
+    if (isNew && target._attributes && def) {
+      const withTenant = applyTenancyDefaultsToPayload(def, target._attributes)
+      if (withTenant !== target._attributes) Object.assign(target._attributes, withTenant)
+      const states = (def as { states?: ModelStatesConfig }).states
+      if (states) {
+        const withStates = applyStateDefaultsToPayload(states, target._attributes)
+        if (withStates !== target._attributes) Object.assign(target._attributes, withStates)
+      }
+      const optLock = resolveOptimisticLockingConfig(def.traits as Record<string, unknown> | undefined)
+      if (optLock && (target._attributes[optLock.column] === undefined || target._attributes[optLock.column] === null)) {
+        target._attributes[optLock.column] = 1
+      }
+    }
+
+    // Optimistic locking conditional UPDATE on existing rows
+    const optLock = !isNew ? resolveOptimisticLockingConfig(def?.traits as Record<string, unknown> | undefined) : null
+    if (optLock) {
+      return yield* wait(executeOptimisticInstanceUpdate(rawTarget, target, recv, optLock.column))
+    }
+
+    const setters = def?.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
+    if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
+      const dirtyBeforeSave = computeDirtyAttributes(target)
+      try {
+        const saved = yield* wait(keepWrapped(target.save(), rawTarget, recv))
+        persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
+        return saved
+      }
+      catch (err) {
+        if (err instanceof ObserverCancelledError) return false
+        throw err
+      }
+    }
+
+    for (const [key, fn] of Object.entries(setters)) {
+      if (typeof fn !== 'function') continue
+      if (!target.isDirty(key)) continue
+      target._attributes[key] = yield* wait(fn(target._attributes as Record<string, unknown>))
+    }
+    const dirtyBeforeSave = computeDirtyAttributes(target)
+    const original = def.set
+    def.set = {}
+    let saved: unknown
+    try {
+      saved = keepWrapped(target.save(), rawTarget, recv)
+    }
+    finally {
+      def.set = original
+    }
+    try {
+      const result = yield* wait(saved)
+      persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
+      return result
+    }
+    catch (err) {
+      if (err instanceof ObserverCancelledError) return false
+      throw err
+    }
+  })
+
+  const save = (): unknown => {
+    const def = target._definition
+    const transactionalAudit = Boolean(
+      def?.traits?.useAudit
+      && resolveAuditOptions(def.traits.useAudit).transactional
+      && !inStaticTrailWrite(String(def.name ?? '')),
+    )
+    if (transactionalAudit) {
+      return db.transaction(async () => await executeSave())
+    }
+    return writeResult(Boolean(def?.__writesWait), executeSave)
+  }
+  return asAsync ? async () => save() : save
+}
+
+const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
+  getDirty: ({ target }) => function () {
+    return computeDirtyAttributes(target)
+  },
+  getChanges: ({ rawTarget }) => function () {
+    return { ...(persistedChangesByTarget.get(rawTarget) ?? {}) }
+  },
+  wasChanged: ({ rawTarget }) => function (attributes?: string | string[]) {
+    const changes = persistedChangesByTarget.get(rawTarget)
+    if (!changes) return false
+    const keys = Object.keys(changes)
+    if (keys.length === 0) return false
+    if (attributes === undefined) return true
+    const list = Array.isArray(attributes) ? attributes : [attributes]
+    return list.some(key => Object.hasOwn(changes, key) || Object.hasOwn(changes, toColumnName(key)))
+  },
+  is: ({ target }) => function (other: unknown): boolean {
+    if (!other || typeof other !== 'object') return false
+    const otherObj = other as WrappedModelInstance
+    const selfDef = target._definition
+    const otherDef = otherObj._definition
+    const selfTable = selfDef?.table
+    const otherTable = otherDef?.table
+    if (!selfTable || !otherTable || selfTable !== otherTable) return false
+    const pk = selfDef?.primaryKey || 'id'
+    const otherPk = otherDef?.primaryKey || 'id'
+    if (pk !== otherPk) return false
+    const selfId = target._attributes?.[pk] ?? target.id
+    const otherId = otherObj._attributes?.[otherPk] ?? otherObj.id
+    if (selfId === null || selfId === undefined || otherId === null || otherId === undefined) return false
+    return selfId === otherId
+  },
+  isNot: ({ recv }) => function (other: unknown): boolean {
+    return !(recv as { is: (o: unknown) => boolean }).is(other)
+  },
+  makeVisible: ({ rawTarget, target, recv }) => function (attrs: string | readonly string[]) {
+    const st = getOrCreateSerializationState(rawTarget)
+    const list = normalizeAttrList(attrs)
+    if (st.hidden === null)
+      st.hidden = new Set(hiddenAttributeNames(target._definition as BQBModelDefinition | undefined))
+    for (const attr of list) {
+      const snake = toColumnName(attr)
+      const camel = attr.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+      st.hidden.delete(attr)
+      st.hidden.delete(snake)
+      st.hidden.delete(camel)
+      if (st.visible !== null) st.visible.add(attr)
+    }
+    return recv
+  },
+  makeHidden: ({ rawTarget, target, recv }) => function (attrs: string | readonly string[]) {
+    const st = getOrCreateSerializationState(rawTarget)
+    const list = normalizeAttrList(attrs)
+    if (st.hidden === null)
+      st.hidden = new Set(hiddenAttributeNames(target._definition as BQBModelDefinition | undefined))
+    for (const attr of list) {
+      const snake = toColumnName(attr)
+      const camel = attr.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
+      st.hidden.add(attr)
+      st.hidden.add(snake)
+      if (st.visible !== null) {
+        st.visible.delete(attr)
+        st.visible.delete(snake)
+        st.visible.delete(camel)
+      }
+    }
+    return recv
+  },
+  setVisible: ({ rawTarget, recv }) => function (attrs: string | readonly string[]) {
+    const st = getOrCreateSerializationState(rawTarget)
+    st.visible = new Set(normalizeAttrList(attrs))
+    return recv
+  },
+  setHidden: ({ rawTarget, recv }) => function (attrs: string | readonly string[]) {
+    const st = getOrCreateSerializationState(rawTarget)
+    st.hidden = new Set(normalizeAttrList(attrs))
+    st.visible = null
+    return recv
+  },
+  append: ({ rawTarget, recv }) => function (attrs: string | readonly string[]) {
+    const st = getOrCreateSerializationState(rawTarget)
+    for (const attr of normalizeAttrList(attrs)) st.appends.add(attr)
+    return recv
+  },
+  toJSON: ({ rawTarget, target, recv }) => function () {
+    return serializeModelInstance(rawTarget, target, recv)
+  },
+  toArray: ({ rawTarget, target, recv }) => function () {
+    return serializeModelInstance(rawTarget, target, recv)
+  },
+  fresh: ({ target, casts }) => function (relations?: WithInput | WithInput[]) {
+    const def = target._definition as BQBModelDefinition | undefined
+    const loadAfter = (freshRaw: unknown) => {
+      if (!freshRaw) return null
+      const wrappedFresh = wrapModelInstance(freshRaw as object, casts)
+      if (relations === undefined || (Array.isArray(relations) && relations.length === 0))
+        return wrappedFresh
+      const relArgs = Array.isArray(relations) ? relations : [relations]
+      return loadRelations([wrappedFresh], ...relArgs).then(() => wrappedFresh)
+    }
+
+    if (typeof target.fresh === 'function') {
+      const out = target.fresh()
+      if (out && typeof (out as PromiseLike<unknown>).then === 'function')
+        return (out as Promise<unknown>).then(loadAfter)
+      return loadAfter(out)
+    }
+
+    const pk = def?.primaryKey || 'id'
+    const pkVal = target._attributes?.[pk] ?? target.id
+    if (pkVal == null || !def?.table) return null
+    assertSafeIdentifier(def.table, { context: 'fresh table' })
+    assertSafeIdentifier(pk, { context: 'fresh primary key' })
+    return executeOrmSql(`SELECT * FROM ${quoteSqlIdent(def.table)} WHERE ${quoteSqlIdent(pk)} = ? LIMIT 1`, [pkVal]).then((rows) => {
+      if (!rows[0]) return null
+      return loadAfter({ ...target, _attributes: { ...rows[0] }, _original: { ...rows[0] }, _exists: true, _relations: {} })
+    })
+  },
+  increment: ({ target }) => function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
+    return executeInstanceIncrement(target, { [column]: Math.abs(amount) }, extra)
+  },
+  decrement: ({ target }) => function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
+    return executeInstanceIncrement(target, { [column]: -Math.abs(amount) }, extra)
+  },
+  incrementEach: ({ target }) => function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
+    return executeInstanceIncrement(target, columns, extra)
+  },
+  decrementEach: ({ target }) => function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
+    const negated: Record<string, number> = {}
+    for (const [k, v] of Object.entries(columns)) negated[k] = -Math.abs(Number(v))
+    return executeInstanceIncrement(target, negated, extra)
+  },
+  load: ({ recv }) => async function (...relations: WithInput[]) {
+    await loadRelations([recv], ...relations)
+    return recv
+  },
+  loadMissing: ({ recv }) => async function (...relations: WithInput[]) {
+    await loadMissingRelations([recv], ...relations)
+    return recv
+  },
+  touch: ({ target, recv }) => function (attribute?: string) {
+    return touchInstance(recv, target._definition, attribute)
+  },
+  restore: ({ rawTarget, target, recv }) => {
+    if (typeof (target as any).restore !== 'function') return undefined
+    return function (...args: unknown[]) {
+      const def = target._definition as BQBModelDefinition | undefined
+      return settle(function* () {
+        const allowed = yield* wait(runObserverHook(def, 'restoring', recv, eventsAreSuppressed))
+        if (!allowed) return false
+
+        const out = yield* wait((target as any).restore(...args))
+        yield* wait(runObserverHook(def, 'restored', recv, eventsAreSuppressed))
+
+        const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
+        if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
+          const indexName = searchCfg.index ?? def?.table ?? snakeCase(`${def?.name ?? 'model'}s`)
+          runAfterWrite(`Search index restore for ${def?.name ?? 'Model'}`, async () => {
+            if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
+              const id = target._attributes?.[def?.primaryKey || 'id'] ?? target.id
+              if (id != null) await removeInline(indexName, Number(id), String(def?.name ?? 'Model'))
+              return
+            }
+            const doc = await projectDocumentFromTrait(recv, searchCfg)
+            if (doc) await indexInline(indexName, doc, String(def?.name ?? 'Model'), searchCfg)
+          })
+        }
+        return keepWrapped(out, rawTarget, recv)
+      })
+    }
+  },
+  fill: ({ target, recv, casts }) => {
+    if (typeof target.fill !== 'function') return undefined
+    return function (data: Record<string, unknown>) {
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        let expanded = data
+        if (casts && Object.keys(casts).length > 0) {
+          expanded = castAttributes(data, casts, 'set', recv)
+        }
+        if (preventsSilentlyDiscardingAttributes()) {
+          const defAttrs = target._definition?.attributes as Record<string, { fillable?: boolean, guarded?: boolean }> | undefined
+          if (defAttrs) {
+            const { allowed, guarded } = resolveMassAssignmentRuleSet(defAttrs)
+            const discarded: string[] = []
+            for (const key of Object.keys(expanded)) {
+              const col = toColumnName(key)
+              if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
+              if (guarded.has(col)) {
+                discarded.push(key)
+                continue
+              }
+              if (col.endsWith('_id')) continue
+              if (!allowed.has(col)) discarded.push(key)
+            }
+            if (discarded.length > 0)
+              triggerDiscardedAttributeViolation(recv, String(target._definition?.name ?? 'Model'), discarded)
+          }
+        }
+        ;(target.fill as (payload: Record<string, unknown>) => unknown)(expanded)
+      }
+      return recv
+    }
+  },
+  save: ({ rawTarget, target, recv }) => createSaveMethod(rawTarget, target, recv, false),
+  saveAsync: ({ rawTarget, target, recv }) => createSaveMethod(rawTarget, target, recv, true),
+  saveOrFail: ({ target, recv }) => function () {
+    return settle(function* () {
+      const result = yield* wait((recv as WrappedModelInstance).save())
+      if (result === false || result === null || result === undefined || result === 0)
+        throw new Error(`[ORM] Failed to save ${String(target._definition?.name ?? 'Model')} instance`)
+      return result
+    })
+  },
+  update: ({ target, recv }) => {
+    if (typeof target.fill !== 'function') return undefined
+    return function (data: Record<string, unknown>) {
+      ;(recv as WrappedModelInstance).fill!(data)
+      return (recv as WrappedModelInstance).save()
+    }
+  },
+  updateOrFail: ({ target, recv }) => function (data: Record<string, unknown>) {
+    return settle(function* () {
+      const result = yield* wait((recv as WrappedModelInstance).update(data))
+      if (result === false || result === null || result === undefined || result === 0)
+        throw new Error(`[ORM] Failed to update ${String(target._definition?.name ?? 'Model')} instance`)
+      return result
+    })
+  },
+  updateAsync: ({ recv }) => async function (data: Record<string, unknown>) {
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      for (const [k, v] of Object.entries(data)) {
+        ;(recv)[k] = v
+      }
+    }
+    return (recv).saveAsync()
+  },
+  saveQuietly: ({ recv }) => function () {
+    return withoutEvents(() => (recv as WrappedModelInstance).save())
+  },
+  saveAsyncQuietly: ({ recv }) => function () {
+    return withoutEvents(() => (recv).saveAsync())
+  },
+  updateQuietly: ({ recv }) => function (data: Record<string, unknown>) {
+    return withoutEvents(() => (recv as WrappedModelInstance).update(data))
+  },
+  updateAsyncQuietly: ({ recv }) => function (data: Record<string, unknown>) {
+    return withoutEvents(() => (recv).updateAsync(data))
+  },
+  deleteQuietly: ({ recv }) => function () {
+    return withoutEvents(() => (recv as WrappedModelInstance).delete())
+  },
+  toSearchableObject: ({ target }) => function toSearchableObject() {
+    const def = target._definition as (BQBModelDefinition & { traits?: { useSearch?: boolean | SearchOptions } }) | undefined
+    const search = def?.traits?.useSearch
+    if (!search) return null
+
+    const attrs = target._attributes as Record<string, unknown> | undefined
+    if (!attrs) return null
+
+    const searchCfg = search === true ? {} : search
+    const doc = searchDocumentFromRow(
+      attrs,
+      searchCfg,
+      hiddenAttributeNames(def),
+      target._relations as Record<string, unknown> | undefined,
+    )
+    if ((searchCfg as SearchableTraitConfig).softDelete && !('__soft_deleted' in doc))
+      doc.__soft_deleted = Boolean(attrs.deleted_at)
+    return doc
+  },
+}
+
+const PROXY_RESERVED_KEYS = new Set<string>([
+  ...Object.keys(PROXY_METHOD_DISPATCH),
+  ...STATE_MACHINE_METHOD_NAMES,
+])
+
+function childCastsFor(item: unknown): Record<string, CastDefinition> | undefined {
+  return (item as { _definition?: { casts?: Record<string, CastDefinition> } } | null | undefined)?._definition?.casts
+}
+
 function wrapModelInstance<T extends object>(
   instance: T,
   casts?: Record<string, CastDefinition>,
@@ -679,229 +1449,82 @@ function wrapModelInstance<T extends object>(
 
     handler = {
     get(rawTarget, prop, recv) {
-      const target = rawTarget as T & WrappedModelInstance
-
       if (prop === STACKS_PROXY_TAG) return true
 
-      // Dirty & persisted change tracking (Eloquent parity):
-      //   - `getDirty()`   -> unpersisted attribute changes since last save/load
-      //   - `getChanges()` -> attribute changes persisted by the most recent save/update
-      //   - `wasChanged()` -> whether any (or specific) attributes changed in the last save/update
-      if (prop === 'getDirty') {
-        return function () {
-          return computeDirtyAttributes(target)
-        }
-      }
-      if (prop === 'getChanges') {
-        return function () {
-          return { ...(persistedChangesByTarget.get(rawTarget) ?? {}) }
-        }
-      }
-      if (prop === 'wasChanged') {
-        return function (attributes?: string | string[]) {
-          const changes = persistedChangesByTarget.get(rawTarget)
-          if (!changes) return false
-          const keys = Object.keys(changes)
-          if (keys.length === 0) return false
-          if (attributes === undefined) return true
-          const list = Array.isArray(attributes) ? attributes : [attributes]
-          return list.some(key => Object.hasOwn(changes, key) || Object.hasOwn(changes, toColumnName(key)))
-        }
-      }
+      const target = rawTarget as T & WrappedModelInstance
 
-      // Lazy eager loading: `instance.load('posts')` / `instance.loadMissing('posts.comments')`
-      if (prop === 'load') {
-        return async function (...relations: WithInput[]) {
-          await loadRelations([recv], ...relations)
-          return recv
-        }
-      }
-      if (prop === 'loadMissing') {
-        return async function (...relations: WithInput[]) {
-          await loadMissingRelations([recv], ...relations)
-          return recv
-        }
-      }
-
-      // Timestamp touching: `instance.touch(attribute?)`
-      if (prop === 'touch') {
-        return function (attribute?: string) {
-          return touchInstance(recv, target._definition, attribute)
-        }
-      }
-
-      // Instance restore(): delegate to target.restore(), then trigger search re-sync if configured
-      if (prop === 'restore' && typeof (target as any).restore === 'function') {
-        return function (...args: unknown[]) {
-          const out = (target as any).restore(...args)
-          const def = target._definition as BQBModelDefinition | undefined
-          const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
-          if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
-            const indexName = searchCfg.index ?? def?.table ?? snakeCase(`${def?.name ?? 'model'}s`)
-            const runSync = () => runAfterWrite(`Search index restore for ${def?.name ?? 'Model'}`, async () => {
-              if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
-                const id = target._attributes?.[def?.primaryKey || 'id'] ?? target.id
-                if (id != null) await removeInline(indexName, Number(id), String(def?.name ?? 'Model'))
-                return
-              }
-              const doc = await projectDocumentFromTrait(recv, searchCfg)
-              if (doc) await indexInline(indexName, doc, String(def?.name ?? 'Model'), searchCfg)
-            })
-            if (out && typeof (out as PromiseLike<unknown>).then === 'function')
-              return (out as Promise<unknown>).then((v) => { runSync(); return keepWrapped(v, rawTarget, recv) })
-            runSync()
-          }
-          return keepWrapped(out, rawTarget, recv)
-        }
-      }
-
-      // Strict mode fill() guard + multi-attribute cast expansion
-      if (prop === 'fill' && typeof target.fill === 'function') {
-        return function (data: Record<string, unknown>) {
-          if (data && typeof data === 'object' && !Array.isArray(data)) {
-            let expanded = data
-            if (casts && Object.keys(casts).length > 0) {
-              expanded = castAttributes(data, casts, 'set', recv)
-            }
-            if (preventsSilentlyDiscardingAttributes()) {
-              const defAttrs = target._definition?.attributes as Record<string, { fillable?: boolean, guarded?: boolean }> | undefined
-              if (defAttrs) {
-                const { allowed, guarded } = resolveMassAssignmentRuleSet(defAttrs)
-                const discarded: string[] = []
-                for (const key of Object.keys(expanded)) {
-                  const col = toColumnName(key)
-                  if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
-                  if (guarded.has(col)) {
-                    discarded.push(key)
-                    continue
-                  }
-                  if (col.endsWith('_id')) continue
-                  if (!allowed.has(col)) discarded.push(key)
-                }
-                if (discarded.length > 0)
-                  triggerDiscardedAttributeViolation(recv, String(target._definition?.name ?? 'Model'), discarded)
-              }
-            }
-            ;(target.fill as (_data: Record<string, unknown>) => unknown)(expanded)
-          }
-          return recv
-        }
-      }
-
-      // save(): setters first, then the builder's save.
-      if (prop === 'save' || prop === 'saveAsync') {
-        const save = (): unknown => writeResult(Boolean(target._definition?.__writesWait), () => settle(function* (): Generator<unknown, unknown, unknown> {
-          prepareInstanceWrite(target)
-          markContextWrote()
-          const def = target._definition
-          const setters = def?.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
-          if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
-            const dirtyBeforeSave = computeDirtyAttributes(target)
-            const saved = yield* wait(keepWrapped(target.save(), rawTarget, recv))
-            persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
-            return saved
-          }
-
-          for (const [key, fn] of Object.entries(setters)) {
-            if (typeof fn !== 'function') continue
-            if (!target.isDirty(key)) continue
-            ;target._attributes[key] = yield* wait(fn(target._attributes as Record<string, unknown>))
-          }
-          const dirtyBeforeSave = computeDirtyAttributes(target)
-          const original = def.set
-          def.set = {}
-          let saved: unknown
-          try {
-            saved = keepWrapped(target.save(), rawTarget, recv)
-          }
-          finally {
-            def.set = original
-          }
-          const result = yield* wait(saved)
-          persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
-          return result
-        }))
-        return prop === 'save' ? save : async () => save()
-      }
-
-      // update(): fill (via proxy so multi-attr casts & strict-mode discard check apply),
-      // then the save above, so the write is validated and normalized like every other.
-      if (prop === 'update' && typeof target.fill === 'function') {
-        return function (data: Record<string, unknown>) {
-          ;(recv as WrappedModelInstance).fill!(data)
-          return (recv as WrappedModelInstance).save()
-        }
-      }
-
-      if (prop === 'updateAsync') {
-        return async function (data: Record<string, unknown>) {
-          if (data && typeof data === 'object' && !Array.isArray(data)) {
-            for (const [k, v] of Object.entries(data)) {
-              ;(recv)[k] = v
-            }
-          }
-          return (recv).saveAsync()
-        }
-      }
-
-      if (prop === 'saveQuietly') {
-        return function () {
-          return withoutEvents(() => (recv as WrappedModelInstance).save())
-        }
-      }
-      if (prop === 'saveAsyncQuietly') {
-        return function () {
-          return withoutEvents(() => (recv).saveAsync())
-        }
-      }
-      if (prop === 'updateQuietly') {
-        return function (data: Record<string, unknown>) {
-          return withoutEvents(() => (recv as WrappedModelInstance).update(data))
-        }
-      }
-      if (prop === 'updateAsyncQuietly') {
-        return function (data: Record<string, unknown>) {
-          return withoutEvents(() => (recv).updateAsync(data))
-        }
-      }
-      if (prop === 'deleteQuietly') {
-        return function () {
-          return withoutEvents(() => target.delete())
-        }
-      }
-
-      if (prop === 'toSearchableObject') {
-        return function toSearchableObject() {
-          const def = target._definition as (BQBModelDefinition & { traits?: { useSearch?: boolean | SearchOptions } }) | undefined
-          const search = def?.traits?.useSearch
-          if (!search) return null
-
-          const attrs = target._attributes as Record<string, unknown> | undefined
-          if (!attrs) return null
-
-          const searchCfg = search === true ? {} : search
-          const doc = searchDocumentFromRow(
-            attrs,
-            searchCfg,
-            hiddenAttributeNames(def),
-            target._relations as Record<string, unknown> | undefined,
-          )
-          if ((searchCfg as SearchableTraitConfig).softDelete && !('__soft_deleted' in doc))
-            doc.__soft_deleted = Boolean(attrs.deleted_at)
-          return doc
-        }
-      }
-
-      if (typeof prop === 'string' && !isModelInstanceInternalKey(prop)) {
+      if (typeof prop === 'string') {
         const a = target._attributes
+        const isReserved = PROXY_RESERVED_KEYS.has(prop)
+        const isInternal = !isReserved && isModelInstanceInternalKey(prop)
 
-        // 1) User-defined `get:` accessors on direct property access (e.g. `instance.fullName`).
-        //    Guarded against re-entrancy so `get: { name: m => String(m.name).toUpperCase() }`
-        //    reads the raw column inside the accessor without recursing infinitely.
-        const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
-        if (getters) {
-          const getterFn = typeof getters[prop] === 'function' ? getters[prop] : undefined
-          if (getterFn) {
+        // Fast path: plain data attributes bypass all method dispatch, reflection,
+        // and wrapper allocations when there is no custom getter or multi-attr cast.
+        if (!isReserved && !isInternal && a && Object.hasOwn(a, prop)) {
+          const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
+          const hasGetter = getters !== undefined && typeof getters[prop] === 'function'
+          const castEntry = castByAttr?.get(prop)
+          if (!hasGetter && !(castEntry && castEntry.kind === 'multi'))
+            return a[prop]
+        }
+
+        // Static dispatch table + per-instance method wrapper cache for ORM methods
+        if (isReserved) {
+          const methodCache = getOrCreateMethodCache(rawTarget)
+          if (methodCache.has(prop))
+            return methodCache.get(prop)
+
+          const factory = PROXY_METHOD_DISPATCH[prop]
+          if (factory) {
+            const fn = factory({ rawTarget, target, recv, casts })
+            if (fn !== undefined) {
+              methodCache.set(prop, fn)
+              return fn
+            }
+          }
+          else if (STATE_MACHINE_METHOD_NAMES.has(prop)) {
+            const states = (target._definition as { states?: ModelStatesConfig } | undefined)?.states
+            if (states && Object.keys(states).length > 0) {
+              const helper = createModelStateMachineHelper(recv, states)
+              for (const smKey of STATE_MACHINE_METHOD_NAMES) {
+                methodCache.set(smKey, (helper as unknown as Record<string, unknown>)[smKey])
+              }
+              return methodCache.get(prop)
+            }
+          }
+        }
+
+        if (!isInternal) {
+          // 1) User-defined `get:` accessors on direct property access (e.g. `instance.fullName`).
+          //    Guarded against re-entrancy so `get: { name: m => String(m.name).toUpperCase() }`
+          //    reads the raw column inside the accessor without recursing infinitely.
+          const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
+          if (getters) {
+            const getterFn = typeof getters[prop] === 'function' ? getters[prop] : undefined
+            if (getterFn) {
+              let active = activeAccessorReads.get(rawTarget)
+              if (!active?.has(prop)) {
+                if (!active) {
+                  active = new Set<string>()
+                  activeAccessorReads.set(rawTarget, active)
+                }
+                active.add(prop)
+                try {
+                  const computed = getterFn(recv)
+                  if (computed !== undefined || !(a && Object.hasOwn(a, prop)))
+                    return computed
+                }
+                finally {
+                  active.delete(prop)
+                }
+              }
+            }
+          }
+
+          // 2) Multi-attribute `CastsAttributes` value-object read (may span multiple columns
+          //    even when `prop` itself is not a real column in `_attributes`).
+          const castEntry = castByAttr?.get(prop)
+          if (castEntry && castEntry.kind === 'multi') {
             let active = activeAccessorReads.get(rawTarget)
             if (!active?.has(prop)) {
               if (!active) {
@@ -910,91 +1533,119 @@ function wrapModelInstance<T extends object>(
               }
               active.add(prop)
               try {
-                const computed = getterFn(recv)
-                if (computed !== undefined || !(a && Object.hasOwn(a, prop)))
-                  return computed
+                const multi = castEntry.caster as CastsAttributes
+                return multi.get.call(multi, recv, prop, a?.[prop], a ?? {})
               }
               finally {
                 active.delete(prop)
               }
             }
           }
-        }
 
-        // 2) Multi-attribute `CastsAttributes` value-object read (may span multiple columns
-        //    even when `prop` itself is not a real column in `_attributes`).
-        const castEntry = castByAttr?.get(prop)
-        if (castEntry && castEntry.kind === 'multi') {
-          let active = activeAccessorReads.get(rawTarget)
-          if (!active?.has(prop)) {
-            if (!active) {
-              active = new Set<string>()
-              activeAccessorReads.set(rawTarget, active)
+          // 3) Direct attribute on `_attributes` (e.g. after re-entrant getter read)
+          if (a && Object.hasOwn(a, prop)) return a[prop]
+
+          // 4) Eloquent-style relation access on `_relations` (cached per raw reference)
+          const rels = target._relations
+          if (rels && Object.hasOwn(rels, prop)) {
+            const related = rels[prop]
+            if (related && typeof related === 'object') {
+              let relCache = instanceRelationWrapperCache.get(rawTarget)
+              if (!relCache) {
+                relCache = new Map<string, { raw: unknown, wrapped: unknown }>()
+                instanceRelationWrapperCache.set(rawTarget, relCache)
+              }
+              const cachedRel = relCache.get(prop)
+              if (cachedRel && cachedRel.raw === related)
+                return cachedRel.wrapped
+              const wrapped = Array.isArray(related)
+                ? related.map(x => wrapModelInstance(x as object, childCastsFor(x)))
+                : wrapModelInstance(related, childCastsFor(related))
+              relCache.set(prop, { raw: related, wrapped })
+              return wrapped
             }
-            active.add(prop)
-            try {
-              const multi = castEntry.caster as CastsAttributes
-              return multi.get.call(multi, recv, prop, a?.[prop], a ?? {})
-            }
-            finally {
-              active.delete(prop)
+            return related
+          }
+
+          // 5) Trait instance methods (cached per instance)
+          const binding = TRAIT_INSTANCE_METHOD_BINDINGS[prop]
+          if (binding) {
+            const methodCache = getOrCreateMethodCache(rawTarget)
+            if (methodCache.has(prop))
+              return methodCache.get(prop)
+            const traitBags = target._definition?.__traitMethods as TraitMethods | undefined
+            const bag = traitBags?.[binding.bag] as Record<string, (...args: any[]) => any> | undefined
+            const fn = bag?.[prop]
+            if (typeof fn === 'function') {
+              const boundTrait = binding.mode === 'model'
+                ? (...args: any[]) => fn(recv, ...args)
+                : (...args: any[]) => fn(target.id, ...args)
+              methodCache.set(prop, boundTrait)
+              return boundTrait
             }
           }
-        }
 
-        // 3) Direct attribute on `_attributes`
-        if (a && Object.hasOwn(a, prop)) return a[prop]
-
-        // 4) Eloquent-style relation access on `_relations`
-        const rels = target._relations
-        if (rels && Object.hasOwn(rels, prop)) {
-          const related = rels[prop]
-          const childCastsFor = (item: unknown): Record<string, CastDefinition> | undefined =>
-            (item as { _definition?: { casts?: Record<string, CastDefinition> } } | null | undefined)?._definition?.casts
-          if (Array.isArray(related)) return related.map(x => wrapModelInstance(x as object, childCastsFor(x)))
-          return related && typeof related === 'object' ? wrapModelInstance(related, childCastsFor(related)) : related
-        }
-
-        // 5) Trait instance methods
-        const binding = TRAIT_INSTANCE_METHOD_BINDINGS[prop]
-        if (binding) {
-          const traitBags = target._definition?.__traitMethods as TraitMethods | undefined
-          const bag = traitBags?.[binding.bag] as Record<string, (...args: any[]) => any> | undefined
-          const fn = bag?.[prop]
-          if (typeof fn === 'function') {
-            return binding.mode === 'model'
-              ? (...args: any[]) => fn(recv, ...args)
-              : (...args: any[]) => fn(target.id, ...args)
+          // 6) camelCase -> snake_case attribute alias
+          if (a) {
+            const column = toColumnName(prop)
+            if (column !== prop && Object.hasOwn(a, column))
+              return a[column]
           }
-        }
 
-        // 6) camelCase -> snake_case attribute alias
-        if (a) {
-          const column = toColumnName(prop)
-          if (column !== prop && Object.hasOwn(a, column))
-            return a[column]
-        }
-
-        // 7) Strict mode checks on existing instances when property was not found
-        if (target._exists !== false && !(prop in (target as object))) {
-          if (preventsLazyLoading() && getDeclaredRelationNames(target._definition).has(prop)) {
-            triggerLazyLoadingViolation(recv, String(target._definition?.name ?? 'Model'), prop)
-            return undefined
-          }
-          if (preventsAccessingMissingAttributes() && !isIgnoredStrictProperty(prop)) {
-            triggerMissingAttributeViolation(recv, String(target._definition?.name ?? 'Model'), prop)
-            return undefined
+          // 7) Strict mode checks on existing instances when property was not found
+          if (target._exists !== false && !(prop in (target as object))) {
+            if (preventsLazyLoading() && getDeclaredRelationNames(target._definition).has(prop)) {
+              triggerLazyLoadingViolation(recv, String(target._definition?.name ?? 'Model'), prop)
+              return undefined
+            }
+            if (preventsAccessingMissingAttributes() && !isIgnoredStrictProperty(prop)) {
+              triggerMissingAttributeViolation(recv, String(target._definition?.name ?? 'Model'), prop)
+              return undefined
+            }
           }
         }
       }
+
       const v = Reflect.get(target, prop, target)
-      if (typeof v === 'function' && typeof prop === 'string' && INSTANCE_WRITES[prop]) {
-        return function (...args: unknown[]) {
-          markContextWrote()
-          return writeResult(Boolean(target._definition?.__writesWait), () => keepWrapped((v as (...inner: unknown[]) => unknown).apply(target, args), rawTarget, recv))
+      if (typeof v === 'function') {
+        let boundCache = instanceBoundFnCache.get(rawTarget)
+        if (!boundCache) {
+          boundCache = new Map<string | symbol, { rawFn: unknown, bound: unknown }>()
+          instanceBoundFnCache.set(rawTarget, boundCache)
         }
+        const hit = boundCache.get(prop)
+        if (hit && hit.rawFn === v)
+          return hit.bound
+
+        const wrappedFn = typeof prop === 'string' && INSTANCE_WRITES[prop]
+          ? function (...args: unknown[]) {
+              markContextWrote()
+              const def = target._definition
+              const runWrite = () => settle(function* () {
+                try {
+                  return yield* wait(keepWrapped((v as (...inner: unknown[]) => unknown).apply(target, args), rawTarget, recv))
+                }
+                catch (err) {
+                  if (err instanceof ObserverCancelledError) return false
+                  throw err
+                }
+              })
+              const transactionalAudit = Boolean(
+                def?.traits?.useAudit
+                && resolveAuditOptions(def.traits.useAudit).transactional
+                && !inStaticTrailWrite(String(def.name ?? '')),
+              )
+              if (transactionalAudit) {
+                return db.transaction(async () => await runWrite())
+              }
+              return writeResult(Boolean(def?.__writesWait), runWrite)
+            }
+          : v.bind(target)
+
+        boundCache.set(prop, { rawFn: v, bound: wrappedFn })
+        return wrappedFn
       }
-      return typeof v === 'function' ? v.bind(target) : v
+      return v
     },
     set(rawTarget, prop, value, recv) {
       const target = rawTarget as T & WrappedModelInstance
@@ -1116,6 +1767,7 @@ interface ExtendedQbState {
   excludedGlobalScopes: Set<string> | 'all'
   globalScopesApplied: boolean
   readMode: OrmReadMode
+  lockMode: 'update' | 'share' | null
 }
 
 const qbExtendedStates = new WeakMap<object, ExtendedQbState>()
@@ -1135,6 +1787,7 @@ function getOrCreateQbState(
       excludedGlobalScopes: new Set(),
       globalScopesApplied: false,
       readMode: 'auto',
+      lockMode: null,
     }
     qbExtendedStates.set(rawQb, state)
   }
@@ -1236,6 +1889,10 @@ function finalizeQueryResult(
       }
     }
 
+    for (const item of extractInstancesFromResult(wrapped)) {
+      notifyRetrievedInstance(item)
+    }
+
     // Only turn into a Promise when Stacks-level eager loads or aggregates were requested;
     // otherwise preserve synchronous in-place reads!
     if (state && state.definition && (state.withTree.size > 0 || state.aggregates.length > 0)) {
@@ -1269,7 +1926,7 @@ function extractSqlOrderClause(sql: string): Array<{ col: string, dir: 'asc' | '
   return match[1]!.split(',').map((part) => {
     const tokens = part.trim().split(/\s+/)
     const col = (tokens[0] ?? '').replace(/[`"]/g, '')
-    const dir = tokens[1]?.toLowerCase() === 'desc' ? 'desc' : 'asc'
+    const dir: 'asc' | 'desc' = tokens[1]?.toLowerCase() === 'desc' ? 'desc' : 'asc'
     return { col, dir }
   }).filter(item => Boolean(item.col))
 }
@@ -1381,7 +2038,7 @@ function wrapQueryBuilder(
         }
       }
 
-      // Global scope exclusions
+      // Global scope exclusions & multi-tenancy bypass
       if (propName === 'withoutGlobalScope') {
         return function (name: string) {
           if (state.excludedGlobalScopes !== 'all')
@@ -1398,6 +2055,182 @@ function wrapQueryBuilder(
             for (const name of names) state.excludedGlobalScopes.add(name)
           }
           return recv
+        }
+      }
+      if (propName === 'withoutTenancy') {
+        return function () {
+          if (state.excludedGlobalScopes !== 'all')
+            state.excludedGlobalScopes.add('tenant')
+          return recv
+        }
+      }
+
+      // Row-level locking: `.lockForUpdate()` / `.sharedLock()`
+      if (propName === 'lockForUpdate') {
+        return function () {
+          state.lockMode = 'update'
+          state.readMode = 'primary'
+          return recv
+        }
+      }
+      if (propName === 'sharedLock') {
+        return function () {
+          state.lockMode = 'share'
+          state.readMode = 'primary'
+          return recv
+        }
+      }
+      if (propName === 'getLockMode') {
+        return function () {
+          return state.lockMode
+        }
+      }
+
+      // Conditional builder methods: `.when(cond, cb, defaultCb?)`, `.unless(cond, cb, defaultCb?)`, `.tap(cb)`
+      if (propName === 'when') {
+        return function (
+          condition: unknown,
+          callback: (query: any, value: any) => any,
+          defaultCallback?: (query: any, value: any) => any,
+        ) {
+          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          if (resolved) {
+            const out = callback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          if (typeof defaultCallback === 'function') {
+            const out = defaultCallback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          return recv
+        }
+      }
+      if (propName === 'unless') {
+        return function (
+          condition: unknown,
+          callback: (query: any, value: any) => any,
+          defaultCallback?: (query: any, value: any) => any,
+        ) {
+          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          if (!resolved) {
+            const out = callback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          if (typeof defaultCallback === 'function') {
+            const out = defaultCallback(recv, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          }
+          return recv
+        }
+      }
+      if (propName === 'tap') {
+        return function (callback: (query: any) => unknown) {
+          callback(recv)
+          return recv
+        }
+      }
+
+      // Single-column value / strict sole value / findSole / findMany
+      if (propName === 'value') {
+        return function (column: string) {
+          return settle(function* () {
+            const row = yield* wait(recv.first())
+            if (!row || typeof row !== 'object') return null
+            const col = toColumnName(column)
+            const val = (row as Record<string, unknown>)[column]
+            if (val !== undefined) return val
+            const snakeVal = (row as Record<string, unknown>)[col]
+            return snakeVal !== undefined ? snakeVal : null
+          })
+        }
+      }
+      if (propName === 'soleValue') {
+        return function (column: string) {
+          return settle(function* () {
+            const rows = (yield* wait(recv.limit(2).get())) as unknown[]
+            const modelName = String(state.definition?.name ?? 'Model')
+            if (!rows || rows.length === 0)
+              throw new ModelNotFoundError(modelName)
+            if (rows.length > 1)
+              throw new MultipleRecordsFoundError(modelName, rows.length)
+            const row = rows[0] as Record<string, unknown>
+            const col = toColumnName(column)
+            const val = row[column]
+            if (val !== undefined) return val
+            const snakeVal = row[col]
+            return snakeVal !== undefined ? snakeVal : null
+          })
+        }
+      }
+      if (propName === 'findSole') {
+        return function (id: number | string) {
+          return settle(function* () {
+            const pk = state.definition?.primaryKey || 'id'
+            const modelName = String(state.definition?.name ?? 'Model')
+            const rows = (yield* wait(recv.where(pk, id).limit(2).get())) as unknown[]
+            if (!rows || rows.length === 0)
+              throw new ModelNotFoundError(modelName, id)
+            if (rows.length > 1)
+              throw new MultipleRecordsFoundError(modelName, rows.length)
+            return rows[0]
+          })
+        }
+      }
+      if (propName === 'findMany') {
+        return function (ids: ReadonlyArray<number | string>) {
+          if (!Array.isArray(ids) || ids.length === 0) return []
+          const pk = state.definition?.primaryKey || 'id'
+          return recv.whereIn(pk, ids).get()
+        }
+      }
+
+      // Query-builder atomic increment / decrement / incrementEach / decrementEach
+      if (propName === 'increment' || propName === 'decrement' || propName === 'incrementEach' || propName === 'decrementEach') {
+        return async function (...incArgs: unknown[]): Promise<number> {
+          if (!state.definition?.table)
+            throw new Error(`[ORM] ${propName}() requires a model table definition`)
+          applyActiveGlobalScopes(state, recv)
+          const built = typeof target.toSql === 'function' ? target.toSql() as { sql: string, params: unknown[] } : { sql: '', params: [] }
+          const whereSql = extractSqlWhereClause(built.sql) ?? ''
+          const whereParams = built.params ?? []
+          const hasTimestamps = Boolean(state.definition.traits?.useTimestamps || state.definition.traits?.timestampable)
+
+          if (propName === 'increment') {
+            const col = String(incArgs[0] ?? '')
+            const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
+            const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
+            return await executeAtomicIncrement(state.definition.table, { [col]: Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+          }
+          if (propName === 'decrement') {
+            const col = String(incArgs[0] ?? '')
+            const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
+            const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
+            return await executeAtomicIncrement(state.definition.table, { [col]: -Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+          }
+          const colsMap = (incArgs[0] && typeof incArgs[0] === 'object' ? incArgs[0] : {}) as Record<string, number>
+          const extra = (incArgs[1] && typeof incArgs[1] === 'object' ? incArgs[1] : {}) as Record<string, unknown>
+          if (propName === 'decrementEach') {
+            const negated: Record<string, number> = {}
+            for (const [k, v] of Object.entries(colsMap)) negated[k] = -Math.abs(Number(v))
+            return await executeAtomicIncrement(state.definition.table, negated, extra, whereSql, whereParams, hasTimestamps)
+          }
+          return await executeAtomicIncrement(state.definition.table, colsMap, extra, whereSql, whereParams, hasTimestamps)
+        }
+      }
+
+      // SQL preview including row-level lock clauses for Postgres/MySQL
+      if (propName === 'toSql') {
+        return function (options?: { dialect?: string }) {
+          applyActiveGlobalScopes(state, recv)
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          const dialect = options?.dialect ?? getDatabaseDialect()
+          let sql = built.sql
+          if (state.lockMode && dialect !== 'sqlite') {
+            const clause = state.lockMode === 'update' ? 'FOR UPDATE' : 'FOR SHARE'
+            if (!/\bFOR\s+(?:UPDATE|SHARE)\b/i.test(sql))
+              sql = `${sql} ${clause}`
+          }
+          return { ...built, sql }
         }
       }
 
@@ -1573,6 +2406,41 @@ function wrapQueryBuilder(
           applyActiveGlobalScopes(state, recv)
         }
 
+        // Dry-run capture when inside `DB.pretend(...)`
+        if (isPretending() && QB_SCOPE_APPLY_METHODS.has(propName) && typeof target.toSql === 'function') {
+          const built = recv.toSql() as { sql: string, params: unknown[] }
+          recordPretendedQuery(built.sql, built.params ?? [])
+          if (propName === 'first' || propName === 'firstOrFail' || propName === 'find' || propName === 'findOrFail' || propName === 'sole')
+            return null
+          if (propName === 'count' || propName === 'sum' || propName === 'avg' || propName === 'update' || propName === 'delete' || propName === 'forceDelete')
+            return 0
+          if (propName === 'exists') return false
+          if (propName === 'doesntExist') return true
+          return []
+        }
+
+        // Execute with SQL row-level lock clause on Postgres / MySQL
+        const currentDialect = getDatabaseDialect()
+        if (state.lockMode && currentDialect !== 'sqlite' && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all') && typeof target.toSql === 'function') {
+          const built = target.toSql() as { sql: string, params: unknown[] }
+          let sql = (propName === 'first' || propName === 'firstOrFail') && !/\bLIMIT\b/i.test(built.sql)
+            ? `${built.sql} LIMIT 1`
+            : built.sql
+          const clause = state.lockMode === 'update' ? 'FOR UPDATE' : 'FOR SHARE'
+          if (!/\bFOR\s+(?:UPDATE|SHARE)\b/i.test(sql))
+            sql = `${sql} ${clause}`
+          return executeOrmSql(sql, built.params ?? [], { readMode: 'primary' }).then((rawRows) => {
+            const hydrated = hydrateRowsForModel(rawRows, state.model, casts)
+            if (propName === 'first')
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            if (propName === 'firstOrFail') {
+              if (!hydrated[0]) throw new ModelNotFoundError(String(state.definition?.name ?? 'Model'))
+              return finalizeQueryResult(hydrated[0], propName, casts, waits, state)
+            }
+            return finalizeQueryResult(hydrated, propName, casts, waits, state)
+          })
+        }
+
         // Route read queries to a configured read replica when requested or auto-routed
         const useReplica = ((state.readMode === 'replica' && hasReadReplicas()) || (state.readMode === 'auto' && shouldRouteCurrentReadToReplica()))
           && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all')
@@ -1610,15 +2478,21 @@ function wrapQueryBuilder(
         if (propName === 'delete' || propName === 'forceDelete' || propName === 'update' || propName === 'increment' || propName === 'decrement') {
           markContextWrote()
         }
-        if (propName === 'delete' || propName === 'forceDelete')
-          return writeResult(waits, () => v.apply(target, callArgs))
-        const result = v.apply(target, callArgs)
-        if (!QB_TERMINATORS[propName] && result === target)
-          return recv
-        if (result && typeof (result).then === 'function') {
-          return (result as Promise<any>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits, state))
+        const invokeTerminal = () => {
+          if (propName === 'delete' || propName === 'forceDelete')
+            return writeResult(waits, () => v.apply(target, callArgs))
+          const result = v.apply(target, callArgs)
+          if (!QB_TERMINATORS[propName] && result === target)
+            return recv
+          if (result && typeof (result).then === 'function') {
+            return (result as Promise<any>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits, state))
+          }
+          return finalizeQueryResult(result, propName, casts, waits, state)
         }
-        return finalizeQueryResult(result, propName, casts, waits, state)
+        if (QB_TERMINATORS[propName] && hasBeforeQueryHooks()) {
+          return runBeforeQueryHooks().then(() => invokeTerminal())
+        }
+        return invokeTerminal()
       }
     },
   })
@@ -1659,8 +2533,15 @@ function wrapReadsWithProxy(
         if (typeof qb[method] === 'function') return qb[method](...args)
       }
       const result = (original as Function).apply(this, args)
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(applyReadResult)
-      return applyReadResult(result)
+      const finalizeDirect = (res: any) => {
+        const wrapped = applyReadResult(res)
+        for (const item of extractInstancesFromResult(wrapped)) {
+          notifyRetrievedInstance(item)
+        }
+        return wrapped
+      }
+      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      return finalizeDirect(result)
     }
   }
 
@@ -1671,8 +2552,15 @@ function wrapReadsWithProxy(
     baseModel[method] = function (...args: any[]) {
       markContextWrote()
       const result = (original as Function).apply(this, args)
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(applyReadResult)
-      return applyReadResult(result)
+      const finalizeDirect = (res: any) => {
+        const wrapped = applyReadResult(res)
+        for (const item of extractInstancesFromResult(wrapped)) {
+          notifyRetrievedInstance(item)
+        }
+        return wrapped
+      }
+      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      return finalizeDirect(result)
     }
   }
 
@@ -1740,6 +2628,21 @@ export class ModelNotFoundError extends Error {
     this.name = 'ModelNotFoundError'
     this.model = model
     this.id = id
+  }
+}
+
+/**
+ * Thrown by `sole()` / `soleValue()` / `findSole()` when more than one row matches.
+ */
+export class MultipleRecordsFoundError extends Error {
+  readonly model: string
+  readonly count: number
+
+  constructor(model: string, count: number = 2) {
+    super(`[ORM] Expected exactly one ${model} record, but found multiple (${count >= 2 ? '2+' : count})`)
+    this.name = 'MultipleRecordsFoundError'
+    this.model = model
+    this.count = count
   }
 }
 
@@ -1852,6 +2755,8 @@ function applyMassAssignmentRules(
 
   const { allowed, guarded } = resolveMassAssignmentRuleSet(attrs)
   const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+  const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+  const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
 
   for (const key in data) {
     if (!Object.hasOwn(data, key)) continue
@@ -1859,6 +2764,8 @@ function applyMassAssignmentRules(
     const col = toColumnName(key)
 
     if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
+    if (optLockCfg && col === optLockCfg.column) continue
+    if (tenancyCfg && col === tenancyCfg.column) continue
 
     // Guarded wins for every column, FK included.
     if (guarded.has(col))
@@ -2047,10 +2954,67 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         applyMassAssignmentRules(definition, data)
         const finalData = (yield* wait(applyDefinedSetters(definition, data)))
 
+        const hasObservers = getObservers(definition).length > 0
+        const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+        const findFn = baseModel.find as Function | undefined
+
+        let existingForHooks: any
+        if (hasObservers && typeof findFn === 'function') {
+          existingForHooks = yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))
+          if (existingForHooks) {
+            const savingOk = yield* wait(runObserverHook(definition, 'saving', existingForHooks, eventsAreSuppressed))
+            if (!savingOk) return null
+            const updatingOk = yield* wait(runObserverHook(definition, 'updating', existingForHooks, eventsAreSuppressed))
+            if (!updatingOk) return null
+          }
+        }
+
         markContextWrote()
-        yield* wait(getWhere('update').call(baseModel, pk, id).update(finalData))
-        const f = baseModel.find as Function | undefined
-        const updated = typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : null
+        if (optLockCfg && definition.table) {
+          const versionCol = optLockCfg.column
+          assertSafeIdentifier(definition.table, { context: 'static optimistic update table' })
+          assertSafeIdentifier(pk, { context: 'static optimistic update pk' })
+          assertSafeIdentifier(versionCol, { context: 'static optimistic update version' })
+          const expectedVersionRaw = finalData[versionCol]
+          const setClauses: string[] = []
+          const params: unknown[] = []
+          for (const [k, v] of Object.entries(finalData)) {
+            const col = toColumnName(k)
+            if (col === pk || col === versionCol) continue
+            assertSafeIdentifier(col, { context: 'static optimistic update col' })
+            setClauses.push(`${col} = ?`)
+            params.push(v)
+          }
+          if ((definition.traits?.useTimestamps || definition.traits?.timestampable) && !('updated_at' in finalData)) {
+            setClauses.push('updated_at = ?')
+            params.push(sqlDateTime())
+          }
+          setClauses.push(`${versionCol} = ${versionCol} + 1`)
+          if (expectedVersionRaw !== undefined && expectedVersionRaw !== null) {
+            const expectedVersion = Number(expectedVersionRaw)
+            const affected = yield* wait(executeOrmWrite(
+              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`,
+              [...params, id, expectedVersion],
+            ))
+            if (affected === 0)
+              throw new StaleObjectError(definition.name, id, expectedVersion, versionCol)
+          }
+          else {
+            yield* wait(executeOrmWrite(
+              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ?`,
+              [...params, id],
+            ))
+          }
+        }
+        else {
+          yield* wait(getWhere('update').call(baseModel, pk, id).update(finalData))
+        }
+
+        const updated = typeof findFn === 'function' ? (yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))) : null
+        if (updated && hasObservers) {
+          yield* wait(runObserverHook(definition, 'updated', updated, eventsAreSuppressed))
+          yield* wait(runObserverHook(definition, 'saved', updated, eventsAreSuppressed))
+        }
         if (updated && (definition as { touches?: readonly string[] }).touches?.length) {
           yield* wait(touchParents(definition as Record<string, any>, updated))
         }
@@ -2150,10 +3114,18 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     baseModel.delete = function (id: number | string): boolean {
       return settle(function* (): Generator<unknown, boolean, unknown> {
         if (id == null) throw new Error(`[ORM] ${definition.name}.delete requires an id as the first argument`)
-        const existed = (yield* wait(getFind('delete').call(baseModel, id)))
+        const existed = (yield* wait(withoutRetrievedObserver(() => getFind('delete').call(baseModel, id))))
         if (!existed) return false
+        const hasObservers = getObservers(definition).length > 0
+        if (hasObservers) {
+          const deletingOk = yield* wait(runObserverHook(definition, 'deleting', existed, eventsAreSuppressed))
+          if (!deletingOk) return false
+        }
         markContextWrote()
         yield* wait(getWhere('delete').call(baseModel, pk, id).delete())
+        if (hasObservers) {
+          yield* wait(runObserverHook(definition, 'deleted', existed, eventsAreSuppressed))
+        }
         if ((definition as { touches?: readonly string[] }).touches?.length) {
           yield* wait(touchParents(definition as Record<string, any>, existed))
         }
@@ -2213,6 +3185,19 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
             allColumnsSet.add('updated_at')
           }
         }
+        const withTenant = applyTenancyDefaultsToPayload(definition as Record<string, any>, snakeRow)
+        if (withTenant !== snakeRow) {
+          for (const [tk, tv] of Object.entries(withTenant)) {
+            const col = toColumnName(tk)
+            snakeRow[col] = tv
+            allColumnsSet.add(col)
+          }
+        }
+        const optLock = resolveOptimisticLockingConfig(traits)
+        if (optLock && snakeRow[optLock.column] === undefined) {
+          snakeRow[optLock.column] = 1
+          allColumnsSet.add(optLock.column)
+        }
         preparedRows.push(snakeRow)
       }
 
@@ -2254,6 +3239,139 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       }
 
       return await executeOrmWrite(sql, params)
+    }
+  }
+
+  // Model.insertOrIgnore(rows) — insert ignoring unique/PK conflicts, returning inserted row count.
+  if (typeof baseModel.insertOrIgnore !== 'function') {
+    baseModel.insertOrIgnore = async function (
+      rowsOrRow: Record<string, unknown> | Record<string, unknown>[],
+    ): Promise<number> {
+      const rows = Array.isArray(rowsOrRow) ? rowsOrRow : [rowsOrRow]
+      if (rows.length === 0) return 0
+
+      assertSafeIdentifier(definition.table, { context: 'insertOrIgnore table' })
+      const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+      const traits = (definition as { traits?: Record<string, unknown> }).traits
+      const hasTimestamps = Boolean(traits?.useTimestamps || traits?.timestampable)
+      const hasUuid = Boolean(traits?.useUuid)
+      const optLock = resolveOptimisticLockingConfig(traits)
+      const now = sqlDateTime()
+
+      const preparedRows: Record<string, unknown>[] = []
+      const allColumnsSet = new Set<string>()
+
+      for (const rawRow of rows) {
+        applyMassAssignmentRules(definition, rawRow)
+        let processed: Record<string, unknown> = await applyDefinedSetters(definition, rawRow)
+        if (casts && Object.keys(casts).length > 0)
+          processed = castAttributes(processed, casts, 'set')
+        processed = withDeclaredDefaults(definition, processed)
+        processed = applyTenancyDefaultsToPayload(definition as Record<string, any>, processed)
+        const snakeRow: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(processed)) {
+          const col = toColumnName(k)
+          assertSafeIdentifier(col, { context: 'insertOrIgnore column' })
+          snakeRow[col] = v
+          allColumnsSet.add(col)
+        }
+        if (hasUuid && !snakeRow.uuid) {
+          snakeRow.uuid = crypto.randomUUID()
+          allColumnsSet.add('uuid')
+        }
+        if (hasTimestamps) {
+          if (snakeRow.created_at === undefined) {
+            snakeRow.created_at = now
+            allColumnsSet.add('created_at')
+          }
+          if (snakeRow.updated_at === undefined) {
+            snakeRow.updated_at = now
+            allColumnsSet.add('updated_at')
+          }
+        }
+        if (optLock && snakeRow[optLock.column] === undefined) {
+          snakeRow[optLock.column] = 1
+          allColumnsSet.add(optLock.column)
+        }
+        preparedRows.push(snakeRow)
+      }
+
+      const columns = [...allColumnsSet]
+      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
+      const valuesSql = preparedRows.map(() => rowPlaceholder).join(', ')
+      const params: unknown[] = []
+      for (const row of preparedRows) {
+        for (const col of columns) params.push(row[col] ?? null)
+      }
+
+      const dialect = getDatabaseDialect()
+      let sql: string
+      if (dialect === 'mysql')
+        sql = `INSERT IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+      else if (dialect === 'postgres')
+        sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT DO NOTHING`
+      else
+        sql = `INSERT OR IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+
+      return await executeOrmWrite(sql, params)
+    }
+  }
+
+  // Model.firstOrNew(where, defaults?) — returns existing persisted model or unsaved instance.
+  if (typeof baseModel.firstOrNew !== 'function') {
+    baseModel.firstOrNew = function (
+      attrs: Record<string, unknown>,
+      defaults: Record<string, unknown> = {},
+    ) {
+      return settle(function* () {
+        if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
+          throw new Error(`[ORM] ${definition.name}.firstOrNew requires a where-attrs object`)
+        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        for (const [k, v] of Object.entries(attrs)) {
+          q = q.where(k, v)
+        }
+        const existing = typeof q.first === 'function' ? (yield* wait(q.first())) : (yield* wait(q))
+        if (existing) return existing
+
+        const merged = applyTenancyDefaultsToPayload(definition as Record<string, any>, withDeclaredDefaults(definition, { ...attrs, ...defaults }))
+        // eslint-disable-next-line pickier/no-unused-vars
+        const make = baseModel.make as ((data?: Record<string, unknown>) => any) | undefined
+        if (typeof make === 'function') {
+          const instance = make.call(baseModel, merged)
+          if (instance && typeof instance === 'object') {
+            ;(instance as any)._exists = false
+          }
+          return instance
+        }
+        return merged
+      })
+    }
+  }
+
+  // Model.createOrFirst(where, defaults?) — race-safe insert-first catching unique conflicts.
+  if (typeof baseModel.createOrFirst !== 'function') {
+    baseModel.createOrFirst = async function (
+      attrs: Record<string, unknown>,
+      defaults: Record<string, unknown> = {},
+    ) {
+      if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
+        throw new Error(`[ORM] ${definition.name}.createOrFirst requires a where-attrs object`)
+
+      const payload = { ...attrs, ...defaults }
+      applyMassAssignmentRules(definition, payload)
+      try {
+        return await (getCreate('createOrFirst').call(baseModel, payload))
+      }
+      catch (err) {
+        if (!isUniqueViolation(err)) throw err
+        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        for (const [k, v] of Object.entries(attrs)) {
+          q = q.where(k, v)
+        }
+        const existing = typeof q.first === 'function' ? await q.first() : await q
+        if (existing) return existing
+        throw err
+      }
     }
   }
 
@@ -2632,6 +3750,16 @@ function hiddenAttributeNames(definition: BQBModelDefinition | undefined): Set<s
     if (attribute?.hidden) {
       hidden.add(name)
       hidden.add(snakeCase(name))
+    }
+  }
+
+  const modelHidden = (definition as { hidden?: readonly string[] } | undefined)?.hidden
+  if (Array.isArray(modelHidden)) {
+    for (const name of modelHidden) {
+      if (typeof name === 'string' && name.length > 0) {
+        hidden.add(name)
+        hidden.add(snakeCase(name))
+      }
     }
   }
 
@@ -3119,15 +4247,34 @@ function wrapWritesWithEncryption(baseModel: Record<string, unknown>, encryptedK
  * them here so all create flows are setter-aware.
  */
 function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, definition: BQBModelDefinition): void {
+  const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
+
+  const prepareCreatePayload = (data: Record<string, unknown>) => settle(function* () {
+    applyMassAssignmentRules(definition, data)
+    let prepared: Record<string, unknown> = yield* wait(applyDefinedSetters(definition, data))
+    prepared = withDeclaredDefaults(definition, prepared)
+    prepared = applyStateDefaultsToPayload((definition as Record<string, any>).states, prepared)
+    prepared = applyTenancyDefaultsToPayload(definition as Record<string, any>, prepared)
+    if (optLockCfg && (prepared[optLockCfg.column] === undefined || prepared[optLockCfg.column] === null)) {
+      prepared = { ...prepared, [optLockCfg.column]: 1 }
+    }
+    return prepared
+  })
+
   const origCreate = baseModel.create
   if (typeof origCreate === 'function') {
     baseModel.create = function (this: unknown, data: Record<string, unknown>, ...rest: unknown[]) {
       const self = this
-      return settle(function* () {
-        applyMassAssignmentRules(definition, data)
-        const finalData = (yield* wait(applyDefinedSetters(definition, data)))
-        return (yield* wait((origCreate as Function).call(self, withDeclaredDefaults(definition, finalData), ...rest)))
-      })
+      return withoutRetrievedObserver(() => settle(function* () {
+        const finalData = (yield* wait(prepareCreatePayload(data))) as Record<string, unknown>
+        try {
+          return (yield* wait((origCreate as Function).call(self, finalData, ...rest)))
+        }
+        catch (err) {
+          if (err instanceof ObserverCancelledError) return null
+          throw err
+        }
+      }))
     }
   }
 
@@ -3138,14 +4285,13 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
   if (typeof origCreateMany === 'function') {
     baseModel.createMany = function (this: unknown, items: Record<string, unknown>[], ...rest: unknown[]) {
       const self = this
-      return settle(function* () {
+      return withoutRetrievedObserver(() => settle(function* () {
         const finalItems: Record<string, unknown>[] = []
         for (const data of items) {
-          applyMassAssignmentRules(definition, data)
-          finalItems.push(withDeclaredDefaults(definition, (yield* wait(applyDefinedSetters(definition, data)))))
+          finalItems.push((yield* wait(prepareCreatePayload(data))) as Record<string, unknown>)
         }
         return (yield* wait((origCreateMany as Function).call(self, finalItems, ...rest)))
-      })
+      }))
     }
   }
 
@@ -3200,7 +4346,10 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
   const check = (data: unknown, hook: 'creating' | 'updating'): void => {
     if (!validates || validationIsSuppressed()) return
     if (!data || typeof data !== 'object' || Array.isArray(data)) return
-    const result = validateWriteBody(data as Record<string, any>, definition, hook)
+    const toCheck = hook === 'creating' && (definition as Record<string, any>).states
+      ? applyStateDefaultsToPayload((definition as Record<string, any>).states, data as Record<string, unknown>)
+      : data as Record<string, any>
+    const result = validateWriteBody(toCheck as Record<string, any>, definition, hook)
     if (!result.valid)
       throw new ModelValidationError(modelName, result.errors)
   }
@@ -3446,9 +4595,15 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     gdpr?: GdprTraitOptions
     broadcastOn?: (model: any) => string[]
     broadcastWith?: (model: any) => Record<string, unknown>
+    /** Optimistic concurrency locking (`traits: { optimisticLocking: true | { column?: 'version' } }`). */
+    optimisticLocking?: boolean | OptimisticLockingOptions
+    /** Automatic multi-tenancy scoping & auto-fill (`traits: { belongsToTenant: true | { column?: 'tenant_id', required?: boolean } }`). */
+    belongsToTenant?: boolean | BelongsToTenantOptions
   }
   indexes?: Array<{ name: string, columns: string[], unique?: boolean, where?: string }>
   casts?: Record<string, CastDefinition>
+  /** Declarative state machines keyed by attribute/field name. */
+  states?: ModelStatesConfig
   attributes: Record<string, StacksModelAttribute>
 }
 
@@ -3510,7 +4665,15 @@ type QueryAttribute<TAttribute> = Omit<TAttribute, 'factory'>
 type QueryTraits<TDef extends ModelDefinition> = TDef extends { traits: infer TTraits }
   ? { traits: TTraits & NonNullable<BQBModelDefinition['traits']> }
   : { traits?: BQBModelDefinition['traits'] }
-type QueryDefinition<TDef extends ModelDefinition> = TDef
+type NormalizeMorphMany<T> = [T] extends [readonly string[]]
+  ? T
+  : [T] extends [Readonly<Record<string, unknown>>]
+      ? readonly (keyof T & string)[]
+      : readonly string[] | undefined
+type QueryMorphMany<TDef extends ModelDefinition> = (TDef extends { morphToMany: infer M } ? { morphToMany: NormalizeMorphMany<M> } : { morphToMany?: undefined })
+  & (TDef extends { morphedByMany: infer M } ? { morphedByMany: NormalizeMorphMany<M> } : { morphedByMany?: undefined })
+type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
+  & QueryMorphMany<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }
   }
@@ -3573,7 +4736,7 @@ import { BILLABLE_INSTANCE_METHODS, createBillableMethods } from './traits/billa
 import { createLikeableMethods } from './traits/likeable'
 import { createTwoFactorMethods } from './traits/two-factor'
 import { createSoftDeleteMethods, resolveSoftDeleteOptions, cascadeSoftDelete } from './traits/soft-deletes'
-import { applyAudit, auditHooks, resolveAuditOptions } from './traits/audit'
+import { applyAudit, auditHooks, resolveAuditOptions, type AuditHelpers } from './traits/audit'
 import { activityLogHooks, applyActivityLog, resolveActivityLogOptions } from './traits/activity-log'
 import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, isEncrypted, registerEncryptedTable } from './utils/encrypted'
 
@@ -3643,7 +4806,12 @@ export type ModelSoftDeleteStatics<TDef> = TDef extends
   ? Pick<ReturnType<typeof createSoftDeleteMethods>, 'softDelete' | 'restore' | 'forceDelete'>
   : {}
 
-export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & {
+/** Static audit helpers exist when `traits.useAudit` is enabled. */
+export type ModelAuditStatics<TDef> = TDef extends { traits: { useAudit: true | object } }
+  ? AuditHelpers
+  : {}
+
+export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
   paginate: (perPage?: number, page?: number) => Paginator<ReturnType<QueryModel<TDef>['paginate']>['data'][number]>
   /** One page without the COUNT query; only knows whether another page follows. */
@@ -3756,6 +4924,8 @@ const KNOWN_TRAITS: ReadonlySet<string> = new Set([
   'broadcastOn',
   'broadcastWith',
   'gdpr',
+  'optimisticLocking',
+  'belongsToTenant',
 ])
 
 export function defineModel<const TDef extends ModelDefinition>(definition: TDef): StacksModelStatic<TDef> {
@@ -3770,8 +4940,9 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
       log.warn(`[orm] Model '${definition.name}' declares an unknown trait '${trait}'. It does nothing. Known traits: ${[...KNOWN_TRAITS].sort().join(', ')}.`)
   }
 
-  // Build event hooks from observer configuration, search indexing, and parent touches
+  // Build event hooks from observer configuration, class observers, search indexing, and parent touches
   const observeHooks = buildEventHooks(definition as unknown as BQBModelDefinition)
+  const classObserverHooks = buildClassObserverHooks(definition as unknown as BQBModelDefinition)
   const searchHooks = buildSearchHooks(definition as unknown as BQBModelDefinition)
   const touchesHooks = buildTouchesHooks(definition as unknown as Record<string, any>)
 
@@ -3789,7 +4960,8 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   const auditTrailHooks = auditOpts ? auditHooks(definition.name, trailPrimaryKey, auditOpts, trailHidden) : undefined
   const activityTrailHooks = activityOptions ? activityLogHooks(definition.name, trailPrimaryKey, activityOptions, trailHidden) : undefined
 
-  const hooks = mergeModelHooks(observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
+  const userHooks = (definition as unknown as BQBModelDefinition).hooks
+  const hooks = mergeModelHooks(userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -3829,13 +5001,13 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
 
   // Merge hooks into definition
   const defWithHooks = hooks
-    ? { ...definition, hooks: { ...(definition as unknown as BQBModelDefinition).hooks, ...hooks } }
+    ? { ...definition, hooks }
     : definition
 
   // Create the base model from bun-query-builder (provides all typed query methods)
   // Note: createModel's return type is declared as void in .d.ts but actually returns an object at runtime
   const queryDefinition = defWithHooks as unknown as QueryDefinition<TDef>
-  const baseModel = createModel(queryDefinition) as QueryModel<TDef> & Record<string, unknown>
+  const baseModel = createModel(queryDefinition as unknown as BQBModelDefinition) as unknown as QueryModel<TDef> & Record<string, unknown>
 
   // Make ModelInstance attribute access ergonomic: `user.password`,
   // `car.slug`, `{ ...booking }` all do the right thing instead of
@@ -3898,7 +5070,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // `traits.useAudit: { transactional: true }` instead
   // (stacksjs/stacks#1876 X-2).
   if (auditOpts) {
-    applyAudit(baseModel, definition.name, definition.primaryKey || 'id', auditOpts, trailHidden)
+    applyAudit(baseModel, definition.name, definition.primaryKey || 'id', { ...auditOpts, table: definition.table }, trailHidden)
   }
 
   // The activity feed, wrapped the same way and for the same reason: the
@@ -3994,12 +5166,40 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
     return (baseModel.query as () => any)().withoutGlobalScopes(names)
   }
 
-  // Relation aggregates, existence queries, chunking/lazy iteration, and read-replica routing statics
+  // Class/object model observer registration: `Model.observe(observerOrClass)`
+  ;(baseModel as Record<string, unknown>).observe = function (observerOrClass: ModelObserverInput) {
+    return observe(definition, observerOrClass)
+  }
+
+  // Multi-tenancy trait (`traits: { belongsToTenant: true | { column?, required? } }`)
+  const tenancyConfig = resolveTenancyConfig((definition as { traits?: Record<string, unknown> }).traits)
+  if (tenancyConfig) {
+    getOrCreateGlobalScopes(definition).set('tenant', (qb: any) => {
+      if (Tenancy.isSuspended()) return
+      const tenantId = Tenancy.current()
+      if (tenantId !== null) {
+        qb.where(tenancyConfig.column, tenantId)
+      }
+      else if (tenancyConfig.required) {
+        throw new MissingTenantError(definition.name, tenancyConfig.column)
+      }
+    })
+  }
+  ;(baseModel as Record<string, unknown>).withoutTenancy = function <T>(fn?: () => T) {
+    if (typeof fn === 'function') return Tenancy.withoutTenancy(fn)
+    return (baseModel.query as () => any)().withoutTenancy()
+  }
+
+  // Relation aggregates, existence queries, chunking/lazy iteration, locking, conditional, and value statics
   for (const queryDelegate of [
     'withCount', 'withSum', 'withAvg', 'withMin', 'withMax', 'withExists',
     'has', 'doesntHave', 'whereHas', 'whereDoesntHave', 'orWhereHas', 'orWhereDoesntHave',
     'chunkById', 'lazy', 'lazyById',
     'onWriteConnection', 'useReadReplica',
+    'lockForUpdate', 'sharedLock',
+    'when', 'unless', 'tap',
+    'value', 'soleValue', 'findSole',
+    'incrementEach', 'decrementEach',
   ] as const) {
     if (typeof (baseModel as Record<string, unknown>)[queryDelegate] === 'function') continue
     ;(baseModel as Record<string, unknown>)[queryDelegate] = function (...args: unknown[]) {
@@ -4075,6 +5275,55 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   })
 
   return finalModel as unknown as StacksModelStatic<TDef>
+}
+
+function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] {
+  const optLockEnabled = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined) !== null
+  const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+  const wrapForObserver = (model: any) => (model && typeof model === 'object' ? wrapModelInstance(model, casts) : model)
+
+  return {
+    beforeCreate: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const savingOk = yield* wait(runObserverHook(definition, 'saving', wrapped, eventsAreSuppressed))
+      if (!savingOk) throw new ObserverCancelledError(definition.name, 'saving')
+      const creatingOk = yield* wait(runObserverHook(definition, 'creating', wrapped, eventsAreSuppressed))
+      if (!creatingOk) throw new ObserverCancelledError(definition.name, 'creating')
+    }),
+    afterCreate: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'created', wrapped, eventsAreSuppressed))
+      yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
+    }),
+    beforeUpdate: (model: any) => settle(function* () {
+      // Optimistic-lock updates run observer hooks directly in executeOptimisticInstanceUpdate.
+      if (optLockEnabled || getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const savingOk = yield* wait(runObserverHook(definition, 'saving', wrapped, eventsAreSuppressed))
+      if (!savingOk) throw new ObserverCancelledError(definition.name, 'saving')
+      const updatingOk = yield* wait(runObserverHook(definition, 'updating', wrapped, eventsAreSuppressed))
+      if (!updatingOk) throw new ObserverCancelledError(definition.name, 'updating')
+    }),
+    afterUpdate: (model: any) => settle(function* () {
+      if (optLockEnabled || getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'updated', wrapped, eventsAreSuppressed))
+      yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
+    }),
+    beforeDelete: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      const deletingOk = yield* wait(runObserverHook(definition, 'deleting', wrapped, eventsAreSuppressed))
+      if (!deletingOk) throw new ObserverCancelledError(definition.name, 'deleting')
+    }),
+    afterDelete: (model: any) => settle(function* () {
+      if (getObservers(definition).length === 0) return
+      const wrapped = wrapForObserver(model)
+      yield* wait(runObserverHook(definition, 'deleted', wrapped, eventsAreSuppressed))
+    }),
+  }
 }
 
 function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] | undefined {
@@ -4712,7 +5961,16 @@ function applySoftDeletes(
   // restore() stays a quiet UPDATE.
   const observeOn = definition.traits?.observe != null && definition.traits?.observe !== false
   const fireRestoring = async (id: number | string): Promise<boolean> => {
-    if (!observeOn || eventsAreSuppressed()) return true
+    if (eventsAreSuppressed()) return true
+    if (getObservers(definition).length > 0) {
+      const pkCol = definition.primaryKey || 'id'
+      const candidate = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
+        : { [pkCol]: id }
+      const allowed = await runObserverHook(definition, 'restoring', candidate ?? { [pkCol]: id }, eventsAreSuppressed)
+      if (!allowed) return false
+    }
+    if (!observeOn) return true
     try {
       const { dispatchAsync } = modelEvents
       const results = (await dispatchAsync(`${modelName}:restoring` as Parameters<typeof dispatchAsync>[0], { id })) as unknown[]
@@ -4725,7 +5983,15 @@ function applySoftDeletes(
     return true
   }
   const fireRestored = async (id: number | string): Promise<void> => {
-    if (!observeOn || eventsAreSuppressed()) return
+    if (eventsAreSuppressed()) return
+    if (getObservers(definition).length > 0) {
+      const pkCol = definition.primaryKey || 'id'
+      const restored = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
+        : { [pkCol]: id }
+      await runObserverHook(definition, 'restored', restored ?? { [pkCol]: id }, eventsAreSuppressed)
+    }
+    if (!observeOn) return
     try {
       const { dispatch } = modelEvents
       await dispatch(`${modelName}:restored` as Parameters<typeof dispatch>[0], { id })
@@ -4777,6 +6043,15 @@ function applySoftDeletes(
   }
 
   const softDeleteFn = async (id: number | string): Promise<boolean> => {
+    const hasObservers = getObservers(definition).length > 0 && !eventsAreSuppressed()
+    let targetForObserver: any
+    if (hasObservers) {
+      targetForObserver = typeof baseModel.query === 'function'
+        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().where(pk, id).first())
+        : { [pk]: id }
+      const allowed = await runObserverHook(definition, 'deleting', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
+      if (!allowed) return false
+    }
     let ok: boolean
     if (!options.cascade?.length || !transactional) {
       ok = await helpers.softDelete(id)
@@ -4791,6 +6066,9 @@ function applySoftDeletes(
           await cascadeSoftDelete(parentDef, options, id, 'softDelete')
         return inner
       })
+    }
+    if (ok && hasObservers) {
+      await runObserverHook(definition, 'deleted', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
     }
     if (ok && searchConfig) {
       syncSearchForId(id, searchConfig.softDelete ? 'upsert' : 'delete')

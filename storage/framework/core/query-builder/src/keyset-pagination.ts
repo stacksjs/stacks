@@ -30,7 +30,10 @@ export class InvalidCursorError extends Error {
 }
 
 function value(input: unknown): KeysetValue {
-  if (input instanceof Date) return input.toISOString()
+  if (input instanceof Date) {
+    if (!Number.isFinite(input.getTime())) throw new InvalidCursorError()
+    return input.toISOString()
+  }
   if (input === null || typeof input === 'string' || typeof input === 'boolean' || typeof input === 'number' && Number.isFinite(input)) return input
   throw new InvalidCursorError()
 }

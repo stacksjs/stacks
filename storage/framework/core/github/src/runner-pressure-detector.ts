@@ -77,6 +77,34 @@ export interface DetectOptions {
   windowMinutes: number
   /** Reference clock — defaults to `Date.now()`. Tests pass it in. */
   now?: number
+  /**
+   * Expected polling interval in milliseconds. When omitted, the detector
+   * infers the cadence from the median spacing between consecutive samples.
+   */
+  pollIntervalMs?: number
+}
+
+interface ParsedSample {
+  sample: RunnerSample
+  t: number
+}
+
+function medianConsecutiveInterval(sorted: ParsedSample[]): number {
+  if (sorted.length < 2)
+    return 0
+  const deltas: number[] = []
+  for (let i = 1; i < sorted.length; i++) {
+    const delta = sorted[i]!.t - sorted[i - 1]!.t
+    if (delta > 0)
+      deltas.push(delta)
+  }
+  if (deltas.length === 0)
+    return 0
+  deltas.sort((a, b) => a - b)
+  const mid = Math.floor(deltas.length / 2)
+  return deltas.length % 2 === 1
+    ? deltas[mid]!
+    : Math.round((deltas[mid - 1]! + deltas[mid]!) / 2)
 }
 
 /**
@@ -84,18 +112,18 @@ export interface DetectOptions {
  *
  * Algorithm:
  *
- *   1. Bucket samples by org.
- *   2. For each org, slice the samples within the last
- *      `windowMinutes` of `now` (called `window`).
- *   3. Skip orgs with `window.length === 0` (no samples ever) or
- *      where the window is shorter than `windowMinutes`
- *      (insufficient data — sustained-pressure can't be proven yet).
+ *   1. Bucket valid samples by org (keeping pre-cutoff history so we can
+ *      anchor the window boundary on polling cadences > 1s).
+ *   2. For each org, find the samples within `[now - windowMs, now]`
+ *      (`inWindow`). If the oldest in-window sample falls strictly after
+ *      `cutoffMs` and there is a contiguous boundary sample immediately
+ *      preceding `cutoffMs`, include that anchor sample so discrete polling
+ *      intervals (5s, 15s, 30s, …) properly span the full window.
+ *   3. Skip orgs with no in-window samples or insufficient sustained history.
  *   4. If the org is currently `alerting`:
- *      - If every sample in the window is < threshold → emit
- *        `clear` action.
+ *      - If every evaluated sample is < threshold → emit `clear` action.
  *   5. If the org is NOT alerting:
- *      - If every sample in the window is >= threshold → emit
- *        `fire` action.
+ *      - If every evaluated sample is >= threshold → emit `fire` action.
  *
  * Conditions that DON'T trigger anything:
  *
@@ -112,49 +140,93 @@ export function detectRunnerPressure(
 ): PressureAction[] {
   const now = options.now ?? Date.now()
   const windowMs = options.windowMinutes * 60_000
+  if (!Number.isFinite(windowMs) || windowMs <= 0)
+    return []
   const cutoffMs = now - windowMs
 
-  // Bucket samples by org.
-  const byOrg = new Map<string, RunnerSample[]>()
+  // Bucket all valid non-future samples by org so boundary samples taken
+  // immediately before `cutoffMs` remain available for polling intervals > 1s.
+  const byOrg = new Map<string, ParsedSample[]>()
   for (const s of samples) {
     const t = Date.parse(s.sampledAt)
-    if (Number.isNaN(t) || t < cutoffMs)
+    if (Number.isNaN(t) || t > now)
       continue
     const list = byOrg.get(s.org) ?? []
-    list.push(s)
+    list.push({ sample: s, t })
     byOrg.set(s.org, list)
   }
 
   const actions: PressureAction[] = []
 
-  for (const [org, orgSamples] of byOrg.entries()) {
-    if (orgSamples.length === 0)
+  for (const [org, allOrgSamples] of byOrg.entries()) {
+    if (allOrgSamples.length === 0)
       continue
 
     // Sort by sampledAt ascending so [0] is oldest, [last] is newest.
-    orgSamples.sort((a, b) => Date.parse(a.sampledAt) - Date.parse(b.sampledAt))
+    allOrgSamples.sort((a, b) => a.t - b.t)
 
-    // "Sustained for a full window" means the oldest in-window
-    // sample is at least `windowMinutes` old. If the org just
-    // started reporting, the window is shorter than required and
-    // we can't prove sustained pressure yet.
-    const oldestMs = Date.parse(orgSamples[0]!.sampledAt)
-    const newestMs = Date.parse(orgSamples[orgSamples.length - 1]!.sampledAt)
-    const sustainedMs = newestMs - oldestMs
-    if (sustainedMs < windowMs - 1000) {
-      // -1000ms tolerance — the very first sample of a fresh window
-      // can be slightly less than windowMs old due to integer math
-      // around the moment the boundary tips. Tests use exactly
-      // `windowMinutes` spacing; tolerance keeps them deterministic
-      // without making the prod boundary fuzzy.
-      continue
+    const inWindow: ParsedSample[] = []
+    let prior: ParsedSample | null = null
+    for (const item of allOrgSamples) {
+      if (item.t < cutoffMs)
+        prior = item
+      else
+        inWindow.push(item)
     }
 
-    const allAboveOrEqual = orgSamples.every(s => s.queued >= options.queuedThreshold)
-    const allBelow = orgSamples.every(s => s.queued < options.queuedThreshold)
+    if (inWindow.length === 0)
+      continue
+
+    const observedCadenceMs = options.pollIntervalMs && options.pollIntervalMs > 0
+      ? options.pollIntervalMs
+      : medianConsecutiveInterval(inWindow)
+
+    // When polling every P seconds (P > 1s), `cutoffMs` almost always falls
+    // strictly between two polls (`prior.t < cutoffMs < inWindow[0].t`).
+    // Include the immediately preceding boundary sample if it is contiguous
+    // with the series (not separated by a multi-interval outage gap).
+    let evaluated = inWindow
+    if (prior && inWindow[0]!.t > cutoffMs) {
+      const boundaryGap = inWindow[0]!.t - prior.t
+      const maxBridgeGap = observedCadenceMs > 0
+        ? Math.min(windowMs, Math.max(observedCadenceMs * 2, 2000))
+        : windowMs
+      if (boundaryGap <= maxBridgeGap)
+        evaluated = [prior, ...inWindow]
+    }
+
+    if (evaluated.length < 2)
+      continue
+
+    const oldestMs = evaluated[0]!.t
+    const newestMs = evaluated[evaluated.length - 1]!.t
+    const sustainedMs = newestMs - oldestMs
+
+    const cadenceMs = options.pollIntervalMs && options.pollIntervalMs > 0
+      ? options.pollIntervalMs
+      : medianConsecutiveInterval(evaluated)
+
+    // A full window is proven if either:
+    //  1. The evaluated samples directly span at least `windowMs` (with a 1s
+    //     boundary rounding tolerance), OR
+    //  2. The caller supplied discrete periodic samples clipped to
+    //     `[cutoffMs, now]` at cadence `P < windowMs` where both the leading
+    //     and trailing partial intervals are strictly shorter than one polling
+    //     interval (`oldestMs - cutoffMs < P` and `now - newestMs < P`).
+    const spansWindowDirectly = sustainedMs >= windowMs - 1000
+    const coversDiscretePollingWindow = cadenceMs > 0
+      && cadenceMs < windowMs
+      && (oldestMs - cutoffMs) < cadenceMs
+      && (now - newestMs) < cadenceMs
+
+    if (!spansWindowDirectly && !coversDiscretePollingWindow)
+      continue
+
+    const allAboveOrEqual = evaluated.every(s => s.sample.queued >= options.queuedThreshold)
+    const allBelow = evaluated.every(s => s.sample.queued < options.queuedThreshold)
     const state = alertStates.get(org)
     const isAlerting = state?.alerting ?? false
-    const current = orgSamples[orgSamples.length - 1]!
+    const current = evaluated[evaluated.length - 1]!.sample
 
     if (isAlerting) {
       if (allBelow) {

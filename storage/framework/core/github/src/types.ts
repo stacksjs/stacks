@@ -4,7 +4,9 @@ export interface FailedJob {
   url: string
 }
 
-export type RepoStatusKind = 'success' | 'failure' | 'pending' | 'no_runs' | 'error'
+export type RepoStatusKind = 'success' | 'failure' | 'pending' | 'no_runs' | 'error' | 'skipped' | 'cancelled'
+
+export type RepoVisibilityType = 'all' | 'public' | 'private' | 'forks' | 'sources' | 'member'
 
 export interface RepoStatus {
   name: string
@@ -55,6 +57,8 @@ export interface DashboardOptions {
   defaultRunnerCap?: number
   /** Repo names to exclude (matches against the bare repo name). */
   ignoreRepos?: string[]
+  /** GitHub org repos `type` query filter. Defaults to `'all'`. */
+  repoType?: RepoVisibilityType
   /** Cache TTL in ms. Defaults to 30s. */
   cacheTtlMs?: number
   /** On-disk cache path. Defaults to `.cache/dashboard.json`. */

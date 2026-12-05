@@ -115,7 +115,7 @@ export function renderFontPreloads(fonts: FontEntry[] = []): string {
     .filter(font => font.preload !== false)
     .map((font) => {
       const fmt = font.format ?? 'woff2'
-      const type = FORMAT_MIME[fmt]
+      const type = FORMAT_MIME[fmt] ?? FORMAT_MIME.woff2
       return `<link rel="preload" href="${escapeAttr(font.src)}" as="font" type="${type}" crossorigin>`
     })
     .join('\n')
@@ -132,11 +132,11 @@ export function renderFontFaceCss(fonts: FontEntry[] = []): string {
   return fonts
     .map((font) => {
       const fmt = font.format ?? 'woff2'
-      const fmtLabel = FORMAT_LABEL[fmt]
-      const weight = font.weight ?? 'normal'
-      const style = font.style ?? 'normal'
-      const display = font.display ?? 'swap'
-      const ur = font.unicodeRange
+      const fmtLabel = FORMAT_LABEL[fmt] ?? FORMAT_LABEL.woff2
+      const weight = escapeCssToken(font.weight ?? 'normal')
+      const style = escapeCssToken(font.style ?? 'normal')
+      const display = escapeCssToken(font.display ?? 'swap')
+      const ur = font.unicodeRange !== undefined ? escapeUnicodeRange(font.unicodeRange) : ''
       return `@font-face {
   font-family: '${escapeFamily(font.family)}';
   src: url('${escapeUrl(font.src)}') format('${fmtLabel}');
@@ -190,8 +190,14 @@ function escapeAttr(s: string): string {
  * (`/*`), and whitespace control chars. `/`, `:`, `?`, `=`, `&`, `.`
  * are retained since they're legitimate URL chars.
  */
+function stripStyleBreakout(s: string): string {
+  return String(s)
+    .replace(/<\/style/gi, '')
+    .replace(/[\x00-\x1F\x7F]/g, '')
+}
+
 function escapeUrl(s: string): string {
-  return String(s).replace(/['"`()<>{};\\\r\n\t*]/g, '')
+  return stripStyleBreakout(s).replace(/['"`()<>{};\\*]/g, '')
 }
 
 /**
@@ -201,5 +207,26 @@ function escapeUrl(s: string): string {
  * survive.
  */
 function escapeFamily(s: string): string {
-  return String(s).replace(/[^A-Z0-9 \-_.]/gi, '')
+  return stripStyleBreakout(s).replace(/[^A-Z0-9 \-_.]/gi, '')
+}
+
+/**
+ * Sanitize scalar CSS font descriptors (`font-weight`, `font-style`,
+ * `font-display`) so untrusted values cannot inject rules or close an
+ * enclosing `<style>` block.
+ */
+function escapeCssToken(s: string | number): string {
+  return stripStyleBreakout(String(s)).replace(/[^A-Z0-9 .%-]/gi, '').trim() || 'normal'
+}
+
+/**
+ * Sanitize a CSS `unicode-range` descriptor, stripping any `</style`
+ * breakout sequences, control characters, and characters outside valid
+ * unicode-range syntax (`U+0000-00FF, U+20??`).
+ */
+function escapeUnicodeRange(s: string): string {
+  return stripStyleBreakout(s)
+    .replace(/[^0-9A-FUu+\-,? ]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }

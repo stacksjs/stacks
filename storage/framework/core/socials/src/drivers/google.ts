@@ -198,7 +198,17 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
   protected async assertTokenWasIssuedToUs(accessToken: string): Promise<void> {
     const { clientId } = this.getConfig()
 
-    const response = await fetch(`${this.tokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`)
+    const response = await fetch(this.tokenInfoUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json',
+      },
+      body: new URLSearchParams({ access_token: accessToken }).toString(),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    })
     if (!response.ok)
       throw new Error(`Google OAuth error: access token was not accepted by tokeninfo (HTTP ${response.status})`)
 

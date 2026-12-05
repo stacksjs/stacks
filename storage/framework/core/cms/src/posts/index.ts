@@ -23,3 +23,4 @@ export {
 export {
   update,
 } from './update'
+export type { PostUpdateOptions } from './update'

@@ -1,0 +1,575 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { statfs } from 'node:fs/promises'
+import { join, relative, resolve } from 'node:path'
+import process from 'node:process'
+
+export type DoctorCheckStatus = 'pass' | 'warn' | 'fail'
+
+export interface DoctorCheckResult {
+  readonly name: string
+  readonly status: DoctorCheckStatus
+  readonly message: string
+}
+
+const KNOWN_PLACEHOLDER_APP_KEYS = new Set([
+  'changeme',
+  'secret',
+  'your-app-key',
+  'your_app_key',
+  'base64:',
+  'placeholder',
+  'replace-me',
+  'replace_me',
+  'app_key',
+  'default',
+  'test',
+  'password',
+  '1234567890',
+])
+
+/**
+ * Parse `KEY=value` pairs out of a `.env` file, handling comments, blank lines,
+ * `export ` prefixes, quoted values (including multiline encrypted blobs), and
+ * inline comments on unquoted values.
+ */
+export function parseEnvKeyMap(content: string): Record<string, string> {
+  const values: Record<string, string> = {}
+  const assignment = /^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$/i
+  const lines = content.split(/\r?\n/)
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#'))
+      continue
+
+    const match = line.match(assignment)
+    if (!match)
+      continue
+
+    const key = match[1]!
+    let raw = match[2]!.trim()
+
+    const quote = raw[0] === '"' || raw[0] === '\'' ? raw[0] : undefined
+    if (quote) {
+      raw = raw.slice(1)
+      while (!raw.endsWith(quote) && i + 1 < lines.length) {
+        i++
+        raw += lines[i]
+      }
+      raw = raw.endsWith(quote) ? raw.slice(0, -1) : raw
+    }
+    else {
+      raw = raw.replace(/\s+#.*$/, '').trim()
+    }
+
+    values[key] = raw
+  }
+
+  return values
+}
+
+export interface EnvDiffSummary {
+  readonly examplePath: string
+  readonly envPath: string
+  readonly exampleExists: boolean
+  readonly envExists: boolean
+  readonly missing: readonly string[]
+  readonly extra: readonly string[]
+  readonly empty: readonly string[]
+  readonly matching: readonly string[]
+  readonly inSync: boolean
+}
+
+export interface EnvDiffInput {
+  readonly cwd?: string
+  readonly examplePath?: string
+  readonly envPath?: string
+  readonly exampleContent?: string
+  readonly envContent?: string
+}
+
+/**
+ * Compare `.env` against `.env.example` and report key names & statuses ONLY.
+ * Secret values are never included in the returned structure.
+ */
+export function diffEnvFiles(options: EnvDiffInput = {}): EnvDiffSummary {
+  const cwd = options.cwd ?? process.cwd()
+  const examplePath = resolve(cwd, options.examplePath ?? '.env.example')
+  const envPath = resolve(cwd, options.envPath ?? '.env')
+
+  const exampleExists = options.exampleContent !== undefined ? true : existsSync(examplePath)
+  const envExists = options.envContent !== undefined ? true : existsSync(envPath)
+
+  const exampleRaw = options.exampleContent !== undefined
+    ? options.exampleContent
+    : (exampleExists ? readFileSync(examplePath, 'utf8') : '')
+  const envRaw = options.envContent !== undefined
+    ? options.envContent
+    : (envExists ? readFileSync(envPath, 'utf8') : '')
+
+  const exampleMap = parseEnvKeyMap(exampleRaw)
+  const envMap = parseEnvKeyMap(envRaw)
+
+  const exampleKeys = Object.keys(exampleMap).sort()
+  const envKeys = Object.keys(envMap).sort()
+  const exampleSet = new Set(exampleKeys)
+  const envSet = new Set(envKeys)
+
+  const missing: string[] = []
+  const empty: string[] = []
+  const matching: string[] = []
+
+  for (const key of exampleKeys) {
+    if (!envSet.has(key)) {
+      missing.push(key)
+      continue
+    }
+    const val = (envMap[key] ?? '').trim()
+    if (val.length === 0)
+      empty.push(key)
+    else
+      matching.push(key)
+  }
+
+  const extra: string[] = []
+  for (const key of envKeys) {
+    if (!exampleSet.has(key)) {
+      extra.push(key)
+      const val = (envMap[key] ?? '').trim()
+      if (val.length === 0)
+        empty.push(key)
+    }
+  }
+
+  empty.sort()
+
+  return {
+    examplePath,
+    envPath,
+    exampleExists,
+    envExists,
+    missing,
+    extra,
+    empty,
+    matching,
+    inSync: exampleExists && envExists && missing.length === 0 && empty.length === 0,
+  }
+}
+
+/**
+ * 1. `.env` vs `.env.example` parity check.
+ * Warns on keys declared in `.env.example` that are missing from `.env`, and
+ * notes extra undocumented keys (in verbose/info detail) without ever printing values.
+ */
+export function checkEnvParity(options: EnvDiffInput & { readonly verbose?: boolean } = {}): DoctorCheckResult {
+  const diff = diffEnvFiles(options)
+
+  if (!diff.exampleExists) {
+    return {
+      name: '.env parity',
+      status: 'pass',
+      message: 'No .env.example found (skipped)',
+    }
+  }
+
+  const totalExample = diff.missing.length + diff.matching.length + diff.empty.filter(k => !diff.extra.includes(k)).length
+  if (!diff.envExists) {
+    return {
+      name: '.env parity',
+      status: 'warn',
+      message: `.env is missing (${totalExample} key(s) declared in .env.example). Copy .env.example to .env.`,
+    }
+  }
+
+  if (diff.missing.length > 0) {
+    const sample = diff.missing.slice(0, 8).join(', ')
+    const more = diff.missing.length > 8 ? ` (+${diff.missing.length - 8} more)` : ''
+    const extraNote = diff.extra.length > 0 ? `; ${diff.extra.length} extra key(s) not in .env.example` : ''
+    return {
+      name: '.env parity',
+      status: 'warn',
+      message: `${diff.missing.length} key(s) from .env.example missing in .env: ${sample}${more}${extraNote}. Run \`./buddy env:diff\`.`,
+    }
+  }
+
+  if (diff.extra.length > 0) {
+    const extraList = options.verbose
+      ? `: ${diff.extra.slice(0, 10).join(', ')}${diff.extra.length > 10 ? ` (+${diff.extra.length - 10} more)` : ''}`
+      : ''
+    return {
+      name: '.env parity',
+      status: 'pass',
+      message: `All ${totalExample} .env.example key(s) present (${diff.extra.length} extra undocumented key(s)${extraList})`,
+    }
+  }
+
+  return {
+    name: '.env parity',
+    status: 'pass',
+    message: `In sync with .env.example (${totalExample} key(s))`,
+  }
+}
+
+/**
+ * 2. APP_KEY strength and byte-entropy check (runs outside `--production` too).
+ * Warns outside production and fails in production when APP_KEY is a known
+ * placeholder, too short, or has low byte entropy (<16 unique bytes after base64 decode).
+ */
+export function checkAppKeyEntropy(
+  appKey: string | undefined,
+  options: { readonly production?: boolean } = {},
+): DoctorCheckResult {
+  const raw = (appKey ?? '').trim()
+  if (!raw) {
+    return {
+      name: 'APP_KEY',
+      status: 'fail',
+      message: 'Not set - features that depend on it (encrypted columns, signed URLs, env decryption) will refuse to run. Run `buddy key:generate`.',
+    }
+  }
+
+  const badStatus: DoctorCheckStatus = options.production ? 'fail' : 'warn'
+  const lower = raw.toLowerCase()
+  const isBase64 = lower.startsWith('base64:')
+  const body = isBase64 ? raw.slice(7).trim() : raw
+
+  if (
+    KNOWN_PLACEHOLDER_APP_KEYS.has(lower)
+    || KNOWN_PLACEHOLDER_APP_KEYS.has(body.toLowerCase())
+    || (isBase64 && body.length === 0)
+  ) {
+    return {
+      name: 'APP_KEY',
+      status: badStatus,
+      message: 'APP_KEY appears to be a placeholder value. Run `buddy key:generate` to generate a cryptographically random key.',
+    }
+  }
+
+  const bytes = isBase64 ? Buffer.from(body, 'base64') : Buffer.from(raw, 'utf8')
+  const uniqueBytes = new Set(bytes).size
+
+  if (isBase64 && bytes.length < 16) {
+    return {
+      name: 'APP_KEY',
+      status: badStatus,
+      message: `APP_KEY decodes to only ${bytes.length} byte(s) (≥16 bytes required). Run \`buddy key:generate\`.`,
+    }
+  }
+
+  if (!isBase64 && raw.length < 32) {
+    return {
+      name: 'APP_KEY',
+      status: badStatus,
+      message: `Set but short (${raw.length} chars; ≥32 recommended). Run \`buddy key:generate\`.`,
+    }
+  }
+
+  if (uniqueBytes < 16) {
+    return {
+      name: 'APP_KEY',
+      status: badStatus,
+      message: `APP_KEY has low entropy (${uniqueBytes} unique byte(s); ≥16 required). Run \`buddy key:generate\`.`,
+    }
+  }
+
+  return {
+    name: 'APP_KEY',
+    status: 'pass',
+    message: `Strong key configured (${uniqueBytes} unique bytes)`,
+  }
+}
+
+export interface MigrationLedgerAuditLike {
+  readonly supported: boolean
+  readonly entries: readonly unknown[]
+  readonly drift: boolean
+  readonly counts: {
+    readonly applied: number
+    readonly pending: number
+    readonly stranded: number
+    readonly partial: number
+    readonly reverted: number
+  }
+  readonly orphans: readonly unknown[]
+}
+
+/**
+ * 3. Evaluate `auditMigrationLedger()` output, surfacing pending unapplied
+ * migrations as an actionable warning rather than silently passing.
+ */
+export function evaluateMigrationLedgerCheck(result: MigrationLedgerAuditLike): DoctorCheckResult {
+  if (!result.supported) {
+    return {
+      name: 'Migration ledger',
+      status: 'pass',
+      message: 'Dialect not audited (skipped)',
+    }
+  }
+
+  if (result.entries.length === 0) {
+    return {
+      name: 'Migration ledger',
+      status: 'pass',
+      message: 'No migration files',
+    }
+  }
+
+  const { counts, orphans } = result
+
+  if (result.drift) {
+    const parts: string[] = []
+    if (counts.stranded > 0) parts.push(`${counts.stranded} applied but unrecorded (would re-run)`)
+    if (counts.partial > 0) parts.push(`${counts.partial} half-applied`)
+    if (counts.reverted > 0) parts.push(`${counts.reverted} recorded but missing from the schema`)
+    if (orphans.length > 0) parts.push(`${orphans.length} ledger row(s) with no file on disk`)
+
+    const needsReapply = counts.reverted + counts.partial
+    const repair = needsReapply > 0
+      ? `\`buddy migrate:status --reconcile\` cannot repair ${needsReapply} of these - it never runs migration SQL, so it skips anything the schema is missing. Those need re-applying: \`buddy migrate:fresh\` (rebuilds from the corpus, RESETS DATA), or restore the database and re-run the missing files by hand.`
+      : `Repair with \`buddy migrate:status --reconcile\`.`
+
+    return {
+      name: 'Migration ledger',
+      status: 'fail',
+      message: `Migration ledger has drifted: ${parts.join(', ')}. Inspect with \`buddy migrate:status\`. ${repair}`,
+    }
+  }
+
+  if (counts.pending > 0) {
+    return {
+      name: 'Migration ledger',
+      status: 'warn',
+      message: `${counts.pending} pending migration${counts.pending === 1 ? '' : 's'} — run \`./buddy migrate\``,
+    }
+  }
+
+  return {
+    name: 'Migration ledger',
+    status: 'pass',
+    message: `${result.entries.length} migrations, ledger consistent with the schema`,
+  }
+}
+
+function collectModelFiles(dir: string, acc: Array<{ path: string, mtimeMs: number }> = []): Array<{ path: string, mtimeMs: number }> {
+  if (!existsSync(dir))
+    return acc
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      collectModelFiles(full, acc)
+      continue
+    }
+    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name.endsWith('.d.ts') || entry.name === 'index.ts')
+      continue
+    try {
+      const stat = statSync(full)
+      acc.push({ path: full, mtimeMs: stat.mtimeMs })
+    }
+    catch {
+      // File disappeared during scan; ignore.
+    }
+  }
+
+  return acc
+}
+
+export interface ModelSnapshotCheckOptions {
+  readonly cwd?: string
+  readonly modelsDir?: string
+  readonly databaseDir?: string
+}
+
+/**
+ * 4. Stale model snapshot / ungenerated migrations check.
+ * Compares `app/Models/*.ts` modification times against `database/model-snapshot.*.json`
+ * and warns when models changed after the latest snapshot without regenerating migrations.
+ */
+export function checkModelSnapshotFreshness(options: ModelSnapshotCheckOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const modelsDir = options.modelsDir ? resolve(cwd, options.modelsDir) : resolve(cwd, 'app', 'Models')
+  const databaseDir = options.databaseDir ? resolve(cwd, options.databaseDir) : resolve(cwd, 'database')
+
+  const modelFiles = collectModelFiles(modelsDir)
+  if (modelFiles.length === 0) {
+    return {
+      name: 'Model snapshots',
+      status: 'pass',
+      message: 'No app/Models/*.ts files (skipped)',
+    }
+  }
+
+  const snapshots: Array<{ name: string, mtimeMs: number }> = []
+  if (existsSync(databaseDir)) {
+    for (const entry of readdirSync(databaseDir, { withFileTypes: true })) {
+      if (!entry.isFile())
+        continue
+      if (!/^model-snapshot(?:\.[a-z0-9_-]+)?\.json$/i.test(entry.name))
+        continue
+      try {
+        snapshots.push({ name: entry.name, mtimeMs: statSync(join(databaseDir, entry.name)).mtimeMs })
+      }
+      catch {
+        // Ignore unreadable snapshot entries
+      }
+    }
+  }
+
+  if (snapshots.length === 0) {
+    return {
+      name: 'Model snapshots',
+      status: 'warn',
+      message: `${modelFiles.length} model file(s) in app/Models/ but no database/model-snapshot.*.json found — run \`./buddy generate:migrations\``,
+    }
+  }
+
+  const latestSnapshotMtime = Math.max(...snapshots.map(s => s.mtimeMs))
+  const staleModels = modelFiles
+    .filter(model => model.mtimeMs > latestSnapshotMtime)
+    .map(model => relative(modelsDir, model.path))
+    .sort()
+
+  if (staleModels.length > 0) {
+    const sample = staleModels.slice(0, 5).join(', ')
+    const more = staleModels.length > 5 ? ` (+${staleModels.length - 5} more)` : ''
+    return {
+      name: 'Model snapshots',
+      status: 'warn',
+      message: `${staleModels.length} model(s) modified after latest snapshot (${sample}${more}) — run \`./buddy generate:migrations\``,
+    }
+  }
+
+  return {
+    name: 'Model snapshots',
+    status: 'pass',
+    message: `Model snapshots up to date (${modelFiles.length} model file(s))`,
+  }
+}
+
+export interface StatFsLike {
+  readonly blocks: number
+  readonly bavail: number
+  readonly bsize: number
+}
+
+export interface DiskSpaceCheckOptions {
+  readonly path?: string
+  readonly warnPercent?: number
+  readonly failPercent?: number
+  readonly getStatfs?: (targetPath: string) => Promise<StatFsLike> | StatFsLike
+}
+
+/**
+ * 5. Disk space check via `statfs` (warns at >=90% used, fails at >=98% used,
+ * matching `@stacksjs/health`'s `DiskSpaceCheck`).
+ */
+export async function checkDiskSpace(options: DiskSpaceCheckOptions = {}): Promise<DoctorCheckResult> {
+  const targetPath = options.path ?? process.cwd()
+  const warnPercent = options.warnPercent ?? 90
+  const failPercent = options.failPercent ?? 98
+
+  try {
+    const stats = options.getStatfs
+      ? await options.getStatfs(targetPath)
+      : await statfs(targetPath)
+
+    const blocks = Number(stats.blocks)
+    const bavail = Number(stats.bavail)
+    const bsize = Number(stats.bsize)
+
+    if (!Number.isFinite(blocks) || blocks <= 0) {
+      return {
+        name: 'Disk space',
+        status: 'warn',
+        message: 'Could not determine filesystem capacity',
+      }
+    }
+
+    const usedBlocks = Math.max(0, blocks - Math.max(0, bavail))
+    const usedPercent = Math.round((usedBlocks / blocks) * 1000) / 10
+    const freeGb = ((Math.max(0, bavail) * bsize) / (1024 ** 3)).toFixed(1)
+    const totalGb = ((blocks * bsize) / (1024 ** 3)).toFixed(1)
+    const summary = `${usedPercent}% used (${freeGb} GB free of ${totalGb} GB)`
+
+    if (usedPercent >= failPercent) {
+      return {
+        name: 'Disk space',
+        status: 'fail',
+        message: `Critically low disk space: ${summary} (threshold: ≥${failPercent}%)`,
+      }
+    }
+
+    if (usedPercent >= warnPercent) {
+      return {
+        name: 'Disk space',
+        status: 'warn',
+        message: `Disk usage high: ${summary} (threshold: ≥${warnPercent}%)`,
+      }
+    }
+
+    return {
+      name: 'Disk space',
+      status: 'pass',
+      message: summary,
+    }
+  }
+  catch (err) {
+    return {
+      name: 'Disk space',
+      status: 'warn',
+      message: `Could not inspect disk space: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+}
+
+export interface ConfigValidationIssueLike {
+  readonly path: string
+  readonly message: string
+}
+
+export interface ConfigValidationCheckOptions {
+  readonly config?: Record<string, unknown>
+  readonly validate?: (cfg: Record<string, unknown>) => ConfigValidationIssueLike[]
+}
+
+/**
+ * 6. Configuration validation check powered by `validateConfig()` from `@stacksjs/config`.
+ */
+export async function checkConfigValidity(options: ConfigValidationCheckOptions = {}): Promise<DoctorCheckResult> {
+  try {
+    let issues: ConfigValidationIssueLike[]
+    if (options.validate && options.config) {
+      issues = options.validate(options.config)
+    }
+    else {
+      const configModule = await import('@stacksjs/config')
+      const targetConfig = (options.config ?? configModule.config) as Record<string, unknown>
+      const validator = options.validate ?? (configModule.validateConfig as (cfg: Record<string, unknown>) => ConfigValidationIssueLike[])
+      issues = validator(targetConfig)
+    }
+
+    if (issues.length === 0) {
+      return {
+        name: 'Config validation',
+        status: 'pass',
+        message: 'All configuration drivers and sections are valid',
+      }
+    }
+
+    const sample = issues.slice(0, 5).map(issue => `${issue.path}: ${issue.message}`).join('; ')
+    const more = issues.length > 5 ? ` (+${issues.length - 5} more)` : ''
+    return {
+      name: 'Config validation',
+      status: 'fail',
+      message: `${issues.length} invalid configuration setting(s): ${sample}${more}`,
+    }
+  }
+  catch (err) {
+    return {
+      name: 'Config validation',
+      status: 'warn',
+      message: `Could not validate configuration: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+}

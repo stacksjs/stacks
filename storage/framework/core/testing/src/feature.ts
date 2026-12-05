@@ -11,6 +11,8 @@ import {
   isJsonSubset,
   resolveJsonPath,
 } from './assertable-json'
+import type { OpenApiSpecLike } from './openapi-assertions'
+import { assertMatchesOpenApi } from './openapi-assertions'
 
 export function setupTestEnvironment(): void {
   const cleanup = initializeTestEnvironment()
@@ -205,6 +207,7 @@ export interface FeatureTestResponse {
   assertJsonMissing: (fragment: Record<string, unknown>) => Promise<FeatureTestResponse>
   assertJsonValidationErrors: (keys: ValidationErrorExpectation, responseKey?: string | null) => Promise<FeatureTestResponse>
   assertJsonMissingValidationErrors: (keys?: string | readonly string[], responseKey?: string | null) => Promise<FeatureTestResponse>
+  assertMatchesOpenApi: (spec: OpenApiSpecLike, method: string, path: string) => Promise<FeatureTestResponse>
 }
 
 export interface FeatureTestClient {
@@ -698,6 +701,35 @@ function buildResponse(res: Response): FeatureTestResponse {
           )
         }
       }
+      return wrapper
+    },
+    async assertMatchesOpenApi(spec, method, path) {
+      const contentType = res.headers.get('content-type') ?? undefined
+      let body: unknown
+      if (res.status !== 204 && res.status !== 304) {
+        const rawText = await readText()
+        if (rawText.length > 0) {
+          const looksJson = !contentType || contentType.toLowerCase().includes('json')
+          if (looksJson) {
+            try {
+              body = JSON.parse(rawText)
+            }
+            catch {
+              body = rawText
+            }
+          }
+          else {
+            body = rawText
+          }
+        }
+      }
+      assertMatchesOpenApi(spec, {
+        method,
+        path,
+        status: res.status,
+        body,
+        contentType,
+      })
       return wrapper
     },
   }

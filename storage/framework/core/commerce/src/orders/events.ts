@@ -27,35 +27,54 @@ export type OrderStatus =
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'CANCELLED'
+  | 'PARTIALLY_REFUNDED'
   | 'REFUNDED'
+
+/**
+ * Thrown when an order status change violates the allowed state machine
+ * transitions (e.g. `SHIPPED -> PENDING` or `REFUNDED -> PROCESSING`).
+ */
+export class InvalidOrderTransitionError extends Error {
+  readonly from: string
+  readonly to: string
+
+  constructor(from: string, to: string, message?: string) {
+    super(message ?? `Illegal order transition ${from} -> ${to}`)
+    this.name = 'InvalidOrderTransitionError'
+    this.from = from
+    this.to = to
+  }
+}
 
 /**
  * Whitelisted state transitions. Forward-only progressions and
  * branch-to-cancel/refund from any non-terminal state. SHIPPED →
  * PENDING and similar nonsense are rejected.
  *
- * REFUNDED and DELIVERED are terminal — nothing transitions out
- * of them. CANCELLED can be re-entered (rare admin recovery), so
- * we allow CANCELLED → PROCESSING but not the other terminals.
+ * REFUNDED is terminal — nothing transitions out of it.
+ * PARTIALLY_REFUNDED may continue fulfilling or proceed to full REFUNDED.
+ * CANCELLED can be re-entered (rare admin recovery), so we allow
+ * CANCELLED → PROCESSING.
  */
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: ['PROCESSING', 'CANCELLED'],
-  PROCESSING: ['SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED', 'REFUNDED'],
+  PROCESSING: ['SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
   // A courier hands off to a last-mile driver; a local kitchen or dispensary
   // skips SHIPPED entirely and goes straight out on its own van. Both routes
   // into OUT_FOR_DELIVERY are legal.
-  SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'REFUNDED'],
+  SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
   // On the vehicle. A failed drop returns it to the depot, so falling back to
   // SHIPPED has to stay legal, or a missed delivery has nowhere to go.
-  OUT_FOR_DELIVERY: ['DELIVERED', 'SHIPPED', 'CANCELLED', 'REFUNDED'],
-  DELIVERED: ['REFUNDED'], // post-delivery refund is the only legal exit
+  OUT_FOR_DELIVERY: ['DELIVERED', 'SHIPPED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
+  DELIVERED: ['PARTIALLY_REFUNDED', 'REFUNDED'], // post-delivery refund is the only legal exit
   CANCELLED: ['PROCESSING'], // admin recovery — rare but supported
+  PARTIALLY_REFUNDED: ['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
   REFUNDED: [], // terminal
 }
 
 /**
  * Check whether `from → to` is a legal status transition
- * (stacksjs/stacks#1879 Co-4). Use in `updateStatus` to reject
+ * (stacksjs/stacks#1879 Co-4). Use in `update` / `updateStatus` to reject
  * illegal jumps like SHIPPED → PENDING before they hit the database.
  */
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
@@ -114,7 +133,12 @@ export async function emitOrderCancelled(order: Record<string, unknown>, reason?
   await emitOrderEvent('order:cancelled', { order, reason })
 }
 
-/** Emit `order:refunded` after a refund settles. */
+/** Emit `order:partially_refunded` after a partial refund settles. */
+export async function emitOrderPartiallyRefunded(order: Record<string, unknown>, refundAmount?: number): Promise<void> {
+  await emitOrderEvent('order:partially_refunded', { order, refundAmount })
+}
+
+/** Emit `order:refunded` after a full refund settles. */
 export async function emitOrderRefunded(order: Record<string, unknown>, refundAmount?: number): Promise<void> {
   await emitOrderEvent('order:refunded', { order, refundAmount })
 }
@@ -131,6 +155,7 @@ export async function emitForStatus(status: OrderStatus, order: Record<string, u
     case 'OUT_FOR_DELIVERY': return emitOrderOutForDelivery(order)
     case 'DELIVERED': return emitOrderDelivered(order)
     case 'CANCELLED': return emitOrderCancelled(order)
+    case 'PARTIALLY_REFUNDED': return emitOrderPartiallyRefunded(order)
     case 'REFUNDED': return emitOrderRefunded(order)
     // PENDING fires no event — the initial state is already covered
     // by `order:created` from the placeOrder path.

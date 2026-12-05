@@ -6,6 +6,7 @@
  */
 
 import { clientAddress, peerAddress, registerPeerSource } from '@stacksjs/bun-router'
+import { config } from '@stacksjs/config/runtime'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
 
 /** The prefix that is always API-bound, with or without configuration. */
@@ -237,12 +238,69 @@ export function viewClientAddress(req: Request, server?: Parameters<typeof regis
   return clientAddress(req)
 }
 
+export interface ProxyToBackendOptions {
+  /** Maximum time in ms to wait for upstream response headers. Defaults to `config.server?.proxyTimeoutMs ?? 30_000`. */
+  timeoutMs?: number
+}
+
+const DEFAULT_PROXY_TIMEOUT_MS = 30_000
+
+class ProxyTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Upstream backend timed out after ${timeoutMs}ms`)
+    this.name = 'ProxyTimeoutError'
+  }
+}
+
+function resolveProxyTimeoutMs(override?: number): number {
+  if (typeof override === 'number' && Number.isFinite(override) && override > 0)
+    return Math.floor(override)
+  const configured = (config as { server?: { proxyTimeoutMs?: unknown } } | undefined)?.server?.proxyTimeoutMs
+  const parsed = typeof configured === 'number' ? configured : Number(configured)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_PROXY_TIMEOUT_MS
+}
+
+function combineAbortSignals(signals: readonly AbortSignal[]): { signal: AbortSignal, cleanup: () => void } {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([...signals]), cleanup: () => {} }
+  }
+
+  const controller = new AbortController()
+  const cleanups: Array<() => void> = []
+
+  for (const sig of signals) {
+    if (sig.aborted) {
+      controller.abort(sig.reason)
+      return { signal: controller.signal, cleanup: () => {} }
+    }
+    const onAbort = (): void => {
+      controller.abort(sig.reason)
+    }
+    sig.addEventListener('abort', onAbort, { once: true })
+    cleanups.push(() => sig.removeEventListener('abort', onAbort))
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      for (const fn of cleanups)
+        fn()
+    },
+  }
+}
+
 /**
  * Forward `req` to `backendBase`. `peerOf` is the request whose socket peer is
  * appended to `X-Forwarded-For`: `req` itself, or - when `req` is a rewritten
  * copy, which has no socket - the request that arrived.
  */
-export async function proxyToBackend(req: Request, backendBase: string, stripPrefix?: string, peerOf: Request = req): Promise<Response> {
+export async function proxyToBackend(
+  req: Request,
+  backendBase: string,
+  stripPrefix?: string,
+  peerOf: Request = req,
+  options?: ProxyToBackendOptions,
+): Promise<Response> {
   const incoming = new URL(req.url)
   let pathname = incoming.pathname
   if (stripPrefix && (pathname === stripPrefix || pathname.startsWith(`${stripPrefix}/`))) {
@@ -271,14 +329,50 @@ export async function proxyToBackend(req: Request, backendBase: string, stripPre
     ? undefined
     : req.body
 
-  const upstream = await fetch(target, {
-    method: req.method,
-    headers: fwd,
-    body,
-    redirect: 'manual',
-    // Rewrites may replace req; cancellation belongs to the incoming socket.
-    signal: peerOf.signal,
-  })
+  const timeoutMs = resolveProxyTimeoutMs(options?.timeoutMs)
+  const timeoutController = new AbortController()
+  let timedOut = false
+  const timeoutHandle = setTimeout(() => {
+    timedOut = true
+    timeoutController.abort(new ProxyTimeoutError(timeoutMs))
+  }, timeoutMs)
+
+  // Rewrites may replace req; cancellation belongs to the incoming socket.
+  // Combine peer cancellation with the proxy response-header timeout so a hung
+  // backend answers 504 instead of pinning a socket indefinitely.
+  const { signal, cleanup } = combineAbortSignals([peerOf.signal, timeoutController.signal])
+
+  let upstream: Response
+  try {
+    upstream = await fetch(target, {
+      method: req.method,
+      headers: fwd,
+      body,
+      redirect: 'manual',
+      signal,
+    })
+  }
+  catch (error) {
+    if (timedOut && !peerOf.signal.aborted) {
+      return Response.json(
+        { error: 'Gateway Timeout', message: `Upstream backend timed out after ${timeoutMs}ms` },
+        {
+          status: 504,
+          statusText: 'Gateway Timeout',
+          headers: { 'Cache-Control': 'no-store' },
+        },
+      )
+    }
+    throw error
+  }
+  finally {
+    // Once response headers have arrived (or fetch has failed), release the
+    // header-wait timer so long-lived streaming responses (SSE) continue until
+    // the client disconnects.
+    clearTimeout(timeoutHandle)
+    cleanup()
+  }
+
   // The API process records the completed request. Keep gateway failures in
   // the views process, but never count a successful forwarding hop twice.
   skipRequestCapture(peerOf)

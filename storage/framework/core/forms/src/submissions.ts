@@ -1,16 +1,29 @@
-import type { FormDefinition, SubmissionErrors } from './types'
+import type { CaptchaVerifier, SpamPolicy } from './spam'
+import type { FormDefinition, FormFieldDefinition, SubmissionErrors } from './types'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
-import { checkSubmissionSpam } from './spam'
+import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { checkSubmissionSpam, nameContainsLink, verifyFormRenderTimestamp } from './spam'
 import { validateSubmission } from './validate'
 
 export interface SubmitOptions {
   ip?: string
   /** Client-reported ms the form was open; the honeypot's companion. */
   renderedAtMs?: number
+  /** HMAC-signed render timestamp token from `signFormRenderTimestamp()`. */
+  renderToken?: string
+  /** Override signing secret when verifying `renderToken`. */
+  renderTokenSecret?: string
   /** The hidden honeypot field's value, if the renderer included one. */
   honeypot?: string
+  /** CAPTCHA / Turnstile response token submitted by the client. */
+  captchaToken?: string
+  /** Optional pluggable CAPTCHA verifier (e.g. `createTurnstileVerifier(secret)`). */
+  captchaVerifier?: CaptchaVerifier
+  /** Optional spam policy override merged over `config.forms.spam`. */
+  spamPolicy?: SpamPolicy
+  /** Injectable clock for deterministic scheduling checks (`opensAt` / `closesAt`). */
+  now?: Date
 }
 
 export type SubmitResult
@@ -18,36 +31,135 @@ export type SubmitResult
     | { ok: false, status: 422, errors: SubmissionErrors }
     | { ok: false, status: 404 | 409 | 429, message: string }
 
+function parseTimestampMs(value: string | Date | undefined): number | null {
+  if (value === undefined || value === null || value === '')
+    return null
+  const date = value instanceof Date ? value : new Date(value)
+  const ms = date.getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+
+function collectNameCandidates(form: FormDefinition, payload: Record<string, unknown>): Array<{ field: string, value: unknown }> {
+  const candidates: Array<{ field: string, value: unknown }> = []
+  const seen = new Set<string>()
+
+  const add = (fieldName: string): void => {
+    if (seen.has(fieldName) || !Object.hasOwn(payload, fieldName))
+      return
+    seen.add(fieldName)
+    candidates.push({ field: fieldName, value: payload[fieldName] })
+  }
+
+  if (form.settings.nameField)
+    add(form.settings.nameField)
+
+  for (const field of form.fields) {
+    if (field.type === 'text' && /name/i.test(field.name))
+      add(field.name)
+  }
+
+  return candidates
+}
+
 /**
  * Accept a public submission. The caller (route/action) has already resolved
  * the form for the request's site via `loadFormByUuid` - this validates,
- * spam-guards, stores, and reports what should happen next (payment or
- * confirmation). Notifications are the caller's follow-up so transports
- * never block the write.
+ * spam-guards, enforces submission controls, stores, and reports what should
+ * happen next (payment or confirmation). Notifications are the caller's
+ * follow-up so transports never block the write.
  */
 export async function submitForm(form: FormDefinition, payload: Record<string, unknown>, options: SubmitOptions = {}): Promise<SubmitResult> {
   if (form.status !== 'active')
     return { ok: false, status: 409, message: 'This form is not accepting responses.' }
 
-  const spam = (config as { forms?: { spam?: { honeypot?: boolean, minSubmitSeconds?: number } } }).forms?.spam ?? {}
+  const nowDate = options.now ?? new Date()
+  const nowMs = nowDate.getTime()
+
+  const opensAtMs = parseTimestampMs(form.settings.opensAt)
+  if (opensAtMs !== null && nowMs < opensAtMs)
+    return { ok: false, status: 409, message: 'This form is not open yet.' }
+
+  const closesAtMs = parseTimestampMs(form.settings.closesAt)
+  if (closesAtMs !== null && nowMs > closesAtMs)
+    return { ok: false, status: 409, message: 'This form is no longer accepting responses.' }
+
+  const configuredSpam = (config as { forms?: { spam?: SpamPolicy } }).forms?.spam ?? {}
+  const spamPolicy: SpamPolicy = { ...configuredSpam, ...options.spamPolicy }
+
+  let effectiveRenderedAtMs: unknown = options.renderedAtMs
+  if (options.renderToken !== undefined) {
+    const minElapsedMs = (spamPolicy.minSubmitSeconds ?? 3) * 1000
+    const verified = verifyFormRenderTimestamp(options.renderToken, {
+      minElapsedMs,
+      secret: options.renderTokenSecret,
+      nowMs,
+    })
+    if (!verified.ok) {
+      if (verified.reason === 'too_fast')
+        return { ok: false, status: 429, message: 'That was submitted too quickly. Please try again.' }
+      return { ok: false, status: 422, errors: { _form: 'Form session is invalid or expired. Please reload and try again.' } }
+    }
+    effectiveRenderedAtMs = verified.elapsedMs
+  }
+
+  const nameCandidates = collectNameCandidates(form, payload)
 
   // Honeypot: a hidden field humans never see. Filled = bot. Answer success
   // so the bot learns nothing, store nothing. Faster than a human could read
-  // the form = bot too (./spam.ts).
-  const spamSignal = checkSubmissionSpam(options, spam)
+  // the form, links in name fields, or missing security fields = spam too.
+  const spamSignal = checkSubmissionSpam({
+    honeypot: options.honeypot,
+    renderedAtMs: effectiveRenderedAtMs,
+    names: nameCandidates.map(candidate => candidate.value),
+  }, spamPolicy)
+
   if (spamSignal === 'honeypot')
     return { ok: true, submissionId: 0, submissionUuid: '', status: 'complete', amountCents: null, confirmation: form.settings.confirmation?.type === 'message' ? form.settings.confirmation.value : null, redirect: null }
   if (spamSignal === 'too_fast')
     return { ok: false, status: 429, message: 'That was submitted too quickly. Please try again.' }
+  if (spamSignal === 'missing_fields')
+    return { ok: false, status: 422, errors: { _form: 'Missing required form security fields. Please reload and try again.' } }
+  if (spamSignal === 'link_in_name') {
+    const offending = nameCandidates.find(candidate => nameContainsLink(candidate.value))
+    const key = offending?.field ?? '_form'
+    return { ok: false, status: 422, errors: { [key]: 'Links are not allowed in name fields.' } }
+  }
+
+  if (options.captchaVerifier) {
+    const captchaResult = await options.captchaVerifier.verify(options.captchaToken ?? '', { remoteIp: options.ip })
+    if (!captchaResult.ok)
+      return { ok: false, status: 422, errors: { _captcha: 'CAPTCHA verification failed. Please try again.' } }
+  }
 
   const validated = validateSubmission(form, payload)
   if (!validated.ok)
     return { ok: false, status: 422, errors: validated.errors }
 
+  if (typeof form.settings.maxSubmissions === 'number' && Number.isInteger(form.settings.maxSubmissions) && form.settings.maxSubmissions >= 0) {
+    const helpers = sqlHelpers(getDatabaseDialect())
+    const rows = await db.unsafe(
+      `SELECT COUNT(*) AS total FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam'`,
+      [form.id],
+    ) as unknown as Array<{ total: number | string }>
+    const currentCount = Number(rows[0]?.total ?? 0)
+    if (currentCount >= form.settings.maxSubmissions)
+      return { ok: false, status: 409, message: 'This form has reached its maximum number of submissions.' }
+  }
+
+  if (form.settings.preventDuplicateEmail && validated.email) {
+    const helpers = sqlHelpers(getDatabaseDialect())
+    const rows = await db.unsafe(
+      `SELECT id FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam' AND lower(email) = ${helpers.param(2)} LIMIT 1`,
+      [form.id, validated.email.toLowerCase()],
+    ) as unknown as Array<{ id: number | string }>
+    if (rows.length > 0)
+      return { ok: false, status: 409, message: 'A submission with this email address has already been received.' }
+  }
+
   const wantsPayment = form.settings.payment && (validated.amountCents ?? 0) > 0
   const status = wantsPayment ? 'pending_payment' : 'complete'
   const uuid = randomUUID()
-  const now = sqlDateTime(new Date())
+  const now = sqlDateTime(nowDate)
 
   await db
     .insertInto('form_submissions')
@@ -190,6 +302,98 @@ function csvEscape(value: unknown): string {
   return /[",\n\r]/.test(defused) ? `"${defused.replace(/"/g, '""')}"` : defused
 }
 
+export interface ExportSubmissionsCsvStreamOptions {
+  /** Form definition supplying ordered field columns (excluding section_break). */
+  form?: Pick<FormDefinition, 'fields'>
+  /** Explicit field definitions (overrides `form.fields`). */
+  fields?: Array<Pick<FormFieldDefinition, 'name' | 'label' | 'type' | 'position'>>
+  /** Prepend UTF-8 BOM (`\uFEFF`) for Excel compatibility. Default false. */
+  includeBom?: boolean
+  /** Include Email, Name, Status, Amount, Submitted at columns. Default true. */
+  includeMetadataColumns?: boolean
+}
+
+function formatSubmissionCsvRow(
+  row: SubmissionListRow,
+  fields: Array<Pick<FormFieldDefinition, 'name' | 'label'>>,
+  includeMetadataColumns: boolean,
+): string {
+  const cells = fields.map(field => csvEscape(row.values[field.name]))
+  if (includeMetadataColumns) {
+    cells.push(
+      csvEscape(row.email),
+      csvEscape(row.name),
+      csvEscape(row.status),
+      csvEscape(row.amountCents == null ? '' : (row.amountCents / 100).toFixed(2)),
+      csvEscape(row.submittedAt),
+    )
+  }
+  return cells.join(',')
+}
+
+/**
+ * Stream submissions as UTF-8 CSV chunks using a Web Standard `ReadableStream<Uint8Array>`.
+ *
+ * Accepts either a synchronous `Iterable` or an `AsyncIterable` of
+ * `SubmissionListRow` (e.g., paginated database batches), neutralizing
+ * spreadsheet formula-injection payloads on every cell without buffering the
+ * entire export in memory.
+ */
+export function exportSubmissionsCsvStream(
+  submissions: Iterable<SubmissionListRow> | AsyncIterable<SubmissionListRow>,
+  options: ExportSubmissionsCsvStreamOptions = {},
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder()
+  const includeMetadataColumns = options.includeMetadataColumns ?? true
+  const rawFields = options.fields ?? options.form?.fields
+  const explicitFields = rawFields
+    ? rawFields.filter(field => field.type !== 'section_break').sort((a, b) => a.position - b.position)
+    : null
+
+  const iterator: Iterator<SubmissionListRow> | AsyncIterator<SubmissionListRow> = Symbol.asyncIterator in submissions
+    ? (submissions as AsyncIterable<SubmissionListRow>)[Symbol.asyncIterator]()
+    : (submissions as Iterable<SubmissionListRow>)[Symbol.iterator]()
+
+  let headerEmitted = false
+  let resolvedFields: Array<Pick<FormFieldDefinition, 'name' | 'label'>> | null = explicitFields
+
+  const emitHeader = (controller: ReadableStreamDefaultController<Uint8Array>, fields: Array<Pick<FormFieldDefinition, 'name' | 'label'>>): void => {
+    const headerCells = [...fields.map(field => field.label)]
+    if (includeMetadataColumns)
+      headerCells.push('Email', 'Name', 'Status', 'Amount', 'Submitted at')
+    const prefix = options.includeBom ? '\uFEFF' : ''
+    controller.enqueue(encoder.encode(`${prefix}${headerCells.map(csvEscape).join(',')}`))
+    headerEmitted = true
+  }
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await iterator.next()
+      if (next.done) {
+        if (!headerEmitted)
+          emitHeader(controller, resolvedFields ?? [])
+        controller.close()
+        return
+      }
+
+      const row = next.value
+      if (!resolvedFields) {
+        resolvedFields = Object.keys(row.values ?? {}).map(name => ({ name, label: name }))
+      }
+      if (!headerEmitted) {
+        emitHeader(controller, resolvedFields)
+      }
+
+      const line = formatSubmissionCsvRow(row, resolvedFields, includeMetadataColumns)
+      controller.enqueue(encoder.encode(`\n${line}`))
+    },
+    async cancel() {
+      if (typeof iterator.return === 'function')
+        await iterator.return()
+    },
+  })
+}
+
 /** The full submission set as CSV: field columns in position order + the typed columns. */
 export async function exportSubmissionsCsv(form: FormDefinition): Promise<string> {
   const fields = form.fields.filter(field => field.type !== 'section_break').sort((a, b) => a.position - b.position)
@@ -202,14 +406,7 @@ export async function exportSubmissionsCsv(form: FormDefinition): Promise<string
   while (true) {
     const rows = await fetchSubmissions(form.id, { limit: pageSize, beforeId })
     for (const row of rows) {
-      lines.push([
-        ...fields.map(field => csvEscape(row.values[field.name])),
-        csvEscape(row.email),
-        csvEscape(row.name),
-        csvEscape(row.status),
-        csvEscape(row.amountCents == null ? '' : (row.amountCents / 100).toFixed(2)),
-        csvEscape(row.submittedAt),
-      ].join(','))
+      lines.push(formatSubmissionCsvRow(row, fields, true))
     }
     if (rows.length < pageSize) break
     beforeId = rows.at(-1)!.id

@@ -18,11 +18,16 @@ import { isCompiledBinary } from '@stacksjs/path'
 export * from './utils/prunable'
 export type { PrunableOptions, PruneAllOptions, PruneAllResult, PruneModelResult } from './utils/prunable'
 export * from './strict-mode'
+export * from './observers'
+export * from './optimistic-lock'
+export * from './tenancy'
 export {
   clearMorphMap,
   getMorphMap,
   loadMissingRelations,
   loadRelations,
+  qualifySqlWhereColumns,
+  quoteSqlIdent,
   registerMorphMap,
 } from './relations-runtime'
 export type {
@@ -46,7 +51,21 @@ export {
 } from './utils/encrypted'
 // Audit trait public API: setAuditUser is the queue/cron escape hatch for
 // attributing audit rows to a user when there's no current HTTP request.
-export { setAuditUser, createAuditMethods } from './traits/audit'
+export {
+  auditAt,
+  createAuditMethods,
+  diffAudits,
+  diffAuditSnapshots,
+  restoreAuditTo,
+  setAuditUser,
+  withAuditUser,
+} from './traits/audit'
+export type {
+  AuditDiff,
+  AuditTarget,
+  RestoreToOptions,
+  RestoreToResult,
+} from './traits/audit'
 // The activity feed's explicit entries: what is not a plain model write.
 export { logActivity } from './traits/activity-log'
 export type { ActivityEntry } from './traits/activity-log'
@@ -98,6 +117,22 @@ export * from './types'
 export * from '@stacksjs/model-meta'
 export * from './define-model'
 export * from './extend-model'
+export {
+  applyStateDefaultsToPayload,
+  clearStateHistory,
+  createModelStateMachineHelper,
+  getRecordedStateHistory,
+  resolveDefaultStateField,
+} from './state-machine'
+export type {
+  StateGuardFn,
+  StateGuardResult,
+  StateTransitionCheckResult,
+  StateTransitionHookFn,
+  StateTransitionHookPayload,
+  StateTransitionHooks,
+} from './state-machine'
+export * from './data-transfer'
 // Codegen for `database/types.d.ts` — augments
 // `@stacksjs/database`'s `DatabaseSchema` so `db.selectFrom(...)` gets
 // table-name autocomplete (stacksjs/stacks#1923).
@@ -967,8 +1002,8 @@ export interface CommentablesTable {
   title: string
   body: string
   status: string
-  approved_at: number | null
-  rejected_at: number | null
+  approved_at: string | number | null
+  rejected_at: string | number | null
   commentables_id: number
   commentables_type: string
   user_id: number | null

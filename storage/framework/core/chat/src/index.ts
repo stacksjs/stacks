@@ -106,3 +106,22 @@ export { MetaMessagingClient } from './meta'
 export type { MetaMessagingConfig, MetaSendResult } from './meta'
 export { ChatTransportError } from './transport'
 export type { ChatTransportOptions, DeliveryOutcome } from './transport'
+export {
+  createChatCommandRouter,
+  verifyDiscordInteraction,
+  verifySlackInteraction,
+} from './inbound'
+export type {
+  ChatActionContext,
+  ChatActionHandler,
+  ChatCommandContext,
+  ChatCommandHandler,
+  ChatCommandRouter,
+  ChatFallbackHandler,
+  ChatInteractionContext,
+  ChatInteractionKind,
+  ChatInteractionReply,
+  ChatPlatform,
+  DiscordRequestHandlerOptions,
+  SlackRequestHandlerOptions,
+} from './inbound'

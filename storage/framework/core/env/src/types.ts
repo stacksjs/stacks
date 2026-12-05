@@ -89,6 +89,31 @@ export interface FrameworkEnv {
   MAPSHQ_KEY: string | undefined
   MAPSHQ_READ_KEY: string | undefined
   MAPSHQ_PROJECT_ID: string | undefined
+  // BugHQ, written by `buddy hq:connect bughq`.
+  BUGHQ_HOST: string | undefined
+  BUGHQ_KEY: string | undefined
+  BUGHQ_READ_KEY: string | undefined
+  BUGHQ_PROJECT_ID: string | undefined
+  // LogHQ, written by `buddy hq:connect loghq`.
+  LOGHQ_BASE_URL: string | undefined
+  LOGHQ_KEY: string | undefined
+  LOGHQ_READ_KEY: string | undefined
+  LOGHQ_PROJECT_ID: string | undefined
+  // AnalyticsHQ, written by `buddy hq:connect analyticshq`.
+  ANALYTICSHQ_URL: string | undefined
+  ANALYTICSHQ_READ_KEY: string | undefined
+  ANALYTICSHQ_SITE_ID: string | undefined
+  // StatusHQ, written by `buddy hq:connect statushq`.
+  STATUSHQ_URL: string | undefined
+  STATUSHQ_KEY: string | undefined
+  STATUSHQ_READ_KEY: string | undefined
+  // CommsHQ, written by `buddy hq:connect commshq`.
+  COMMSHQ_URL: string | undefined
+  COMMSHQ_KEY: string | undefined
+  COMMSHQ_READ_KEY: string | undefined
+  // ReportsHQ (offline license key).
+  REPORTSHQ_URL: string | undefined
+  REPORTSHQ_LICENSE: string | undefined
   // App
   APP_NAME: string | undefined
   // Must match `envEnum.APP_ENV` above, which is what the runtime validates

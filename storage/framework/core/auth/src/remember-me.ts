@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { db, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { shouldSecureAuthCookie } from './cookie'
 
 /** Default cookie name for persistent remember-me authentication. */
@@ -98,19 +98,91 @@ export interface ParsedRememberCookie {
   validator: string
 }
 
+/** Default maximum number of remember-me token records retained in {@link MemoryRememberTokenStore}. */
+export const DEFAULT_MAX_REMEMBER_TOKEN_ENTRIES = 10_000
+
+export interface MemoryRememberTokenStoreOptions {
+  /** Maximum number of token records retained in memory (default: 10_000). */
+  maxEntries?: number
+  /** Optional clock returning epoch milliseconds (defaults to `Date.now`). */
+  now?: () => number
+}
+
 /**
  * In-memory implementation of {@link RememberTokenStore}.
+ *
+ * Prunes expired records on write/read and enforces a bounded `maxEntries` cap
+ * (default 10,000) so long-running processes cannot leak memory unboundedly.
  */
 export class MemoryRememberTokenStore implements RememberTokenStore {
   private readonly records = new Map<string, RememberTokenRecord>()
+  private readonly maxEntries: number
+  private readonly now: () => number
+  private readonly hasCustomNow: boolean
+
+  constructor(options: MemoryRememberTokenStoreOptions = {}) {
+    const max = options.maxEntries ?? DEFAULT_MAX_REMEMBER_TOKEN_ENTRIES
+    if (!Number.isInteger(max) || max < 1)
+      throw new RangeError('MemoryRememberTokenStore maxEntries must be a positive integer')
+    this.maxEntries = max
+    this.hasCustomNow = typeof options.now === 'function'
+    this.now = options.now ?? Date.now
+  }
+
+  /** Prune all records whose `expiresAt` is at or before `nowMs` (defaults to store clock). */
+  prune(nowMs: number = this.now()): number {
+    let removed = 0
+    for (const [selector, record] of this.records) {
+      if (record.expiresAt.getTime() <= nowMs) {
+        this.records.delete(selector)
+        removed++
+      }
+    }
+    return removed
+  }
 
   save(record: RememberTokenRecord): void {
+    // Use the record's own createdAt floor when a test constructs backdated
+    // records with a synthetic `now` without passing a custom store clock.
+    const pruneAt = this.hasCustomNow
+      ? this.now()
+      : Math.min(this.now(), record.createdAt.getTime())
+
+    this.prune(pruneAt)
+
+    if (record.expiresAt.getTime() <= pruneAt) {
+      this.records.delete(record.selector)
+      return
+    }
+
+    if (this.records.has(record.selector))
+      this.records.delete(record.selector)
+
+    while (this.records.size >= this.maxEntries) {
+      const oldest = this.records.keys().next().value
+      if (oldest === undefined)
+        break
+      this.records.delete(oldest)
+    }
+
     this.records.set(record.selector, { ...record })
+  }
+
+  /** @internal Raw lookup without wall-clock pruning so `verifyRememberCookie` can report `reason: 'expired'` under custom `options.now`. */
+  findBySelectorRaw(selector: string): RememberTokenRecord | null {
+    const rec = this.records.get(selector)
+    return rec ? { ...rec } : null
   }
 
   findBySelector(selector: string): RememberTokenRecord | null {
     const rec = this.records.get(selector)
-    return rec ? { ...rec } : null
+    if (!rec)
+      return null
+    if (rec.expiresAt.getTime() <= this.now()) {
+      this.records.delete(selector)
+      return null
+    }
+    return { ...rec }
   }
 
   deleteBySelector(selector: string): void {
@@ -134,9 +206,14 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
   }
 
   listForUser(userId: number | string): RememberTokenRecord[] {
+    const nowMs = this.now()
     const target = String(userId)
     const out: RememberTokenRecord[] = []
-    for (const record of this.records.values()) {
+    for (const [selector, record] of this.records) {
+      if (record.expiresAt.getTime() <= nowMs) {
+        this.records.delete(selector)
+        continue
+      }
       if (String(record.userId) === target)
         out.push({ ...record })
     }
@@ -150,7 +227,59 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
  * `selector`, `user_id`, `validator_hash`, `expires_at`, `created_at`, `last_used_at`.
  */
 export class DatabaseRememberTokenStore implements RememberTokenStore {
-  constructor(private readonly tableName: string = 'remember_tokens') {}
+  constructor(private readonly tableName: string = 'remember_tokens') {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(tableName))
+      throw new TypeError(`[auth] Invalid remember-me table name: ${JSON.stringify(tableName)}`)
+  }
+
+  /**
+   * Idempotently create the `remember_tokens` table (and `user_id` index) if
+   * it does not already exist. Safe across SQLite, PostgreSQL, and MySQL.
+   */
+  async ensureSchema(): Promise<void> {
+    const dialect = getDatabaseDialect()
+    const isMysql = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess'
+    const q = (ident: string) => isMysql ? `\`${ident.replace(/`/g, '``')}\`` : `"${ident.replace(/"/g, '""')}"`
+    const table = q(this.tableName)
+    const idxName = q(`idx_${this.tableName}_user_id`)
+
+    if (isMysql) {
+      await db.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (
+        selector VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        validator_hash VARCHAR(128) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        created_at DATETIME NOT NULL,
+        last_used_at DATETIME NULL,
+        INDEX ${idxName} (user_id)
+      )`).execute()
+      return
+    }
+
+    if (dialect === 'postgres') {
+      await db.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (
+        selector TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        validator_hash TEXT NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP NOT NULL,
+        last_used_at TIMESTAMP NULL
+      )`).execute()
+      await db.unsafe(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${table} (user_id)`).execute()
+      return
+    }
+
+    // SQLite
+    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (
+      selector TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      validator_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT NULL
+    )`).execute()
+    await db.unsafe(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${table} (user_id)`).execute()
+  }
 
   async save(record: RememberTokenRecord): Promise<void> {
     await db.insertInto(this.tableName)
@@ -419,7 +548,9 @@ export async function verifyRememberCookie(
   if (!parsed)
     return { valid: false, reason: 'malformed' }
 
-  const record = await store.findBySelector(parsed.selector)
+  const record = store instanceof MemoryRememberTokenStore
+    ? store.findBySelectorRaw(parsed.selector)
+    : await store.findBySelector(parsed.selector)
   const computedHash = hashRememberValidator(parsed.validator)
 
   if (!record) {

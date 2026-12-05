@@ -466,7 +466,7 @@ const envSchema = defineEnv({
   },
 
   SEARCH_ENGINE_DRIVER: {
-    validation: schema.enum(['meilisearch', 'algolia', 'typesense', 'opensearch']),
+    validation: schema.enum(['meilisearch', 'algolia', 'typesense', 'opensearch', 'database', 'collection', 'null']),
     default: 'meilisearch',
   },
 

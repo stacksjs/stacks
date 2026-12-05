@@ -36,6 +36,9 @@ type Period = 'second' | 'minute' | 'hour' | 'day'
  * (the bucket scope is the *value* passed to `enforce(key)`, not the
  * RateLimiter instance).
  */
+/** Maximum number of distinct `(windowMs, max)` RateLimiter instances cached in memory. */
+export const MAX_LIMITER_CACHE = 1024
+
 let limiterCache: Map<string, RateLimiter> | undefined
 let limiterModule: typeof import('ts-rate-limiter') | undefined
 let httpErrorModule: typeof import('@stacksjs/error-handling/http-error') | undefined
@@ -51,6 +54,11 @@ function loadLimiterStorage(): Promise<StorageProvider | null> {
   return limiterStoragePromise ??= sharedRateLimitStorage().then(storage => limiterStorage = storage)
 }
 
+/** Return the current number of cached RateLimiter instances. */
+export function getLimiterCacheSize(): number {
+  return limiterCache?.size ?? 0
+}
+
 /** Drop cached limiters and the resolved store (tests, or after a config change). */
 export function resetRateLimiters(): void {
   for (const limiter of limiterCache?.values() ?? [])
@@ -64,25 +72,37 @@ function getLimiter(requestedMax: number, windowMs: number): RateLimiter | Promi
   const max = scaledLimit(requestedMax)
   const cacheKey = `${windowMs}:${max}`
   let limiter = limiterCache?.get(cacheKey)
-  if (!limiter) {
-    if (!limiterModule || limiterStorage === undefined) {
-      // Re-enter after loading so concurrent cold callers share the cached instance.
-      return Promise.all([loadLimiterModule(), loadLimiterStorage()]).then(() => getLimiter(requestedMax, windowMs))
-    }
-    const { RateLimiter } = limiterModule
-    limiter = new RateLimiter({
-      windowMs,
-      maxRequests: max,
-      algorithm: 'fixed-window',
-      ...(limiterStorage && { storage: limiterStorage }),
-      // Header generation is handled by the framework error path;
-      // disable here so we don't pay for unused work.
-      standardHeaders: false,
-      legacyHeaders: false,
-    })
-    const cache = limiterCache ??= new Map()
-    cache.set(cacheKey, limiter)
+  if (limiter) {
+    // Refresh recency (LRU) so active limiters stay resident under eviction pressure.
+    limiterCache!.delete(cacheKey)
+    limiterCache!.set(cacheKey, limiter)
+    return limiter
   }
+  if (!limiterModule || limiterStorage === undefined) {
+    // Re-enter after loading so concurrent cold callers share the cached instance.
+    return Promise.all([loadLimiterModule(), loadLimiterStorage()]).then(() => getLimiter(requestedMax, windowMs))
+  }
+  const { RateLimiter } = limiterModule
+  limiter = new RateLimiter({
+    windowMs,
+    maxRequests: max,
+    algorithm: 'fixed-window',
+    ...(limiterStorage && { storage: limiterStorage }),
+    // Header generation is handled by the framework error path;
+    // disable here so we don't pay for unused work.
+    standardHeaders: false,
+    legacyHeaders: false,
+  })
+  const cache = limiterCache ??= new Map()
+  while (cache.size >= MAX_LIMITER_CACHE) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey === undefined)
+      break
+    const evicted = cache.get(oldestKey)
+    cache.delete(oldestKey)
+    ;(evicted as { dispose?: () => void } | undefined)?.dispose?.()
+  }
+  cache.set(cacheKey, limiter)
   return limiter
 }
 

@@ -42,6 +42,7 @@ export type ChainableJob =
       timeout?: number
       backoff?: number | number[]
       encrypted?: boolean
+      connection?: string
     }
   }
   | {
@@ -59,6 +60,7 @@ export interface NormalizedChainInput {
     timeout?: number
     backoff?: number | number[]
     encrypted?: boolean
+    connection?: string
   }
 }
 
@@ -141,6 +143,7 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
           timeout: item.options?.timeout ?? inner.timeout,
           backoff: item.options?.backoff ?? ((typeof inner.backoff === 'number' || Array.isArray(inner.backoff)) ? inner.backoff : undefined),
           encrypted: item.options?.encrypted ?? inner.encrypted,
+          connection: item.options?.connection,
         },
       }
     }
@@ -256,7 +259,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
   }
 
   const targetQueue = nextStep.options?.queue || chain.queue || 'default'
-  const driver = resolveQueueDriver(chain.connection)
+  const driver = resolveQueueDriver(nextStep.options?.connection ?? chain.connection)
 
   const nextEnvelope = createEnvelope(
     nextStep.jobName,
@@ -512,6 +515,7 @@ export class ChainBuilder {
           timeout: step.options?.timeout,
           backoff: step.options?.backoff,
           encrypted: step.options?.encrypted,
+          connection: step.options?.connection,
         },
         ...(inlineJobKey ? { inlineJobKey } : {}),
       }
@@ -559,8 +563,9 @@ export class ChainBuilder {
       },
     )
 
+    const firstDriver = resolveQueueDriver(firstStep!.options?.connection ?? this.connectionName)
     try {
-      await dispatchChainEnvelope(firstEnvelope, driver, firstQueue, firstDelay)
+      await dispatchChainEnvelope(firstEnvelope, firstDriver, firstQueue, firstDelay)
     }
     catch (err) {
       cleanupChainResources(chainId, serializableSteps.length)

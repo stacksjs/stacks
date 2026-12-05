@@ -57,16 +57,71 @@ export function assertDestructiveCommandAllowed(command?: string): void {
 const DESTRUCTIVE_SQL_PATTERN = /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA|COLUMN)|TRUNCATE\s+TABLE|TRUNCATE\s+[`"\w]+)/i
 
 /**
+ * Strip SQL comments (`-- ...`, `/* ... *\/`) and single-quoted string literals
+ * in a single left-to-right pass so comment markers inside string literals
+ * cannot hide trailing destructive statements and string contents do not
+ * false-positive.
+ */
+function stripCommentsAndStringLiterals(sql: string): string {
+  let out = ''
+  const len = sql.length
+  let i = 0
+
+  while (i < len) {
+    const ch = sql[i]!
+    const next = i + 1 < len ? sql[i + 1] : ''
+
+    if (ch === '-' && next === '-') {
+      out += ' '
+      i += 2
+      while (i < len && sql[i] !== '\n') i++
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      out += ' '
+      i += 2
+      while (i < len) {
+        if (sql[i] === '*' && i + 1 < len && sql[i + 1] === '/') {
+          i += 2
+          break
+        }
+        i++
+      }
+      continue
+    }
+
+    if (ch === '\'') {
+      out += ' '
+      i++
+      while (i < len) {
+        if (sql[i] === '\'' && i + 1 < len && sql[i + 1] === '\'') {
+          i += 2
+          continue
+        }
+        if (sql[i] === '\'') {
+          i++
+          break
+        }
+        i++
+      }
+      continue
+    }
+
+    out += ch
+    i++
+  }
+
+  return out
+}
+
+/**
  * Detect whether a SQL string contains destructive DDL/DML statements
  * (`DROP TABLE`, `DROP COLUMN`, `DROP DATABASE`, `DROP SCHEMA`, `TRUNCATE`).
  */
 export function isDestructiveSql(sql: string): boolean {
   if (!sql || typeof sql !== 'string') return false
-  // Strip single-line and block SQL comments before checking so comments like
-  // "-- do not DROP TABLE" do not false-positive.
-  const stripped = sql
-    .replace(/--[^\n]*/g, ' ')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const stripped = stripCommentsAndStringLiterals(sql)
   return DESTRUCTIVE_SQL_PATTERN.test(stripped)
 }
 

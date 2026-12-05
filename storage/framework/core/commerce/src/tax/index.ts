@@ -2,9 +2,10 @@
 export {
   activeTaxRates,
   breakdownFor,
+  matchTaxRates,
   taxFor,
 } from './breakdown'
-export type { BreakdownOptions, TaxBreakdown, TaxComponent } from './breakdown'
+export type { BreakdownOptions, TaxBreakdown, TaxComponent, TaxRateRow } from './breakdown'
 
 // Functions from destroy.ts
 export {

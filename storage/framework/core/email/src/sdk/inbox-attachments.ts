@@ -94,8 +94,8 @@ export class InboxAttachmentRefusedError extends Error {
   readonly code = 'ATTACHMENT_REFUSED'
   readonly status = 403
 
-  constructor() {
-    super('This attachment was blocked by the malware scanner.')
+  constructor(message = 'This attachment was blocked by the malware scanner.') {
+    super(message)
     this.name = 'InboxAttachmentRefusedError'
   }
 }

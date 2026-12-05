@@ -5,9 +5,11 @@
  * Supports OpenAI and Ollama embedding models.
  */
 
-import type { AIResult } from './types'
+import type { AIResult, ConfiguredAIOptions } from './types'
 import { anthropicApiVersion } from './drivers/anthropic'
 import { DEFAULT_ANTHROPIC_MODEL } from './models'
+import { fetchWithRetry } from './utils/retry'
+import { recordUsage } from './utils/usage'
 
 // ============================================================================
 // Types
@@ -16,6 +18,13 @@ import { DEFAULT_ANTHROPIC_MODEL } from './models'
 export interface EmbeddingOptions {
   provider?: 'openai' | 'ollama'
   model?: string
+  apiKey?: string
+  baseUrl?: string
+  host?: string
+  config?: ConfiguredAIOptions
+  maxRetries?: number
+  signal?: AbortSignal
+  usageMetadata?: Record<string, unknown>
 }
 
 export interface SearchDocument {
@@ -43,10 +52,30 @@ export interface RAGOptions {
   temperature?: number
   topK?: number
   systemPrompt?: string
+  apiKey?: string
+  baseUrl?: string
+  host?: string
+  anthropicVersion?: string
+  config?: ConfiguredAIOptions
+  maxRetries?: number
+  signal?: AbortSignal
+  usageMetadata?: Record<string, unknown>
 }
 
 export interface RAGResult extends AIResult {
   sources: SearchResult[]
+}
+
+async function resolveAIConfig(override?: ConfiguredAIOptions): Promise<ConfiguredAIOptions> {
+  if (override)
+    return override
+  try {
+    const mod = await import('@stacksjs/config')
+    return (mod.ai ?? {}) as ConfiguredAIOptions
+  }
+  catch {
+    return {}
+  }
 }
 
 // ============================================================================
@@ -64,38 +93,67 @@ export async function createEmbedding(
   input: string | string[],
   options: EmbeddingOptions = {},
 ): Promise<number[] | number[][]> {
-  const { provider = 'openai' } = options
+  const aiConfig = await resolveAIConfig(options.config)
+  const provider = options.provider ?? aiConfig.search?.embeddingProvider ?? 'openai'
 
   if (provider === 'openai') {
-    return createEmbeddingOpenAI(input, options.model || 'text-embedding-3-small')
+    const model = options.model || aiConfig.drivers?.openai?.embeddingModel || aiConfig.search?.embeddingModel || 'text-embedding-3-small'
+    return createEmbeddingOpenAI(input, model, options, aiConfig)
   }
 
   if (provider === 'ollama') {
-    return createEmbeddingOllama(input, options.model || 'nomic-embed-text')
+    const model = options.model || aiConfig.drivers?.ollama?.embeddingModel || aiConfig.search?.embeddingModel || 'nomic-embed-text'
+    return createEmbeddingOllama(input, model, options, aiConfig)
   }
 
   throw new Error(`Embedding provider not supported: ${provider}`)
 }
 
-async function createEmbeddingOpenAI(input: string | string[], model: string): Promise<number[] | number[][]> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('OPENAI_API_KEY environment variable is required for embeddings.')
+async function createEmbeddingOpenAI(
+  input: string | string[],
+  model: string,
+  options: EmbeddingOptions,
+  aiConfig: ConfiguredAIOptions,
+): Promise<number[] | number[][]> {
+  const driver = aiConfig.drivers?.openai
+  const apiKey = options.apiKey || driver?.apiKey || process.env.OPENAI_API_KEY
+  if (!apiKey) throw new Error('OPENAI_API_KEY environment variable or config.ai.drivers.openai.apiKey is required for embeddings.')
 
-  const response = await fetch('https://api.openai.com/v1/embeddings', {
+  const baseUrl = (options.baseUrl || driver?.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')
+  const startedAt = Date.now()
+  const response = await fetchWithRetry(`${baseUrl}/embeddings`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify({ model, input }),
-  })
+    ...(options.signal ? { signal: options.signal } : {}),
+  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
 
   if (!response.ok) {
     const error = await response.text()
     throw new Error(`OpenAI Embeddings API error: ${error}`)
   }
 
-  const data = (await response.json()) as { data: Array<{ embedding: number[] }> }
+  const data = (await response.json()) as {
+    data: Array<{ embedding: number[] }>
+    model?: string
+    usage?: { prompt_tokens?: number, total_tokens?: number }
+  }
+
+  const promptTokens = data.usage?.prompt_tokens ?? 0
+  const totalTokens = data.usage?.total_tokens ?? promptTokens
+  recordUsage({
+    provider: 'openai',
+    model: data.model || model,
+    promptTokens,
+    completionTokens: 0,
+    totalTokens,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    metadata: { feature: 'embedding', ...options.usageMetadata },
+  })
 
   if (Array.isArray(input)) {
     return data.data.map(d => d.embedding)
@@ -105,17 +163,69 @@ async function createEmbeddingOpenAI(input: string | string[], model: string): P
   return first.embedding
 }
 
-async function createEmbeddingOllama(input: string | string[], model: string): Promise<number[] | number[][]> {
-  const host = process.env.OLLAMA_HOST || 'http://localhost:11434'
+async function createEmbeddingOllama(
+  input: string | string[],
+  model: string,
+  options: EmbeddingOptions,
+  aiConfig: ConfiguredAIOptions,
+): Promise<number[] | number[][]> {
+  const driver = aiConfig.drivers?.ollama
+  const host = (options.host || options.baseUrl || driver?.host || driver?.baseUrl || process.env.OLLAMA_HOST || 'http://localhost:11434').replace(/\/$/, '')
   const inputs = Array.isArray(input) ? input : [input]
-  const embeddings: number[][] = []
+  const retryConfig = options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }
+  const startedAt = Date.now()
 
+  // Prefer Ollama's modern batched `/api/embed` endpoint.
+  const batchResponse = await fetchWithRetry(`${host}/api/embed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, input: inputs }),
+    ...(options.signal ? { signal: options.signal } : {}),
+  }, retryConfig)
+
+  if (batchResponse.ok) {
+    const data = (await batchResponse.json()) as {
+      embeddings?: number[][]
+      embedding?: number[]
+      model?: string
+      prompt_eval_count?: number
+    }
+    const vectors = Array.isArray(data.embeddings)
+      ? data.embeddings
+      : (Array.isArray(data.embedding) ? [data.embedding] : [])
+
+    const promptTokens = data.prompt_eval_count ?? 0
+    recordUsage({
+      provider: 'ollama',
+      model: data.model || model,
+      promptTokens,
+      completionTokens: 0,
+      totalTokens: promptTokens,
+      durationMs: Date.now() - startedAt,
+      timestamp: Date.now(),
+      metadata: { feature: 'embedding', ...options.usageMetadata },
+    })
+
+    if (Array.isArray(input)) return vectors
+    const first = vectors[0]
+    if (!first) throw new Error('Ollama Embeddings API returned no embedding')
+    return first
+  }
+
+  // Fall back to legacy `/api/embeddings` only when `/api/embed` is unsupported (404/405).
+  if (batchResponse.status !== 404 && batchResponse.status !== 405) {
+    const error = await batchResponse.text()
+    throw new Error(`Ollama Embeddings API error: ${error}`)
+  }
+
+  const embeddings: number[][] = []
   for (const text of inputs) {
-    const response = await fetch(`${host}/api/embeddings`, {
+    const response = await fetchWithRetry(`${host}/api/embeddings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, prompt: text }),
-    })
+      ...(options.signal ? { signal: options.signal } : {}),
+    }, retryConfig)
 
     if (!response.ok) {
       const error = await response.text()
@@ -125,6 +235,17 @@ async function createEmbeddingOllama(input: string | string[], model: string): P
     const data = (await response.json()) as { embedding: number[] }
     embeddings.push(data.embedding)
   }
+
+  recordUsage({
+    provider: 'ollama',
+    model,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    metadata: { feature: 'embedding', ...options.usageMetadata },
+  })
 
   if (Array.isArray(input)) return embeddings
   const first = embeddings[0]
@@ -308,8 +429,9 @@ export async function rag(
   index: VectorIndex,
   options: RAGOptions = {},
 ): Promise<RAGResult> {
+  const aiConfig = await resolveAIConfig(options.config)
+  const provider = options.provider ?? aiConfig.search?.generationProvider ?? 'anthropic'
   const {
-    provider = 'anthropic',
     topK = 5,
     maxTokens = 4096,
     temperature,
@@ -327,15 +449,15 @@ export async function rag(
   const fullPrompt = `Context:\n${contextText}\n\nQuestion: ${query}`
 
   if (provider === 'anthropic') {
-    return ragWithAnthropic(fullPrompt, ragSystemPrompt, searchResults, { maxTokens, temperature, model: options.model })
+    return ragWithAnthropic(fullPrompt, ragSystemPrompt, searchResults, { ...options, maxTokens, temperature }, aiConfig)
   }
 
   if (provider === 'openai') {
-    return ragWithOpenAI(fullPrompt, ragSystemPrompt, searchResults, { maxTokens, temperature, model: options.model })
+    return ragWithOpenAI(fullPrompt, ragSystemPrompt, searchResults, { ...options, maxTokens, temperature }, aiConfig)
   }
 
   if (provider === 'ollama') {
-    return ragWithOllama(fullPrompt, ragSystemPrompt, searchResults, { maxTokens, temperature, model: options.model })
+    return ragWithOllama(fullPrompt, ragSystemPrompt, searchResults, { ...options, maxTokens, temperature }, aiConfig)
   }
 
   throw new Error(`RAG provider not supported: ${provider}`)
@@ -345,44 +467,69 @@ async function ragWithAnthropic(
   prompt: string,
   systemPrompt: string,
   sources: SearchResult[],
-  options: { maxTokens?: number; temperature?: number; model?: string },
+  options: RAGOptions,
+  aiConfig: ConfiguredAIOptions,
 ): Promise<RAGResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY required for RAG with Anthropic.')
+  const driver = aiConfig.drivers?.anthropic
+  const apiKey = options.apiKey || driver?.apiKey || process.env.ANTHROPIC_API_KEY
+  if (!apiKey) throw new Error('ANTHROPIC_API_KEY or config.ai.drivers.anthropic.apiKey required for RAG with Anthropic.')
 
-  const model = options.model || DEFAULT_ANTHROPIC_MODEL
+  const model = options.model || driver?.model || DEFAULT_ANTHROPIC_MODEL
+  const baseUrl = (options.baseUrl || driver?.baseUrl || 'https://api.anthropic.com/v1').replace(/\/$/, '')
+  const startedAt = Date.now()
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await fetchWithRetry(`${baseUrl}/messages`, {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
+    signal: options.signal ?? AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
-      'anthropic-version': anthropicApiVersion(),
+      'anthropic-version': anthropicApiVersion(options.anthropicVersion || driver?.anthropicVersion),
     },
     body: JSON.stringify({
       model,
-      max_tokens: options.maxTokens || 4096,
+      max_tokens: options.maxTokens || driver?.maxTokens || 4096,
       temperature: options.temperature,
       system: systemPrompt,
       messages: [{ role: 'user', content: prompt }],
     }),
-  })
+  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
 
   if (!response.ok) {
     const error = await response.text()
     throw new Error(`Claude API error: ${error}`)
   }
 
-  const data = (await response.json())
+  const data = (await response.json()) as {
+    content?: Array<{ text?: string }>
+    model?: string
+    usage?: { input_tokens?: number, output_tokens?: number }
+    stop_reason?: string
+  }
+
+  const promptTokens = data.usage?.input_tokens || 0
+  const completionTokens = data.usage?.output_tokens || 0
+  const totalTokens = promptTokens + completionTokens
+  const resolvedModel = data.model || model
+
+  recordUsage({
+    provider: 'anthropic',
+    model: resolvedModel,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    metadata: { feature: 'rag', ...options.usageMetadata },
+  })
 
   return {
     content: data.content?.[0]?.text ?? '',
-    model: data.model,
+    model: resolvedModel,
     usage: {
-      promptTokens: data.usage?.input_tokens || 0,
-      completionTokens: data.usage?.output_tokens || 0,
-      totalTokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
+      promptTokens,
+      completionTokens,
+      totalTokens,
     },
     finishReason: data.stop_reason,
     sources,
@@ -393,45 +540,69 @@ async function ragWithOpenAI(
   prompt: string,
   systemPrompt: string,
   sources: SearchResult[],
-  options: { maxTokens?: number; temperature?: number; model?: string },
+  options: RAGOptions,
+  aiConfig: ConfiguredAIOptions,
 ): Promise<RAGResult> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('OPENAI_API_KEY required for RAG with OpenAI.')
+  const driver = aiConfig.drivers?.openai
+  const apiKey = options.apiKey || driver?.apiKey || process.env.OPENAI_API_KEY
+  if (!apiKey) throw new Error('OPENAI_API_KEY or config.ai.drivers.openai.apiKey required for RAG with OpenAI.')
 
-  const model = options.model || 'gpt-4o'
+  const model = options.model || driver?.model || 'gpt-4o'
+  const baseUrl = (options.baseUrl || driver?.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')
+  const startedAt = Date.now()
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const response = await fetchWithRetry(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
+    signal: options.signal ?? AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model,
-      max_tokens: options.maxTokens || 4096,
+      max_tokens: options.maxTokens || driver?.maxTokens || 4096,
       temperature: options.temperature,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: prompt },
       ],
     }),
-  })
+  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
 
   if (!response.ok) {
     const error = await response.text()
     throw new Error(`OpenAI API error: ${error}`)
   }
 
-  const data = (await response.json())
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string }, finish_reason?: string }>
+    model?: string
+    usage?: { prompt_tokens?: number, completion_tokens?: number, total_tokens?: number }
+  }
+
+  const promptTokens = data.usage?.prompt_tokens || 0
+  const completionTokens = data.usage?.completion_tokens || 0
+  const totalTokens = data.usage?.total_tokens || (promptTokens + completionTokens)
+  const resolvedModel = data.model || model
+
+  recordUsage({
+    provider: 'openai',
+    model: resolvedModel,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    metadata: { feature: 'rag', ...options.usageMetadata },
+  })
 
   return {
     content: data.choices?.[0]?.message?.content ?? '',
-    model: data.model,
+    model: resolvedModel,
     usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      totalTokens: data.usage?.total_tokens || 0,
+      promptTokens,
+      completionTokens,
+      totalTokens,
     },
     finishReason: data.choices?.[0]?.finish_reason,
     sources,
@@ -442,14 +613,17 @@ async function ragWithOllama(
   prompt: string,
   systemPrompt: string,
   sources: SearchResult[],
-  options: { maxTokens?: number; temperature?: number; model?: string },
+  options: RAGOptions,
+  aiConfig: ConfiguredAIOptions,
 ): Promise<RAGResult> {
-  const host = process.env.OLLAMA_HOST || 'http://localhost:11434'
-  const model = options.model || 'llama3.2'
+  const driver = aiConfig.drivers?.ollama
+  const host = (options.host || options.baseUrl || driver?.host || driver?.baseUrl || process.env.OLLAMA_HOST || 'http://localhost:11434').replace(/\/$/, '')
+  const model = options.model || driver?.model || 'llama3.2'
+  const startedAt = Date.now()
 
-  const response = await fetch(`${host}/api/chat`, {
+  const response = await fetchWithRetry(`${host}/api/chat`, {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
+    signal: options.signal ?? AbortSignal.timeout(60_000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
@@ -462,22 +636,44 @@ async function ragWithOllama(
         temperature: options.temperature,
       },
     }),
-  })
+  }, options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries })
 
   if (!response.ok) {
     const error = await response.text()
     throw new Error(`Ollama API error: ${error}`)
   }
 
-  const data = (await response.json())
+  const data = (await response.json()) as {
+    message: { content: string }
+    model?: string
+    prompt_eval_count?: number
+    eval_count?: number
+    done_reason?: string
+  }
+
+  const promptTokens = data.prompt_eval_count || 0
+  const completionTokens = data.eval_count || 0
+  const totalTokens = promptTokens + completionTokens
+  const resolvedModel = data.model || model
+
+  recordUsage({
+    provider: 'ollama',
+    model: resolvedModel,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    durationMs: Date.now() - startedAt,
+    timestamp: Date.now(),
+    metadata: { feature: 'rag', ...options.usageMetadata },
+  })
 
   return {
     content: data.message.content,
-    model: data.model,
+    model: resolvedModel,
     usage: {
-      promptTokens: data.prompt_eval_count || 0,
-      completionTokens: data.eval_count || 0,
-      totalTokens: (data.prompt_eval_count || 0) + (data.eval_count || 0),
+      promptTokens,
+      completionTokens,
+      totalTokens,
     },
     finishReason: data.done_reason || 'stop',
     sources,

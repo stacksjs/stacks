@@ -51,6 +51,9 @@ export class GitHubProvider extends AbstractProvider implements ProviderInterfac
     this.validateConfig()
 
     const response = await fetcher
+      .withHeaders({
+        Accept: 'application/json',
+      })
       .post<GitHubTokenResponse>(`${this.baseUrl}/login/oauth/access_token`, {
         client_id: clientId,
         client_secret: clientSecret,
@@ -84,15 +87,23 @@ export class GitHubProvider extends AbstractProvider implements ProviderInterfac
           Accept: 'application/vnd.github.v3+json',
           Authorization: `token ${token}`,
         })
-        .get<GitHubEmail[]>(`${this.apiUrl}/user/emails`),
+        .get<GitHubEmail[]>(`${this.apiUrl}/user/emails`)
+        .catch((err: unknown) => {
+          const status = (err as { status?: number, response?: { status?: number } })?.status
+            ?? (err as { response?: { status?: number } })?.response?.status
+          if (status === 403 || status === 404)
+            return { status, data: [] as GitHubEmail[] }
+          throw err
+        }),
     ])
 
-    // Fall back to the public profile email when /user/emails returns
-    // nothing — that endpoint can be empty (no `user:email` scope, or
-    // the user hides every address). The profile's email field, when
-    // present, is the publicly-listed one which is fine for sign-up,
-    // but its verified status is unknown.
-    const picked = this.pickEmail(emailsResponse.data)
+    // Fall back to the public profile email when /user/emails returns 403/404
+    // or nothing — that endpoint returns 403 when the token lacks `user:email`
+    // scope, or can be empty if the user hides every address.
+    const emails = (emailsResponse.status === 403 || emailsResponse.status === 404 || !Array.isArray(emailsResponse.data))
+      ? []
+      : emailsResponse.data
+    const picked = this.pickEmail(emails)
 
     return {
       id: userResponse.data.id.toString(),

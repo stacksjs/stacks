@@ -2,17 +2,51 @@ export { evaluateConditions, visibleFields } from './conditions'
 export { createForm, loadFormByHandle, toCreateFields } from './create'
 export type { CreatedForm, CreateFormFieldInput, CreateFormInput } from './create'
 export { loadFormByUuid, publicDefinition } from './definition'
-export { dispatchSubmissionNotifications } from './notifications'
-export { checkSubmissionSpam } from './spam'
-export type { SpamPolicy, SpamSignals } from './spam'
+export {
+  deliverFormWebhook,
+  dispatchSubmissionNotifications,
+  signWebhookPayload,
+  verifyWebhookSignature,
+} from './notifications'
+export type {
+  DispatchNotificationOptions,
+  FormWebhookDeliveryResult,
+  FormWebhookOptions,
+} from './notifications'
+export {
+  checkSubmissionSpam,
+  createTurnstileVerifier,
+  nameContainsLink,
+  resolveFormSigningSecret,
+  signFormRenderTimestamp,
+  verifyFormRenderTimestamp,
+  verifyTurnstileToken,
+} from './spam'
+export type {
+  CaptchaVerificationResult,
+  CaptchaVerifyContext,
+  CaptchaVerifier,
+  SpamPolicy,
+  SpamSignal,
+  SpamSignals,
+  TurnstileVerifyOptions,
+  VerifyRenderTimestampOptions,
+  VerifyRenderTimestampResult,
+} from './spam'
 export {
   completeSubmissionPayment,
   exportSubmissionsCsv,
+  exportSubmissionsCsvStream,
   fetchSubmissions,
   submissionIdentity,
   submitForm,
 } from './submissions'
-export type { SubmissionListRow, SubmitOptions, SubmitResult } from './submissions'
+export type {
+  ExportSubmissionsCsvStreamOptions,
+  SubmissionListRow,
+  SubmitOptions,
+  SubmitResult,
+} from './submissions'
 export type {
   FieldChoice,
   FieldConditions,
@@ -21,6 +55,8 @@ export type {
   FormFieldDefinition,
   FormFieldType,
   FormSettings,
+  FormStep,
+  FormWebhookSettings,
   PublicFormDefinition,
   PublicFormField,
   SubmissionErrors,
@@ -36,4 +72,26 @@ export {
   resolveUploadLimits,
 } from './uploads'
 export type { UploadLimits, UploadRejection } from './uploads'
-export { computeAmountCents, validateSubmission } from './validate'
+export { checkFieldValue, coerceFieldValue, computeAmountCents, validateSubmission } from './validate'
+export {
+  activeFormSteps,
+  createFormDraftToken,
+  InMemoryFormDraftStore,
+  isStepVisible,
+  resolveFormSteps,
+  resumeFormDraft,
+  saveFormDraft,
+  validateFormStep,
+  verifyFormDraftToken,
+} from './wizard'
+export type {
+  CreateFormDraftTokenInput,
+  FormDraftStore,
+  FormDraftTokenPayload,
+  ResumeFormDraftResult,
+  SaveFormDraftInput,
+  StoredFormDraft,
+  ValidateFormStepResult,
+  VerifyFormDraftTokenOptions,
+  VerifyFormDraftTokenResult,
+} from './wizard'

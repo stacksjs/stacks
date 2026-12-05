@@ -56,6 +56,27 @@ function assertSafeIdent(name: string, context: string): void {
     throw new Error(`[search/database] Refusing unsafe SQL identifier ${JSON.stringify(name)} (${context})`)
 }
 
+/**
+ * Quote a validated SQL identifier according to the active SQL dialect so
+ * reserved words like `order`, `group`, `user`, or `key` never cause syntax errors.
+ */
+export function quoteDatabaseSearchIdent(ident: string, dialect: string = getDatabaseDialect()): string {
+  assertSafeIdent(ident, 'identifier')
+  if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess')
+    return `\`${ident.replace(/`/g, '``')}\``
+  return `"${ident.replace(/"/g, '""')}"`
+}
+
+/**
+ * Render a dialect-safe text cast expression (`CAST(\`col\` AS CHAR)` on MySQL-family
+ * dialects vs `CAST("col" AS TEXT)` on SQLite/PostgreSQL).
+ */
+export function castAsTextExpr(column: string, dialect: string = getDatabaseDialect()): string {
+  const quoted = quoteDatabaseSearchIdent(column, dialect)
+  const targetType = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess' ? 'CHAR' : 'TEXT'
+  return `CAST(${quoted} AS ${targetType})`
+}
+
 function nextTask(indexUid: string, type = 'documentAdditionOrUpdate'): EnqueuedTask {
   return {
     taskUid: ++taskCounter,
@@ -105,7 +126,7 @@ async function introspectTextColumns(table: string): Promise<string[]> {
   const dialect = getDatabaseDialect()
   try {
     if (dialect === 'sqlite') {
-      const rows = await runSql(`PRAGMA table_info(${table})`)
+      const rows = await runSql(`PRAGMA table_info(${quoteDatabaseSearchIdent(table, 'sqlite')})`)
       const textCols = rows
         .filter((r) => {
           const type = String(r.type ?? '').toUpperCase()
@@ -149,27 +170,30 @@ function parseScalarLiteral(raw: string): unknown {
 function buildFilterSql(
   filter: SearchFilter | undefined,
   params: unknown[],
+  dialect: string = getDatabaseDialect(),
 ): string | null {
   if (filter == null) return null
 
   const pushClause = (field: string, op: string, value: unknown): string => {
     if (field === '__soft_deleted') {
       const isDeleted = value === true || value === 1 || value === 'true' || value === '1'
-      return isDeleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'
+      const deletedAtCol = quoteDatabaseSearchIdent('deleted_at', dialect)
+      return isDeleted ? `${deletedAtCol} IS NOT NULL` : `${deletedAtCol} IS NULL`
     }
     assertSafeField('database', field)
     assertSafeIdent(field, 'filter column')
+    const col = quoteDatabaseSearchIdent(field, dialect)
     if (value === null) {
-      return op === '=' ? `${field} IS NULL` : `${field} IS NOT NULL`
+      return op === '=' ? `${col} IS NULL` : `${col} IS NOT NULL`
     }
     if (Array.isArray(value)) {
       if (value.length === 0) return '1 = 0'
       const placeholders = value.map(() => '?').join(', ')
       params.push(...value)
-      return `${field} IN (${placeholders})`
+      return `${col} IN (${placeholders})`
     }
     params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value)
-    return `${field} ${op} ?`
+    return `${col} ${op} ?`
   }
 
   const parseStringExpr = (expr: string): string | null => {
@@ -185,7 +209,8 @@ function buildFilterSql(
         const nullMatch = clause.match(/^([a-z_][a-z0-9_]*)\s+IS\s+(NOT\s+)?NULL$/i)
         if (nullMatch) {
           assertSafeIdent(nullMatch[1]!, 'filter column')
-          renderedAnd.push(`${nullMatch[1]!} IS ${nullMatch[2] ? 'NOT ' : ''}NULL`)
+          const col = quoteDatabaseSearchIdent(nullMatch[1]!, dialect)
+          renderedAnd.push(`${col} IS ${nullMatch[2] ? 'NOT ' : ''}NULL`)
           continue
         }
         const opMatch = clause.match(/^([a-z_][a-z0-9_]*)\s*(:=|!=|<>|>=|<=|=|>|<|:)\s*(.+)$/)
@@ -273,7 +298,9 @@ const databaseDriver: SearchEngineDriver = {
     if (resolved.geo)
       unsupportedFeature('database', 'Geo search')
 
+    const dialect = getDatabaseDialect()
     const table = resolveTable(index)
+    const quotedTable = quoteDatabaseSearchIdent(table, dialect)
     const settings = indexSettings.get(index)
     const whereClauses: string[] = []
     const sqlParams: unknown[] = []
@@ -301,14 +328,14 @@ const databaseDriver: SearchEngineDriver = {
           const pattern = `%${escapeLike(token)}%`
           const orParts = validColumns.map((col) => {
             sqlParams.push(pattern)
-            return `LOWER(CAST(${col} AS TEXT)) LIKE ? ESCAPE '\\'`
+            return `LOWER(${castAsTextExpr(col, dialect)}) LIKE ? ESCAPE '\\'`
           })
           whereClauses.push(`(${orParts.join(' OR ')})`)
         }
       }
     }
 
-    const filterSql = buildFilterSql(resolved.filter, sqlParams)
+    const filterSql = buildFilterSql(resolved.filter, sqlParams, dialect)
     if (filterSql) whereClauses.push(`(${filterSql})`)
 
     const whereSql = whereClauses.length > 0 ? ` WHERE ${whereClauses.join(' AND ')}` : ''
@@ -320,7 +347,7 @@ const databaseDriver: SearchEngineDriver = {
       const [col, dir] = rule.split(':').map(s => s.trim())
       if (!col) continue
       assertSafeIdent(col, 'sort column')
-      orderParts.push(`${col} ${dir?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`)
+      orderParts.push(`${quoteDatabaseSearchIdent(col, dialect)} ${dir?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`)
     }
     const orderSql = orderParts.length > 0 ? ` ORDER BY ${orderParts.join(', ')}` : ''
 
@@ -330,15 +357,15 @@ const databaseDriver: SearchEngineDriver = {
       const safeCols = displayed.filter(c => SAFE_SQL_IDENT.test(c))
       if (safeCols.length > 0) {
         if (!safeCols.includes('id')) safeCols.unshift('id')
-        selectSql = safeCols.join(', ')
+        selectSql = safeCols.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ')
       }
     }
 
-    const countRows = await runSql(`SELECT COUNT(*) AS __total FROM ${table}${whereSql}`, [...sqlParams])
+    const countRows = await runSql(`SELECT COUNT(*) AS __total FROM ${quotedTable}${whereSql}`, [...sqlParams])
     const total = Number(countRows[0]?.__total ?? 0)
 
     const limitSql = ` LIMIT ${resolved.limit} OFFSET ${resolved.offset}`
-    const rows = await runSql(`SELECT ${selectSql} FROM ${table}${whereSql}${orderSql}${limitSql}`, [...sqlParams])
+    const rows = await runSql(`SELECT ${selectSql} FROM ${quotedTable}${whereSql}${orderSql}${limitSql}`, [...sqlParams])
 
     return {
       hits: rows,
@@ -438,8 +465,12 @@ const databaseDriver: SearchEngineDriver = {
     unsupportedFeature('database', 'Streaming import'),
 
   async getDocument(indexName: string, id: number | string): Promise<Record<string, any>> {
+    const dialect = getDatabaseDialect()
     const table = resolveTable(indexName)
-    const rows = await runSql(`SELECT * FROM ${table} WHERE id = ? LIMIT 1`, [id])
+    const rows = await runSql(
+      `SELECT * FROM ${quoteDatabaseSearchIdent(table, dialect)} WHERE ${quoteDatabaseSearchIdent('id', dialect)} = ? LIMIT 1`,
+      [id],
+    )
     if (!rows[0])
       throw new Error(`[search/database] Document "${String(id)}" not found in "${table}"`)
     return rows[0]

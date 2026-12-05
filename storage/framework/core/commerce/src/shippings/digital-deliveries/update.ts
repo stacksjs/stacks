@@ -58,7 +58,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('digital_deliveries')
       .set({
-        status,
+        status: status as any,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)

@@ -40,6 +40,13 @@ export interface MailQueueOptions {
   connection?: string
 }
 
+/** Payload dispatched to `SendEmailJob` when queueing emails */
+export interface SendEmailPayload {
+  message: EmailMessage
+  driver?: string
+  connection?: string
+}
+
 export class EmailDeliveryError extends Error {
   readonly result: EmailResult
 
@@ -440,20 +447,25 @@ export class Mail {
    * doesn't silently degrade to inline sends without anyone noticing
    * (stacksjs/stacks#1871 M-11).
    */
+  private buildSendEmailPayload(message: EmailMessage, connection?: string): SendEmailPayload {
+    return {
+      message,
+      driver: this.defaultDriver,
+      ...(connection ? { connection } : {}),
+    }
+  }
+
   public async queue(message: EmailMessage, options?: MailQueueOptions): Promise<void> {
     const queueName = options?.queue || 'emails'
+    const payload = this.buildSendEmailPayload(message, options?.connection)
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      let pending = job('SendEmailJob', {
-        message,
-        driver: this.defaultDriver,
-        ...(options?.connection ? { connection: options.connection } : {}),
-      }).onQueue(queueName)
-      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
-        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      let pending = job('SendEmailJob', payload).onQueue(queueName)
+      if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
       await pending.dispatch()
-    }, { context: 'queue', queueName, ...(options?.connection ? { connection: options.connection } : {}) })
+    }, { context: 'queue', queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
 
   /**
@@ -461,38 +473,32 @@ export class Mail {
    */
   public async later(delaySeconds: number, message: EmailMessage, options?: MailQueueOptions): Promise<void> {
     const queueName = options?.queue || 'emails'
+    const payload = this.buildSendEmailPayload(message, options?.connection)
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      let pending = job('SendEmailJob', {
-        message,
-        driver: this.defaultDriver,
-        ...(options?.connection ? { connection: options.connection } : {}),
-      })
+      let pending = job('SendEmailJob', payload)
         .onQueue(queueName)
         .delay(delaySeconds)
-      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
-        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
       await pending.dispatch()
-    }, { context: 'later', delaySeconds, queueName, ...(options?.connection ? { connection: options.connection } : {}) })
+    }, { context: 'later', delaySeconds, queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
 
   /**
    * Queue an email on a specific named queue.
    */
   public async queueOn(queueName: string, message: EmailMessage, options?: Omit<MailQueueOptions, 'queue'>): Promise<void> {
+    const payload = this.buildSendEmailPayload(message, options?.connection)
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
-      let pending = job('SendEmailJob', {
-        message,
-        driver: this.defaultDriver,
-        ...(options?.connection ? { connection: options.connection } : {}),
-      }).onQueue(queueName)
-      if (options?.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
-        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(options.connection)
+      let pending = job('SendEmailJob', payload).onQueue(queueName)
+      if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
+        pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
       await pending.dispatch()
-    }, { context: 'queueOn', queueName, ...(options?.connection ? { connection: options.connection } : {}) })
+    }, { context: 'queueOn', queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
 
   /**

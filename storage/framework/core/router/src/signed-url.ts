@@ -15,10 +15,10 @@
  */
 
 import type { EnhancedRequest, KnownRouteName } from '@stacksjs/bun-router'
-import type { UrlParams } from './stacks-router'
+import type { UrlParamValue, UrlParams } from './stacks-router'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { url as buildUrl } from './stacks-router'
+import { clearUrlDefaults, getUrlDefaults, setUrlDefaults, url as buildUrl } from './stacks-router'
 
 const SIGNATURE_PARAM = 'signature'
 const EXPIRES_PARAM = 'expires'
@@ -106,9 +106,11 @@ function stripSignatureParam(input: URL): URL {
  * is canonicalised (URLSearchParams sorted) so identical URLs produce
  * identical signatures regardless of how they were composed.
  */
-function buildSignaturePayload(input: URL): string {
+function buildSignaturePayload(input: URL, absolute = true): string {
   const stripped = stripSignatureParam(input)
   stripped.searchParams.sort()
+  if (!absolute)
+    return `${stripped.pathname}${stripped.search}`
   return stripped.toString()
 }
 
@@ -122,6 +124,19 @@ export interface SignedUrlOptions {
   expiresAt?: number
   /** Seconds-from-now expiry. Wins over `expiresAt` when both are passed. */
   ttl?: number
+  /**
+   * Whether to sign and return an absolute URL including scheme + host (default: `true`).
+   * Set `absolute: false` to produce a relative signed path like `/unsubscribe/42?expires=...&signature=...`.
+   */
+  absolute?: boolean
+}
+
+export interface VerifySignedUrlOptions {
+  /**
+   * Set `false` to verify a relative signature (path + query only, ignoring origin/host).
+   * When omitted, absolute signatures are checked first, and relative string inputs also fall back to relative verification.
+   */
+  absolute?: boolean
 }
 
 /**
@@ -156,9 +171,10 @@ export function signUrl(input: string, options: SignedUrlOptions = {}): string {
     url.searchParams.set(EXPIRES_PARAM, String(Math.floor(options.expiresAt)))
   }
 
-  const payload = buildSignaturePayload(url)
+  const absolute = options.absolute !== false
+  const payload = buildSignaturePayload(url, absolute)
   url.searchParams.set(SIGNATURE_PARAM, hmacHex(payload, secret))
-  return url.toString()
+  return absolute ? url.toString() : `${url.pathname}${url.search}`
 }
 
 /** One-time warning gate. Keyed so future warnings here can share it. */
@@ -189,7 +205,25 @@ export function signedUrl<TName extends KnownRouteName>(
   // `url()` is overloaded so a route with required params demands them; this
   // wrapper takes them as one optional argument and hands them straight over,
   // so the cast is only about reconciling the two call shapes.
-  return signUrl((buildUrl as (name: string, params: Record<string, string | number>) => string)(routeName, params), options)
+  return signUrl((buildUrl as (name: string, params: Record<string, UrlParamValue>) => string)(routeName, params as Record<string, UrlParamValue>), options)
+}
+
+/**
+ * Laravel-parity alias for generating a time-limited signed route URL.
+ *
+ * @example
+ * ```ts
+ * const link = temporarySignedRoute('unsubscribe', 3600, { user: 42 })
+ * const relative = temporarySignedRoute('unsubscribe', 3600, { user: 42 }, { absolute: false })
+ * ```
+ */
+export function temporarySignedRoute<TName extends KnownRouteName>(
+  routeName: TName,
+  ttlSeconds: number,
+  params: UrlParams<TName> = {} as UrlParams<TName>,
+  options: Omit<SignedUrlOptions, 'ttl'> = {},
+): string {
+  return signedUrl(routeName, params, { ...options, ttl: ttlSeconds })
 }
 
 /** `APP_URL`'s origin, read as `url()` reads it (`https://` when it has no scheme). */
@@ -219,7 +253,8 @@ export type SignedUrlVerifyResult =
  * Returns a discriminated result so callers can pick their own status
  * code per failure mode.
  */
-export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
+export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOptions = {}): SignedUrlVerifyResult {
+  const isRelativeInput = typeof input === 'string' && !/^https?:\/\//i.test(input)
   let url: URL
   try {
     url = typeof input === 'string' ? new URL(input, configuredAppOrigin() ?? 'https://localhost') : input
@@ -247,7 +282,15 @@ export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
 
   try {
     const secret = getSigningSecret()
-    if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url), secret)))
+
+    // Explicit relative verification (`{ absolute: false }`)
+    if (options.absolute === false) {
+      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, false), secret)))
+        return { valid: true }
+      return { valid: false, reason: 'invalid-signature' }
+    }
+
+    if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, true), secret)))
       return { valid: true }
 
     // The same path and query at the app's own origin. A link is signed for
@@ -260,7 +303,14 @@ export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
     const appOrigin = configuredAppOrigin()
     if (appOrigin && appOrigin !== url.origin) {
       const asServed = new URL(`${url.pathname}${url.search}`, appOrigin)
-      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(asServed), secret)))
+      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(asServed, true), secret)))
+        return { valid: true }
+    }
+
+    // If caller passed a relative path string without explicitly forcing `absolute: true`,
+    // also accept a relative signature.
+    if (options.absolute === undefined && isRelativeInput) {
+      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, false), secret)))
         return { valid: true }
     }
 
@@ -273,6 +323,35 @@ export function verifySignedUrl(input: string | URL): SignedUrlVerifyResult {
     return { valid: false, reason: 'invalid-signature' }
   }
 }
+
+/**
+ * Laravel-style `URL` facade helper exposing `URL.defaults()`, signed routes,
+ * and signature verification.
+ */
+export const UrlHelpers = {
+  defaults(defaults: Record<string, UrlParamValue>): void {
+    setUrlDefaults(defaults)
+  },
+  getDefaults(): Record<string, UrlParamValue> {
+    return getUrlDefaults()
+  },
+  clearDefaults(): void {
+    clearUrlDefaults()
+  },
+  route: buildUrl,
+  sign: signUrl,
+  signedRoute: signedUrl,
+  temporarySignedRoute,
+  verifySignedUrl,
+  hasValidSignature(input: Request | string | URL, options?: VerifySignedUrlOptions): boolean {
+    const target = input instanceof Request ? input.url : input
+    return verifySignedUrl(target, options).valid
+  },
+}
+
+export { UrlHelpers as URL }
+
+;(globalThis as Record<symbol, unknown>)[Symbol.for('stacks.router.verifySignedUrl')] = verifySignedUrl
 
 /**
  * Middleware shape for `route.middleware('signed')`. Verifies the

@@ -1,3 +1,335 @@
-const client = {} // TODO: add types
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { basename, extname, join, relative, resolve } from 'node:path'
+import process from 'node:process'
+
+export interface CodebasePackageInfo {
+  name: string
+  version?: string
+  path: string
+  hasBuildScript: boolean
+}
+
+export interface CodebaseFileEntry {
+  name: string
+  path: string
+  extension: string
+  lines: number
+  bytes: number
+}
+
+export interface CodebaseExtensionStats {
+  files: number
+  lines: number
+  bytes: number
+}
+
+export interface CodebaseSummary {
+  rootDir: string
+  packages: CodebasePackageInfo[]
+  models: CodebaseFileEntry[]
+  routes: CodebaseFileEntry[]
+  actions: CodebaseFileEntry[]
+  jobs: CodebaseFileEntry[]
+  events: CodebaseFileEntry[]
+  listeners: CodebaseFileEntry[]
+  tests: CodebaseFileEntry[]
+  totals: {
+    files: number
+    lines: number
+    bytes: number
+    byExtension: Record<string, CodebaseExtensionStats>
+  }
+}
+
+export interface InspectCodebaseOptions {
+  /** Directory names to skip when scanning (defaults to common build/vendor dirs). */
+  ignoreDirs?: readonly string[]
+  /** File extensions included in LOC/file totals. */
+  sourceExtensions?: readonly string[]
+}
+
+const DEFAULT_IGNORE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  '.cache',
+  '.turbo',
+  '.next',
+  '.nuxt',
+  'coverage',
+  'pantry',
+  'tmp',
+])
+
+const DEFAULT_SOURCE_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.stx',
+  '.vue',
+  '.css',
+  '.sql',
+  '.json',
+  '.md',
+])
+
+function countFileLines(filePath: string): { lines: number, bytes: number } {
+  try {
+    const content = readFileSync(filePath, 'utf8')
+    const bytes = Buffer.byteLength(content, 'utf8')
+    if (content.length === 0)
+      return { lines: 0, bytes: 0 }
+    const lines = content.split(/\r?\n/).length
+    return { lines, bytes }
+  }
+  catch {
+    return { lines: 0, bytes: 0 }
+  }
+}
+
+function walkFiles(
+  dir: string,
+  ignoreDirs: Set<string>,
+  predicate: (filePath: string, name: string) => boolean,
+): string[] {
+  if (!existsSync(dir))
+    return []
+
+  const results: string[] = []
+  const stack: string[] = [dir]
+
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    let entries: string[]
+    try {
+      entries = readdirSync(current)
+    }
+    catch {
+      continue
+    }
+
+    for (const name of entries) {
+      if (ignoreDirs.has(name))
+        continue
+      const full = join(current, name)
+      let st
+      try {
+        st = statSync(full)
+      }
+      catch {
+        continue
+      }
+
+      if (st.isDirectory()) {
+        stack.push(full)
+      }
+      else if (st.isFile() && predicate(full, name)) {
+        results.push(full)
+      }
+    }
+  }
+
+  return results.sort()
+}
+
+function collectCategoryEntries(
+  rootDir: string,
+  dirs: readonly string[],
+  ignoreDirs: Set<string>,
+  predicate: (filePath: string, name: string) => boolean = (_p, name) =>
+    (name.endsWith('.ts') || name.endsWith('.js')) && !name.startsWith('.') && name !== 'index.ts' && name !== 'index.js',
+): CodebaseFileEntry[] {
+  const seen = new Set<string>()
+  const entries: CodebaseFileEntry[] = []
+
+  for (const relDir of dirs) {
+    const absDir = join(rootDir, relDir)
+    for (const filePath of walkFiles(absDir, ignoreDirs, predicate)) {
+      if (seen.has(filePath))
+        continue
+      seen.add(filePath)
+      const ext = extname(filePath)
+      const { lines, bytes } = countFileLines(filePath)
+      entries.push({
+        name: basename(filePath, ext),
+        path: relative(rootDir, filePath),
+        extension: ext,
+        lines,
+        bytes,
+      })
+    }
+  }
+
+  return entries.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+function discoverPackages(rootDir: string): CodebasePackageInfo[] {
+  const packageRoots = [
+    join(rootDir, 'storage', 'framework', 'core'),
+    join(rootDir, 'packages'),
+  ]
+  const found: CodebasePackageInfo[] = []
+
+  for (const parent of packageRoots) {
+    if (!existsSync(parent))
+      continue
+    let children: string[]
+    try {
+      children = readdirSync(parent)
+    }
+    catch {
+      continue
+    }
+
+    for (const child of children) {
+      const pkgDir = join(parent, child)
+      const pkgJsonPath = join(pkgDir, 'package.json')
+      if (!existsSync(pkgJsonPath))
+        continue
+      try {
+        const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
+          name?: string
+          version?: string
+          scripts?: Record<string, string>
+        }
+        found.push({
+          name: parsed.name || child,
+          ...(typeof parsed.version === 'string' ? { version: parsed.version } : {}),
+          path: relative(rootDir, pkgDir),
+          hasBuildScript: Boolean(parsed.scripts && typeof parsed.scripts.build === 'string'),
+        })
+      }
+      catch {
+        // Skip malformed package.json files
+      }
+    }
+  }
+
+  return found.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Inspect a Stacks project (or any TypeScript repository) and return a typed
+ * inventory of packages, models, routes, actions, jobs, events, listeners,
+ * tests, and file/LOC statistics.
+ */
+export function inspectCodebase(
+  rootDir: string = process.cwd(),
+  options: InspectCodebaseOptions = {},
+): CodebaseSummary {
+  const resolvedRoot = resolve(rootDir)
+  const ignoreDirs = options.ignoreDirs
+    ? new Set(options.ignoreDirs)
+    : DEFAULT_IGNORE_DIRS
+  const sourceExtensions = options.sourceExtensions
+    ? new Set(options.sourceExtensions)
+    : DEFAULT_SOURCE_EXTENSIONS
+
+  const packages = discoverPackages(resolvedRoot)
+  const models = collectCategoryEntries(resolvedRoot, ['app/Models'], ignoreDirs)
+  const routes = collectCategoryEntries(resolvedRoot, ['routes'], ignoreDirs, (_p, name) =>
+    (name.endsWith('.ts') || name.endsWith('.js')) && !name.startsWith('.'))
+  const actions = collectCategoryEntries(resolvedRoot, ['app/Actions'], ignoreDirs)
+  const jobs = collectCategoryEntries(resolvedRoot, ['app/Jobs'], ignoreDirs)
+  const events = collectCategoryEntries(resolvedRoot, ['app/Events'], ignoreDirs)
+  const listeners = collectCategoryEntries(resolvedRoot, ['app/Listeners'], ignoreDirs)
+  const tests = collectCategoryEntries(resolvedRoot, ['tests'], ignoreDirs, (_p, name) =>
+    /\.(test|spec)\.(ts|tsx|js|jsx|mts|mjs)$/.test(name))
+
+  const allSourceFiles = walkFiles(resolvedRoot, ignoreDirs, (_p, name) => sourceExtensions.has(extname(name)))
+  const byExtension: Record<string, CodebaseExtensionStats> = {}
+  let totalFiles = 0
+  let totalLines = 0
+  let totalBytes = 0
+
+  for (const filePath of allSourceFiles) {
+    const ext = extname(filePath) || 'other'
+    const { lines, bytes } = countFileLines(filePath)
+    totalFiles++
+    totalLines += lines
+    totalBytes += bytes
+    const bucket = byExtension[ext] ?? { files: 0, lines: 0, bytes: 0 }
+    bucket.files++
+    bucket.lines += lines
+    bucket.bytes += bytes
+    byExtension[ext] = bucket
+  }
+
+  return {
+    rootDir: resolvedRoot,
+    packages,
+    models,
+    routes,
+    actions,
+    jobs,
+    events,
+    listeners,
+    tests,
+    totals: {
+      files: totalFiles,
+      lines: totalLines,
+      bytes: totalBytes,
+      byExtension,
+    },
+  }
+}
+
+/**
+ * Typed client for inspecting a Stacks project codebase.
+ */
+export class CodebaseClient {
+  public readonly rootDir: string
+  private readonly options: InspectCodebaseOptions
+
+  constructor(rootDir: string = process.cwd(), options: InspectCodebaseOptions = {}) {
+    this.rootDir = resolve(rootDir)
+    this.options = options
+  }
+
+  inspect(): CodebaseSummary {
+    return inspectCodebase(this.rootDir, this.options)
+  }
+
+  getSummary(): CodebaseSummary {
+    return this.inspect()
+  }
+
+  listPackages(): CodebasePackageInfo[] {
+    return this.inspect().packages
+  }
+
+  listModels(): CodebaseFileEntry[] {
+    return this.inspect().models
+  }
+
+  listRoutes(): CodebaseFileEntry[] {
+    return this.inspect().routes
+  }
+
+  listActions(): CodebaseFileEntry[] {
+    return this.inspect().actions
+  }
+
+  listJobs(): CodebaseFileEntry[] {
+    return this.inspect().jobs
+  }
+
+  listTests(): CodebaseFileEntry[] {
+    return this.inspect().tests
+  }
+
+  countLines(): { files: number, lines: number, bytes: number, byExtension: Record<string, CodebaseExtensionStats> } {
+    return this.inspect().totals
+  }
+}
+
+export function createCodebaseClient(rootDir?: string, options?: InspectCodebaseOptions): CodebaseClient {
+  return new CodebaseClient(rootDir, options)
+}
+
+export const client: CodebaseClient = new CodebaseClient()
 
 export default client

@@ -160,7 +160,6 @@ async function ensureLocalDevServer(root: string, port: number, enabled: boolean
   const { startAppDevSession } = await import('@stacksjs/actions/dev/app-session')
   const session = startAppDevSession({
     root,
-    target: 'both',
     frontendPort: port,
     verbose,
     waitForPort: async (targetPort: number, timeoutMs = 15_000) => {

@@ -1,7 +1,17 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, resolveBrowserSessionPolicy, verifyTwoFactorCredential, withTwoFactorChallenge } from '@stacksjs/auth'
-import { response } from '@stacksjs/router'
+import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { createCsrfCookie } from '../../Middleware/Csrf'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  const current = getCurrentRequest() as unknown as Request | undefined
+  if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
+    return current
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'VerifyTwoFactorLoginAction',
@@ -44,7 +54,7 @@ export default new Action({
     // deliberately mints nothing for these users until the code is verified —
     // so the cookie belongs here too. Setting it only on LoginAction would
     // have left every 2FA account exactly where it started (#2306).
-    return response.json({
+    const res = response.json({
       access_token: result.token,
       refresh_token: result.refreshToken,
       token_type: 'Bearer',
@@ -62,5 +72,7 @@ export default new Action({
         'Pragma': 'no-cache',
       },
     })
+    res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+    return res
   },
 })

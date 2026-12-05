@@ -104,7 +104,7 @@ function nonNegative(value: unknown, fallback: number): number {
 }
 
 /** Paths the debugbar never collects, whatever the app configured. */
-const BUILT_IN_EXCEPT = /^\/(?:__debugbar|__telescope|_stx|__deps|__hmr|__stx|@|node_modules)(?:\/|$)|^\/favicon\.|\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|mp4|webm|mp3|wasm|txt|xml|webmanifest)$/i
+const BUILT_IN_EXCEPT = /^\/(?:__debugbar|__telescope|__pulse|_stx|__deps|__hmr|__stx|@|node_modules)(?:\/|$)|^\/favicon\.|\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|mp4|webm|mp3|wasm|txt|xml|webmanifest)$/i
 
 export function isExcludedPath(path: string, except: readonly string[]): boolean {
   if (BUILT_IN_EXCEPT.test(path))

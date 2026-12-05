@@ -1,6 +1,6 @@
 import type { CLI, PrepublishOptions } from '@stacksjs/types'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { Action } from '@stacksjs/enums'
 import { log } from '@stacksjs/logging'
 import { ExitCode } from '@stacksjs/types'

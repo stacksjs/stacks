@@ -37,27 +37,126 @@ export async function runSql(client: SqlClient, sql: string, params: unknown[] =
   return Array.isArray(rows) ? rows as Record<string, unknown>[] : []
 }
 
+function normalizeDialectName(value: unknown): SqlDialect | null {
+  if (typeof value !== 'string')
+    return null
+  const lower = value.trim().toLowerCase()
+  if (lower === 'sqlite' || lower === 'sqlite3' || lower === 'better-sqlite3')
+    return 'sqlite'
+  if (lower === 'postgres' || lower === 'postgresql' || lower === 'pg')
+    return 'postgres'
+  if (lower === 'mysql' || lower === 'mysql2' || lower === 'mariadb')
+    return 'mysql'
+  return null
+}
+
+function dialectFromClientMetadata(client: SqlClient): SqlDialect | null {
+  const meta = client as SqlClient & {
+    dialect?: unknown
+    driver?: unknown
+    options?: { adapter?: unknown, dialect?: unknown }
+  }
+  return normalizeDialectName(meta.dialect)
+    ?? normalizeDialectName(meta.driver)
+    ?? normalizeDialectName(meta.options?.adapter)
+    ?? normalizeDialectName(meta.options?.dialect)
+}
+
+function firstStringValue(row: Record<string, unknown> | undefined): string | null {
+  if (!row)
+    return null
+  for (const value of Object.values(row)) {
+    if (typeof value === 'string' && value.length > 0)
+      return value
+  }
+  return null
+}
+
 /**
- * Ask the database which dialect it speaks.
+ * Ask the database which dialect it speaks using authoritative engine/version
+ * metadata instead of collation-dependent string comparisons.
  *
- * One statement valid on all three that answers differently on each, so
- * nothing fails and nothing is logged as a failed query:
+ * 1. Honor explicit driver metadata if the client exposes it.
+ * 2. Probe `SELECT version() AS version` (PostgreSQL and MySQL/MariaDB),
+ *    confirming bare MySQL version strings via `SELECT @@version_comment`.
+ * 3. Fall back to dialect-specific probes (`sqlite_version()`, `@@version`,
+ *    `current_setting('server_version')`) for SQLite and minimal adapters.
  *
- *   loose = (1 = '1')    SQLite compares an integer with text and says no;
- *                        PostgreSQL and MySQL coerce the literal and say yes.
- *   ci    = ('a' = 'A')  MySQL's default collation ignores case; the other
- *                        two do not.
- *
- * A database that cannot be reached rejects, as the statement after it would.
+ * A database that cannot be reached rejects with the underlying connection error.
  */
 export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
-  const row = (await runSql(client, 'SELECT (1 = \'1\') AS loose, (\'a\' = \'A\') AS ci'))[0]
-  if (!row || !('loose' in row))
-    throw new HqSchemaError('Could not tell the database\'s SQL dialect: the probe returned no row. Pass `dialect` explicitly.')
-  const truthy = (value: unknown): boolean => value === true || value === 1 || value === 1n || value === '1' || value === 't' || value === 'true'
-  if (!truthy(row.loose))
-    return 'sqlite'
-  return truthy(row.ci) ? 'mysql' : 'postgres'
+  const fromMeta = dialectFromClientMetadata(client)
+  if (fromMeta)
+    return fromMeta
+
+  let firstError: unknown
+  let gotEmptyRow = false
+
+  try {
+    const rows = await runSql(client, 'SELECT version() AS version')
+    const version = firstStringValue(rows[0])
+    if (version !== null) {
+      if (/postgres|cockroach/i.test(version))
+        return 'postgres'
+      if (/mysql|mariadb/i.test(version))
+        return 'mysql'
+      // Bare numeric MySQL version strings (e.g. "8.0.36") may omit the engine name;
+      // verify authoritatively via MySQL's @@version_comment or PostgreSQL's current_setting.
+      try {
+        const commentRows = await runSql(client, 'SELECT @@version_comment AS comment')
+        if (firstStringValue(commentRows[0]) !== null)
+          return 'mysql'
+      }
+      catch {}
+      try {
+        const pgRows = await runSql(client, 'SELECT current_setting(\'server_version\') AS version')
+        if (firstStringValue(pgRows[0]) !== null)
+          return 'postgres'
+      }
+      catch {}
+    }
+    else {
+      gotEmptyRow = true
+    }
+  }
+  catch (error) {
+    firstError = error
+  }
+
+  try {
+    const rows = await runSql(client, 'SELECT sqlite_version() AS version')
+    if (firstStringValue(rows[0]) !== null)
+      return 'sqlite'
+    gotEmptyRow = true
+  }
+  catch (error) {
+    firstError ??= error
+  }
+
+  try {
+    const rows = await runSql(client, 'SELECT @@version AS version')
+    if (firstStringValue(rows[0]) !== null)
+      return 'mysql'
+    gotEmptyRow = true
+  }
+  catch (error) {
+    firstError ??= error
+  }
+
+  try {
+    const rows = await runSql(client, 'SELECT current_setting(\'server_version\') AS version')
+    if (firstStringValue(rows[0]) !== null)
+      return 'postgres'
+    gotEmptyRow = true
+  }
+  catch (error) {
+    firstError ??= error
+  }
+
+  if (!gotEmptyRow && firstError !== undefined)
+    throw firstError
+
+  throw new HqSchemaError('Could not tell the database\'s SQL dialect: the probe returned no row. Pass `dialect` explicitly.')
 }
 
 /**

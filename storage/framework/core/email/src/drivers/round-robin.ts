@@ -1,4 +1,4 @@
-import type { EmailDriver, EmailDriverConfig, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailDriver, EmailDriverConfig, EmailMessage, EmailResult, EmailTemplateOptions } from '@stacksjs/types'
 import type { TemplateOptions } from '../template'
 import { log } from '@stacksjs/logging'
 import { BaseEmailDriver } from './base'
@@ -85,9 +85,9 @@ export class RoundRobinEmailDriver extends BaseEmailDriver {
     this.currentIndex = (this.currentIndex + 1) % count
 
     for (let offset = 0; offset < count; offset++) {
-      const driver = this.drivers[(startIndex + offset) % count]
+      const driver = this.drivers[(startIndex + offset) % count]!
       try {
-        const result = await driver.send(message, options)
+        const result = await driver.send(message, options as EmailTemplateOptions | undefined)
         if (result.success) {
           return result
         }

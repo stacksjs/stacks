@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import process from 'node:process'
 import { Database } from 'bun:sqlite'
-import { isDestructiveCommandsProhibited } from '@stacksjs/database'
+import { isDestructiveCommandsProhibited } from '@stacksjs/database/runtime'
 
 export type SupportedInspectDriver = 'sqlite' | 'postgres' | 'mysql'
 
@@ -161,18 +161,24 @@ function buildSqlConnectionUrl(conn: ResolvedDbConnection): string {
   return `${scheme}://${auth}${host}${port}/${encodeURIComponent(conn.database)}`
 }
 
-async function openServerSqlClient(conn: ResolvedDbConnection): Promise<{
+export function escapeMysqlStringLiteral(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\0/g, '\\0')
+}
+
+export interface ServerSqlClient {
   query: (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>
   close: () => Promise<void>
-}> {
-  const bunWithSql = Bun as unknown as { SQL?: new (url: string) => any }
-  if (typeof bunWithSql.SQL !== 'function') {
-    throw new Error(`Bun.SQL is unavailable in this runtime to inspect ${conn.driver} connections.`)
-  }
-  const client = new bunWithSql.SQL(buildSqlConnectionUrl(conn))
+}
+
+export function createSqlClientAdapter(client: {
+  unsafe: (sql: string, params?: unknown[]) => Promise<unknown>
+  close?: () => Promise<void> | void
+}): ServerSqlClient {
   return {
-    async query(sql: string) {
-      const rows = await client.unsafe(sql)
+    async query(sql: string, params?: unknown[]) {
+      const rows = params && params.length > 0
+        ? await client.unsafe(sql, params)
+        : await client.unsafe(sql)
       return Array.isArray(rows) ? rows as Record<string, any>[] : []
     },
     async close() {
@@ -180,6 +186,15 @@ async function openServerSqlClient(conn: ResolvedDbConnection): Promise<{
         await client.close()
     },
   }
+}
+
+async function openServerSqlClient(conn: ResolvedDbConnection): Promise<ServerSqlClient> {
+  const bunWithSql = Bun as unknown as { SQL?: new (url: string) => any }
+  if (typeof bunWithSql.SQL !== 'function') {
+    throw new Error(`Bun.SQL is unavailable in this runtime to inspect ${conn.driver} connections.`)
+  }
+  const client = new bunWithSql.SQL(buildSqlConnectionUrl(conn))
+  return createSqlClientAdapter(client)
 }
 
 function inspectSqliteDatabase(dbPath: string, includeCounts: boolean): DatabaseShowInfo {
@@ -329,6 +344,7 @@ export async function inspectDatabase(options: {
   databaseConfig?: Record<string, any>
   env?: NodeJS.ProcessEnv
   cwd?: string
+  openClient?: (conn: ResolvedDbConnection) => Promise<ServerSqlClient>
 } = {}): Promise<DatabaseShowInfo> {
   const dbConfig = options.databaseConfig ?? await loadDatabaseConfig()
   const conn = resolveDbConnection(dbConfig, options.connection, options.env, options.cwd)
@@ -337,7 +353,7 @@ export async function inspectDatabase(options: {
   if (conn.driver === 'sqlite')
     return inspectSqliteDatabase(conn.database, includeCounts)
 
-  const client = await openServerSqlClient(conn)
+  const client = await (options.openClient ?? openServerSqlClient)(conn)
   try {
     if (conn.driver === 'postgres') {
       const [verRow] = await client.query('SELECT version() AS version, pg_database_size(current_database()) AS size_bytes')
@@ -413,6 +429,7 @@ export async function inspectDatabaseTable(
     databaseConfig?: Record<string, any>
     env?: NodeJS.ProcessEnv
     cwd?: string
+    openClient?: (conn: ResolvedDbConnection) => Promise<ServerSqlClient>
   } = {},
 ): Promise<DatabaseTableInfo> {
   const dbConfig = options.databaseConfig ?? await loadDatabaseConfig()
@@ -421,18 +438,19 @@ export async function inspectDatabaseTable(
   if (conn.driver === 'sqlite')
     return inspectSqliteTable(conn.database, tableName)
 
-  const client = await openServerSqlClient(conn)
-  const escapedLiteral = tableName.replace(/'/g, "''")
+  const client = await (options.openClient ?? openServerSqlClient)(conn)
   try {
     if (conn.driver === 'postgres') {
       const colRows = await client.query(
-        `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${escapedLiteral}' ORDER BY ordinal_position`,
+        `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+        [tableName],
       )
       if (colRows.length === 0)
         throw new Error(`Table "${tableName}" does not exist in PostgreSQL database ${conn.database}.`)
 
       const pkRows = await client.query(
-        `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name WHERE tc.table_name = '${escapedLiteral}' AND tc.constraint_type = 'PRIMARY KEY'`,
+        `SELECT kcu.column_name FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name WHERE tc.table_name = $1 AND tc.constraint_type = 'PRIMARY KEY'`,
+        [tableName],
       )
       const pkSet = new Set(pkRows.map(r => String(r.column_name)))
 
@@ -445,7 +463,8 @@ export async function inspectDatabaseTable(
       }))
 
       const idxRows = await client.query(
-        `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = '${escapedLiteral}'`,
+        `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1`,
+        [tableName],
       )
       const indexes: TableIndexInfo[] = idxRows.map((r) => {
         const def = String(r.indexdef ?? '')
@@ -460,7 +479,8 @@ export async function inspectDatabaseTable(
       })
 
       const fkRows = await client.query(
-        `SELECT kcu.column_name, ccu.table_name AS foreign_table_name, ccu.column_name AS foreign_column_name, rc.update_rule, rc.delete_rule FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name JOIN information_schema.referential_constraints rc ON rc.constraint_name = tc.constraint_name WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = '${escapedLiteral}'`,
+        `SELECT kcu.column_name, ccu.table_name AS foreign_table_name, ccu.column_name AS foreign_column_name, rc.update_rule, rc.delete_rule FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name JOIN information_schema.referential_constraints rc ON rc.constraint_name = tc.constraint_name WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = $1`,
+        [tableName],
       )
       const foreignKeys: TableForeignKeyInfo[] = fkRows.map(r => ({
         column: String(r.column_name),
@@ -484,7 +504,8 @@ export async function inspectDatabaseTable(
 
     if (conn.driver === 'mysql') {
       const colRows = await client.query(
-        `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '${escapedLiteral}' ORDER BY ORDINAL_POSITION`,
+        `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
+        [tableName],
       )
       if (colRows.length === 0)
         throw new Error(`Table "${tableName}" does not exist in MySQL database ${conn.database}.`)
@@ -517,7 +538,8 @@ export async function inspectDatabaseTable(
       }
 
       const fkRows = await client.query(
-        `SELECT kcu.COLUMN_NAME, kcu.REFERENCED_TABLE_NAME, kcu.REFERENCED_COLUMN_NAME, rc.UPDATE_RULE, rc.DELETE_RULE FROM information_schema.KEY_COLUMN_USAGE kcu JOIN information_schema.REFERENTIAL_CONSTRAINTS rc ON rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME AND rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA WHERE kcu.TABLE_SCHEMA = DATABASE() AND kcu.TABLE_NAME = '${escapedLiteral}' AND kcu.REFERENCED_TABLE_NAME IS NOT NULL`,
+        `SELECT kcu.COLUMN_NAME, kcu.REFERENCED_TABLE_NAME, kcu.REFERENCED_COLUMN_NAME, rc.UPDATE_RULE, rc.DELETE_RULE FROM information_schema.KEY_COLUMN_USAGE kcu JOIN information_schema.REFERENTIAL_CONSTRAINTS rc ON rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME AND rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA WHERE kcu.TABLE_SCHEMA = DATABASE() AND kcu.TABLE_NAME = ? AND kcu.REFERENCED_TABLE_NAME IS NOT NULL`,
+        [tableName],
       )
       const foreignKeys: TableForeignKeyInfo[] = fkRows.map(r => ({
         column: String(r.COLUMN_NAME),

@@ -4,8 +4,6 @@ import { release as osRelease } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, yellow } from '@stacksjs/cli'
-import { hasRouteCache } from '@stacksjs/router'
-import { storage } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 import { stacksVersion } from '../version-info'
 
@@ -128,6 +126,7 @@ export async function gatherAboutInfo(options: {
   // package.json describes the app, which is reported separately.
   let appVersion = 'unknown'
   try {
+    const { storage } = await import('@stacksjs/storage')
     const pkg = await storage.readPackageJson(join(cwd, 'package.json'))
     appVersion = pkg.version || 'unknown'
   }
@@ -140,6 +139,7 @@ export async function gatherAboutInfo(options: {
   const maintenanceMode = maintenanceFileExists
     || readBoolSetting(cfg, env, ['app.maintenance'], ['APP_MAINTENANCE'], false)
 
+  const { hasRouteCache } = await import('@stacksjs/router')
   const routeCached = options.routeCachePath
     ? hasRouteCache(options.routeCachePath)
     : hasRouteCache()

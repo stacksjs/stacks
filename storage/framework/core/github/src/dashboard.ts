@@ -11,9 +11,9 @@ const DEFAULT_RUNNER_CAP = 20
 const DASHBOARD_CACHE_VERSION = 2
 
 /**
- * In-memory cache scoped per cache-path. Multiple callers hitting the same
- * disk-backed cache file share state; callers using distinct paths (e.g.
- * test isolation) stay independent.
+ * In-memory cache scoped per `(cachePath, filterKey)`. Multiple callers hitting
+ * the same cache file with the same org/filter set share state; callers asking
+ * for different org sets or repo filters never cross-contaminate.
  */
 interface CacheEntry {
   data: DashboardData | null
@@ -21,18 +21,39 @@ interface CacheEntry {
   inflight: Promise<DashboardData> | null
   diskLoaded: boolean
 }
-const caches = new Map<string, CacheEntry>()
 
-function entryFor(path: string): CacheEntry {
-  let e = caches.get(path)
+interface DiskCachePayload {
+  version?: number
+  entries?: Record<string, { data: DashboardData, savedAt: number }>
+  filterKey?: string
+  data?: DashboardData
+  savedAt?: number
+}
+
+const caches = new Map<string, Map<string, CacheEntry>>()
+
+function dashboardFilterKey(opts: Pick<DashboardOptions, 'orgs' | 'ignoreRepos' | 'repoType'>): string {
+  const orgs = Array.from(new Set(opts.orgs)).sort()
+  const ignoreRepos = Array.from(new Set(opts.ignoreRepos ?? ['.github'])).sort()
+  const repoType = opts.repoType ?? 'all'
+  return JSON.stringify({ orgs, ignoreRepos, repoType })
+}
+
+function entryFor(path: string, filterKey: string): CacheEntry {
+  let byFilter = caches.get(path)
+  if (!byFilter) {
+    byFilter = new Map<string, CacheEntry>()
+    caches.set(path, byFilter)
+  }
+  let e = byFilter.get(filterKey)
   if (!e) {
     e = { data: null, savedAt: 0, inflight: null, diskLoaded: false }
-    caches.set(path, e)
+    byFilter.set(filterKey, e)
   }
   return e
 }
 
-async function loadCacheFromDisk(entry: CacheEntry, path: string): Promise<void> {
+async function loadCacheFromDisk(entry: CacheEntry, path: string, filterKey: string): Promise<void> {
   if (entry.diskLoaded)
     return
   entry.diskLoaded = true
@@ -40,20 +61,45 @@ async function loadCacheFromDisk(entry: CacheEntry, path: string): Promise<void>
     const file = Bun.file(path)
     if (!(await file.exists()))
       return
-    const stored = await file.json() as { version?: number, data: DashboardData, savedAt: number }
+    const stored = await file.json() as DiskCachePayload
     if (stored.version !== DASHBOARD_CACHE_VERSION)
       return
-    entry.data = stored.data
-    entry.savedAt = stored.savedAt
+    if (stored.entries && typeof stored.entries === 'object') {
+      const matched = stored.entries[filterKey]
+      if (matched) {
+        entry.data = matched.data
+        entry.savedAt = matched.savedAt
+      }
+      return
+    }
+    if (stored.filterKey !== undefined && stored.filterKey !== filterKey)
+      return
+    if (stored.data && typeof stored.savedAt === 'number') {
+      entry.data = stored.data
+      entry.savedAt = stored.savedAt
+    }
   }
   catch {
     // corrupt or missing cache file is harmless — we just rebuild
   }
 }
 
-async function saveCacheToDisk(path: string, data: DashboardData, savedAt: number): Promise<void> {
+async function saveCacheToDisk(path: string, filterKey: string, data: DashboardData, savedAt: number): Promise<void> {
   try {
-    await Bun.write(path, JSON.stringify({ version: DASHBOARD_CACHE_VERSION, data, savedAt }))
+    let entries: Record<string, { data: DashboardData, savedAt: number }> = {}
+    const file = Bun.file(path)
+    if (await file.exists()) {
+      try {
+        const existing = await file.json() as DiskCachePayload
+        if (existing.version === DASHBOARD_CACHE_VERSION && existing.entries && typeof existing.entries === 'object')
+          entries = { ...existing.entries }
+        else if (existing.version === DASHBOARD_CACHE_VERSION && existing.filterKey && existing.data && typeof existing.savedAt === 'number')
+          entries[existing.filterKey] = { data: existing.data, savedAt: existing.savedAt }
+      }
+      catch {}
+    }
+    entries[filterKey] = { data, savedAt }
+    await Bun.write(path, JSON.stringify({ version: DASHBOARD_CACHE_VERSION, entries }))
   }
   catch (err) {
     console.warn('[github/dashboard] cache write failed:', err)
@@ -70,7 +116,7 @@ async function buildDashboardData(opts: DashboardOptions): Promise<DashboardData
   const runnerCaps = opts.runnerCaps ?? {}
   const defaultRunnerCap = opts.defaultRunnerCap ?? DEFAULT_RUNNER_CAP
 
-  const repos = await fetchAllRepos(orgs, opts.ignoreRepos)
+  const repos = await fetchAllRepos(orgs, { ignore: opts.ignoreRepos, type: opts.repoType })
   const statuses = await mapWithConcurrency(repos, 8, r => fetchRepoStatus(r.owner, r.name, r.default_branch))
 
   // `head:` matches a branch-name prefix, so `buddy` covers both the `buddy/`
@@ -116,8 +162,16 @@ async function buildDashboardData(opts: DashboardOptions): Promise<DashboardData
 
   // failures float to the top of the feed so the dashboard's eye-line lands
   // on what's broken, not on the long tail of green.
-  const order: Record<string, number> = { failure: 0, error: 1, pending: 2, success: 3, no_runs: 4 }
-  statuses.sort((a: RepoStatus, b: RepoStatus) => (order[a.status] ?? 5) - (order[b.status] ?? 5))
+  const order: Record<string, number> = {
+    failure: 0,
+    error: 1,
+    pending: 2,
+    cancelled: 3,
+    skipped: 4,
+    success: 5,
+    no_runs: 6,
+  }
+  statuses.sort((a: RepoStatus, b: RepoStatus) => (order[a.status] ?? 7) - (order[b.status] ?? 7))
 
   return {
     repos: statuses,
@@ -142,9 +196,10 @@ async function buildDashboardData(opts: DashboardOptions): Promise<DashboardData
 export async function getDashboardData(opts: DashboardOptions): Promise<DashboardData> {
   const ttl = opts.cacheTtlMs ?? DEFAULT_TTL_MS
   const path = opts.cachePath ?? DEFAULT_CACHE_PATH
-  const entry = entryFor(path)
+  const filterKey = dashboardFilterKey(opts)
+  const entry = entryFor(path, filterKey)
 
-  await loadCacheFromDisk(entry, path)
+  await loadCacheFromDisk(entry, path, filterKey)
   const now = Date.now()
 
   if (entry.data) {
@@ -153,7 +208,7 @@ export async function getDashboardData(opts: DashboardOptions): Promise<Dashboar
         .then(async (data) => {
           entry.data = data
           entry.savedAt = Date.now()
-          await saveCacheToDisk(path, data, entry.savedAt)
+          await saveCacheToDisk(path, filterKey, data, entry.savedAt)
           return data
         })
         .finally(() => { entry.inflight = null })
@@ -167,7 +222,7 @@ export async function getDashboardData(opts: DashboardOptions): Promise<Dashboar
       .then(async (data) => {
         entry.data = data
         entry.savedAt = Date.now()
-        await saveCacheToDisk(path, data, entry.savedAt)
+        await saveCacheToDisk(path, filterKey, data, entry.savedAt)
         return data
       })
       .finally(() => { entry.inflight = null })

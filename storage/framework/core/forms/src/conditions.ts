@@ -18,8 +18,8 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
       case 'eq': return String(actual ?? '') === String(rule.value ?? '')
       case 'neq': return String(actual ?? '') !== String(rule.value ?? '')
       case 'contains': return String(actual ?? '').includes(String(rule.value ?? ''))
-      case 'gt': return Number(actual) > Number(rule.value)
-      case 'lt': return Number(actual) < Number(rule.value)
+      case 'gt': return actual !== undefined && actual !== null && typeof actual !== 'boolean' && (typeof actual !== 'string' || actual.trim() !== '') && Number(actual) > Number(rule.value)
+      case 'lt': return actual !== undefined && actual !== null && typeof actual !== 'boolean' && (typeof actual !== 'string' || actual.trim() !== '') && Number(actual) < Number(rule.value)
       case 'empty': return actual === undefined || actual === null || String(actual) === ''
       case 'not_empty': return actual !== undefined && actual !== null && String(actual) !== ''
       default: return false

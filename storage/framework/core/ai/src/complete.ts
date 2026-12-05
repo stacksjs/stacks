@@ -8,10 +8,6 @@ import type {
   ConfiguredAIOptions,
 } from './types'
 import { createAIClient, getAIProviderConfiguration, resolveAIProvider } from './client'
-import * as anthropic from './drivers/anthropic'
-import * as bedrock from './drivers/bedrock'
-import * as ollama from './drivers/ollama'
-import * as openai from './drivers/openai'
 import { DEFAULT_ANTHROPIC_FAST_MODEL, DEFAULT_BEDROCK_FAST_MODEL } from './models'
 import { abortReason, raceAbort } from './utils/abort'
 import { sanitizePrompt } from './utils/tokens'
@@ -579,23 +575,6 @@ export async function complete(input: CompleteInput, runtime: CompleteRuntime = 
   return { completion }
 }
 
-type StreamFn = NonNullable<CompleteRuntime['stream']>
-
-function driverStream(provider: AIProvider): StreamFn {
-  switch (provider) {
-    case 'anthropic': return anthropic.streamChatEvents
-    case 'bedrock': return bedrock.streamChatEvents
-    case 'openai':
-      return (messages, options) => openai.streamChatEvents(withSystem(messages, options.system), options)
-    default:
-      return (messages, options) => ollama.streamChatEvents(withSystem(messages, options.system), options)
-  }
-}
-
-function withSystem(messages: AIMessage[], system?: string): AIMessage[] {
-  return system ? [{ role: 'system', content: system }, ...messages] : messages
-}
-
 /**
  * {@link complete}, streamed. Yields the whole suggestion so far, each time it
  * grows, already cleaned the same way, so an editor can paint it as it
@@ -636,10 +615,10 @@ export async function* completeStream(input: CompleteInput, runtime: CompleteRun
     }
   }
 
-  // Configures the global driver the stream function below reads.
-  if (!runtime.stream)
-    createAIClient(config, provider)
-  const stream = runtime.stream ?? driverStream(provider)
+  // Build the provider client with resolved per-provider driverConfig (apiKey,
+  // baseUrl, region, host, anthropicVersion) so streaming never ignores custom
+  // `config.drivers[provider]` overrides.
+  const stream = runtime.stream ?? createAIClient(config, provider).streamEvents
 
   const options: ChatCompletionOptions & { system?: string } = {
     system: prepared.system,

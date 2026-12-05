@@ -29,6 +29,10 @@ import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote
 import { aggregateFunctions } from './types'
 import { closeNamedConnections, namedConnection, setNamedConnectionSource } from './named-connections'
 import { isDestructiveCommandsProhibited, prohibitDestructiveCommands } from './destructive-commands'
+import type { PretendedQuery } from './pretend'
+import { extractBuilderSql, isPretending, pretend, recordPretendedQuery } from './pretend'
+import type { SlowQueryCallback, WhenQueryingForLongerThanOptions } from './slow-query'
+import { hasActiveQueryObservers, onSlowQueryRegistryChange, recordQueryExecution, whenQueryingForLongerThan } from './slow-query'
 
 interface DbConnectionConfig {
   database?: string
@@ -490,6 +494,18 @@ export function createDatabaseQueryHooks(dispatch: (event: DatabaseQueryLogEvent
 let queryLoggerModule: Promise<typeof import('./query-logger')> | undefined
 
 function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
+  // Notify slow-query listeners and Pulse bridge immediately in the caller's
+  // ALS context (preserving per-request cumulative duration budgets).
+  if (typeof event.query?.sql === 'string' && event.query.sql) {
+    recordQueryExecution({
+      sql: event.query.sql,
+      durationMs: event.queryDurationMillis ?? 0,
+      connection: getDriver(),
+      bindings: Array.isArray(event.query.parameters) ? event.query.parameters : undefined,
+    })
+  }
+  const forwardedEvent = { ...event, __observedBySlowQuery: true }
+
   // Keep delivery asynchronous without resolving the same module per query.
   // Failed imports remain retryable, so an unavailable logger cannot poison
   // diagnostics for the rest of the process.
@@ -501,7 +517,7 @@ function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
       throw error
     })
     void queryLoggerModule
-      .then(({ logQuery }) => logQuery(event))
+      .then(({ logQuery }) => logQuery(forwardedEvent))
       .catch(() => {})
   })
 }
@@ -509,7 +525,7 @@ function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
 let unregisterDatabaseQueryHooks: (() => void) | undefined
 
 function syncDatabaseQueryHooks(): void {
-  const shouldInstall = !isProductionEnvironment(appEnv) || queryLoggingEnabled
+  const shouldInstall = !isProductionEnvironment(appEnv) || queryLoggingEnabled || hasActiveQueryObservers()
   if (shouldInstall && !unregisterDatabaseQueryHooks) {
     unregisterDatabaseQueryHooks = registerPersistentQueryHooks(createDatabaseQueryHooks(forwardDatabaseQuery))
   }
@@ -519,6 +535,7 @@ function syncDatabaseQueryHooks(): void {
   }
 }
 
+onSlowQueryRegistryChange(() => syncDatabaseQueryHooks())
 syncDatabaseQueryHooks()
 
 /**
@@ -1584,6 +1601,7 @@ export interface BaseFluentChain<TRow = Record<string, unknown>, TKind extends C
   scope: (...args: unknown[]) => FluentChain<TRow, TKind>
   sharedLock: (...args: unknown[]) => FluentChain<TRow, TKind>
   tap: (...args: unknown[]) => FluentChain<TRow, TKind>
+  unless: (...args: unknown[]) => FluentChain<TRow, TKind>
   when: (...args: unknown[]) => FluentChain<TRow, TKind>
   whereDate: (...args: unknown[]) => FluentChain<TRow, TKind>
   whereDoesntHave: (...args: unknown[]) => FluentChain<TRow, TKind>
@@ -1807,6 +1825,10 @@ interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
   prohibitDestructiveCommands: (prohibit?: boolean) => void
   /** Whether destructive database commands are currently prohibited. */
   isDestructiveCommandsProhibited: () => boolean
+  /** Execute a callback in dry-run pretend mode and return captured queries without mutating the DB. */
+  pretend: (callback: () => unknown | Promise<unknown>) => Promise<PretendedQuery[]>
+  /** Register a slow-query callback triggered when query or request duration exceeds `thresholdMs`. */
+  whenQueryingForLongerThan: (thresholdMs: number, callback: SlowQueryCallback, options?: WhenQueryingForLongerThanOptions) => () => void
 }
 
 const SIMPLE_SQLITE_TABLE = /^[A-Z_][A-Z0-9_]*$/i
@@ -2378,6 +2400,34 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
    * created only when a query actually asks for one of those methods.
    */
   const createExtensions = (): Record<string, unknown> => ({
+    when(condition: unknown, callback: (q: unknown, val: unknown) => unknown, defaultCallback?: (q: unknown, val: unknown) => unknown) {
+      const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(proxy) : condition
+      if (resolved) {
+        const out = callback(proxy, resolved)
+        return out !== undefined ? out : proxy
+      }
+      if (typeof defaultCallback === 'function') {
+        const out = defaultCallback(proxy, resolved)
+        return out !== undefined ? out : proxy
+      }
+      return proxy
+    },
+    unless(condition: unknown, callback: (q: unknown, val: unknown) => unknown, defaultCallback?: (q: unknown, val: unknown) => unknown) {
+      const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(proxy) : condition
+      if (!resolved) {
+        const out = callback(proxy, resolved)
+        return out !== undefined ? out : proxy
+      }
+      if (typeof defaultCallback === 'function') {
+        const out = defaultCallback(proxy, resolved)
+        return out !== undefined ? out : proxy
+      }
+      return proxy
+    },
+    tap(callback: (q: unknown) => unknown) {
+      callback(proxy)
+      return proxy
+    },
     distinct() {
       if (selectKeyword === 'SELECT DISTINCT')
         return materialize().distinct()
@@ -2826,11 +2876,278 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
  * network, so it always takes the ordinary async builder.
  */
 function usesDeferredSqliteSelect(table: string): boolean {
-  return getDialect() === 'sqlite'
+  return !isPretending()
+    && !hasBeforeQueryHooks()
+    && getDialect() === 'sqlite'
     && !isLibsqlDriver(getDriver())
     && !queryBuilderConfig.softDeletes?.enabled
     && !hasActiveQueryBuilderHooks()
     && isSimpleSqliteTable(table)
+}
+
+export type BeforeQueryHook = () => void | Promise<void>
+
+const beforeQueryHooks = new Set<BeforeQueryHook>()
+const inBeforeQueryHook = new AsyncLocalStorage<boolean>()
+
+/**
+ * Register an async hook invoked before database queries execute.
+ * Queries issued from inside a hook itself do not re-trigger hooks.
+ * Returns an unsubscribe function.
+ */
+export function registerBeforeQueryHook(hook: BeforeQueryHook): () => void {
+  beforeQueryHooks.add(hook)
+  return () => {
+    beforeQueryHooks.delete(hook)
+  }
+}
+
+/**
+ * Register a one-shot async hook invoked immediately before the next database
+ * query executes, then automatically removed. Returns a cancel function.
+ */
+export function onBeforeFirstQuery(hook: BeforeQueryHook): () => void {
+  let fired = false
+  const unsubscribe = registerBeforeQueryHook(async () => {
+    if (fired) return
+    fired = true
+    unsubscribe()
+    await hook()
+  })
+  return unsubscribe
+}
+
+/** Whether any pre-query hooks are active outside an already-running hook. */
+export function hasBeforeQueryHooks(): boolean {
+  return beforeQueryHooks.size > 0 && !inBeforeQueryHook.getStore()
+}
+
+/** Run all registered pre-query hooks sequentially with re-entrancy protection. */
+export async function runBeforeQueryHooks(): Promise<void> {
+  if (beforeQueryHooks.size === 0 || inBeforeQueryHook.getStore())
+    return
+  await inBeforeQueryHook.run(true, async () => {
+    for (const hook of Array.from(beforeQueryHooks)) {
+      await hook()
+    }
+  })
+}
+
+function wrapBeforeQueryBuilder<T>(value: T): T {
+  if (!hasBeforeQueryHooks() || !value || typeof value !== 'object')
+    return value
+
+  const wrappers = new WeakMap<object, object>()
+  const wrap = (target: object): object => {
+    const cached = wrappers.get(target)
+    if (cached) return cached
+
+    const proxy: object = new Proxy(target, {
+      get(obj, prop) {
+        if (prop === 'then') {
+          const thenFn = Reflect.get(obj, 'then', obj)
+          if (typeof thenFn !== 'function') return undefined
+          return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
+            if (hasBeforeQueryHooks()) {
+              return runBeforeQueryHooks()
+                .then(() => Promise.resolve(obj))
+                .then(onFulfilled, onRejected)
+            }
+            return Reflect.apply(thenFn, obj, [onFulfilled, onRejected])
+          }
+        }
+
+        const member = Reflect.get(obj, prop, obj)
+        if (typeof member !== 'function') return member
+        const propName = typeof prop === 'string' ? prop : ''
+
+        if (PRETEND_TERMINALS.has(propName)) {
+          return (...args: unknown[]) => {
+            if (hasBeforeQueryHooks()) {
+              return runBeforeQueryHooks().then(() => Reflect.apply(member, obj, args))
+            }
+            return Reflect.apply(member, obj, args)
+          }
+        }
+
+        return (...args: unknown[]) => {
+          const mappedArgs = args.map(arg => typeof arg === 'function'
+            ? function (this: unknown, ...inner: unknown[]) {
+                return Reflect.apply(arg, this, inner.map(v => v === obj ? proxy : v))
+              }
+            : arg)
+          const res = Reflect.apply(member, obj, mappedArgs)
+          if (res === obj) return proxy
+          if (res && typeof res === 'object' && !isPromise(res)
+            && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
+            return wrap(res)
+          return res
+        }
+      },
+    })
+
+    wrappers.set(target, proxy)
+    return proxy
+  }
+
+  return wrap(value as object) as T
+}
+
+const PRETEND_TERMINALS = new Set<string>([
+  'execute', 'executeTakeFirst', 'executeTakeFirstOrThrow', 'executeSync', 'executeTakeFirstSync',
+  'get', 'first', 'firstOrFail', 'find', 'findMany', 'findOrFail', 'value',
+  'count', 'sum', 'avg', 'min', 'max', 'exists', 'doesntExist',
+  'paginate', 'simplePaginate', 'cursorPaginate',
+  'raw', 'run', 'all', 'insert', 'update', 'delete',
+])
+
+function pretendEmptyResult(method: string): unknown {
+  if (method === 'first' || method === 'firstOrFail' || method === 'find' || method === 'findOrFail' || method === 'value' || method === 'executeTakeFirst' || method === 'executeTakeFirstOrThrow' || method === 'executeTakeFirstSync')
+    return undefined
+  if (method === 'count' || method === 'sum' || method === 'avg') return 0
+  if (method === 'min' || method === 'max') return null
+  if (method === 'exists') return false
+  if (method === 'doesntExist') return true
+  if (method === 'paginate' || method === 'simplePaginate' || method === 'cursorPaginate')
+    return { data: [], meta: { total: 0, perPage: 15, currentPage: 1, lastPage: 1 } }
+  return []
+}
+
+function attachBuilderHelpers<T>(value: T): T {
+  if (!value || typeof value !== 'object') return value
+  const obj = value as Record<string, unknown>
+  if (typeof obj.unless !== 'function' && (typeof obj.execute === 'function' || typeof obj.where === 'function' || typeof obj.toSQL === 'function')) {
+    Object.defineProperty(obj, 'unless', {
+      value(
+        this: unknown,
+        condition: unknown,
+        callback: (q: unknown, val: unknown) => unknown,
+        defaultCallback?: (q: unknown, val: unknown) => unknown,
+      ) {
+        const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(this) : condition
+        if (!resolved) {
+          const out = callback(this, resolved)
+          return out !== undefined ? out : this
+        }
+        if (typeof defaultCallback === 'function') {
+          const out = defaultCallback(this, resolved)
+          return out !== undefined ? out : this
+        }
+        return this
+      },
+      configurable: true,
+      writable: true,
+      enumerable: false,
+    })
+  }
+  return value
+}
+
+function wrapPretendQuery<T>(value: T): T {
+  if (!isPretending() || !value || typeof value !== 'object')
+    return attachBuilderHelpers(value)
+
+  const trackedBindings: unknown[] = []
+  const wrap = (target: object): object => {
+    attachBuilderHelpers(target)
+    const proxy: object = new Proxy(target, {
+      get(obj, prop) {
+        if (prop === 'then') return undefined
+        if (prop === 'unless') {
+          return (condition: unknown, callback: (q: unknown, val: unknown) => unknown, defaultCallback?: (q: unknown, val: unknown) => unknown) => {
+            const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(proxy) : condition
+            if (!resolved) {
+              const out = callback(proxy, resolved)
+              return out !== undefined ? out : proxy
+            }
+            if (typeof defaultCallback === 'function') {
+              const out = defaultCallback(proxy, resolved)
+              return out !== undefined ? out : proxy
+            }
+            return proxy
+          }
+        }
+        const member = Reflect.get(obj, prop, obj)
+        if (typeof member !== 'function') return member
+        const propName = typeof prop === 'string' ? prop : ''
+
+        if (PRETEND_TERMINALS.has(propName)) {
+          return (..._args: unknown[]) => {
+            const { sql, bindings } = extractBuilderSql(obj, trackedBindings)
+            if (sql) recordPretendedQuery(sql, bindings)
+            return Promise.resolve(pretendEmptyResult(propName))
+          }
+        }
+
+        return (...args: unknown[]) => {
+          if (propName === 'values' && args[0]) {
+            const rows = Array.isArray(args[0]) ? args[0] : [args[0]]
+            for (const row of rows) {
+              if (row && typeof row === 'object') trackedBindings.push(...Object.values(row as Record<string, unknown>))
+            }
+          }
+          else if (propName === 'set' && args[0] && typeof args[0] === 'object') {
+            trackedBindings.push(...Object.values(args[0] as Record<string, unknown>))
+          }
+          else if ((propName === 'where' || propName === 'orWhere' || propName === 'andWhere') && args.length >= 2) {
+            if (args.length === 2 && typeof args[0] === 'string') trackedBindings.push(args[1])
+            else if (args.length >= 3 && typeof args[0] === 'string') trackedBindings.push(args[2])
+          }
+          else if ((propName === 'whereIn' || propName === 'whereNotIn') && Array.isArray(args[1])) {
+            trackedBindings.push(...args[1])
+          }
+
+          const mappedArgs = args.map(arg => typeof arg === 'function'
+            ? function (this: unknown, ...inner: unknown[]) {
+                return Reflect.apply(arg, this, inner.map(v => v === obj ? proxy : v))
+              }
+            : arg)
+          const res = Reflect.apply(member, obj, mappedArgs)
+          if (res === obj) return proxy
+          if (res && typeof res === 'object' && !isPromise(res)
+            && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
+            return wrap(res)
+          return res
+        }
+      },
+    })
+    return proxy
+  }
+
+  return wrap(value as object) as T
+}
+
+function createPretendUnsafeHandle(query: string, params?: unknown[]): UnsafeReturn {
+  const bindings = Array.isArray(params) ? [...params] : []
+  let recorded = false
+  const recordOnce = () => {
+    if (!recorded) {
+      recorded = true
+      recordPretendedQuery(query, bindings)
+    }
+  }
+  const handle = {
+    sql: query,
+    toSQL: () => ({ sql: query, params: bindings }),
+    toParams: () => bindings,
+    execute: () => { recordOnce(); return Promise.resolve([]) },
+    get: () => { recordOnce(); return Promise.resolve([]) },
+    all: () => { recordOnce(); return Promise.resolve([]) },
+    run: () => { recordOnce(); return Promise.resolve({ changes: 0, affectedRows: 0 }) },
+    first: () => { recordOnce(); return Promise.resolve(undefined) },
+    executeTakeFirst: () => { recordOnce(); return Promise.resolve(undefined) },
+    then: (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
+      recordOnce()
+      return Promise.resolve([]).then(onFulfilled, onRejected)
+    },
+  }
+  return handle as unknown as UnsafeReturn
+}
+
+function wrapDbBuilder<T>(value: T): T {
+  if (isPretending())
+    return wrapPretendQuery(value)
+  return wrapBeforeQueryBuilder(guardTransactionQuery(attachBuilderHelpers(value)))
 }
 
 function selectFromDatabase(table: string): unknown {
@@ -2838,61 +3155,65 @@ function selectFromDatabase(table: string): unknown {
   const instance = dialect === 'sqlite' ? getDb() : getReadDb()
   if (usesDeferredSqliteSelect(table))
     return guardTransactionQuery(createDeferredSqliteSelect(instance, table))
-  return guardTransactionQuery(instance.selectFrom(table))
+  return wrapDbBuilder(instance.selectFrom(table))
 }
 
 function selectFromExplicitReadDatabase(table: string): unknown {
   const instance = getExplicitReadDb()
   if (usesDeferredSqliteSelect(table))
     return guardTransactionQuery(createDeferredSqliteSelect(instance, table))
-  return guardTransactionQuery(instance.selectFrom(table))
+  return wrapDbBuilder(instance.selectFrom(table))
 }
 
 function unsafeDatabase(query: string, params?: unknown[]): UnsafeReturn {
-  return guardTransactionQuery(getDb().unsafe(query, params)) as unknown as UnsafeReturn
+  if (isPretending())
+    return createPretendUnsafeHandle(query, params)
+  return wrapBeforeQueryBuilder(guardTransactionQuery(getDb().unsafe(query, params))) as unknown as UnsafeReturn
 }
 
 function unsafeExplicitReadDatabase(query: string, params?: unknown[]): UnsafeReturn {
-  return guardTransactionQuery(getExplicitReadDb().unsafe(query, params)) as unknown as UnsafeReturn
+  if (isPretending())
+    return createPretendUnsafeHandle(query, params)
+  return wrapBeforeQueryBuilder(guardTransactionQuery(getExplicitReadDb().unsafe(query, params))) as unknown as UnsafeReturn
 }
 
 function insertIntoDatabase(table: string): unknown {
-  markContextWrote()
-  return guardTransactionQuery(getDb().insertInto(table))
+  if (!isPretending()) markContextWrote()
+  return wrapDbBuilder(getDb().insertInto(table))
 }
 
 function updateTableDatabase(table: string): unknown {
-  markContextWrote()
-  return guardTransactionQuery(getDb().updateTable(table))
+  if (!isPretending()) markContextWrote()
+  return wrapDbBuilder(getDb().updateTable(table))
 }
 
 function deleteFromDatabase(table: string): unknown {
-  markContextWrote()
-  return guardTransactionQuery(getDb().deleteFrom(table))
+  if (!isPretending()) markContextWrote()
+  return wrapDbBuilder(getDb().deleteFrom(table))
 }
 
 function tableDatabase(table: string): unknown {
-  return guardTransactionQuery(getDb().table(table))
+  return wrapDbBuilder(getDb().table(table))
 }
 
 function selectDatabase(table: string, ...columns: string[]): unknown {
-  return guardTransactionQuery(getReadDb().select(table, ...columns))
+  return wrapDbBuilder(getReadDb().select(table, ...columns))
 }
 
 function selectFromSubDatabase(subquery: unknown, alias: string): unknown {
-  return guardTransactionQuery(getReadDb().selectFromSub(subquery as { toSQL: () => string }, alias))
+  return wrapDbBuilder(getReadDb().selectFromSub(subquery as { toSQL: () => string }, alias))
 }
 
 function tableExplicitReadDatabase(table: string): unknown {
-  return guardTransactionQuery(getExplicitReadDb().table(table))
+  return wrapDbBuilder(getExplicitReadDb().table(table))
 }
 
 function selectExplicitReadDatabase(table: string, ...columns: string[]): unknown {
-  return guardTransactionQuery(getExplicitReadDb().select(table, ...columns))
+  return wrapDbBuilder(getExplicitReadDb().select(table, ...columns))
 }
 
 function selectFromSubExplicitReadDatabase(subquery: unknown, alias: string): unknown {
-  return guardTransactionQuery(getExplicitReadDb().selectFromSub(subquery as { toSQL: () => string }, alias))
+  return wrapDbBuilder(getExplicitReadDb().selectFromSub(subquery as { toSQL: () => string }, alias))
 }
 
 /** A reusable decorator owns no connection until it is invoked. */
@@ -2937,7 +3258,12 @@ function forwardDatabaseMethod(prop: string | symbol, resolveInstance: () => Raw
     const instance = resolveInstance()
     if (typeof prop === 'string' && WRITE_ENTRY_POINTS.has(prop))
       markContextWrote()
-    return guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args))
+    if (prop === 'transaction' && hasBeforeQueryHooks()) {
+      return runBeforeQueryHooks().then(() =>
+        guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)),
+      )
+    }
+    return wrapBeforeQueryBuilder(guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)))
   }
 }
 
@@ -2952,6 +3278,7 @@ Object.defineProperties(db, {
   fn: { value: aggregateFunctions },
   insertInto: { value: insertIntoDatabase },
   isDestructiveCommandsProhibited: { value: isDestructiveCommandsProhibited },
+  pretend: { value: pretend },
   primary: { get: () => primaryDb },
   prohibitDestructiveCommands: { value: prohibitDestructiveCommands },
   read: { get: () => readDb },
@@ -2962,6 +3289,7 @@ Object.defineProperties(db, {
   transactional: { value: transactionalDatabase },
   unsafe: { value: unsafeDatabase },
   updateTable: { value: updateTableDatabase },
+  whenQueryingForLongerThan: { value: whenQueryingForLongerThan },
 })
 
 /** Laravel-style uppercase alias for `db` (`DB.prohibitDestructiveCommands(...)`, etc.). */

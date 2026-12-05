@@ -12,8 +12,8 @@
  */
 
 import type { CLI } from '@stacksjs/cli'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { intro, log, outro } from '@stacksjs/cli'
 import { config } from '@stacksjs/config'
@@ -251,4 +251,121 @@ export function storageBackup(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
     })
+
+  buddy
+    .command('storage:link', 'Create a symbolic link from public/storage to storage/app/public')
+    .option('--target <path>', 'Target directory to link to (default: storage/app/public)')
+    .option('--link <path>', 'Symbolic link location (default: public/storage)')
+    .option('--force', 'Replace an existing link or path', { default: false })
+    .option('--json', 'Output link result as JSON', { default: false })
+    .example('buddy storage:link')
+    .example('buddy storage:link --force')
+    .example('buddy storage:link --target storage/uploads --link public/uploads')
+    .action(async (options: { target?: string, link?: string, force?: boolean, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy storage:link')
+
+      try {
+        const result = createStorageLink({
+          target: options.target || undefined,
+          link: options.link || undefined,
+          force: Boolean(options.force),
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        if (result.status === 'already-linked')
+          log.info(`The [${result.link}] link already points to [${result.target}].`)
+        else
+          log.success(`The [${result.link}] link has been connected to [${result.target}].`)
+
+        await outro('Storage link ready', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        process.exit(ExitCode.FatalError)
+      }
+    })
+}
+
+export interface StorageLinkOptions {
+  cwd?: string
+  target?: string
+  link?: string
+  force?: boolean
+}
+
+export interface StorageLinkResult {
+  status: 'linked' | 'already-linked'
+  link: string
+  target: string
+}
+
+function pathExistsOrIsSymlink(filePath: string): boolean {
+  try {
+    lstatSync(filePath)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Create or verify the public storage symbolic link (`public/storage` ->
+ * `storage/app/public`). Idempotent when the link already points to the target,
+ * and supports `--force` to recreate an existing link or path.
+ */
+export function createStorageLink(options: StorageLinkOptions = {}): StorageLinkResult {
+  const cwd = options.cwd ?? process.cwd()
+  const rawTarget = options.target?.trim() || join('storage', 'app', 'public')
+  const rawLink = options.link?.trim() || join('public', 'storage')
+
+  const targetPath = isAbsolute(rawTarget) ? rawTarget : resolve(cwd, rawTarget)
+  const linkPath = isAbsolute(rawLink) ? rawLink : resolve(cwd, rawLink)
+
+  mkdirSync(targetPath, { recursive: true })
+  mkdirSync(dirname(linkPath), { recursive: true })
+
+  const canonicalTarget = realpathSync(targetPath)
+
+  if (pathExistsOrIsSymlink(linkPath)) {
+    const st = lstatSync(linkPath)
+    if (st.isSymbolicLink() && !options.force) {
+      const currentRaw = readlinkSync(linkPath)
+      const currentResolved = resolve(dirname(linkPath), currentRaw)
+      let currentCanonical = currentResolved
+      try {
+        currentCanonical = realpathSync(currentResolved)
+      }
+      catch {
+        // Dangling symlink; falls through to mismatch check
+      }
+      if (currentCanonical === canonicalTarget) {
+        return {
+          status: 'already-linked',
+          link: linkPath,
+          target: targetPath,
+        }
+      }
+    }
+
+    if (!options.force) {
+      throw new Error(`The [${linkPath}] path already exists. Pass --force to replace it.`)
+    }
+
+    rmSync(linkPath, { recursive: true, force: true })
+  }
+
+  const relativeTarget = relative(dirname(linkPath), targetPath) || targetPath
+  symlinkSync(relativeTarget, linkPath, 'dir')
+
+  return {
+    status: 'linked',
+    link: linkPath,
+    target: targetPath,
+  }
 }

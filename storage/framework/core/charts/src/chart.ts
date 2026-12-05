@@ -76,7 +76,9 @@ export class Chart {
   private boundKey = (e: KeyboardEvent) => this.handleKeyDown(e)
 
   constructor(target: HTMLCanvasElement | CanvasRenderingContext2D, config: ChartConfig) {
-    this.canvas = target instanceof HTMLCanvasElement ? target : target.canvas
+    this.canvas = (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement) ? target : (target as CanvasRenderingContext2D).canvas
+    // Destroy any existing Chart bound to the same canvas so observers, listeners, and tooltip elements never leak.
+    Chart.instances.get(this.canvas)?.destroy()
     const ctx = this.canvas.getContext('2d')
     if (!ctx)
       throw new Error('Chart: 2D canvas context unavailable')
@@ -394,7 +396,7 @@ export class Chart {
     datasets.forEach((ds, idx) => {
       const axis = ds.yAxisID === 'y1' && yAxis1 ? yAxis1 : yAxis
       if (ds.type === 'bar') {
-        this.drawBarSeries(plot, labels, [ds], yAxis, yAxis1)
+        this.drawBarSeries(plot, labels, [ds], yAxis, yAxis1, [idx])
         return
       }
 
@@ -482,7 +484,14 @@ export class Chart {
     this.drawBarSeries(plot, labels, datasets, yAxis, yAxis1)
   }
 
-  private drawBarSeries(plot: Box, labels: string[], datasets: ChartDataset[], yAxis: AxisLayout, yAxis1: AxisLayout | null): void {
+  private drawBarSeries(
+    plot: Box,
+    labels: string[],
+    datasets: ChartDataset[],
+    yAxis: AxisLayout,
+    yAxis1: AxisLayout | null,
+    datasetIndices?: number[],
+  ): void {
     const count = labels.length || (datasets[0]?.data.length ?? 0)
     if (count === 0)
       return
@@ -505,6 +514,7 @@ export class Chart {
       let negStack = 0
 
       datasets.forEach((ds, dsIdx) => {
+        const realDatasetIndex = datasetIndices?.[dsIdx] ?? dsIdx
         const axis = ds.yAxisID === 'y1' && yAxis1 ? yAxis1 : yAxis
         const value = ds.data[i] ?? 0
         const baseValue = stacked ? (value >= 0 ? posStack : negStack) : 0
@@ -517,8 +527,8 @@ export class Chart {
         const h = Math.abs(yTop - yBase)
 
         const color = Array.isArray(ds.backgroundColor)
-          ? ds.backgroundColor[i] ?? paletteColor(dsIdx)
-          : (typeof ds.backgroundColor === 'string' ? ds.backgroundColor : paletteColor(dsIdx))
+          ? ds.backgroundColor[i] ?? paletteColor(realDatasetIndex)
+          : (typeof ds.backgroundColor === 'string' ? ds.backgroundColor : paletteColor(realDatasetIndex))
         this.ctx.fillStyle = color
         this.ctx.fillRect(x, y, Math.max(1, barWidth - 2), h)
 
@@ -535,7 +545,7 @@ export class Chart {
         }
 
         this.hitItems.push({
-          datasetIndex: dsIdx,
+          datasetIndex: realDatasetIndex,
           dataIndex: i,
           x: x + barWidth / 2,
           y,
@@ -643,12 +653,18 @@ export class Chart {
 
   private layoutLegend(width: number, _height: number): { w: number, h: number, position: 'top' | 'right' | 'bottom' | 'left' | 'none' } {
     const cfg = this.options.plugins?.legend
-    if (cfg?.display === false || !this.data.datasets.some(d => d.label))
+    const isRadial = this.type === 'pie' || this.type === 'doughnut'
+    const sliceLabels = this.data.labels ?? []
+    const hasLegendItems = isRadial
+      ? sliceLabels.length > 0
+      : this.data.datasets.some(d => d.label)
+    if (cfg?.display === false || !hasLegendItems)
       return { w: 0, h: 0, position: 'none' }
     const position = cfg?.position ?? 'top'
     if (position === 'left' || position === 'right')
       return { w: 100, h: 0, position }
-    return { w: 0, h: Math.max(24, Math.ceil(this.data.datasets.length / 4) * 18 + 8), position }
+    const itemCount = isRadial ? sliceLabels.length : this.data.datasets.length
+    return { w: 0, h: Math.max(24, Math.ceil(itemCount / 4) * 18 + 8), position }
   }
 
   private drawLegend(legend: ReturnType<Chart['layoutLegend']>, datasets: ChartDataset[], labels?: string[]): void {

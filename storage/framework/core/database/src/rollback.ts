@@ -14,7 +14,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { assertSafeIdentifier, toDialectPlaceholders } from '@stacksjs/query-builder'
 import { assertDestructiveCommandAllowed } from './destructive-commands'
 import { resolveMigrationDirectory } from './migration-path'
@@ -151,7 +151,13 @@ export function splitSqlStatements(sql: string): string[] {
 
     if (inBacktick) {
       current += ch
-      if (ch === '`') inBacktick = false
+      if (ch === '`' && next === '`') {
+        current += next
+        i++
+      }
+      else if (ch === '`') {
+        inBacktick = false
+      }
       continue
     }
 
@@ -185,12 +191,15 @@ export function splitSqlStatements(sql: string): string[] {
       continue
     }
 
-    // Track BEGIN ... END blocks (e.g. CREATE TRIGGER ... BEGIN ...; END;)
+    // Track BEGIN ... END and nested CASE ... END blocks (e.g. CREATE TRIGGER ... BEGIN ...; END;)
     if (/[a-z]/i.test(ch)) {
       const prevChar = i > 0 ? sql[i - 1]! : ' '
       if (!/[a-z0-9_]/i.test(prevChar)) {
         const rest = sql.slice(i)
         if (/^BEGIN\b/i.test(rest) && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(current)) {
+          beginDepth++
+        }
+        else if (/^CASE\b/i.test(rest) && beginDepth > 0) {
           beginDepth++
         }
         else if (/^END\b/i.test(rest) && beginDepth > 0) {
@@ -252,7 +261,7 @@ export function extractCreatedTables(sqlContent: string): string[] {
  * present; otherwise safely generates `DROP TABLE IF EXISTS <table>` for every
  * `CREATE TABLE` in reverse creation order.
  */
-export function extractDownStatements(sqlContent: string): string[] {
+export function extractDownStatements(sqlContent: string, dialect: string = getDatabaseDialect()): string[] {
   const match = DOWN_SECTION_MARKER.exec(sqlContent)
   if (match) {
     const downSql = sqlContent.slice(match.index + match[0].length).trim()
@@ -262,11 +271,13 @@ export function extractDownStatements(sqlContent: string): string[] {
   const createdTables = extractCreatedTables(sqlContent)
   if (createdTables.length === 0) return []
 
+  const isMysql = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess'
   return [...createdTables]
     .reverse()
     .map((table) => {
       assertSafeIdentifier(table, { context: 'rollback drop table' })
-      return `DROP TABLE IF EXISTS ${table}`
+      const quoted = isMysql ? `\`${table.replace(/`/g, '``')}\`` : `"${table.replace(/"/g, '""')}"`
+      return `DROP TABLE IF EXISTS ${quoted}`
     })
 }
 
@@ -376,12 +387,23 @@ export async function recordMigrationBatch(migrations: string[], batch?: number)
   return targetBatch
 }
 
-function findMigrationFilePath(dir: string, migrationName: string): string | null {
-  const direct = join(dir, migrationName)
-  if (existsSync(direct)) return direct
+export function findMigrationFilePath(dir: string, migrationName: string): string | null {
+  if (!migrationName || migrationName.includes('\0')) return null
+  const root = resolve(dir)
+  const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`
+
+  const tryCandidate = (name: string): string | null => {
+    const candidate = resolve(root, name)
+    if (!candidate.startsWith(rootPrefix))
+      return null
+    return existsSync(candidate) ? candidate : null
+  }
+
+  const direct = tryCandidate(migrationName)
+  if (direct) return direct
   if (!migrationName.endsWith('.sql')) {
-    const withSql = join(dir, `${migrationName}.sql`)
-    if (existsSync(withSql)) return withSql
+    const withSql = tryCandidate(`${migrationName}.sql`)
+    if (withSql) return withSql
   }
   return null
 }
@@ -414,7 +436,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     targets = applied.filter(row => row.batch === targetBatch)
   }
 
-  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory()
+  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory(getDatabaseDialect())
   const pretendMode = Boolean(options.pretend)
   const rolledBack: string[] = []
   const statements: RollbackStatement[] = []

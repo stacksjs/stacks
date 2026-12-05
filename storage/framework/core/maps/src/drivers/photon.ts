@@ -1,5 +1,5 @@
 import type { GeocodeOptions, GeocodingDriver, GeocodingResult, GeocodingSuggestion, LatLng, PlaceType } from '../types'
-import { getJson } from '../http'
+import { createTtlCache, getJson } from '../http'
 
 /**
  * Photon (Komoot): keyless, built on OpenStreetMap, and made for
@@ -11,6 +11,10 @@ export interface PhotonDriverOptions {
   /** A self-hosted instance. @default 'https://photon.komoot.io' */
   url?: string
   fetch?: typeof fetch
+  /** Cache TTL in milliseconds (0 to disable). @default 60000 */
+  cacheTtlMs?: number
+  /** Maximum cached entries. @default 256 */
+  cacheMaxEntries?: number
 }
 
 interface PhotonFeature {
@@ -45,8 +49,18 @@ function toResult(feature: PhotonFeature): GeocodingResult | null {
 
 export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver {
   const base = (options.url ?? 'https://photon.komoot.io').replace(/\/+$/, '')
-  const params = (url: URL, opts: GeocodeOptions) => {
-    url.searchParams.set('limit', String(opts.limit ?? 5))
+  const cacheTtlMs = options.cacheTtlMs ?? 60_000
+  const cache = cacheTtlMs > 0
+    ? createTtlCache<string, unknown>({ ttlMs: cacheTtlMs, maxEntries: options.cacheMaxEntries ?? 256 })
+    : undefined
+
+  const params = (url: URL, opts: GeocodeOptions, defaultLimit: number) => {
+    const requestedLimit = opts.limit ?? defaultLimit
+    const hasCountries = Boolean(opts.countries?.length)
+    // Photon does not natively support ISO country filtering; overfetch intelligently
+    // when countries are specified so server truncation doesn't drop matching entries.
+    const fetchLimit = hasCountries ? Math.min(50, Math.max(requestedLimit * 5, 25)) : requestedLimit
+    url.searchParams.set('limit', String(fetchLimit))
     if (opts.language)
       url.searchParams.set('lang', opts.language)
     if (opts.proximity) {
@@ -56,19 +70,25 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
     if (opts.bbox)
       url.searchParams.set('bbox', opts.bbox.join(','))
   }
-  const features = async (url: URL, opts: GeocodeOptions): Promise<GeocodingResult[]> => {
-    const body = await getJson<{ features?: PhotonFeature[] }>('photon', url, { signal: opts.signal, fetch: options.fetch })
+  const features = async (url: URL, opts: GeocodeOptions, defaultLimit: number): Promise<GeocodingResult[]> => {
+    const body = await getJson<{ features?: PhotonFeature[] }>('photon', url, { signal: opts.signal, fetch: options.fetch, cache, cacheTtlMs })
     const results = (body.features ?? []).map(toResult).filter((r): r is GeocodingResult => r !== null)
     const countries = opts.countries?.map(c => c.toUpperCase())
-    return countries?.length ? results.filter(r => countries.includes(String(r.properties?.countrycode ?? '').toUpperCase())) : results
+    const requestedLimit = opts.limit ?? defaultLimit
+    if (countries?.length) {
+      return results
+        .filter(r => countries.includes(String(r.properties?.countrycode ?? '').toUpperCase()))
+        .slice(0, requestedLimit)
+    }
+    return results.slice(0, requestedLimit)
   }
   const search = async (query: string, opts: GeocodeOptions) => {
     if (!query.trim())
       return []
     const url = new URL(`${base}/api`)
     url.searchParams.set('q', query)
-    params(url, opts)
-    return await features(url, opts)
+    params(url, opts, 5)
+    return await features(url, opts, 5)
   }
   return {
     name: 'photon',
@@ -85,10 +105,8 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
       const url = new URL(`${base}/reverse`)
       url.searchParams.set('lat', String(point.lat))
       url.searchParams.set('lon', String(point.lng))
-      url.searchParams.set('limit', String(opts.limit ?? 1))
-      if (opts.language)
-        url.searchParams.set('lang', opts.language)
-      return await features(url, opts)
+      params(url, opts, 1)
+      return await features(url, opts, 1)
     },
   }
 }

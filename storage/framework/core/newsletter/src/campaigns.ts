@@ -1,6 +1,18 @@
-import type { CampaignStatus, CreateCampaignInput, SendCampaignOptions } from './types'
+import type { DeliveryVariant } from './delivery'
+import type { ResolveCampaignRecipientsOptions } from './segments'
+import type {
+  CampaignRecipient,
+  CampaignStats,
+  CampaignStatus,
+  CampaignVariantInput,
+  CreateCampaignInput,
+  SendCampaignOptions,
+} from './types'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { allocateDeliveryVariant } from './delivery'
 import { lists } from './lists'
+import { normalizeSegmentFilter, resolveCampaignRecipients } from './segments'
+import { normalizeEmail } from './subscriptions'
 
 /**
  * Campaign CRUD + dispatch.
@@ -285,11 +297,89 @@ export function shouldRunScheduledCampaign(
     && currentTime === expectedTime
 }
 
+export interface ResolvedCampaignVariant extends CampaignVariantInput, DeliveryVariant {
+  id: string | number
+}
+
+function normalizeCampaignVariants(variants: CampaignVariantInput[]): ResolvedCampaignVariant[] {
+  const normalized = variants.map((variant, index) => ({
+    ...variant,
+    id: variant.id ?? (variant.name || `variant-${index + 1}`),
+  }))
+  // Validate allocations immediately using delivery's canonical allocator.
+  allocateDeliveryVariant('validate', normalized)
+  return normalized
+}
+
+/**
+ * Deterministically assign an A/B campaign variant to a recipient using
+ * `allocateDeliveryVariant` from `delivery.ts`.
+ */
+export function assignCampaignVariant(
+  campaignId: number,
+  recipientKey: string,
+  variants: CampaignVariantInput[],
+): ResolvedCampaignVariant {
+  const normalized = normalizeCampaignVariants(variants)
+  const chosen = allocateDeliveryVariant(`${campaignId}:${normalizeEmail(recipientKey)}`, normalized)
+  return normalized.find(variant => variant.id === chosen.id) ?? normalized[0]!
+}
+
+/** Assign every campaign recipient to an A/B variant deterministically. */
+export function allocateCampaignRecipients(
+  campaignId: number,
+  recipients: CampaignRecipient[],
+  variants: CampaignVariantInput[],
+): Array<{ recipient: CampaignRecipient, variant: ResolvedCampaignVariant }> {
+  const normalized = normalizeCampaignVariants(variants)
+  return recipients.map(recipient => ({
+    recipient,
+    variant: assignCampaignVariant(campaignId, recipient.email, normalized),
+  }))
+}
+
+/** Extract stored A/B variants from a campaign row's `channel_settings` JSON. */
+export function campaignVariantsFromRow(campaign: CampaignLike | null | undefined): ResolvedCampaignVariant[] {
+  const raw = campaignValue(campaign, 'channel_settings', 'channelSettings')
+  if (!raw)
+    return []
+  let parsed: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw)
+    }
+    catch {
+      return []
+    }
+  }
+  if (!parsed || typeof parsed !== 'object')
+    return []
+  const variants = (parsed as { variants?: unknown }).variants
+  if (!Array.isArray(variants) || variants.length === 0)
+    return []
+  return variants.map((variant, index) => {
+    const item = variant as CampaignVariantInput
+    return {
+      ...item,
+      id: item.id ?? (item.name || `variant-${index + 1}`),
+    }
+  })
+}
+
+function hasSegmentInput(input: Partial<CreateCampaignInput>): boolean {
+  return Boolean(
+    input.segment
+    || (input.tags && input.tags.length > 0)
+    || (input.excludeListIds && input.excludeListIds.length > 0)
+    || (input.excludeTags && input.excludeTags.length > 0),
+  )
+}
+
 export function campaignCreateData(
   input: CreateCampaignInput,
   emailListId: number,
 ): Record<string, CampaignWriteValue> {
-  return {
+  const data: Record<string, CampaignWriteValue> = {
     name: input.name,
     description: input.description ?? null,
     type: 'email',
@@ -303,6 +393,26 @@ export function campaignCreateData(
     scheduled_at: input.scheduledAt ?? null,
     sent_count: 0,
   }
+
+  if (hasSegmentInput(input)) {
+    const segment = normalizeSegmentFilter({
+      segment: input.segment,
+      tags: input.tags,
+      excludeListIds: input.excludeListIds,
+      excludeTags: input.excludeTags,
+    })
+    data.segment_definition = JSON.stringify(segment)
+  }
+
+  if (input.variants && input.variants.length > 0) {
+    const normalized = normalizeCampaignVariants(input.variants)
+    data.channel_settings = JSON.stringify({ variants: normalized })
+  }
+
+  if (input.experimentMetric !== undefined)
+    data.experiment_metric = input.experimentMetric
+
+  return data
 }
 
 export function campaignUpdateData(
@@ -331,28 +441,356 @@ export function campaignUpdateData(
     data.scheduled_at = patch.scheduledAt || null
     data.status = patch.scheduledAt ? 'scheduled' : 'draft'
   }
+  if (hasSegmentInput(patch)) {
+    const segment = normalizeSegmentFilter({
+      segment: patch.segment,
+      tags: patch.tags,
+      excludeListIds: patch.excludeListIds,
+      excludeTags: patch.excludeTags,
+    })
+    data.segment_definition = JSON.stringify(segment)
+  }
+  if (patch.variants !== undefined) {
+    data.channel_settings = patch.variants.length > 0
+      ? JSON.stringify({ variants: normalizeCampaignVariants(patch.variants) })
+      : JSON.stringify({})
+  }
+  if (patch.experimentMetric !== undefined)
+    data.experiment_metric = patch.experimentMetric
 
   return data
 }
 
 /**
- * A campaign row as callers use it.
+ * A plain campaign row returned by `db.selectFrom('campaigns')`.
  *
- * Same reason as `EmailListRow`: the models arrive through
- * `await import(...)`, so there is nothing to infer a return type
- * from, and the published types said `Promise<void>` - which made
- * `campaigns.create()` useless to anyone who needed the new campaign's id in
- * order to send it.
+ * Updates go through `campaigns.update(id, patch)`, not a method on the row.
  */
 export interface CampaignRow {
   id: number
+  uuid?: string
   name: string
   subject?: string | null
+  template?: string | null
+  text?: string | null
   status: string
+  email_list_id?: number | null
   scheduled_at?: string | null
+  sent_at?: string | null
   sent_count?: number
-  update: (data: Record<string, unknown>) => Promise<unknown>
+  segment_definition?: string | null
+  channel_settings?: string | null
+  experiment_metric?: string | null
+  created_at?: string | null
+  updated_at?: string | null
   [key: string]: unknown
+}
+
+export interface ResumeCampaignOptions extends SendCampaignOptions {
+  /** Set false to update campaign state without dispatching a queue job. Default true. */
+  dispatch?: boolean
+}
+
+/**
+ * Pause an active (`sending`) or `scheduled` campaign. Calling on an already
+ * `paused` campaign is an idempotent no-op.
+ */
+export async function pauseCampaign(id: number): Promise<CampaignRow | undefined> {
+  const campaign = await campaigns.find(id)
+  if (!campaign)
+    throw new Error(`[newsletter] Campaign ${id} not found`)
+  if (campaign.status === 'paused')
+    return campaign
+  if (campaign.status !== 'sending' && campaign.status !== 'scheduled')
+    throw new Error(`[newsletter] Campaign ${id} in status '${campaign.status}' cannot be paused`)
+
+  const previous = campaignDeliverySnapshot(campaign)
+  const target: CampaignDeliveryTarget = {
+    status: 'paused',
+    scheduledAt: previous.scheduledAt,
+    updatedAt: sqlDateTime(),
+    attemptId: crypto.randomUUID(),
+  }
+  await transitionCampaignDelivery(id, previous, target)
+  return campaigns.find(id)
+}
+
+/**
+ * Resume a `paused` campaign: restores `'scheduled'` if `scheduled_at` is still
+ * in the future, otherwise moves back to `'sending'` and dispatches delivery.
+ */
+export async function resumeCampaign(
+  id: number,
+  options: ResumeCampaignOptions = {},
+): Promise<{ ok: true, campaignId: number, status: 'sending' | 'scheduled', scheduledAt: string | null }> {
+  const campaign = await campaigns.find(id)
+  if (!campaign)
+    throw new Error(`[newsletter] Campaign ${id} not found`)
+  if (campaign.status !== 'paused')
+    throw new Error(`[newsletter] Campaign ${id} in status '${campaign.status}' is not paused`)
+
+  const previous = campaignDeliverySnapshot(campaign)
+  const scheduledDate = previous.scheduledAt ? parseSqlDateTime(previous.scheduledAt) ?? new Date(previous.scheduledAt) : null
+  const delaySeconds = scheduledDate && Number.isFinite(scheduledDate.getTime())
+    ? Math.max(0, Math.floor((scheduledDate.getTime() - Date.now()) / 1000))
+    : 0
+  const nextStatus: 'sending' | 'scheduled' = delaySeconds > 0 ? 'scheduled' : 'sending'
+  const scheduledAtSql = delaySeconds > 0 && scheduledDate ? sqlDateTime(scheduledDate) : previous.scheduledAt
+
+  const target: CampaignDeliveryTarget = {
+    status: nextStatus,
+    scheduledAt: scheduledAtSql,
+    updatedAt: sqlDateTime(),
+    attemptId: crypto.randomUUID(),
+  }
+
+  await transitionCampaignDelivery(id, previous, target)
+  if (options.dispatch !== false) {
+    await dispatchCampaign(
+      id,
+      target,
+      previous,
+      options,
+      nextStatus === 'scheduled' && scheduledAtSql ? scheduledAtSql : undefined,
+      delaySeconds,
+    )
+  }
+
+  return { ok: true, campaignId: id, status: nextStatus, scheduledAt: scheduledAtSql }
+}
+
+interface CampaignSendRecord {
+  id: number
+  campaign_id: number
+  subscriber_id?: number | null
+  recipient: string
+  status: string
+  sent_at?: string | null
+  delivered_at?: string | null
+  opened_at?: string | null
+  clicked_at?: string | null
+  failed_at?: string | null
+  metadata?: string | Record<string, unknown> | null
+}
+
+function parseSendMetadata(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw))
+    return { ...(raw as Record<string, unknown>) }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        return parsed as Record<string, unknown>
+    }
+    catch {
+      return {}
+    }
+  }
+  return {}
+}
+
+async function findCampaignSend(input: {
+  campaignId: number
+  sendId?: number
+  recipient?: string
+  subscriberId?: number
+}): Promise<CampaignSendRecord | undefined> {
+  if (input.sendId !== undefined) {
+    return await db
+      .selectFrom('campaign_sends')
+      .selectAll()
+      .where('id', '=', input.sendId)
+      .where('campaign_id', '=', input.campaignId)
+      .executeTakeFirst() as CampaignSendRecord | undefined
+  }
+  if (input.subscriberId !== undefined) {
+    return await db
+      .selectFrom('campaign_sends')
+      .selectAll()
+      .where('campaign_id', '=', input.campaignId)
+      .where('subscriber_id', '=', input.subscriberId)
+      .executeTakeFirst() as CampaignSendRecord | undefined
+  }
+  if (input.recipient) {
+    const normalized = normalizeEmail(input.recipient)
+    const helpers = sqlHelpers(getDatabaseDialect())
+    const rows = await db.unsafe(
+      `SELECT * FROM campaign_sends WHERE campaign_id = ${helpers.param(1)} AND lower(recipient) = ${helpers.param(2)} LIMIT 1`,
+      [input.campaignId, normalized],
+    ) as unknown as CampaignSendRecord[]
+    return rows[0]
+  }
+  return undefined
+}
+
+export interface RecordCampaignOpenInput {
+  campaignId: number
+  sendId?: number
+  recipient?: string
+  subscriberId?: number
+  openedAt?: Date | string
+}
+
+/**
+ * Record an email open event for a campaign send.
+ * Stamps `opened_at` on the first open and increments `metadata.openCount` on every open.
+ */
+export async function recordCampaignOpen(
+  input: RecordCampaignOpenInput,
+): Promise<{ ok: boolean, firstOpen: boolean, sendId?: number, openCount?: number }> {
+  const row = await findCampaignSend(input)
+  if (!row)
+    return { ok: false, firstOpen: false }
+
+  const atDate = input.openedAt instanceof Date
+    ? input.openedAt
+    : input.openedAt
+      ? new Date(input.openedAt)
+      : new Date()
+  const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
+  const metadata = parseSendMetadata(row.metadata)
+  const prevCount = typeof metadata.openCount === 'number' ? metadata.openCount : (row.opened_at ? 1 : 0)
+  const nextCount = prevCount + 1
+  const firstOpen = !row.opened_at
+
+  metadata.openCount = nextCount
+  metadata.lastOpenedAt = atSql
+
+  await db
+    .updateTable('campaign_sends')
+    .set({
+      ...(firstOpen ? { opened_at: atSql } : {}),
+      metadata: JSON.stringify(metadata),
+      updated_at: sqlDateTime(),
+    } as never)
+    .where('id', '=', Number(row.id))
+    .execute()
+
+  return { ok: true, firstOpen, sendId: Number(row.id), openCount: nextCount }
+}
+
+export interface RecordCampaignClickInput {
+  campaignId: number
+  sendId?: number
+  recipient?: string
+  subscriberId?: number
+  url?: string
+  clickedAt?: Date | string
+}
+
+/**
+ * Record a link click event for a campaign send.
+ * Stamps `clicked_at` on the first click and records click counts + URLs in `metadata`.
+ */
+export async function recordCampaignClick(
+  input: RecordCampaignClickInput,
+): Promise<{ ok: boolean, firstClick: boolean, sendId?: number, clickCount?: number }> {
+  const row = await findCampaignSend(input)
+  if (!row)
+    return { ok: false, firstClick: false }
+
+  const atDate = input.clickedAt instanceof Date
+    ? input.clickedAt
+    : input.clickedAt
+      ? new Date(input.clickedAt)
+      : new Date()
+  const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
+  const metadata = parseSendMetadata(row.metadata)
+  const prevCount = typeof metadata.clickCount === 'number' ? metadata.clickCount : (row.clicked_at ? 1 : 0)
+  const nextCount = prevCount + 1
+  const firstClick = !row.clicked_at
+
+  metadata.clickCount = nextCount
+  metadata.lastClickedAt = atSql
+  if (input.url) {
+    const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
+    urls.push(input.url)
+    metadata.clickedUrls = urls
+  }
+
+  await db
+    .updateTable('campaign_sends')
+    .set({
+      ...(firstClick ? { clicked_at: atSql } : {}),
+      metadata: JSON.stringify(metadata),
+      updated_at: sqlDateTime(),
+    } as never)
+    .where('id', '=', Number(row.id))
+    .execute()
+
+  return { ok: true, firstClick, sendId: Number(row.id), clickCount: nextCount }
+}
+
+/**
+ * Compute aggregate delivery and engagement statistics for a campaign from
+ * `campaign_sends`.
+ */
+export async function campaignStats(campaignId: number): Promise<CampaignStats> {
+  const rows = await db
+    .selectFrom('campaign_sends')
+    .selectAll()
+    .where('campaign_id', '=', campaignId)
+    .execute() as CampaignSendRecord[]
+
+  let sent = 0
+  let delivered = 0
+  let opens = 0
+  let uniqueOpens = 0
+  let clicks = 0
+  let uniqueClicks = 0
+  let bounces = 0
+  let complaints = 0
+  let unsubscribes = 0
+
+  for (const row of rows) {
+    const status = String(row.status || '').toLowerCase()
+    const metadata = parseSendMetadata(row.metadata)
+
+    if (['sent', 'delivered', 'bounced', 'complained'].includes(status) || row.sent_at != null)
+      sent++
+    if (status === 'delivered' || row.delivered_at != null)
+      delivered++
+    if (status === 'bounced')
+      bounces++
+    if (status === 'complained')
+      complaints++
+    if (metadata.unsubscribed === true || status === 'suppressed')
+      unsubscribes++
+
+    const rowOpenCount = typeof metadata.openCount === 'number'
+      ? metadata.openCount
+      : row.opened_at != null ? 1 : 0
+    if (row.opened_at != null || rowOpenCount > 0) {
+      uniqueOpens++
+      opens += rowOpenCount
+    }
+
+    const rowClickCount = typeof metadata.clickCount === 'number'
+      ? metadata.clickCount
+      : row.clicked_at != null ? 1 : 0
+    if (row.clicked_at != null || rowClickCount > 0) {
+      uniqueClicks++
+      clicks += rowClickCount
+    }
+  }
+
+  const denominator = delivered > 0 ? delivered : Math.max(0, sent - bounces)
+  const openRate = denominator > 0 ? Number((uniqueOpens / denominator).toFixed(4)) : 0
+  const clickRate = denominator > 0 ? Number((uniqueClicks / denominator).toFixed(4)) : 0
+
+  return {
+    sent,
+    delivered,
+    opens,
+    uniqueOpens,
+    clicks,
+    uniqueClicks,
+    openRate,
+    clickRate,
+    bounces,
+    complaints,
+    unsubscribes,
+  }
 }
 
 export const campaigns = {
@@ -387,7 +825,7 @@ export const campaigns = {
     const campaign = await campaigns.find(id)
     if (!campaign)
       throw new Error(`[newsletter] Campaign ${id} not found`)
-    if (campaign.status !== 'draft' && campaign.status !== 'scheduled')
+    if (campaign.status !== 'draft' && campaign.status !== 'scheduled' && campaign.status !== 'paused')
       throw new Error(`[newsletter] Cannot edit campaign in status '${campaign.status}'`)
     const shouldResolveList = patch.emailListId !== undefined || patch.emailListSlug !== undefined
     const emailListId = shouldResolveList
@@ -402,6 +840,26 @@ export const campaigns = {
         .execute()
     }
     return campaigns.find(id)
+  },
+
+  /** Resolve eligible segmented recipients for a campaign (and allocate variants when configured). */
+  async recipients(
+    id: number,
+    options: ResolveCampaignRecipientsOptions = {},
+  ): Promise<Array<CampaignRecipient & { variant?: ResolvedCampaignVariant }>> {
+    const campaign = await campaigns.find(id)
+    if (!campaign)
+      throw new Error(`[newsletter] Campaign ${id} not found`)
+
+    const resolved = await resolveCampaignRecipients(campaign, options)
+    const variants = campaignVariantsFromRow(campaign)
+    if (variants.length === 0)
+      return resolved
+
+    return resolved.map(recipient => ({
+      ...recipient,
+      variant: assignCampaignVariant(id, recipient.email, variants),
+    }))
   },
 
   /** Move a draft straight into the queue. */
@@ -427,8 +885,8 @@ export const campaigns = {
   },
 
   /**
-   * Persist a `scheduled_at` and dispatch the job with a delay computed
-   * from now. If the time is in the past, falls back to immediate send.
+   * Persist a `scheduled_at` using `sqlDateTime()` and dispatch the job with a
+   * delay computed from now. If the time is in the past, falls back to immediate send.
    */
   async schedule(id: number, scheduledAt: Date | string, options: SendCampaignOptions = {}) {
     const campaign = await campaigns.find(id)
@@ -442,12 +900,12 @@ export const campaigns = {
       throw new Error('[newsletter] scheduledAt must be a valid date')
 
     const delaySeconds = Math.max(0, Math.floor((at.getTime() - Date.now()) / 1000))
-    const scheduledAtIso = at.toISOString()
+    const scheduledAtSql = sqlDateTime(at)
 
     const previous = campaignDeliverySnapshot(campaign)
     const target: CampaignDeliveryTarget = {
       status: delaySeconds === 0 ? 'sending' : 'scheduled',
-      scheduledAt: scheduledAtIso,
+      scheduledAt: scheduledAtSql,
       updatedAt: sqlDateTime(),
       attemptId: crypto.randomUUID(),
     }
@@ -458,12 +916,16 @@ export const campaigns = {
       target,
       previous,
       options,
-      delaySeconds > 0 ? scheduledAtIso : undefined,
+      delaySeconds > 0 ? scheduledAtSql : undefined,
       delaySeconds,
     )
 
-    return { ok: true, campaignId: id, scheduledAt: scheduledAtIso }
+    return { ok: true, campaignId: id, scheduledAt: scheduledAtSql }
   },
+
+  pause: pauseCampaign,
+  resume: resumeCampaign,
+  stats: campaignStats,
 
   async cancel(id: number) {
     const campaign = await campaigns.find(id)

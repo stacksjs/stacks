@@ -1,5 +1,5 @@
 import type { TinkerValue } from './serialize'
-import type { TinkerEvaluation, TinkerFrame, TinkerSessionInfo } from './session'
+import type { TinkerEvaluation, TinkerFrame, TinkerPanel, TinkerSession, TinkerSessionInfo } from './session'
 import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -41,6 +41,21 @@ export interface TinkerConfig {
   /** Also show the queries and log lines each line produced */
   verbose?: boolean
 }
+
+export const REPL_DOT_COMMANDS = [
+  '.help',
+  '.exit',
+  '.models',
+  '.routes',
+  '.schema',
+  '.sql',
+  '.panels',
+  '.reset',
+  '.reload',
+  '.editor',
+  '.clear',
+  '.clear-history',
+] as const
 
 /**
  * Get the path to the tinker history file.
@@ -112,12 +127,31 @@ function buildBanner(info: TinkerSessionInfo): string {
   lines.push(
     '',
     '  \x1B[2mDeclarations persist between lines. A query needs no await: User.first() is the row.',
-    '  dump(value) inspects, dd(value) inspects and stops.',
+    '  dump(value) inspects, dd(value) inspects and stops. Tab completes names and members.',
     '  .help for commands, .exit or Ctrl+D to leave.\x1B[0m',
     '',
     '',
   )
   return lines.join('\n')
+}
+
+export function buildReplHelpText(): string {
+  return [
+    '  .models            list registered models and their tables',
+    '  .routes            list registered application routes',
+    '  .schema [table]    inspect database tables, columns, and row counts',
+    '  .sql <query>       run a raw SQL query against the active database',
+    '  .panels            show app, services, runtime, and driver panels',
+    '  .reset             clear user-declared session variables',
+    '  .reload            reload .tinkerbelle/driver.{ts,js}',
+    '  .editor            enter multiline editor mode (.end or Ctrl+D to run, .cancel to abort)',
+    '  .clear             clear the terminal screen',
+    '  .clear-history     wipe the persisted tinker history file',
+    '  .help              show this command list',
+    '  .exit              leave the session',
+    '  dump(v), dd(v)     inspect a value; dd also stops the line',
+    '',
+  ].join('\n')
 }
 
 /** Write to the terminal directly. The session captures `process.stdout`, so the REPL's own output must not go through it. */
@@ -187,6 +221,175 @@ export function renderValue(value: TinkerValue, indent = ''): string {
   }
 }
 
+function formatPanelsForTerminal(panels: TinkerPanel[]): string {
+  if (!panels.length)
+    return '  No panels available.\n'
+  const lines: string[] = []
+  for (const panel of panels) {
+    lines.push(`  \x1B[36m${panel.title}\x1B[0m`)
+    for (const section of panel.sections) {
+      if (section.title)
+        lines.push(`    \x1B[1m${section.title}\x1B[0m`)
+      const width = section.rows.reduce((max, [k]) => Math.max(max, k.length), 0)
+      for (const [key, value] of section.rows)
+        lines.push(`      ${key.padEnd(width)}  ${value}`)
+    }
+  }
+  return `${lines.join('\n')}\n`
+}
+
+/**
+ * Build a Node/Bun `readline` completer backed by `session.complete()`.
+ */
+export function buildReplCompleter(session: Pick<TinkerSession, 'complete'>): (line: string) => [string[], string] {
+  return (line: string): [string[], string] => {
+    const trimmed = line.trimStart()
+    if (trimmed.startsWith('.') && !trimmed.includes(' ')) {
+      const hits = REPL_DOT_COMMANDS.filter(cmd => cmd.startsWith(trimmed))
+      return [hits.length ? [...hits] : [...REPL_DOT_COMMANDS], trimmed]
+    }
+
+    const items = session.complete(line)
+    const dotMatch = /\.([A-Z_$][\w$]*)?$/i.exec(line)
+    if (dotMatch) {
+      const memberPrefix = dotMatch[1] ?? ''
+      return [items.map(item => item.label), memberPrefix]
+    }
+
+    const identMatch = /([A-Z_$][\w$]*)$/i.exec(line)
+    const prefix = identMatch ? identMatch[1]! : ''
+    return [items.map(item => item.label), prefix]
+  }
+}
+
+export type ReplDotCommandOutcome = 'continue' | 'exit' | 'editor'
+
+/**
+ * Execute an interactive REPL dot-command (e.g. `.models`, `.routes`, `.schema`, `.sql`, `.panels`, `.reset`, `.reload`, `.editor`, `.clear`, `.clear-history`, `.help`, `.exit`).
+ */
+export async function executeReplDotCommand(
+  trimmed: string,
+  session: TinkerSession,
+  config: TinkerConfig,
+  write: (text: string, fd?: 1 | 2) => void = terminal,
+): Promise<ReplDotCommandOutcome> {
+  if (trimmed === '.exit')
+    return 'exit'
+
+  if (trimmed === '.editor') {
+    write('  \x1B[2m// Entering editor mode (.end or Ctrl+D to evaluate, .cancel to abort)\x1B[0m\n')
+    return 'editor'
+  }
+
+  if (trimmed === '.help') {
+    write(buildReplHelpText())
+    return 'continue'
+  }
+
+  if (trimmed === '.clear') {
+    write('\x1B[2J\x1B[H')
+    return 'continue'
+  }
+
+  if (trimmed === '.clear-history') {
+    clearHistory(config)
+    write('  History cleared.\n')
+    return 'continue'
+  }
+
+  if (trimmed === '.reset') {
+    session.reset()
+    write('  Session variables cleared.\n')
+    return 'continue'
+  }
+
+  if (trimmed === '.reload') {
+    try {
+      const driver = await session.loadDriver({ reload: true })
+      if (driver)
+        write(`  Reloaded driver "${driver.name || driver.path}"${driver.hasPanels ? ' (with panels)' : ''}.\n`)
+      else
+        write('  No .tinkerbelle/driver.{ts,js} found in this directory.\n')
+    }
+    catch (error) {
+      write(`  Reload failed: ${error instanceof Error ? error.message : String(error)}\n`, 2)
+    }
+    return 'continue'
+  }
+
+  if (trimmed === '.models') {
+    const models = session.models()
+    if (!models.length) {
+      write('  No models registered in this session.\n')
+      return 'continue'
+    }
+    const width = models.reduce((max, model) => Math.max(max, model.name.length), 0)
+    for (const model of models) {
+      const table = model.table ? ` (${model.table})` : ''
+      write(`  ${model.name.padEnd(width)}  ${model.attributes.length} attributes${table}\n`)
+    }
+    return 'continue'
+  }
+
+  if (trimmed === '.routes') {
+    const routeList = await session.routes()
+    if (!routeList.length) {
+      write('  No routes registered in this session.\n')
+      return 'continue'
+    }
+    const width = routeList.reduce((max, r) => Math.max(max, r.method.length), 0)
+    for (const r of routeList) {
+      const meta = [r.name ? `[${r.name}]` : '', r.middleware?.length ? `(${r.middleware.join(', ')})` : ''].filter(Boolean).join(' ')
+      write(`  ${r.method.padEnd(width)}  ${r.path}${meta ? `  ${meta}` : ''}\n`)
+    }
+    return 'continue'
+  }
+
+  if (trimmed === '.schema' || trimmed.startsWith('.schema ')) {
+    const tableArg = trimmed.slice('.schema'.length).trim() || undefined
+    const tables = await session.schema(tableArg)
+    if (!tables.length) {
+      write(tableArg ? `  Table "${tableArg}" not found.\n` : '  No database tables available.\n')
+      return 'continue'
+    }
+    for (const table of tables) {
+      const count = table.rowCount !== undefined ? ` (${table.rowCount} rows)` : ''
+      write(`  \x1B[36m${table.name}\x1B[0m${count}\n`)
+      for (const col of table.columns) {
+        const flags = [col.primaryKey ? 'PK' : '', col.nullable === false ? 'NOT NULL' : ''].filter(Boolean).join(', ')
+        write(`    ${col.name}: ${col.type}${flags ? ` [${flags}]` : ''}\n`)
+      }
+    }
+    return 'continue'
+  }
+
+  if (trimmed === '.sql' || trimmed.startsWith('.sql ')) {
+    const query = trimmed.slice('.sql'.length).trim()
+    if (!query) {
+      write('  Usage: .sql <query>\n')
+      return 'continue'
+    }
+    try {
+      const result = await session.sql(query)
+      write(`${renderValue(serialize(result.rows))}\n`)
+      write(`  \x1B[2m(${result.rows.length} row${result.rows.length === 1 ? '' : 's'}, ${result.durationMs}ms)\x1B[0m\n`)
+    }
+    catch (error) {
+      write(`  SQL error: ${error instanceof Error ? error.message : String(error)}\n`, 2)
+    }
+    return 'continue'
+  }
+
+  if (trimmed === '.panels') {
+    const panelList = await session.panels()
+    write(formatPanelsForTerminal(panelList))
+    return 'continue'
+  }
+
+  write(`  unknown command ${trimmed}\n`)
+  return 'continue'
+}
+
 function printFrame(frame: TinkerFrame, verbose: boolean): void {
   switch (frame.type) {
     case 'stdout':
@@ -208,6 +411,9 @@ function printFrame(frame: TinkerFrame, verbose: boolean): void {
     case 'log':
       if (verbose)
         terminal(`\x1B[2m  [${frame.level}] ${frame.message}\x1B[0m\n`, 2)
+      break
+    case 'cancelled':
+      terminal('  \x1B[33mEvaluation cancelled.\x1B[0m\n', 2)
       break
   }
 }
@@ -277,6 +483,8 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
 
   const report = (evaluation: TinkerEvaluation, print: boolean): void => {
     if (!evaluation.ok) {
+      if (evaluation.cancelled)
+        return
       const thrown = evaluation.thrown
       terminal(`${thrown instanceof Error ? Bun.inspect(thrown, { colors: Boolean(process.stderr.isTTY) }) : `Uncaught ${Bun.inspect(thrown)}`}\n`, 2)
       return
@@ -308,7 +516,8 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
   const { createInterface } = await import('node:readline')
   const { Writable } = await import('node:stream')
   const output = new Writable({
-    write(chunk, _encoding, callback) {
+    // eslint-disable-next-line pickier/no-unused-vars
+    write(chunk, encoding, callback) {
       terminal(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
       callback()
     },
@@ -322,23 +531,62 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
     history: readHistory(config).slice(-historySize).reverse(),
     historySize,
     prompt: '> ',
+    completer: buildReplCompleter(session),
   })
 
   let buffer = ''
+  let editorMode = false
   let exitCode = 0
   reader.prompt()
   try {
     for await (const line of reader) {
       const trimmed = line.trim()
+
+      if (editorMode) {
+        if (trimmed === '.cancel') {
+          editorMode = false
+          buffer = ''
+          terminal('  Editor buffer discarded.\n')
+          reader.setPrompt('> ')
+          reader.prompt()
+          continue
+        }
+        if (trimmed === '.end') {
+          editorMode = false
+          const code = buffer
+          buffer = ''
+          if (code.trim()) {
+            try {
+              appendHistory(code.replace(/\n/g, ' '), config)
+            }
+            catch {
+              // An unwritable history file is not a reason to refuse the line.
+            }
+            const evaluation = await session.evaluate(code)
+            report(evaluation, true)
+            exitCode = evaluation.ok ? 0 : 1
+          }
+          reader.setPrompt('> ')
+          reader.prompt()
+          continue
+        }
+        buffer = buffer ? `${buffer}\n${line}` : line
+        reader.setPrompt('... ')
+        reader.prompt()
+        continue
+      }
+
       if (!buffer && trimmed.startsWith('.')) {
-        if (trimmed === '.exit')
+        const outcome = await executeReplDotCommand(trimmed, session, config)
+        if (outcome === 'exit')
           break
-        if (trimmed === '.help')
-          terminal('  .exit           leave\n  .clear          forget the history file\n  .help           this list\n  dump(v), dd(v)  inspect a value; dd also stops the line\n')
-        else if (trimmed === '.clear')
-          clearHistory(config)
-        else
-          terminal(`  unknown command ${trimmed}\n`)
+        if (outcome === 'editor') {
+          editorMode = true
+          buffer = ''
+          reader.setPrompt('... ')
+          reader.prompt()
+          continue
+        }
         reader.prompt()
         continue
       }
@@ -368,6 +616,13 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
       exitCode = evaluation.ok ? 0 : 1
       reader.setPrompt('> ')
       reader.prompt()
+    }
+
+    // If EOF (Ctrl+D) ended editor mode with accumulated code, evaluate it cleanly.
+    if (editorMode && buffer.trim()) {
+      const evaluation = await session.evaluate(buffer)
+      report(evaluation, true)
+      exitCode = evaluation.ok ? 0 : 1
     }
   }
   finally {

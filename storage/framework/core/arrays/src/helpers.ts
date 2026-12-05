@@ -280,6 +280,8 @@ function clamp(n: number, min: number, max: number): number {
 }
 
 export function clampArrayRange(arr: readonly unknown[], n: number): number {
+  if (arr.length === 0)
+    return 0
   return clamp(n, 0, arr.length - 1)
 }
 

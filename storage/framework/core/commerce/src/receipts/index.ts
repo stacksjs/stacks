@@ -4,6 +4,24 @@ export {
   destroy,
 } from './destroy'
 
+// Functions from export.ts
+export {
+  calculateReceiptsSummary,
+  downloadReceipts,
+  exportReceipts,
+  exportReceiptsToCsv,
+  exportReceiptsToJson,
+  prepareReceiptsForExport,
+  sanitizeCsvCell,
+  storeReceiptsExport,
+} from './export'
+export type {
+  ExportedReceipt,
+  ReceiptExportOptions,
+  ReceiptExportSummary,
+  ReceiptJsonExportPayload,
+} from './export'
+
 // Functions from fetch.ts
 export {
   fetchAll,

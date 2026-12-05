@@ -255,8 +255,13 @@ export function createCounter(options: CounterOptions): UsageCounter {
   if (specs.length === 0)
     throw new Error('[hq:meter] A counter needs at least one period.')
   /** The period admissions are decided in: the first. */
-  const current = (owner: string, meter: string): CounterKey => ({ owner, meter, period: periodFor(specs[0], now()) })
-  const currentPeriods = (): string[] => [...new Set(specs.map(spec => periodFor(spec, now())))]
+  const current = (owner: string, meter: string, at: Date = now()): CounterKey => ({ owner, meter, period: periodFor(specs[0], at) })
+  const currentPeriods = (at: Date = now()): string[] => [...new Set(specs.map(spec => periodFor(spec, at)))]
+
+  function recordForPeriods(id: string, meter: string, periods: readonly string[], quantity = 1): void {
+    for (const period of periods)
+      bump(pending, keyOf({ owner: id, meter, period }), quantity)
+  }
 
   function local(id: string): number | null {
     if (!known.has(id) && !pending.has(id) && !inFlight.has(id))
@@ -268,8 +273,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null || !meter || !Number.isFinite(quantity) || quantity <= 0)
       return
-    for (const period of currentPeriods())
-      bump(pending, keyOf({ owner: id, meter, period }), quantity)
+    recordForPeriods(id, meter, currentPeriods(), quantity)
   }
 
   function usageOf(owner: string | number | null | undefined, meter: string): number | null {
@@ -306,26 +310,31 @@ export function createCounter(options: CounterOptions): UsageCounter {
     if (id === null)
       return { ...evaluate(0, null, policy), meter, accept: true }
 
-    const kept = local(keyOf(current(id, meter)))
+    // Capture the timestamp and periods ONCE so record() and counted.periods
+    // always refer to the exact same period(s) even across a midnight/month rollover.
+    const at = now()
+    const periods = currentPeriods(at)
+    const primaryPeriod = periods[0]!
+    const kept = local(keyOf({ owner: id, meter, period: primaryPeriod }))
     if (kept === null) {
       // First sight since boot: decide from zero now, learn the real total
       // behind the request. The next event sees it.
       void prime(id, meter)
       void prime(id, droppedMeter(meter))
     }
-    const dropped = local(keyOf(current(id, droppedMeter(meter)))) ?? 0
+    const dropped = local(keyOf({ owner: id, meter: droppedMeter(meter), period: primaryPeriod })) ?? 0
     const candidate = (kept ?? 0) + 1
     const ceiling = graceCeiling(limit, policy)
     const sequence = ceiling === null ? undefined : candidate + dropped - ceiling
     const evaluation = evaluate(candidate, limit, policy, sequence)
 
-    record(id, evaluation.allowed ? meter : droppedMeter(meter))
+    recordForPeriods(id, evaluation.allowed ? meter : droppedMeter(meter), periods)
     return {
       ...evaluation,
       used: evaluation.allowed ? candidate : candidate - 1,
       meter,
       accept: evaluation.allowed,
-      ...(evaluation.allowed ? { counted: { owner: id, periods: currentPeriods() } } : {}),
+      ...(evaluation.allowed ? { counted: { owner: id, periods } } : {}),
     }
   }
 
@@ -353,6 +362,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
   /* Shared admission (stacksjs/stacks#3559)                                */
   /* ---------------------------------------------------------------------- */
 
+  const MAX_SHARED_PRIMED = 10_000
   const shared = options.sharedStore
   const leaseSize = Math.max(1, Math.floor(options.leaseSize ?? 10))
   /** Per key: units leased and not yet spent, and the shared total the last lease saw. */
@@ -360,11 +370,34 @@ export function createCounter(options: CounterOptions): UsageCounter {
   const sharedPrimed = new Set<string>()
   const leasing = new Map<string, Promise<void>>()
 
+  function markSharedPrimed(keyId: string): void {
+    if (sharedPrimed.has(keyId))
+      return
+    while (sharedPrimed.size >= MAX_SHARED_PRIMED) {
+      const oldest = sharedPrimed.values().next().value
+      if (oldest === undefined)
+        break
+      sharedPrimed.delete(oldest)
+    }
+    sharedPrimed.add(keyId)
+  }
+
+  function pruneExpiredPeriods(activePeriods: readonly string[]): void {
+    for (const id of known.keys()) {
+      if (!activePeriods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
+        known.delete(id)
+    }
+    for (const id of sharedPrimed) {
+      if (!activePeriods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
+        sharedPrimed.delete(id)
+    }
+  }
+
   const sharedKey = (key: CounterKey): string => `hq:admit:${key.period}:${key.owner}:${key.meter}`
-  const sharedTtl = (): number => {
-    const end = nextPeriodStart(specs[0], now())
+  const sharedTtl = (at: Date = now()): number => {
+    const end = nextPeriodStart(specs[0], at)
     // A day past the period's end, so a late flush still finds its key.
-    return end ? Math.max(60, Math.ceil((end.getTime() - now().getTime()) / 1000) + 86_400) : 40 * 86_400
+    return end ? Math.max(60, Math.ceil((end.getTime() - at.getTime()) / 1000) + 86_400) : 40 * 86_400
   }
 
   async function takeLease(key: CounterKey, ceiling: number | null): Promise<void> {
@@ -376,7 +409,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       // that restarts mid-period does not begin again from zero.
       const durable = await store.read(key) + (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
       await shared!.setIfAbsent(skey, durable, ttl)
-      sharedPrimed.add(keyId)
+      markSharedPrimed(keyId)
     }
     const total = await shared!.incrBy(skey, leaseSize, ttl)
     const start = total - leaseSize
@@ -399,7 +432,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
     if (resolved.kind === 'soft-ingest' || resolved.kind === 'overage' || limit === null || limit === undefined)
       return admit(owner, meter, limit, policy)
 
-    const key = current(id, meter)
+    // Snapshot periods once so the lease key, recorded delta, and counted.periods
+    // stay consistent even if an async lease round-trip crosses a period boundary.
+    const at = now()
+    const periods = currentPeriods(at)
+    const key: CounterKey = { owner: id, meter, period: periods[0]! }
     const keyId = keyOf(key)
     const ceiling = graceCeiling(limit, resolved)
     let lease = leases.get(keyId)
@@ -429,15 +466,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
     if (!lease || lease.remaining === 0) {
       const used = Math.max(lease?.total ?? 0, local(keyId) ?? 0)
       const evaluation = evaluate(used + 1, limit, resolved)
-      record(id, droppedMeter(meter))
+      recordForPeriods(id, droppedMeter(meter), periods)
       return { ...evaluation, used, allowed: false, accept: false, meter }
     }
 
     lease.remaining--
     const used = lease.total - lease.remaining
     const evaluation = evaluate(used, limit, resolved)
-    record(id, meter)
-    return { ...evaluation, allowed: true, used, meter, accept: true, counted: { owner: id, periods: currentPeriods(), shared: true } }
+    recordForPeriods(id, meter, periods)
+    return { ...evaluation, allowed: true, used, meter, accept: true, counted: { owner: id, periods, shared: true } }
   }
 
   /** Hand unspent leased units back, so they stop counting as used elsewhere. */
@@ -465,8 +502,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
 
   async function flush(): Promise<void> {
     await releaseLeases()
-    if (pending.size === 0)
+    const periods = currentPeriods()
+    if (pending.size === 0) {
+      pruneExpiredPeriods(periods)
       return
+    }
     // Snapshot and clear first. If a write then fails, those counts are gone,
     // deliberately: re-queueing them would let a sustained outage grow the
     // buffer without bound on the hottest path in the app, and one interval of
@@ -476,7 +516,6 @@ export function createCounter(options: CounterOptions): UsageCounter {
     for (const [id, delta] of batch)
       bump(inFlight, id, delta)
 
-    const periods = currentPeriods()
     await Promise.all(batch.map(async ([id, delta]) => {
       const key = parseKey(id)
       try {
@@ -494,11 +533,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
       }
     }))
 
-    // Totals for a period that has ended will never be asked for again.
-    for (const id of known.keys()) {
-      if (!periods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
-        known.delete(id)
-    }
+    // Totals and priming state for a period that has ended will never be asked for again.
+    pruneExpiredPeriods(periods)
   }
 
   async function read(owner: string | number, meter: string, period?: string): Promise<number> {
@@ -629,9 +665,19 @@ export interface RedisCommandClient {
   send: (command: string, args: string[]) => Promise<unknown>
 }
 
+const INCRBY_WITH_TTL_LUA = [
+  'local total = redis.call(\'INCRBY\', KEYS[1], ARGV[1])',
+  'if redis.call(\'TTL\', KEYS[1]) < 0 then',
+  '  redis.call(\'EXPIRE\', KEYS[1], ARGV[2])',
+  'end',
+  'return total',
+].join('\n')
+
 /**
- * A `SharedAdmissionStore` over Redis: `INCRBY` for the running total and
- * `SET NX EX` to prime it. Hand it Bun's client:
+ * A `SharedAdmissionStore` over Redis: an atomic Lua script (`INCRBY` +
+ * conditional `EXPIRE` when `TTL < 0`) for the running total so a crash or
+ * race never leaves an immortal key, and `SET NX EX` to prime it. Hand it
+ * Bun's client:
  *
  * ```ts
  * import { RedisClient } from 'bun'
@@ -642,11 +688,22 @@ export function redisAdmissionStore(client: RedisCommandClient, options: { prefi
   const prefix = options.prefix ?? ''
   return {
     async incrBy(key, by, ttlSeconds) {
-      const total = Number(await client.send('INCRBY', [`${prefix}${key}`, String(Math.trunc(by))]))
-      // A key INCRBY created has no TTL yet; give it one.
-      if (total === by)
-        await client.send('EXPIRE', [`${prefix}${key}`, String(Math.max(1, Math.ceil(ttlSeconds)))])
-      return total
+      const fullKey = `${prefix}${key}`
+      const delta = Math.trunc(by)
+      const ttl = String(Math.max(1, Math.ceil(ttlSeconds)))
+      try {
+        return Number(await client.send('EVAL', [INCRBY_WITH_TTL_LUA, '1', fullKey, String(delta), ttl]))
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (!/unknown command|noscript|not supported/i.test(message))
+          throw error
+        const total = Number(await client.send('INCRBY', [fullKey, String(delta)]))
+        const currentTtl = Number(await client.send('TTL', [fullKey]))
+        if (currentTtl < 0 || total === delta)
+          await client.send('EXPIRE', [fullKey, ttl])
+        return total
+      }
     },
     async setIfAbsent(key, value, ttlSeconds) {
       const answer = await client.send('SET', [`${prefix}${key}`, String(Math.trunc(value)), 'NX', 'EX', String(Math.max(1, Math.ceil(ttlSeconds)))])

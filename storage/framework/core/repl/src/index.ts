@@ -13,7 +13,7 @@ export {
 
 export type { TinkerConfig } from '@stacksjs/tinker'
 
-export interface ReplConfig extends TinkerConfig {
+export interface ReplConfig extends Omit<TinkerConfig, 'setup'> {
   /** Load a file into the session before starting */
   loadFile?: string
   /**
@@ -22,6 +22,13 @@ export interface ReplConfig extends TinkerConfig {
    * a shared transaction). Runs before the prompt appears.
    */
   bootstrap?: string
+  /**
+   * Optional setup script evaluated inside the REPL session before `eval`/`print`
+   * or the interactive prompt, or a setup callback executed before launching the
+   * session. Combined with `loadFile`, `bootstrap`, and `showRoutes` rather than
+   * overwritten by them.
+   */
+  setup?: string | (() => void | Promise<void>)
   /**
    * When true, dump the list of registered routes on session start.
    * Defaults to `false` because most REPL sessions don't need it; flip
@@ -65,23 +72,26 @@ export interface ReplConfig extends TinkerConfig {
 export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: number }> {
   const { startTinker } = await import('@stacksjs/tinker')
 
-  // Build setup code from loadFile + bootstrap + showRoutes. Kept separate from
-  // `config.eval` so interactive sessions run setup and then open the prompt
-  // instead of exiting immediately.
-  let setupCode = ''
+  // Build setup code from loadFile + bootstrap + config.setup + showRoutes.
+  // Kept separate from `config.eval` so interactive sessions run setup and
+  // then open the prompt instead of exiting immediately.
+  const setupParts: string[] = []
   if (config.loadFile) {
     const { readFileSync } = await import('node:fs')
     try {
-      setupCode += `${readFileSync(config.loadFile, 'utf-8')}\n`
+      setupParts.push(readFileSync(config.loadFile, 'utf-8'))
     }
     catch (err) {
       console.error(`Failed to load file: ${config.loadFile}`, err)
     }
   }
-  if (config.bootstrap) setupCode += `${config.bootstrap}\n`
+  if (config.bootstrap)
+    setupParts.push(config.bootstrap)
+  if (typeof config.setup === 'string' && config.setup.length > 0)
+    setupParts.push(config.setup)
   if (config.showRoutes) {
     // Print the route table once the REPL globals are wired up.
-    setupCode += `try {
+    setupParts.push(`try {
       const { listRegisteredRoutes } = await import('@stacksjs/router')
       const rows = listRegisteredRoutes()
       if (rows.length === 0) {
@@ -90,12 +100,18 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
         console.log('  Routes:')
         for (const r of rows) console.log('    ' + r.method.padEnd(6) + ' ' + r.path + (r.name ? ' (' + r.name + ')' : ''))
       }
-    } catch (e) { console.warn('  (route introspection unavailable: ' + e.message + ')') }\n`
+    } catch (e) { console.warn('  (route introspection unavailable: ' + e.message + ')') }`)
   }
+
+  if (typeof config.setup === 'function') {
+    await config.setup()
+  }
+
+  const combinedSetup = setupParts.length > 0 ? `${setupParts.join('\n')}\n` : undefined
 
   const tinkerConfig: TinkerConfig = {
     ...config,
-    setup: setupCode || config.setup || undefined,
+    setup: combinedSetup,
     eval: config.eval,
   }
 

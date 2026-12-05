@@ -3,14 +3,13 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { CLI, CliOptions } from '@stacksjs/types'
 import process from 'node:process'
-import { IosToolchainError, loadIosDependencies, pantryExecutable, pantryInstallArgs, resolveXcodegen, runAction, XCODE_NOTE, xcodeDeveloperDir } from '@stacksjs/actions'
 import { resolvePantryToolchain } from '@stacksjs/actions/pantry-toolchain'
-import { log, onUnknownSubcommand, runCommand } from "@stacksjs/cli"
+import { log, onUnknownSubcommand, runCommand } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { handleError } from '@stacksjs/error-handling'
 import { path as p } from '@stacksjs/path'
-import { copyFile, storage } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { setupPrettyDevEnvironment } from './dev'
 import type { Reachability } from '../initial-migration'
 import { runInitialMigration } from '../initial-migration'
@@ -96,6 +95,15 @@ export function setup(buddy: CLI): void {
       }
 
       const root = p.projectPath()
+      const {
+        IosToolchainError,
+        loadIosDependencies,
+        pantryExecutable,
+        pantryInstallArgs,
+        resolveXcodegen,
+        XCODE_NOTE,
+        xcodeDeveloperDir,
+      } = await import('@stacksjs/actions')
       const dependencies = await loadIosDependencies(root)
       const pantry = pantryExecutable(root)
       const toolchain = pantryToolchain(root, pantry)
@@ -738,6 +746,7 @@ export async function ensureEnvIsSet(options: CliOptions): Promise<void> {
   const envPath = `${cwd}/.env`
   const envExamplePath = `${cwd}/.env.example`
 
+  const { copyFile, storage } = await import('@stacksjs/storage')
   if (storage.doesNotExist(envPath)) {
     try {
       copyFile(envExamplePath, envPath)

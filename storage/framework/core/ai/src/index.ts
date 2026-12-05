@@ -4,8 +4,20 @@ export * from './types'
 // Drivers
 export * from './drivers'
 
-// Provider-neutral, config-driven client
+// Provider-neutral, config-driven client & provider fallback router
 export * from './client'
+
+// Web Standard SSE response helper for AI streams
+export * from './sse'
+
+// Multi-turn agent / tool runner
+export * from './agent'
+
+// Model pricing, cost calculation & tenant budget guard
+export * from './budget'
+
+// Semantic / prompt cache (exact hash + cosine similarity + LRU)
+export * from './semantic-cache'
 
 // Agents
 export * from './agents'

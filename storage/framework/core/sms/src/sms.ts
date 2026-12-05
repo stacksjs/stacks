@@ -16,13 +16,46 @@ import type {
   VerificationRequest,
   VerificationResult,
 } from '@stacksjs/types'
+import { isWithinSmsQuietHours } from './compliance'
 import { TwilioDriver } from './drivers/twilio'
 import { VonageDriver } from './drivers/vonage'
+import { isPhoneOptedOut } from './opt-out'
+
+export interface SmsQuietHoursConfig {
+  enabled?: boolean
+  startHour: number
+  endHour: number
+  timezone?: string
+}
+
+export type SmsConfigurableOptions = Partial<SmsOptions> & {
+  quietHours?: SmsQuietHoursConfig
+}
+
+export interface SmsSendComplianceOptions {
+  /** Explicitly bypass opt-out and quiet-hours checks (for critical OTP/2FA). */
+  bypassCompliance?: boolean
+  /** Override quiet hours policy for this call, or pass `false` to disable. */
+  quietHours?: SmsQuietHoursConfig | false
+  /** Override evaluation clock for quiet hours (defaults to `new Date()`). */
+  now?: Date
+  /** Optional custom opt-out check override (defaults to `isPhoneOptedOut`). */
+  isOptedOut?: (phone: string) => Promise<boolean> | boolean
+}
+
+export type SmsSendInput = SmsMessage & {
+  bypassCompliance?: boolean
+}
+
+export interface SmsComplianceSendResult extends SmsSendResult {
+  blocked?: boolean
+  blockedReason?: 'opted-out' | 'quiet-hours'
+}
 
 let defaultDriver: SmsDriver | null = null
 let verificationDriver: SmsVerificationDriver | null = null
-let smsConfig: Partial<SmsOptions> = {}
-let configuredOverrides: Partial<SmsOptions> = {}
+let smsConfig: SmsConfigurableOptions = {}
+let configuredOverrides: SmsConfigurableOptions = {}
 let _configPromise: Promise<void> | null = null
 
 /**
@@ -52,7 +85,7 @@ async function ensureConfig(): Promise<void> {
 /**
  * Configure the SMS system
  */
-export function configure(config: Partial<SmsOptions>): void {
+export function configure(config: SmsConfigurableOptions): void {
   configuredOverrides = { ...configuredOverrides, ...config }
   smsConfig = { ...smsConfig, ...config }
   defaultDriver = null
@@ -130,13 +163,100 @@ function getDefaultVerificationDriver(): SmsVerificationDriver {
 // SMS Functions
 // =============================================================================
 
+async function checkPhoneOptedOut(
+  phone: string,
+  customCheck?: (phone: string) => Promise<boolean> | boolean,
+): Promise<boolean> {
+  if (customCheck)
+    return Boolean(await customCheck(phone))
+  try {
+    return await isPhoneOptedOut(phone)
+  }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (/no such table|doesn't exist|does not exist|sms_opt_outs|unable to open database|not configured/i.test(message))
+      return false
+    throw error
+  }
+}
+
+async function evaluateCompliance(
+  message: SmsSendInput,
+  options: SmsSendComplianceOptions,
+  provider: SmsProvider,
+): Promise<{ allowed: true, message: SmsMessage } | { allowed: false, result: SmsComplianceSendResult }> {
+  const bypass = Boolean(options.bypassCompliance || message.bypassCompliance)
+  if (bypass)
+    return { allowed: true, message }
+
+  const recipients = Array.isArray(message.to) ? message.to : [message.to]
+  const firstRecipient = recipients[0] ?? ''
+
+  // 1. Quiet hours enforcement
+  const quietHours = options.quietHours === false
+    ? undefined
+    : (options.quietHours ?? smsConfig.quietHours)
+  if (quietHours && quietHours.enabled !== false) {
+    const now = options.now ?? new Date()
+    if (isWithinSmsQuietHours(now, quietHours)) {
+      return {
+        allowed: false,
+        result: {
+          success: false,
+          to: firstRecipient,
+          provider,
+          status: 'blocked',
+          blocked: true,
+          blockedReason: 'quiet-hours',
+          error: `SMS suppressed during quiet hours (${quietHours.startHour}:00-${quietHours.endHour}:00 ${quietHours.timezone ?? 'UTC'})`,
+        },
+      }
+    }
+  }
+
+  // 2. Opt-out enforcement
+  const allowedRecipients: string[] = []
+  for (const recipient of recipients) {
+    const optedOut = await checkPhoneOptedOut(recipient, options.isOptedOut)
+    if (!optedOut)
+      allowedRecipients.push(recipient)
+  }
+
+  if (allowedRecipients.length === 0) {
+    return {
+      allowed: false,
+      result: {
+        success: false,
+        to: firstRecipient,
+        provider,
+        status: 'blocked',
+        blocked: true,
+        blockedReason: 'opted-out',
+        error: `SMS suppressed: recipient ${firstRecipient} has opted out`,
+      },
+    }
+  }
+
+  if (Array.isArray(message.to) && allowedRecipients.length !== recipients.length)
+    return { allowed: true, message: { ...message, to: allowedRecipients } }
+
+  return { allowed: true, message }
+}
+
 /**
- * Send an SMS message
+ * Send an SMS message (enforces opt-out & quiet hours unless `bypassCompliance: true` is passed)
  */
-export async function send(message: SmsMessage): Promise<SmsSendResult> {
+export async function send(
+  message: SmsSendInput,
+  options: SmsSendComplianceOptions = {},
+): Promise<SmsComplianceSendResult> {
   await ensureConfig()
+  const provider = smsConfig.provider || 'twilio'
+  const check = await evaluateCompliance(message, options, provider)
+  if (!check.allowed)
+    return check.result
   const driver = getDefaultDriver()
-  return driver.send(message)
+  return driver.send(check.message)
 }
 
 /**
@@ -145,19 +265,39 @@ export async function send(message: SmsMessage): Promise<SmsSendResult> {
 export const sendSms: typeof send = send
 
 /**
- * Send multiple SMS messages
+ * Send multiple SMS messages (enforces opt-out & quiet hours per recipient unless `bypassCompliance: true`)
  */
-export async function sendBulk(messages: SmsMessage[]): Promise<SmsSendResult[]> {
+export async function sendBulk(
+  messages: SmsSendInput[],
+  options: SmsSendComplianceOptions = {},
+): Promise<SmsComplianceSendResult[]> {
   await ensureConfig()
+  const provider = smsConfig.provider || 'twilio'
+  const results: SmsComplianceSendResult[] = Array.from({ length: messages.length })
+  const pending: Array<{ index: number, message: SmsMessage }> = []
+
+  for (let i = 0; i < messages.length; i++) {
+    const item = messages[i]!
+    const check = await evaluateCompliance(item, options, provider)
+    if (!check.allowed)
+      results[i] = check.result
+    else
+      pending.push({ index: i, message: check.message })
+  }
+
+  if (pending.length === 0)
+    return results
+
   const driver = getDefaultDriver()
   const concurrency = Math.max(1, Math.floor(smsConfig.bulk?.concurrency ?? 10))
   const delayMs = Math.max(0, Math.floor(smsConfig.bulk?.delayMs ?? 0))
-  const results: SmsSendResult[] = []
 
-  for (let offset = 0; offset < messages.length; offset += concurrency) {
-    const batch = messages.slice(offset, offset + concurrency)
-    results.push(...await driver.sendBulk(batch))
-    if (delayMs > 0 && offset + concurrency < messages.length)
+  for (let offset = 0; offset < pending.length; offset += concurrency) {
+    const batch = pending.slice(offset, offset + concurrency)
+    const batchResults = await driver.sendBulk(batch.map(entry => entry.message))
+    for (let j = 0; j < batch.length; j++)
+      results[batch[j]!.index] = batchResults[j]!
+    if (delayMs > 0 && offset + concurrency < pending.length)
       await new Promise(resolve => setTimeout(resolve, delayMs))
   }
 
@@ -239,8 +379,9 @@ export async function cancelVerification(verificationId: string): Promise<boolea
 // =============================================================================
 
 export class SmsBuilder {
-  private message: Partial<SmsMessage> = {}
+  private message: Partial<SmsSendInput> = {}
   private provider?: SmsProvider
+  private complianceOptions: SmsSendComplianceOptions = {}
 
   /**
    * Set the recipient(s)
@@ -298,17 +439,26 @@ export class SmsBuilder {
   }
 
   /**
+   * Bypass opt-out and quiet-hours compliance checks (e.g. critical OTP/2FA).
+   */
+  bypassCompliance(bypass = true): this {
+    this.complianceOptions.bypassCompliance = bypass
+    return this
+  }
+
+  /**
    * Send the message
    */
-  async send(): Promise<SmsSendResult> {
+  async send(options: SmsSendComplianceOptions = {}): Promise<SmsComplianceSendResult> {
     await ensureConfig()
+    const provider = this.provider || smsConfig.provider || 'twilio'
 
     if (!this.message.to) {
       return {
         success: false,
         to: '',
         error: 'Recipient is required',
-        provider: this.provider || smsConfig.provider || 'twilio',
+        provider,
       }
     }
 
@@ -317,12 +467,17 @@ export class SmsBuilder {
         success: false,
         to: Array.isArray(this.message.to) ? this.message.to[0] ?? '' : this.message.to,
         error: 'Message body is required',
-        provider: this.provider || smsConfig.provider || 'twilio',
+        provider,
       }
     }
 
+    const mergedOptions: SmsSendComplianceOptions = { ...this.complianceOptions, ...options }
+    const check = await evaluateCompliance(this.message as SmsSendInput, mergedOptions, provider)
+    if (!check.allowed)
+      return check.result
+
     const driver = this.provider ? getDriver(this.provider) : getDefaultDriver()
-    return driver.send(this.message as SmsMessage)
+    return driver.send(check.message)
   }
 }
 

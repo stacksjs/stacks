@@ -238,7 +238,10 @@ export const Outbox = {
     const id = input.id ?? crypto.randomUUID()
     const createdAt = new Date().toISOString()
     const availableAt = toIsoTimestamp(input.availableAt ?? createdAt)
-    const maxAttempts = Math.max(1, Math.floor(input.maxAttempts ?? 5))
+    const rawMaxAttempts = input.maxAttempts
+    const maxAttempts = rawMaxAttempts !== undefined && Number.isFinite(rawMaxAttempts)
+      ? Math.max(1, Math.floor(rawMaxAttempts))
+      : 5
     const idempotencyKey = input.idempotencyKey ?? null
     const serialized = serializePayload(input.payload)
 
@@ -316,7 +319,7 @@ export const Outbox = {
         ? new Date(options.now)
         : new Date()
     const nowIso = nowDate.toISOString()
-    const limit = Math.max(1, Math.floor(batchSize))
+    const limit = Number.isFinite(batchSize) ? Math.max(1, Math.floor(batchSize)) : 50
 
     const whereClause = topic
       ? `status = 'pending' AND available_at <= ? AND topic = ?`
@@ -379,7 +382,10 @@ export const Outbox = {
           result.failed++
         }
         else {
-          const delayMs = Math.min(maxBackoffMs, baseBackoffMs * (2 ** Math.max(0, attemptNumber - 1)))
+          const safeBase = Number.isFinite(baseBackoffMs) ? Math.max(0, baseBackoffMs) : 1000
+          const safeMax = Number.isFinite(maxBackoffMs) ? Math.max(0, maxBackoffMs) : 3_600_000
+          const rawDelay = safeBase === 0 ? 0 : safeBase * (2 ** Math.min(60, Math.max(0, attemptNumber - 1)))
+          const delayMs = Math.min(safeMax, Number.isFinite(rawDelay) ? rawDelay : safeMax)
           const nextAvailable = new Date(nowDate.getTime() + delayMs).toISOString()
           await execWrite(
             dbHandle,
@@ -399,7 +405,8 @@ export const Outbox = {
    */
   async prune(olderThanHours: number = 24, options: OutboxPruneOptions = {}): Promise<number> {
     const nowMs = options.now ? new Date(options.now).getTime() : Date.now()
-    const cutoffIso = new Date(nowMs - Math.max(0, olderThanHours) * 3_600_000).toISOString()
+    const safeHours = Number.isFinite(olderThanHours) ? Math.max(0, olderThanHours) : 0
+    const cutoffIso = new Date(nowMs - safeHours * 3_600_000).toISOString()
 
     if (options.includeFailed) {
       return await execWrite(

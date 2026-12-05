@@ -1,12 +1,9 @@
 import type { CLI, DomainsOptions } from '@stacksjs/types'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
-import { bgCyan, bold, intro, italic, log, onUnknownSubcommand, outro, prompts } from "@stacksjs/cli"
-import { awaitConfig } from '@stacksjs/config'
-import { addDomain } from '@stacksjs/dns'
-import { hasTTY, isCI } from '@stacksjs/env'
+import { bgCyan, bold, intro, italic, log, onUnknownSubcommand, outro, prompts } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { resultFailed } from '../result'
 
 export function domains(buddy: CLI): void {
@@ -86,6 +83,7 @@ export function domains(buddy: CLI): void {
           forwarded[key] = 'false'
       }
       const startTime = await intro('buddy domains:purchase')
+      const { hasTTY, isCI } = await import('@stacksjs/env')
       const interactive = !isCI && hasTTY && Boolean(process.stdin.isTTY)
 
       // Registering a domain bills the AWS account for it, and Route 53 does
@@ -133,6 +131,7 @@ export function domains(buddy: CLI): void {
           useSeconds: true,
           type: 'success',
         })
+        const { awaitConfig } = await import('@stacksjs/config')
         const { dns } = await awaitConfig()
         const email = (options as Record<string, unknown>).email as string | undefined || dns?.contactInfo?.email
         log.info(
@@ -169,6 +168,7 @@ export function domains(buddy: CLI): void {
       log.debug('Running `buddy domains:add <domain>` ...', options)
 
       const startTime = await intro('buddy domains:add')
+      const { addDomain } = await import('@stacksjs/dns')
       const result = await addDomain({
         ...options,
         domain,
@@ -203,6 +203,7 @@ export function domains(buddy: CLI): void {
       const startTime = await intro('buddy domains:remove')
 
       if (!opts.yes) {
+        const { hasTTY, isCI } = await import('@stacksjs/env')
         // A prompt nobody can answer either hangs or reads end-of-input as a
         // refusal; say which flag the caller needs instead.
         if (isCI || !hasTTY || !process.stdin.isTTY) {

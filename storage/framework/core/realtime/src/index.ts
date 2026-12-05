@@ -12,7 +12,23 @@ export * from 'ts-broadcasting'
 // Aliases are provided below for convenience.
 
 // Server instance management
-export { broadcastToCluster, createBroadcastHub, createServer, getClusterFanout, getServer, setClusterFanout, setServer, stopServer } from './server-instance'
+export {
+  broadcastToCluster,
+  createBroadcastHub,
+  createServer,
+  DEFAULT_WS_IDLE_TIMEOUT,
+  DEFAULT_WS_MAX_CONNECTIONS_PER_IP,
+  DEFAULT_WS_MAX_PAYLOAD_LENGTH,
+  DEFAULT_WS_RATE_LIMIT,
+  DEFAULT_WS_SEND_PINGS,
+  getClusterFanout,
+  getServer,
+  resolveHardenedServerConfig,
+  setClusterFanout,
+  setServer,
+  stopServer,
+} from './server-instance'
+export type { StacksServerConfig } from './server-instance'
 export { createBroadcastResponse } from './stream'
 export type { BroadcastStreamMetadata, BroadcastStreamOptions } from './stream'
 
@@ -45,7 +61,7 @@ export type { WsAuthenticator, WsAuthResult } from './ws'
 
 // Explicit awaited durable replay over application-owned, model-generated SQL.
 // Existing synchronous broadcast/replay APIs remain in-memory and unchanged.
-export { createMemoryDurableReplayStore, DurableReplayError } from './durable-replay'
+export { createMemoryDurableReplayStore, DEFAULT_MAX_DURABLE_REPLAY_CHANNELS, DurableReplayError } from './durable-replay'
 export type { DurableReplayAppend, DurableReplayCursor, DurableReplayMessage, DurableReplayOptions, DurableReplayPage, DurableReplayRead, DurableReplayStore, MemoryDurableReplayOptions } from './durable-replay'
 export { createSqlDurableReplayStore } from './durable-replay-sql'
 export type { ReplaySqlQuery, SqlDurableReplayOptions } from './durable-replay-sql'

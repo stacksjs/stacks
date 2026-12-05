@@ -76,6 +76,13 @@ const APP_KEY_OPTIONAL_COMMANDS = [
   'outdated',
   'ports',
   'route',
+  'optimize',
+  'config',
+  'cache',
+  'event',
+  'stub',
+  'storage:link',
+  'schema',
   'version',
 ]
 

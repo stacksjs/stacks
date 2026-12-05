@@ -1,7 +1,18 @@
 {
   "name": "@stacksjs/development",
   "version": "0.75.792",
+  "description": "Deprecated placeholder package. Development server, HMR, and dev tooling live in @stacksjs/server and @stacksjs/actions.",
+  "type": "module",
   "sideEffects": false,
   "private": true,
-  "main": "index.ts"
+  "main": "index.ts",
+  "types": "index.ts",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "bun": "./index.ts",
+      "import": "./index.ts",
+      "default": "./index.ts"
+    }
+  }
 }

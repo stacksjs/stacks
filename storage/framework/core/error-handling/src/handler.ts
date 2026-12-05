@@ -40,7 +40,7 @@ export class ErrorHandler {
   static isTestEnvironment = false
   static shouldExitProcess = false
 
-  static handle(err: Error | ErrorMessage | unknown, options?: LogErrorOptions & { skipFileWrite?: boolean }): Error {
+  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean }): Error {
     const shouldExit = !this.isTestEnvironment && options?.shouldExit === true
     if (options?.silent !== true)
       this.writeErrorToConsole(err, shouldExit)

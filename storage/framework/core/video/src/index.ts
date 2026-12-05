@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { rfc6381CodecString } from './dash'
 
 export type VideoContainer = 'mp4' | 'webm'
 export type StreamingFormat = 'hls' | 'dash'
@@ -78,8 +79,15 @@ export function assertVideoPlanExecutable(plan: VideoPlan): void {
   if (missing.length) throw new Error(missing.map(value => `${value.container}: ${value.reason}`).join('; '))
 }
 export function createHlsMaster(plan: VideoPlan, uri: (rendition: VideoRendition) => string): string {
-  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS']; const output = plan.outputs.find(value => value.container === 'mp4')
-  for (const item of plan.renditions) { lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${item.videoBitrate + item.audioBitrate},AVERAGE-BANDWIDTH=${Math.round((item.videoBitrate + item.audioBitrate) * .9)},RESOLUTION=${item.width}x${item.height},FRAME-RATE=${item.frameRate.toFixed(3)},CODECS="${output?.videoCodec ?? plan.profile.videoCodec}${output?.audioCodec ? `,${output.audioCodec}` : ''}"`); lines.push(uri(item)) }
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS']
+  const output = plan.outputs.find(value => value.container === 'mp4') ?? plan.outputs[0]
+  const videoCodec = output?.videoCodec ?? plan.profile.videoCodec
+  const audioCodec = plan.profile.hasAudio === false ? undefined : (output?.audioCodec ?? plan.profile.audioCodec)
+  const codecs = rfc6381CodecString(videoCodec, audioCodec)
+  for (const item of plan.renditions) {
+    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${item.videoBitrate + item.audioBitrate},AVERAGE-BANDWIDTH=${Math.round((item.videoBitrate + item.audioBitrate) * 0.9)},RESOLUTION=${item.width}x${item.height},FRAME-RATE=${item.frameRate.toFixed(3)},CODECS="${codecs}"`)
+    lines.push(uri(item))
+  }
   return `${lines.join('\n')}\n`
 }
 function time(seconds: number): string {
@@ -162,9 +170,11 @@ export function videoAssetHeaders(path: string, bytes?: number, etag?: string, p
   if (etag) headers.ETag = `"${etag}"`
   return headers
 }
+export { createDashManifest, rfc6381AudioCodec, rfc6381CodecString, rfc6381VideoCodec } from './dash'
+export type { DashManifestOptions, DashVariant } from './dash'
 export { parseByteRange, videoContentType, videoFileResponse } from './files'
 export type { ByteRange, VideoFileResponseOptions } from './files'
 export { inspectVideo } from './inspect'
 export type { VideoInspection } from './inspect'
 export { inspectVideoFile, isFaststart, webReadyProblems } from './upload'
-export type { InspectedVideoFile, WebReadyLimits } from './upload'
+export type { InspectedVideoFile, InspectVideoFileOptions, WebReadyLimits } from './upload'

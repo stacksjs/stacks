@@ -10,7 +10,7 @@
  * ```
  */
 export function contains(needle: string, haystack: string[]): boolean {
-  return haystack.some(hay => needle.includes(hay))
+  return haystack.some(hay => hay.includes(needle))
 }
 
 /**

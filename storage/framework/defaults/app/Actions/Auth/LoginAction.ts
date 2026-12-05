@@ -1,8 +1,18 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, resolveBrowserSessionPolicy } from '@stacksjs/auth'
-import { response } from '@stacksjs/router'
+import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { createCsrfCookie } from '../../Middleware/Csrf'
 import { PASSWORD_MAX_LENGTH, PASSWORD_PRESENCE_MESSAGE } from '../../password-policy'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  const current = getCurrentRequest() as unknown as Request | undefined
+  if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
+    return current
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'LoginAction',
@@ -84,7 +94,7 @@ export default new Action({
     // So the first authenticated document render had no way to identify the
     // user (#2306). The body is unchanged, so an API client that ignores the
     // cookie behaves exactly as before.
-    return response.json({
+    const res = response.json({
       access_token: result.token,
       refresh_token: result.refreshToken,
       token_type: 'Bearer',
@@ -102,5 +112,7 @@ export default new Action({
         'Pragma': 'no-cache',
       },
     })
+    res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+    return res
   },
 })

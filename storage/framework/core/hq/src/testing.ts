@@ -1,7 +1,7 @@
 import type { ConnectGrant, HqServiceAdapter, LicenseGrant, MeterReading, ReadPrincipal } from './service'
 import type { UsageReport } from './types'
 import { describe, expect, test } from 'bun:test'
-import { isPeriod } from './period'
+import { isAnyPeriod } from './period'
 import { confirmationCode, createHqService, createMemoryConnectCodeStore, hashConnectCode, isLicenseGrant } from './service'
 
 /**
@@ -234,7 +234,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
         expect(report.meter).toMatch(/^[\w.:-]{1,64}$/)
         expect(Number.isInteger(report.used) && report.used >= 0).toBe(true)
         expect(report.limit === null || (Number.isInteger(report.limit) && report.limit >= 0)).toBe(true)
-        expect(isPeriod(report.period)).toBe(true)
+        expect(isAnyPeriod(report.period)).toBe(true)
         expect(STATES).toContain(report.state)
         expect(() => new URL(report.upgradeUrl)).not.toThrow()
       }

@@ -24,9 +24,75 @@ export interface DeferredScope {
  */
 export const DEFER_STORAGE_KEY: symbol = Symbol.for('stacks.defer.storage')
 export const DEFER_FALLBACK_KEY: symbol = Symbol.for('stacks.defer.fallback')
+export const DEFER_ACTIVE_PROMISES_KEY: symbol = Symbol.for('stacks.defer.activePromises')
 
 function getGlobalRegistry(): Record<symbol, unknown> {
   return globalThis as unknown as Record<symbol, unknown>
+}
+
+function getActiveDeferredPromises(): Set<Promise<void>> {
+  const g = getGlobalRegistry()
+  let set = g[DEFER_ACTIVE_PROMISES_KEY] as Set<Promise<void>> | undefined
+  if (!set) {
+    set = new Set<Promise<void>>()
+    g[DEFER_ACTIVE_PROMISES_KEY] = set
+  }
+  return set
+}
+
+/**
+ * Track an in-flight post-response deferred execution promise so graceful
+ * shutdown can await all pending callbacks via {@link drainDeferredCallbacks}.
+ */
+export function trackDeferredPromise(promise: Promise<void>): Promise<void> {
+  const active = getActiveDeferredPromises()
+  const settled = promise.then(
+    () => { active.delete(settled) },
+    () => { active.delete(settled) },
+  )
+  active.add(settled)
+  return settled
+}
+
+/**
+ * Number of currently in-flight post-response deferred callback batches.
+ */
+export function getPendingDeferredCount(): number {
+  return getActiveDeferredPromises().size
+}
+
+/**
+ * Await all in-flight post-response deferred callbacks up to `timeoutMs`.
+ * Returns `true` if all callbacks settled before the deadline, `false` if
+ * the timeout elapsed while callbacks were still running.
+ */
+export async function drainDeferredCallbacks(timeoutMs = 5000): Promise<boolean> {
+  const active = getActiveDeferredPromises()
+  if (active.size === 0)
+    return true
+
+  const deadline = Math.max(0, Number.isFinite(timeoutMs) ? timeoutMs : 5000)
+
+  const waitAll = async (): Promise<boolean> => {
+    while (active.size > 0) {
+      await Promise.allSettled([...active])
+    }
+    return true
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      waitAll(),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(active.size === 0), deadline)
+      }),
+    ])
+  }
+  finally {
+    if (timer !== undefined)
+      clearTimeout(timer)
+  }
 }
 
 export function getDeferStorage(): AsyncLocalStorage<DeferredScope> {
@@ -182,18 +248,22 @@ export async function runDeferredCallbacksFromScope(
   if (scope.callbacks.length === 0)
     return
 
-  const batch = scope.callbacks.splice(0, scope.callbacks.length)
-  for (const entry of batch) {
-    if (hadError && !entry.shouldRunAlways())
-      continue
+  const run = (async () => {
+    const batch = scope.callbacks.splice(0, scope.callbacks.length)
+    for (const entry of batch) {
+      if (hadError && !entry.shouldRunAlways())
+        continue
 
-    try {
-      await entry.invoke()
+      try {
+        await entry.invoke()
+      }
+      catch (err) {
+        reportDeferredError(entry, err)
+      }
     }
-    catch (err) {
-      reportDeferredError(entry, err)
-    }
-  }
+  })()
+
+  await trackDeferredPromise(run)
 }
 
 /**

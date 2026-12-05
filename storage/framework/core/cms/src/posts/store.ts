@@ -9,6 +9,7 @@ import { formatDate } from '@stacksjs/orm'
 // Must match the CHECK constraint on posts.status.
 export const POST_STATUS_DRAFT = 'draft'
 export const POST_STATUS_PUBLISHED = 'published'
+export const POST_STATUS_SCHEDULED = 'scheduled'
 export const POST_STATUS_ARCHIVED = 'archived'
 
 /**

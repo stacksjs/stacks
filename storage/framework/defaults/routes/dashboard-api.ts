@@ -236,6 +236,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/operations/incidents', 'Actions/Dashboard/Operations/IncidentIndexAction'))
   guard(route.patch('/operations/incidents/{id}', 'Actions/Dashboard/Operations/IncidentUpdateAction'))
   guard(route.get('/operations/audit', 'Actions/Dashboard/Operations/AuditIndexAction'))
+  guard(route.get('/operations/audit/application', 'Actions/Dashboard/Operations/AppAuditIndexAction'))
   guard(route.get('/data/activity', 'Actions/Dashboard/Data/ActivityIndexAction'))
   guard(route.get('/data/users', 'Actions/Dashboard/Data/UserIndexAction'))
   // Adding a user: the account is created and its holder is mailed a link to
@@ -545,6 +546,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // A model's records by name, for choosing one in a form: the picker behind
   // every `belongsTo` field. Light on purpose, since it answers each keystroke.
   guard(route.get('/models/{slug}/options', 'Actions/Dashboard/Models/ModelOptionsAction'))
+  guard(route.get('/models/{slug}/export', 'Actions/Dashboard/Models/ModelExportAction'))
   // The records that point at one record: a team's members, a user's teams.
   // From the model's own `hasMany` and `hasOne`, for the panels of its page.
   guard(route.get('/models/{slug}/{id}/related', 'Actions/Dashboard/Models/ModelRelatedAction'))

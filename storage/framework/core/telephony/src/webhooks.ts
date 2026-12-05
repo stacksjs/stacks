@@ -4,16 +4,19 @@ import type { CallStatus } from './types.ts'
 import { callStatuses, sid } from './validation.ts'
 
 export interface TwilioSignatureInput {
-  /** Exact externally configured HTTPS URL, including original query order and encoding. Do not infer it from untrusted forwarded headers. */
+  /** Exact externally configured HTTPS or WSS URL (or WS only when allowInsecureWs is true), including original query order and encoding. Do not infer it from untrusted forwarded headers. */
   url: string
   /** All decoded form fields, preserving duplicates and whitespace. Empty for a WebSocket upgrade. JSON callbacks are not supported. */
   fields: URLSearchParams
   signature: string
   authToken: string
+  /** Explicitly allow ws:// URLs for local development Media Streams (default: false). */
+  allowInsecureWs?: boolean
 }
 /** Twilio's HMAC-SHA1 form signature contract; this does not prevent replay. */
 export function verifyTwilioSignature(input: TwilioSignatureInput): boolean {
-  if (!input.authToken || !/^https:\/\//.test(input.url) || !/^[A-Za-z0-9+/]{27}=$/.test(input.signature)) return false
+  const allowedScheme = input.allowInsecureWs ? /^(?:https|wss?):\/\// : /^(?:https|wss):\/\//
+  if (!input.authToken || !allowedScheme.test(input.url) || !/^[A-Za-z0-9+/]{27}=$/.test(input.signature)) return false
   // Repeated values follow the official twilio-node helper: unique, sorted values per name.
   let payload = input.url
   for (const key of [...new Set(input.fields.keys())].sort()) {

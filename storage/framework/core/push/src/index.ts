@@ -1,7 +1,11 @@
 import type { PushResult } from '@stacksjs/types'
+import type { VapidKeys, WebPushResult, WebPushSubscription } from './drivers/web-push'
+import process from 'node:process'
+import { appServices, present } from './app-config'
+import * as apns from './drivers/apns'
 import * as expo from './drivers/expo'
 import * as fcm from './drivers/fcm'
-import * as apns from './drivers/apns'
+import { sendWebPush } from './drivers/web-push'
 
 export * from './drivers'
 
@@ -30,16 +34,49 @@ export type {
 
 export interface PushNotification {
   title?: string
-  body: string
+  body?: string
   data?: Record<string, any>
   badge?: number
-  sound?: 'default' | null
+  sound?: 'default' | string | null
   priority?: 'high' | 'normal' | 'default'
-  /** Coalesce retried Apple alerts using the same notification identity. */
+  /** Coalesce retried Apple alerts / Web Push topics using the same notification identity. */
   collapseId?: string
+  /** APNs silent background push (`aps['content-available'] = 1`). */
+  contentAvailable?: boolean
+  /** APNs Notification Service Extension hook (`aps['mutable-content'] = 1`). */
+  mutableContent?: boolean
+  /** APNs interruption level (`'passive' | 'active' | 'time-sensitive' | 'critical'`). */
+  interruptionLevel?: apns.APNSInterruptionLevel
+  /** APNs thread grouping identifier (`aps['thread-id']`). */
+  threadId?: string
+  /** APNs action category identifier (`aps.category`). */
+  category?: string
+  /** APNs expiration timestamp in seconds (or Date). */
+  expiration?: number | Date
+  /** APNs push type (`'alert' | 'background'`). */
+  pushType?: apns.APNSPushType
 }
 
-export type PushDriver = 'expo' | 'fcm' | 'apns'
+export type PushDriver = 'expo' | 'fcm' | 'apns' | 'web-push'
+
+export interface WebPushConfig {
+  vapid?: VapidKeys
+  publicKey?: string
+  privateKey?: string
+  subject?: string
+  ttl?: number
+  urgency?: 'very-low' | 'low' | 'normal' | 'high'
+  topic?: string
+  timeoutMs?: number
+  allowUnsafeEndpoint?: boolean
+}
+
+export interface DeadPushTokenEvent {
+  driver: PushDriver
+  token: string | WebPushSubscription
+  reason?: string
+  result: unknown
+}
 
 export interface SendOptions {
   driver?: PushDriver
@@ -51,38 +88,233 @@ export interface SendOptions {
   apns?: apns.APNSConfig
   /** A complete FCM project and service account for this send alone; else the configured one. */
   fcm?: fcm.FCMConfig
+  /** Optional Web Push VAPID & transport overrides; auto-resolves from config.services / env when omitted. */
+  webPush?: WebPushConfig
+  /** Invoked for every permanently invalid/unregistered token detected across APNs, FCM, Expo, and Web Push. */
+  onDeadToken?: (event: DeadPushTokenEvent) => Promise<void> | void
+}
+
+let webPushConfigured: WebPushConfig = {}
+
+export function configureWebPush(config: WebPushConfig): void {
+  webPushConfigured = { ...webPushConfigured, ...config }
+}
+
+export function resetWebPushConfiguration(): void {
+  webPushConfigured = {}
+}
+
+async function resolveWebPushConfig(override: WebPushConfig = {}): Promise<{ vapid?: VapidKeys, subject?: string, ttl?: number, urgency?: WebPushConfig['urgency'], topic?: string, timeoutMs?: number, allowUnsafeEndpoint?: boolean }> {
+  let serviceWebPush: Record<string, unknown> | undefined
+  try {
+    const services = await appServices() as Record<string, any>
+    serviceWebPush = services.webPush ?? services.webpush ?? services.vapid
+  }
+  catch {
+    // config/services unavailable in standalone script/test
+  }
+
+  const publicKey = present(override.vapid?.publicKey)
+    ?? present(override.publicKey)
+    ?? present(webPushConfigured.vapid?.publicKey)
+    ?? present(webPushConfigured.publicKey)
+    ?? present(serviceWebPush?.publicKey as string | undefined)
+    ?? present((serviceWebPush?.vapid as { publicKey?: string } | undefined)?.publicKey)
+    ?? present(process.env.VAPID_PUBLIC_KEY)
+    ?? present(process.env.WEB_PUSH_PUBLIC_KEY)
+
+  const privateKey = present(override.vapid?.privateKey)
+    ?? present(override.privateKey)
+    ?? present(webPushConfigured.vapid?.privateKey)
+    ?? present(webPushConfigured.privateKey)
+    ?? present(serviceWebPush?.privateKey as string | undefined)
+    ?? present((serviceWebPush?.vapid as { privateKey?: string } | undefined)?.privateKey)
+    ?? present(process.env.VAPID_PRIVATE_KEY)
+    ?? present(process.env.WEB_PUSH_PRIVATE_KEY)
+
+  const subject = present(override.subject)
+    ?? present(webPushConfigured.subject)
+    ?? present(serviceWebPush?.subject as string | undefined)
+    ?? present(process.env.VAPID_SUBJECT)
+    ?? present(process.env.WEB_PUSH_SUBJECT)
+
+  return {
+    vapid: publicKey && privateKey ? { publicKey, privateKey } : undefined,
+    subject,
+    ttl: override.ttl ?? webPushConfigured.ttl,
+    urgency: override.urgency ?? webPushConfigured.urgency,
+    topic: override.topic ?? webPushConfigured.topic,
+    timeoutMs: override.timeoutMs ?? webPushConfigured.timeoutMs,
+    allowUnsafeEndpoint: override.allowUnsafeEndpoint ?? webPushConfigured.allowUnsafeEndpoint,
+  }
+}
+
+function parseWebPushSubscription(target: string | WebPushSubscription): WebPushSubscription | null {
+  if (typeof target === 'string') {
+    try {
+      const parsed = JSON.parse(target) as WebPushSubscription
+      if (parsed && typeof parsed.endpoint === 'string')
+        return parsed
+      return null
+    }
+    catch {
+      return null
+    }
+  }
+  if (target && typeof target === 'object' && typeof target.endpoint === 'string')
+    return target
+  return null
 }
 
 /**
- * Send a push notification using the specified driver
+ * Unified dead-token classifier across APNs, FCM, Expo, and Web Push.
+ * Returns `true` when the provider indicates the token/subscription is permanently
+ * invalid or unregistered and should be pruned from storage.
+ */
+export function isDeadPushToken(result: unknown): boolean {
+  if (!result || typeof result !== 'object')
+    return false
+
+  const r = result as Record<string, any>
+
+  // Successful delivery is never dead
+  if (r.success === true || r.status === 'ok')
+    return false
+
+  // Web Push: expired flag or 404/410 status
+  if (r.expired === true)
+    return true
+  if (r.status === 404 || r.status === 410)
+    return true
+
+  // APNs: BadDeviceToken, Unregistered, ExpiredToken
+  const reason = typeof r.reason === 'string' ? r.reason : ''
+  if (reason === 'BadDeviceToken' || reason === 'Unregistered' || reason === 'ExpiredToken')
+    return true
+
+  // Expo ticket/receipt: details.error === 'DeviceNotRegistered'
+  if (r.details && typeof r.details === 'object' && r.details.error === 'DeviceNotRegistered')
+    return true
+
+  // FCM & message-based errors: UNREGISTERED, INVALID_ARGUMENT, DeviceNotRegistered, BadDeviceToken
+  const message = typeof r.message === 'string' ? r.message : ''
+  const error = typeof r.error === 'string' ? r.error : ''
+  const errorCode = typeof r.errorCode === 'string' ? r.errorCode : ''
+  const combined = `${reason} ${errorCode} ${error} ${message}`
+
+  if (/\b(?:UNREGISTERED|INVALID_ARGUMENT|DeviceNotRegistered|BadDeviceToken|Unregistered|ExpiredToken|NotRegistered|InvalidRegistration)\b/.test(combined))
+    return true
+
+  // Top-level PushResult wrapping single-token per-device arrays
+  if (r.data && typeof r.data === 'object') {
+    const items = Array.isArray(r.data.results)
+      ? r.data.results
+      : Array.isArray(r.data.tickets)
+        ? r.data.tickets
+        : null
+    if (items && items.length === 1)
+      return isDeadPushToken(items[0])
+  }
+
+  return false
+}
+
+function extractDeadReason(entry: unknown): string | undefined {
+  if (!entry || typeof entry !== 'object')
+    return undefined
+  const r = entry as Record<string, any>
+  if (typeof r.reason === 'string' && r.reason)
+    return r.reason
+  if (r.details?.error)
+    return String(r.details.error)
+  if (r.expired === true || r.status === 404 || r.status === 410)
+    return `HTTP ${r.status || 410}`
+  if (typeof r.error === 'string' && r.error)
+    return r.error
+  if (typeof r.message === 'string' && r.message)
+    return r.message
+  return undefined
+}
+
+async function notifyDeadTokens(
+  driver: PushDriver,
+  tokens: Array<string | WebPushSubscription>,
+  result: PushResult,
+  onDeadToken?: (event: DeadPushTokenEvent) => Promise<void> | void,
+): Promise<void> {
+  if (!onDeadToken)
+    return
+
+  const data = result.data as Record<string, any> | undefined
+  const perTokenEntries: unknown[] | null = Array.isArray(data?.results)
+    ? data.results
+    : Array.isArray(data?.tickets)
+      ? data.tickets
+      : null
+
+  if (perTokenEntries && perTokenEntries.length > 0) {
+    const count = Math.min(tokens.length, perTokenEntries.length)
+    for (let i = 0; i < count; i++) {
+      const entry = perTokenEntries[i]
+      if (isDeadPushToken(entry)) {
+        await onDeadToken({
+          driver,
+          token: tokens[i]!,
+          reason: extractDeadReason(entry),
+          result: entry,
+        })
+      }
+    }
+    return
+  }
+
+  if (tokens.length === 1 && isDeadPushToken(result)) {
+    await onDeadToken({
+      driver,
+      token: tokens[0]!,
+      reason: extractDeadReason(result),
+      result,
+    })
+  }
+}
+
+/**
+ * Send a push notification using the specified driver (`'expo' | 'fcm' | 'apns' | 'web-push'`).
  */
 export async function send(
-  to: string | string[],
+  to: string | string[] | WebPushSubscription | WebPushSubscription[],
   notification: PushNotification,
   options: SendOptions = {},
 ): Promise<PushResult> {
   const driver = options.driver ?? 'expo'
+  const tokenList = Array.isArray(to) ? to : [to]
 
-  if (driver === 'apns') return apns.send(to, notification, options.apns)
+  if (driver === 'apns') {
+    const result = await apns.send(to as string | string[], notification, options.apns)
+    await notifyDeadTokens('apns', tokenList, result, options.onDeadToken)
+    return result
+  }
 
   if (driver === 'expo') {
-    return expo.send({
-      to,
+    const result = await expo.send({
+      to: to as string | string[],
       title: notification.title,
-      body: notification.body,
+      body: notification.body ?? '',
       data: notification.data,
       badge: notification.badge,
-      sound: notification.sound,
+      sound: notification.sound === null ? null : 'default',
       priority: notification.priority,
     })
+    await notifyDeadTokens('expo', tokenList, result, options.onDeadToken)
+    return result
   }
 
   if (driver === 'fcm') {
-    const tokens = Array.isArray(to) ? to : [to]
+    const tokens = tokenList as string[]
     const fcmPayload = {
       notification: {
         title: notification.title ?? '',
-        body: notification.body,
+        body: notification.body ?? '',
         ...(notification.sound ? { sound: notification.sound } : {}),
         ...(notification.badge !== undefined ? { badge: String(notification.badge) } : {}),
         ...(notification.collapseId ? { tag: notification.collapseId } : {}),
@@ -91,22 +323,78 @@ export async function send(
       priority: notification.priority === 'default' ? 'normal' : notification.priority,
       ...(notification.collapseId ? { collapseKey: notification.collapseId } : {}),
     }
+    let result: PushResult
     if (tokens.length === 1) {
-      return fcm.send({
+      result = await fcm.send({
         to: tokens[0],
         ...fcmPayload,
       }, options.fcm)
     }
-    const results = await fcm.sendMulticast(tokens, fcmPayload, options.fcm)
-    // One result per token, in order, as the APNs and Expo paths give them, so
-    // a caller can tell a dead token (404 UNREGISTERED) from a transient failure.
-    const success = results.every(r => r.success)
-    return {
-      success,
-      provider: 'fcm',
-      message: `Sent to ${results.filter(r => r.success).length}/${results.length} devices`,
+    else {
+      const results = await fcm.sendMulticast(tokens, fcmPayload, options.fcm)
+      const success = results.every(r => r.success)
+      result = {
+        success,
+        provider: 'fcm',
+        message: `Sent to ${results.filter(r => r.success).length}/${results.length} devices`,
+        data: { results },
+      }
+    }
+    await notifyDeadTokens('fcm', tokens, result, options.onDeadToken)
+    return result
+  }
+
+  if (driver === 'web-push') {
+    const resolved = await resolveWebPushConfig(options.webPush)
+    if (!resolved.vapid || !resolved.subject) {
+      return {
+        success: false,
+        provider: 'web-push',
+        message: 'Web Push requires VAPID publicKey, privateKey, and subject (configure via options.webPush, configureWebPush(), config/services.ts, or VAPID_* env vars)',
+      }
+    }
+
+    const payload = JSON.stringify({
+      ...(notification.title !== undefined ? { title: notification.title } : {}),
+      ...(notification.body !== undefined ? { body: notification.body } : {}),
+      ...(notification.data !== undefined ? { data: notification.data } : {}),
+      ...(notification.badge !== undefined ? { badge: notification.badge } : {}),
+    })
+
+    const urgency = resolved.urgency
+      ?? (notification.priority === 'high' ? 'high' : 'normal')
+    const topic = resolved.topic ?? notification.collapseId
+
+    const results: Array<WebPushResult & { endpoint?: string }> = []
+    for (const target of tokenList) {
+      const subscription = parseWebPushSubscription(target)
+      if (!subscription) {
+        results.push({ success: false, status: 400, expired: false, error: 'Invalid Web Push subscription' })
+        continue
+      }
+      const res = await sendWebPush({
+        subscription,
+        payload,
+        vapid: resolved.vapid,
+        subject: resolved.subject,
+        ttl: resolved.ttl,
+        urgency,
+        topic,
+        timeoutMs: resolved.timeoutMs,
+        allowUnsafeEndpoint: resolved.allowUnsafeEndpoint,
+      })
+      results.push({ ...res, endpoint: subscription.endpoint })
+    }
+
+    const accepted = results.filter(r => r.success).length
+    const result: PushResult = {
+      success: results.length > 0 && accepted === results.length,
+      provider: 'web-push',
+      message: `Web Push accepted ${accepted}/${results.length} notifications`,
       data: { results },
     }
+    await notifyDeadTokens('web-push', tokenList, result, options.onDeadToken)
+    return result
   }
 
   return {
@@ -134,7 +422,9 @@ export function configureExpo(config: expo.ExpoConfig): void {
   expo.configure(config)
 }
 
-export function configureAPNS(config: apns.APNSConfig): void { apns.configure(config) }
+export function configureAPNS(config: apns.APNSConfig): void {
+  apns.configure(config)
+}
 
 /**
  * Update or end Live Activities while their app is suspended. `to` is an
@@ -144,6 +434,20 @@ export function sendLiveActivity(to: string | string[], update: apns.APNSLiveAct
   return apns.sendLiveActivity(to, update, credentials)
 }
 
-export { craftActivityState, isUnregistered as isUnregisteredApplePush } from './drivers/apns'
-export type { APNSConfig, APNSLiveActivityUpdate, APNSMessage, CraftActivityState } from './drivers/apns'
-export { expo, fcm, apns }
+export {
+  apnsPoolSize,
+  closeApnsPool,
+  configureApnsPool,
+  craftActivityState,
+  isUnregistered as isUnregisteredApplePush,
+  resolvePushType,
+} from './drivers/apns'
+export type {
+  APNSConfig,
+  APNSInterruptionLevel,
+  APNSLiveActivityUpdate,
+  APNSMessage,
+  APNSPushType,
+  CraftActivityState,
+} from './drivers/apns'
+export { apns, expo, fcm }

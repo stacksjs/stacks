@@ -1,6 +1,6 @@
 import type { CleanOptions, CLI } from '@stacksjs/types'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { intro, log, onUnknownSubcommand, outro } from "@stacksjs/cli"
 import { hasTTY, isCI } from '@stacksjs/env'
 import { Action } from '@stacksjs/enums'

@@ -200,6 +200,15 @@ const filterLabel = derived(() => {
   return n === 0 ? 'Filter' : `Filter (${n})`
 })
 
+function exportHref(format: 'csv' | 'ndjson'): string {
+  const params = new URLSearchParams({ format, dir: dir() })
+  if (sort()) params.set('sort', sort())
+  if (search()) params.set('q', search())
+  const active = activeFilters()
+  if (Object.keys(active).length > 0) params.set('filters', JSON.stringify(active))
+  return `/api/dashboard/models/${encodeURIComponent(slug())}/export?${params.toString()}`
+}
+
 // Not hidden while a query is in flight: what is on the page stays until the
 // answer replaces it.
 const isEmpty = derived(() => loaded() && !error() && migrated() && rows().length === 0)
@@ -691,6 +700,24 @@ onDestroy(() => {
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-mail-send-01"></span>
         <span :text="'Invite ' + oneRecord()"></span>
       </Button>
+      <a
+        :if="migrated() && totalCount() > 0"
+        :href="exportHref('csv')"
+        :download="slug() + '-export.csv'"
+        class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-200 rounded-lg dark:border-neutral-700 transition-colors"
+      >
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
+        <span>Export CSV</span>
+      </a>
+      <a
+        :if="migrated() && totalCount() > 0"
+        :href="exportHref('ndjson')"
+        :download="slug() + '-export.ndjson'"
+        class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-200 rounded-lg dark:border-neutral-700 transition-colors"
+      >
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-file-download"></span>
+        <span>Export NDJSON</span>
+      </a>
       <Button
         :if="migrated() && (filterable().length > 0 || activeFilterCount() > 0)"
         variant="secondary"

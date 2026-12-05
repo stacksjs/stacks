@@ -335,7 +335,7 @@ export function buddyPath(path?: string, options?: { relative?: boolean }): stri
  * ```
  */
 export function runtimePath(path?: string): string {
-  return frameworkPath(`buddy/${path || ''}`)
+  return frameworkPath(`runtime/${path || ''}`)
 }
 
 /**
@@ -714,6 +714,7 @@ export function enumsPath(path?: string): string {
 /**
  * Returns the path to the `eslint-plugin` directory within the core directory.
  *
+ * @deprecated Stacks uses Pickier (`@stacksjs/lint`) rather than a core `eslint-plugin` package.
  * @param path - The relative path to the file or directory within the eslint-plugin directory.
  * @returns The absolute path to the specified file or directory within the eslint-plugin directory.
  */
@@ -1481,6 +1482,7 @@ export function userServerPath(path?: string): string {
 /**
  * Returns the path to the `serverless` directory within the core directory.
  *
+ * @deprecated Serverless deployment infrastructure lives in `@stacksjs/cloud` (`cloudPath`).
  * @param path - The relative path to the file or directory within the `serverless` directory.
  * @returns The absolute path to the specified file or directory within the `serverless` directory.
  */
@@ -1848,7 +1850,7 @@ export function socialsPath(path?: string): string {
  * @returns The absolute path to the specified file or directory within the home directory.
  */
 export function homeDir(path?: string): string {
-  return os.homedir() + (path ? (path.startsWith('/') ? '' : '/') + path : '~')
+  return path ? join(os.homedir(), path) : os.homedir()
 }
 
 export interface Path {

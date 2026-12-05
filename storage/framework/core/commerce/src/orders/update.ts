@@ -1,37 +1,66 @@
 import type { ModelRow, Order, UpdateModelData } from '@stacksjs/orm'
+import type { OrderStatus } from './events'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
-// Import dependencies
+import { canTransition, InvalidOrderTransitionError } from './events'
+import { fetchById } from './fetch'
+import { transitionStatus } from './transition'
 
 type OrderJsonResponse = ModelRow<typeof Order>
 type OrderUpdate = UpdateModelData<typeof Order>
-import { fetchById } from './fetch'
-import type { OrderStatus } from './events'
-import { canTransition } from './events'
+
 export { transitionStatus } from './transition'
-import { transitionStatus } from './transition'
+
+export interface UpdateOrderOptions {
+  /**
+   * Bypass the order state-machine transition guard. Only for explicit
+   * administrative overrides; defaults to `false`.
+   */
+  force?: boolean
+}
 
 /**
- * Update an order by ID
+ * Update an order by ID.
+ *
+ * Enforces `canTransition()` whenever `data.status` is changed, throwing
+ * `InvalidOrderTransitionError` on illegal state jumps unless `{ force: true }`
+ * is explicitly passed.
  *
  * @param id The ID of the order to update
  * @param data The updated order data
+ * @param options Optional update flags (e.g. `{ force: true }`)
  * @returns The updated order record
  */
-export async function update(id: number, data: Omit<OrderUpdate, 'id'>): Promise<OrderJsonResponse | undefined> {
+export async function update(
+  id: number,
+  data: Omit<OrderUpdate, 'id'>,
+  options: UpdateOrderOptions = {},
+): Promise<OrderJsonResponse | undefined> {
   // Check if order exists
   const existingOrder = await fetchById(id)
   if (!existingOrder)
     return undefined
+
+  const nextStatus = (data as { status?: OrderStatus | null }).status
+  if (nextStatus !== undefined && nextStatus !== null && !options.force) {
+    const currentStatus = ((existingOrder as { status?: OrderStatus }).status ?? 'PENDING')
+    if (!canTransition(currentStatus, nextStatus)) {
+      throw new InvalidOrderTransitionError(
+        currentStatus,
+        String(nextStatus),
+        `[commerce/orders] illegal status transition ${currentStatus} -> ${nextStatus}`,
+      )
+    }
+  }
 
   try {
     // Update the order
     await db
       .updateTable('orders')
       .set({
-      ...data,
-      updated_at: formatDate(new Date()),
-    })
+        ...data,
+        updated_at: formatDate(new Date()),
+      })
       .where('id', '=', id)
       .execute()
 
@@ -39,6 +68,9 @@ export async function update(id: number, data: Omit<OrderUpdate, 'id'>): Promise
     return await fetchById(id)
   }
   catch (error) {
+    if (error instanceof InvalidOrderTransitionError)
+      throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to update order: ${error.message}`)
     }
@@ -66,13 +98,13 @@ export async function updateStatus(
   }
 
   // Guard against illegal status transitions (stacksjs/stacks#1879 Co-4).
-  // Pre-fix this accepted any of the 6 enum values without consulting
-  // the current status — admin tooling or buggy webhook handlers could
-  // set SHIPPED → PENDING and downstream refund logic that assumed
-  // status preconditions would silently misbehave.
   const currentStatus = (order as { status?: OrderStatus }).status ?? 'PENDING'
   if (!canTransition(currentStatus, status)) {
-    throw new Error(`[commerce/orders] illegal status transition ${currentStatus} → ${status}`)
+    throw new InvalidOrderTransitionError(
+      currentStatus,
+      status,
+      `[commerce/orders] illegal status transition ${currentStatus} → ${status}`,
+    )
   }
 
   try {
@@ -80,6 +112,9 @@ export async function updateStatus(
     return await fetchById(id)
   }
   catch (error) {
+    if (error instanceof InvalidOrderTransitionError)
+      throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to update order status: ${error.message}`)
     }
@@ -123,25 +158,25 @@ export async function updateDeliveryInfo(
 
   // If no delivery fields to update, just return the existing order
   if (Object.keys(updateData).length === 1) { // Only updated_at was set
-  return order
-}
-
-try {
-  // Update the order
-  await db
-    .updateTable('orders')
-    .set(updateData)
-    .where('id', '=', id)
-    .execute()
-
-  // Fetch the updated order
-  return await fetchById(id)
-}
-catch (error) {
-  if (error instanceof Error) {
-    throw new TypeError(`Failed to update delivery information: ${error.message}`)
+    return order
   }
 
-  throw error
-}
+  try {
+    // Update the order
+    await db
+      .updateTable('orders')
+      .set(updateData)
+      .where('id', '=', id)
+      .execute()
+
+    // Fetch the updated order
+    return await fetchById(id)
+  }
+  catch (error) {
+    if (error instanceof Error) {
+      throw new TypeError(`Failed to update delivery information: ${error.message}`)
+    }
+
+    throw error
+  }
 }

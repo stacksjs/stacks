@@ -1,8 +1,6 @@
 import type { CLI } from '@stacksjs/types'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
-import { config } from '@stacksjs/config'
-import { HttxClient } from '@stacksjs/httx'
 import { ExitCode } from '@stacksjs/types'
 
 interface HttpOptions {
@@ -23,6 +21,10 @@ export function http(buddy: CLI): void {
     .action(async (domain: string | undefined, options: HttpOptions) => {
       log.debug('Running `buddy http [domain]` ...', options)
 
+      const [{ config }, { HttxClient }] = await Promise.all([
+        import('@stacksjs/config'),
+        import('@stacksjs/httx'),
+      ])
       const url = domain || config.app.url
       if (!url)
         throw new Error('No domain configured. Pass a domain or set config.app.url.')

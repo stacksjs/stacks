@@ -98,14 +98,54 @@ export async function stageDesktopUpdate(
   return { manifest, path: destination, bytes: bytes.byteLength }
 }
 
+interface ParsedSemVer {
+  major: number
+  minor: number
+  patch: number
+  prerelease: string[]
+}
+
 export function compareVersions(left: string, right: string): number {
   const leftParts = parseVersion(left)
   const rightParts = parseVersion(right)
-  for (let index = 0; index < 3; index++) {
-    const difference = leftParts[index]! - rightParts[index]!
-    if (difference !== 0) return Math.sign(difference)
+
+  if (leftParts.major !== rightParts.major)
+    return Math.sign(leftParts.major - rightParts.major)
+  if (leftParts.minor !== rightParts.minor)
+    return Math.sign(leftParts.minor - rightParts.minor)
+  if (leftParts.patch !== rightParts.patch)
+    return Math.sign(leftParts.patch - rightParts.patch)
+
+  const leftPre = leftParts.prerelease
+  const rightPre = rightParts.prerelease
+
+  if (leftPre.length === 0 && rightPre.length === 0)
+    return 0
+  // SemVer 2.0.0 §11.3: a normal version has higher precedence than a pre-release version.
+  if (leftPre.length === 0)
+    return 1
+  if (rightPre.length === 0)
+    return -1
+
+  // SemVer 2.0.0 §11.4: compare dot-separated pre-release identifiers left-to-right.
+  const limit = Math.min(leftPre.length, rightPre.length)
+  for (let index = 0; index < limit; index++) {
+    const a = leftPre[index]!
+    const b = rightPre[index]!
+    if (a === b)
+      continue
+    const aNumeric = /^\d+$/.test(a)
+    const bNumeric = /^\d+$/.test(b)
+    if (aNumeric && bNumeric)
+      return Math.sign(Number(a) - Number(b))
+    // Numeric identifiers always have lower precedence than non-numeric identifiers.
+    if (aNumeric !== bNumeric)
+      return aNumeric ? -1 : 1
+    return a < b ? -1 : 1
   }
-  return 0
+
+  // A larger set of pre-release fields has higher precedence than a smaller set.
+  return Math.sign(leftPre.length - rightPre.length)
 }
 
 export function validateUpdateManifest(input: unknown): DesktopUpdateManifest {
@@ -174,16 +214,22 @@ function assertUpdateTarget(manifest: DesktopUpdateManifest, target: DesktopUpda
     throw new Error(`Desktop update is built for ${manifest.platform}-${manifest.architecture}, not this app's ${target.platform}-${target.architecture}`)
 }
 
-function parseVersion(version: string): [number, number, number] {
-  const match = version.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/)
+function parseVersion(version: string): ParsedSemVer {
+  const match = version.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/)
   if (!match)
     throw new Error(`Invalid semantic version: ${version}`)
-  return [Number(match[1]), Number(match[2]), Number(match[3])]
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ? match[4].split('.') : [],
+  }
 }
 
 function assertSecureUrl(value: string): void {
   const url = new URL(value)
-  const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(url.hostname)
+  const normalizedHost = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase()
+  const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(normalizedHost)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback))
     throw new Error('Desktop updates require HTTPS outside loopback development')
 }

@@ -41,22 +41,95 @@ export {
   tags,
 }
 
-// Real pages: block documents, revisions, redirects, menus, public serving.
+// Real pages: block documents, revisions, redirects, menus, public serving, feeds.
 export { defaultBlocks, registerDefaultBlocks } from './blocks/defaults'
 export { allBlocks, defineBlock, getBlock, parseStoredBlocks, registerBlocks, validateBlocks } from './blocks/registry'
 export type { BlockDefinition, BlockError, PageBlock, ValidateBlocksResult } from './blocks/types'
+export { buildCommentTree, onBeforeComment } from './commentables/store'
+export type {
+  BeforeCommentContext,
+  BeforeCommentDecision,
+  BeforeCommentHook,
+  CommentHookOptions,
+  CommentTreeInput,
+  CommentTreeNode,
+} from './commentables/store'
+export {
+  buildCmsAtomFeed,
+  buildCmsRssFeed,
+  buildCmsSitemap,
+  escapeXml,
+  generateAtomFeed,
+  generateRssFeed,
+  generateXmlSitemap,
+} from './feeds'
+export type {
+  AtomFeedOptions,
+  BuildCmsFeedOptions,
+  BuildCmsSitemapOptions,
+  FeedEnclosure,
+  FeedItem,
+  RssFeedOptions,
+  SitemapChangeFreq,
+  SitemapEntry,
+} from './feeds'
+export { renderSafeMarkdown, safeUrl } from './markdown'
+export type { SafeMarkdownOptions } from './markdown'
 export { fetchMenuTree } from './menus'
 export type { MenuTreeItem } from './menus'
 export { createPageDocument, fetchPageDocument, PageDocumentError, updatePageDocument } from './pages/document'
-export type { EditablePageDocument } from './pages/document'
-export type { SavedPageDocument, SavePageDocumentInput } from './pages/document'
-export { publishDuePages } from './publish'
-export { cmsNotFoundFallback, cmsPageFallback } from './public/fallback'
-export { renderCmsPage } from './public/render'
-export { normalizePath, resolvePublishedPage } from './public/resolve'
-export type { PublishedPage } from './public/resolve'
-export { renderSafeMarkdown, safeUrl } from './markdown'
-export type { SafeMarkdownOptions } from './markdown'
+export type { EditablePageDocument, SavedPageDocument, SavePageDocumentInput } from './pages/document'
+export { cmsNotFoundFallback, cmsPageFallback, isStaticAssetPath, STATIC_ASSET_EXTENSIONS } from './public/fallback'
+export { signPreviewToken, verifyPreviewToken } from './public/preview'
+export type {
+  PreviewEntityType,
+  PreviewTokenInput,
+  PreviewTokenPayload,
+  PreviewTokenVerificationResult,
+} from './public/preview'
+export { renderCmsPage, resolvePageTemplate, sanitizeTemplateName } from './public/render'
+export { normalizePath, resolvePreviewPage, resolvePreviewPost, resolvePublishedPage } from './public/resolve'
+export type { PublishedPage, ResolvePublishedPageOptions } from './public/resolve'
 export { sanitizeRichText } from './public/sanitize'
-export { recordSlugChangeRedirects, resolveRedirect } from './redirects'
-export { fetchRevisions, restoreRevision, storeRevision } from './revisions'
+export { publishDueContent, publishDuePages, publishDuePosts } from './publish'
+export type { PublishDueContentResult } from './publish'
+export {
+  createRedirect,
+  recordRedirectHit,
+  recordSlugChangeRedirects,
+  resolveRedirect,
+  resolveRedirectDetailed,
+  VALID_REDIRECT_STATUS_CODES,
+} from './redirects'
+export type {
+  CreateRedirectInput,
+  DetailedResolvedRedirect,
+  PathMove,
+  RedirectStatusCode,
+  ResolvedRedirect,
+  ResolveRedirectOptions,
+} from './redirects'
+export {
+  diffRevisions,
+  fetchPostRevisions,
+  fetchRevisions,
+  listEntityRevisions,
+  listPostRevisions,
+  restoreEntityRevision,
+  restorePostRevision,
+  restoreRevision,
+  storeEntityRevision,
+  storePostRevision,
+  storeRevision,
+} from './revisions'
+export type {
+  FieldDiff,
+  LineDiffEntry,
+  PageDocumentSnapshot,
+  PageRevisionRow,
+  PostDocumentSnapshot,
+  PostRevisionRow,
+  RevisionDiff,
+  RevisionEntityType,
+  StoreRevisionOptions,
+} from './revisions'

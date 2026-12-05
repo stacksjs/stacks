@@ -137,10 +137,11 @@ export function useNullSearch(): Promise<typeof import('./drivers/null').default
 }
 
 export { clearCollectionStore } from './drivers/collection'
-export { configureDatabaseSearch } from './drivers/database'
+export { castAsTextExpr, configureDatabaseSearch, quoteDatabaseSearchIdent } from './drivers/database'
 
 export * from './documents'
 export * from './errors'
 export * from './health'
+export * from './hybrid'
 export * from './import-file'
 export * from './schema'

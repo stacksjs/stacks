@@ -1,4 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+export { audioAssetHeaders, audioContentType, audioFileResponse, parseAudioByteRange } from './files'
+export type { AudioByteRange, AudioFileResponseOptions } from './files'
+export { inspectAudio } from './inspect'
+export type { AudioInspection, InspectedAudioFormat } from './inspect'
 export { prepareSpeechAudio } from './speech-input'
 export type { SpeechAudioOptions, PreparedSpeechAudio } from './speech-input'
 
@@ -45,7 +49,12 @@ export function audio(source: string): AudioBuilder { return new AudioBuilder(so
 export async function processAudioPlan(plan: AudioPlan, options: AudioProcessOptions = {}): Promise<ProcessedAudioDerivative[]> {
   assertAudioPlanExecutable(plan)
   const { generateAudioDerivatives } = await import('@ts-audio/core/native-transcode')
-  return generateAudioDerivatives(plan.source, { source: plan.profile, outputs: plan.outputs }, options)
+  const deliveryPlan = {
+    source: plan.profile,
+    outputs: plan.outputs,
+    loudness: plan.loudness,
+  } as Parameters<typeof generateAudioDerivatives>[1] & { loudness: number }
+  return generateAudioDerivatives(plan.source, deliveryPlan, options)
 }
 export function assertAudioPlanExecutable(plan: AudioPlan): void {
   const missing = plan.outputs.filter(value => !value.available)

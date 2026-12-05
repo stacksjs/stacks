@@ -666,10 +666,19 @@ export interface TrackedWorker {
   startedAt: string
 }
 
-class WorkerTracker {
+const MAX_STOPPED_WORKERS = 200
+
+export class WorkerTracker {
   private workers = new Map<string, TrackedWorker>()
+  private stoppedWorkers = new Map<string, TrackedWorker>()
+  private readonly maxStoppedWorkers: number
+
+  constructor(maxStoppedWorkers: number = MAX_STOPPED_WORKERS) {
+    this.maxStoppedWorkers = Math.max(0, Math.floor(maxStoppedWorkers))
+  }
 
   register(id: string, queue: string): void {
+    this.stoppedWorkers.delete(id)
     this.workers.set(id, {
       id,
       status: 'idle',
@@ -715,17 +724,36 @@ class WorkerTracker {
 
   unregister(id: string): void {
     const w = this.workers.get(id)
-    if (w) {
-      w.status = 'stopped'
+    if (!w) return
+    this.workers.delete(id)
+    w.status = 'stopped'
+    w.lastActivityAt = new Date().toISOString()
+    if (this.maxStoppedWorkers > 0) {
+      this.stoppedWorkers.delete(id)
+      this.stoppedWorkers.set(id, w)
+      while (this.stoppedWorkers.size > this.maxStoppedWorkers) {
+        const oldest = this.stoppedWorkers.keys().next().value
+        if (oldest === undefined) break
+        this.stoppedWorkers.delete(oldest)
+      }
     }
   }
 
-  getAll(): TrackedWorker[] {
+  getActive(): TrackedWorker[] {
     return Array.from(this.workers.values())
+  }
+
+  getStopped(): TrackedWorker[] {
+    return Array.from(this.stoppedWorkers.values())
+  }
+
+  getAll(): TrackedWorker[] {
+    return [...this.workers.values(), ...this.stoppedWorkers.values()]
   }
 
   clear(): void {
     this.workers.clear()
+    this.stoppedWorkers.clear()
   }
 }
 

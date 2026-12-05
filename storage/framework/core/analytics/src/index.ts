@@ -1,6 +1,37 @@
-export { classifyAgent, isPageviewRequest, recordPageview, referrerHost } from './capture'
-export type { AgentBrowser, AgentDevice } from './capture'
+export {
+  classifyAgent,
+  dailyVisitorHash,
+  extractUtmParams,
+  isPageviewRequest,
+  recordPageview,
+  referrerHost,
+  trackEvent,
+  UTM_PARAM_KEYS,
+} from './capture'
+export type {
+  AgentBrowser,
+  AgentDevice,
+  RecordPageviewOptions,
+  TrackEventInput,
+  TrackEventOptions,
+  UtmParamKey,
+  UtmParams,
+} from './capture'
 export * from './drivers'
-export * from './registry'
-export { DEFAULT_INJECT_HEAD_EXCEPT, injectAnalyticsHead, injectsAnalyticsHead, insertAnalyticsHead, matchesPathPattern, resetAnalyticsHeadWarnings } from './inject'
+export {
+  DEFAULT_INJECT_HEAD_EXCEPT,
+  injectAnalyticsHead,
+  injectsAnalyticsHead,
+  insertAnalyticsHead,
+  matchesPathPattern,
+  resetAnalyticsHeadWarnings,
+} from './inject'
 export type { AnalyticsHeadInsertion, InjectAnalyticsHeadOptions } from './inject'
+export * from './registry'
+export { pruneAnalyticsEvents, rollupDailyAnalytics } from './retention'
+export type {
+  DailyAnalyticsRollup,
+  PruneAnalyticsEventsOptions,
+  PruneAnalyticsEventsResult,
+  RollupDailyAnalyticsOptions,
+} from './retention'

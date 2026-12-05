@@ -502,7 +502,7 @@ export function downloadInvoice(
   const rawName = options.filename || `invoice-${invoice.number || invoice.id}.pdf`
   const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '_')
 
-  return new Response(pdfBytes, {
+  return new Response(pdfBytes as BodyInit, {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',

@@ -3,9 +3,19 @@ import { randomInt } from 'node:crypto'
 import { db } from '@stacksjs/database/runtime'
 import { slugify } from 'ts-slug'
 
-interface SlugifyOptions {
+export interface SlugifyOptions {
   table: TableNames
   column: string
+  /**
+   * Primary key column selected during collision checks and filtered against
+   * when `excludeId` is provided. Defaults to `'id'`.
+   */
+  idColumn?: string
+  /**
+   * Exclude a specific record ID from collision checks so updating an existing
+   * record does not collide with its own slug.
+   */
+  excludeId?: string | number
   /**
    * What to check against. Defaults to the shared connection; pass an open
    * transaction so its own uncommitted rows count as taken.
@@ -39,6 +49,8 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
     return baseSlug
 
   const connection = options.connection ?? db
+  const idColumn = options.idColumn || 'id'
+  const hasExcludeId = options.excludeId !== undefined && options.excludeId !== null
   const claim = (slug: string): string => {
     options.claimed?.add(slug)
     return slug
@@ -49,11 +61,19 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
   const MAX_ATTEMPTS = 1000
 
   while (counter <= MAX_ATTEMPTS) {
-    const exists = options.claimed?.has(slug) || await connection
-      .selectFrom(options.table)
-      .select(['id'])
-      .where(options.column, '=', slug)
-      .executeTakeFirst()
+    let exists: unknown = options.claimed?.has(slug)
+
+    if (!exists) {
+      let query = connection
+        .selectFrom(options.table)
+        .select([idColumn])
+        .where(options.column, '=', slug)
+
+      if (hasExcludeId)
+        query = query.where(idColumn, '!=', options.excludeId)
+
+      exists = await query.executeTakeFirst()
+    }
 
     if (!exists)
       return claim(slug)

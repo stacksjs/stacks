@@ -1,6 +1,5 @@
 import type { CLI, ConflictStrategy } from '@stacksjs/types'
 import process from 'node:process'
-import { installStack } from '@stacksjs/actions'
 import { intro, italic, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 
@@ -25,6 +24,7 @@ export function add(buddy: CLI): void {
     .example('buddy add calendar --conflict backup')
     .action(async (stack: string, options: AddStackOptions) => {
       const perf = await intro('buddy add')
+      const { installStack } = await import('@stacksjs/actions')
       const result = await installStack({
         name: stack,
         force: options.force,

@@ -148,3 +148,8 @@ route.post('/api/forms/{uuid}/submissions', async (request: any) => {
     redirect: result.redirect,
   }, { status: 201 })
 }).rateLimit(10, 'minute')
+
+// Multi-step form wizard save-and-resume draft endpoints (`@stacksjs/forms`).
+route.post('/api/forms/{uuid}/drafts', 'Actions/Forms/FormDraftSaveAction').rateLimit(30, 'minute')
+route.get('/api/forms/{uuid}/drafts/{token}', 'Actions/Forms/FormDraftResumeAction').rateLimit(30, 'minute')
+route.post('/api/forms/{uuid}/drafts/resume', 'Actions/Forms/FormDraftResumeAction').rateLimit(30, 'minute')

@@ -41,19 +41,21 @@ function numberResult(value: unknown): PhoneNumber {
   return { sid: resourceSid(row.sid, 'PN'), phoneNumber: text(row.phone_number), voiceUrl: row.voice_url == null ? null : text(row.voice_url), smsUrl: row.sms_url == null ? null : text(row.sms_url), voiceMethod: callbackMethod(row.voice_method), smsMethod: callbackMethod(row.sms_method), voiceApplicationSid: optionalSid(row.voice_application_sid, 'AP'), smsApplicationSid: optionalSid(row.sms_application_sid, 'AP'), trunkSid: optionalSid(row.trunk_sid, 'TK') }
 }
 function duration(value: unknown): number | null {
-  if (value === undefined || value === null) return null
+  if (value === undefined || value === null || value === '') return null
   if ((typeof value !== 'string' || !/^\d+$/.test(value)) && (typeof value !== 'number' || !Number.isSafeInteger(value))) badResponse()
   const parsed = Number(value)
   if (!Number.isSafeInteger(parsed) || parsed < 0) badResponse()
   return parsed
 }
 function price(value: unknown): number | null {
-  if (value === undefined || value === null) return null
+  if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string' || !/^-?\d+(?:\.\d{1,6})?$/.test(value)) badResponse()
+  const negative = value.startsWith('-')
   const [whole, fraction = ''] = value.replace(/^-/, '').split('.') as [string, string?]
   const micros = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))
   if (micros > BigInt(Number.MAX_SAFE_INTEGER)) badResponse()
-  return Number(micros)
+  const num = Number(micros)
+  return negative && num !== 0 ? -num : num
 }
 function callLimit(value: number): string {
   if (!Number.isSafeInteger(value) || value < 1 || value > 86400) invalid('Call time limit must be 1 to 86400 seconds.')
@@ -63,9 +65,9 @@ function callResult(value: unknown): Call {
   const row = object(value)
   if (!callStatuses.includes(row.status as CallStatus)) badResponse()
   const priceMicros = price(row.price)
-  const priceCurrency = row.price_unit == null ? null : text(row.price_unit).toUpperCase()
+  const priceCurrency = row.price_unit == null || row.price_unit === '' ? null : text(row.price_unit).toUpperCase()
   if ((priceCurrency !== null && !/^[A-Z]{3}$/.test(priceCurrency)) || (priceMicros !== null && priceCurrency === null)) badResponse()
-  return { sid: resourceSid(row.sid, 'CA'), from: text(row.from), to: text(row.to), status: row.status as CallStatus, direction: text(row.direction), parentSid: row.parent_call_sid == null ? null : resourceSid(row.parent_call_sid, 'CA'), durationSeconds: duration(row.duration), priceMicros, priceCurrency, timeLimitSeconds: duration(row.time_limit) }
+  return { sid: resourceSid(row.sid, 'CA'), from: text(row.from), to: text(row.to), status: row.status as CallStatus, direction: text(row.direction), parentSid: optionalSid(row.parent_call_sid, 'CA'), durationSeconds: duration(row.duration), priceMicros, priceCurrency, timeLimitSeconds: duration(row.time_limit) }
 }
 function rows(value: unknown, key: string): unknown[] {
   const list = object(value)[key]
@@ -106,13 +108,62 @@ export class TwilioTelephony implements Telephony {
         signal: controller.signal,
       })
       if (!response.ok) {
-        // Never include a provider body: it may echo phone numbers, TwiML or credentials.
-        await response.body?.cancel()
+        // Extract only safe numeric provider error code and Retry-After header;
+        // never expose provider body text (which may echo phone numbers, TwiML, or credentials).
+        let providerCode: number | undefined
+        if (response.body) {
+          const reader = response.body.getReader()
+          const errChunks: Uint8Array[] = []
+          let errSize = 0
+          try {
+            for (;;) {
+              const chunk = await reader.read()
+              if (chunk.done) break
+              errSize += chunk.value.byteLength
+              if (errSize > 8192) {
+                await reader.cancel()
+                errChunks.length = 0
+                break
+              }
+              errChunks.push(chunk.value)
+            }
+          }
+          catch {}
+          finally { reader.releaseLock() }
+          if (errChunks.length > 0) {
+            try {
+              const parsed = JSON.parse(Buffer.concat(errChunks).toString('utf8')) as { code?: unknown }
+              if (typeof parsed?.code === 'number' && Number.isSafeInteger(parsed.code))
+                providerCode = parsed.code
+            }
+            catch {}
+          }
+        }
+        const retryAfterRaw = response.headers.get('retry-after')?.trim()
+        const retryAfter = retryAfterRaw && retryAfterRaw.length <= 128 ? retryAfterRaw : undefined
+        let retryAfterSeconds: number | undefined
+        if (retryAfter !== undefined) {
+          if (/^\d+$/.test(retryAfter)) {
+            const secs = Number(retryAfter)
+            if (Number.isSafeInteger(secs) && secs >= 0)
+              retryAfterSeconds = secs
+          }
+          else {
+            const parsedDate = Date.parse(retryAfter)
+            if (Number.isFinite(parsedDate))
+              retryAfterSeconds = Math.max(0, Math.ceil((parsedDate - Date.now()) / 1000))
+          }
+        }
         const code = response.status === 401 || response.status === 403 ? 'authentication'
           : response.status === 404 ? 'not_found'
             : response.status === 429 ? 'rate_limited'
               : response.status >= 400 && response.status < 500 && response.status !== 408 ? 'rejected' : 'transport'
-        throw new TelephonyError(code, 'Twilio request failed.', { status: response.status })
+        throw new TelephonyError(code, 'Twilio request failed.', {
+          status: response.status,
+          ...(providerCode !== undefined ? { providerCode } : {}),
+          ...(retryAfter !== undefined ? { retryAfter } : {}),
+          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+        })
       }
       if (method === 'DELETE' && response.status === 204) return undefined
       // Bound provider responses before JSON allocation; also keep the timeout through body reading.

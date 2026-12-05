@@ -1,20 +1,9 @@
 import type { ImageTarget } from '@stacksjs/image'
 import type { CLI, GeneratorOptions } from '@stacksjs/types'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
-import {
-  generateComponentMeta,
-  generateCoreSymlink,
-  generateIdeHelpers,
-  generateLibEntries,
-  generateOpenApiSpec,
-  generateProjectImages,
-  generateTypes,
-  generateVsCodeCustomData,
-  generateWebTypes,
-  invoke as startGenerationProcess,
-  watchTypes,
-} from '@stacksjs/actions'
-import { confirmOrNull, intro, log, onUnknownSubcommand, outro } from "@stacksjs/cli"
+import { confirmOrNull, intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { frameworkPath, projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { reportFailure, resultFailed } from '../result'
@@ -32,6 +21,7 @@ import { optimizePantryDeps } from './setup'
  * stale.
  */
 export async function runTypeGeneration(options: GeneratorOptions & { watch?: boolean }): Promise<void> {
+  const { generateTypes, watchTypes } = await import('@stacksjs/actions')
   await generateTypes(options)
 
   // Refresh database/types.d.ts so userland's `db.selectFrom(...)` keeps
@@ -116,6 +106,7 @@ export function generate(buddy: CLI): void {
       if (options.pantry)
         process.exit(await regeneratePantryDeps())
 
+      const { invoke: startGenerationProcess } = await import('@stacksjs/actions')
       await startGenerationProcess(options)
 
       process.exit(ExitCode.Success)
@@ -245,6 +236,7 @@ export function generate(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:entries` ...', options)
+      const { generateLibEntries } = await import('@stacksjs/actions')
       await generateLibEntries(options)
     })
 
@@ -253,6 +245,7 @@ export function generate(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:web-types` ...', options)
+      const { generateWebTypes } = await import('@stacksjs/actions')
       await generateWebTypes()
     })
 
@@ -263,6 +256,7 @@ export function generate(buddy: CLI): void {
       log.debug('Running `buddy generate:vscode-custom-data` ...', options)
       // `generateVsCodeCustomData` takes no arguments; the options passed here
       // were silently dropped.
+      const { generateVsCodeCustomData } = await import('@stacksjs/actions')
       await generateVsCodeCustomData()
     })
 
@@ -271,6 +265,7 @@ export function generate(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:ide-helpers` ...', options)
+      const { generateIdeHelpers } = await import('@stacksjs/actions')
       await generateIdeHelpers()
     })
 
@@ -279,7 +274,8 @@ export function generate(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:component-meta` ...', options)
-      await (generateComponentMeta)()
+      const { generateComponentMeta } = await import('@stacksjs/actions')
+      await generateComponentMeta()
     })
 
   buddy
@@ -298,6 +294,7 @@ export function generate(buddy: CLI): void {
       log.debug('Running `buddy generate:openapi-spec` ...', options)
       const perf = await intro('buddy generate:openapi-spec')
 
+      const { generateOpenApiSpec } = await import('@stacksjs/actions')
       await generateOpenApiSpec()
 
       await outro('Generated OpenAPI specification', {
@@ -397,6 +394,7 @@ export function generate(buddy: CLI): void {
     .command('generate:core-symlink', 'Symlink `.framework` to storage/framework for core development')
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:core-symlink` ...', options)
+      const { generateCoreSymlink } = await import('@stacksjs/actions')
       await generateCoreSymlink()
     })
 
@@ -420,6 +418,7 @@ export function generate(buddy: CLI): void {
       if (options.appStore) only.push('app-store')
       if (options.appIcons) only.push('app-icons')
 
+      const { generateProjectImages } = await import('@stacksjs/actions')
       await generateProjectImages({ only, verbose: options.verbose })
 
       await outro('Generated images', { startTime: perf, useSeconds: true })
@@ -432,6 +431,7 @@ export function generate(buddy: CLI): void {
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:og` ...', options)
       const perf = await intro('buddy generate:og')
+      const { generateProjectImages } = await import('@stacksjs/actions')
       await generateProjectImages({ only: ['social'], verbose: options.verbose })
       await outro('Generated social cards', { startTime: perf, useSeconds: true })
     })
@@ -443,6 +443,7 @@ export function generate(buddy: CLI): void {
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:app-store` ...', options)
       const perf = await intro('buddy generate:app-store')
+      const { generateProjectImages } = await import('@stacksjs/actions')
       await generateProjectImages({ only: ['app-store'], verbose: options.verbose })
       await outro('Generated App Store screenshots', { startTime: perf, useSeconds: true })
     })
@@ -453,11 +454,141 @@ export function generate(buddy: CLI): void {
     .action(async (options: GeneratorOptions) => {
       log.debug('Running `buddy generate:app-icons` ...', options)
       const perf = await intro('buddy generate:app-icons')
+      const { generateProjectImages } = await import('@stacksjs/actions')
       await generateProjectImages({ only: ['app-icons'], verbose: options.verbose })
       await outro('Generated app icons', { startTime: perf, useSeconds: true })
     })
 
+  buddy
+    .command('generate:routes', 'Generate strongly-typed Wayfinder URL and form helpers from registered routes')
+    .option('--output <path>', 'Output file path for generated TypeScript route helpers (default: resources/functions/routes.ts)')
+    .option('--json', 'Output generation summary as JSON', { default: false })
+    .example('buddy generate:routes')
+    .example('buddy generate:routes --output resources/functions/routes.ts --json')
+    .action(async (options: { output?: string, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy generate:routes')
+
+      try {
+        const result = await runGenerateRoutes({ outputPath: options.output || undefined })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({
+            path: result.path,
+            routeCount: result.routeCount,
+          }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(`Generated ${result.routeCount} typed route helper(s) at ${result.path}`)
+        await outro('Typed routes generated successfully', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to generate typed routes:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('generate:docker', 'Generate production Dockerfile, docker-compose.yml, fly.toml, and railway.toml manifests')
+    .option('--target <target>', 'Target manifest(s): all, docker, compose, fly, or railway', { default: 'all' })
+    .option('--output <dir>', 'Output directory for generated container files (default: project root)')
+    .option('--force', 'Overwrite existing container manifest files', { default: false })
+    .option('--json', 'Output generation summary as JSON', { default: false })
+    .example('buddy generate:docker')
+    .example('buddy generate:docker --target fly --output ./deploy')
+    .example('buddy generate:docker --force --json')
+    .action(async (options: { target?: string, output?: string, force?: boolean, json?: boolean }) => {
+      const { generateContainerFiles, isContainerTarget, VALID_CONTAINER_TARGETS } = await import('../container-templates')
+      const target = (options.target ?? 'all').trim().toLowerCase()
+
+      if (!isContainerTarget(target)) {
+        await log.error(`Invalid --target "${target}". Expected one of: ${VALID_CONTAINER_TARGETS.join(', ')}`)
+        process.exit(ExitCode.FatalError)
+      }
+
+      const perf = options.json ? undefined : await intro('buddy generate:docker')
+      try {
+        const result = generateContainerFiles({
+          cwd: projectPath(),
+          outputDir: options.output || undefined,
+          target,
+          force: Boolean(options.force),
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({
+            target: result.target,
+            outputDir: result.outputDir,
+            written: result.written,
+            skipped: result.skipped,
+          }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        for (const file of result.files) {
+          if (file.status === 'written')
+            log.success(`Wrote ${file.path}`)
+          else
+            log.warn(`Skipped ${file.path} (already exists; pass --force to overwrite)`)
+        }
+
+        await outro(`Container manifests ready (${result.written.length} written, ${result.skipped.length} skipped)`, {
+          startTime: perf,
+          useSeconds: true,
+        })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to generate container files:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
   onUnknownSubcommand(buddy, "generate")
+}
+
+export interface GenerateRoutesOptions {
+  cwd?: string
+  outputPath?: string
+  router?: import('@stacksjs/router').StacksRouterInstance
+  baseUrl?: string
+  includeUnnamed?: boolean
+}
+
+export interface GenerateRoutesResult {
+  path: string
+  routeCount: number
+  code: string
+}
+
+/**
+ * Load application routes (or inspect a supplied router) and emit strongly-typed
+ * Wayfinder URL & form helpers to disk.
+ */
+export async function runGenerateRoutes(options: GenerateRoutesOptions = {}): Promise<GenerateRoutesResult> {
+  const { generateWayfinderRoutes, route: appRouter } = await import('@stacksjs/router')
+  const targetRouter = options.router ?? appRouter
+  if (!options.router)
+    await targetRouter.importRoutes()
+
+  const generated = generateWayfinderRoutes(targetRouter, {
+    baseUrl: options.baseUrl,
+    includeUnnamed: options.includeUnnamed,
+  })
+
+  const cwd = options.cwd ?? process.cwd()
+  const rawOutput = options.outputPath?.trim() || join('resources', 'functions', 'routes.ts')
+  const outputPath = isAbsolute(rawOutput) ? rawOutput : resolve(cwd, rawOutput)
+
+  mkdirSync(dirname(outputPath), { recursive: true })
+  writeFileSync(outputPath, generated.code, 'utf8')
+
+  return {
+    path: outputPath,
+    routeCount: generated.routes.length,
+    code: generated.code,
+  }
 }
 
 // function hasNoOptions(options: GeneratorOptions) {

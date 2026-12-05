@@ -31,6 +31,20 @@ import { path } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { makeAuth } from '../make-auth'
 import { HQ_SERVICE_NAME, makeHqService } from '../make-hq-service'
+import {
+  relativeScaffoldPath,
+  scaffoldCast,
+  scaffoldChannel,
+  scaffoldController,
+  scaffoldEnum,
+  scaffoldEvent,
+  scaffoldException,
+  scaffoldListener,
+  scaffoldObserver,
+  scaffoldRule,
+  scaffoldSeeder,
+  scaffoldTest,
+} from '../make-scaffolds'
 
 export function make(buddy: CLI): void {
   const descriptions = {
@@ -169,11 +183,47 @@ export function make(buddy: CLI): void {
           case 'factory':
             await createFactory(options)
             break
+          case 'event':
+            scaffoldEvent(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'listener':
+            scaffoldListener(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'seeder':
+            scaffoldSeeder(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'test':
+            scaffoldTest(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'controller':
+            scaffoldController(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'observer':
+            scaffoldObserver(options.name, {
+              model: typeof options.model === 'string' ? options.model : undefined,
+              dryRun: Boolean(options.dryRun || options['dry-run']),
+            })
+            break
+          case 'rule':
+            scaffoldRule(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'channel':
+            scaffoldChannel(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'exception':
+            scaffoldException(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'enum':
+            scaffoldEnum(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
+          case 'cast':
+            scaffoldCast(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            break
           default: {
             // console.error (sync) rather than log.error (async-buffered):
             // the message must reach stderr before process.exit fires.
             console.error(`Unknown make subcommand: ${make}`)
-            console.error('Valid subcommands: action, certificate, command, component, database, factory, function, job, language, mail, middleware, migration, model, notification, page, policy, queue-table, resource, stack')
+            console.error('Valid subcommands: action, cast, certificate, channel, command, component, controller, database, enum, event, exception, factory, function, job, language, listener, mail, middleware, migration, model, notification, observer, page, policy, queue-table, resource, rule, seeder, stack, test')
             process.exit(ExitCode.InvalidArgument)
           }
         }
@@ -865,6 +915,306 @@ export function make(buddy: CLI): void {
         useSeconds: true,
       })
       process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('make:event <name>', 'Create a new typed application event class in app/Events/')
+    .option('--force', 'Overwrite an existing event file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:event OrderShipped')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:event')
+      try {
+        const result = scaffoldEvent(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created event ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} event.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create event:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:listener <name>', 'Create a new event listener in app/Listeners/')
+    .option('--event <event>', 'Event name this listener subscribes to')
+    .option('--queued', 'Mark the listener with shouldQueue: true so it executes via @stacksjs/queue', { default: false })
+    .option('--force', 'Overwrite an existing listener file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:listener SendOrderReceipt --event order:paid --queued')
+    .action(async (name: string, options: { event?: string, queued?: boolean, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:listener')
+      try {
+        const result = scaffoldListener(name, {
+          event: options.event,
+          queued: Boolean(options.queued),
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created listener ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} listener.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create listener:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:seeder <name>', 'Create a new database seeder class in database/seeders/')
+    .option('--force', 'Overwrite an existing seeder file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:seeder UserSeeder')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:seeder')
+      try {
+        const result = scaffoldSeeder(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created seeder ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} seeder.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create seeder:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:test <name>', 'Create a new Bun test file in tests/feature/ (or tests/unit/ with --unit)')
+    .option('--unit', 'Generate a unit test under tests/unit/', { default: false })
+    .option('--force', 'Overwrite an existing test file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:test CheckoutFlow')
+    .example('buddy make:test PriceCalculator --unit')
+    .action(async (name: string, options: { unit?: boolean, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:test')
+      try {
+        const result = scaffoldTest(name, {
+          unit: Boolean(options.unit),
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created test ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} test.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create test:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:controller <name>', 'Create a new controller class in app/Controllers/')
+    .option('--resource', 'Generate full CRUD resource methods (index, create, store, show, edit, update, destroy)', { default: false })
+    .option('--api', 'Generate API resource methods (index, store, show, update, destroy)', { default: false })
+    .option('--force', 'Overwrite an existing controller file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:controller OrderController --api')
+    .action(async (name: string, options: { resource?: boolean, api?: boolean, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:controller')
+      try {
+        const result = scaffoldController(name, {
+          resource: Boolean(options.resource),
+          api: Boolean(options.api),
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created controller ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} controller.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create controller:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:observer <name>', 'Create a new model lifecycle observer in app/Observers/')
+    .option('--model <model>', 'Model name observed by this observer')
+    .option('--force', 'Overwrite an existing observer file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:observer UserObserver --model User')
+    .action(async (name: string, options: { model?: string, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:observer')
+      try {
+        const result = scaffoldObserver(name, {
+          model: options.model,
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created observer ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} observer.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create observer:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:rule <name>', 'Create a new custom validation rule in app/Rules/')
+    .option('--force', 'Overwrite an existing rule file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:rule ValidSlug')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:rule')
+      try {
+        const result = scaffoldRule(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created rule ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} validation rule.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create validation rule:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:channel <name>', 'Create a new broadcasting channel authorizer in app/Broadcasting/')
+    .option('--force', 'Overwrite an existing channel file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:channel OrderChannel')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:channel')
+      try {
+        const result = scaffoldChannel(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created channel ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} channel.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create channel:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:exception <name>', 'Create a new custom HttpError exception class in app/Exceptions/')
+    .option('--status <code>', 'Default HTTP status code for this exception (default: 500)', { default: '500' })
+    .option('--force', 'Overwrite an existing exception file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:exception PaymentRequiredException --status 402')
+    .action(async (name: string, options: { status?: string | number, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:exception')
+      try {
+        const result = scaffoldException(name, {
+          status: options.status,
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created exception ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} exception.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create exception:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:enum <name>', 'Create a new backed TypeScript enum in app/Enums/')
+    .option('--backed <type>', 'Backing primitive type: string (default), int, or number', { default: 'string' })
+    .option('--force', 'Overwrite an existing enum file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:enum OrderStatus')
+    .example('buddy make:enum Priority --backed int')
+    .action(async (name: string, options: { backed?: string, force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:enum')
+      try {
+        const result = scaffoldEnum(name, {
+          backed: options.backed,
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created enum ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} enum.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create enum:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('make:cast <name>', 'Create a new CastsAttributes value-object caster in app/Casts/')
+    .option('--force', 'Overwrite an existing cast file', { default: false })
+    .option('--dry-run', 'Preview the generated file without writing', { default: false })
+    .example('buddy make:cast MoneyCast')
+    .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
+      const perf = await intro('buddy make:cast')
+      try {
+        const result = scaffoldCast(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+        if (options.dryRun) {
+          process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
+        }
+        else {
+          log.success(`Created cast ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
+        }
+        await outro(`Created your ${italic(result.name)} cast.`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to create cast:', error)
+        process.exit(ExitCode.FatalError)
+      }
     })
 
   onUnknownSubcommand(buddy, "make")

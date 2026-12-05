@@ -1,0 +1,426 @@
+import type { FormDefinition, FormFieldDefinition, FormStep, SubmissionErrors } from './types'
+import { Buffer } from 'node:buffer'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { evaluateConditions, visibleFields } from './conditions'
+import { isReservedFieldName } from './field-name'
+import { resolveFormSigningSecret } from './spam'
+import { checkFieldValue, coerceFieldValue } from './validate'
+
+const DRAFT_TOKEN_PREFIX = 'fdr.'
+const DEFAULT_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+}
+
+function hmacSign(payload: string, secret: string): string {
+  return createHmac('sha256', secret).update(payload).digest('base64url')
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a)
+  const bufB = Buffer.from(b)
+  if (bufA.length !== bufB.length)
+    return false
+  return timingSafeEqual(bufA, bufB)
+}
+
+/** Return the ordered steps configured on a form (top-level `steps` or `settings.steps`). */
+export function resolveFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'>): FormStep[] {
+  return form.steps ?? form.settings.steps ?? []
+}
+
+/** Whether a single wizard step is visible for the accumulated form values. */
+export function isStepVisible(step: FormStep, values: Record<string, unknown>): boolean {
+  return evaluateConditions(step.condition, values)
+}
+
+/** All wizard steps that are active (not conditionally skipped) for the given values. */
+export function activeFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'>, values: Record<string, unknown>): FormStep[] {
+  return resolveFormSteps(form).filter(step => isStepVisible(step, values))
+}
+
+function findNextVisibleStepIndex(steps: FormStep[], afterIndex: number, values: Record<string, unknown>): number | null {
+  for (let i = afterIndex + 1; i < steps.length; i++) {
+    if (isStepVisible(steps[i]!, values))
+      return i
+  }
+  return null
+}
+
+function findPrevVisibleStepIndex(steps: FormStep[], beforeIndex: number, values: Record<string, unknown>): number | null {
+  for (let i = beforeIndex - 1; i >= 0; i--) {
+    if (isStepVisible(steps[i]!, values))
+      return i
+  }
+  return null
+}
+
+export type ValidateFormStepResult
+  = | {
+    ok: true
+    stepIndex: number
+    stepId: string
+    skipped: boolean
+    values: Record<string, unknown>
+    nextStepIndex: number | null
+    prevStepIndex: number | null
+  }
+  | {
+    ok: false
+    stepIndex: number
+    stepId: string
+    skipped: false
+    errors: SubmissionErrors
+  }
+
+/**
+ * Validate a single step of a multi-step wizard form.
+ *
+ * - Evaluates `step.condition` against the accumulated `values`; if the step
+ *   is conditionally hidden, marks `skipped: true`, discards values for that
+ *   step, and advances `nextStepIndex` to the next visible step.
+ * - Otherwise validates only the visible fields listed in `step.fields` while
+ *   resolving field conditions against the full `values` (so cross-step
+ *   dependencies work).
+ */
+export function validateFormStep(
+  form: FormDefinition,
+  stepIndex: number,
+  values: Record<string, unknown>,
+): ValidateFormStepResult {
+  const steps = resolveFormSteps(form)
+  if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= steps.length) {
+    return {
+      ok: false,
+      stepIndex,
+      stepId: '',
+      skipped: false,
+      errors: { _form: 'Invalid form step index.' },
+    }
+  }
+
+  const step = steps[stepIndex]!
+  if (!isStepVisible(step, values)) {
+    return {
+      ok: true,
+      stepIndex,
+      stepId: step.id,
+      skipped: true,
+      values: {},
+      nextStepIndex: findNextVisibleStepIndex(steps, stepIndex, values),
+      prevStepIndex: findPrevVisibleStepIndex(steps, stepIndex, values),
+    }
+  }
+
+  if (form.fields.some(field => isReservedFieldName(field.name))) {
+    return {
+      ok: false,
+      stepIndex,
+      stepId: step.id,
+      skipped: false,
+      errors: { _form: 'This form has an invalid field name.' },
+    }
+  }
+
+  let allVisible: FormFieldDefinition[]
+  try {
+    allVisible = visibleFields(form.fields, values)
+  }
+  catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    return {
+      ok: false,
+      stepIndex,
+      stepId: step.id,
+      skipped: false,
+      errors: { _form: 'This form has invalid field conditions.' },
+    }
+  }
+
+  const stepFieldNames = new Set(step.fields)
+  const stepFields = allVisible.filter(field => stepFieldNames.has(field.name))
+
+  const errors: SubmissionErrors = Object.create(null)
+  const coerced: Record<string, unknown> = Object.create(null)
+
+  for (const field of stepFields) {
+    if (field.type === 'section_break')
+      continue
+
+    const raw = Object.hasOwn(values, field.name) ? values[field.name] : undefined
+    const problem = checkFieldValue(field, raw, form)
+    if (problem) {
+      errors[field.name] = problem
+      continue
+    }
+    const emptyMultiselect = field.type === 'multiselect' && Array.isArray(raw) && raw.length === 0
+    if (!isBlank(raw) && !emptyMultiselect)
+      coerced[field.name] = coerceFieldValue(field, raw)
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      ok: false,
+      stepIndex,
+      stepId: step.id,
+      skipped: false,
+      errors,
+    }
+  }
+
+  const mergedValues = { ...values, ...coerced }
+  return {
+    ok: true,
+    stepIndex,
+    stepId: step.id,
+    skipped: false,
+    values: coerced,
+    nextStepIndex: findNextVisibleStepIndex(steps, stepIndex, mergedValues),
+    prevStepIndex: findPrevVisibleStepIndex(steps, stepIndex, mergedValues),
+  }
+}
+
+export interface FormDraftTokenPayload {
+  draftId: string
+  formUuid: string
+  stepIndex: number
+  expiresAt: number
+  data?: Record<string, unknown>
+}
+
+export interface CreateFormDraftTokenInput {
+  formUuid: string
+  draftId?: string
+  stepIndex?: number
+  data?: Record<string, unknown>
+  /** Lifetime in ms. Default 7 days. */
+  ttlMs?: number
+  /** Explicit expiration timestamp (ms since epoch); overrides `ttlMs`. */
+  expiresAt?: number
+  nowMs?: number
+}
+
+/** Create an HMAC-SHA256 signed save-and-resume draft token. */
+export function createFormDraftToken(input: CreateFormDraftTokenInput, secret?: string): string {
+  if (!input.formUuid || typeof input.formUuid !== 'string')
+    throw new TypeError('[forms] formUuid is required to create a draft token')
+  const key = resolveFormSigningSecret(secret)
+  const nowMs = input.nowMs ?? Date.now()
+  const expiresAt = input.expiresAt ?? (nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS))
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= 0)
+    throw new RangeError('[forms] Draft expiration must be a positive integer timestamp')
+
+  const payload: FormDraftTokenPayload = {
+    draftId: input.draftId ?? randomUUID(),
+    formUuid: input.formUuid,
+    stepIndex: input.stepIndex ?? 0,
+    expiresAt,
+    ...(input.data !== undefined ? { data: input.data } : {}),
+  }
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
+  const signature = hmacSign(`${DRAFT_TOKEN_PREFIX}${encoded}`, key)
+  return `${DRAFT_TOKEN_PREFIX}${encoded}.${signature}`
+}
+
+export interface VerifyFormDraftTokenOptions {
+  /** If supplied, requires the token's `formUuid` to match. */
+  formUuid?: string
+  secret?: string
+  nowMs?: number
+}
+
+export type VerifyFormDraftTokenResult
+  = | { ok: true, payload: FormDraftTokenPayload }
+    | { ok: false, reason: 'invalid' | 'expired' | 'form_mismatch' }
+
+/** Verify and decode a save-and-resume draft token issued by `createFormDraftToken`. */
+export function verifyFormDraftToken(
+  token: string,
+  options: VerifyFormDraftTokenOptions = {},
+): VerifyFormDraftTokenResult {
+  if (typeof token !== 'string' || !token.startsWith(DRAFT_TOKEN_PREFIX))
+    return { ok: false, reason: 'invalid' }
+
+  const rest = token.slice(DRAFT_TOKEN_PREFIX.length)
+  const dot = rest.indexOf('.')
+  if (dot <= 0 || dot === rest.length - 1 || rest.indexOf('.', dot + 1) !== -1)
+    return { ok: false, reason: 'invalid' }
+
+  const encoded = rest.slice(0, dot)
+  const sig = rest.slice(dot + 1)
+
+  let key: string
+  try {
+    key = resolveFormSigningSecret(options.secret)
+  }
+  catch {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  const expected = hmacSign(`${DRAFT_TOKEN_PREFIX}${encoded}`, key)
+  if (!constantTimeEquals(sig, expected))
+    return { ok: false, reason: 'invalid' }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
+  }
+  catch {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  if (
+    !parsed || typeof parsed !== 'object'
+    || typeof (parsed as FormDraftTokenPayload).draftId !== 'string'
+    || typeof (parsed as FormDraftTokenPayload).formUuid !== 'string'
+    || typeof (parsed as FormDraftTokenPayload).stepIndex !== 'number'
+    || typeof (parsed as FormDraftTokenPayload).expiresAt !== 'number'
+  ) {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  const payload = parsed as FormDraftTokenPayload
+  const nowMs = options.nowMs ?? Date.now()
+  if (nowMs > payload.expiresAt)
+    return { ok: false, reason: 'expired' }
+
+  if (options.formUuid !== undefined && payload.formUuid !== options.formUuid)
+    return { ok: false, reason: 'form_mismatch' }
+
+  return { ok: true, payload }
+}
+
+export interface StoredFormDraft {
+  draftId: string
+  formUuid: string
+  stepIndex: number
+  values: Record<string, unknown>
+  createdAt: number
+  updatedAt: number
+  expiresAt: number
+}
+
+/** Storage adapter for server-side form draft persistence (DB, Redis, KV, memory). */
+export interface FormDraftStore {
+  save: (draft: StoredFormDraft) => Promise<void> | void
+  get: (draftId: string, nowMs?: number) => Promise<StoredFormDraft | null> | StoredFormDraft | null
+  delete: (draftId: string) => Promise<void> | void
+}
+
+/** Ready-to-use in-memory `FormDraftStore` with TTL expiry. */
+export class InMemoryFormDraftStore implements FormDraftStore {
+  private readonly drafts = new Map<string, StoredFormDraft>()
+
+  save(draft: StoredFormDraft): void {
+    this.drafts.set(draft.draftId, {
+      ...draft,
+      values: { ...draft.values },
+    })
+  }
+
+  get(draftId: string, nowMs: number = Date.now()): StoredFormDraft | null {
+    const existing = this.drafts.get(draftId)
+    if (!existing)
+      return null
+    if (nowMs > existing.expiresAt) {
+      this.drafts.delete(draftId)
+      return null
+    }
+    return {
+      ...existing,
+      values: { ...existing.values },
+    }
+  }
+
+  delete(draftId: string): void {
+    this.drafts.delete(draftId)
+  }
+
+  pruneExpired(nowMs: number = Date.now()): number {
+    let removed = 0
+    for (const [id, draft] of this.drafts) {
+      if (nowMs > draft.expiresAt) {
+        this.drafts.delete(id)
+        removed++
+      }
+    }
+    return removed
+  }
+
+  get size(): number {
+    return this.drafts.size
+  }
+}
+
+export interface SaveFormDraftInput {
+  formUuid: string
+  stepIndex: number
+  values: Record<string, unknown>
+  draftId?: string
+  ttlMs?: number
+  nowMs?: number
+}
+
+/** Save (or update) a wizard draft in `store` and return a signed resume token. */
+export async function saveFormDraft(
+  store: FormDraftStore,
+  input: SaveFormDraftInput,
+  secret?: string,
+): Promise<{ draftId: string, token: string, expiresAt: number }> {
+  const nowMs = input.nowMs ?? Date.now()
+  const expiresAt = nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS)
+  const draftId = input.draftId ?? randomUUID()
+  const existing = input.draftId ? await store.get(input.draftId, nowMs) : null
+
+  const draft: StoredFormDraft = {
+    draftId,
+    formUuid: input.formUuid,
+    stepIndex: input.stepIndex,
+    values: { ...(existing?.values ?? {}), ...input.values },
+    createdAt: existing?.createdAt ?? nowMs,
+    updatedAt: nowMs,
+    expiresAt,
+  }
+  await store.save(draft)
+
+  const token = createFormDraftToken({
+    draftId,
+    formUuid: input.formUuid,
+    stepIndex: input.stepIndex,
+    expiresAt,
+    nowMs,
+  }, secret)
+
+  return { draftId, token, expiresAt }
+}
+
+export type ResumeFormDraftResult
+  = | { ok: true, draft: StoredFormDraft }
+    | { ok: false, reason: 'invalid' | 'expired' | 'form_mismatch' | 'not_found' }
+
+/** Verify a resume token and load the corresponding draft from `store`. */
+export async function resumeFormDraft(
+  store: FormDraftStore,
+  token: string,
+  options: VerifyFormDraftTokenOptions = {},
+): Promise<ResumeFormDraftResult> {
+  const verified = verifyFormDraftToken(token, options)
+  if (!verified.ok)
+    return verified
+
+  const nowMs = options.nowMs ?? Date.now()
+  const draft = await store.get(verified.payload.draftId, nowMs)
+  if (!draft)
+    return { ok: false, reason: 'not_found' }
+
+  if (nowMs > draft.expiresAt) {
+    await store.delete(draft.draftId)
+    return { ok: false, reason: 'expired' }
+  }
+
+  if (draft.formUuid !== verified.payload.formUuid)
+    return { ok: false, reason: 'form_mismatch' }
+
+  return { ok: true, draft }
+}

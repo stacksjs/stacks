@@ -19,6 +19,7 @@
     "resources",
     "app",
     "assets",
+    "database",
     "docs",
     "functions",
     "ide",

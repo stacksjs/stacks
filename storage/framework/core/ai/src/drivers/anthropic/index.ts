@@ -214,7 +214,8 @@ function messagesRequest(
 
 function postMessages(body: Record<string, unknown>, options: Pick<ChatCompletionOptions, 'signal' | 'maxRetries'> & { driverConfig?: Partial<AnthropicDriverConfig> } = {}): Promise<Response> {
   const config = { ...getConfig(), ...options.driverConfig }
-  return fetchWithRetry(`${BASE_URL}/messages`, {
+  const baseUrl = (config.baseUrl || BASE_URL).replace(/\/$/, '')
+  return fetchWithRetry(`${baseUrl}/messages`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -386,7 +387,7 @@ type MessagesStreamEvent =
  */
 export async function* streamChatEvents(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string } = {},
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<AnthropicDriverConfig> } = {},
 ): AsyncGenerator<AIStreamEvent> {
   const startedAt = Date.now()
   const body = messagesRequest(messages, options)
@@ -479,7 +480,7 @@ export async function* streamChatEvents(
  */
 export function streamChat(
   messages: AIMessage[],
-  options: ChatCompletionOptions & { system?: string } = {},
+  options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<AnthropicDriverConfig> } = {},
 ): AsyncGenerator<string, AIResult, undefined> {
   return streamText(streamChatEvents(messages, options))
 }

@@ -63,6 +63,7 @@
     "@stacksjs/config": "workspace:*",
     "@stacksjs/cron": "workspace:*",
     "@stacksjs/database": "workspace:*",
+    "@stacksjs/email": "workspace:*",
     "@stacksjs/env": "workspace:*",
     "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/logging": "workspace:*",

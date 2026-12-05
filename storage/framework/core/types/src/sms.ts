@@ -60,6 +60,7 @@ export type SmsStatus =
   | 'delivered'
   | 'failed'
   | 'undelivered'
+  | 'blocked'
   | 'unknown'
 
 export interface SmsStatusUpdate {

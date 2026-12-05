@@ -3,37 +3,155 @@ import type { SchemaObject } from './generate-types'
 import type { OpenApiSecurityConfig, SecuritySchemeObject } from './openapi-security'
 import { defaultSecuritySchemes, operationSecurity, securityResponses } from './openapi-security'
 
-interface OpenApiPathItem {
-  [method: string]: {
-    summary?: string
-    operationId?: string
-    parameters?: Array<{ name: string, in: string, required: boolean, schema: SchemaObject, description?: string }>
-    responses: Record<string, {
-      description: string
-      content?: Record<string, { schema?: SchemaObject }>
-      headers?: Record<string, { description: string, schema?: SchemaObject }>
-    }>
-    requestBody?: { content: Record<string, { schema?: SchemaObject }>, required?: boolean }
-    /** Alternatives, each an AND of schemes; `[]` marks a public operation. */
-    security?: Array<Record<string, string[]>>
-    /** Token abilities the operation requires (`abilities:` middleware). */
-    'x-required-scopes'?: string[]
-  }
+export interface OpenApiServer {
+  url: string
+  description?: string
 }
 
-interface OpenApiSpec {
+export interface OpenApiTag {
+  name: string
+  description?: string
+}
+
+export interface OpenApiMediaObject {
+  schema?: SchemaObject
+  example?: unknown
+  examples?: Record<string, { summary?: string, value: unknown }>
+}
+
+export interface OpenApiOperationObject {
+  summary?: string
+  description?: string
+  operationId?: string
+  tags?: string[]
+  parameters?: Array<{ name: string, in: string, required: boolean, schema: SchemaObject, description?: string }>
+  responses: Record<string, {
+    description: string
+    content?: Record<string, OpenApiMediaObject>
+    headers?: Record<string, { description: string, schema?: SchemaObject }>
+  }>
+  requestBody?: { content: Record<string, OpenApiMediaObject>, required?: boolean }
+  /** Alternatives, each an AND of schemes; `[]` marks a public operation. */
+  security?: Array<Record<string, string[]>>
+  /** Token abilities the operation requires (`abilities:` middleware). */
+  'x-required-scopes'?: string[]
+}
+
+export interface OpenApiPathItem {
+  [method: string]: OpenApiOperationObject
+}
+
+export interface OpenApiSpec {
   openapi: string
-  info: { title: string, version: string }
+  jsonSchemaDialect: string
+  info: { title: string, version: string, description?: string }
+  servers: OpenApiServer[]
+  tags: OpenApiTag[]
   paths: Record<string, OpenApiPathItem>
+  webhooks?: Record<string, OpenApiPathItem>
   components: { schemas: Record<string, SchemaObject>, securitySchemes?: Record<string, SecuritySchemeObject> }
 }
 
+export interface GenerateOpenApiOptions {
+  write?: boolean
+  /**
+   * Produce the canonical, machine-independent document.
+   *
+   * The committed `storage/framework/api/openapi.json` is compared byte for
+   * byte against a fresh generation, so anything that varies by machine or by
+   * run makes the check either fail for everyone or pass for nobody. Portable
+   * mode pins those inputs and refuses to emit a document it cannot vouch for.
+   *
+   * Defaults to true, because every path that produces or verifies the shared
+   * artifact must agree. Only the live `GET /__openapi.json` route wants the
+   * app-flavoured variant, and it opts out explicitly.
+   */
+  portable?: boolean
+  /** Explicit server definitions; otherwise inferred from `config.app.url` (non-portable) or `'/'`. */
+  servers?: OpenApiServer[]
+  /** Optional OpenAPI 3.1 top-level webhooks map. */
+  webhooks?: Record<string, OpenApiPathItem>
+}
+
+const ARRAY_ELEMENT_SYMBOL = Symbol.for('stacks.validation.arrayElement')
+
+function stripRegexDelimiters(raw: unknown): string | undefined {
+  if (raw instanceof RegExp) return raw.source
+  if (typeof raw !== 'string' || !raw.length) return undefined
+  // ts-validation serializes `/^[a-z]+$/i` via `regex.toString()`.
+  const match = raw.match(/^\/(.+)\/[a-z]*$/)
+  return match?.[1] ?? raw
+}
+
+/** Whether a validation rule represents a file / binary upload. */
+export function isFileRule(rule: unknown): boolean {
+  if (!rule || typeof rule !== 'object') return false
+  const r = rule as Record<string, unknown>
+  const ctorName = (r.constructor as { name?: string } | undefined)?.name
+  if (ctorName === 'FileValidator') return true
+  if (typeof r.mimeTypes === 'function' && typeof r.maxBytes === 'function') return true
+  const rawType = (r.name as string | undefined) ?? (r._type as string | undefined)
+  if (rawType === 'file' || rawType === 'binary' || rawType === 'blob') return true
+  const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : []
+  if (rules.some(entry => entry.name === 'file' || entry.name === 'image' || entry.name === 'mimes' || entry.name === 'mimeTypes'))
+    return true
+  // Also recognize array-of-files (`schema.array().each(schema.file())`)
+  const itemRule = getArrayElementRule(r, rules)
+  if (itemRule && isFileRule(itemRule)) return true
+  return false
+}
+
+function getArrayElementRule(r: Record<string, unknown>, rules: Array<Record<string, unknown>>): unknown {
+  const symRule = (r as Record<symbol, unknown>)[ARRAY_ELEMENT_SYMBOL]
+  if (symRule && typeof symRule === 'object') return symRule
+  if (r.elementRule && typeof r.elementRule === 'object') return r.elementRule
+  if (r.itemRule && typeof r.itemRule === 'object') return r.itemRule
+  if (r.items && typeof r.items === 'object') return r.items
+  if (r._items && typeof r._items === 'object') return r._items
+  const eachRule = rules.find(entry => entry.name === 'each')
+  const paramRule = (eachRule?.params as Record<string, unknown> | undefined)?.rule
+  if (paramRule && typeof paramRule === 'object') return paramRule
+  return undefined
+}
+
 /**
- * Map a Stacks validation rule to an OpenAPI 3.0 schema fragment.
+ * Convert an OpenAPI 3.0 `nullable: true` schema fragment into OpenAPI 3.1
+ * JSON Schema 2020-12 `type: [baseType, 'null']` syntax recursively.
+ */
+export function normalizeNullableSchema(schema: SchemaObject): SchemaObject {
+  const out: SchemaObject = { ...schema }
+  if (out.nullable === true) {
+    delete out.nullable
+    if (typeof out.type === 'string' && out.type !== 'null') {
+      out.type = [out.type, 'null']
+    }
+    else if (Array.isArray(out.type) && !out.type.includes('null')) {
+      out.type = [...out.type, 'null']
+    }
+  }
+  else if (out.nullable === false) {
+    delete out.nullable
+  }
+  if (out.properties && typeof out.properties === 'object') {
+    const props: Record<string, SchemaObject> = {}
+    for (const [key, value] of Object.entries(out.properties))
+      props[key] = normalizeNullableSchema(value)
+    out.properties = props
+  }
+  if (out.items && typeof out.items === 'object') {
+    out.items = normalizeNullableSchema(out.items)
+  }
+  return out
+}
+
+/**
+ * Map a Stacks validation rule to an OpenAPI 3.1 (JSON Schema 2020-12) schema fragment.
  *
  * A validator is not formally typed at this boundary, so this reads the shape
  * it actually has: `name` for the type, `rules[]` for the chained constraints
- * and their params, `allowedValues` for an enum, `isRequired` for presence.
+ * and their params, `allowedValues` for an enum, `schema` for nested objects,
+ * `Symbol.for('stacks.validation.arrayElement')` for `array().each(...)`, and
+ * `isRequired` for presence.
  * Best-effort - anything unrecognised falls through as `{ type: 'string' }` so
  * the spec stays valid even when the rule cannot be described precisely.
  */
@@ -41,46 +159,115 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
   if (!rule || typeof rule !== 'object') return { type: 'string' }
   const r = rule as Record<string, unknown>
 
-  /*
-   * Read the validator's own shape: `name`, `rules[]`, `allowedValues`.
-   *
-   * This used to duck-type `_type` / `_min` / `_email` / `_enum`, none of which
-   * the validation library has - so every field in every document came out as
-   * `{ type: 'string' }` with no constraints, including the numbers. A document
-   * that types everything as a string is worse than one that says nothing: a
-   * client generated from it compiles, and then sends `"12"` where the server
-   * wanted `12`.
-   *
-   * The underscore fields are still read as a fallback. If some validator
-   * somewhere really does use them, describing it is better than not.
-   */
   const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : []
   const named = (name: string) => rules.find(entry => entry.name === name)
   const parameter = (name: string, key: string): number | undefined => {
     const value = (named(name)?.params as Record<string, unknown> | undefined)?.[key]
     return typeof value === 'number' ? value : undefined
   }
+  const isNullable = r.isNullable === true || r.nullable === true || r._nullable === true || Boolean(named('nullable'))
+  const applyNullable = (out: Record<string, unknown>): Record<string, unknown> => {
+    if (isNullable && typeof out.type === 'string') {
+      out.type = [out.type, 'null']
+    }
+    return out
+  }
 
-  const type = (r.name as string) ?? (r._type as string) ?? 'string'
-  const out: Record<string, unknown> = { type: type === 'enum' ? 'string' : type }
+  // File / binary upload validator (`schema.file()`, `schema.binary()`, `schema.blob()`)
+  if (isFileRule(r) && (r.name as string | undefined) !== 'array') {
+    return applyNullable({ type: 'string', format: 'binary' })
+  }
 
-  const min = parameter('min', 'min') ?? (typeof r._min === 'number' ? r._min : undefined)
-  const max = parameter('max', 'max') ?? (typeof r._max === 'number' ? r._max : undefined)
+  const rawType = (r.name as string | undefined) ?? (r._type as string | undefined) ?? 'string'
+
+  // Nested object shape (`schema.object({ ... })`)
+  const objectShape = (r.schema ?? r.shape ?? r.properties ?? r._shape) as Record<string, unknown> | undefined
+  if (rawType === 'object' || (objectShape && typeof objectShape === 'object' && !Array.isArray(objectShape))) {
+    const out: Record<string, unknown> = { type: 'object' }
+    if (objectShape && typeof objectShape === 'object' && !Array.isArray(objectShape)) {
+      const properties: Record<string, unknown> = {}
+      const required: string[] = []
+      for (const [key, childRule] of Object.entries(objectShape)) {
+        properties[key] = ruleToSchema(childRule)
+        if (ruleIsRequired(childRule)) required.push(key)
+      }
+      out.properties = properties
+      if (required.length > 0) out.required = required
+    }
+    return applyNullable(out)
+  }
+
+  // Array validator (`schema.array().each(...)`)
+  if (rawType === 'array') {
+    const out: Record<string, unknown> = { type: 'array' }
+    const itemRule = getArrayElementRule(r, rules)
+    if (itemRule) {
+      out.items = ruleToSchema(itemRule)
+    }
+    const minItems = parameter('min', 'length') ?? parameter('min', 'min') ?? parameter('length', 'length') ?? (typeof r._min === 'number' ? r._min : undefined)
+    const maxItems = parameter('max', 'length') ?? parameter('max', 'max') ?? parameter('length', 'length') ?? (typeof r._max === 'number' ? r._max : undefined)
+    if (minItems !== undefined) out.minItems = minItems
+    if (maxItems !== undefined) out.maxItems = maxItems
+    return applyNullable(out)
+  }
+
+  // Date / datetime / timestamp / time types
+  if (rawType === 'date' || rawType === 'datetime' || rawType === 'timestamp' || rawType === 'timestampTz') {
+    return applyNullable({ type: 'string', format: 'date-time' })
+  }
+  if (rawType === 'time') {
+    return applyNullable({ type: 'string', format: 'time' })
+  }
+
+  // Resolve JSON Schema primitive type
+  let jsonType = rawType
+  if (rawType === 'enum') {
+    const allowed = Array.isArray(r.allowedValues) ? r.allowedValues : Array.isArray(r._enum) ? r._enum : null
+    jsonType = allowed && allowed.length > 0 && allowed.every(v => typeof v === 'number') ? 'number' : 'string'
+  }
+  else if (rawType === 'integer' || rawType === 'bigint' || rawType === 'smallint' || rawType === 'unix') {
+    jsonType = 'integer'
+  }
+  else if (rawType === 'number' && named('integer')) {
+    jsonType = 'integer'
+  }
+  else if (rawType === 'float' || rawType === 'double' || rawType === 'decimal') {
+    jsonType = 'number'
+  }
+  else if (rawType === 'text' || rawType === 'password' || rawType === 'json') {
+    jsonType = 'string'
+  }
+
+  const out: Record<string, unknown> = { type: jsonType }
+
+  const exactLength = parameter('length', 'length')
+  const min = parameter('min', 'min') ?? parameter('min', 'length') ?? exactLength ?? (typeof r._min === 'number' ? r._min : undefined)
+  const max = parameter('max', 'max') ?? parameter('max', 'length') ?? exactLength ?? (typeof r._max === 'number' ? r._max : undefined)
 
   // A string's bound is a length and a number's is a value. Emitting
   // `minimum: 3` for a string is not merely unhelpful, it is a constraint a
   // strict validator will try to enforce against text.
-  if (min !== undefined) out[type === 'string' ? 'minLength' : 'minimum'] = min
-  if (max !== undefined) out[type === 'string' ? 'maxLength' : 'maximum'] = max
+  if (min !== undefined) out[jsonType === 'string' ? 'minLength' : 'minimum'] = min
+  if (max !== undefined) out[jsonType === 'string' ? 'maxLength' : 'maximum'] = max
 
+  // Format constraints
   if (named('email') || r._email) out.format = 'email'
   if (named('url') || r._url) out.format = 'uri'
   if (named('uuid') || r._uuid) out.format = 'uuid'
+  if (named('datetime') || named('dateTime') || r._dateTime) out.format = 'date-time'
+  if (rawType === 'password') out.format = 'password'
+  if (typeof r._format === 'string' && r._format) out.format = r._format
+
+  // Pattern constraints (`matches`, `regex`, `pattern`)
+  const patternRule = named('matches') ?? named('regex') ?? named('pattern')
+  const patternParams = patternRule?.params as Record<string, unknown> | undefined
+  const pattern = stripRegexDelimiters(patternParams?.pattern ?? patternParams?.regex ?? r._pattern)
+  if (pattern !== undefined) out.pattern = pattern
 
   const allowed = Array.isArray(r.allowedValues) ? r.allowedValues : Array.isArray(r._enum) ? r._enum : null
   if (allowed) out.enum = allowed
 
-  return out
+  return applyNullable(out)
 }
 
 /** Whether a rule says the field must be present. */
@@ -125,9 +312,144 @@ export function modelDefinitionToSchema(model: Record<string, any>): SchemaObjec
     properties.updated_at = { type: 'string', format: 'date-time' }
   }
   if (model.traits?.useSoftDeletes)
-    properties.deleted_at = { type: 'string', format: 'date-time', nullable: true }
+    properties.deleted_at = { type: ['string', 'null'], format: 'date-time' }
 
-  return { type: 'object', properties, required: [...new Set(required)] }
+  const result: SchemaObject = { type: 'object', properties, required: [...new Set(required)] }
+  const example = generateSchemaExample(result)
+  if (example !== undefined) result.example = example
+  return result
+}
+
+/**
+ * Infer a human-readable OpenAPI tag from a route path (or explicit action metadata).
+ * Examples:
+ * - `/api/posts` -> `'Posts'`
+ * - `/api/v1/blog-posts/{id}` -> `'Blog Posts'`
+ * - `/health` -> `'Health'`
+ */
+export function inferRouteTag(oasPath: string, action?: Record<string, unknown> | null): string {
+  const explicitTags = action?.tags
+  if (Array.isArray(explicitTags) && typeof explicitTags[0] === 'string' && explicitTags[0].trim())
+    return explicitTags[0].trim()
+  if (typeof action?.tag === 'string' && action.tag.trim())
+    return action.tag.trim()
+
+  const segments = oasPath
+    .split('/')
+    .map(segment => segment.trim())
+    .filter(Boolean)
+
+  let index = 0
+  if (segments[index]?.toLowerCase() === 'api') index++
+  if (segments[index] && /^v\d+$/i.test(segments[index]!)) index++
+
+  const candidate = segments.slice(index).find(segment => !segment.startsWith('{') && !segment.startsWith(':'))
+  if (!candidate) return 'General'
+
+  return candidate
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, char => char.toUpperCase())
+}
+
+/**
+ * Deterministically generate a representative example value for an OpenAPI schema.
+ * Keeps canonical documents reproducible across machines while giving Scalar UI
+ * and API consumers concrete payloads out of the box.
+ */
+export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown {
+  if (!schema || typeof schema !== 'object' || depth > 5) return undefined
+  if (schema.example !== undefined) return schema.example
+  if (Array.isArray(schema.examples) && schema.examples.length > 0) return schema.examples[0]
+  if (schema.default !== undefined) return schema.default
+  if (schema.const !== undefined) return schema.const
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0]
+
+  const primaryType = Array.isArray(schema.type)
+    ? (schema.type.find(t => t !== 'null') ?? schema.type[0])
+    : schema.type
+
+  if (primaryType === 'null') return null
+  if (primaryType === 'boolean') return true
+  if (primaryType === 'integer') {
+    const min = typeof schema.minimum === 'number' ? Math.ceil(schema.minimum) : 1
+    const max = typeof schema.maximum === 'number' ? Math.floor(schema.maximum) : undefined
+    return max !== undefined ? Math.min(min, max) : min
+  }
+  if (primaryType === 'number') {
+    const min = typeof schema.minimum === 'number' ? schema.minimum : 1
+    const max = typeof schema.maximum === 'number' ? schema.maximum : undefined
+    return max !== undefined ? Math.min(min, max) : min
+  }
+  if (primaryType === 'string') {
+    if (schema.format === 'binary') return undefined
+    if (schema.format === 'email') return 'user@example.com'
+    if (schema.format === 'uri' || schema.format === 'url') return 'https://example.com'
+    if (schema.format === 'uuid') return '550e8400-e293-41d4-a716-446655440000'
+    if (schema.format === 'date-time') return '2025-01-15T12:00:00.000Z'
+    if (schema.format === 'date') return '2025-01-15'
+    if (schema.format === 'time') return '12:00:00'
+    if (schema.format === 'password') return '********'
+    let value = 'example'
+    if (typeof schema.minLength === 'number' && value.length < schema.minLength)
+      value = value.padEnd(schema.minLength, 'x')
+    if (typeof schema.maxLength === 'number' && value.length > schema.maxLength)
+      value = value.slice(0, schema.maxLength)
+    return value
+  }
+  if (primaryType === 'array') {
+    if (!schema.items) return []
+    const itemExample = generateSchemaExample(schema.items, depth + 1)
+    return itemExample === undefined ? [] : [itemExample]
+  }
+  if (primaryType === 'object' || schema.properties) {
+    if (!schema.properties) return undefined
+    const obj: Record<string, unknown> = {}
+    for (const [key, propSchema] of Object.entries(schema.properties)) {
+      const propExample = generateSchemaExample(propSchema, depth + 1)
+      if (propExample !== undefined) obj[key] = propExample
+    }
+    return obj
+  }
+  return undefined
+}
+
+/**
+ * Build an OpenAPI 3.1 `requestBody` from an action's `validations` map,
+ * automatically selecting `multipart/form-data` whenever any field contains a
+ * file/binary upload rule, and attaching a generated example for JSON bodies.
+ */
+export function buildRequestBody(validations: Record<string, unknown>): NonNullable<OpenApiOperationObject['requestBody']> {
+  const fields = Object.entries(validations).map(([field, def]) => {
+    const rule = (def as { rule?: unknown })?.rule
+    return {
+      field,
+      schema: ruleToSchema(rule) as SchemaObject,
+      required: ruleIsRequired(rule),
+      isFile: isFileRule(rule),
+    }
+  })
+
+  const schema: SchemaObject = { type: 'object', properties: {}, required: [] }
+  const props = schema.properties!
+  const required = schema.required!
+  for (const field of fields) {
+    props[field.field] = field.schema
+    if (field.required) required.push(field.field)
+  }
+  if (required.length === 0) delete schema.required
+
+  const isMultipart = fields.some(field => field.isFile || field.schema.format === 'binary')
+  const mediaType = isMultipart ? 'multipart/form-data' : 'application/json'
+  const media: OpenApiMediaObject = { schema }
+  if (!isMultipart) {
+    const example = generateSchemaExample(schema)
+    if (example !== undefined) media.example = example
+  }
+
+  return {
+    required: required.length > 0,
+    content: { [mediaType]: media },
+  }
 }
 
 function modelApiPath(model: Record<string, any>): string | null {
@@ -145,7 +467,7 @@ function modelApiPath(model: Record<string, any>): string | null {
  */
 type ResponseMap = Record<string, {
   description: string
-  content?: Record<string, { schema?: SchemaObject }>
+  content?: Record<string, OpenApiMediaObject>
   headers?: Record<string, { description: string, schema?: SchemaObject }>
 }>
 
@@ -172,7 +494,7 @@ export function describedResponses(action: Record<string, unknown> | null, base:
 
   if (documented && typeof documented === 'object') {
     for (const [status, answer] of Object.entries(documented as Record<string, unknown>)) {
-      const shape = answer as { description?: unknown, schema?: unknown, contentType?: unknown }
+      const shape = answer as { description?: unknown, schema?: unknown, contentType?: unknown, example?: unknown }
 
       if (!shape || typeof shape !== 'object' || typeof shape.description !== 'string')
         continue
@@ -180,10 +502,20 @@ export function describedResponses(action: Record<string, unknown> | null, base:
       // An error body is often not plain JSON: `application/problem+json`
       // (RFC 9457) is the usual case, and a client keys its parser on it.
       const contentType = typeof shape.contentType === 'string' && shape.contentType ? shape.contentType : 'application/json'
+      const normalizedSchema = shape.schema && typeof shape.schema === 'object'
+        ? normalizeNullableSchema(shape.schema as SchemaObject)
+        : undefined
       responses[String(status)] = {
         description: shape.description,
-        ...(shape.schema && typeof shape.schema === 'object'
-          ? { content: { [contentType]: { schema: shape.schema as SchemaObject } } }
+        ...(normalizedSchema
+          ? {
+              content: {
+                [contentType]: {
+                  schema: normalizedSchema,
+                  ...(shape.example !== undefined ? { example: shape.example } : {}),
+                },
+              },
+            }
           : {}),
       }
     }
@@ -281,22 +613,7 @@ async function loadAction(handlerPath: string): Promise<Record<string, unknown> 
  * but omits a request body schema — that's still useful for clients
  * that just want to know what endpoints exist.
  */
-export async function generateOpenApi(options: {
-  write?: boolean
-  /**
-   * Produce the canonical, machine-independent document.
-   *
-   * The committed `storage/framework/api/openapi.json` is compared byte for
-   * byte against a fresh generation, so anything that varies by machine or by
-   * run makes the check either fail for everyone or pass for nobody. Portable
-   * mode pins those inputs and refuses to emit a document it cannot vouch for.
-   *
-   * Defaults to true, because every path that produces or verifies the shared
-   * artifact must agree. Only the live `GET /__openapi.json` route wants the
-   * app-flavoured variant, and it opts out explicitly.
-   */
-  portable?: boolean
-} = {}): Promise<OpenApiSpec> {
+export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Promise<OpenApiSpec> {
   const portable = options.portable ?? true
   const { listRegisteredRoutes } = await import('@stacksjs/router')
 
@@ -461,13 +778,24 @@ export async function generateOpenApi(options: {
   // whoever regenerated last would stamp their environment into a tracked file
   // and every other contributor's check would then disagree.
   let appName = 'Stacks API'
+  let appUrl: string | undefined
   if (!portable) {
     try {
       const { config } = await import('@stacksjs/config')
       if (config.app?.name) appName = `${config.app.name} API`
+      if (typeof config.app?.url === 'string' && config.app.url.trim()) {
+        const rawUrl = config.app.url.trim()
+        appUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
+      }
     }
     catch { /* best-effort — keep the generic fallback */ }
   }
+
+  const servers: OpenApiServer[] = options.servers && options.servers.length > 0
+    ? options.servers
+    : appUrl
+      ? [{ url: appUrl, description: 'Application server' }]
+      : [{ url: '/', description: 'Current server' }]
 
   // The login cookie's name, for the cookie scheme. From committed config, so
   // it is the same on every machine.
@@ -482,11 +810,16 @@ export async function generateOpenApi(options: {
   catch { /* the default names */ }
   const availableSchemes: Record<string, SecuritySchemeObject> = { ...defaultSecuritySchemes(cookieName, apiKeyHeader), ...openapiSecurity.securitySchemes }
   const usedSchemes = new Set<string>()
+  const usedTags = new Set<string>()
 
   const spec: OpenApiSpec = {
-    openapi: '3.0.0',
+    openapi: '3.1.0',
+    jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
     info: { title: appName, version: '1.0.0' },
+    servers,
+    tags: [],
     paths: {},
+    ...(options.webhooks && Object.keys(options.webhooks).length > 0 ? { webhooks: options.webhooks } : {}),
     components: { schemas: {} },
   }
 
@@ -545,9 +878,12 @@ export async function generateOpenApi(options: {
       const dataSchema: SchemaObject = oasPath === modelApi.path && method === 'get'
         ? { type: 'array', items: modelApi.schema }
         : modelApi.schema
+      const responseSchema: SchemaObject = { type: 'object', properties: { data: dataSchema }, required: ['data'] }
+      const responseExample = generateSchemaExample(responseSchema)
       op.responses[200]!.content = {
         'application/json': {
-          schema: { type: 'object', properties: { data: dataSchema }, required: ['data'] },
+          schema: responseSchema,
+          ...(responseExample !== undefined ? { example: responseExample } : {}),
         },
       }
       if (method === 'post' && oasPath === modelApi.path) {
@@ -581,6 +917,13 @@ export async function generateOpenApi(options: {
     const validations = action && typeof action.validations === 'object' && action.validations !== null
       ? action.validations as Record<string, unknown>
       : null
+
+    const explicitTags = Array.isArray(action?.tags)
+      ? (action.tags as unknown[]).filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map(t => t.trim())
+      : []
+    const opTags = explicitTags.length > 0 ? explicitTags : [inferRouteTag(oasPath, action)]
+    op.tags = opTags
+    for (const tag of opTags) usedTags.add(tag)
 
     op.responses = describedResponses(action, op.responses)
 
@@ -651,23 +994,16 @@ export async function generateOpenApi(options: {
         }
       }
       else {
-        const schema: Record<string, unknown> = { type: 'object', properties: {}, required: [] }
-        const props = schema.properties as Record<string, unknown>
-        const required = schema.required as string[]
-        for (const field of fields) {
-          props[field.field] = field.schema
-          if (field.required) required.push(field.field)
-        }
-        if (required.length === 0) delete schema.required
-        op.requestBody = {
-          required: required.length > 0,
-          content: { 'application/json': { schema } },
-        }
+        op.requestBody = buildRequestBody(validations)
       }
     }
 
     spec.paths[oasPath][method] = op
   }
+
+  spec.tags = [...usedTags]
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(name => ({ name }))
 
   const securitySchemes = Object.fromEntries([...usedSchemes].sort().map(name => {
     const scheme = availableSchemes[name]

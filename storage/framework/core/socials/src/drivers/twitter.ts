@@ -39,7 +39,9 @@ export class TwitterProvider extends AbstractProvider implements ProviderInterfa
       clientId: this.clientId || (config.services.twitter?.clientId ?? ''),
       clientSecret: this.clientSecret || (config.services.twitter?.clientSecret ?? ''),
       redirectUrl: this.redirectUrl || (config.services.twitter?.redirectUrl ?? ''),
-      scopes: config.services.twitter?.scopes ?? ['users.read', 'tweet.read'],
+      scopes: this._scopes.length > 0
+        ? this._scopes
+        : (config.services.twitter?.scopes ?? ['users.read', 'tweet.read']),
     }
     this.setScopes(providerConfig.scopes)
     return providerConfig

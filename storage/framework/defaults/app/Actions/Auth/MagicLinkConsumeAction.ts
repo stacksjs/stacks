@@ -1,8 +1,18 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
-import { response } from '@stacksjs/router'
+import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { createCsrfCookie } from '../../Middleware/Csrf'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  const current = getCurrentRequest() as unknown as Request | undefined
+  if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
+    return current
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'MagicLinkConsumeAction',
@@ -56,6 +66,11 @@ export default new Action({
         requires_two_factor: true,
         challenge_token: consumed.value.challengeToken,
         redirect_to: consumed.value.grant.redirectTo,
+      }, {
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Pragma': 'no-cache',
+        },
       })
     }
 
@@ -65,7 +80,7 @@ export default new Action({
     if (!result)
       return response.unauthorized('That sign-in link is not valid.')
 
-    return response.json({
+    const res = response.json({
       access_token: result.token,
       refresh_token: result.refreshToken,
       token_type: 'Bearer',
@@ -76,6 +91,14 @@ export default new Action({
         email: result.user?.email,
         name: result.user?.name,
       },
-    }, { headers: { 'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn) } })
+    }, {
+      headers: {
+        'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),
+        'Cache-Control': 'private, no-store',
+        'Pragma': 'no-cache',
+      },
+    })
+    res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+    return res
   },
 })

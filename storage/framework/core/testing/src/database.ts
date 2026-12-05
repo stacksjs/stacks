@@ -15,6 +15,7 @@ import {
   migrateTraitTables,
   ensureUtcDatetimeColumns,
   ensureUtcTimestampDefaults,
+  registerBeforeQueryHook,
   runDatabaseMigration,
 } from '@stacksjs/database'
 import { path } from '@stacksjs/path'
@@ -766,6 +767,20 @@ export interface LazyDatabaseController {
 }
 
 let activeLazyController: LazyDatabaseController | null = null
+let unregisterLazyBeforeQueryHook: (() => void) | null = null
+
+function attachLazyBeforeQueryHook(): void {
+  if (unregisterLazyBeforeQueryHook)
+    return
+  unregisterLazyBeforeQueryHook = registerBeforeQueryHook(async () => {
+    await ensureLazyDatabaseRefreshed()
+  })
+}
+
+function detachLazyBeforeQueryHook(): void {
+  unregisterLazyBeforeQueryHook?.()
+  unregisterLazyBeforeQueryHook = null
+}
 
 /**
  * Ensure the lazy database refresh (if registered via
@@ -787,6 +802,7 @@ export function isLazyDatabasePending(): boolean {
 /** Disable any active {@link lazilyRefreshDatabase} controller. */
 export function resetLazyRefreshDatabase(): void {
   activeLazyController = null
+  detachLazyBeforeQueryHook()
 }
 
 // Wire factory().create() / createMany() to trigger lazy DB refresh automatically.
@@ -837,6 +853,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
       txActive = false
       inFlight = null
       activeLazyController = controller
+      attachLazyBeforeQueryHook()
     },
 
     async endTest() {
@@ -898,12 +915,15 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
     async reset() {
       await controller.endTest()
       suiteRefreshed = false
-      if (activeLazyController === controller)
+      if (activeLazyController === controller) {
         activeLazyController = null
+        detachLazyBeforeQueryHook()
+      }
     },
   }
 
   activeLazyController = controller
+  attachLazyBeforeQueryHook()
 
   if (registerHooks) {
     try {

@@ -1,6 +1,6 @@
 import type { CLI, ScheduleOptions } from '@stacksjs/types'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { bold, cyan, dim, green, intro, log, outro, promptsAreInteractive, select, yellow } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
@@ -382,6 +382,34 @@ export function schedule(buddy: CLI): void {
       }
       catch (err) {
         await log.error(`[schedule:test] failed: ${err instanceof Error ? err.message : String(err)}`)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('schedule:interrupt', 'Signal a running scheduler daemon to stop gracefully after in-flight tasks finish')
+    .option('--json', 'Output interrupt signal metadata as JSON', { default: false })
+    .example('buddy schedule:interrupt')
+    .example('buddy schedule:interrupt --json')
+    .action(async (options: { json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy schedule:interrupt')
+
+      try {
+        const { signalScheduleInterrupt } = await import('@stacksjs/scheduler')
+        const timestampMs = await signalScheduleInterrupt()
+        const interruptedAt = new Date(timestampMs).toISOString()
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ interrupted: true, timestampMs, interruptedAt }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(`Broadcasting schedule interrupt signal (${interruptedAt}).`)
+        await outro('Schedule interrupt signal sent', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('[schedule:interrupt] failed:', error)
         process.exit(ExitCode.FatalError)
       }
     })

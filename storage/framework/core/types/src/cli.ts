@@ -261,6 +261,7 @@ export type BuildOption =
   | 'all'
   | 'buddy'
   | 'server'
+  | 'pages'
 export type BuildOptions = {
   [key in BuildOption]: boolean
 } & CliOptions

@@ -43,12 +43,13 @@
  */
 
 import type { PaymentDriver, PaymentEvent } from '@stacksjs/payments'
+import type { OrderStatus } from './events'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
-import type { OrderStatus } from './events'
-import { canTransition, emitOrderCancelled, emitOrderPaid, emitOrderRefunded } from './events'
 import { handleLicensePaymentEvent } from '../licensing/service'
 import { completeUpsellPayment } from '../upsells'
+import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
+import { canTransition, emitOrderCancelled, emitOrderPaid, emitOrderRefunded } from './events'
 
 /**
  * Look up an order by its associated payment's `transaction_id`
@@ -138,15 +139,63 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
+ * Restore decremented product inventory for an order's line items inside the
+ * active transaction. Gracefully no-ops when `order_items` or `products`
+ * tables are absent in minimal schemas.
+ */
+async function restoreOrderInventory(trx: any, orderId: number, now: string): Promise<number> {
+  let items: Array<{ product_id?: number | null, quantity?: number | null }>
+  try {
+    items = await trx
+      .selectFrom('order_items')
+      .where('order_id', '=', orderId)
+      .select(['product_id', 'quantity'])
+      .execute() as Array<{ product_id?: number | null, quantity?: number | null }>
+  }
+  catch (err) {
+    if (isMissingTableError(err))
+      return 0
+    throw err
+  }
+
+  let restoredUnits = 0
+  for (const item of items) {
+    const productId = Number(item.product_id)
+    const quantity = Number(item.quantity)
+    if (!Number.isSafeInteger(productId) || productId <= 0)
+      continue
+    if (!Number.isSafeInteger(quantity) || quantity <= 0)
+      continue
+
+    try {
+      const affected = await adjustInventoryOnConnection(trx, productId, quantity, now)
+      if (affected > 0)
+        restoredUnits += quantity
+    }
+    catch (err) {
+      if (isMissingTableError(err))
+        return restoredUnits
+      throw err
+    }
+  }
+
+  return restoredUnits
+}
+
+/**
  * A payment succeeded. Marks the linked payment row and order row in a single
- * transaction. Idempotent via `recordEventOrSkip`.
+ * transaction. Idempotent via `recordEventOrSkip` — duplicate webhook retries
+ * never re-emit `order:paid`.
  */
 async function handlePaymentSucceeded(event: PaymentEvent): Promise<void> {
   const paymentIntentId = event.reference
   if (!paymentIntentId) return
 
+  let isNew = false
+  let updated = false
+
   await db.transaction(async (trx: any) => {
-    const isNew = await recordEventOrSkip(event, trx)
+    isNew = await recordEventOrSkip(event, trx)
     if (!isNew) return // already processed
 
     const payment = await trx
@@ -179,28 +228,32 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<void> {
         .set({ status: 'PROCESSING', updated_at: now })
         .where('id', '=', order.id)
         .execute()
+      updated = true
     }
   })
 
-  // Fire-and-forget event emission AFTER the transaction commits
-  // so subscribers see the post-write state. Lookup happens outside
-  // the transaction since it's read-only.
+  // Fire-and-forget event emission AFTER the transaction commits ONLY when
+  // this delivery was new AND actually transitioned the order.
+  if (!isNew || !updated) return
   const order = await findOrderByPaymentIntent(paymentIntentId)
   if (order) await emitOrderPaid(order)
 }
 
 /**
- * A payment failed. Marks the payment failed and cancels the linked order,
- * recording the provider's reason on the payment row for ops triage.
+ * A payment failed. Marks the payment failed, cancels the linked order,
+ * restores decremented product inventory, and records the provider's reason
+ * on the payment row for ops triage. Never emits on duplicate retries.
  */
 async function handlePaymentFailed(event: PaymentEvent): Promise<void> {
   const paymentIntentId = event.reference
   if (!paymentIntentId) return
 
   const reason = event.reason ?? 'payment failed'
+  let isNew = false
+  let updated = false
 
   await db.transaction(async (trx: any) => {
-    const isNew = await recordEventOrSkip(event, trx)
+    isNew = await recordEventOrSkip(event, trx)
     if (!isNew) return
 
     const payment = await trx
@@ -228,19 +281,23 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<void> {
         .set({ status: 'CANCELLED', updated_at: now })
         .where('id', '=', order.id)
         .execute()
+      await restoreOrderInventory(trx, Number(order.id), now)
+      updated = true
     }
   })
 
+  if (!isNew || !updated) return
   const order = await findOrderByPaymentIntent(paymentIntentId)
   if (order) await emitOrderCancelled(order, reason)
 }
 
 /**
  * A refund succeeded. Adds it to the payment's refunded amount; a refund that
- * covers what is left marks the payment `refunded` and the order REFUNDED,
- * and a smaller one marks the payment `partiallyRefunded` and leaves the order
- * where it is, since REFUNDED is terminal. It used to mark both refunded on any
- * refund at all, and to overwrite the refunded amount rather than add to it.
+ * covers what is left marks the payment `refunded`, transitions the order to
+ * REFUNDED, and restores decremented product inventory; a smaller one marks
+ * the payment `partiallyRefunded` and leaves the order where it is, since
+ * REFUNDED is terminal. It used to mark both refunded on any refund at all,
+ * and to overwrite the refunded amount rather than add to it.
  *
  * A refund larger than what is left is not recorded and is logged: the
  * provider has refunded more than this database thinks was taken, which a
@@ -259,12 +316,13 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<void> {
   const given = statedTotal ?? event.amount?.amount ?? 0
   if (!Number.isSafeInteger(given) || given <= 0) return
 
+  let isNew = false
   let fullyRefunded = false
   let applied = false
   let refundAmount = 0
 
   await db.transaction(async (trx: any) => {
-    const isNew = await recordEventOrSkip(event, trx)
+    isNew = await recordEventOrSkip(event, trx)
     if (!isNew) return
 
     const payment = await trx
@@ -305,10 +363,11 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<void> {
         .set({ status: 'REFUNDED', updated_at: now })
         .where('id', '=', order.id)
         .execute()
+      await restoreOrderInventory(trx, Number(order.id), now)
     }
   })
 
-  if (!applied) return
+  if (!isNew || !applied) return
   const order = await findOrderByPaymentIntent(paymentIntentId)
   if (order && fullyRefunded) await emitOrderRefunded(order, refundAmount)
 }

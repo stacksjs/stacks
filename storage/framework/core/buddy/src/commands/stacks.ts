@@ -1,7 +1,6 @@
 import type { CLI, ConflictStrategy } from '@stacksjs/types'
 import process from 'node:process'
-import { installStack, listStacks, uninstallStack } from '@stacksjs/actions'
-import { intro, italic, onUnknownSubcommand, outro } from "@stacksjs/cli"
+import { intro, italic, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { log } from '@stacksjs/logging'
 import { ExitCode } from '@stacksjs/types'
 
@@ -38,6 +37,7 @@ export function stacks(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
+      const { installStack } = await import('@stacksjs/actions')
       const result = await installStack({
         name,
         force: options.force,
@@ -71,6 +71,7 @@ export function stacks(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
+      const { uninstallStack } = await import('@stacksjs/actions')
       const result = await uninstallStack({
         name,
         force: options.force,
@@ -95,6 +96,7 @@ export function stacks(buddy: CLI): void {
     .action(async (options: { project?: string }) => {
       const perf = await intro('buddy stack:list')
 
+      const { listStacks } = await import('@stacksjs/actions')
       const entries = await listStacks(options.project)
 
       if (entries.length === 0) {

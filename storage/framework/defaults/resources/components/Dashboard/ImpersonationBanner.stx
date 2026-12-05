@@ -1,0 +1,126 @@
+@import('./UI/Button')
+<script client>
+import { dashboardApi } from '../../../functions/dashboard-api'
+import { pushToast } from '../../../functions/toasts'
+
+interface ImpersonationState {
+  active: boolean
+  subject?: string
+  subjectId?: string | number
+  reason?: string
+  actor?: string
+}
+
+const propActive = useReactiveProp('active', false)
+const propSubject = useReactiveProp('subject', '')
+const propReason = useReactiveProp('reason', '')
+const stopEndpoint = useReactiveProp('stopEndpoint', '/api/auth/impersonation/stop')
+const statusEndpoint = useReactiveProp('statusEndpoint', '/api/auth/impersonation/status')
+
+const storedSession = useSessionStorage<ImpersonationState | null>('stacks_impersonation', null)
+const remoteSession = state<ImpersonationState | null>(null)
+const ending = state(false)
+
+const currentSession = derived<ImpersonationState | null>(() => {
+  if (propActive() || propSubject()) {
+    return {
+      active: true,
+      subject: propSubject() || 'Impersonated user',
+      reason: propReason() || '',
+    }
+  }
+  const remote = remoteSession()
+  if (remote?.active)
+    return remote
+  const stored = storedSession()
+  if (stored?.active)
+    return stored
+  return null
+})
+
+const isVisible = derived(() => Boolean(currentSession()?.active))
+const subjectLabel = derived(() => {
+  const session = currentSession()
+  if (!session)
+    return ''
+  if (session.subject)
+    return session.subject
+  if (session.subjectId !== undefined && session.subjectId !== null)
+    return `User #${session.subjectId}`
+  return 'another account'
+})
+const reasonText = derived(() => currentSession()?.reason?.trim() || '')
+
+async function syncStatus(): Promise<void> {
+  if (propActive() || propSubject())
+    return
+  try {
+    const data = await dashboardApi<ImpersonationState>(statusEndpoint())
+    if (data && data.active) {
+      remoteSession.set(data)
+      storedSession.set(data)
+    }
+    else {
+      remoteSession.set(null)
+    }
+  }
+  catch {
+    // Impersonation status endpoint is optional; fall back to stored session state silently.
+  }
+}
+
+async function endImpersonation(): Promise<void> {
+  if (ending())
+    return
+  ending.set(true)
+  try {
+    await dashboardApi(stopEndpoint(), { method: 'POST' })
+    remoteSession.set(null)
+    storedSession.set(null)
+    pushToast('success', 'Impersonation ended', { detail: 'Returned to your operator session.' })
+    navigate('/')
+  }
+  catch (error) {
+    pushToast('error', 'Could not end impersonation', {
+      detail: error instanceof Error ? error.message : String(error),
+    })
+  }
+  finally {
+    ending.set(false)
+  }
+}
+
+onMount(() => {
+  void syncStatus()
+})
+</script>
+
+<div
+  :if="isVisible()"
+  role="status"
+  aria-live="polite"
+  data-impersonation-banner
+  class="sticky top-0 z-30 flex flex-wrap gap-3 items-center justify-between px-4 sm:px-6 lg:px-8 py-2.5 bg-amber-50 dark:bg-amber-950/90 border-b border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100"
+>
+  <div class="flex flex-wrap gap-2 items-center min-w-0 text-sm">
+    <span aria-hidden="true" class="shrink-0 h-5 w-5 text-amber-600 dark:text-amber-400 i-hugeicons-user-switch"></span>
+    <span class="font-semibold">Impersonating {{ subjectLabel() }}</span>
+    <span :if="reasonText()" class="text-amber-800 dark:text-amber-200 truncate">
+      &mdash; Reason: {{ reasonText() }}
+    </span>
+    <span class="px-2 py-0.5 font-medium text-[11px] text-amber-900 dark:text-amber-100 bg-amber-200/80 dark:bg-amber-800/70 rounded-full">
+      Read-only support view
+    </span>
+  </div>
+
+  <Button
+    type="button"
+    variant="secondary"
+    size="sm"
+    :loading="ending()"
+    @click="endImpersonation"
+  >
+    <span :if="!ending()" aria-hidden="true" class="h-4 w-4 i-hugeicons-logout-01"></span>
+    <span>End Impersonation</span>
+  </Button>
+</div>

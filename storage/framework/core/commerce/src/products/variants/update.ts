@@ -96,7 +96,7 @@ export async function updateStatus(id: number, status: string): Promise<boolean>
     const matched = await matchedRows(db
       .updateTable('product_variants')
       .set({
-        status,
+        status: status as any,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id))

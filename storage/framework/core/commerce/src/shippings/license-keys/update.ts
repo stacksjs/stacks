@@ -73,7 +73,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('license_keys')
       .set({
-        status,
+        status: status as any,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)

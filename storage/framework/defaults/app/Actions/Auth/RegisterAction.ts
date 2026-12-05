@@ -2,9 +2,19 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH, greetingName, normalizeAuthEmail, register, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { dispatch } from '@stacksjs/events'
-import { rateLimit, response } from '@stacksjs/router'
+import { getCurrentRequest, rateLimit, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { createCsrfCookie } from '../../Middleware/Csrf'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE } from '../../password-policy'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  const current = getCurrentRequest() as unknown as Request | undefined
+  if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
+    return current
+  return new Request('http://localhost/')
+}
 
 /** A ticked checkbox, as JSON (`true`) or as a form post (`on`, `1`, `true`). */
 function isTicked(value: unknown): boolean {
@@ -106,7 +116,7 @@ export default new Action({
       // the other three and carries the cookie for the same reason: the very
       // next thing a server-rendered app does is redirect to an authenticated
       // page (#2306).
-      return response.json({
+      const res = response.json({
         access_token: result.token,
         refresh_token: result.refreshToken,
         token_type: 'Bearer',
@@ -124,6 +134,8 @@ export default new Action({
           'Pragma': 'no-cache',
         },
       })
+      res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+      return res
     }
 
     return response.error('Registration failed')

@@ -34,10 +34,12 @@ export interface TaxComponent {
   amount: number
   /** Whether an exemption lifted it on this sale. */
   exempted: boolean
+  /** True when this component compounded on top of prior tax components. */
+  compound?: boolean
 }
 
 export interface TaxBreakdown {
-  /** The amount tax was computed on. */
+  /** The net taxable amount tax was computed on (cents). */
   taxable: number
   /** Every component that applied, charged or not. */
   components: TaxComponent[]
@@ -45,6 +47,12 @@ export interface TaxBreakdown {
   tax: number
   /** Total lifted by the exemption, in cents. */
   exempted: number
+  /** Present in `taxInclusive` mode: the net pre-tax amount in cents (`net + tax === gross`). */
+  net?: number
+  /** Present in `taxInclusive` mode: the original tax-inclusive gross amount in cents. */
+  gross?: number
+  /** True when tax was extracted from a tax-inclusive price (VAT/GST mode). */
+  taxInclusive?: boolean
 }
 
 export interface BreakdownOptions {
@@ -59,8 +67,49 @@ export interface BreakdownOptions {
   exempt?: boolean
   /** Limit to these codes. Absent means every active rate. */
   codes?: string[]
-  /** Limit to one country, matched exactly against the stored value. */
+  /** Limit to one country (case-insensitive; rate rows with `*` or blank match any country). */
   country?: string
+  /** Limit to one region / province / state (case-insensitive). */
+  region?: string
+  /** Alias for `region`. */
+  state?: string
+  /**
+   * Buyer's postal/ZIP code or prefix. Matches rate rows whose `postalPrefix`
+   * is empty/`*` OR is a case-insensitive prefix of this value.
+   */
+  postalPrefix?: string
+  /** Product tax class (e.g. `standard`, `reduced`, `zero`, `groceries`, `digital`). */
+  taxClass?: string
+  /**
+   * Enable compound taxation. When `true` and individual rows do not specify
+   * `compound`, components after the first compound on prior charged taxes.
+   * Rows with `compound: true` always compound on non-compound charged taxes.
+   */
+  compound?: boolean
+  /**
+   * VAT/GST tax-inclusive mode: treats the input amount as gross (already
+   * containing tax) and extracts net + itemised tax components such that
+   * `net + tax === gross`.
+   */
+  taxInclusive?: boolean
+}
+
+/** One tax rate row, in the terms the breakdown reads it. */
+export interface TaxRateRow {
+  id?: number | string
+  name?: string
+  code?: string
+  rate?: number | string | null
+  exemptible?: boolean
+  country?: string | null
+  region?: string | null
+  state?: string | null
+  postalPrefix?: string | null
+  postal_prefix?: string | null
+  taxClass?: string | null
+  tax_class?: string | null
+  compound?: boolean
+  priority?: number
 }
 
 /**
@@ -74,41 +123,214 @@ export interface BreakdownOptions {
 export function multiplierOf(rate: unknown): number {
   const percent = Number(rate)
 
-  return Number.isFinite(percent) ? percent / 100 : 0
+  return Number.isFinite(percent) && percent > 0 ? percent / 100 : 0
+}
+
+function norm(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+}
+
+function matchesLocation(rowValue: unknown, wanted: string): boolean {
+  if (!wanted)
+    return true
+  const rv = norm(rowValue)
+  if (!rv || rv === '*')
+    return true
+  return rv === wanted
+}
+
+function matchesPostalPrefix(rowPrefix: unknown, buyerPostal: string): boolean {
+  const prefix = norm(rowPrefix).replace(/\s+/g, '')
+  if (!prefix || prefix === '*')
+    return true
+  if (!buyerPostal)
+    return false
+  return buyerPostal.startsWith(prefix)
+}
+
+function matchesTaxClass(rowClass: unknown, wantedClass: string): boolean {
+  const rc = norm(rowClass)
+  if (!wantedClass) {
+    // When caller didn't specify a class, match rates with no class or 'standard'.
+    return !rc || rc === '*' || rc === 'standard'
+  }
+  if (!rc || rc === '*')
+    return true
+  return rc === wantedClass
+}
+
+/**
+ * Filter tax rate rows by codes, country, region/state, postalPrefix, and
+ * taxClass, ordered by `priority` (ascending) with non-compound before compound.
+ */
+export function matchTaxRates<T extends TaxRateRow>(
+  rates: readonly T[],
+  options: BreakdownOptions = {},
+): T[] {
+  const wantedCodes = options.codes?.length ? new Set(options.codes) : null
+  const wantedCountry = norm(options.country)
+  const wantedRegion = norm(options.region ?? options.state)
+  const wantedPostal = norm(options.postalPrefix).replace(/\s+/g, '')
+  const wantedClass = norm(options.taxClass)
+
+  const filtered = rates.filter((row) => {
+    if (wantedCodes && !wantedCodes.has(String(row.code ?? '')))
+      return false
+    if (!matchesLocation(row.country, wantedCountry))
+      return false
+    if (!matchesLocation(row.region ?? row.state, wantedRegion))
+      return false
+    if (!matchesPostalPrefix(row.postalPrefix ?? row.postal_prefix, wantedPostal))
+      return false
+    if (!matchesTaxClass(row.taxClass ?? row.tax_class, wantedClass))
+      return false
+    return true
+  })
+
+  // Preserve original relative order unless priority/compound demands ordering.
+  const hasExplicitOrdering = filtered.some(r => Boolean(r.compound) || typeof r.priority === 'number')
+  if (!hasExplicitOrdering)
+    return filtered
+
+  return filtered
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      const aComp = a.row.compound ? 1 : 0
+      const bComp = b.row.compound ? 1 : 0
+      if (aComp !== bComp)
+        return aComp - bComp
+      const aPrio = typeof a.row.priority === 'number' ? a.row.priority : 0
+      const bPrio = typeof b.row.priority === 'number' ? b.row.priority : 0
+      if (aPrio !== bPrio)
+        return aPrio - bPrio
+      return a.index - b.index
+    })
+    .map(entry => entry.row)
 }
 
 /**
  * Tax on `taxable` cents, itemised.
  *
- * Each component is rounded on its own rather than the total being rounded
- * once. That is what a receipt has to show — the parts have to add up to the
- * figure charged, and a single rounding at the end leaves a line that is a
- * cent out from the sum above it.
- *
- * Every component is applied to `taxable` directly. Jurisdictions that compound
- * — where one tax forms part of the base for another — need an explicit order,
- * and that is a bigger claim than this should make quietly; an app that needs
- * it should compose two calls.
+ * Supports:
+ *   - Jurisdiction filtering (`country`, `region`/`state`, `postalPrefix`, `taxClass`, `codes`)
+ *   - Selective exemptions (`exempt` lifting `exemptible` components)
+ *   - Compound taxes (`row.compound` or `options.compound`)
+ *   - Tax-inclusive VAT/GST extraction (`options.taxInclusive`)
  */
-/** One tax rate row, in the terms the breakdown reads it. */
-export interface TaxRateRow {
-  id?: number | string
-  name?: string
-  code?: string
-  rate?: number | string
-  exemptible?: boolean
-}
+export function breakdownFor(
+  taxable: number,
+  rates: readonly TaxRateRow[],
+  options: BreakdownOptions = {},
+): TaxBreakdown {
+  const inputAmount = Math.max(0, Math.round(taxable))
+  const applicable = matchTaxRates(rates, options)
 
-export function breakdownFor(taxable: number, rates: readonly TaxRateRow[], options: BreakdownOptions = {}): TaxBreakdown {
-  const base = Math.max(0, Math.round(taxable))
+  const anyRowCompound = applicable.some(row => Boolean(row.compound))
+  const isComponentCompound = (row: TaxRateRow, index: number): boolean => {
+    if (anyRowCompound)
+      return Boolean(row.compound)
+    return Boolean(options.compound && index > 0)
+  }
+
+  if (options.taxInclusive) {
+    // Compute combined effective multiplier from active (non-exempted) components:
+    // gross = net * (1 + sum(nonCompoundRates)) * product(1 + compoundRate_i)
+    let nonCompoundRateSum = 0
+    const activeCompoundRates: number[] = []
+
+    for (let i = 0; i < applicable.length; i++) {
+      const row = applicable[i]!
+      const lifted = Boolean(options.exempt && row.exemptible)
+      if (lifted)
+        continue
+      const rate = multiplierOf(row.rate)
+      if (isComponentCompound(row, i))
+        activeCompoundRates.push(rate)
+      else
+        nonCompoundRateSum += rate
+    }
+
+    let combinedFactor = 1 + nonCompoundRateSum
+    for (const rate of activeCompoundRates)
+      combinedFactor *= (1 + rate)
+
+    const net = combinedFactor > 0 ? Math.round(inputAmount / combinedFactor) : inputAmount
+    const targetTax = Math.max(0, inputAmount - net)
+
+    const components: TaxComponent[] = []
+    let runningTax = 0
+    let exempted = 0
+
+    for (let i = 0; i < applicable.length; i++) {
+      const row = applicable[i]!
+      const rate = multiplierOf(row.rate)
+      const comp = isComponentCompound(row, i)
+      const lifted = Boolean(options.exempt && row.exemptible)
+      const componentBase = comp ? net + runningTax : net
+      const full = Math.round(componentBase * rate)
+
+      if (lifted)
+        exempted += full
+      else
+        runningTax += full
+
+      components.push({
+        id: Number(row.id),
+        code: String(row.code ?? ''),
+        name: String(row.name ?? ''),
+        rate,
+        amount: lifted ? 0 : full,
+        exempted: lifted,
+        ...(comp && { compound: true }),
+      })
+    }
+
+    // Reconcile any rounding difference onto active positive-rate components
+    // so the itemised lines always sum to `gross - net` (`net + tax === gross`).
+    let roundingDelta = targetTax - runningTax
+    while (roundingDelta !== 0) {
+      let targetIdx = -1
+      for (let i = 0; i < components.length; i++) {
+        const c = components[i]!
+        if (c.exempted || c.rate <= 0)
+          continue
+        if (roundingDelta < 0 && c.amount <= 0)
+          continue
+        if (targetIdx === -1 || c.amount > components[targetIdx]!.amount)
+          targetIdx = i
+      }
+      if (targetIdx === -1)
+        break
+      const step = roundingDelta > 0
+        ? roundingDelta
+        : -Math.min(components[targetIdx]!.amount, -roundingDelta)
+      components[targetIdx]!.amount += step
+      roundingDelta -= step
+    }
+    runningTax = components.reduce((sum, c) => sum + c.amount, 0)
+
+    return {
+      taxable: net,
+      net,
+      gross: inputAmount,
+      taxInclusive: true,
+      components,
+      tax: runningTax,
+      exempted,
+    }
+  }
+
+  // Standard tax-exclusive calculation.
   const components: TaxComponent[] = []
-
   let tax = 0
   let exempted = 0
 
-  for (const row of rates) {
+  for (let i = 0; i < applicable.length; i++) {
+    const row = applicable[i]!
     const rate = multiplierOf(row.rate)
-    const full = Math.round(base * rate)
+    const comp = isComponentCompound(row, i)
+    const componentBase = comp ? inputAmount + tax : inputAmount
+    const full = Math.round(componentBase * rate)
     const lifted = Boolean(options.exempt && row.exemptible)
 
     if (lifted)
@@ -123,9 +345,9 @@ export function breakdownFor(taxable: number, rates: readonly TaxRateRow[], opti
       rate,
       amount: lifted ? 0 : full,
       exempted: lifted,
+      ...(comp && { compound: true }),
     })
   }
 
-  return { taxable: base, components, tax, exempted }
+  return { taxable: inputAmount, components, tax, exempted }
 }
-

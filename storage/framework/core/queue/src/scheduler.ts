@@ -65,24 +65,32 @@ interface CronParts { minute: number, hour: number, day: number, month: number, 
 
 let warnedBadTimezone = false
 
-// Cache one Intl.DateTimeFormat per timezone. getCronParts runs per-job-per-tick
-// and inside calculateNextRun's minute-walk, so re-constructing a formatter each
-// call would be needlessly expensive.
+// Cache one Intl.DateTimeFormat per timezone, bounded so dynamic/untrusted
+// timezone strings cannot grow the cache without limit.
+const MAX_TZ_FORMATTER_CACHE = 500
 const tzFormatterCache = new Map<string, Intl.DateTimeFormat>()
 function tzFormatter(timeZone: string): Intl.DateTimeFormat {
   let f = tzFormatterCache.get(timeZone)
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hour12: false,
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      weekday: 'short',
-    })
+  if (f) {
+    // Refresh LRU position on hit.
+    tzFormatterCache.delete(timeZone)
     tzFormatterCache.set(timeZone, f)
+    return f
   }
+  f = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    weekday: 'short',
+  })
+  if (tzFormatterCache.size >= MAX_TZ_FORMATTER_CACHE) {
+    const oldest = tzFormatterCache.keys().next().value
+    if (oldest !== undefined) tzFormatterCache.delete(oldest)
+  }
+  tzFormatterCache.set(timeZone, f)
   return f
 }
 
@@ -149,6 +157,7 @@ function cronTimeZone(timeZone?: string): string {
   }
 }
 
+const MAX_WARNED_INVALID_CRON = 500
 const warnedInvalidCron = new Set<string>()
 
 /**
@@ -167,6 +176,10 @@ function nextCronMinute(cronExpression: string, from: Date, timeZone?: string): 
   }
   catch (error) {
     if (!warnedInvalidCron.has(cronExpression)) {
+      if (warnedInvalidCron.size >= MAX_WARNED_INVALID_CRON) {
+        const oldest = warnedInvalidCron.values().next().value
+        if (oldest !== undefined) warnedInvalidCron.delete(oldest)
+      }
       warnedInvalidCron.add(cronExpression)
       log.warn(`Invalid cron expression: ${cronExpression} (${error instanceof Error ? error.message : String(error)})`)
     }

@@ -59,12 +59,34 @@ function escapeAttribute(value: string): string {
 
 /** Whether the page already loads one of the tags' scripts (external or inline). */
 function alreadyCarries(html: string, tags: AnalyticsHeadTag[]): boolean {
-  return tags.some(([, attributes, content]) => {
+  return tags.some((tag) => {
+    const [, attributes, content] = tag as unknown as [string, Record<string, string>, string | undefined]
     const src = attributes.src
     if (src)
       return html.includes(src) || html.includes(escapeAttribute(src))
-    if (typeof content === 'string' && content.trim().length > 0)
-      return html.includes(content.trim())
+
+    const marker = attributes['data-stacks-analytics']
+    if (marker) {
+      const escaped = escapeAttribute(marker)
+      if (
+        html.includes(`data-stacks-analytics="${marker}"`)
+        || html.includes(`data-stacks-analytics="${escaped}"`)
+        || html.includes(`data-stacks-analytics='${marker}'`)
+        || html.includes(`data-stacks-analytics='${escaped}'`)
+      ) {
+        return true
+      }
+    }
+
+    const inlineBody = typeof attributes.innerHTML === 'string' && attributes.innerHTML.trim().length > 0
+      ? attributes.innerHTML.trim()
+      : typeof content === 'string' && content.trim().length > 0
+        ? content.trim()
+        : ''
+
+    if (inlineBody.length > 0)
+      return html.includes(inlineBody)
+
     return false
   })
 }

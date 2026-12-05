@@ -29,7 +29,7 @@ function normalizedBelongsToMany(model: Model): Array<{ relationName: string, re
 
   if (Array.isArray(declared)) {
     return declared.map(relation => ({
-      relationName: typeof relation === 'string' ? snakeCase(relation) : snakeCase(String(relation.model)),
+      relationName: typeof relation === 'string' ? snakeCase(relation) : snakeCase(String(relation?.model ?? '')),
       relation,
     }))
   }
@@ -48,6 +48,25 @@ function normalizedBelongsToMany(model: Model): Array<{ relationName: string, re
       },
     }
   })
+}
+
+function normalizeMorphRelations(declared: unknown): Array<ModelNames | MorphOne<ModelNames>> {
+  if (!declared)
+    return []
+  if (typeof declared === 'string')
+    return [declared as ModelNames]
+  if (Array.isArray(declared))
+    return declared
+  if (typeof declared === 'object' && declared !== null) {
+    if ('model' in declared)
+      return [declared as MorphOne<ModelNames>]
+    return Object.entries(declared as Record<string, any>).map(([morphName, value]) => {
+      if (typeof value === 'string')
+        return { model: value as ModelNames, morphName }
+      return { ...value, morphName: value?.morphName || morphName }
+    })
+  }
+  return []
 }
 
 export async function modelTableName(model: Model | ModelPath): Promise<string> {
@@ -129,7 +148,9 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   }
 
   if (model.morphOne) {
-    relationships.push(await processMorphOne(model.morphOne, model, modelName, 'morphOne'))
+    for (const relationInstance of normalizeMorphRelations(model.morphOne)) {
+      relationships.push(await processMorphOne(relationInstance, model, modelName, 'morphOne'))
+    }
   }
 
   // morphMany has the same on-disk shape as morphOne (single related row vs
@@ -137,8 +158,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   // morphOne processor — the relationship name on the resulting config
   // distinguishes the two for downstream eager-load logic.
   if (model.morphMany) {
-    const items = Array.isArray(model.morphMany) ? model.morphMany : [model.morphMany]
-    for (const relationInstance of items) {
+    for (const relationInstance of normalizeMorphRelations(model.morphMany)) {
       relationships.push(await processMorphOne(relationInstance, model, modelName, 'morphMany'))
     }
   }
@@ -517,40 +537,52 @@ export async function getPivotTables(
 
   if ('belongsToMany' in model) {
     for (const { relation: belongsToManyRelation } of normalizedBelongsToMany(model)) {
-      let modelRelation: Model
+      let modelRelation: Model | undefined
       let relationModelName: string
 
       if (typeof belongsToManyRelation === 'string') {
         relationModelName = belongsToManyRelation
       }
       else {
-        relationModelName = belongsToManyRelation.model
+        relationModelName = belongsToManyRelation?.model ?? ''
       }
+
+      if (!relationModelName)
+        continue
 
       const modelRelationPath = findUserModel(`${relationModelName}.ts`)
       const coreModelRelationPath = findCoreModel(`${relationModelName}.ts`)
+      const resolvedRelationPath = (modelRelationPath && fs.existsSync(modelRelationPath))
+        ? modelRelationPath
+        : (coreModelRelationPath && fs.existsSync(coreModelRelationPath) ? coreModelRelationPath : '')
 
-      if (fs.existsSync(modelRelationPath))
-        modelRelation = (await import(modelRelationPath)).default as Model
-      else
-        modelRelation = (await import(coreModelRelationPath)).default as Model
+      if (resolvedRelationPath)
+        modelRelation = (await import(resolvedRelationPath)).default as Model | undefined
 
-      const modelRelationTableName = getTableName(modelRelation, modelRelationPath)
+      const modelRelationTableName = modelRelation
+        ? getTableName(modelRelation, resolvedRelationPath)
+        : snakeCase(plural(relationModelName))
       const tableName = getTableName(model, modelPath)
 
+      if (!tableName || !modelRelationTableName)
+        continue
+
+      const modelPrimaryKey = model.primaryKey || 'id'
+      const relationPrimaryKey = modelRelation?.primaryKey || 'id'
+
       const firstForeignKey
-        = typeof belongsToManyRelation === 'object' && 'firstForeignKey' in belongsToManyRelation
+        = typeof belongsToManyRelation === 'object' && belongsToManyRelation.firstForeignKey
           ? belongsToManyRelation.firstForeignKey
-          : `${singular(tableName)}_${model.primaryKey}`
+          : `${singular(tableName)}_${modelPrimaryKey}`
 
       const secondForeignKey
-        = typeof belongsToManyRelation === 'object' && 'secondForeignKey' in belongsToManyRelation
+        = typeof belongsToManyRelation === 'object' && belongsToManyRelation.secondForeignKey
           ? belongsToManyRelation.secondForeignKey
-          : `${singular(modelRelationTableName)}_${model.primaryKey}`
+          : `${singular(modelRelationTableName)}_${relationPrimaryKey}`
 
       pivotTable.push({
         table:
-          (typeof belongsToManyRelation === 'object' && 'pivotTable' in belongsToManyRelation
+          (typeof belongsToManyRelation === 'object' && belongsToManyRelation.pivotTable
             ? belongsToManyRelation.pivotTable
             : undefined) ?? getPivotTableName(tableName, modelRelationTableName),
         firstForeignKey,
@@ -567,26 +599,31 @@ export async function getPivotTables(
 export async function fetchOtherModelRelations(modelName?: string): Promise<RelationConfig[]> {
   const modelFiles = globSync([path.userModelsPath('*.ts'), path.defaultsPath('app/Models/**/*.ts')], { absolute: true })
 
-  const modelRelations = []
+  const modelRelations: RelationConfig[] = []
 
   for (let i = 0; i < modelFiles.length; i++) {
     const modelFileElement = modelFiles[i] as string
 
     const modelFile = await import(modelFileElement)
+    const otherModel = modelFile?.default as Model | undefined
 
-    if (modelName === modelFile.default.name)
+    if (!otherModel)
       continue
 
-    const otherModelName = getModelName(modelFile, modelFileElement)
-    const relations = await getRelations(modelFile.default, otherModelName)
+    const otherModelName = getModelName(otherModel, modelFileElement)
+
+    if (modelName === otherModelName)
+      continue
+
+    const relations = await getRelations(otherModel, otherModelName)
 
     if (!relations.length)
       continue
 
-    const relation = relations.find((relation: any) => relation.model === modelName)
+    const matchingRelations = relations.filter((relation: RelationConfig) => relation.model === modelName)
 
-    if (relation)
-      modelRelations.push(relation)
+    if (matchingRelations.length)
+      modelRelations.push(...matchingRelations)
   }
 
   return modelRelations
@@ -622,7 +659,7 @@ export function getFillableAttributes(model: Model, otherModelRelations: Relatio
   if (attributes === undefined)
     return []
 
-  const useBillable = typeof model.traits?.billable === 'object' || typeof model.traits?.billable === 'boolean'
+  const useBillable = model.traits?.billable === true
   const usePasskey = typeof model.traits?.useAuth === 'object' ? model.traits?.useAuth.usePasskey : false
   const useUuid = model.traits?.useUuid || false
 
@@ -681,23 +718,22 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
   }
 
   const input = fieldKeys.map((field: any, index: any) => {
-    const fieldExist: Attribute = fields[field]
-    let defaultValue = null
+    const fieldExist: Attribute | undefined = fields[field]
+    let defaultValue: Attribute['default'] | null = null
     let uniqueValue = false
     let hiddenValue = false
     let fillableValue = false
     let requiredValue = false
 
     if (fieldExist) {
-      defaultValue = fieldExist || null
+      defaultValue = fieldExist.default ?? null
       uniqueValue = fieldExist.unique || false
       hiddenValue = fieldExist.hidden || false
       fillableValue = fieldExist.fillable || false
+      requiredValue = (fieldExist.validation?.rule as Validator<any> | undefined)?.isRequired ?? false
     }
 
     const rule = rules[index] ?? ''
-
-    requiredValue = (fieldExist.validation?.rule as Validator<any>).isRequired ?? false
 
     return {
       field,

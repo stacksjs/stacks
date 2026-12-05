@@ -1,9 +1,61 @@
 import type { LocalTunnel, TunnelOptions } from './tunnel'
-import { localTunnel } from './tunnel'
+import { localTunnel, resolveTunnelPort } from './tunnel'
 
-export async function createLocalTunnel(port: number): Promise<string> {
-  const tunnel = await localTunnel({ port })
+const activeTunnels = new Map<string, LocalTunnel>()
+
+/**
+ * Create a local tunnel and return a closeable handle so callers can cleanly
+ * disconnect the underlying tunnel client when done.
+ */
+export async function createLocalTunnelHandle(portOrOptions: number | TunnelOptions): Promise<LocalTunnel> {
+  const options: TunnelOptions = typeof portOrOptions === 'number'
+    ? { port: portOrOptions }
+    : portOrOptions
+  const tunnel = await localTunnel(options)
+  activeTunnels.set(tunnel.url, tunnel)
+
+  const originalClose = tunnel.close
+  const trackedClose = async (): Promise<void> => {
+    activeTunnels.delete(tunnel.url)
+    await originalClose()
+  }
+
+  const handle: LocalTunnel = {
+    ...tunnel,
+    close: trackedClose,
+    [Symbol.asyncDispose]: trackedClose,
+  }
+  activeTunnels.set(tunnel.url, handle)
+  return handle
+}
+
+/**
+ * Create a local tunnel and return its public URL.
+ * The tunnel handle is tracked internally and can be closed via `closeLocalTunnel(url)`
+ * or `closeLocalTunnel()`. Prefer `createLocalTunnelHandle()` for explicit lifecycle management.
+ */
+export async function createLocalTunnel(portOrOptions: number | TunnelOptions): Promise<string> {
+  const tunnel = await createLocalTunnelHandle(portOrOptions)
   return tunnel.url
+}
+
+/**
+ * Close a tracked local tunnel by URL, or close all active tunnels created via
+ * `createLocalTunnel` / `createLocalTunnelHandle` when no URL is specified.
+ */
+export async function closeLocalTunnel(url?: string): Promise<void> {
+  if (url !== undefined) {
+    const tunnel = activeTunnels.get(url)
+    if (tunnel) {
+      activeTunnels.delete(url)
+      await tunnel.close()
+    }
+    return
+  }
+
+  const tunnels = Array.from(activeTunnels.values())
+  activeTunnels.clear()
+  await Promise.all(tunnels.map(tunnel => tunnel.close()))
 }
 
 /**
@@ -37,5 +89,5 @@ export async function destroyTunnelServer(config: {
   return destroyTunnelInfrastructure(config)
 }
 
-export { localTunnel }
+export { localTunnel, resolveTunnelPort }
 export type { LocalTunnel, TunnelOptions }

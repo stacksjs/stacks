@@ -1,6 +1,7 @@
 import type { HqServiceName } from './registry'
 import type { UsageReport, UsageState } from './types'
-import { isPeriod } from './period'
+import { isAnyPeriod } from './period'
+import { HQ_SERVICE_REGISTRY } from './registry'
 
 export type { UsageReport, UsageState } from './types'
 export { parseUsageHeader, USAGE_HEADER } from './usage-header'
@@ -192,6 +193,41 @@ export interface SupportReader {
   conversations: (query?: SupportConversationQuery) => Promise<HqResult<SupportConversationPage>>
 }
 
+/** MapsHQ `GET /api/v1/projects/{project}/summary` (or `/api/v1/summary`). */
+export interface MapsSummaryQuery {
+  /** ISO dates, inclusive. */
+  from?: string
+  to?: string
+}
+
+export interface MapsSummary {
+  geocodes: number
+  reverseGeocodes: number
+  suggestions: number
+  tiles: number
+  requests: number
+}
+
+export interface MapsReader {
+  summary: (query?: MapsSummaryQuery) => Promise<HqResult<MapsSummary>>
+  usage: () => Promise<HqResult<UsageReport[]>>
+}
+
+/**
+ * Reconcile MapsHQ base URL from explicit config, `MAPSHQ_URL`, or `@stacksjs/maps`'s
+ * `MAPSHQ_API_URL`, falling back to the registry default (`https://mapshq.org`).
+ */
+export function resolveMapsHqUrl(
+  explicitUrl?: string,
+  env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {},
+): string {
+  const raw = explicitUrl?.trim()
+    || env.MAPSHQ_URL?.trim()
+    || env.MAPSHQ_API_URL?.trim()
+    || HQ_SERVICE_REGISTRY.mapshq.defaultUrl
+  return raw.replace(/\/+$/, '')
+}
+
 export interface HqClient {
   /** `GET /api/v1/usage` on one service. */
   getUsage: (service: HqServiceName) => Promise<HqResult<UsageReport[]>>
@@ -201,6 +237,7 @@ export interface HqClient {
   uptime: UptimeReader
   comms: CommsReader
   support: SupportReader
+  maps: MapsReader
 }
 
 const STATES: ReadonlySet<string> = new Set<UsageState>(['ok', 'warn', 'over', 'sampled'])
@@ -223,7 +260,7 @@ function toUsageReport(value: unknown): UsageReport | null {
     return null
   if (!(value.limit === null || (typeof value.limit === 'number' && Number.isFinite(value.limit))))
     return null
-  if (typeof value.state !== 'string' || !STATES.has(value.state) || !isPeriod(value.period) || typeof value.upgradeUrl !== 'string')
+  if (typeof value.state !== 'string' || !STATES.has(value.state) || !isAnyPeriod(value.period) || typeof value.upgradeUrl !== 'string')
     return null
   return { meter: value.meter, used: value.used, limit: value.limit, period: value.period, state: value.state as UsageState, upgradeUrl: value.upgradeUrl }
 }
@@ -334,6 +371,37 @@ function toCommsSummary(value: unknown): CommsSummary | null {
   return { sent, delivered, bounced, contacts }
 }
 
+function toMapsSummary(value: unknown): MapsSummary | null {
+  if (!isRow(value))
+    return null
+  const hasAnyMetric = value.geocodes !== undefined
+    || value.geocode_requests !== undefined
+    || value.reverseGeocodes !== undefined
+    || value.reverse_geocodes !== undefined
+    || value.reverse_requests !== undefined
+    || value.suggestions !== undefined
+    || value.suggest_requests !== undefined
+    || value.tiles !== undefined
+    || value.tile_requests !== undefined
+    || value.requests !== undefined
+    || value.total_requests !== undefined
+  if (!hasAnyMetric)
+    return null
+  const geocodes = nonNegativeNumber(value.geocodes ?? value.geocode_requests ?? 0)
+  const reverseGeocodes = nonNegativeNumber(value.reverseGeocodes ?? value.reverse_geocodes ?? value.reverse_requests ?? 0)
+  const suggestions = nonNegativeNumber(value.suggestions ?? value.suggest_requests ?? 0)
+  const tiles = nonNegativeNumber(value.tiles ?? value.tile_requests ?? 0)
+  if (geocodes === null || reverseGeocodes === null || suggestions === null || tiles === null)
+    return null
+  const rawRequests = value.requests ?? value.total_requests
+  const requests = rawRequests === undefined
+    ? geocodes + reverseGeocodes + suggestions + tiles
+    : nonNegativeNumber(rawRequests)
+  if (requests === null)
+    return null
+  return { geocodes, reverseGeocodes, suggestions, tiles, requests }
+}
+
 /** Every element must convert, or the whole body is not the documented shape. */
 function all<T>(values: unknown, convert: (value: unknown) => T | null): T[] | null {
   if (!Array.isArray(values))
@@ -364,7 +432,11 @@ export function createHqClient(options: HqClientOptions): HqClient {
     // can throw at all can throw into somebody's page render.
     try {
       const config = options.services[service]
-      if (!config?.url || !config.readKey)
+      const envUrl = service === 'mapshq' && typeof process !== 'undefined'
+        ? (process.env.MAPSHQ_URL?.trim() || process.env.MAPSHQ_API_URL?.trim() || '')
+        : ''
+      const baseUrl = (config?.url?.trim() || envUrl).replace(/\/+$/, '')
+      if (!baseUrl || !config?.readKey)
         return unavailable(service, 'not_configured', `${service} has no url or read key configured`)
       const target = path(config)
       if (target === null)
@@ -372,39 +444,51 @@ export function createHqClient(options: HqClientOptions): HqClient {
 
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
-      let response: Response
       try {
-        response = await send(`${config.url.replace(/\/+$/, '')}${target}`, {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${config.readKey}`, Accept: 'application/json' },
-          signal: controller.signal,
-          redirect: 'error',
-        })
-      }
-      catch (error) {
-        return controller.signal.aborted
-          ? unavailable(service, 'timeout', `${service} did not answer within ${timeoutMs}ms`)
-          : unavailable(service, 'network', error instanceof Error ? error.message : String(error))
+        let response: Response
+        try {
+          response = await send(`${baseUrl}${target}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${config.readKey}`, Accept: 'application/json' },
+            signal: controller.signal,
+            redirect: 'error',
+          })
+        }
+        catch (error) {
+          return controller.signal.aborted
+            ? unavailable(service, 'timeout', `${service} did not answer within ${timeoutMs}ms`)
+            : unavailable(service, 'network', error instanceof Error ? error.message : String(error))
+        }
+
+        // A service answers 404 rather than 401 for a key that does not open the
+        // project, so that a guess cannot tell "wrong key" from "no such project".
+        if (response.status === 401 || response.status === 403) {
+          await response.body?.cancel().catch(() => {})
+          return unavailable(service, 'unauthorized', `${service} refused the read key`, response.status)
+        }
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {})
+          return unavailable(service, 'http', `${service} answered ${response.status}`, response.status)
+        }
+
+        let body: unknown
+        try {
+          body = await response.json()
+        }
+        catch {
+          if (controller.signal.aborted)
+            return unavailable(service, 'timeout', `${service} did not answer within ${timeoutMs}ms`)
+          body = undefined
+        }
+
+        const data = parse(body)
+        return data === null
+          ? unavailable(service, 'bad_response', `${service} answered a body that is not the documented shape`, response.status)
+          : { ok: true, data }
       }
       finally {
         clearTimeout(timer)
       }
-
-      // A service answers 404 rather than 401 for a key that does not open the
-      // project, so that a guess cannot tell "wrong key" from "no such project".
-      if (response.status === 401 || response.status === 403) {
-        await response.body?.cancel().catch(() => {})
-        return unavailable(service, 'unauthorized', `${service} refused the read key`, response.status)
-      }
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {})
-        return unavailable(service, 'http', `${service} answered ${response.status}`, response.status)
-      }
-
-      const data = parse(await response.json().catch(() => undefined))
-      return data === null
-        ? unavailable(service, 'bad_response', `${service} answered a body that is not the documented shape`, response.status)
-        : { ok: true, data }
     }
     catch (error) {
       return unavailable(service, 'network', error instanceof Error ? error.message : String(error))
@@ -495,6 +579,21 @@ export function createHqClient(options: HqClientOptions): HqClient {
 
     comms: {
       summary: () => read('commshq', () => '/api/v1/summary', toCommsSummary),
+    },
+
+    maps: {
+      summary: (query = {}) => {
+        const params = new URLSearchParams()
+        if (query.from)
+          params.set('from', query.from)
+        if (query.to)
+          params.set('to', query.to)
+        const qs = params.size ? `?${params}` : ''
+        return read('mapshq', config => config.project
+          ? `/api/v1/projects/${encodeURIComponent(config.project)}/summary${qs}`
+          : `/api/v1/summary${qs}`, toMapsSummary)
+      },
+      usage: () => read('mapshq', () => '/api/v1/usage', body => all(body, toUsageReport)),
     },
   }
 }

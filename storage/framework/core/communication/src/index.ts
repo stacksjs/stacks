@@ -1,120 +1,236 @@
 /**
  * Unified Communication SDK for Stacks
  *
- * Provides a unified interface for email, phone, and SMS communication
+ * Provides a unified interface for email, SMS, push, and phone communication
  */
 
-import { EmailSDK, type EmailMessage, type SendResult as EmailSendResult } from '../../email/src/sdk'
+import type { EmailMessage, SendResult as EmailSendResult } from '@stacksjs/email'
+import type { PushDriver, PushNotification, SendOptions as PushSendOptions } from '@stacksjs/push'
+import type { PushResult } from '@stacksjs/types'
+import { EmailSDK } from '@stacksjs/email'
+import { send as sendPushDriver } from '@stacksjs/push'
+import { send as sendSmsDriver } from '@stacksjs/sms'
+
+export type CommunicationChannel = 'email' | 'sms' | 'phone' | 'push'
+
+export interface QuietHoursConfig {
+  /** Start time in 24h `HH:MM` format (e.g. `'22:00'`). */
+  start: string
+  /** End time in 24h `HH:MM` format (e.g. `'07:00'`). */
+  end: string
+  /** IANA timezone identifier (e.g. `'America/New_York'`, `'Europe/Berlin'`). Defaults to `'UTC'`. */
+  timezone?: string
+}
+
+export interface DeferredNotification {
+  user: User
+  options: NotificationOptions
+  deliverAt: Date
+}
 
 export interface NotificationOptions {
   message: string
   subject?: string
-  channels: ('email' | 'sms' | 'phone')[]
+  channels: CommunicationChannel[]
   priority?: 'low' | 'normal' | 'high'
   data?: Record<string, any>
+  /** Behavior during user quiet hours for non-high priority notifications. Default `'drop'`. */
+  onQuietHours?: 'drop' | 'defer'
+  /** Optional hook invoked when a notification is deferred until quiet hours end. */
+  onDefer?: (deferred: DeferredNotification) => Promise<void> | void
+  /** Optional reference clock for quiet hours checks (defaults to `new Date()`). */
+  now?: Date
+  /** Optional push driver override / credentials. */
+  push?: PushSendOptions
+  /** Bypass SMS opt-out/quiet-hours compliance (e.g. critical OTP/2FA). */
+  bypassSmsCompliance?: boolean
 }
 
 export interface User {
   email?: string
   phone?: string
+  pushToken?: string | string[]
+  pushTokens?: string[]
+  pushDriver?: PushDriver
   name?: string
   preferences?: {
-    channels?: ('email' | 'sms' | 'phone')[]
-    quietHours?: { start: string; end: string }
+    channels?: CommunicationChannel[]
+    quietHours?: QuietHoursConfig
   }
 }
 
 export interface SmsSendOptions {
   to: string
   body: string
+  from?: string
   template?: string
   templateData?: Record<string, any>
   messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
+  bypassCompliance?: boolean
 }
 
 export interface SmsSendResult {
   success: boolean
   messageId?: string
   status?: string
+  blocked?: boolean
+  blockedReason?: 'opted-out' | 'quiet-hours'
+  error?: string
+}
+
+export interface ChannelNotifyResult {
+  channel: string
+  success: boolean
+  messageId?: string
+  status?: string
+  deliverAt?: Date
   error?: string
 }
 
 export interface NotifyResult {
   success: boolean
-  results: {
-    channel: string
-    success: boolean
-    messageId?: string
-    error?: string
-  }[]
+  deferred?: boolean
+  deliverAt?: Date
+  results: ChannelNotifyResult[]
+}
+
+function parseTimeMinutes(hhmm: string): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
+  if (!match)
+    throw new TypeError(`Invalid quiet hours time "${hhmm}"; expected HH:MM`)
+  const hours = Number.parseInt(match[1]!, 10)
+  const minutes = Number.parseInt(match[2]!, 10)
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+    throw new RangeError(`Quiet hours time "${hhmm}" is out of range`)
+  return hours * 60 + minutes
+}
+
+function getLocalClockMinutes(at: Date, timezone?: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...(timezone ? { timeZone: timezone } : {}),
+  }).formatToParts(at)
+  const hour = Number.parseInt(parts.find(p => p.type === 'hour')?.value ?? '0', 10) % 24
+  const minute = Number.parseInt(parts.find(p => p.type === 'minute')?.value ?? '0', 10)
+  return hour * 60 + minute
 }
 
 /**
- * SMS SDK class
+ * Determine whether `at` falls inside the configured quiet hours window
+ * evaluated in the user's IANA timezone (or local runtime timezone if omitted).
+ */
+export function isWithinQuietHours(quietHours: QuietHoursConfig, at: Date = new Date()): boolean {
+  const currentMinutes = getLocalClockMinutes(at, quietHours.timezone)
+  const startMinutes = parseTimeMinutes(quietHours.start)
+  const endMinutes = parseTimeMinutes(quietHours.end)
+
+  if (startMinutes <= endMinutes)
+    return currentMinutes >= startMinutes && currentMinutes <= endMinutes
+  return currentMinutes >= startMinutes || currentMinutes <= endMinutes
+}
+
+/**
+ * Calculate the exact `Date` when the active quiet hours window ends in `quietHours.timezone`.
+ * Uses minute-accurate resolution so DST transitions are handled cleanly.
+ */
+export function calculateQuietHoursEnd(quietHours: QuietHoursConfig, at: Date = new Date()): Date {
+  const endMinutes = parseTimeMinutes(quietHours.end)
+  const currentMinutes = getLocalClockMinutes(at, quietHours.timezone)
+
+  let deltaMinutes = endMinutes - currentMinutes
+  if (deltaMinutes <= 0)
+    deltaMinutes += 24 * 60
+
+  // Start from an approximate timestamp (whole minute boundary) and refine against Intl
+  // in case a DST transition shifts the UTC offset between `at` and the end time.
+  const baseMs = Math.floor(at.getTime() / 60_000) * 60_000
+  let candidate = new Date(baseMs + deltaMinutes * 60_000)
+
+  for (let i = 0; i < 3; i++) {
+    const actualMinutes = getLocalClockMinutes(candidate, quietHours.timezone)
+    let diff = endMinutes - actualMinutes
+    if (diff > 12 * 60)
+      diff -= 24 * 60
+    else if (diff < -12 * 60)
+      diff += 24 * 60
+    if (diff === 0)
+      break
+    candidate = new Date(candidate.getTime() + diff * 60_000)
+  }
+
+  // Ensure the deferred delivery time is strictly after `at` and outside quiet hours
+  if (candidate.getTime() <= at.getTime())
+    candidate = new Date(candidate.getTime() + 60_000)
+
+  return candidate
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const limit = Math.max(1, Math.floor(concurrency))
+  const results: R[] = Array.from({ length: items.length })
+  let cursor = 0
+
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (true) {
+        const index = cursor++
+        if (index >= items.length)
+          break
+        results[index] = await worker(items[index]!, index)
+      }
+    }),
+  )
+
+  return results
+}
+
+/**
+ * SMS SDK class wired through `@stacksjs/sms` (Twilio/Vonage + opt-out & quiet-hours compliance)
  */
 export class SmsSDK {
-  private region: string
-  private appId?: string
+  private readonly defaultConcurrency: number
+  private readonly sender: typeof sendSmsDriver
 
-  constructor(options?: { region?: string; appId?: string }) {
-    this.region = options?.region || process.env.AWS_REGION || 'us-east-1'
-    this.appId = options?.appId
+  constructor(options?: { region?: string, appId?: string, concurrency?: number, sender?: typeof sendSmsDriver }) {
+    this.defaultConcurrency = Math.max(1, Math.floor(options?.concurrency ?? 10))
+    this.sender = options?.sender ?? sendSmsDriver
   }
 
   /**
-   * Send an SMS message
+   * Send an SMS message via `@stacksjs/sms`
    */
   async send(options: SmsSendOptions): Promise<SmsSendResult> {
     try {
-      // PinpointClient may not be available in all ts-cloud versions
-      const tsCloud = await import('@stacksjs/ts-cloud/aws') as unknown as Record<string, unknown>
-      const PinpointClientClass = tsCloud.PinpointClient as (new (_region: string) => { listApps: (opts: Record<string, unknown>) => Promise<{ Item?: Array<{ Name?: string, Id?: string }> }>, sendSms: (opts: Record<string, unknown>) => Promise<{ DeliveryStatus?: string, MessageId?: string }> }) | undefined
-      if (!PinpointClientClass) {
-        return { success: false, error: 'PinpointClient not available in ts-cloud' }
-      }
-      const pinpoint = new PinpointClientClass(this.region)
-
-      // Get app ID if not provided
-      let appId = this.appId
-      if (!appId) {
-        const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-        const apps = await pinpoint.listApps({ PageSize: 100 })
-        const app = apps.Item?.find((a: any) => a.Name === `${appName}-sms`)
-        appId = app?.Id
-        if (appId)
-          this.appId = appId
-      }
-
-      if (!appId) {
-        return {
-          success: false,
-          error: 'SMS service not configured. Run `buddy deploy` with SMS enabled.',
-        }
-      }
-
-      // Resolve template if provided
       let messageBody = options.body
-      if (options.template && options.templateData) {
+      if (options.template && options.templateData)
         messageBody = this.renderTemplate(options.template, options.templateData)
-      }
 
-      const result = await pinpoint.sendSms({
-        ApplicationId: appId,
-        PhoneNumber: options.to,
-        Message: messageBody,
-        MessageType: options.messageType || 'TRANSACTIONAL',
+      const result = await this.sender({
+        to: options.to,
+        body: messageBody,
+        ...(options.from ? { from: options.from } : {}),
+        ...(options.bypassCompliance ? { bypassCompliance: true } : {}),
       })
 
       return {
-        success: result.DeliveryStatus === 'SUCCESSFUL',
-        messageId: result.MessageId,
-        status: result.DeliveryStatus,
+        success: result.success,
+        messageId: result.messageId,
+        status: result.status,
+        ...(result.blocked ? { blocked: true } : {}),
+        ...(result.blockedReason ? { blockedReason: result.blockedReason } : {}),
+        ...(result.error ? { error: result.error } : {}),
       }
     }
     catch (error: any) {
       return {
         success: false,
-        error: error.message,
+        error: error instanceof Error ? error.message : String(error),
       }
     }
   }
@@ -127,19 +243,22 @@ export class SmsSDK {
     template: string
     data: Record<string, any>
     messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
+    bypassCompliance?: boolean
   }): Promise<SmsSendResult> {
     return this.send({
       to: options.to,
       body: this.renderTemplate(options.template, options.data),
       messageType: options.messageType,
+      bypassCompliance: options.bypassCompliance,
     })
   }
 
   /**
-   * Send bulk SMS messages
+   * Send bulk SMS messages with bounded concurrency (default 10)
    */
-  async sendBulk(messages: SmsSendOptions[]): Promise<SmsSendResult[]> {
-    return Promise.all(messages.map(msg => this.send(msg)))
+  async sendBulk(messages: SmsSendOptions[], options?: { concurrency?: number }): Promise<SmsSendResult[]> {
+    const concurrency = options?.concurrency ?? this.defaultConcurrency
+    return mapWithConcurrency(messages, concurrency, msg => this.send(msg))
   }
 
   private renderTemplate(template: string, data: Record<string, any>): string {
@@ -154,44 +273,101 @@ export class SmsSDK {
 }
 
 /**
+ * Push SDK class wired through `@stacksjs/push`
+ */
+export class PushSDK {
+  private readonly defaultDriver?: PushDriver
+  private readonly sender: typeof sendPushDriver
+
+  constructor(options?: { driver?: PushDriver, sender?: typeof sendPushDriver }) {
+    this.defaultDriver = options?.driver
+    this.sender = options?.sender ?? sendPushDriver
+  }
+
+  async send(
+    to: string | string[],
+    notification: PushNotification,
+    options: PushSendOptions = {},
+  ): Promise<PushResult> {
+    try {
+      return await this.sender(to, notification, {
+        ...options,
+        driver: options.driver ?? this.defaultDriver,
+      })
+    }
+    catch (error: any) {
+      return {
+        success: false,
+        provider: options.driver ?? this.defaultDriver ?? 'expo',
+        message: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+}
+
+/**
  * Unified Communication class
  */
 export class Communication {
   public email: EmailSDK
   public sms: SmsSDK
+  public push: PushSDK
+  private readonly deferredQueue: DeferredNotification[] = []
 
-  constructor(options?: { region?: string }) {
-    this.email = new EmailSDK({ region: options?.region })
-    this.sms = new SmsSDK({ region: options?.region })
+  constructor(options?: {
+    region?: string
+    smsConcurrency?: number
+    pushDriver?: PushDriver
+    email?: EmailSDK
+    sms?: SmsSDK
+    push?: PushSDK
+  }) {
+    this.email = options?.email ?? new EmailSDK({ region: options?.region })
+    this.sms = options?.sms ?? new SmsSDK({ region: options?.region, concurrency: options?.smsConcurrency })
+    this.push = options?.push ?? new PushSDK({ driver: options?.pushDriver })
+  }
+
+  /** Inspect notifications deferred during quiet hours when `onQuietHours: 'defer'` is used. */
+  getDeferredNotifications(): readonly DeferredNotification[] {
+    return this.deferredQueue
+  }
+
+  /** Clear locally queued deferred notifications (after flushing to a scheduler/queue). */
+  clearDeferredNotifications(): void {
+    this.deferredQueue.length = 0
   }
 
   /**
    * Send a notification to a user via their preferred channels
    */
   async notify(user: User, options: NotificationOptions): Promise<NotifyResult> {
-    const results: NotifyResult['results'] = []
+    const results: ChannelNotifyResult[] = []
 
     // Determine which channels to use
     let channels = options.channels
-    if (user.preferences?.channels) {
+    if (user.preferences?.channels)
       channels = channels.filter(c => user.preferences?.channels?.includes(c) ?? true)
-    }
 
-    // Check quiet hours
+    // Check quiet hours (IANA timezone aware + drop/defer policy)
     if (user.preferences?.quietHours && options.priority !== 'high') {
-      const now = new Date()
-      const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
-      const { start, end } = user.preferences.quietHours
-
-      const isInQuietHours = start <= end
-        ? (currentTime >= start && currentTime <= end)
-        : (currentTime >= start || currentTime <= end)
-
-      if (isInQuietHours) {
-        // During quiet hours, only send high priority
+      const now = options.now ?? new Date()
+      if (isWithinQuietHours(user.preferences.quietHours, now)) {
+        if (options.onQuietHours === 'defer') {
+          const deliverAt = calculateQuietHoursEnd(user.preferences.quietHours, now)
+          const deferred: DeferredNotification = { user, options, deliverAt }
+          this.deferredQueue.push(deferred)
+          await options.onDefer?.(deferred)
+          return {
+            success: true,
+            deferred: true,
+            deliverAt,
+            results: [{ channel: 'all', success: true, status: 'deferred', deliverAt }],
+          }
+        }
         return {
           success: false,
-          results: [{ channel: 'all', success: false, error: 'User is in quiet hours' }],
+          deferred: false,
+          results: [{ channel: 'all', success: false, status: 'dropped', error: 'User is in quiet hours' }],
         }
       }
     }
@@ -224,28 +400,58 @@ export class Communication {
           const smsResult = await this.sms.send({
             to: user.phone,
             body: options.message,
+            bypassCompliance: options.bypassSmsCompliance ?? options.priority === 'high',
           })
 
           results.push({
             channel: 'sms',
             success: smsResult.success,
             messageId: smsResult.messageId,
+            status: smsResult.status,
             error: smsResult.error,
           })
         }
+        else if (channel === 'push') {
+          const tokens = user.pushTokens?.length
+            ? user.pushTokens
+            : user.pushToken
+          if (tokens && (Array.isArray(tokens) ? tokens.length > 0 : tokens.length > 0)) {
+            const pushResult = await this.push.send(
+              tokens,
+              {
+                title: options.subject,
+                body: options.message,
+                data: options.data,
+                priority: options.priority === 'high' ? 'high' : 'normal',
+              },
+              {
+                driver: user.pushDriver,
+                ...options.push,
+              },
+            )
+
+            results.push({
+              channel: 'push',
+              success: pushResult.success,
+              messageId: pushResult.messageId,
+              error: pushResult.success ? undefined : pushResult.message,
+            })
+          }
+        }
         else if (channel === 'phone' && user.phone) {
-          // Phone calls would require Amazon Connect integration
-          // For now, fall back to SMS
+          // Phone calls fall back to urgent transactional SMS
           const smsResult = await this.sms.send({
             to: user.phone,
             body: `[URGENT] ${options.message}`,
             messageType: 'TRANSACTIONAL',
+            bypassCompliance: options.bypassSmsCompliance ?? options.priority === 'high',
           })
 
           results.push({
             channel: 'phone',
             success: smsResult.success,
             messageId: smsResult.messageId,
+            status: smsResult.status,
             error: smsResult.error || 'Phone calls not yet implemented, sent SMS instead',
           })
         }
@@ -254,7 +460,7 @@ export class Communication {
         results.push({
           channel,
           success: false,
-          error: error.message,
+          error: error instanceof Error ? error.message : String(error),
         })
       }
     }
@@ -266,14 +472,28 @@ export class Communication {
   }
 
   /**
+   * Notify multiple users with bounded concurrency (default 10)
+   */
+  async notifyBulk(
+    items: Array<{ user: User, options: NotificationOptions }>,
+    options?: { concurrency?: number },
+  ): Promise<NotifyResult[]> {
+    return mapWithConcurrency(items, options?.concurrency ?? 10, item => this.notify(item.user, item.options))
+  }
+
+  /**
    * Send via the best available channel
    */
   async sendBestChannel(user: User, message: string, options?: { subject?: string }): Promise<NotifyResult> {
-    // Priority: email > sms > phone
-    const channels: ('email' | 'sms' | 'phone')[] = []
+    // Priority: email > push > sms > phone
+    const channels: CommunicationChannel[] = []
 
-    if (user.email) channels.push('email')
-    if (user.phone) channels.push('sms')
+    if (user.email)
+      channels.push('email')
+    if (user.pushToken || user.pushTokens?.length)
+      channels.push('push')
+    if (user.phone)
+      channels.push('sms')
 
     if (channels.length === 0) {
       return {
@@ -290,9 +510,8 @@ export class Communication {
         channels: [channel],
       })
 
-      if (result.success) {
+      if (result.success)
         return result
-      }
     }
 
     return {
@@ -309,8 +528,10 @@ export const communication = new Communication()
 export const notify = (user: User, options: NotificationOptions) => communication.notify(user, options)
 export const sendEmail = (message: EmailMessage) => communication.email.send(message)
 export const sendSms = (options: SmsSendOptions) => communication.sms.send(options)
+export const sendPush = (to: string | string[], notification: PushNotification, options?: PushSendOptions) =>
+  communication.push.send(to, notification, options)
 
 // Re-export types
-export type { EmailMessage, EmailSendResult }
+export type { EmailMessage, EmailSendResult, PushDriver, PushNotification, PushResult, PushSendOptions }
 
 export default Communication

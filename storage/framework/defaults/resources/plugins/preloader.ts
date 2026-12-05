@@ -18,7 +18,15 @@
  * syntax-highlighter worker broke. `reportError` from `@stacksjs/validation`
  * was overwriting the web `reportError` the same way.
  */
-const HOST_GLOBALS: ReadonlySet<string> = new Set(Object.getOwnPropertyNames(globalThis))
+const PLATFORM_GLOBALS_SYMBOL = Symbol.for('stacks.platformGlobals')
+const HOST_GLOBALS: ReadonlySet<string> = (() => {
+  const existing = (globalThis as Record<PropertyKey, unknown>)[PLATFORM_GLOBALS_SYMBOL]
+  if (existing instanceof Set)
+    return existing as ReadonlySet<string>
+  const snapshot = new Set(Object.getOwnPropertyNames(globalThis))
+  ;(globalThis as Record<PropertyKey, unknown>)[PLATFORM_GLOBALS_SYMBOL] = snapshot
+  return snapshot
+})()
 
 /**
  * Names never auto-imported onto globalThis, even when the runtime does not

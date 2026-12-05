@@ -10,12 +10,16 @@ export const GITHUB_API = 'https://api.github.com'
  */
 export const GITHUB_API_VERSION = '2022-11-28'
 
+export const DEFAULT_TIMEOUT_MS = 30_000
+
 export interface GitHubClientOptions {
   token?: string
   /** Public-only requests, without reading environment credentials. */
   anonymous?: boolean
   /** Cancel a request, including desktop searches that have been superseded. */
   signal?: AbortSignal
+  /** Per-request fetch timeout in milliseconds. Defaults to 30,000ms. */
+  timeoutMs?: number
   /** Set false for interactive clients that show rate-limit errors immediately. */
   retry?: boolean
   apiUrl?: string
@@ -66,7 +70,47 @@ function assertAllowedGitHubOrigin(url: string, apiBase: string): void {
   const target = new URL(url)
   const allowed = new URL(apiBase)
   if (target.origin !== allowed.origin)
-    throw new Error(`Refusing to send GitHub credentials to unexpected origin: ${target.origin}`)
+    throw new Error(`Refusing to send GitHub request to unexpected origin: ${target.origin}`)
+}
+
+function resolveTimeoutMs(timeoutMs?: number): number {
+  if (timeoutMs === undefined)
+    return DEFAULT_TIMEOUT_MS
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
+    throw new Error(`GitHub client timeoutMs must be a positive finite number, got: ${timeoutMs}`)
+  return timeoutMs
+}
+
+function buildRequestSignal(
+  callerSignal: AbortSignal | null | undefined,
+  explicitTimeoutMs?: number,
+): AbortSignal {
+  if (callerSignal && explicitTimeoutMs === undefined)
+    return callerSignal
+  const timeoutSignal = AbortSignal.timeout(resolveTimeoutMs(explicitTimeoutMs))
+  if (!callerSignal)
+    return timeoutSignal
+  return AbortSignal.any([callerSignal, timeoutSignal])
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (!signal) {
+    await new Promise(resolve => setTimeout(resolve, ms))
+    return
+  }
+  if (signal.aborted)
+    throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function retryDelay(res: Response, attempt: number): number | null {
@@ -98,8 +142,11 @@ export async function githubRequest(
   const url = path.startsWith('http://') || path.startsWith('https://')
     ? path
     : `${apiBase}${path.startsWith('/') ? path : `/${path}`}`
-  if (!options.anonymous)
-    assertAllowedGitHubOrigin(url, apiBase)
+  // Always enforce origin containment, even for anonymous requests, to prevent SSRF.
+  assertAllowedGitHubOrigin(url, apiBase)
+
+  const callerSignal = init.signal ?? options.signal
+  const requestSignal = buildRequestSignal(callerSignal, options.timeoutMs)
 
   const mergedHeaders = new Headers(githubHeaders(options.token, options.anonymous))
   if (init.headers) {
@@ -109,7 +156,8 @@ export async function githubRequest(
 
   const response = await fetcher(url, {
     ...init,
-    signal: init.signal ?? options.signal,
+    redirect: 'error',
+    signal: requestSignal,
     headers: mergedHeaders,
   })
   if (response.ok || attempt >= 3 || options.retry === false)
@@ -118,7 +166,7 @@ export async function githubRequest(
   if (waitMs === null)
     return response
   await response.body?.cancel().catch(() => {})
-  await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 30_000)))
+  await sleepWithAbort(Math.min(waitMs, 30_000), callerSignal)
   return githubRequest(path, init, options, attempt + 1)
 }
 
@@ -149,9 +197,14 @@ export async function githubJson<T>(
  * an `x-ratelimit-reset` epoch second. The retry budget is bounded so a
  * permanently rate-limited token doesn't hang callers indefinitely.
  */
-export async function ghFetch(url: string, attempt = 0): Promise<Response> {
+export async function ghFetch(url: string, attempt = 0, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   assertAllowedGitHubOrigin(url, GITHUB_API)
-  const res = await fetch(url, { headers: ghHeaders(), redirect: 'error' })
+  const resolvedTimeoutMs = resolveTimeoutMs(timeoutMs)
+  const res = await fetch(url, {
+    headers: ghHeaders(),
+    redirect: 'error',
+    signal: AbortSignal.timeout(resolvedTimeoutMs),
+  })
   if (res.ok || attempt >= 3)
     return res
 
@@ -160,7 +213,7 @@ export async function ghFetch(url: string, attempt = 0): Promise<Response> {
     return res
   await res.body?.cancel().catch(() => {})
   await new Promise(r => setTimeout(r, Math.min(waitMs, 30_000)))
-  return ghFetch(url, attempt + 1)
+  return ghFetch(url, attempt + 1, resolvedTimeoutMs)
 }
 
 /**

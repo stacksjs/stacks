@@ -47,8 +47,10 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { sqlDateTime } from '@stacksjs/database/runtime'
+import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
+import { assertSafeIdentifier } from '@stacksjs/query-builder'
+import { snakeCase } from '@stacksjs/strings'
 import { resolveRequestTrailActorId, SENSITIVE_FIELD_PATTERNS } from './actor'
 import type { TrailHooks } from './trail-scope'
 import { inStaticTrailWrite, originalAttributes, runStaticTrailWrite } from './trail-scope'
@@ -167,7 +169,7 @@ function diffAttrs(
 async function writeAuditRow(payload: {
   auditable_type: string
   auditable_id: number | string
-  event: 'created' | 'updated' | 'deleted'
+  event: 'created' | 'updated' | 'deleted' | 'restored'
   old_values: Record<string, unknown> | null
   new_values: Record<string, unknown> | null
   user_id: number | string | null
@@ -190,6 +192,34 @@ async function writeAuditRow(payload: {
   }
 }
 
+export type AuditTarget = Date | string | number
+
+export interface AuditDiff {
+  added: Record<string, unknown>
+  removed: Record<string, unknown>
+  changed: Record<string, { before: unknown, after: unknown }>
+}
+
+export interface RestoreToOptions {
+  /** When true, return the computed diff without modifying the database or writing an audit row. */
+  dryRun?: boolean
+  /** Actor/user id attributed to the `'restored'` audit entry. */
+  actor?: number | string | null
+  /** Optional human-readable reason for the restoration. */
+  reason?: string
+}
+
+export interface RestoreToResult {
+  restored: boolean
+  dryRun: boolean
+  id: number | string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown>
+  diff: AuditDiff
+  actor?: number | string | null
+  reason?: string
+}
+
 export interface AuditHelpers {
   /**
    * Fetch the audit trail for a single row, newest first.
@@ -203,10 +233,17 @@ export interface AuditHelpers {
    * ```
    */
   audits: (id: number | string) => Promise<Array<Record<string, unknown>>>
+  /** Reconstruct the historical attribute snapshot of record `id` at a timestamp, audit id, or chain_seq. */
+  at: (id: number | string, target: AuditTarget) => Promise<Record<string, unknown> | null>
+  /** Compute a structured `{ added, removed, changed }` diff between two points in history. */
+  diffAudits: (id: number | string, fromTarget: AuditTarget, toTarget: AuditTarget) => Promise<AuditDiff>
+  /** Restore record `id` to its historical state at `target` (or preview when `dryRun: true`). */
+  restoreTo: (id: number | string, target: AuditTarget, options?: RestoreToOptions) => Promise<RestoreToResult>
 }
 
 interface AuditCapableModel {
   name: string
+  table?: string
   create?: (...args: unknown[]) => unknown
   update?: (...args: unknown[]) => unknown
   delete?: (...args: unknown[]) => unknown
@@ -214,12 +251,349 @@ interface AuditCapableModel {
   softDelete?: (...args: unknown[]) => unknown
 }
 
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false
+    }
+    return true
+  }
+  const objA = a as Record<string, unknown>
+  const objB = b as Record<string, unknown>
+  const keysA = Object.keys(objA)
+  const keysB = Object.keys(objB)
+  if (keysA.length !== keysB.length) return false
+  for (const k of keysA) {
+    if (!Object.hasOwn(objB, k) || !deepEqual(objA[k], objB[k])) return false
+  }
+  return true
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value === null || value === undefined) return null
+  const parsed = typeof value === 'string' ? safeJsonParse(value) : value
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>
+  }
+  return null
+}
+
+function parseTimestampMs(value: unknown): number | null {
+  if (value instanceof Date) {
+    const t = value.getTime()
+    return Number.isFinite(t) ? t : null
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  const sqlParsed = parseSqlDateTime(value)
+  if (sqlParsed && Number.isFinite(sqlParsed.getTime())) return sqlParsed.getTime()
+  if (typeof value === 'string') {
+    const direct = new Date(value)
+    if (Number.isFinite(direct.getTime())) return direct.getTime()
+  }
+  return null
+}
+
+async function fetchAuditHistoryAscending(modelName: string, id: number | string): Promise<Array<Record<string, unknown>>> {
+  const { db } = await import('@stacksjs/database/runtime')
+  const rows = await db
+    .selectFrom(AUDITS_TABLE)
+    .selectAll()
+    .where('auditable_type', '=', modelName)
+    .where('auditable_id', '=', id)
+    .orderBy('id', 'asc')
+    .execute()
+  return (rows ?? []) as Array<Record<string, unknown>>
+}
+
+function selectAuditsUpToTarget(
+  rows: Array<Record<string, unknown>>,
+  target: AuditTarget,
+): Array<Record<string, unknown>> {
+  if (rows.length === 0) return []
+
+  if (typeof target === 'number') {
+    // 1) Exact match on audit row `id`
+    const byIdIndex = rows.findIndex(r => Number(r.id) === target)
+    if (byIdIndex >= 0) return rows.slice(0, byIdIndex + 1)
+
+    // 2) Exact match on `chain_seq`
+    const bySeqIndex = rows.findIndex(r => r.chain_seq != null && Number(r.chain_seq) === target)
+    if (bySeqIndex >= 0) return rows.slice(0, bySeqIndex + 1)
+
+    // 3) Epoch ms timestamp (> 10^11)
+    if (target > 1e11) {
+      return rows.filter((r) => {
+        const ts = parseTimestampMs(r.created_at)
+        return ts !== null && ts <= target
+      })
+    }
+
+    // 4) Position <= target by `chain_seq` (when present) or `id`
+    const hasChainSeq = rows.some(r => r.chain_seq != null)
+    if (hasChainSeq) {
+      return rows.filter(r => r.chain_seq != null && Number(r.chain_seq) <= target)
+    }
+    return rows.filter(r => Number(r.id) <= target)
+  }
+
+  const targetMs = parseTimestampMs(target)
+  if (targetMs === null) {
+    throw new RangeError(`[orm] Invalid audit target timestamp: ${String(target)}`)
+  }
+  return rows.filter((r) => {
+    const ts = parseTimestampMs(r.created_at)
+    return ts !== null && ts <= targetMs
+  })
+}
+
+function replayAuditRows(rows: Array<Record<string, unknown>>): Record<string, unknown> | null {
+  if (rows.length === 0) return null
+
+  let state: Record<string, unknown> | null = null
+
+  for (const row of rows) {
+    const event = String(row.event ?? '')
+    const oldValues = parseJsonObject(row.old_values)
+    const newValues = parseJsonObject(row.new_values)
+
+    if (event === 'created') {
+      state = newValues ? { ...newValues } : {}
+    }
+    else if (event === 'updated') {
+      if (state === null) {
+        state = oldValues ? { ...oldValues } : {}
+      }
+      if (oldValues) {
+        for (const k of Object.keys(oldValues)) {
+          if (newValues && !(k in newValues)) {
+            delete state[k]
+          }
+        }
+      }
+      if (newValues) {
+        for (const [k, v] of Object.entries(newValues)) {
+          if (v === undefined) delete state[k]
+          else state[k] = v
+        }
+      }
+    }
+    else if (event === 'restored') {
+      if (state === null) {
+        state = newValues ? { ...newValues } : {}
+      }
+      else {
+        if (oldValues) {
+          for (const k of Object.keys(oldValues)) {
+            if (newValues && !(k in newValues)) {
+              delete state[k]
+            }
+          }
+        }
+        if (newValues) {
+          for (const [k, v] of Object.entries(newValues)) {
+            if (v === undefined) delete state[k]
+            else state[k] = v
+          }
+        }
+      }
+    }
+    else if (event === 'deleted') {
+      state = null
+    }
+  }
+
+  return state
+}
+
 /**
- * Build the public-facing audit helper(s). Right now that's just
- * `audits(id)` — the rest is wired up via `applyAudit()` which intercepts
- * the model's write methods.
+ * Compute a structured `{ added, removed, changed }` diff between two attribute snapshots.
  */
-export function createAuditMethods(modelName: string): AuditHelpers {
+export function diffAuditSnapshots(
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown> | null,
+): AuditDiff {
+  const added: Record<string, unknown> = {}
+  const removed: Record<string, unknown> = {}
+  const changed: Record<string, { before: unknown, after: unknown }> = {}
+
+  if (!before && !after) return { added, removed, changed }
+  if (!before && after) {
+    for (const [k, v] of Object.entries(after)) added[k] = v
+    return { added, removed, changed }
+  }
+  if (before && !after) {
+    for (const [k, v] of Object.entries(before)) removed[k] = v
+    return { added, removed, changed }
+  }
+
+  const keys = new Set([...Object.keys(before!), ...Object.keys(after!)])
+  for (const key of keys) {
+    const inBefore = Object.hasOwn(before!, key)
+    const inAfter = Object.hasOwn(after!, key)
+    if (!inBefore && inAfter) {
+      added[key] = after![key]
+    }
+    else if (inBefore && !inAfter) {
+      removed[key] = before![key]
+    }
+    else if (!deepEqual(before![key], after![key])) {
+      changed[key] = { before: before![key], after: after![key] }
+    }
+  }
+
+  return { added, removed, changed }
+}
+
+/**
+ * Reconstruct the historical attribute snapshot of `modelName#id` at `target`
+ * (a `Date`, ISO/SQL timestamp string, `model_audits.id`, or `chain_seq`).
+ */
+export async function auditAt(
+  modelName: string,
+  id: number | string,
+  target: AuditTarget,
+): Promise<Record<string, unknown> | null> {
+  const rows = await fetchAuditHistoryAscending(modelName, id)
+  const slice = selectAuditsUpToTarget(rows, target)
+  return replayAuditRows(slice)
+}
+
+/**
+ * Compute the structured diff for `modelName#id` between two historical targets.
+ */
+export async function diffAudits(
+  modelName: string,
+  id: number | string,
+  fromTarget: AuditTarget,
+  toTarget: AuditTarget,
+): Promise<AuditDiff> {
+  const [before, after] = await Promise.all([
+    auditAt(modelName, id, fromTarget),
+    auditAt(modelName, id, toTarget),
+  ])
+  return diffAuditSnapshots(before, after)
+}
+
+/**
+ * Restore `modelName#id` in `table` back to its historical state at `target`
+ * inside a transaction (or preview without writing when `dryRun: true`),
+ * appending a `'restored'` entry to `model_audits`.
+ */
+export async function restoreAuditTo(
+  modelName: string,
+  table: string,
+  id: number | string,
+  target: AuditTarget,
+  options: RestoreToOptions & { primaryKey?: string, hidden?: readonly string[] } = {},
+): Promise<RestoreToResult> {
+  const primaryKey = options.primaryKey || 'id'
+  assertSafeIdentifier(table, { context: 'audit restore table' })
+  assertSafeIdentifier(primaryKey, { context: 'audit restore primary key' })
+
+  const targetState = await auditAt(modelName, id, target)
+  if (!targetState) {
+    throw new Error(`[orm] Cannot restore ${modelName}#${String(id)}: no historical state exists at target ${String(target)}`)
+  }
+
+  const { db } = await import('@stacksjs/database/runtime')
+  const extraHidden = options.hidden && options.hidden.length > 0 ? new Set(options.hidden) : undefined
+  const resolvedActor = options.actor !== undefined ? options.actor : await resolveAuditUserId()
+
+  const readCurrent = async (): Promise<Record<string, unknown> | null> => {
+    const existing = await db
+      .selectFrom(table)
+      .selectAll()
+      .where(primaryKey, '=', id)
+      .execute() as Array<Record<string, unknown>>
+    return existing?.[0] ? { ...existing[0] } : null
+  }
+
+  if (options.dryRun) {
+    const before = await readCurrent()
+    const diff = diffAuditSnapshots(before, targetState)
+    return {
+      restored: false,
+      dryRun: true,
+      id,
+      before,
+      after: targetState,
+      diff,
+      actor: resolvedActor,
+      reason: options.reason,
+    }
+  }
+
+  return await db.transaction(async () => {
+    const before = await readCurrent()
+    const diff = diffAuditSnapshots(before, targetState)
+
+    if (before) {
+      const updatePayload: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(targetState)) {
+        if (k === primaryKey) continue
+        updatePayload[k] = v
+      }
+      if (Object.keys(updatePayload).length > 0) {
+        await db
+          .updateTable(table)
+          .set(updatePayload as never)
+          .where(primaryKey, '=', id)
+          .execute()
+      }
+    }
+    else {
+      const insertPayload: Record<string, unknown> = {
+        ...targetState,
+        [primaryKey]: targetState[primaryKey] ?? id,
+      }
+      await db
+        .insertInto(table)
+        .values(insertPayload as never)
+        .execute()
+    }
+
+    const { old, next } = before
+      ? diffAttrs(before, targetState)
+      : { old: null, next: targetState }
+
+    await writeAuditRow({
+      auditable_type: modelName,
+      auditable_id: id,
+      event: 'restored',
+      old_values: redactSensitive(old, extraHidden),
+      new_values: redactSensitive(next, extraHidden),
+      user_id: resolvedActor,
+    }, true)
+
+    return {
+      restored: true,
+      dryRun: false,
+      id,
+      before,
+      after: targetState,
+      diff,
+      actor: resolvedActor,
+      reason: options.reason,
+    }
+  })
+}
+
+/**
+ * Build the public-facing audit helpers (`audits`, `at`, `diffAudits`, `restoreTo`).
+ */
+export function createAuditMethods(
+  modelName: string,
+  options: { table?: string, primaryKey?: string, hidden?: readonly string[] } = {},
+): AuditHelpers {
+  const table = options.table || snakeCase(`${modelName}s`)
+  const primaryKey = options.primaryKey || 'id'
+
   return {
     async audits(id) {
       try {
@@ -242,6 +616,19 @@ export function createAuditMethods(modelName: string): AuditHelpers {
         log.warn(`[orm] audits() lookup failed for ${modelName}#${String(id)}`, { error: err })
         return []
       }
+    },
+    at(id, target) {
+      return auditAt(modelName, id, target)
+    },
+    diffAudits(id, fromTarget, toTarget) {
+      return diffAudits(modelName, id, fromTarget, toTarget)
+    },
+    restoreTo(id, target, restoreOptions = {}) {
+      return restoreAuditTo(modelName, table, id, target, {
+        ...restoreOptions,
+        primaryKey,
+        hidden: options.hidden,
+      })
     },
   }
 }
@@ -296,19 +683,22 @@ export function applyAudit(
   baseModel: Record<string, unknown>,
   modelName: string,
   primaryKey: string = 'id',
-  opts: { transactional?: boolean } = {},
+  opts: { transactional?: boolean, table?: string } = {},
   hidden: readonly string[] = [],
 ): void {
   const transactional = opts.transactional === true
   const extraHidden = hidden.length > 0 ? new Set(hidden) : undefined
   const model = baseModel as AuditCapableModel & Record<string, unknown>
+  const tableName = opts.table || (typeof baseModel.table === 'string' && baseModel.table) || snakeCase(`${modelName}s`)
 
-  // Expose the public `Model.audits(id)` query helper. Assigned only if the
-  // model doesn't already have one (a userland override or generator output
-  // wins over the trait's default).
-  if (typeof baseModel.audits !== 'function') {
-    baseModel.audits = createAuditMethods(modelName).audits
-  }
+  // Expose the public `Model.audits(id)`, `Model.at(id, target)`,
+  // `Model.diffAudits(id, from, to)`, and `Model.restoreTo(id, target, opts)`
+  // helpers. Assigned only if the model doesn't already have one.
+  const methods = createAuditMethods(modelName, { table: tableName, primaryKey, hidden })
+  if (typeof baseModel.audits !== 'function') baseModel.audits = methods.audits
+  if (typeof baseModel.at !== 'function') baseModel.at = methods.at
+  if (typeof baseModel.diffAudits !== 'function') baseModel.diffAudits = methods.diffAudits
+  if (typeof baseModel.restoreTo !== 'function') baseModel.restoreTo = methods.restoreTo
 
   // Helper: wrap an async op in a db.transaction if transactional mode
   // is on, otherwise just await it. The transaction ensures the audit
@@ -470,9 +860,9 @@ export function applyAudit(
  * create and delete fire the hooks as well; those are skipped here while the
  * static wrapper records them (see ./trail-scope).
  *
- * With `{ transactional: true }` a failed audit row fails the instance write's
- * promise. The row itself is already written by then; to roll it back with the
- * audit, run the write inside `db.transaction()`.
+ * With `{ transactional: true }`, `wrapModelInstance()` wraps instance
+ * `save()`, `update()`, and `delete()` in `db.transaction(...)` so a failed
+ * audit write rolls back the model mutation atomically.
  */
 export function auditHooks(
   modelName: string,

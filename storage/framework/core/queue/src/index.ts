@@ -226,6 +226,7 @@ export {
   OnQueueEvent,
   QueueEvents,
   QueueMetrics,
+  WorkerTracker,
   withEvents,
   type QueueEventHandler,
   type QueueEventPayload,
@@ -405,3 +406,31 @@ export type {
 // =============================================================================
 export { recordJobObservability, runInJobScopes } from './observability'
 export type { JobObservabilityInput } from './observability'
+
+// =============================================================================
+// Durable Multi-Step Workflows & Sagas
+// =============================================================================
+export {
+  DatabaseWorkflowStore,
+  defineWorkflow,
+  MemoryWorkflowStore,
+  Workflow,
+  WorkflowCancelledError,
+  WorkflowTimeoutError,
+} from './workflow'
+export type {
+  DatabaseWorkflowStoreOptions,
+  WorkflowCompensationEntry,
+  WorkflowContext,
+  WorkflowDefinition,
+  WorkflowExecution,
+  WorkflowRegistry,
+  WorkflowRunOptions,
+  WorkflowSignalOptions,
+  WorkflowStatus,
+  WorkflowStepOptions,
+  WorkflowStepRecord,
+  WorkflowStepStatus,
+  WorkflowStore,
+  WorkflowWaitSignalOptions,
+} from './workflow'

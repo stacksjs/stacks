@@ -310,8 +310,9 @@ export function computeBalancedProcesses(
     const m = metricMap.get(q) ?? { pending: 0, waitTimeSeconds: 0, active: 0 }
     const depthWorkers = m.pending > 0 ? Math.ceil(m.pending / jobsPerProcess) : 0
     const waitWorkers = m.waitTimeSeconds > 0 ? Math.ceil(m.waitTimeSeconds / targetWaitSec) : 0
-    const neededTotal = Math.max(baselinePerQueue[q], depthWorkers, waitWorkers)
-    const extra = Math.max(0, neededTotal - baselinePerQueue[q])
+    const base = baselinePerQueue[q]!
+    const neededTotal = Math.max(base, depthWorkers, waitWorkers)
+    const extra = Math.max(0, neededTotal - base)
 
     // Weighted pressure combines backlog size and wait time urgency so congested
     // queues get proportionally larger shares when total demand exceeds maxProcesses.
@@ -328,21 +329,21 @@ export function computeBalancedProcesses(
   if (remainingCapacity > 0 && totalExtraDemand > 0) {
     if (totalExtraDemand <= remainingCapacity) {
       for (const q of queues) {
-        desired[q] += extraDemand[q]
+        desired[q] = (desired[q] ?? 0) + (extraDemand[q] ?? 0)
       }
     }
     else {
       // Proportional allocation of `remainingCapacity` by pressure score,
       // using largest-remainder rounding so we utilize full capacity cleanly.
       const shares = queues.map((q) => {
-        const exact = totalPressure > 0 ? (pressureScore[q] / totalPressure) * remainingCapacity : 0
-        const whole = Math.min(extraDemand[q], Math.floor(exact))
+        const exact = totalPressure > 0 ? ((pressureScore[q] ?? 0) / totalPressure) * remainingCapacity : 0
+        const whole = Math.min(extraDemand[q] ?? 0, Math.floor(exact))
         return { queue: q, whole, frac: exact - Math.floor(exact) }
       })
 
       let allocated = 0
       for (const item of shares) {
-        desired[item.queue] += item.whole
+        desired[item.queue] = (desired[item.queue] ?? 0) + item.whole
         allocated += item.whole
       }
 
@@ -354,8 +355,8 @@ export function computeBalancedProcesses(
         for (const item of byRemainder) {
           if (leftover <= 0)
             break
-          if (desired[item.queue] < baselinePerQueue[item.queue] + extraDemand[item.queue] && pressureScore[item.queue] > 0) {
-            desired[item.queue]++
+          if ((desired[item.queue] ?? 0) < (baselinePerQueue[item.queue] ?? 0) + (extraDemand[item.queue] ?? 0) && (pressureScore[item.queue] ?? 0) > 0) {
+            desired[item.queue] = (desired[item.queue] ?? 0) + 1
             leftover--
             progressed = true
           }
@@ -372,7 +373,7 @@ export function computeBalancedProcesses(
     const shifted: Record<string, number> = {}
     for (const q of queues) {
       const current = Math.max(0, Math.floor(config.currentProcesses[q] ?? 0))
-      const target = desired[q]
+      const target = desired[q] ?? 0
       if (target > current) {
         shifted[q] = Math.min(target, current + maxShift)
       }
@@ -388,18 +389,18 @@ export function computeBalancedProcesses(
     let total = Object.values(shifted).reduce((sum, n) => sum + n, 0)
     while (total > maxProcesses) {
       // Trim from a queue that is above its desired target first, else highest count above baseline.
-      let candidate = queues.find(q => shifted[q] > desired[q] && shifted[q] > baselinePerQueue[q])
+      let candidate = queues.find(q => (shifted[q] ?? 0) > (desired[q] ?? 0) && (shifted[q] ?? 0) > (baselinePerQueue[q] ?? 0))
       if (!candidate) {
         candidate = [...queues]
-          .filter(q => shifted[q] > baselinePerQueue[q])
-          .sort((a, b) => shifted[b] - shifted[a])[0]
+          .filter(q => (shifted[q] ?? 0) > (baselinePerQueue[q] ?? 0))
+          .sort((a, b) => (shifted[b] ?? 0) - (shifted[a] ?? 0))[0]
       }
       if (!candidate) {
-        candidate = [...queues].sort((a, b) => shifted[b] - shifted[a])[0]
+        candidate = [...queues].sort((a, b) => (shifted[b] ?? 0) - (shifted[a] ?? 0))[0]
       }
-      if (!candidate || shifted[candidate] <= 0)
+      if (!candidate || (shifted[candidate] ?? 0) <= 0)
         break
-      shifted[candidate]--
+      shifted[candidate] = (shifted[candidate] ?? 0) - 1
       total--
     }
 

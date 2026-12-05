@@ -94,4 +94,28 @@ export interface WhoIsOptions {
    * @example {'Domain Name': '', 'Domain Status': [], 'Registrar': ''}
    */
   parseData?: object | null
+  /**
+   * Maximum number of WHOIS server referrals to follow (default: 3). Set to 0 to disable.
+   */
+  follow?: number
+  /**
+   * Allow connecting to a custom port other than 43 (default: false, SSRF/port-scan guard).
+   */
+  allowCustomPort?: boolean
+  /**
+   * Allow connecting to private/loopback/link-local hosts (default: false, SSRF guard).
+   */
+  allowPrivateHost?: boolean
+  /**
+   * Fall back to HTTPS RDAP lookup when no WHOIS server is available or TCP WHOIS fails (default: false).
+   */
+  rdapFallback?: boolean
+  /**
+   * Optional RDAP base URL (default: 'https://rdap.org/domain/').
+   */
+  rdapEndpoint?: string
+  /**
+   * Optional timeout in milliseconds for network requests.
+   */
+  timeout?: number
 }

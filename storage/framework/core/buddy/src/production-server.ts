@@ -204,7 +204,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { ensureDiscoveredPackages } = await import('@stacksjs/actions')
   await ensureDiscoveredPackages()
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, viewClientAddress } = await import('@stacksjs/server')
+  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   // The one copy of this. It used to be duplicated here verbatim — the shared
   // module was extracted precisely so the dev and production servers could not
   // drift, and then this half kept its own.
@@ -399,6 +399,15 @@ export async function startProductionServer(options?: { port?: string | number, 
       if (embeddableRules.paths.length > 0 || embeddableRules.prefixes.length > 0)
         log.info(`Frameable by other origins: ${[...embeddableRules.paths, ...embeddableRules.prefixes].join(' ')}`)
 
+      const timeouts = resolveServerTimeouts(config.server)
+      let activeProductionServer: { stop?: () => unknown } | undefined
+      if (!relay) {
+        installProcessLifecycle({
+          server: () => activeProductionServer,
+          name: 'production-views',
+        })
+      }
+
       log.info(`Starting production server on port ${port}...`)
 
       // stxServe stays pending while listening. Start the probe beside it.
@@ -415,6 +424,7 @@ export async function startProductionServer(options?: { port?: string | number, 
 
       await stxServe({
         ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
+        idleTimeout: timeouts.idleTimeout,
         patterns: viewPatterns.patterns,
         exclude: viewPatterns.exclude,
         hostname,
@@ -497,6 +507,9 @@ export async function startProductionServer(options?: { port?: string | number, 
         // and static assets, so the holding page renders and visitors with a
         // valid bypass cookie pass through.
         onRequest: async (req: Request, server?: ServeServer) => {
+          if (server)
+            activeProductionServer ??= server as { stop?: () => unknown }
+
           if (readinessToken && req.method === 'HEAD' && req.headers.get(serveReadyHeader) === readinessToken
             && new URL(req.url).pathname === serveReadyPath)
             return new Response(null, { status: 204, headers: { [serveReadyHeader]: readinessToken } })
@@ -523,109 +536,117 @@ export async function startProductionServer(options?: { port?: string | number, 
           if (server)
             registerPeerSource(relay ? relay.wrap(server) : server)
 
-          const { maintenanceGate, isApiBoundRequest: isApiBound, proxyToBackend, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
-          const gated = await maintenanceGate(req)
-          if (gated)
-            return gated
+          return await runWithViewRequestScopes(req, async () => {
+            const { maintenanceGate, isApiBoundRequest: isApiBound, proxyToBackend, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const gated = await maintenanceGate(req)
+            if (gated)
+              return gated
 
-          const url = new URL(req.url)
+            const url = new URL(req.url)
 
-          // Declared redirects from `config/server.ts`. After the maintenance
-          // gate (a site being down outranks a URL having moved) and before
-          // everything else, so a legacy path never needs a stub page to
-          // bounce off. Identical placement to the dev views server.
-          const redirected = resolveRedirect(url, redirectRules, req.headers)
-          if (redirected)
-            return redirected
+            // Declared redirects from `config/server.ts`. After the maintenance
+            // gate (a site being down outranks a URL having moved) and before
+            // everything else, so a legacy path never needs a stub page to
+            // bounce off. Identical placement to the dev views server.
+            const redirected = resolveRedirect(url, redirectRules, req.headers)
+            if (redirected)
+              return redirected
 
-          // Declared rewrites. A path the API owns under another name is
-          // answered here rather than redirected, so the URL the client asked
-          // for is the URL it gets — which for a sitemap or a feed is the
-          // whole point of putting it at the root.
-          const rewritten = resolveRewrite(url.pathname, rewriteRules)
-          if (rewritten) {
-            if (!apiBase) {
-              log.error(`No API target configured for ${url.pathname} (rewritten to ${rewritten}); refusing to proxy.`)
-              return new Response('Bad Gateway', { status: 502 })
+            // Declared rewrites. A path the API owns under another name is
+            // answered here rather than redirected, so the URL the client asked
+            // for is the URL it gets — which for a sitemap or a feed is the
+            // whole point of putting it at the root.
+            const rewritten = resolveRewrite(url.pathname, rewriteRules)
+            if (rewritten) {
+              if (!apiBase) {
+                log.error(`No API target configured for ${url.pathname} (rewritten to ${rewritten}); refusing to proxy.`)
+                return new Response('Bad Gateway', { status: 502 })
+              }
+
+              try {
+                const target = new URL(`${rewritten}${url.search}`, url.origin)
+                return await proxyToBackend(new Request(target, req), apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
+              }
+              catch (error) {
+                log.error(`Rewrite of ${url.pathname} to ${rewritten} failed: ${(error as Error).message}`)
+                return new Response('Bad Gateway', { status: 502 })
+              }
             }
 
-            try {
-              const target = new URL(`${rewritten}${url.search}`, url.origin)
-              return await proxyToBackend(new Request(target, req), apiBase, undefined, req)
+            // After rewrites, as in `buddy dev`: an app that serves its own
+            // sitemap from the API keeps doing so.
+            const seoFile = await siteSeo(req)
+            if (seoFile)
+              return seoFile
+
+            // Mirror the dev server's API forwarding: `/api/**`, any mutating
+            // verb, and anything `config/server.ts` adds under `proxy` belong to
+            // bun-router, never stx-serve.
+            // /docs is deliberately NOT proxied — in production it is a
+            // server-static site routed by the rpx gateway, not a dev server.
+            if (isApiBound(req, url.pathname, apiProxyRules)) {
+              if (!apiBase) {
+                log.error(
+                  `No API target configured for ${url.pathname}. This app shares its host with other `
+                  + `deployments, so there is no safe default port to guess - refusing to proxy. Set `
+                  + `PORT_API (or API_URL) for this site, and deploy an \`api\` site on its own port.`,
+                )
+                return new Response('Bad Gateway', { status: 502 })
+              }
+
+              try {
+                return await proxyToBackend(req, apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
+              }
+              catch (error) {
+                log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
+                return new Response('Bad Gateway', { status: 502 })
+              }
             }
-            catch (error) {
-              log.error(`Rewrite of ${url.pathname} to ${rewritten} failed: ${(error as Error).message}`)
-              return new Response('Bad Gateway', { status: 502 })
-            }
-          }
 
-          // After rewrites, as in `buddy dev`: an app that serves its own
-          // sitemap from the API keeps doing so.
-          const seoFile = await siteSeo(req)
-          if (seoFile)
-            return seoFile
+            const retainedAsset = await hostedLibraryHandler?.(req, url.pathname)
+            if (retainedAsset)
+              return retainedAsset
 
-          // Mirror the dev server's API forwarding: `/api/**`, any mutating
-          // verb, and anything `config/server.ts` adds under `proxy` belong to
-          // bun-router, never stx-serve.
-          // /docs is deliberately NOT proxied — in production it is a
-          // server-static site routed by the rpx gateway, not a dev server.
-          if (isApiBound(req, url.pathname, apiProxyRules)) {
-            if (!apiBase) {
-              log.error(
-                `No API target configured for ${url.pathname}. This app shares its host with other `
-                + `deployments, so there is no safe default port to guess - refusing to proxy. Set `
-                + `PORT_API (or API_URL) for this site, and deploy an \`api\` site on its own port.`,
-              )
-              return new Response('Bad Gateway', { status: 502 })
+            // stx-native blog: /blog and /blog/<slug> render as stx pages, but
+            // the feed + sitemap are served from content/blog markdown here (no
+            // BunPress). HTML paths return null and fall through to stx.
+            if (existsSync(join(process.cwd(), 'resources/views/blog.stx'))) {
+              const { renderBlogFeed } = await import('@stacksjs/actions/blog')
+              const feed = await renderBlogFeed(req)
+              if (feed)
+                return feed
             }
 
-            try {
-              return await proxyToBackend(req, apiBase)
+            // First-party pageviews: fire-and-forget, gated on config; a
+            // failed insert loses one statistic and never a render. Mirrors
+            // the dev views server.
+            if ((config as { analytics?: { capturePageviews?: boolean } }).analytics?.capturePageviews && !prewarm?.isRequest(req)) {
+              void import('@stacksjs/analytics').then(({ recordPageview }) => recordPageview(req)).catch(() => {})
             }
-            catch (error) {
-              log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
-              return new Response('Bad Gateway', { status: 502 })
+
+            // Populate STX template context (`auth`, `csrf`, `errors`, `old`, `env`)
+            // onto the request snapshot for `<script server>` blocks and views.
+            const stxContext = await buildStxRequestContext(req)
+            ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+            ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
+
+            // Multi-site: resolve the Host into a site once per request. Behind
+            // rpx the original host arrives on X-Forwarded-Host. Mirrors the dev
+            // views server; gated on config so single-site apps skip the import.
+            if ((config as { sites?: { enabled?: boolean } }).sites?.enabled) {
+              const sites = await import('@stacksjs/sites')
+              // The host the site was resolved for is the one a page reads too:
+              // behind a proxy the Host header names the upstream, not the visitor's address.
+              const siteHost = sites.requestHost(req.headers, sites.sitesOptions())
+              const resolved = await sites.resolveSiteByHost(siteHost)
+              sites.setCurrentSite(resolved)
+              snapshot.site = sites.toSiteSnapshot(resolved)
+              if (siteHost)
+                snapshot.siteHost = siteHost
             }
-          }
 
-          const retainedAsset = await hostedLibraryHandler?.(req, url.pathname)
-          if (retainedAsset)
-            return retainedAsset
-
-          // stx-native blog: /blog and /blog/<slug> render as stx pages, but
-          // the feed + sitemap are served from content/blog markdown here (no
-          // BunPress). HTML paths return null and fall through to stx.
-          if (existsSync(join(process.cwd(), 'resources/views/blog.stx'))) {
-            const { renderBlogFeed } = await import('@stacksjs/actions/blog')
-            const feed = await renderBlogFeed(req)
-            if (feed)
-              return feed
-          }
-
-          // First-party pageviews: fire-and-forget, gated on config; a
-          // failed insert loses one statistic and never a render. Mirrors
-          // the dev views server.
-          if ((config as { analytics?: { capturePageviews?: boolean } }).analytics?.capturePageviews && !prewarm?.isRequest(req)) {
-            void import('@stacksjs/analytics').then(({ recordPageview }) => recordPageview(req)).catch(() => {})
-          }
-
-          // Multi-site: resolve the Host into a site once per request. Behind
-          // rpx the original host arrives on X-Forwarded-Host. Mirrors the dev
-          // views server; gated on config so single-site apps skip the import.
-          if ((config as { sites?: { enabled?: boolean } }).sites?.enabled) {
-            const sites = await import('@stacksjs/sites')
-            // The host the site was resolved for is the one a page reads too:
-            // behind a proxy the Host header names the upstream, not the visitor's address.
-            const siteHost = sites.requestHost(req.headers, sites.sitesOptions())
-            const resolved = await sites.resolveSiteByHost(siteHost)
-            sites.setCurrentSite(resolved)
-            snapshot.site = sites.toSiteSnapshot(resolved)
-            if (siteHost)
-              snapshot.siteHost = siteHost
-          }
-
-          return undefined
+            return undefined
+          })
         },
 
         // Seed the CSRF double-submit cookie on safe-method page responses.

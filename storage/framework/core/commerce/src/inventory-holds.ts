@@ -1,0 +1,513 @@
+/**
+ * Checkout inventory stock-hold reservations.
+ *
+ * Reserves stock while a shopper completes checkout so two concurrent buyers
+ * cannot both claim the last unit before payment settles. Expired holds
+ * automatically stop counting against `availableStock()` and can be swept via
+ * `releaseExpiredHolds()`.
+ *
+ * Works with either a pluggable `InventoryHoldStore` (e.g.
+ * `createMemoryInventoryHoldStore`) or the default SQL/SQLite-backed store
+ * (`createDatabaseInventoryHoldStore`).
+ */
+
+import { db } from '@stacksjs/database/runtime'
+import { formatDate } from '@stacksjs/orm'
+import { randomUUIDv7 } from 'bun'
+import { adjustInventoryOnConnection } from './utils/inventory-adjustment'
+
+export type InventoryHoldStatus = 'active' | 'confirmed' | 'released' | 'expired'
+
+export interface InventoryHold {
+  id: string
+  cartId: string | number
+  productId: number
+  quantity: number
+  status: InventoryHoldStatus
+  /** Expiration instant in epoch milliseconds. */
+  expiresAt: number
+  /** Creation instant in epoch milliseconds. */
+  createdAt: number
+  /** Last status update in epoch milliseconds. */
+  updatedAt: number
+}
+
+export interface ReserveInventoryInput {
+  cartId: string | number
+  productId: number
+  quantity: number
+  /** Hold time-to-live in seconds. Defaults to 900 (15 minutes). */
+  ttlSeconds?: number
+}
+
+export interface InventoryHoldOptions {
+  /** Override the hold store for this call. */
+  store?: InventoryHoldStore
+  /** Reference clock (Date or epoch ms). Defaults to `Date.now()`. */
+  now?: number | Date
+}
+
+export interface ConfirmInventoryHoldOptions extends InventoryHoldOptions {
+  /**
+   * Decrement physical stock when confirming the hold. Defaults to `false`
+   * when confirmation accompanies `placeOrder` (which already decrements stock);
+   * set `true` to deduct physical stock directly on confirm.
+   */
+  decrementStock?: boolean
+}
+
+export type ReserveInventoryResult =
+  | { ok: true, hold: InventoryHold, availableAfter: number }
+  | { ok: false, reason: 'product-not-found' | 'insufficient-stock', available: number }
+
+export type ConfirmInventoryHoldResult =
+  | { ok: true, hold: InventoryHold }
+  | { ok: false, reason: 'not-found' | 'expired' | 'invalid-status' | 'stock-decrement-failed', status?: InventoryHoldStatus }
+
+export type ReleaseInventoryHoldResult =
+  | { ok: true, hold: InventoryHold }
+  | { ok: false, reason: 'not-found' | 'invalid-status', status?: InventoryHoldStatus }
+
+export interface ReleaseExpiredHoldsResult {
+  released: number
+  holdIds: string[]
+}
+
+export interface InventoryHoldStore {
+  getPhysicalStock: (productId: number) => Promise<number | null>
+  decrementPhysicalStock?: (productId: number, quantity: number) => Promise<boolean>
+  getHold: (holdId: string) => Promise<InventoryHold | null>
+  listActiveHoldsForProduct: (productId: number, nowMs: number) => Promise<InventoryHold[]>
+  listExpiredActiveHolds: (nowMs: number) => Promise<InventoryHold[]>
+  saveHold: (hold: InventoryHold) => Promise<void>
+  updateHoldStatus: (holdId: string, status: InventoryHoldStatus, updatedAt: number) => Promise<boolean>
+}
+
+export const INVENTORY_HOLDS_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS inventory_holds (
+  id VARCHAR(64) PRIMARY KEY,
+  cart_id VARCHAR(128) NOT NULL,
+  product_id INTEGER NOT NULL,
+  quantity INTEGER NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`
+
+const DEFAULT_TTL_SECONDS = 900
+
+function toNowMs(now?: number | Date): number {
+  if (now instanceof Date)
+    return now.getTime()
+  return typeof now === 'number' && Number.isFinite(now) ? now : Date.now()
+}
+
+function isMissingTableError(err: unknown): boolean {
+  const e = err as { message?: string, code?: string } | null
+  const msg = (e?.message ?? '').toLowerCase()
+  return e?.code === '42P01'
+    || msg.includes('no such table')
+    || msg.includes("doesn't exist")
+    || /relation "[^"]*" does not exist/i.test(msg)
+}
+
+/**
+ * In-memory pluggable hold store suitable for tests, single-node runtimes,
+ * or custom backing layers.
+ */
+export interface MemoryInventoryHoldStore extends InventoryHoldStore {
+  setStock: (productId: number, quantity: number) => void
+  getStock: (productId: number) => number | null
+  clear: () => void
+}
+
+export function createMemoryInventoryHoldStore(initialStock: Record<number, number> = {}): MemoryInventoryHoldStore {
+  const stock = new Map<number, number>()
+  const holds = new Map<string, InventoryHold>()
+
+  for (const [id, qty] of Object.entries(initialStock)) {
+    stock.set(Number(id), Math.max(0, Math.floor(qty)))
+  }
+
+  return {
+    setStock(productId: number, quantity: number) {
+      stock.set(productId, Math.max(0, Math.floor(quantity)))
+    },
+    getStock(productId: number) {
+      return stock.has(productId) ? stock.get(productId)! : null
+    },
+    clear() {
+      holds.clear()
+      stock.clear()
+    },
+    async getPhysicalStock(productId: number) {
+      return stock.has(productId) ? stock.get(productId)! : null
+    },
+    async decrementPhysicalStock(productId: number, quantity: number) {
+      const current = stock.get(productId)
+      if (current === undefined || current < quantity)
+        return false
+      stock.set(productId, current - quantity)
+      return true
+    },
+    async getHold(holdId: string) {
+      const hold = holds.get(holdId)
+      return hold ? { ...hold } : null
+    },
+    async listActiveHoldsForProduct(productId: number, nowMs: number) {
+      const result: InventoryHold[] = []
+      for (const hold of holds.values()) {
+        if (hold.productId === productId && hold.status === 'active' && hold.expiresAt > nowMs)
+          result.push({ ...hold })
+      }
+      return result
+    },
+    async listExpiredActiveHolds(nowMs: number) {
+      const result: InventoryHold[] = []
+      for (const hold of holds.values()) {
+        if (hold.status === 'active' && hold.expiresAt <= nowMs)
+          result.push({ ...hold })
+      }
+      return result
+    },
+    async saveHold(hold: InventoryHold) {
+      holds.set(hold.id, { ...hold })
+    },
+    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number) {
+      const existing = holds.get(holdId)
+      if (!existing)
+        return false
+      holds.set(holdId, { ...existing, status, updatedAt })
+      return true
+    },
+  }
+}
+
+function rowToHold(row: Record<string, unknown>): InventoryHold {
+  const rawCart = row.cart_id
+  const cartId = typeof rawCart === 'string' && /^\d+$/.test(rawCart) ? Number(rawCart) : String(rawCart ?? '')
+  return {
+    id: String(row.id),
+    cartId,
+    productId: Number(row.product_id),
+    quantity: Number(row.quantity),
+    status: String(row.status) as InventoryHoldStatus,
+    expiresAt: Number(row.expires_at),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+/**
+ * SQL/SQLite-backed inventory hold store reading physical stock from `products`
+ * and persisting reservations in `inventory_holds` (creating the table lazily
+ * if not yet migrated).
+ */
+export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
+  let tableReady = false
+
+  async function ensureTable(): Promise<void> {
+    if (tableReady)
+      return
+    try {
+      await db.unsafe(INVENTORY_HOLDS_SCHEMA_SQL).execute()
+      tableReady = true
+    }
+    catch {
+      // If DDL is disallowed on a restricted user, queries below will still
+      // succeed if the migration already created `inventory_holds`.
+    }
+  }
+
+  return {
+    async getPhysicalStock(productId: number) {
+      const row = await db
+        .selectFrom('products')
+        .where('id', '=', productId)
+        .select(['inventory_count'])
+        .executeTakeFirst() as { inventory_count?: number | string | null } | undefined
+
+      if (!row)
+        return null
+
+      const count = Number(row.inventory_count)
+      return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+    },
+    async decrementPhysicalStock(productId: number, quantity: number) {
+      const affected = await adjustInventoryOnConnection(db, productId, -quantity, formatDate(new Date()))
+      return affected > 0
+    },
+    async getHold(holdId: string) {
+      await ensureTable()
+      try {
+        const row = await db
+          .selectFrom('inventory_holds')
+          .where('id', '=', holdId)
+          .selectAll()
+          .executeTakeFirst() as Record<string, unknown> | undefined
+        return row ? rowToHold(row) : null
+      }
+      catch (err) {
+        if (isMissingTableError(err))
+          return null
+        throw err
+      }
+    },
+    async listActiveHoldsForProduct(productId: number, nowMs: number) {
+      await ensureTable()
+      try {
+        const rows = await db
+          .selectFrom('inventory_holds')
+          .where('product_id', '=', productId)
+          .where('status', '=', 'active')
+          .where('expires_at', '>', nowMs)
+          .selectAll()
+          .execute() as Record<string, unknown>[]
+        return rows.map(rowToHold)
+      }
+      catch (err) {
+        if (isMissingTableError(err))
+          return []
+        throw err
+      }
+    },
+    async listExpiredActiveHolds(nowMs: number) {
+      await ensureTable()
+      try {
+        const rows = await db
+          .selectFrom('inventory_holds')
+          .where('status', '=', 'active')
+          .where('expires_at', '<=', nowMs)
+          .selectAll()
+          .execute() as Record<string, unknown>[]
+        return rows.map(rowToHold)
+      }
+      catch (err) {
+        if (isMissingTableError(err))
+          return []
+        throw err
+      }
+    },
+    async saveHold(hold: InventoryHold) {
+      await ensureTable()
+      await db
+        .insertInto('inventory_holds')
+        .values({
+          id: hold.id,
+          cart_id: String(hold.cartId),
+          product_id: hold.productId,
+          quantity: hold.quantity,
+          status: hold.status,
+          expires_at: hold.expiresAt,
+          created_at: hold.createdAt,
+          updated_at: hold.updatedAt,
+        })
+        .execute()
+    },
+    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number) {
+      await ensureTable()
+      await db
+        .updateTable('inventory_holds')
+        .set({ status, updated_at: updatedAt })
+        .where('id', '=', holdId)
+        .execute()
+      return true
+    },
+  }
+}
+
+let defaultStore: InventoryHoldStore | null = null
+
+export function setInventoryHoldStore(store: InventoryHoldStore | null): void {
+  defaultStore = store
+}
+
+export function getInventoryHoldStore(): InventoryHoldStore {
+  defaultStore ??= createDatabaseInventoryHoldStore()
+  return defaultStore
+}
+
+// Per-product in-process lock prevents concurrent reservations from double-allocating.
+const productLocks = new Map<number, Promise<unknown>>()
+
+async function withProductLock<T>(productId: number, fn: () => Promise<T>): Promise<T> {
+  const previous = productLocks.get(productId) ?? Promise.resolve()
+  const run = previous.then(fn, fn)
+  const settled = run.then(() => undefined, () => undefined)
+  productLocks.set(productId, settled)
+  try {
+    return await run
+  }
+  finally {
+    if (productLocks.get(productId) === settled)
+      productLocks.delete(productId)
+  }
+}
+
+/**
+ * Compute currently available stock for a product: physical `inventory_count`
+ * minus all active, unexpired holds. Returns `null` when the product does not
+ * exist.
+ */
+export async function availableStock(
+  productId: number,
+  options: InventoryHoldOptions = {},
+): Promise<number | null> {
+  const store = options.store ?? getInventoryHoldStore()
+  const nowMs = toNowMs(options.now)
+
+  const physical = await store.getPhysicalStock(productId)
+  if (physical === null)
+    return null
+
+  const activeHolds = await store.listActiveHoldsForProduct(productId, nowMs)
+  const reserved = activeHolds.reduce((sum, hold) => sum + Math.max(0, hold.quantity), 0)
+  return Math.max(0, physical - reserved)
+}
+
+/**
+ * Reserve `quantity` units of `productId` for `cartId` for `ttlSeconds`
+ * (default 900 seconds / 15 minutes). Serialized per product so concurrent
+ * checkouts cannot over-reserve the last remaining unit.
+ */
+export async function reserveInventory(
+  input: ReserveInventoryInput,
+  options: InventoryHoldOptions = {},
+): Promise<ReserveInventoryResult> {
+  if (!Number.isSafeInteger(input.productId) || input.productId <= 0)
+    throw new RangeError('productId must be a positive integer')
+  if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0)
+    throw new RangeError('quantity must be a positive integer')
+
+  const ttlSeconds = input.ttlSeconds ?? DEFAULT_TTL_SECONDS
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0)
+    throw new RangeError('ttlSeconds must be a positive number')
+
+  const store = options.store ?? getInventoryHoldStore()
+  const nowMs = toNowMs(options.now)
+
+  return withProductLock(input.productId, async () => {
+    const available = await availableStock(input.productId, { store, now: nowMs })
+    if (available === null)
+      return { ok: false, reason: 'product-not-found', available: 0 }
+
+    if (available < input.quantity)
+      return { ok: false, reason: 'insufficient-stock', available }
+
+    const hold: InventoryHold = {
+      id: randomUUIDv7(),
+      cartId: input.cartId,
+      productId: input.productId,
+      quantity: input.quantity,
+      status: 'active',
+      expiresAt: nowMs + Math.round(ttlSeconds * 1000),
+      createdAt: nowMs,
+      updatedAt: nowMs,
+    }
+
+    await store.saveHold(hold)
+    return {
+      ok: true,
+      hold,
+      availableAfter: available - input.quantity,
+    }
+  })
+}
+
+/**
+ * Confirm an active, unexpired inventory hold (typically when checkout payment
+ * succeeds). Optionally decrements physical stock when `decrementStock: true`.
+ */
+export async function confirmInventoryHold(
+  holdId: string,
+  options: ConfirmInventoryHoldOptions = {},
+): Promise<ConfirmInventoryHoldResult> {
+  const store = options.store ?? getInventoryHoldStore()
+  const nowMs = toNowMs(options.now)
+
+  const hold = await store.getHold(holdId)
+  if (!hold)
+    return { ok: false, reason: 'not-found' }
+
+  return withProductLock(hold.productId, async () => {
+    const fresh = await store.getHold(holdId)
+    if (!fresh)
+      return { ok: false, reason: 'not-found' }
+
+    if (fresh.status !== 'active')
+      return { ok: false, reason: 'invalid-status', status: fresh.status }
+
+    if (fresh.expiresAt <= nowMs) {
+      await store.updateHoldStatus(holdId, 'expired', nowMs)
+      return { ok: false, reason: 'expired', status: 'expired' }
+    }
+
+    if (options.decrementStock && store.decrementPhysicalStock) {
+      const decremented = await store.decrementPhysicalStock(fresh.productId, fresh.quantity)
+      if (!decremented)
+        return { ok: false, reason: 'stock-decrement-failed' }
+    }
+
+    await store.updateHoldStatus(holdId, 'confirmed', nowMs)
+    return {
+      ok: true,
+      hold: { ...fresh, status: 'confirmed', updatedAt: nowMs },
+    }
+  })
+}
+
+/**
+ * Release an active hold immediately so its units return to `availableStock()`.
+ */
+export async function releaseInventoryHold(
+  holdId: string,
+  options: InventoryHoldOptions = {},
+): Promise<ReleaseInventoryHoldResult> {
+  const store = options.store ?? getInventoryHoldStore()
+  const nowMs = toNowMs(options.now)
+
+  const hold = await store.getHold(holdId)
+  if (!hold)
+    return { ok: false, reason: 'not-found' }
+
+  return withProductLock(hold.productId, async () => {
+    const fresh = await store.getHold(holdId)
+    if (!fresh)
+      return { ok: false, reason: 'not-found' }
+
+    if (fresh.status !== 'active')
+      return { ok: false, reason: 'invalid-status', status: fresh.status }
+
+    await store.updateHoldStatus(holdId, 'released', nowMs)
+    return {
+      ok: true,
+      hold: { ...fresh, status: 'released', updatedAt: nowMs },
+    }
+  })
+}
+
+/**
+ * Sweep all active holds whose `expiresAt <= now` and mark them `'expired'`.
+ */
+export async function releaseExpiredHolds(
+  now: number | Date = Date.now(),
+  options: Omit<InventoryHoldOptions, 'now'> = {},
+): Promise<ReleaseExpiredHoldsResult> {
+  const store = options.store ?? getInventoryHoldStore()
+  const nowMs = toNowMs(now)
+
+  const expired = await store.listExpiredActiveHolds(nowMs)
+  const holdIds: string[] = []
+
+  for (const hold of expired) {
+    const updated = await store.updateHoldStatus(hold.id, 'expired', nowMs)
+    if (updated)
+      holdIds.push(hold.id)
+  }
+
+  return {
+    released: holdIds.length,
+    holdIds,
+  }
+}

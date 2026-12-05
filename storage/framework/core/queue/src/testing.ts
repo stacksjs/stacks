@@ -12,7 +12,7 @@ import type { JobOptions } from '@stacksjs/types'
 export interface DispatchedJob<T = any> {
   name: string
   data: T
-  options: Partial<JobOptions> & { delay?: number, encrypted?: boolean }
+  options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: string }
   dispatchedAt: Date
   queue: string
 }
@@ -54,7 +54,7 @@ export class FakeQueue {
   /**
    * Record a dispatched job
    */
-  dispatch<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
+  dispatch<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: string } = {}): void {
     this.dispatchedJobs.push({
       name,
       data,

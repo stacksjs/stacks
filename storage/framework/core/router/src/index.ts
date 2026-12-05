@@ -16,6 +16,10 @@ import './request-augmentation'
 import { response as bunRouterResponse } from '@stacksjs/bun-router'
 import type { CachePolicy } from './cache-control'
 import { validateCachePolicy, withCachePolicy } from './cache-control'
+import type { EarlyHint } from './early-hints'
+import { createEarlyHintsResponse, withPreloadHints } from './early-hints'
+import type { FileResponseOptions, SseSource, StreamHelperOptions, StreamSource } from './response-helpers'
+import { back, downloadResponse, fileResponse, redirect, RedirectResponse, sse, streamDownload, streamJson, streamResponse } from './response-helpers'
 
 export { readJsonBody, readTextBody, RequestBodyError } from './body'
 export { parseJsonText } from './json'
@@ -37,11 +41,52 @@ export * from '@stacksjs/bun-router'
  */
 export const response: typeof bunRouterResponse & {
   cache: (policy: CachePolicy, value?: unknown) => Response
+  stream: (source: StreamSource, options?: StreamHelperOptions) => Response
+  streamJson: (data: Record<string, unknown> | AsyncIterable<unknown> | Iterable<unknown> | (() => AsyncIterable<unknown> | Iterable<unknown>), options?: { status?: number, headers?: HeadersInit }) => Response
+  sse: (source: SseSource, options?: { status?: number, headers?: HeadersInit }) => Response
+  streamDownload: (source: StreamSource, filename: string, headers?: HeadersInit) => Response
+  file: (filePath: string, options?: FileResponseOptions) => Promise<Response>
+  download: (filePath: string, filename?: string, options?: Omit<FileResponseOptions, 'disposition' | 'filename'>) => Promise<Response>
+  redirect: (url?: string, status?: number, headers?: HeadersInit) => RedirectResponse
+  back: (fallback?: string, request?: Request) => RedirectResponse
+  earlyHints: (hints: EarlyHint | readonly EarlyHint[], target?: Response) => Response
 } = Object.assign(Object.create(bunRouterResponse) as typeof bunRouterResponse, {
   cache(policy: CachePolicy, value?: unknown): Response {
     validateCachePolicy(policy)
     const answer = value instanceof Response ? value : (bunRouterResponse.json as (data: unknown) => Response)(value ?? null)
     return withCachePolicy(answer, policy)
+  },
+  stream(source: StreamSource, options?: StreamHelperOptions): Response {
+    return streamResponse(source, options)
+  },
+  streamJson(
+    data: Record<string, unknown> | AsyncIterable<unknown> | Iterable<unknown> | (() => AsyncIterable<unknown> | Iterable<unknown>),
+    options?: { status?: number, headers?: HeadersInit },
+  ): Response {
+    return streamJson(data, options)
+  },
+  sse(source: SseSource, options?: { status?: number, headers?: HeadersInit }): Response {
+    return sse(source, options)
+  },
+  streamDownload(source: StreamSource, filename: string, headers?: HeadersInit): Response {
+    return streamDownload(source, filename, headers)
+  },
+  file(filePath: string, options?: FileResponseOptions): Promise<Response> {
+    return fileResponse(filePath, options)
+  },
+  download(filePath: string, filename?: string, options?: Omit<FileResponseOptions, 'disposition' | 'filename'>): Promise<Response> {
+    return downloadResponse(filePath, filename, options)
+  },
+  redirect(url = '/', status = 302, headers?: HeadersInit): RedirectResponse {
+    return redirect(url, status, headers)
+  },
+  back(fallback = '/', req?: Request): RedirectResponse {
+    return back(fallback, req)
+  },
+  earlyHints(hints: EarlyHint | readonly EarlyHint[], target?: Response): Response {
+    if (target)
+      return withPreloadHints(target, hints)
+    return createEarlyHintsResponse(hints)
   },
 })
 
@@ -76,8 +121,8 @@ export interface RequestTypeRegistry {}
 
 // Export Stacks-specific action resolver and URL helper
 export { assertRouteMiddlewareResolvable,
-  configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
-export type { BootHook, ShutdownHook, StacksRouterConfig } from './stacks-router'
+  clearUrlDefaults, configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, getUrlDefaults, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, setUrlDefaults, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
+export type { BootHook, ControllerClass, ControllerReference, ImageTransformRouteOptions, OhDearHealthRouteOptions, ShutdownHook, SingletonAction, SingletonRouteOptions, StacksRouterConfig, TusRouteOptions, UrlParamValue, UrlRouteKeyObject } from './stacks-router'
 
 // Export request context helpers
 export { cacheRequestQuery, clearCurrentRequest, getCurrentRequest, getTraceId, request, runWithRequest, setCurrentRequest, withTraceId } from './request-context'
@@ -99,13 +144,19 @@ export type { RouteDefinition, RouteRegistry } from './route-types'
 // Export error handler utilities
 export {
   clearTrackedQueries,
+  configureN1Detection,
   createErrorResponse,
   createMiddlewareErrorResponse,
   createNotFoundResponse,
   createValidationErrorResponse,
+  getN1DetectionConfig,
   getQueryShapeCounts,
+  NPlusOneQueryError,
+  resetN1DetectionConfig,
+  runWithQueryTracking,
   trackQuery,
 } from './error-handler'
+export type { N1DetectionConfig, N1DetectionMode, N1Violation, ResolvedN1DetectionConfig } from './error-handler'
 
 // Export route introspection helpers
 export { isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, routeParams } from './stacks-router'
@@ -165,14 +216,18 @@ export {
 
 // Post-response deferred execution (Laravel 11/12 `defer()` parity).
 export {
+  DEFER_ACTIVE_PROMISES_KEY,
   DEFER_FALLBACK_KEY,
   DEFER_STORAGE_KEY,
   defer,
   DeferredCallback,
+  drainDeferredCallbacks,
   flushDeferred,
   getDeferredCallbacks,
+  getPendingDeferredCount,
   runDeferredCallbacks,
   runWithDeferredScope,
+  trackDeferredPromise,
   withoutDefer,
   type DeferredFn,
   type DeferredScope,
@@ -198,7 +253,7 @@ export {
 export { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 
 // Export action-level rate limiting helpers
-export { rateLimit, rateLimitStatus, clearRateLimit, resetRateLimiters } from './rate-limit'
+export { rateLimit, rateLimitStatus, clearRateLimit, resetRateLimiters, getLimiterCacheSize, MAX_LIMITER_CACHE } from './rate-limit'
 // `clientAddress` here shadows bun-router's (re-exported above) with one that
 // reads `config.security.trustedProxies`.
 export { cacheRedisConnection, clientAddress, fallbackStorage, rateLimitScale, resetSharedRateLimitStorage, scaledLimit, sharedRateLimitStorage, trustedProxies, useRateLimitStorage } from './security-settings'
@@ -237,8 +292,74 @@ export type { FormRefusal, RefuseOptions } from './refuse'
 // out without long-lived bearer tokens. Pair `signedUrl(...)` with the
 // `signed` middleware (or call `verifySignedUrl(req.url)` directly).
 // See stacksjs/stacks#1870 R-7.
-export { signedUrl, signUrl, verifySignedUrl, verifySignedUrlMiddleware } from './signed-url'
-export type { SignedUrlOptions, SignedUrlVerifyResult } from './signed-url'
+export { signedUrl, signUrl, temporarySignedRoute, URL, UrlHelpers, verifySignedUrl, verifySignedUrlMiddleware } from './signed-url'
+export type { SignedUrlOptions, SignedUrlVerifyResult, VerifySignedUrlOptions } from './signed-url'
+
+// Wayfinder-style strongly-typed TypeScript route helper codegen
+export { generateWayfinderRoutes } from './wayfinder'
+export type { WayfinderGenerationResult, WayfinderOptions, WayfinderRouteDescriptor } from './wayfinder'
+
+// HTTP 103 Early Hints and RFC 8288 Link preload headers
+export {
+  createEarlyHintsResponse,
+  EarlyHintsResponse,
+  formatEarlyHintsLinks,
+  withPreloadHints,
+} from './early-hints'
+export type {
+  EarlyHint,
+  EarlyHintAs,
+  EarlyHintRel,
+} from './early-hints'
+
+// Streaming, file/download (Range + ETag + RFC 5987), fluent RedirectResponse, and safe back()
+export {
+  back,
+  buildContentDisposition,
+  downloadResponse,
+  encodeRfc5987Value,
+  fileResponse,
+  FLASH_DATA_COOKIE,
+  FLASH_ERRORS_COOKIE,
+  FLASH_INPUT_COOKIE,
+  INTENDED_URL_COOKIE,
+  isSameOriginUrl,
+  redirect,
+  RedirectResponse,
+  sse,
+  streamDownload,
+  streamJson,
+  streamResponse,
+} from './response-helpers'
+export type {
+  FileResponseOptions,
+  SseEvent,
+  SseSource,
+  StreamChunk,
+  StreamHelperOptions,
+  StreamSource,
+} from './response-helpers'
+
+// Built-in HTTP middleware factories
+export {
+  createConvertEmptyStringsToNullMiddleware,
+  createIdempotencyMiddleware,
+  createSetCacheHeadersMiddleware,
+  createTrimStringsMiddleware,
+  createTrustHostsMiddleware,
+  createTrustProxiesMiddleware,
+  MemoryIdempotencyStore,
+} from './http-middleware'
+export type {
+  ConvertEmptyStringsOptions,
+  ForwardedHeaderKind,
+  IdempotencyOptions,
+  IdempotencyRecord,
+  IdempotencyStore,
+  TrimStringsOptions,
+  TrustHostsOptions,
+  TrustProxiesOptions,
+} from './http-middleware'
 
 // Encryption-at-rest wrapper for any bun-router SessionStore
 // (stacksjs/stacks#1878 Se-4). Opt-in: wrap your existing store

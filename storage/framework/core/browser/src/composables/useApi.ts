@@ -37,13 +37,15 @@ export function initApi(options?: {
   baseUrl?: string
   onUnauthorized?: () => void
 }): void {
-  // eslint-disable-next-line pickier/no-unused-vars
   const stacksConfig: StacksBrowserConfig = globalThis.__STACKS_CONFIG__ || {}
-  const baseUrl = options?.baseUrl || (
+  const configuredApiUrl = stacksConfig.API_URL
+    || (globalThis as { __STACKS_API_URL__?: string }).__STACKS_API_URL__
+  const rawBaseUrl = options?.baseUrl || configuredApiUrl || (
     typeof window !== 'undefined'
       ? `${window.location.origin}/api`
       : '/api'
   )
+  const baseUrl = rawBaseUrl.length > 1 ? rawBaseUrl.replace(/\/+$/, '') : rawBaseUrl
 
   configureBrowser({
     baseUrl,
@@ -65,9 +67,13 @@ export function initApi(options?: {
       return null
     },
     onUnauthorized: options?.onUnauthorized || (() => {
-      // Default: redirect to login
+      // Default: redirect to login unless already on the login page
       if (typeof window !== 'undefined') {
-        window.location.href = '/login'
+        const loginUrl = (window as { __STACKS_LOGIN_URL__?: string }).__STACKS_LOGIN_URL__ || '/login'
+        const currentPath = window.location?.pathname || ''
+        if (currentPath !== loginUrl && !currentPath.startsWith(`${loginUrl}/`)) {
+          window.location.href = loginUrl
+        }
       }
     }),
     transformResponse: (data: any) => {

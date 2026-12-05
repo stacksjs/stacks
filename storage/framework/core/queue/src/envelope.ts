@@ -81,7 +81,7 @@ export interface JobLeaseOptions {
 export interface SerializableChainStep {
   jobName: string
   payload?: unknown
-  options?: JobEnvelopeOptions & { delay?: number, encrypted?: boolean }
+  options?: JobEnvelopeOptions & { delay?: number, encrypted?: boolean, connection?: string }
   /** Process-local fallback handler token when the step is an inline `new Job(...)`. */
   inlineJobKey?: string
 }
@@ -583,7 +583,7 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
   // v0 implicit: pre-fix shape — `{ jobName, payload, options? }`
   // with no envelopeVersion field. Promote into a v1 envelope so
   // downstream code can stop branching on shape.
-  if (typeof obj.jobName === 'string') {
+  if (typeof obj.jobName === 'string' && obj.jobName.trim().length > 0) {
     warnOnce(
       'v0-implicit',
       '[queue/envelope] Processing pre-#1884 job envelope without envelopeVersion. '
@@ -608,15 +608,18 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
   // database-Laravel-port era. Synthesize a v1 envelope so the
   // worker can dispatch it through the same runJob path.
   if (typeof obj.job === 'string') {
+    // Strip the `App\\Jobs\\` prefix if present so the file-resolver
+    // can find `app/Jobs/<Name>.ts`.
+    const jobName = (obj.job).replace(/^App\\+Jobs\\+/, '').replace(/^.*\\/, '')
+    if (jobName.trim().length === 0) {
+      return { ok: false, reason: 'missing-job-name' }
+    }
     warnOnce(
       'laravel-legacy',
       '[queue/envelope] Processing Laravel-legacy job envelope (`{ job, data }` shape). '
       + 'Will continue to process but the queue table contains migration-era rows - '
       + 'consider flushing once they drain.',
     )
-    // Strip the `App\\Jobs\\` prefix if present so the file-resolver
-    // can find `app/Jobs/<Name>.ts`.
-    const jobName = (obj.job).replace(/^App\\+Jobs\\+/, '').replace(/^.*\\/, '')
     return {
       ok: true,
       envelope: {

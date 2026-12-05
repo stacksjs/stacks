@@ -503,11 +503,13 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
           for (const target of targets) {
             if (target.value === undefined || target.value === null)
               continue
+            const contextParent = target.localParent !== parent
+              ? { ...parent, ...target.localParent }
+              : parent
+            if (ruleList.some(r => evaluateFieldConditions(r, contextParent).excluded))
+              continue
             const leafColumn = key.split('.').pop()
             for (const rule of ruleList) {
-              const evalResult = evaluateFieldConditions(rule, { ...parent, ...target.localParent })
-              if (evalResult.excluded)
-                break
               await runOneAsync(rule, target.value, target.concretePath, leafColumn)
             }
           }

@@ -2,11 +2,10 @@ import type { CLI } from '@stacksjs/types'
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { bold, dim, green, intro, log, onUnknownSubcommand, red, yellow } from "@stacksjs/cli"
-import { feature } from '@stacksjs/config'
+import { bold, dim, green, intro, log, onUnknownSubcommand, red, yellow } from '@stacksjs/cli'
 import { inspectDefaultsProvenance, installedDefaultsVersion, path, usesVendoredDefaults } from '@stacksjs/path'
-import { storage } from '@stacksjs/storage'
 import { isSupportedBunVersion, isVersionGreaterThanOrEqual, minimumBunVersion } from '@stacksjs/utils'
+import { checkAppKeyEntropy, checkConfigValidity, checkDiskSpace, checkEnvParity, checkModelSnapshotFreshness, evaluateMigrationLedgerCheck } from '../doctor-checks'
 import { FEATURE_NAMES, featurePathsPresent } from './features'
 
 export type HealthCheckStatus = 'pass' | 'warn' | 'fail'
@@ -266,7 +265,7 @@ export function doctor(buddy: CLI): void {
     .command('doctor', 'Run health checks on your Stacks installation')
     .option('--no-fail', 'Print results but always exit 0 (CI ramp-up)')
     .option('--production', 'Also enforce production readiness invariants (APP_KEY, APP_DEBUG, HTTPS APP_URL, drivers)')
-    .action(async (options?: { readonly fail?: boolean, readonly production?: boolean }) => {
+    .action(async (options?: { readonly fail?: boolean, readonly production?: boolean, readonly verbose?: boolean }) => {
       log.debug('Running `buddy doctor` ...')
       await intro('buddy doctor')
 
@@ -473,6 +472,7 @@ export function doctor(buddy: CLI): void {
        * A warning rather than a failure: the runtime is usable, and this is
        * about not committing a lockfile nobody asked for.
        */
+      const { storage } = await import('@stacksjs/storage')
       try {
         const pinnedBun = ((await storage.readPackageJson('./package.json')) as { engines?: { bun?: string } }).engines?.bun
         if (pinnedBun && bunVersion && bunVersion !== pinnedBun) {
@@ -546,22 +546,11 @@ export function doctor(buddy: CLI): void {
         })
       }
 
-      // Check APP_KEY
-      const appKey = process.env.APP_KEY
-      if (appKey && appKey.length > 0) {
-        checks.push({
-          name: 'APP_KEY',
-          status: appKey.length >= 32 ? 'pass' : 'warn',
-          message: appKey.length >= 32 ? 'Set (≥32 chars)' : `Set but short (${appKey.length} chars; ≥32 recommended)`,
-        })
-      }
-      else {
-        checks.push({
-          name: 'APP_KEY',
-          status: 'fail',
-          message: 'Not set - features that depend on it (encrypted columns, signed URLs, env decryption) will refuse to run. Run `buddy key:generate`.',
-        })
-      }
+      // Check .env vs .env.example key parity (never prints secret values)
+      checks.push(checkEnvParity({ cwd: process.cwd(), verbose: Boolean(options?.verbose) }))
+
+      // Check APP_KEY strength, placeholders, and byte entropy
+      checks.push(checkAppKeyEntropy(process.env.APP_KEY, { production: Boolean(options?.production) }))
 
       // SQLite engine version (project requirement: >= 3.47.2, the
       // `system.sqlite` range in package.json). Stacks reaches SQLite
@@ -677,8 +666,12 @@ export function doctor(buddy: CLI): void {
         if (!result.supported) return 'Dialect not audited (skipped)'
         if (result.entries.length === 0) return 'No migration files'
         const { counts, orphans } = result
-        if (!result.drift)
-          return `${result.entries.length} migrations, ledger consistent with the schema`
+        if (!result.drift) {
+          const evaluated = evaluateMigrationLedgerCheck(result)
+          if (evaluated.status === 'warn')
+            throw new ProbeWarning(evaluated.message)
+          return evaluated.message
+        }
 
         const parts: string[] = []
         if (counts.stranded > 0) parts.push(`${counts.stranded} applied but unrecorded (would re-run)`)
@@ -686,21 +679,6 @@ export function doctor(buddy: CLI): void {
         if (counts.reverted > 0) parts.push(`${counts.reverted} recorded but missing from the schema`)
         if (orphans.length > 0) parts.push(`${orphans.length} ledger row(s) with no file on disk`)
 
-        /*
-         * Name the repair that fits the drift actually found.
-         *
-         * `--reconcile` repoints renumbered rows and records what the schema
-         * proves; it never runs SQL from a migration file, so it SKIPS every
-         * `reverted` and `partial` entry by design. Recommending it for those
-         * sends the reader to a command that reports "Reconciled." and success
-         * while leaving their drift untouched - a stale local database here
-         * reported 18 reverted entries, and reconcile fixed exactly one
-         * unrelated duplicate row.
-         *
-         * Reverted means the ledger says applied and the schema disagrees, so
-         * the effects have to be re-applied - which is a call about the data in
-         * that database, not something a ledger tool can make.
-         */
         const needsReapply = counts.reverted + counts.partial
         const repair = needsReapply > 0
           ? `\`buddy migrate:status --reconcile\` cannot repair ${needsReapply} of these - it never runs migration SQL, so it skips anything the schema is missing. Those need re-applying: \`buddy migrate:fresh\` (rebuilds from the corpus, RESETS DATA), or restore the database and re-run the missing files by hand.`
@@ -708,6 +686,9 @@ export function doctor(buddy: CLI): void {
 
         throw new Error(`Migration ledger has drifted: ${parts.join(', ')}. Inspect with \`buddy migrate:status\`. ${repair}`)
       }, 10000)
+
+      // Stale model snapshots / ungenerated migrations
+      checks.push(checkModelSnapshotFreshness({ cwd: process.cwd() }))
 
       // FK orphans (stacksjs/stacks#1951). FK enforcement flipped ON
       // against databases written under `foreign_keys = OFF`, so legacy
@@ -1083,6 +1064,7 @@ export function doctor(buddy: CLI): void {
       // can decide whether to `<feature>:uninstall` (delete them) or
       // `<feature>:install` (re-enable). See stacksjs/stacks#1854.
       try {
+        const { feature } = await import('@stacksjs/config')
         const orphans: Array<{ feature: string, count: number }> = []
         for (const name of FEATURE_NAMES) {
           if (feature(name)) continue
@@ -1117,6 +1099,12 @@ export function doctor(buddy: CLI): void {
           message: `Could not audit feature scaffolding: ${err instanceof Error ? err.message : String(err)}`,
         })
       }
+
+      // Config validation — catch invalid/unsupported drivers before boot
+      checks.push(await checkConfigValidity())
+
+      // Disk space check via statfs (warn >=90%, fail >=98%)
+      checks.push(await checkDiskSpace({ path: process.cwd() }))
 
       // Display results
       log.info('')

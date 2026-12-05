@@ -1,6 +1,6 @@
 import type { Skill, SkillMetadata } from './types'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { appPath, frameworkPath, join } from '@stacksjs/path'
+import { appPath, frameworkPath, isAbsolute, join, resolve, sep } from '@stacksjs/path'
 
 /**
  * Where skills are looked up, in precedence order.
@@ -23,10 +23,20 @@ function skillSources(): string[] {
 
 /**
  * Resolves a skill directory to the first source that provides it.
+ *
+ * Rejects path traversal attempts (`../`, absolute paths, path separators,
+ * and null bytes) using canonical `resolve()` containment.
  */
-function resolveSkillDir(name: string): string | null {
-  for (const source of skillSources()) {
-    const dir = join(source, name)
+function resolveSkillDir(name: string, sources: readonly string[] = skillSources()): string | null {
+  if (!name || name.includes('\0') || isAbsolute(name) || name.includes('/') || name.includes('\\') || name === '.' || name === '..')
+    return null
+
+  for (const source of sources) {
+    const canonicalSource = resolve(source)
+    const dir = resolve(canonicalSource, name)
+    if (dir === canonicalSource || !dir.startsWith(`${canonicalSource}${sep}`))
+      continue
+
     if (existsSync(join(dir, 'SKILL.md')))
       return dir
   }
@@ -35,12 +45,13 @@ function resolveSkillDir(name: string): string | null {
 }
 
 function parseFrontmatter(content: string): { metadata: SkillMetadata, body: string, yamlError?: string } {
-  const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
+  const normalized = content.replace(/\r\n?/g, '\n')
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n([\s\S]*)|$)/)
 
   if (!match) {
     return {
       metadata: { name: '', description: '' },
-      body: content,
+      body: normalized,
     }
   }
 
@@ -76,25 +87,30 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
  * Every available skill name, sorted, with project skills shadowing bundled
  * ones of the same name rather than appearing twice.
  */
-export function listSkills(): string[] {
+export function listSkills(sources: readonly string[] = skillSources()): string[] {
   const names = new Set<string>()
 
-  for (const source of skillSources()) {
+  for (const source of sources) {
     if (!existsSync(source))
       continue
 
     for (const entry of readdirSync(source)) {
       const entryPath = join(source, entry)
-      if (statSync(entryPath).isDirectory() && existsSync(join(entryPath, 'SKILL.md')))
-        names.add(entry)
+      try {
+        if (statSync(entryPath).isDirectory() && existsSync(join(entryPath, 'SKILL.md')))
+          names.add(entry)
+      }
+      catch {
+        // Ignore broken symlinks or unreadable entries rather than aborting listing.
+      }
     }
   }
 
   return [...names].sort()
 }
 
-export function getSkill(name: string): Skill | null {
-  const skillDir = resolveSkillDir(name)
+export function getSkill(name: string, sources: readonly string[] = skillSources()): Skill | null {
+  const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir)
     return null
@@ -103,8 +119,15 @@ export function getSkill(name: string): Skill | null {
   const content = readFileSync(skillPath, 'utf-8')
   const { metadata, body } = parseFrontmatter(content)
 
-  const listDir = (dir: string): string[] =>
-    existsSync(join(skillDir, dir)) ? readdirSync(join(skillDir, dir)) : []
+  const listDir = (dir: string): string[] => {
+    const target = join(skillDir, dir)
+    try {
+      return statSync(target).isDirectory() ? readdirSync(target) : []
+    }
+    catch {
+      return []
+    }
+  }
 
   return {
     metadata,
@@ -116,20 +139,20 @@ export function getSkill(name: string): Skill | null {
   }
 }
 
-export function loadSkillMetadata(name: string): SkillMetadata | null {
-  const skill = getSkill(name)
+export function loadSkillMetadata(name: string, sources: readonly string[] = skillSources()): SkillMetadata | null {
+  const skill = getSkill(name, sources)
   return skill?.metadata ?? null
 }
 
 /**
  * Checks a skill against the agentskills.io frontmatter rules.
  */
-export function validateSkill(name: string): { valid: boolean, errors: string[] } {
+export function validateSkill(name: string, sources: readonly string[] = skillSources()): { valid: boolean, errors: string[] } {
   const errors: string[] = []
-  const skillDir = resolveSkillDir(name)
+  const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir) {
-    errors.push(`Skill not found in any source: ${skillSources().map(source => join(source, name)).join(', ')}`)
+    errors.push(`Skill not found in any source: ${sources.map(source => join(source, name)).join(', ')}`)
     return { valid: false, errors }
   }
 
@@ -182,6 +205,6 @@ export function projectSkillsPath(): string {
  * Resolves a skill to its directory on disk, or `null` if no source has it.
  * Exposed so `buddy setup:ai` can link/copy the winning directory per skill.
  */
-export function resolveSkillPath(name: string): string | null {
-  return resolveSkillDir(name)
+export function resolveSkillPath(name: string, sources: readonly string[] = skillSources()): string | null {
+  return resolveSkillDir(name, sources)
 }

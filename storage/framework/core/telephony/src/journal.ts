@@ -3,7 +3,7 @@ import { TelephonyError } from './errors.ts'
 import type { TelephonyErrorCode } from './errors.ts'
 import type { WriteOptions } from './types.ts'
 
-export type OperationOutcome = { state: 'succeeded', value: unknown } | { state: 'uncertain' } | { state: 'rejected', code: TelephonyErrorCode, status?: number, providerCode?: number }
+export type OperationOutcome = { state: 'succeeded', value: unknown } | { state: 'uncertain' } | { state: 'rejected', code: TelephonyErrorCode, status?: number, providerCode?: number, retryAfter?: string, retryAfterSeconds?: number }
 export type OperationRecord = { fingerprint: string } & ({ state: 'pending' } | OperationOutcome)
 /** claim must atomically reserve a key or return its existing record. Never expire pending/uncertain writes automatically. */
 export interface OperationJournal {
@@ -20,7 +20,20 @@ export class MemoryOperationJournal implements OperationJournal {
   async claim(key: string, fingerprint: string): Promise<{ acquired: boolean, record: OperationRecord }> {
     const existing = this.records.get(key)
     if (existing) return { acquired: false, record: structuredClone(existing) }
-    if (this.records.size >= this.capacity) throw new TelephonyError('capacity', 'Operation journal capacity reached.')
+    if (this.records.size >= this.capacity) {
+      // Evict oldest settled (succeeded/rejected) entry cleanly instead of deadlocking at capacity.
+      // Never evict pending or uncertain entries automatically.
+      let evicted = false
+      for (const [candidateKey, candidateRecord] of this.records) {
+        if (candidateRecord.state === 'succeeded' || candidateRecord.state === 'rejected') {
+          this.records.delete(candidateKey)
+          evicted = true
+          break
+        }
+      }
+      if (!evicted)
+        throw new TelephonyError('capacity', 'Operation journal capacity reached.')
+    }
     const record: OperationRecord = { fingerprint, state: 'pending' }
     this.records.set(key, record)
     return { acquired: true, record: structuredClone(record) }
@@ -49,7 +62,7 @@ export async function executeWrite<T>(journal: OperationJournal, scope: string, 
   if (record.fingerprint !== fingerprint) throw new TelephonyError('operation_conflict', 'Operation key was already used with different input.', { operationKey: key })
   if (!acquired) {
     if (record.state === 'succeeded') return structuredClone(record.value) as T
-    if (record.state === 'rejected') throw new TelephonyError(record.code, 'Provider rejected this operation.', { status: record.status, providerCode: record.providerCode, operationKey: key })
+    if (record.state === 'rejected') throw new TelephonyError(record.code, 'Provider rejected this operation.', { status: record.status, providerCode: record.providerCode, retryAfter: record.retryAfter, retryAfterSeconds: record.retryAfterSeconds, operationKey: key })
     throw new TelephonyError(record.state === 'pending' ? 'operation_pending' : 'write_uncertain', 'Reconcile the existing operation before attempting another write.', { operationKey: key })
   }
   let value: T
@@ -57,7 +70,7 @@ export async function executeWrite<T>(journal: OperationJournal, scope: string, 
   catch (error) {
     const rejected = error instanceof TelephonyError && ['authentication', 'not_found', 'rate_limited', 'rejected', 'validation'].includes(error.code)
     const outcome: OperationOutcome = rejected
-      ? { state: 'rejected', code: error.code, status: error.details.status, providerCode: error.details.providerCode }
+      ? { state: 'rejected', code: error.code, status: error.details.status, providerCode: error.details.providerCode, retryAfter: error.details.retryAfter, retryAfterSeconds: error.details.retryAfterSeconds }
       : { state: 'uncertain' }
     try { await journal.settle(scopedKey, outcome) }
     catch { throw new TelephonyError('write_uncertain', 'Write outcome could not be recorded. Reconcile before retrying.', { operationKey: key }) }

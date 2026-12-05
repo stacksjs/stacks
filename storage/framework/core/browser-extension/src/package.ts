@@ -1,6 +1,6 @@
 import type { BuildTarget, ExtensionConfig } from './types'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { buildExtension, resolveOutdir } from './build'
 
@@ -39,6 +39,8 @@ export async function packageExtension(config: ExtensionConfig, options: Package
   const suffix = target === 'chrome' ? '' : `-${target}`
   const outfile = resolve(cwd, options.outfile ?? `${slug(config.name)}-${options.version}${suffix}.zip`)
   await mkdir(dirname(outfile), { recursive: true })
+  // Remove any pre-existing archive so deleted files do not linger inside stale zips.
+  await rm(outfile, { force: true })
 
   // Zip the *contents* of outdir (cwd = outdir, glob '.') so manifest.json is at
   // the archive root — a wrapping folder makes stores reject the upload.

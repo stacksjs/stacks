@@ -264,10 +264,75 @@ export type { MoneyInputOptions } from './money'
 
 // Itemised sales tax on an amount: pure, so a register shows it before it
 // charges. Browser code imports it from `@stacksjs/commerce/sales-tax`.
-export { breakdownFor, multiplierOf } from './sales-tax'
-export type { TaxRateRow } from './sales-tax'
+export { breakdownFor, matchTaxRates, multiplierOf } from './sales-tax'
+export type { BreakdownOptions, TaxBreakdown, TaxComponent, TaxRateRow } from './sales-tax'
 
 export { restockedQuantity } from './inventory'
+export {
+  availableStock,
+  confirmInventoryHold,
+  createDatabaseInventoryHoldStore,
+  createMemoryInventoryHoldStore,
+  getInventoryHoldStore,
+  INVENTORY_HOLDS_SCHEMA_SQL,
+  releaseExpiredHolds,
+  releaseInventoryHold,
+  reserveInventory,
+  setInventoryHoldStore,
+} from './inventory-holds'
+export type {
+  ConfirmInventoryHoldOptions,
+  ConfirmInventoryHoldResult,
+  InventoryHold,
+  InventoryHoldOptions,
+  InventoryHoldStatus,
+  InventoryHoldStore,
+  MemoryInventoryHoldStore,
+  ReleaseExpiredHoldsResult,
+  ReleaseInventoryHoldResult,
+  ReserveInventoryInput,
+  ReserveInventoryResult,
+} from './inventory-holds'
+export { InvalidOrderTransitionError } from './orders/events'
+export type { OrderStatus } from './orders/events'
+export { refundOrder, REFUNDS_SCHEMA_SQL } from './orders/refund'
+export type {
+  RefundOrderInput,
+  RefundOrderResult,
+  RefundPaymentContext,
+  RefundPaymentResponse,
+  RefundRestockItem,
+} from './orders/refund'
+export {
+  createCartRecoveryToken,
+  dispatchAbandonedCartRecovery,
+  findRecoverableCarts,
+  verifyCartRecoveryToken,
+} from './orders/abandoned-cart'
+export type {
+  AbandonedCartDispatchResult,
+  CartRecoveryTokenVerification,
+  DispatchAbandonedCartRecoveryOptions,
+  FindRecoverableCartsOptions,
+  RecoverableCart,
+  RecoverableCartDispatchPayload,
+} from './orders/abandoned-cart'
+export {
+  calculateReceiptsSummary,
+  downloadReceipts,
+  exportReceipts,
+  exportReceiptsToCsv,
+  exportReceiptsToJson,
+  prepareReceiptsForExport,
+  sanitizeCsvCell,
+  storeReceiptsExport,
+} from './receipts/export'
+export type {
+  ExportedReceipt,
+  ReceiptExportOptions,
+  ReceiptExportSummary,
+  ReceiptJsonExportPayload,
+} from './receipts/export'
 export { receiptLinesText, type ReceiptTextLine } from './receipt-text'
 export { parseSalesTaxSetup, parseTaxRateWriteData } from './tax-input'
 export type { SalesTaxSetup, SalesTaxInputOptions } from './tax-input'

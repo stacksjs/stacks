@@ -42,7 +42,9 @@ export class FacebookProvider extends AbstractProvider implements ProviderInterf
       clientSecret: this.clientSecret || (config.services.facebook?.clientSecret ?? ''),
       // An instance redirect (setRedirectUrl) wins, as it does for Google and GitHub.
       redirectUrl: this.redirectUrl || (config.services.facebook?.redirectUrl ?? ''),
-      scopes: config.services.facebook?.scopes ?? ['email', 'public_profile'],
+      scopes: this._scopes.length > 0
+        ? this._scopes
+        : (config.services.facebook?.scopes ?? ['email', 'public_profile']),
     }
     this.setScopes(providerConfig.scopes)
     return providerConfig
@@ -77,13 +79,14 @@ export class FacebookProvider extends AbstractProvider implements ProviderInterf
     this.validateConfig()
 
     const response = await fetcher
-      .get<FacebookTokenResponse>(`${this.apiUrl}/${this.graphVersion}/oauth/access_token?${new URLSearchParams({
+      .asForm()
+      .post<FacebookTokenResponse>(`${this.apiUrl}/${this.graphVersion}/oauth/access_token`, {
         client_id: clientId,
         client_secret: clientSecret,
         redirect_uri: redirectUrl,
         code,
         ...this.pkceTokenFields(),
-      }).toString()}`)
+      })
 
     if (response.data.error) {
       throw new Error(`Facebook OAuth error: ${response.data.error.message}`)

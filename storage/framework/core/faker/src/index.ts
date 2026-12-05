@@ -160,21 +160,19 @@ interface CompanyCompatibility {
 
 type EnhancedCompany = Omit<typeof baseFaker.company, keyof CompanyCompatibility> & CompanyCompatibility
 
-const company = {
-  ...baseFaker.company,
-  name(): string {
-    return baseFaker.company.name()
-  },
-  catchPhrase(): string {
-    // @stacksjs/ts-faker might not have catchPhrase, generate similar content
-    const co = baseFaker.company as { buzzPhrase?: () => string; catchphrase?: () => string }
-    return co.buzzPhrase?.() ?? co.catchphrase?.() ?? `${baseFaker.word.adjective()} ${baseFaker.word.noun()}`
-  },
-  buzzPhrase(): string {
-    const co = baseFaker.company as { buzzPhrase?: () => string }
-    return co.buzzPhrase?.() ?? baseFaker.lorem.sentence(3)
-  },
-} as EnhancedCompany
+const company = Object.create(baseFaker.company) as EnhancedCompany
+company.name = (): string => {
+  return baseFaker.company.name()
+}
+company.catchPhrase = (): string => {
+  // @stacksjs/ts-faker might not have catchPhrase, generate similar content
+  const co = baseFaker.company as { buzzPhrase?: () => string; catchphrase?: () => string }
+  return co.buzzPhrase?.() ?? co.catchphrase?.() ?? `${baseFaker.word.adjective()} ${baseFaker.word.noun()}`
+}
+company.buzzPhrase = (): string => {
+  const co = baseFaker.company as { buzzPhrase?: () => string }
+  return co.buzzPhrase?.() ?? baseFaker.lorem.sentence(3)
+}
 
 // vehicle module enhancements
 interface VehicleCompatibility {
@@ -190,50 +188,58 @@ interface VehicleCompatibility {
 
 type EnhancedVehicle = Omit<typeof baseFaker.vehicle, keyof VehicleCompatibility> & VehicleCompatibility
 
-const vehicle = {
-  ...baseFaker.vehicle,
-  vrm(): string {
-    // UK Vehicle Registration Mark - generate a pattern like "AB12 CDE"
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    const numbers = '0123456789'
-    return `${letters[Math.floor(Math.random() * 26)]}${letters[Math.floor(Math.random() * 26)]}${numbers[Math.floor(Math.random() * 10)]}${numbers[Math.floor(Math.random() * 10)]} ${letters[Math.floor(Math.random() * 26)]}${letters[Math.floor(Math.random() * 26)]}${letters[Math.floor(Math.random() * 26)]}`
-  },
-  vehicle(): string {
-    // Generate a vehicle description like "Toyota Camry" or "Ford F-150"
-    const makes = ['Toyota', 'Honda', 'Ford', 'Chevrolet', 'BMW', 'Mercedes', 'Audi', 'Tesla', 'Nissan', 'Hyundai']
-    const models = ['Sedan', 'SUV', 'Truck', 'Coupe', 'Hatchback', 'Wagon', 'Van', 'Crossover']
-    return `${makes[Math.floor(Math.random() * makes.length)]} ${models[Math.floor(Math.random() * models.length)]}`
-  },
-  type(): string {
-    const types = ['Sedan', 'SUV', 'Truck', 'Van', 'Coupe', 'Convertible', 'Wagon', 'Hatchback']
-    return types[Math.floor(Math.random() * types.length)] ?? 'Sedan'
-  },
-  manufacturer(): string {
-    const manufacturers = ['Toyota', 'Honda', 'Ford', 'Chevrolet', 'BMW', 'Mercedes-Benz', 'Audi', 'Tesla', 'Nissan', 'Hyundai', 'Kia', 'Volkswagen']
-    return manufacturers[Math.floor(Math.random() * manufacturers.length)] ?? 'Toyota'
-  },
-  model(): string {
-    const models = ['Camry', 'Accord', 'F-150', 'Silverado', '3 Series', 'C-Class', 'A4', 'Model 3', 'Altima', 'Elantra']
-    return models[Math.floor(Math.random() * models.length)] ?? 'Camry'
-  },
-  fuel(): string {
-    const fuels = ['Gasoline', 'Diesel', 'Electric', 'Hybrid', 'Plug-in Hybrid']
-    return fuels[Math.floor(Math.random() * fuels.length)] ?? 'Gasoline'
-  },
-  vin(): string {
-    // Generate a 17-character VIN
-    const chars = '0123456789ABCDEFGHJKLMNPRSTUVWXYZ'
-    let vin = ''
-    for (let i = 0; i < 17; i++) {
-      vin += chars[Math.floor(Math.random() * chars.length)]
-    }
-    return vin
-  },
-  color(): string {
-    const colors = ['Black', 'White', 'Silver', 'Gray', 'Red', 'Blue', 'Green', 'Brown', 'Orange', 'Yellow']
-    return colors[Math.floor(Math.random() * colors.length)] ?? 'Black'
-  },
-} as EnhancedVehicle
+function randomInt(min: number, max: number): number {
+  return baseFaker.random.int(min, max)
+}
+
+function randomPick<T>(items: readonly T[]): T {
+  return items[randomInt(0, items.length - 1)] as T
+}
+
+const vehicle = Object.create(baseFaker.vehicle) as EnhancedVehicle
+vehicle.vrm = (): string => {
+  // UK Vehicle Registration Mark - generate a pattern like "AB12 CDE"
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const numbers = '0123456789'
+  const l = () => letters[randomInt(0, letters.length - 1)]
+  const n = () => numbers[randomInt(0, numbers.length - 1)]
+  return `${l()}${l()}${n()}${n()} ${l()}${l()}${l()}`
+}
+vehicle.vehicle = (): string => {
+  // Generate a vehicle description like "Toyota Camry" or "Ford F-150"
+  const makes = ['Toyota', 'Honda', 'Ford', 'Chevrolet', 'BMW', 'Mercedes', 'Audi', 'Tesla', 'Nissan', 'Hyundai']
+  const models = ['Sedan', 'SUV', 'Truck', 'Coupe', 'Hatchback', 'Wagon', 'Van', 'Crossover']
+  return `${randomPick(makes)} ${randomPick(models)}`
+}
+vehicle.type = (): string => {
+  const types = ['Sedan', 'SUV', 'Truck', 'Van', 'Coupe', 'Convertible', 'Wagon', 'Hatchback']
+  return randomPick(types) ?? 'Sedan'
+}
+vehicle.manufacturer = (): string => {
+  const manufacturers = ['Toyota', 'Honda', 'Ford', 'Chevrolet', 'BMW', 'Mercedes-Benz', 'Audi', 'Tesla', 'Nissan', 'Hyundai', 'Kia', 'Volkswagen']
+  return randomPick(manufacturers) ?? 'Toyota'
+}
+vehicle.model = (): string => {
+  const models = ['Camry', 'Accord', 'F-150', 'Silverado', '3 Series', 'C-Class', 'A4', 'Model 3', 'Altima', 'Elantra']
+  return randomPick(models) ?? 'Camry'
+}
+vehicle.fuel = (): string => {
+  const fuels = ['Gasoline', 'Diesel', 'Electric', 'Hybrid', 'Plug-in Hybrid']
+  return randomPick(fuels) ?? 'Gasoline'
+}
+vehicle.vin = (): string => {
+  // Generate a 17-character VIN
+  const chars = '0123456789ABCDEFGHJKLMNPRSTUVWXYZ'
+  let vin = ''
+  for (let i = 0; i < 17; i++) {
+    vin += chars[randomInt(0, chars.length - 1)]
+  }
+  return vin
+}
+vehicle.color = (): string => {
+  const colors = ['Black', 'White', 'Silver', 'Gray', 'Red', 'Blue', 'Green', 'Brown', 'Orange', 'Yellow']
+  return randomPick(colors) ?? 'Black'
+}
 
 interface HelpersCompatibility {
   arrayElement: <T>(array: T[]) => T
@@ -250,60 +256,61 @@ type EnhancedHelpers = Omit<typeof baseFaker.helpers, keyof HelpersCompatibility
 // helpers module enhancements for @faker-js/faker compatibility
 // Keep this annotation explicit. bun-plugin-dtsx cannot reliably infer a
 // declaration for a spread object that also contains documented generic methods.
-const helpers: EnhancedHelpers = {
-  ...baseFaker.helpers,
-  arrayElement<T>(array: T[]): T {
-    if (array.length === 0) throw new Error('arrayElement: cannot pick from an empty array')
-    return array[Math.floor(Math.random() * array.length)] as T
-  },
-  arrayElements<T>(array: T[], count?: number): T[] {
-    const n = count ?? Math.floor(Math.random() * array.length) + 1
-    return helpers.shuffle(array).slice(0, Math.min(n, array.length))
-  },
-  /**
-   * Fisher-Yates shuffle. Returns a new array; the input is not mutated.
-   *
-   * Why not `[...array].sort(() => Math.random() - 0.5)`: that idiom is
-   * heavily biased — V8 / JSC's stable sort calls the comparator a
-   * variable number of times depending on input length, which means
-   * elements near the start are ~3x more likely to remain near the start
-   * than elements in the middle. Real Fisher-Yates is unbiased.
-   */
-  shuffle<T>(array: T[]): T[] {
-    const a = [...array]
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      const ai = a[i] as T
-      const aj = a[j] as T
-      a[i] = aj
-      a[j] = ai
-    }
-    return a
-  },
-  maybe<T>(callback: () => T, options?: { probability?: number }): T | undefined {
-    const probability = options?.probability ?? 0.5
-    return Math.random() < probability ? callback() : undefined
-  },
-  objectKey<T extends object>(obj: T): keyof T {
-    const keys = Object.keys(obj) as (keyof T)[]
-    if (keys.length === 0) throw new Error('objectKey: object has no keys')
-    return keys[Math.floor(Math.random() * keys.length)] as keyof T
-  },
-  objectValue<T extends object>(obj: T): T[keyof T] {
-    const values = Object.values(obj)
-    if (values.length === 0) throw new Error('objectValue: object has no values')
-    return values[Math.floor(Math.random() * values.length)] as T[keyof T]
-  },
-  slugify(value: string): string {
-    return value
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036F]/g, '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-  },
-} as EnhancedHelpers
+const helpers: EnhancedHelpers = Object.create(baseFaker.helpers) as EnhancedHelpers
+helpers.arrayElement = <T>(array: T[]): T => {
+  if (array.length === 0) throw new Error('arrayElement: cannot pick from an empty array')
+  return array[randomInt(0, array.length - 1)] as T
+}
+helpers.arrayElements = <T>(array: T[], count?: number): T[] => {
+  if (array.length === 0) return []
+  if (count !== undefined) {
+    if (!Number.isFinite(count) || count <= 0) return []
+    const n = Math.min(Math.max(0, Math.floor(count)), array.length)
+    return n === 0 ? [] : helpers.shuffle(array).slice(0, n)
+  }
+  const n = randomInt(1, array.length)
+  return helpers.shuffle(array).slice(0, n)
+}
+/**
+ * Fisher-Yates shuffle. Returns a new array; the input is not mutated.
+ *
+ * Uses the seeded PRNG from `baseFaker.random` so `faker.seed()` produces
+ * deterministic shuffles.
+ */
+helpers.shuffle = <T>(array: T[]): T[] => {
+  const a = [...array]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(0, i)
+    const ai = a[i] as T
+    const aj = a[j] as T
+    a[i] = aj
+    a[j] = ai
+  }
+  return a
+}
+helpers.maybe = <T>(callback: () => T, options?: { probability?: number }): T | undefined => {
+  const probability = options?.probability ?? 0.5
+  return baseFaker.random.boolean(probability) ? callback() : undefined
+}
+helpers.objectKey = <T extends object>(obj: T): keyof T => {
+  const keys = Object.keys(obj) as (keyof T)[]
+  if (keys.length === 0) throw new Error('objectKey: object has no keys')
+  return keys[randomInt(0, keys.length - 1)] as keyof T
+}
+helpers.objectValue = <T extends object>(obj: T): T[keyof T] => {
+  const values = Object.values(obj)
+  if (values.length === 0) throw new Error('objectValue: object has no values')
+  return values[randomInt(0, values.length - 1)] as T[keyof T]
+}
+helpers.slugify = (value: string): string => {
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036F]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
 
 /**
  * Enhanced lorem module with better API
@@ -325,103 +332,123 @@ interface NumberRange {
   max: number
 }
 
+function isNumberRange(value: unknown): value is NumberRange {
+  return (
+    typeof value === 'object'
+    && value !== null
+    && typeof (value as NumberRange).min === 'number'
+    && typeof (value as NumberRange).max === 'number'
+    && Number.isFinite((value as NumberRange).min)
+    && Number.isFinite((value as NumberRange).max)
+  )
+}
+
 function randomCount(range: NumberRange, minimum = 1): number {
   const lower = Math.max(minimum, Math.floor(Math.min(range.min, range.max)))
   const upper = Math.max(lower, Math.floor(Math.max(range.min, range.max)))
-  return Math.floor(Math.random() * (upper - lower + 1)) + lower
+  return randomInt(lower, upper)
 }
 
 type EnhancedLorem = Omit<typeof baseFaker.lorem, keyof LoremCompatibility> & LoremCompatibility
 
-const enhancedLorem = {
-  ...baseFaker.lorem,
+const enhancedLorem: EnhancedLorem = Object.create(baseFaker.lorem) as EnhancedLorem
 
-  /**
-   * Generate a random word
-   */
-  word(): string {
-    return baseFaker.lorem.word()
-  },
+/**
+ * Generate a random word
+ */
+enhancedLorem.word = (): string => {
+  return baseFaker.lorem.word()
+}
 
-  /**
-   * Generate random words
-   * @param count - Number of words (default: 3)
-   */
-  words(count?: number): string {
-    return baseFaker.lorem.words(count ?? 3)
-  },
+/**
+ * Generate random words
+ * @param count - Number of words (default: 3)
+ */
+enhancedLorem.words = (count?: number): string => {
+  return baseFaker.lorem.words(count ?? 3)
+}
 
-  /**
-   * Generate a sentence with random words
-   * @param wordCount - Maximum word count, or an inclusive min/max range
-   */
-  sentence(wordCount?: number | NumberRange): string {
-    if (typeof wordCount === 'object')
-      return baseFaker.lorem.sentence(randomCount(wordCount))
-
-    if (wordCount !== undefined) {
-      // Generate random word count between 3 and maxWords
-      const maxWords = Math.max(1, Math.floor(wordCount))
-      const minWords = Math.min(3, maxWords)
-      const resolvedWordCount = Math.floor(Math.random() * (maxWords - minWords + 1)) + minWords
-      return baseFaker.lorem.sentence(resolvedWordCount)
-    }
+/**
+ * Generate a sentence with random words
+ * @param wordCount - Exact word count, or an inclusive min/max range
+ */
+enhancedLorem.sentence = (wordCount?: number | NumberRange): string => {
+  if (wordCount === undefined || wordCount === null)
     return baseFaker.lorem.sentence()
-  },
 
-  /**
-   * Generate multiple sentences
-   * @param count - Number of sentences (default: 3)
-   * @param separator - Separator between sentences (default: ' ')
-   */
-  sentences(count?: number, separator?: string): string {
-    return baseFaker.lorem.sentences(count ?? 3, separator ?? ' ')
-  },
+  if (typeof wordCount === 'object') {
+    if (!isNumberRange(wordCount))
+      return baseFaker.lorem.sentence()
+    return baseFaker.lorem.sentence(randomCount(wordCount))
+  }
 
-  /**
-   * Generate a paragraph
-   * @param sentenceCount - Number of sentences in the paragraph
-   */
-  paragraph(sentenceCount?: number): string {
-    return baseFaker.lorem.paragraph(sentenceCount)
-  },
+  if (typeof wordCount === 'number') {
+    if (!Number.isFinite(wordCount))
+      return baseFaker.lorem.sentence()
+    const resolved = Math.floor(wordCount)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.sentence(resolved)
+  }
 
-  /**
-   * Generate multiple paragraphs
-   * @param count - Number of paragraphs, or an inclusive min/max range
-   * @param separator - Separator between paragraphs (default: '\n\n')
-   */
-  paragraphs(count?: number | NumberRange, separator?: string): string {
-    const resolvedCount = typeof count === 'object'
-      ? randomCount(count)
-      : count ?? 3
-    return baseFaker.lorem.paragraphs(resolvedCount, separator ?? '\n\n')
-  },
+  return baseFaker.lorem.sentence()
+}
 
-  /**
-   * Generate lorem text of specified length
-   * @param length - Target character length (default: 200)
-   */
-  text(length?: number): string {
-    return baseFaker.lorem.text(length)
-  },
+/**
+ * Generate multiple sentences
+ * @param count - Number of sentences (default: 3)
+ * @param separator - Separator between sentences (default: ' ')
+ */
+enhancedLorem.sentences = (count?: number, separator?: string): string => {
+  return baseFaker.lorem.sentences(count ?? 3, separator ?? ' ')
+}
 
-  /**
-   * Generate a slug from lorem words
-   * @param wordCount - Number of words in the slug (default: 3)
-   */
-  slug(wordCount?: number): string {
-    return baseFaker.lorem.slug(wordCount ?? 3)
-  },
+/**
+ * Generate a paragraph
+ * @param sentenceCount - Number of sentences in the paragraph
+ */
+enhancedLorem.paragraph = (sentenceCount?: number): string => {
+  return baseFaker.lorem.paragraph(sentenceCount)
+}
 
-  /**
-   * Generate multiple lines of sentences
-   * @param count - Number of lines (default: 3)
-   */
-  lines(count?: number): string {
-    return baseFaker.lorem.lines(count ?? 3)
-  },
-} as EnhancedLorem
+/**
+ * Generate multiple paragraphs
+ * @param count - Number of paragraphs, or an inclusive min/max range
+ * @param separator - Separator between paragraphs (default: '\n\n')
+ */
+enhancedLorem.paragraphs = (count?: number | NumberRange, separator?: string): string => {
+  let resolvedCount = 3
+  if (isNumberRange(count))
+    resolvedCount = randomCount(count)
+  else if (typeof count === 'number' && Number.isFinite(count))
+    resolvedCount = Math.max(0, Math.floor(count))
+
+  return baseFaker.lorem.paragraphs(resolvedCount, separator ?? '\n\n')
+}
+
+/**
+ * Generate lorem text of specified length
+ * @param length - Target character length (default: 200)
+ */
+enhancedLorem.text = (length?: number): string => {
+  return baseFaker.lorem.text(length)
+}
+
+/**
+ * Generate a slug from lorem words
+ * @param wordCount - Number of words in the slug (default: 3)
+ */
+enhancedLorem.slug = (wordCount?: number): string => {
+  return baseFaker.lorem.slug(wordCount ?? 3)
+}
+
+/**
+ * Generate multiple lines of sentences
+ * @param count - Number of lines (default: 3)
+ */
+enhancedLorem.lines = (count?: number): string => {
+  return baseFaker.lorem.lines(count ?? 3)
+}
 
 /**
  * Enhanced faker instance with improved lorem API and @faker-js/faker compatibility
@@ -441,8 +468,7 @@ interface FakerCompatibility {
 
 export type EnhancedFaker = Omit<typeof baseFaker, keyof FakerCompatibility> & FakerCompatibility
 
-export const faker = {
-  ...baseFaker,
+const fakerOverrides: Record<PropertyKey, unknown> = {
   lorem: enhancedLorem,
   datatype,
   image,
@@ -453,6 +479,44 @@ export const faker = {
   number,
   string,
   finance,
-} as EnhancedFaker
+}
+
+export const faker: EnhancedFaker = new Proxy(baseFaker, {
+  get(target, prop, receiver) {
+    if (Object.hasOwn(fakerOverrides, prop))
+      return fakerOverrides[prop]
+
+    const value = Reflect.get(target, prop, target)
+    if (typeof value === 'function') {
+      return (...args: unknown[]) => {
+        const result = value.apply(target, args)
+        if (result === target)
+          return receiver
+        if (result instanceof Promise)
+          return result.then(resolved => (resolved === target ? receiver : resolved))
+        return result
+      }
+    }
+
+    return value
+  },
+  has(target, prop) {
+    return Object.hasOwn(fakerOverrides, prop) || Reflect.has(target, prop)
+  },
+  ownKeys(target) {
+    return Array.from(new Set([...Reflect.ownKeys(target), ...Reflect.ownKeys(fakerOverrides)]))
+  },
+  getOwnPropertyDescriptor(target, prop) {
+    if (Object.hasOwn(fakerOverrides, prop)) {
+      return {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: fakerOverrides[prop],
+      }
+    }
+    return Reflect.getOwnPropertyDescriptor(target, prop)
+  },
+}) as unknown as EnhancedFaker
 
 export type Faker = EnhancedFaker

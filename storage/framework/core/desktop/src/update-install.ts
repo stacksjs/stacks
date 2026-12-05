@@ -197,6 +197,14 @@ export type InstallDesktopUpdateResult =
   /** Nothing was installed: the app says this instead. */
   | { status: 'notice', message: string }
 
+// Characters that can break out of double-quoted paths or trigger shell expansion/chaining in cmd.exe.
+const UNSAFE_WINDOWS_CMD_CHARS = /["&|<>^%!;`\x00-\x1F]/
+
+function assertSafeWindowsCmdPath(value: string, label: string): void {
+  if (!value || UNSAFE_WINDOWS_CMD_CHARS.test(value))
+    throw new Error(`Unsafe characters in Windows ${label} path`)
+}
+
 /** Install a staged update for the way this copy of the app was installed. */
 export function installDesktopUpdate(options: InstallDesktopUpdateOptions): InstallDesktopUpdateResult {
   const installation = options.installation ?? detectInstallation()
@@ -215,6 +223,10 @@ export function installDesktopUpdate(options: InstallDesktopUpdateOptions): Inst
     }
     case 'windows-msi': {
       assertWindowsInstallerTrusted(installation.executable, options.staged, { run: options.run, allowUnsigned: options.allowUnsigned })
+      assertSafeWindowsCmdPath(options.staged, 'installer')
+      assertSafeWindowsCmdPath(installation.executable, 'executable')
+      if (!Number.isInteger(pid) || pid <= 0)
+        throw new RangeError(`Invalid Windows updater PID: ${pid}`)
       // msiexec replaces files this process holds open only once it has exited, so the chain runs detached:
       // install, then start the new version. `/passive` shows progress and asks nothing.
       spawn(['cmd.exe', '/d', '/s', '/c', `msiexec /i "${options.staged}" /passive /norestart && start "" "${installation.executable}" --wait-pid=${pid}`])
@@ -291,7 +303,8 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
   let message: string | undefined
   let error: string | undefined
   let relaunch: (() => void) | undefined
-  let busy: Promise<DesktopUpdateStatus> | undefined
+  let activeCheck: Promise<DesktopUpdateStatus> | undefined
+  let activeInstall: Promise<DesktopUpdateStatus> | undefined
 
   const status = (): DesktopUpdateStatus => ({
     currentVersion: options.currentVersion,
@@ -304,20 +317,39 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
     ...(error ? { error } : {}),
   })
 
-  const once = (work: () => Promise<void>): Promise<DesktopUpdateStatus> => {
-    busy ??= work().catch((failure) => {
+  const runWork = (work: () => Promise<void>): Promise<DesktopUpdateStatus> =>
+    work().catch((failure) => {
       state = 'error'
       error = failure instanceof Error ? failure.message : String(failure)
-    }).then(() => {
-      busy = undefined
-      return status()
+    }).then(() => status())
+
+  const enqueueCheck = (work: () => Promise<void>): Promise<DesktopUpdateStatus> => {
+    if (activeCheck)
+      return activeCheck
+    const prior = activeInstall
+    const promise = (prior ? prior.then(() => runWork(work)) : runWork(work)).finally(() => {
+      if (activeCheck === promise)
+        activeCheck = undefined
     })
-    return busy
+    activeCheck = promise
+    return promise
+  }
+
+  const enqueueInstall = (work: () => Promise<void>): Promise<DesktopUpdateStatus> => {
+    if (activeInstall)
+      return activeInstall
+    const prior = activeCheck
+    const promise = (prior ? prior.then(() => runWork(work)) : runWork(work)).finally(() => {
+      if (activeInstall === promise)
+        activeInstall = undefined
+    })
+    activeInstall = promise
+    return promise
   }
 
   return {
     status,
-    check: () => once(async () => {
+    check: () => enqueueCheck(async () => {
       // An update already in place is not looked for again; the next launch runs it.
       if (state === 'installed' || state === 'installing') return
       state = 'checking'
@@ -342,7 +374,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       if (verdict && 'warn' in verdict) warning = verdict.warn
       state = 'available'
     }),
-    install: (install = {}) => once(async () => {
+    install: (install = {}) => enqueueInstall(async () => {
       if (state !== 'available' || !manifest) throw new Error('There is no update to install. Check first.')
       if (warning && !install.acknowledge) throw new Error(warning)
       if (!selfUpdating) {

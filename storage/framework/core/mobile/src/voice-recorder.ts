@@ -138,16 +138,68 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   }
 }
 
+const MIME_EXTENSIONS: Record<string, string> = {
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'm4a',
+  'audio/wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/flac': 'flac',
+}
+
+function defaultAudioExtension(mimeType?: string): string {
+  const baseMime = (mimeType ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+  return MIME_EXTENSIONS[baseMime] ?? 'm4a'
+}
+
+function hasFileExtension(filename: string): boolean {
+  const base = filename.split(/[\\/]/).pop() ?? ''
+  const dot = base.lastIndexOf('.')
+  return dot > 0 && dot < base.length - 1 && /^[a-z0-9]+$/i.test(base.slice(dot + 1))
+}
+
+/**
+ * Resolve a safe upload filename with a valid audio extension.
+ * Extensionless names (e.g. `'feedback'` or `'memo'`) receive a default
+ * extension derived from the MIME type (falling back to `.m4a`).
+ */
+export function voiceRecordingFilename(
+  audio: Pick<Blob, 'type'> & { name?: string, path?: string },
+  fallbackBase = 'feedback',
+): string {
+  const ext = defaultAudioExtension(audio.type)
+  const candidate = typeof audio.name === 'string' && audio.name.trim()
+    ? audio.name.trim()
+    : (typeof audio.path === 'string' && audio.path.trim() ? audio.path.split(/[\\/]/).pop() ?? '' : '')
+
+  if (candidate && hasFileExtension(candidate))
+    return candidate
+
+  const stem = (candidate || fallbackBase).replace(/\.+$/, '') || fallbackBase
+  return `${stem}.${ext}`
+}
+
 /** Build an upload using the host's real FormData; native recordings remain file descriptors. */
 export function voiceRecordingFormData(audio: Blob | NativeVoiceFile, fields: Record<string, string> = {}, name = 'audio'): FormData {
   if (!name || Object.hasOwn(fields, name)) throw new TypeError('Use a distinct recording field name')
   const form = new FormData()
-  if (typeof Blob !== 'undefined' && audio instanceof Blob) form.append(name, audio, 'feedback')
+  if (typeof Blob !== 'undefined' && audio instanceof Blob) {
+    form.append(name, audio, voiceRecordingFilename(audio))
+  }
   else {
     if (!audio || !('path' in audio) || typeof audio.path !== 'string' || !audio.path || !nativeFunctionNow('audioRecording.stop')) throw new TypeError('A native recording requires its native upload host')
+    const resolvedName = voiceRecordingFilename(audio)
+    const descriptor = resolvedName === audio.name ? audio : { ...audio, name: resolvedName }
     // STX's native FormData accepts NativeFile, while the DOM overload accepts
     // Blob. Invoke the native contract without pretending a file is a Blob.
-    Reflect.apply(form.append, form, [name, audio])
+    Reflect.apply(form.append, form, [name, descriptor])
     const stored = form.get(name)
     if (!stored || typeof stored !== 'object' || !('path' in stored) || stored.path !== audio.path) throw new TypeError('The upload host did not preserve the native recording file')
   }

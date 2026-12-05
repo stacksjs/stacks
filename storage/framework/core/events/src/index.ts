@@ -349,7 +349,7 @@ export function createEmitter<Events extends EventMap>(
     const list = map.get(type)
     if (!list) return
     if (!handler) {
-      map.set(type, [])
+      map.delete(type)
       return
     }
     const given = priorities.get(list)
@@ -360,6 +360,8 @@ export function createEmitter<Events extends EventMap>(
         if (!list.includes(h)) given?.delete(h)
       }
     }
+    if (list.length === 0)
+      map.delete(type)
   }
 
   function removeAllListeners(type?: keyof Events | '*') {

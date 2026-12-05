@@ -1,6 +1,13 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, browserSessionLogoutRedirect, clearAuthCookie, requestToken } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
+import { createCsrfCookie } from '../../Middleware/Csrf'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'LogoutAction',
@@ -19,9 +26,12 @@ export default new Action({
     const result = redirect
       ? response.redirect(redirect, 303)
       : response.json({ message: 'Successfully logged out' })
+    result.headers.set('Cache-Control', 'private, no-store')
+    result.headers.set('Pragma', 'no-cache')
     result.headers.append('Set-Cookie', clearAuthCookie())
     if (usesDatabaseSession)
       result.headers.append('Set-Cookie', clearAuthCookie({ name: 'session_id' }))
+    result.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
     return result
   },
 })

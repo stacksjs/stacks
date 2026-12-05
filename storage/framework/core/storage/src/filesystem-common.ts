@@ -17,6 +17,8 @@ import process from 'node:process'
  * this check is not a sandbox against concurrent filesystem replacement.
  */
 export function resolveStoragePath(root: string, path: string): string {
+  if (path.includes('\0'))
+    throw new Error(`Invalid storage path: '${path}' contains a null byte`)
   const base = resolve(root)
   const target = join(base, path)
   const rel = relative(base, target)

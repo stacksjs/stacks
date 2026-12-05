@@ -37,6 +37,31 @@ export { isMalwareRefusal, MalwareDetectedError, MalwareScanError } from '@stack
 export { createUploadSessions, handleUploadSessionRequest, receiveUpload, uploadSessionResponse, UploadSessionError } from './upload-sessions'
 export type { BeginUpload, CompletedUpload, ReceivedUpload, ReceiveUploadOptions, UploadRouteOptions, UploadRouteRequest, UploadSessionErrorCode, UploadSessions, UploadSessionsOptions, UploadSessionView } from './upload-sessions'
 
+// Standard tus 1.0.0 resumable uploads + S3 multipart store.
+export {
+  createTusHandler,
+  encodeTusMetadata,
+  LocalTusUploadStore,
+  MemoryTusUploadStore,
+  parseTusMetadata,
+  S3MultipartTusUploadStore,
+  TUS_CHECKSUM_ALGORITHM,
+  TUS_EXTENSIONS,
+  TUS_PATCH_CONTENT_TYPE,
+  TUS_VERSION,
+  TusStoreError,
+} from './tus'
+export type {
+  LocalTusUploadStoreOptions,
+  S3MultipartClient,
+  S3MultipartTusUploadStoreOptions,
+  TusCreateInput,
+  TusHandlerOptions,
+  TusStorageTarget,
+  TusUpload,
+  TusUploadStore,
+} from './tus'
+
 // Where a stored file can be served from without reading it: a lazy local file, or a temporary URL.
 export { localDiskRoot, locateFile } from './locate'
 export type { LocatedFile, LocateOptions } from './locate'

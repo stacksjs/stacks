@@ -1,3 +1,4 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { verifyTwilioWebhook } from './compliance'
 import { type InboundSmsKind, inboundSmsReply, matchSmsKeyword, PROVIDER_HANDLED_LOCALE, type SmsKeywordMatch } from './keywords'
@@ -132,4 +133,202 @@ export async function handleTwilioInbound(request: Request, options: TwilioInbou
   await options.onMessage?.({ from, to: fields.To ?? '', body: fields.Body ?? '', messageId: fields.MessageSid ?? fields.SmsSid, kind, ...(match.locale ? { locale: match.locale } : {}) })
 
   return twiml(shouldReply(match, options.reply) ? inboundSmsReply(kind, { ...options, locale: match.locale }) : undefined)
+}
+
+// =============================================================================
+// Vonage Inbound Webhook Parser & Signature Verifier
+// =============================================================================
+
+export type VonageSignatureMethod = 'sha256' | 'sha512' | 'md5'
+
+export interface VonageInboundMessage extends InboundSmsMessage {
+  timestamp?: string
+  type?: string
+}
+
+export interface VonageInboundOptions {
+  /** Vonage signature secret (defaults to `VONAGE_SIGNATURE_SECRET`). */
+  signatureSecret?: string
+  /** Signature hash method for parameter-based signing (default `'sha256'`). */
+  signatureMethod?: VonageSignatureMethod
+  /** STOP or START was recorded for `phone`. */
+  onConsentChange?: (change: InboundConsentChange) => unknown
+  /** Every verified message, keywords included, after consent is recorded. */
+  onMessage?: (message: VonageInboundMessage) => unknown
+}
+
+function timingSafeHexEquals(expectedHex: string, actualHex: string): boolean {
+  const expected = Buffer.from(expectedHex.toLowerCase())
+  const actual = Buffer.from(actualHex.toLowerCase())
+  if (expected.length !== actual.length) {
+    timingSafeEqual(expected, expected)
+    return false
+  }
+  return timingSafeEqual(expected, actual)
+}
+
+/**
+ * Parse a Vonage inbound SMS webhook payload (`msisdn`, `to`, `text`, `messageId`, ...).
+ */
+export function parseVonageInbound(fields: Record<string, string | undefined>): VonageInboundMessage {
+  const body = fields.text ?? ''
+  const match = matchSmsKeyword(body)
+  return {
+    from: normalizePhone(fields.msisdn ?? ''),
+    to: normalizePhone(fields.to ?? ''),
+    body,
+    messageId: fields.messageId ?? fields['message-id'],
+    kind: match.kind,
+    ...(match.locale ? { locale: match.locale } : {}),
+    ...(fields['message-timestamp'] ? { timestamp: fields['message-timestamp'] } : {}),
+    ...(fields.type ? { type: fields.type } : {}),
+  }
+}
+
+/**
+ * Verify a Vonage SMS webhook parameter signature (`sig`).
+ * Sorts all fields except `sig` alphabetically, replaces `&` and `=` in values
+ * with `_`, concatenates `&key=value`, and compares the HMAC (default SHA-256).
+ */
+export function verifyVonageSignature(
+  params: Record<string, string | undefined>,
+  signatureSecret: string,
+  options: { method?: VonageSignatureMethod } = {},
+): boolean {
+  const sig = params.sig ?? ''
+  if (!sig || !signatureSecret)
+    return false
+
+  const payload = Object.keys(params)
+    .filter(key => key !== 'sig' && params[key] !== undefined)
+    .sort()
+    .map(key => `&${key}=${String(params[key]).replace(/[&=]/g, '_')}`)
+    .join('')
+
+  const method = options.method ?? 'sha256'
+  const expected = createHmac(method, signatureSecret).update(payload).digest('hex')
+  return timingSafeHexEquals(expected, sig)
+}
+
+/**
+ * Verify a Vonage Messages API / JSON webhook `Authorization: Bearer <JWT>`
+ * signed with HS256 using the Vonage signature secret, including `payload_hash`
+ * verification against `rawBody` when present in JWT claims.
+ */
+export function verifyVonageJwtWebhook(
+  rawBody: string | Uint8Array,
+  authorizationHeader: string | null | undefined,
+  signatureSecret: string,
+  now: number = Date.now(),
+): boolean {
+  if (!authorizationHeader || !signatureSecret)
+    return false
+  const match = /^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(authorizationHeader.trim())
+  if (!match)
+    return false
+
+  const [headerB64, payloadB64, sigB64] = match[1]!.split('.')
+  if (!headerB64 || !payloadB64 || !sigB64)
+    return false
+
+  let header: { alg?: string }
+  let claims: { exp?: number, payload_hash?: string }
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'))
+    claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'))
+  }
+  catch {
+    return false
+  }
+
+  if (header.alg !== 'HS256')
+    return false
+  if (typeof claims.exp === 'number' && claims.exp * 1000 <= now)
+    return false
+
+  const expectedSig = createHmac('sha256', signatureSecret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest('base64url')
+  const expectedBuf = Buffer.from(expectedSig)
+  const actualBuf = Buffer.from(sigB64)
+  if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf))
+    return false
+
+  if (claims.payload_hash) {
+    const bodyHash = createHash('sha256').update(rawBody).digest('hex')
+    if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
+      return false
+  }
+
+  return true
+}
+
+/**
+ * End-to-end Vonage inbound SMS webhook handler.
+ * Supports GET query params, POST form-urlencoded, and POST JSON webhooks,
+ * verifies either Vonage parameter HMAC or Bearer JWT signatures, records
+ * STOP/START opt-outs, and invokes `onConsentChange` / `onMessage`.
+ */
+export async function handleVonageInbound(request: Request, options: VonageInboundOptions = {}): Promise<Response> {
+  const secret = options.signatureSecret ?? process.env.VONAGE_SIGNATURE_SECRET ?? ''
+  if (!secret)
+    return new Response('Inbound SMS is not configured', { status: 503 })
+
+  const method = request.method.toUpperCase()
+  const contentType = (request.headers.get('content-type') || '').toLowerCase()
+  const authHeader = request.headers.get('authorization')
+
+  let rawBody = ''
+  const fields: Record<string, string> = {}
+
+  if (method === 'GET') {
+    const url = new URL(request.url, 'http://localhost')
+    for (const [key, value] of url.searchParams)
+      fields[key] = value
+  }
+  else {
+    rawBody = await request.text()
+    if (contentType.includes('application/json')) {
+      try {
+        const parsed = JSON.parse(rawBody) as Record<string, unknown>
+        for (const [key, value] of Object.entries(parsed)) {
+          if (value !== undefined && value !== null)
+            fields[key] = String(value)
+        }
+      }
+      catch {
+        return new Response('Invalid JSON body', { status: 400 })
+      }
+    }
+    else {
+      for (const [key, value] of new URLSearchParams(rawBody))
+        fields[key] = value
+    }
+  }
+
+  const verified = authHeader
+    ? verifyVonageJwtWebhook(rawBody, authHeader, secret)
+    : verifyVonageSignature(fields, secret, { method: options.signatureMethod })
+
+  if (!verified)
+    return new Response('Invalid signature', { status: 403 })
+
+  const message = parseVonageInbound(fields)
+  if (!message.from)
+    return Response.json({ ok: true })
+
+  if (message.kind === 'stop')
+    await optOutPhone(message.from)
+  if (message.kind === 'start')
+    await optInPhone(message.from)
+  if (message.kind === 'stop' || message.kind === 'start') {
+    await options.onConsentChange?.({
+      phone: message.from,
+      kind: message.kind,
+      ...(message.locale ? { locale: message.locale } : {}),
+    })
+  }
+  await options.onMessage?.(message)
+
+  return Response.json({ ok: true, kind: message.kind })
 }

@@ -35,10 +35,10 @@ function serializeValue(value: unknown, seen: WeakSet<object>): unknown {
   if (kind === 'string' || kind === 'boolean')
     return value
 
-  if (kind === 'number')
+  if (typeof value === 'number')
     return Number.isFinite(value) ? value : null
 
-  if (kind === 'bigint')
+  if (typeof value === 'bigint')
     return value.toString()
 
   if (kind !== 'object')

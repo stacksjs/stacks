@@ -1,7 +1,7 @@
 import type { CLI, CliOptions } from '@stacksjs/types'
 import { relative } from 'node:path'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { bold, dim, log, onUnknownSubcommand } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'

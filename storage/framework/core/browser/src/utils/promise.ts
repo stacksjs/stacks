@@ -23,19 +23,37 @@ export interface ControlledPromise<T = void> extends Promise<T> {
  * @category Promise
  */
 export function createSingletonPromise<T>(fn: () => Promise<T>): SingletonPromiseReturn<T> {
-  let _promise: Promise<T> | undefined
+  let cachedPromise: Promise<T> | undefined
 
   function wrapper() {
-    if (!_promise)
-      _promise = fn()
-    return _promise
+    if (!cachedPromise) {
+      let current: Promise<T>
+      try {
+        current = fn()
+      }
+      catch (error) {
+        return Promise.reject(error)
+      }
+      cachedPromise = current
+      current.catch(() => {
+        if (cachedPromise === current)
+          cachedPromise = undefined
+      })
+    }
+    return cachedPromise
   }
 
   wrapper.reset = async () => {
-    const _prev = _promise
-    _promise = undefined
-    if (_prev)
-      await _prev
+    const prev = cachedPromise
+    cachedPromise = undefined
+    if (prev) {
+      try {
+        await prev
+      }
+      catch {
+        // Ignore rejection when resetting a failed promise
+      }
+    }
   }
 
   return wrapper

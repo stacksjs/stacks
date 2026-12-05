@@ -58,6 +58,8 @@ import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { chromeHasUpdater as hasChromeUpdater, findChrome as discoverChrome, prepareMacChrome as prepareChrome } from '../../../defaults/ai/skills/stacks-browse/scripts/chrome'
+import type { A11yAuditOptions, A11yAuditResult } from './a11y'
+import { auditDomAccessibilityScript, formatA11yViolations } from './a11y'
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -2297,6 +2299,20 @@ export class Browser {
     }
     if (checked) {
       throw new Error(`Expected "${selector}" not to be checked, but it was.`)
+    }
+    return this
+  }
+
+  // --- Accessibility ---
+
+  async auditAccessibility(options: A11yAuditOptions = {}): Promise<A11yAuditResult> {
+    return await this.driver.evaluate<A11yAuditResult>(auditDomAccessibilityScript(options))
+  }
+
+  async assertAccessible(options: A11yAuditOptions = {}): Promise<this> {
+    const result = await this.auditAccessibility(options)
+    if (!result.passed) {
+      throw new Error(formatA11yViolations(result.violations))
     }
     return this
   }

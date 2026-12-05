@@ -1603,9 +1603,22 @@ export class Auth {
 
   /**
    * Return the rotated remember-me `Set-Cookie` header produced during the current request, if any.
+   * Pass `{ consume: true }` (or call {@link consumeRotatedRememberCookie}) to read and clear it
+   * so middleware/response writers emit the rotated `Set-Cookie` header exactly once per request.
    */
-  public static rotatedRememberCookie(): string | undefined {
-    return authStateOrNull()?.rotatedRememberCookie
+  public static rotatedRememberCookie(options?: { consume?: boolean }): string | undefined {
+    const state = authStateOrNull()
+    const cookie = state?.rotatedRememberCookie
+    if (options?.consume && state)
+      state.rotatedRememberCookie = undefined
+    return cookie
+  }
+
+  /**
+   * Read and clear the rotated remember-me `Set-Cookie` header for the current request.
+   */
+  public static consumeRotatedRememberCookie(): string | undefined {
+    return this.rotatedRememberCookie({ consume: true })
   }
 
   /**

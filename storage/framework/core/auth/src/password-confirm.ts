@@ -8,11 +8,21 @@ import { authenticatedUser } from './middleware'
 /** Default password confirmation window: 3 hours (10,800 seconds), matching Laravel. */
 export const DEFAULT_PASSWORD_CONFIRM_TIMEOUT_SECONDS = 10_800
 
+/** Default maximum number of entries retained in {@link MemoryPasswordConfirmationStore}. */
+export const DEFAULT_MAX_PASSWORD_CONFIRM_ENTRIES = 10_000
+
 export interface PasswordConfirmationStore {
-  get: (key: string) => Promise<number | null> | number | null
+  get: (key: string, nowMs?: number) => Promise<number | null> | number | null
   set: (key: string, confirmedAtMs: number, ttlSeconds: number) => Promise<void> | void
   delete: (key: string) => Promise<void> | void
   clear?: () => Promise<void> | void
+}
+
+export interface MemoryPasswordConfirmationStoreOptions {
+  /** Maximum number of confirmation entries held in memory (default: 10_000). */
+  maxEntries?: number
+  /** Optional clock returning epoch milliseconds (defaults to `Date.now`). */
+  now?: () => number
 }
 
 export interface ConfirmPasswordUser {
@@ -54,15 +64,96 @@ export type PasswordConfirmMiddleware = (
   next: (request: Request) => Promise<Response> | Response,
 ) => Promise<Response>
 
-class MemoryPasswordConfirmationStore implements PasswordConfirmationStore {
-  private entries = new Map<string, number>()
+interface MemoryPasswordConfirmationEntry {
+  confirmedAtMs: number
+  expiresAtMs: number
+  storedAtWallMs: number
+  wallExpiresAtMs: number
+}
 
-  get(key: string): number | null {
-    return this.entries.get(key) ?? null
+export class MemoryPasswordConfirmationStore implements PasswordConfirmationStore {
+  private readonly entries = new Map<string, MemoryPasswordConfirmationEntry>()
+  private readonly maxEntries: number
+  private readonly now: () => number
+  private readonly hasCustomNow: boolean
+
+  constructor(options: MemoryPasswordConfirmationStoreOptions = {}) {
+    const max = options.maxEntries ?? DEFAULT_MAX_PASSWORD_CONFIRM_ENTRIES
+    if (!Number.isInteger(max) || max < 1)
+      throw new RangeError('MemoryPasswordConfirmationStore maxEntries must be a positive integer')
+    this.maxEntries = max
+    this.hasCustomNow = typeof options.now === 'function'
+    this.now = options.now ?? Date.now
   }
 
-  set(key: string, confirmedAtMs: number): void {
-    this.entries.set(key, confirmedAtMs)
+  private isExpired(entry: MemoryPasswordConfirmationEntry, explicitNowMs?: number): boolean {
+    if (explicitNowMs !== undefined)
+      return entry.expiresAtMs <= explicitNowMs
+    const currentNow = this.now()
+    if (this.hasCustomNow)
+      return entry.expiresAtMs <= currentNow
+    // When a caller recorded a synthetic clock timestamp (far from wall time),
+    // evaluate wall-clock TTL via `wallExpiresAtMs`; otherwise use `expiresAtMs`.
+    if (Math.abs(entry.confirmedAtMs - entry.storedAtWallMs) > 60_000)
+      return entry.wallExpiresAtMs <= currentNow
+    return entry.expiresAtMs <= currentNow
+  }
+
+  /** Remove all expired confirmation records from memory. */
+  prune(nowMs?: number): number {
+    let removed = 0
+    for (const [key, entry] of this.entries) {
+      if (this.isExpired(entry, nowMs)) {
+        this.entries.delete(key)
+        removed++
+      }
+    }
+    return removed
+  }
+
+  get(key: string, nowMs?: number): number | null {
+    const entry = this.entries.get(key)
+    if (!entry)
+      return null
+    if (this.isExpired(entry, nowMs)) {
+      this.entries.delete(key)
+      return null
+    }
+    // Refresh recency (LRU) on read
+    this.entries.delete(key)
+    this.entries.set(key, entry)
+    return entry.confirmedAtMs
+  }
+
+  set(key: string, confirmedAtMs: number, ttlSeconds: number = DEFAULT_PASSWORD_CONFIRM_TIMEOUT_SECONDS): void {
+    const ttlMs = Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? ttlSeconds * 1000 : 0
+    if (ttlMs <= 0) {
+      this.entries.delete(key)
+      return
+    }
+
+    const wallNow = this.now()
+    const entry: MemoryPasswordConfirmationEntry = {
+      confirmedAtMs,
+      expiresAtMs: confirmedAtMs + ttlMs,
+      storedAtWallMs: wallNow,
+      wallExpiresAtMs: wallNow + ttlMs,
+    }
+
+    if (this.entries.has(key))
+      this.entries.delete(key)
+
+    if (this.entries.size >= this.maxEntries) {
+      this.prune()
+      while (this.entries.size >= this.maxEntries) {
+        const oldest = this.entries.keys().next().value
+        if (oldest === undefined)
+          break
+        this.entries.delete(oldest)
+      }
+    }
+
+    this.entries.set(key, entry)
   }
 
   delete(key: string): void {
@@ -71,6 +162,10 @@ class MemoryPasswordConfirmationStore implements PasswordConfirmationStore {
 
   clear(): void {
     this.entries.clear()
+  }
+
+  get size(): number {
+    return this.entries.size
   }
 }
 
@@ -143,7 +238,7 @@ export async function getPasswordConfirmedAt(
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return null
   const store = options.store ?? defaultStore
-  return await store.get(key)
+  return await store.get(key, options.now?.())
 }
 
 /**
@@ -159,15 +254,15 @@ export async function hasConfirmedPassword(
   if (!key) return false
 
   const store = options.store ?? defaultStore
-  const confirmedAt = await store.get(key)
+  const nowMs = (options.now ?? Date.now)()
+  const confirmedAt = await store.get(key, options.now ? nowMs : undefined)
   if (confirmedAt === null) {
     return false
   }
 
   const windowMs = configuredTimeoutSeconds(timeoutSeconds) * 1000
-  const nowMs = (options.now ?? Date.now)()
 
-  if (windowMs <= 0 || nowMs - confirmedAt > windowMs) {
+  if (!Number.isFinite(windowMs) || windowMs <= 0 || nowMs - confirmedAt > windowMs) {
     await store.delete(key)
     return false
   }

@@ -22,6 +22,7 @@ export type SubscriptionStatus
     | 'unsubscribed'
     | 'pending'
     | 'bounced'
+    | 'complained'
 
 export type CampaignSendStatus
   = | 'queued'
@@ -36,6 +37,72 @@ export interface CreateListInput {
   description?: string
   doubleOptIn?: boolean
   isPublic?: boolean
+}
+
+export interface CampaignVariantInput {
+  id?: string | number
+  name: string
+  subject?: string
+  template?: string
+  text?: string
+  /** Relative weight / percentage allocation (must be >= 0, sum > 0). */
+  allocation: number
+}
+
+export type SegmentAttributeOperator
+  = | 'eq' | 'neq' | 'contains' | 'startsWith' | 'endsWith'
+    | 'in' | 'notIn' | 'gt' | 'gte' | 'lt' | 'lte' | 'exists' | 'notExists'
+
+export interface SegmentAttributePredicate {
+  field: string
+  op: SegmentAttributeOperator
+  value?: unknown
+}
+
+export interface SegmentFilter {
+  /** Subscribers must carry these tags (all by default; set `tagsMatch: 'any'` for OR). */
+  tags?: string[]
+  tagsMatch?: 'all' | 'any'
+  /** Exclude any subscriber carrying one of these tags. */
+  excludeTags?: string[]
+  /** Exclude any subscriber belonging to one of these list IDs. */
+  excludeListIds?: number[]
+  /** Include only subscribers who joined on or after this timestamp. */
+  subscribedAfter?: string | Date
+  /** Include only subscribers who joined on or before this timestamp. */
+  subscribedBefore?: string | Date
+  /** Custom attribute predicates evaluated against subscriber metadata/attributes. */
+  attributes?: SegmentAttributePredicate[]
+  /** Combine attribute predicates with AND ('all', default) or OR ('any'). */
+  attributeLogic?: 'all' | 'any'
+  /** Restrict to subscribers from these signup sources. */
+  sources?: string[]
+}
+
+export interface CampaignRecipient {
+  subscriberId: number
+  email: string
+  listId: number
+  token: string
+  status: string
+  source?: string | null
+  subscribedAt?: string | null
+  tags?: string[]
+  attributes?: Record<string, unknown>
+}
+
+export interface CampaignStats {
+  sent: number
+  delivered: number
+  opens: number
+  uniqueOpens: number
+  clicks: number
+  uniqueClicks: number
+  openRate: number
+  clickRate: number
+  bounces: number
+  complaints: number
+  unsubscribes: number
 }
 
 export interface CreateCampaignInput {
@@ -53,9 +120,21 @@ export interface CreateCampaignInput {
   /** Override the default From: address for this campaign only. */
   fromName?: string
   fromAddress?: string
-  /** ISO timestamp; presence flips status to 'scheduled'. */
+  /** ISO or SQL timestamp; presence flips status to 'scheduled'. */
   scheduledAt?: string
   description?: string
+  /** Optional A/B test variants allocated deterministically per recipient. */
+  variants?: CampaignVariantInput[]
+  /** Metric used when evaluating an A/B experiment. */
+  experimentMetric?: 'open_rate' | 'click_rate' | 'conversion_rate'
+  /** Convenience tag filter merged into `segment`. */
+  tags?: string[]
+  /** Audience segment filter applied when resolving campaign recipients. */
+  segment?: SegmentFilter
+  /** List IDs whose subscribers are excluded from this campaign. */
+  excludeListIds?: number[]
+  /** Tags whose holders are excluded from this campaign. */
+  excludeTags?: string[]
 }
 
 export interface SubscribeOptions {
@@ -86,6 +165,11 @@ export interface SubscribeOptions {
    * keeps the setting it has. Defaults to false.
    */
   defaultListDoubleOptIn?: boolean
+  /**
+   * Explicitly override bounce/complaint suppression and reactivate the address.
+   * Defaults to false so previously bounced or complained addresses stay suppressed.
+   */
+  forceResubscribe?: boolean
 }
 
 export interface SubscribeResult {
@@ -115,15 +199,21 @@ export interface SubscribeResult {
   confirms: boolean
   /** Per-list unsubscribe token — embed in the unsubscribe URL / mailto. */
   token: string
+  /** Current membership status (`subscribed`, `pending`, `bounced`, `complained`, `unsubscribed`). */
+  status?: SubscriptionStatus
+  /** True when the address is suppressed due to a prior bounce or complaint and was not re-subscribed. */
+  suppressed?: boolean
 }
 
 export interface ConfirmResult {
-  /** False for a token that names no membership, or one that has since unsubscribed. */
+  /** False for a token that names no membership, expired, or one that has since unsubscribed. */
   ok: boolean
   email?: string
   listId?: number
   /** True when the membership was already confirmed; nothing changed. */
   alreadyConfirmed?: boolean
+  /** True when an expiring HMAC double opt-in token was rejected due to expiry. */
+  expired?: boolean
 }
 
 export interface UnsubscribeResult {

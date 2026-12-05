@@ -1,5 +1,5 @@
 /**
- * Native SOCKS client implementation using Bun's TCP APIs
+ * Native SOCKS client implementation using Node/Bun TCP APIs
  * Replaces the 'socks' npm package
  */
 
@@ -27,12 +27,79 @@ export interface SocksClientOptions {
   proxy: SocksProxy
   command: 'connect' | 'bind' | 'associate'
   destination: SocksDestination
+  timeout?: number
 }
 
 export interface SocksClientEstablishedEvent {
   socket: Net.Socket
   remoteHost?: string
   remotePort?: number
+}
+
+const DEFAULT_SOCKS_TIMEOUT_MS = 15_000
+
+/**
+ * Expand an IPv6 address (including compressed `::` and embedded IPv4 forms)
+ * into a 16-byte big-endian Buffer.
+ */
+export function encodeIPv6(rawAddress: string): Buffer {
+  const stripped = rawAddress.trim().replace(/^\[|\]$/g, '').split('%')[0]
+  if (!stripped)
+    throw new Error(`Invalid IPv6 address: ${rawAddress}`)
+
+  const doubleColonParts = stripped.split('::')
+  if (doubleColonParts.length > 2)
+    throw new Error(`Invalid IPv6 address: ${rawAddress}`)
+
+  const parseGroups = (part: string): number[] => {
+    if (!part)
+      return []
+    const tokens = part.split(':')
+    const groups: number[] = []
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]!
+      if (i === tokens.length - 1 && token.includes('.')) {
+        const octets = token.split('.')
+        if (octets.length !== 4)
+          throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+        const nums = octets.map((o) => {
+          if (!/^\d{1,3}$/.test(o))
+            throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+          const n = Number(o)
+          if (n < 0 || n > 255)
+            throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+          return n
+        })
+        groups.push((nums[0]! << 8) | nums[1]!, (nums[2]! << 8) | nums[3]!)
+      }
+      else {
+        if (!/^[0-9a-fA-F]{1,4}$/.test(token))
+          throw new Error(`Invalid IPv6 group "${token}" in address: ${rawAddress}`)
+        groups.push(Number.parseInt(token, 16))
+      }
+    }
+    return groups
+  }
+
+  let groups: number[]
+  if (doubleColonParts.length === 1) {
+    groups = parseGroups(doubleColonParts[0]!)
+    if (groups.length !== 8)
+      throw new Error(`Invalid IPv6 address (expected 8 groups): ${rawAddress}`)
+  }
+  else {
+    const left = parseGroups(doubleColonParts[0]!)
+    const right = parseGroups(doubleColonParts[1]!)
+    const missing = 8 - (left.length + right.length)
+    if (missing < 1)
+      throw new Error(`Invalid IPv6 address (too many groups): ${rawAddress}`)
+    groups = [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
+  }
+
+  const buf = Buffer.alloc(16)
+  for (let i = 0; i < 8; i++)
+    buf.writeUInt16BE(groups[i]!, i * 2)
+  return buf
 }
 
 /**
@@ -60,254 +127,270 @@ export class SocksClient {
   }
 
   /**
-   * Establish SOCKS connection
+   * Establish SOCKS connection with multi-chunk read support and clean socket cleanup.
    */
   private connect(callback: (err: Error | null, info?: SocksClientEstablishedEvent) => void): void {
     const socket = new Net.Socket()
-    const { proxy, destination } = this.options
+    const { proxy } = this.options
+    const timeoutMs = this.options.timeout ?? DEFAULT_SOCKS_TIMEOUT_MS
+
+    let settled = false
+    let buffered: Buffer = Buffer.alloc(0)
+    let pendingRead: {
+      minBytes: number
+      resolve: (chunk: Buffer) => void
+      reject: (err: Error) => void
+    } | null = null
+
+    const cleanupListeners = (): void => {
+      socket.removeListener('data', onData)
+      socket.removeListener('error', onError)
+      socket.removeListener('close', onClose)
+      socket.removeListener('end', onEnd)
+      socket.removeListener('timeout', onTimeout)
+      socket.setTimeout(0)
+    }
+
+    const fail = (err: Error): void => {
+      if (settled)
+        return
+      settled = true
+      cleanupListeners()
+      const reader = pendingRead
+      pendingRead = null
+      socket.destroy()
+      if (reader)
+        reader.reject(err)
+      callback(err)
+    }
+
+    const succeed = (): void => {
+      if (settled)
+        return
+      settled = true
+      cleanupListeners()
+      if (buffered.length > 0) {
+        const trailing = buffered
+        buffered = Buffer.alloc(0)
+        socket.unshift(trailing)
+      }
+      callback(null, { socket })
+    }
+
+    const flushPendingRead = (): void => {
+      if (!pendingRead)
+        return
+      if (buffered.length >= pendingRead.minBytes) {
+        const { minBytes, resolve } = pendingRead
+        pendingRead = null
+        const slice = buffered.subarray(0, minBytes)
+        buffered = buffered.subarray(minBytes)
+        resolve(slice)
+      }
+    }
+
+    const readExact = (byteCount: number): Promise<Buffer> => {
+      if (settled)
+        return Promise.reject(new Error('SOCKS connection already closed'))
+      if (buffered.length >= byteCount) {
+        const slice = buffered.subarray(0, byteCount)
+        buffered = buffered.subarray(byteCount)
+        return Promise.resolve(slice)
+      }
+      return new Promise<Buffer>((resolve, reject) => {
+        pendingRead = { minBytes: byteCount, resolve, reject }
+      })
+    }
+
+    const onData = (chunk: Buffer | string): void => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      buffered = buffered.length === 0 ? Buffer.from(buf) : Buffer.concat([buffered, buf])
+      flushPendingRead()
+    }
+
+    const onError = (err: Error): void => {
+      fail(err)
+    }
+
+    const onTimeout = (): void => {
+      fail(new Error(`SOCKS handshake timed out after ${timeoutMs}ms`))
+    }
+
+    const onEnd = (): void => {
+      if (!settled)
+        fail(new Error('SOCKS proxy closed connection before handshake completed'))
+    }
+
+    const onClose = (): void => {
+      if (!settled)
+        fail(new Error('SOCKS proxy socket closed before handshake completed'))
+    }
+
+    socket.setTimeout(timeoutMs)
+    socket.on('data', onData)
+    socket.on('error', onError)
+    socket.on('timeout', onTimeout)
+    socket.on('end', onEnd)
+    socket.on('close', onClose)
 
     socket.connect({ port: proxy.port, host: proxy.host }, () => {
-      if (proxy.type === 5) {
-        this.connectSocks5(socket, callback)
-      }
-      else {
-        this.connectSocks4(socket, callback)
-      }
-    })
+      const handshake = proxy.type === 5
+        ? this.handshakeSocks5(socket, readExact)
+        : this.handshakeSocks4(socket, readExact)
 
-    socket.on('error', (err) => {
-      callback(err)
+      handshake.then(
+        () => succeed(),
+        (err: unknown) => fail(err instanceof Error ? err : new Error(String(err))),
+      )
     })
   }
 
   /**
-   * SOCKS4 connection handshake
+   * SOCKS4/4a handshake
    */
-  private connectSocks4(socket: Net.Socket, callback: (err: Error | null, info?: SocksClientEstablishedEvent) => void): void {
+  private async handshakeSocks4(
+    socket: Net.Socket,
+    readExact: (byteCount: number) => Promise<Buffer>,
+  ): Promise<void> {
     const { destination, proxy } = this.options
-
-    // SOCKS4 request format:
-    // +----+----+----+----+----+----+----+----+----+----+....+----+
-    // | VN | CD | DSTPORT |      DSTIP        | USERID       |NULL|
-    // +----+----+----+----+----+----+----+----+----+----+....+----+
-    //    1    1      2              4           variable       1
-
     const port = destination.port
     const userId = proxy.userId || ''
 
-    // Parse IP address
-    let ipBuffer: Buffer
-    if (this.isIPv4(destination.host)) {
-      const parts = destination.host.split('.').map(Number)
-      ipBuffer = Buffer.from(parts)
-    }
-    else {
-      // SOCKS4 doesn't support domain names, use SOCKS4a
-      ipBuffer = Buffer.from([0, 0, 0, 1]) // Special marker for SOCKS4a
-    }
+    const isV4 = this.isIPv4(destination.host)
+    const ipBuffer = isV4
+      ? Buffer.from(destination.host.split('.').map(Number))
+      : Buffer.from([0, 0, 0, 1]) // SOCKS4a marker
 
-    const request = Buffer.concat([
-      Buffer.from([0x04]), // VN (SOCKS version 4)
-      Buffer.from([0x01]), // CD (CONNECT command)
-      Buffer.from([(port >> 8) & 0xFF, port & 0xFF]), // DSTPORT (2 bytes)
-      ipBuffer, // DSTIP (4 bytes)
-      Buffer.from(userId), // USERID
-      Buffer.from([0x00]), // NULL terminator
+    const baseRequest = Buffer.concat([
+      Buffer.from([0x04, 0x01, (port >> 8) & 0xFF, port & 0xFF]),
+      ipBuffer,
+      Buffer.from(userId),
+      Buffer.from([0x00]),
     ])
 
-    // For SOCKS4a with domain name
-    if (!this.isIPv4(destination.host)) {
-      const domainBuffer = Buffer.concat([
-        request,
-        Buffer.from(destination.host),
-        Buffer.from([0x00]), // NULL terminator
-      ])
-      socket.write(domainBuffer)
-    }
-    else {
-      socket.write(request)
-    }
+    const payload = isV4
+      ? baseRequest
+      : Buffer.concat([baseRequest, Buffer.from(destination.host), Buffer.from([0x00])])
 
-    // Read response
-    socket.once('data', (data) => {
-      // SOCKS4 response format:
-      // +----+----+----+----+----+----+----+----+
-      // | VN | CD | DSTPORT |      DSTIP        |
-      // +----+----+----+----+----+----+----+----+
-      //    1    1      2              4
+    socket.write(payload)
 
-      if (data.length < 8) {
-        callback(new Error('Invalid SOCKS4 response'))
-        return
-      }
-
-      const status = data[1]
-      if (status !== 0x5A) {
-        // 0x5A = request granted
-        callback(new Error(`SOCKS4 connection failed with status: ${status}`))
-        return
-      }
-
-      callback(null, { socket })
-    })
+    const response = await readExact(8)
+    const status = response[1]
+    if (status !== 0x5A)
+      throw new Error(`SOCKS4 connection failed with status: ${status}`)
   }
 
   /**
-   * SOCKS5 connection handshake
+   * SOCKS5 handshake (method negotiation, optional RFC 1929 auth, CONNECT)
    */
-  private connectSocks5(socket: Net.Socket, callback: (err: Error | null, info?: SocksClientEstablishedEvent) => void): void {
+  private async handshakeSocks5(
+    socket: Net.Socket,
+    readExact: (byteCount: number) => Promise<Buffer>,
+  ): Promise<void> {
     const { destination, proxy } = this.options
 
-    // Step 1: Authentication method negotiation
-    let authMethods: number[]
-    if (proxy.userId && proxy.password) {
-      authMethods = [0x00, 0x02] // No auth and username/password auth
+    // Step 1: Greeting
+    const authMethods = proxy.userId && proxy.password ? [0x00, 0x02] : [0x00]
+    socket.write(Buffer.from([0x05, authMethods.length, ...authMethods]))
+
+    const greetingReply = await readExact(2)
+    if (greetingReply[0] !== 0x05)
+      throw new Error('Invalid SOCKS5 greeting response')
+
+    const selectedMethod = greetingReply[1]
+    if (selectedMethod === 0xFF)
+      throw new Error('No acceptable authentication methods')
+
+    // Step 2: Optional username/password authentication
+    if (selectedMethod === 0x02) {
+      const usernameBuf = Buffer.from(proxy.userId || '', 'utf8')
+      const passwordBuf = Buffer.from(proxy.password || '', 'utf8')
+      if (usernameBuf.length > 255 || passwordBuf.length > 255)
+        throw new Error('SOCKS5 credentials exceed maximum length of 255 bytes')
+
+      const authRequest = Buffer.concat([
+        Buffer.from([0x01, usernameBuf.length]),
+        usernameBuf,
+        Buffer.from([passwordBuf.length]),
+        passwordBuf,
+      ])
+      socket.write(authRequest)
+
+      const authReply = await readExact(2)
+      if (authReply[0] !== 0x01)
+        throw new Error('Invalid SOCKS5 auth response')
+      if (authReply[1] !== 0x00)
+        throw new Error('SOCKS5 authentication failed')
     }
-    else {
-      authMethods = [0x00] // No authentication
+    else if (selectedMethod !== 0x00) {
+      throw new Error(`Unsupported SOCKS5 authentication method: ${selectedMethod}`)
     }
 
-    const greeting = Buffer.from([
-      0x05, // SOCKS version
-      authMethods.length, // Number of auth methods
-      ...authMethods,
-    ])
-
-    socket.write(greeting)
-
-    socket.once('data', (data) => {
-      if (data.length < 2 || data[0] !== 0x05) {
-        callback(new Error('Invalid SOCKS5 greeting response'))
-        return
-      }
-
-      const selectedMethod = data[1]
-
-      if (selectedMethod === 0xFF) {
-        callback(new Error('No acceptable authentication methods'))
-        return
-      }
-
-      // Step 2: Authentication (if required)
-      if (selectedMethod === 0x02) {
-        this.authenticateSocks5(socket, callback)
-      }
-      else {
-        this.sendConnectRequest(socket, callback)
-      }
-    })
-  }
-
-  /**
-   * SOCKS5 username/password authentication
-   */
-  private authenticateSocks5(socket: Net.Socket, callback: (err: Error | null, info?: SocksClientEstablishedEvent) => void): void {
-    const { proxy } = this.options
-    const username = proxy.userId || ''
-    const password = proxy.password || ''
-
-    const authRequest = Buffer.concat([
-      Buffer.from([0x01]), // Auth version
-      Buffer.from([username.length]),
-      Buffer.from(username),
-      Buffer.from([password.length]),
-      Buffer.from(password),
-    ])
-
-    socket.write(authRequest)
-
-    socket.once('data', (data) => {
-      if (data.length < 2 || data[0] !== 0x01) {
-        callback(new Error('Invalid SOCKS5 auth response'))
-        return
-      }
-
-      if (data[1] !== 0x00) {
-        callback(new Error('SOCKS5 authentication failed'))
-        return
-      }
-
-      this.sendConnectRequest(socket, callback)
-    })
-  }
-
-  /**
-   * Send SOCKS5 CONNECT request
-   */
-  private sendConnectRequest(socket: Net.Socket, callback: (err: Error | null, info?: SocksClientEstablishedEvent) => void): void {
-    const { destination } = this.options
+    // Step 3: CONNECT request
     const port = destination.port
-
-    let addressBuffer: Buffer
     let addressType: number
+    let addressBuffer: Buffer
 
     if (this.isIPv4(destination.host)) {
-      // IPv4 address
       addressType = 0x01
-      const parts = destination.host.split('.').map(Number)
-      addressBuffer = Buffer.from(parts)
+      addressBuffer = Buffer.from(destination.host.split('.').map(Number))
     }
     else if (this.isIPv6(destination.host)) {
-      // IPv6 address
       addressType = 0x04
-      // Parse IPv6 (simplified)
-      const parts = destination.host.split(':')
-      const bytes: number[] = []
-      for (const part of parts) {
-        const value = Number.parseInt(part, 16)
-        bytes.push((value >> 8) & 0xFF, value & 0xFF)
-      }
-      addressBuffer = Buffer.from(bytes)
+      addressBuffer = encodeIPv6(destination.host)
     }
     else {
-      // Domain name
       addressType = 0x03
-      addressBuffer = Buffer.concat([
-        Buffer.from([destination.host.length]),
-        Buffer.from(destination.host),
-      ])
+      const hostBuf = Buffer.from(destination.host, 'utf8')
+      if (hostBuf.length > 255)
+        throw new Error('SOCKS5 destination hostname exceeds 255 bytes')
+      addressBuffer = Buffer.concat([Buffer.from([hostBuf.length]), hostBuf])
     }
 
     const request = Buffer.concat([
-      Buffer.from([
-        0x05, // SOCKS version
-        0x01, // CONNECT command
-        0x00, // Reserved
-        addressType, // Address type
-      ]),
+      Buffer.from([0x05, 0x01, 0x00, addressType]),
       addressBuffer,
-      Buffer.from([(port >> 8) & 0xFF, port & 0xFF]), // Port (2 bytes)
+      Buffer.from([(port >> 8) & 0xFF, port & 0xFF]),
     ])
-
     socket.write(request)
 
-    socket.once('data', (data) => {
-      if (data.length < 10 || data[0] !== 0x05) {
-        callback(new Error('Invalid SOCKS5 connect response'))
-        return
-      }
+    // Read variable-length SOCKS5 connect reply across arbitrary TCP chunks
+    const header = await readExact(4)
+    if (header[0] !== 0x05)
+      throw new Error('Invalid SOCKS5 connect response')
 
-      const status = data[1]
-      if (status !== 0x00) {
-        const errors: Record<number, string> = {
-          0x01: 'General SOCKS server failure',
-          0x02: 'Connection not allowed by ruleset',
-          0x03: 'Network unreachable',
-          0x04: 'Host unreachable',
-          0x05: 'Connection refused',
-          0x06: 'TTL expired',
-          0x07: 'Command not supported',
-          0x08: 'Address type not supported',
-        }
-        const errorMsg = status === undefined
-          ? 'No SOCKS5 status returned'
-          : errors[status as keyof typeof errors] || `Unknown error (${status})`
-        callback(new Error(`SOCKS5 connection failed: ${errorMsg}`))
-        return
-      }
+    const status = header[1]
+    const atyp = header[3]
 
-      callback(null, { socket })
-    })
+    // Drain BND.ADDR + BND.PORT according to ATYP
+    if (atyp === 0x01) {
+      await readExact(4 + 2)
+    }
+    else if (atyp === 0x04) {
+      await readExact(16 + 2)
+    }
+    else if (atyp === 0x03) {
+      const lenBuf = await readExact(1)
+      await readExact(lenBuf[0]! + 2)
+    }
+    else {
+      throw new Error(`Invalid SOCKS5 address type in reply: ${atyp}`)
+    }
+
+    if (status !== 0x00) {
+      const errors: Record<number, string> = {
+        0x01: 'General SOCKS server failure',
+        0x02: 'Connection not allowed by ruleset',
+        0x03: 'Network unreachable',
+        0x04: 'Host unreachable',
+        0x05: 'Connection refused',
+        0x06: 'TTL expired',
+        0x07: 'Command not supported',
+        0x08: 'Address type not supported',
+      }
+      const errorMsg = (status !== undefined ? errors[status] : undefined) || `Unknown error (${status})`
+      throw new Error(`SOCKS5 connection failed: ${errorMsg}`)
+    }
   }
 
   /**
@@ -323,9 +406,10 @@ export class SocksClient {
   }
 
   /**
-   * Check if string is a valid IPv6 address (simplified)
+   * Check if string is an IPv6 address literal
    */
   private isIPv6(address: string): boolean {
-    return address.includes(':') && address.split(':').length >= 3
+    const stripped = address.trim().replace(/^\[|\]$/g, '')
+    return stripped.includes(':')
   }
 }

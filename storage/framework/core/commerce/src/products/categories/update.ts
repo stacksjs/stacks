@@ -41,7 +41,7 @@ export async function update(id: number, data: CategoryWriteData): Promise<Categ
         ...data,
         ...parentUpdate,
         updated_at: formatDate(new Date()),
-      })
+      } as Record<string, unknown>)
       .where('id', '=', id)
       .returningAll()
       .executeTakeFirst()

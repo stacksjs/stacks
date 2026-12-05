@@ -623,7 +623,7 @@ export function useAuth(): AuthComposable {
     }
   }
 
-  async function register(user: AuthUser): Promise<RegisterResponse | RegisterError> {
+  async function register(payload: AuthUser): Promise<RegisterResponse | RegisterError> {
     const url = `${baseUrl}/register`
     const response = await fetch(url, {
       method: 'POST',
@@ -631,26 +631,48 @@ export function useAuth(): AuthComposable {
       headers: withCsrfHeader({
         'Content-Type': 'application/json',
       }),
-      body: JSON.stringify(user),
+      body: JSON.stringify(payload),
     })
 
     const data = await response.json() as RegisterResponse | RegisterError
 
-    if (isRegisterError(data)) {
+    if (!response.ok || isRegisterError(data)) {
       return data
     }
 
     if (isRegisterResponse(data)) {
       notifyAuthSession('changing')
       sessionEpoch++
-      token.value = data.token
+      const accessToken = data.token || (data as { access_token?: string }).access_token || ''
+      if (accessToken)
+        token.value = accessToken
       // RegisterAction returns the same OAuth2-shaped pack LoginAction does
       // (#2212). Storing the refresh token is what lets the session outlive
       // the access token's one-hour lifetime.
       const refreshed = (data as { refresh_token?: string }).refresh_token
       refreshToken.value = refreshed ?? ''
+      if (data.user && typeof data.user === 'object') {
+        applyUser(data.user)
+      }
+      else {
+        isAuthenticated.value = true
+      }
       notifyAuthSession('changed')
       return data
+    }
+
+    const maybeUser = (data as { user?: UserData }).user
+    if (maybeUser && typeof maybeUser === 'object') {
+      notifyAuthSession('changing')
+      sessionEpoch++
+      const maybeToken = (data as { token?: string, access_token?: string }).token
+        || (data as { access_token?: string }).access_token
+      if (typeof maybeToken === 'string' && maybeToken.length > 0)
+        token.value = maybeToken
+      const refreshed = (data as { refresh_token?: string }).refresh_token
+      refreshToken.value = refreshed ?? ''
+      applyUser(maybeUser)
+      notifyAuthSession('changed')
     }
 
     return data

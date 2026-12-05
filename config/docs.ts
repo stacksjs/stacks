@@ -523,6 +523,7 @@ const config: BunPressOptions = {
             { text: 'BugHQ', link: '/skills/domain/bughq' },
             { text: 'CommsHQ', link: '/skills/domain/commshq' },
             { text: 'LogHQ', link: '/skills/domain/loghq' },
+            { text: 'StatusHQ', link: '/skills/domain/statushq' },
             { text: 'Support', link: '/skills/domain/support' },
             { text: 'Licensing', link: '/skills/domain/licensing' },
           ],

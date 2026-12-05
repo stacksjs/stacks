@@ -1,11 +1,12 @@
 type UserModel = NonNullable<Awaited<ReturnType<typeof User.find>>>
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
-import { User } from '@stacksjs/orm'
+import { ormReady, User } from '@stacksjs/orm'
 import { verifyHash } from '@stacksjs/security'
 import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
 import { clientAddress, getCurrentRequest } from '@stacksjs/router'
+import { authCookieToken } from './cookie'
 import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
@@ -135,7 +136,7 @@ export function databaseSessionLifetimeMs(override?: number): number {
 export async function sessionLogin(
   email: string,
   password: string,
-  fingerprint?: { ip?: string | null, userAgent?: string | null },
+  fingerprint?: { ip?: string | null, userAgent?: string | null, previousSession?: string },
 ): Promise<{ user: UserModel, sessionId: string }> {
   // A misconfigured lifetime fails before any credential is checked.
   const lifetime = databaseSessionLifetimeMs()
@@ -166,6 +167,14 @@ export async function sessionLogin(
 
   await RateLimiter.resetAttempts(normalizedEmail)
 
+  // Mitigate session fixation: if the incoming request already carries a
+  // `session_id` cookie (e.g. a pre-login or previously authenticated session),
+  // revoke it before issuing the new session credential (matching
+  // `startBrowserSession()`).
+  const currentReq = getCurrentRequest()
+  const previousSession = fingerprint?.previousSession
+    ?? (currentReq ? (authCookieToken(currentReq, { name: 'session_id' }) ?? currentReq.cookie?.('session_id')) : undefined)
+
   const sessionId = generateSessionId()
   const expiresAt = new Date(Date.now() + lifetime)
   // Match renewal's representable deadline; MySQL TIMESTAMP would otherwise
@@ -182,6 +191,19 @@ export async function sessionLogin(
   let persisted: boolean | null
   try {
     persisted = await withVerifiedPassword(user.id!, hashToVerify, async () => {
+      if (previousSession && previousSession !== sessionId) {
+        try {
+          await sessionLogout(previousSession)
+        }
+        catch (err) {
+          // If a legacy app carries a `bs1_` cookie while only the `sessions`
+          // table exists (or vice versa), do not let an absent sibling table
+          // block login — re-throw any real revocation failure.
+          const msg = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err)
+          const missingTable = /^(?:no such table:|relation "[^"]+" does not exist|Table '[^']+' doesn't exist)/i.test(msg)
+          if (!missingTable) throw err
+        }
+      }
       await db.insertInto('sessions')
         .values({
           id: sessionId,
@@ -349,20 +371,86 @@ async function deleteObservedIdleSession(sessionId: string, userId: number, expi
   await cleanup.execute()
 }
 
-async function touchSessionActivity(sessionId: string, expiresAt: unknown, lastActivity: unknown): Promise<void> {
-  if ((config.auth?.idleTimeout ?? 0) <= 0 && !sessionId.startsWith('bs1:'))
-    return
+const DEFAULT_SESSION_TOUCH_INTERVAL_MS = 60_000
+
+/**
+ * Resolve the minimum age (in milliseconds) `last_activity` must reach before
+ * `touchSessionActivity()` issues an `UPDATE`. Defaults to 60 seconds so GET
+ * traffic does not contend on row writes on every request.
+ *
+ * Configurable via:
+ * - explicit `overrideMs` option
+ * - `config.auth.session.touchInterval` (ms) / `activityTouchInterval` (ms)
+ * - `AUTH_SESSION_TOUCH_INTERVAL_MS` (ms) or `AUTH_SESSION_TOUCH_INTERVAL` (seconds)
+ */
+export function resolveSessionTouchIntervalMs(overrideMs?: number): number {
+  if (overrideMs !== undefined) {
+    if (!Number.isFinite(overrideMs) || overrideMs < 0)
+      throw new TypeError('[auth] Session activity touch interval must be a non-negative number of milliseconds.')
+    return overrideMs
+  }
+
+  const sessionCfg = config.auth?.session as { touchInterval?: number, activityTouchInterval?: number } | undefined
+  const configured = sessionCfg?.touchInterval ?? sessionCfg?.activityTouchInterval
+  if (configured !== undefined && Number.isFinite(configured) && configured >= 0)
+    return configured
+
+  const envMs = process.env.AUTH_SESSION_TOUCH_INTERVAL_MS
+  if (envMs !== undefined && envMs.trim() !== '') {
+    const parsed = Number(envMs)
+    if (Number.isFinite(parsed) && parsed >= 0)
+      return parsed
+  }
+
+  const envSec = process.env.AUTH_SESSION_TOUCH_INTERVAL
+  if (envSec !== undefined && envSec.trim() !== '') {
+    const parsed = Number(envSec)
+    if (Number.isFinite(parsed) && parsed >= 0)
+      return parsed * 1000
+  }
+
+  return DEFAULT_SESSION_TOUCH_INTERVAL_MS
+}
+
+async function touchSessionActivity(
+  sessionId: string,
+  expiresAt: unknown,
+  lastActivity: unknown,
+  touchIntervalMs?: number,
+): Promise<boolean> {
+  const idleMs = config.auth?.idleTimeout ?? 0
+  if (idleMs <= 0 && !sessionId.startsWith('bs1:'))
+    return false
+
+  const baseIntervalMs = resolveSessionTouchIntervalMs(touchIntervalMs)
+  // Keep idle-timeout accuracy when an idle timeout shorter than 2x the touch
+  // debounce is configured so active users are never prematurely expired.
+  const effectiveIntervalMs = idleMs > 0
+    ? Math.min(baseIntervalMs, Math.floor(idleMs / 2))
+    : baseIntervalMs
+
+  const nowSec = Math.floor(Date.now() / 1000)
+  const lastSec = Number(lastActivity)
+  if (effectiveIntervalMs > 0 && Number.isFinite(lastSec) && lastSec > 0) {
+    const ageMs = (nowSec - lastSec) * 1000
+    if (ageMs < effectiveIntervalMs)
+      return false
+  }
 
   let touch = db.updateTable(sessionTable(sessionId))
-    .set({ last_activity: Math.floor(Date.now() / 1000) })
+    .set({ last_activity: nowSec })
     .where('id', '=', sessionId)
   touch = expiresAt == null ? touch.whereNull('expires_at') : touch.where('expires_at', '=', expiresAt)
   touch = lastActivity == null ? touch.whereNull('last_activity') : touch.where('last_activity', '=', lastActivity)
   await touch.execute()
+  return true
 }
 
 /** Get the authenticated user from a session ID. */
-export async function sessionUser(sessionId: string): Promise<UserModel | undefined> {
+export async function sessionUser(
+  sessionId: string,
+  options?: { touchIntervalMs?: number },
+): Promise<UserModel | undefined> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return undefined
   sessionId = identifier
@@ -394,12 +482,15 @@ export async function sessionUser(sessionId: string): Promise<UserModel | undefi
     }
 
     const userId = session.user_id as number
-    if (!await sessionOwnerExists(userId)) {
+    if (typeof User.find !== 'function')
+      await ormReady
+    const user = await User.find(userId)
+    if (!user) {
       await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
       return undefined
     }
-    await touchSessionActivity(sessionId, session.expires_at, session.last_activity)
-    return await User.find(userId)
+    await touchSessionActivity(sessionId, session.expires_at, session.last_activity, options?.touchIntervalMs)
+    return user
   }
   catch {
     // Sessions table may not exist
@@ -410,7 +501,10 @@ export async function sessionUser(sessionId: string): Promise<UserModel | undefi
 /**
  * Check if a session is authenticated.
  */
-export async function sessionCheck(sessionId: string): Promise<boolean> {
+export async function sessionCheck(
+  sessionId: string,
+  options?: { touchIntervalMs?: number },
+): Promise<boolean> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return false
   sessionId = identifier
@@ -443,7 +537,7 @@ export async function sessionCheck(sessionId: string): Promise<boolean> {
       return false
     }
 
-    await touchSessionActivity(sessionId, session.expires_at, session.last_activity)
+    await touchSessionActivity(sessionId, session.expires_at, session.last_activity, options?.touchIntervalMs)
 
     return true
   }

@@ -50,8 +50,37 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   return []
 }
 
-function escapeSqlLiteral(value: string): string {
+export function escapeSqlLiteral(value: string, dialect: 'sqlite' | 'postgres' | 'mysql' = 'sqlite'): string {
+  if (dialect === 'mysql')
+    return value.replace(/\\/g, '\\\\').replace(/'/g, '\'\'')
   return value.replace(/'/g, '\'\'')
+}
+
+export function quotePostgresIdent(ident: string): string {
+  return `"${ident.replace(/"/g, '""')}"`
+}
+
+export function quoteMysqlIdent(ident: string): string {
+  return `\`${ident.replace(/`/g, '``')}\``
+}
+
+export function buildMysqlDumpInvocation(cfg: {
+  name: string
+  host?: string
+  port?: number
+  username?: string
+  password?: string
+}): { cmd: string[], env: Record<string, string | undefined> } {
+  const args = ['--no-data', '--routines', '--triggers', '--compact']
+  if (cfg.host) args.push('-h', cfg.host)
+  if (cfg.port) args.push('-P', String(cfg.port))
+  if (cfg.username) args.push('-u', cfg.username)
+  args.push(cfg.name)
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...(cfg.password ? { MYSQL_PWD: cfg.password } : {}),
+  }
+  return { cmd: ['mysqldump', ...args], env }
 }
 
 function normalizeStatement(sql: string): string {
@@ -100,7 +129,7 @@ function dumpSqliteFromHandle(sqlite: BunSqlite): { ddlStatements: string[], tab
   if (hasMigrationsTable) {
     const cols = sqlite.query('PRAGMA table_info(migrations)').all() as Array<{ name: string }>
     const hasBatch = cols.some(c => c.name === 'batch')
-    const rows = hasBatch
+    const rows: Array<{ migration: string, batch?: number }> = hasBatch
       ? sqlite.query('SELECT migration, batch FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string, batch?: number }>
       : sqlite.query('SELECT migration FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string }>
     for (const row of rows) {
@@ -206,12 +235,12 @@ async function dumpPostgresSchema(): Promise<{ ddlStatements: string[], tableCou
       [tableName],
     )
     const colDefs = cols.map((c) => {
-      const parts = [`"${String(c.column_name)}"`, String(c.data_type).toUpperCase()]
+      const parts = [quotePostgresIdent(String(c.column_name)), String(c.data_type).toUpperCase()]
       if (String(c.is_nullable).toUpperCase() === 'NO') parts.push('NOT NULL')
       if (c.column_default != null) parts.push(`DEFAULT ${String(c.column_default)}`)
       return `  ${parts.join(' ')}`
     })
-    ddlStatements.push(`CREATE TABLE IF NOT EXISTS "${tableName}" (\n${colDefs.join(',\n')}\n);`)
+    ddlStatements.push(`CREATE TABLE IF NOT EXISTS ${quotePostgresIdent(tableName)} (\n${colDefs.join(',\n')}\n);`)
   }
 
   const indexes = await queryActiveDb(
@@ -231,13 +260,14 @@ async function dumpMysqlSchema(): Promise<{ ddlStatements: string[], tableCount:
 
   if (cfg?.name) {
     try {
-      const args = ['--no-data', '--routines', '--triggers', '--compact']
-      if (cfg.host) args.push('-h', cfg.host)
-      if (cfg.port) args.push('-P', String(cfg.port))
-      if (cfg.username) args.push('-u', cfg.username)
-      if (cfg.password) args.push(`-p${cfg.password}`)
-      args.push(cfg.name)
-      const proc = Bun.spawnSync(['mysqldump', ...args], { stdout: 'pipe', stderr: 'pipe' })
+      const { cmd, env } = buildMysqlDumpInvocation({
+        name: cfg.name,
+        host: cfg.host,
+        port: cfg.port,
+        username: cfg.username,
+        password: cfg.password,
+      })
+      const proc = Bun.spawnSync(cmd, { env, stdout: 'pipe', stderr: 'pipe' })
       if (proc.exitCode === 0) {
         const text = new TextDecoder().decode(proc.stdout).trim()
         if (text) {
@@ -259,7 +289,7 @@ async function dumpMysqlSchema(): Promise<{ ddlStatements: string[], tableCount:
   for (const t of tables) {
     const name = String(t.table_name ?? t.TABLE_NAME ?? '')
     if (!name) continue
-    const createRows = await queryActiveDb(`SHOW CREATE TABLE \`${name}\``)
+    const createRows = await queryActiveDb(`SHOW CREATE TABLE ${quoteMysqlIdent(name)}`)
     const createSql = createRows[0]?.['Create Table'] ?? createRows[0]?.['create table']
     if (createSql) ddlStatements.push(normalizeStatement(String(createSql)))
   }
@@ -309,7 +339,7 @@ function buildDumpContent(
   if (migrations.length > 0) {
     lines.push('-- Recorded Migrations')
     for (const m of migrations) {
-      const escaped = escapeSqlLiteral(m.migration)
+      const escaped = escapeSqlLiteral(m.migration, dialect)
       if (dialect === 'sqlite') {
         if (m.batch !== undefined)
           lines.push(`INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('${escaped}', ${m.batch});`)

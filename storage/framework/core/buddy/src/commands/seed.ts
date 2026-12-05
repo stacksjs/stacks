@@ -17,6 +17,7 @@ export function seed(buddy: CLI): void {
     .option('--only [models]', 'Comma-separated list of models to seed', { default: '' })
     .option('--except [models]', 'Comma-separated list of models to skip', { default: '' })
     .option('--only-seeders [seeders]', 'Comma-separated list of application seeder classes to run', { default: '' })
+    .option('--class [seeders]', 'Alias for --only-seeders: comma-separated list of application seeder classes to run', { default: '' })
     // Selecting a SET of seeders without naming each one. A deploy wants "the
     // cheap, idempotent ones", which is a property of the seeder and belongs
     // beside it — a name list in a deploy config goes stale the moment
@@ -40,7 +41,7 @@ export function seed(buddy: CLI): void {
     .option('--fresh', 'Truncate tables before seeding', { default: false })
     .option('--append', 'Add rows to tables that already have some, instead of skipping them', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: SeedOptions & { only?: string, except?: string, onlySeeders?: string, exceptSeeders?: string, tag?: string, skipModels?: boolean, skipApplicationSeeders?: boolean, includeDefaults?: boolean, allowProtected?: boolean, attachAccounts?: boolean, fresh?: boolean, append?: boolean, verbose?: boolean }) => {
+    .action(async (options: SeedOptions & { only?: string, except?: string, onlySeeders?: string, class?: string, exceptSeeders?: string, tag?: string, skipModels?: boolean, skipApplicationSeeders?: boolean, includeDefaults?: boolean, allowProtected?: boolean, attachAccounts?: boolean, fresh?: boolean, append?: boolean, verbose?: boolean }) => {
       log.debug('Running `buddy seed` ...', options)
 
       const perf = await intro('buddy seed')
@@ -66,11 +67,12 @@ export function seed(buddy: CLI): void {
             allowProtected: options.allowProtected,
             attachAccounts: options.attachAccounts,
           })
+      const onlySeedersList = list([options.onlySeeders, options.class].filter(Boolean).join(','))
       const applicationSummary = options.skipApplicationSeeders
         ? { total: 0, successful: 0, failed: 0, results: [], duration: 0 }
         : await runApplicationSeeders({
             verbose: options.verbose,
-            only: list(options.onlySeeders),
+            only: onlySeedersList,
             except: list(options.exceptSeeders),
             tags: list(options.tag),
           })

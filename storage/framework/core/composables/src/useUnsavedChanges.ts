@@ -76,11 +76,20 @@ export function useUnsavedChanges(
 
   const isEnabled = (): boolean => !cleanedUp.value && Boolean(toValue(enabledOption))
 
-  const isBlocked = computed<boolean>(() => {
+  const computeBlocked = (): boolean => {
     if (bypassNext.value || !isEnabled())
       return false
     return readDirty(isDirty)
-  }) as Ref<boolean>
+  }
+
+  const reactiveBlocked = computed<boolean>(computeBlocked) as Ref<boolean>
+  const isBlocked: Ref<boolean> = (typeof isDirty === 'function' || typeof enabledOption === 'function')
+    ? ({
+        get value(): boolean {
+          return computeBlocked()
+        },
+      } as Ref<boolean>)
+    : reactiveBlocked
 
   const onBeforeUnload = (event: Event): string | undefined => {
     if (!isEnabled())

@@ -19,10 +19,29 @@ import type {
 } from '@stacksjs/queue'
 import type { DiskName, FakeStorageDisk } from '@stacksjs/storage'
 import { afterEach } from 'bun:test'
-import { Http } from '@stacksjs/http'
-import { Notification, restoreNotifications as restoreNotificationsCore } from '@stacksjs/notifications'
-import { fake as fakeQueueCore, getFakeQueue, restore as restoreQueueCore } from '@stacksjs/queue'
-import { Storage } from '@stacksjs/storage'
+import { createRequire } from 'node:module'
+
+const lazyRequire = createRequire(import.meta.url)
+
+let _httpMod: typeof import('@stacksjs/http') | undefined
+function httpMod(): typeof import('@stacksjs/http') {
+  return _httpMod ??= lazyRequire('@stacksjs/http') as typeof import('@stacksjs/http')
+}
+
+let _notificationsMod: typeof import('@stacksjs/notifications') | undefined
+function notificationsMod(): typeof import('@stacksjs/notifications') {
+  return _notificationsMod ??= lazyRequire('@stacksjs/notifications') as typeof import('@stacksjs/notifications')
+}
+
+let _queueMod: typeof import('@stacksjs/queue') | undefined
+function queueMod(): typeof import('@stacksjs/queue') {
+  return _queueMod ??= lazyRequire('@stacksjs/queue') as typeof import('@stacksjs/queue')
+}
+
+let _storageMod: typeof import('@stacksjs/storage') | undefined
+function storageMod(): typeof import('@stacksjs/storage') {
+  return _storageMod ??= lazyRequire('@stacksjs/storage') as typeof import('@stacksjs/storage')
+}
 
 function registerAfterEach(fn: () => void): void {
   try {
@@ -55,6 +74,7 @@ export interface HttpFakeHandle {
 let httpIsFaked = false
 
 function createHttpFakeHandle(): HttpFakeHandle {
+  const { Http } = httpMod()
   const handle: HttpFakeHandle = {
     assertSent: predicate => Http.assertSent(predicate),
     assertNotSent: predicate => Http.assertNotSent(predicate),
@@ -82,7 +102,7 @@ function createHttpFakeHandle(): HttpFakeHandle {
  * automatically restore real HTTP behavior after each test.
  */
 export function httpFake(stubs?: FakeStubs): HttpFakeHandle {
-  Http.fake(stubs)
+  httpMod().Http.fake(stubs)
   httpIsFaked = true
   return createHttpFakeHandle()
 }
@@ -93,7 +113,7 @@ export function httpFake(stubs?: FakeStubs): HttpFakeHandle {
 export function restoreHttp(): void {
   if (!httpIsFaked)
     return
-  Http.restore()
+  httpMod().Http.restore()
   httpIsFaked = false
 }
 
@@ -109,6 +129,7 @@ let anyStorageFaked = false
  * `FakeStorageDisk`, automatically restored after each test.
  */
 export function storageFake(disk?: DiskName): FakeStorageDisk {
+  const { Storage } = storageMod()
   const diskName = disk ?? Storage.getDefaultDisk()
   const fakeDisk = Storage.fake(disk)
   trackedFakedDisks.add(diskName)
@@ -122,6 +143,7 @@ export function storageFake(disk?: DiskName): FakeStorageDisk {
  * Automatically restored after each test.
  */
 export function storagePersistentFake(disk?: DiskName): FakeStorageDisk {
+  const { Storage } = storageMod()
   const diskName = disk ?? Storage.getDefaultDisk()
   const fakeDisk = Storage.persistentFake(disk)
   trackedFakedDisks.add(diskName)
@@ -135,7 +157,7 @@ export function storagePersistentFake(disk?: DiskName): FakeStorageDisk {
  */
 export function restoreStorage(disk?: DiskName): void {
   if (disk !== undefined) {
-    Storage.restore(disk)
+    storageMod().Storage.restore(disk)
     trackedFakedDisks.delete(disk)
     if (trackedFakedDisks.size === 0)
       anyStorageFaked = false
@@ -145,7 +167,7 @@ export function restoreStorage(disk?: DiskName): void {
   if (!anyStorageFaked && trackedFakedDisks.size === 0)
     return
 
-  Storage.restore()
+  storageMod().Storage.restore()
   trackedFakedDisks.clear()
   anyStorageFaked = false
 }
@@ -161,7 +183,7 @@ let notificationsFaked = false
  * automatically restore after each test.
  */
 export function notificationFake(): NotificationFakeHandle {
-  const handle = Notification.fake()
+  const handle = notificationsMod().Notification.fake()
   notificationsFaked = true
   return {
     ...handle,
@@ -175,7 +197,7 @@ export function notificationFake(): NotificationFakeHandle {
 export function restoreNotifications(): void {
   if (!notificationsFaked)
     return
-  restoreNotificationsCore()
+  notificationsMod().restoreNotifications()
   notificationsFaked = false
 }
 
@@ -205,7 +227,7 @@ export interface BusFakeHandle {
 let busIsFaked = false
 
 function requireFakeQueue(): FakeQueue {
-  const queue = getFakeQueue()
+  const queue = queueMod().getFakeQueue()
   if (!queue) {
     throw new Error(
       'Queue/Bus fake assertion was called without busFake() / queueFake(). '
@@ -253,7 +275,7 @@ function createBusFakeHandle(): BusFakeHandle {
  * `fake()`, automatically restoring after each test.
  */
 export function busFake(): BusFakeHandle {
-  fakeQueueCore()
+  queueMod().fake()
   busIsFaked = true
   return createBusFakeHandle()
 }
@@ -272,7 +294,7 @@ export function queueFake(): BusFakeHandle {
 export function restoreBus(): void {
   if (!busIsFaked)
     return
-  restoreQueueCore()
+  queueMod().restore()
   busIsFaked = false
 }
 

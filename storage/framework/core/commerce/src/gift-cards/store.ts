@@ -33,9 +33,9 @@ export async function store(data: NewGiftCard): Promise<GiftCardJsonResponse | u
   const giftCardData = {
     ...data,
     ...giftCardDates(d),
-    current_balance: d.current_balance ?? d.initial_balance,
+    current_balance: data.current_balance ?? data.initial_balance,
     status: data.status || 'ACTIVE',
-    is_active: d.is_active ?? true,
+    is_active: data.is_active ?? true,
     uuid: randomUUIDv7(),
   }
 

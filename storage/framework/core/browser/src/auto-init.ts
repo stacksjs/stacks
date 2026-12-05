@@ -38,6 +38,10 @@ let isInitialized = false
  * browser auto-import manifest and its generated type declarations.
  */
 export function getBrowserAutoImports(): Record<string, unknown> {
+  const publicUtils: Record<string, unknown> = { ...Utils }
+  // Do not leak hardcoded SaaS marketing plans globally onto window.StacksBrowser
+  delete publicUtils.saas
+
   return {
     browserQuery,
     BrowserQueryBuilder,
@@ -48,7 +52,7 @@ export function getBrowserAutoImports(): Record<string, unknown> {
     createBrowserDb,
     createBrowserModel,
     isBrowser,
-    ...Utils,
+    ...publicUtils,
     ...Composables,
   }
 }

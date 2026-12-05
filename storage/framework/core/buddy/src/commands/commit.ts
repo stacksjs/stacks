@@ -1,7 +1,6 @@
 import type { CLI, FreshOptions } from '@stacksjs/types'
-import { runCommit } from '@stacksjs/actions'
+import { onUnknownSubcommand } from '@stacksjs/cli'
 import { log } from '@stacksjs/logging'
-import { onUnknownSubcommand } from "@stacksjs/cli"
 
 export function commit(buddy: CLI): void {
   const descriptions = {
@@ -16,6 +15,7 @@ export function commit(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: FreshOptions) => {
       log.debug('Running `buddy commit` ...', options)
+      const { runCommit } = await import('@stacksjs/actions')
       await runCommit(options)
     })
 

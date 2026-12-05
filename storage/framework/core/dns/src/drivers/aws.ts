@@ -17,36 +17,50 @@ import { path as p } from '@stacksjs/path'
 import { fs } from '@stacksjs/storage'
 import { Route53Client, Route53DomainsClient } from '@stacksjs/ts-cloud'
 
+export const ROUTE53_MAX_CHANGE_BATCH = 1000
+
 /**
- * Normalize a domain by stripping protocol and trailing slash
- * e.g., "https://stacksjs.com/" -> "stacksjs.com"
+ * Normalize a domain by stripping protocol, trailing slashes, and trailing dots
+ * e.g., "https://stacksjs.com./" -> "stacksjs.com"
  */
-function normalizeDomain(url: string | undefined): string | undefined {
+export function normalizeDomain(url: string | undefined): string | undefined {
   if (!url) return undefined
   return url
-    .replace(/^https?:\/\//, '') // Remove http:// or https://
-    .replace(/\/$/, '') // Remove trailing slash
+    .trim()
+    .replace(/^https?:\/\//i, '') // Remove http:// or https://
+    .replace(/\/+$/, '') // Remove trailing slashes
+    .replace(/\.+$/, '') // Remove trailing dots
+    .toLowerCase()
+}
+
+function normalizeNameserverName(ns: string): string {
+  return ns.trim().replace(/\.+$/, '').toLowerCase()
 }
 
 /**
  * Look up a hosted zone by domain name and delete all non-NS/SOA records.
+ * Chunks Route53 ChangeResourceRecordSets requests into batches of at most 1000 changes.
  * Returns the hosted zone object on success, or an error Result.
  */
-async function deleteRecordsForZone(
-  route53: InstanceType<typeof Route53Client>,
+export async function deleteRecordsForZone(
+  route53: Pick<InstanceType<typeof Route53Client>, 'listHostedZonesByName' | 'listResourceRecordSets' | 'changeResourceRecordSets'>,
   domainName: string,
 ): Promise<Result<{ Id: string }, Error>> {
+  const normalizedDomain = normalizeDomain(domainName)
+  if (!normalizedDomain)
+    return err(handleError(`Invalid domain name: ${domainName}`))
+
   // Look up the hosted zone by domain name
   const hostedZones = await route53.listHostedZonesByName({
-    DNSName: domainName,
+    DNSName: normalizedDomain,
   })
 
   if (!hostedZones || !hostedZones.HostedZones || hostedZones.HostedZones.length === 0)
-    return err(handleError(`No hosted zones found for domain: ${domainName}`))
+    return err(handleError(`No hosted zones found for domain: ${normalizedDomain}`))
 
-  const hostedZone = hostedZones.HostedZones.find((zone: any) => zone.Name === `${domainName}.`)
+  const hostedZone = hostedZones.HostedZones.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
   if (!hostedZone)
-    return err(handleError(`Hosted Zone not found for domain: ${domainName}`))
+    return err(handleError(`Hosted Zone not found for domain: ${normalizedDomain}`))
 
   // Fetch all record sets across all Route53 pages and filter out NS/SOA (which are required)
   const allRecordSets: any[] = []
@@ -71,36 +85,39 @@ async function deleteRecordsForZone(
   }
 
   if (allRecordSets.length === 0)
-    return err(handleError(`No DNS records found for domain: ${domainName}`))
+    return err(handleError(`No DNS records found for domain: ${normalizedDomain}`))
 
   const changes = allRecordSets
     .filter((rs: any) => rs.Type !== 'NS' && rs.Type !== 'SOA')
     .map((recordSet: any) => ({ Action: 'DELETE' as const, ResourceRecordSet: recordSet }))
 
   if (changes.length > 0) {
-    try {
-      await route53.changeResourceRecordSets({
-        HostedZoneId: hostedZone.Id,
-        ChangeBatch: { Changes: changes },
-      })
+    const failures: string[] = []
+    for (let i = 0; i < changes.length; i += ROUTE53_MAX_CHANGE_BATCH) {
+      const batch = changes.slice(i, i + ROUTE53_MAX_CHANGE_BATCH)
+      try {
+        await route53.changeResourceRecordSets({
+          HostedZoneId: hostedZone.Id,
+          ChangeBatch: { Changes: batch },
+        })
+      }
+      catch {
+        log.warn(`Batch delete failed (${batch.length} records), falling back to individual deletion`)
+        for (const change of batch) {
+          try {
+            await route53.changeResourceRecordSets({
+              HostedZoneId: hostedZone.Id,
+              ChangeBatch: { Changes: [change] },
+            })
+          }
+          catch (individualError: any) {
+            failures.push(`${change.ResourceRecordSet.Name} (${change.ResourceRecordSet.Type}): ${individualError.message}`)
+          }
+        }
+      }
     }
-    catch (batchError: any) {
-      log.warn(`Batch delete failed (${changes.length} records), falling back to individual deletion`)
-      const failures: string[] = []
-      for (const change of changes) {
-        try {
-          await route53.changeResourceRecordSets({
-            HostedZoneId: hostedZone.Id,
-            ChangeBatch: { Changes: [change] },
-          })
-        }
-        catch (individualError: any) {
-          failures.push(`${change.ResourceRecordSet.Name} (${change.ResourceRecordSet.Type}): ${individualError.message}`)
-        }
-      }
-      if (failures.length > 0) {
-        return err(handleError(`Failed to delete ${failures.length} DNS record(s):\n${failures.join('\n')}`))
-      }
+    if (failures.length > 0) {
+      return err(handleError(`Failed to delete ${failures.length} DNS record(s):\n${failures.join('\n')}`))
     }
   }
 
@@ -139,14 +156,15 @@ export async function deleteHostedZoneRecords(domainName: string): Promise<Resul
 export async function createHostedZone(
   domainName: string,
 ): Promise<Result<HostedZone | CreateHostedZoneResult | string | null, Error>> {
+  const normalizedDomain = normalizeDomain(domainName) ?? domainName
   const route53 = new Route53Client()
 
   // Check if the hosted zone already exists
   const existingHostedZones = await route53.listHostedZonesByName({
-    DNSName: domainName,
+    DNSName: normalizedDomain,
   })
 
-  const existingHostedZone = existingHostedZones.HostedZones?.find((zone: any) => zone.Name === `${domainName}.`)
+  const existingHostedZone = existingHostedZones.HostedZones?.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
 
   // if the hosted zone already exists, then return it
   if (existingHostedZone)
@@ -154,7 +172,7 @@ export async function createHostedZone(
 
   // Create the hosted zone
   const createHostedZoneOutput = await route53.createHostedZone({
-    Name: domainName,
+    Name: normalizedDomain,
     CallerReference: `${Date.now()}`,
   })
 
@@ -165,10 +183,11 @@ export async function createHostedZone(
 }
 
 function sanitizeNameserver(ns: string): string {
-  if (!/^[a-zA-Z0-9.-]+$/.test(ns)) {
+  const cleaned = ns.trim().replace(/\.+$/, '')
+  if (!/^[a-zA-Z0-9.-]+$/.test(cleaned)) {
     throw new Error(`Invalid nameserver value: ${ns}`)
   }
-  return ns
+  return cleaned
 }
 
 export function writeNameserversToConfig(nameservers: string[]): void {
@@ -190,19 +209,20 @@ export function writeNameserversToConfig(nameservers: string[]): void {
 
 export async function findHostedZone(domain: string): Promise<Result<string | null | undefined, Error>> {
   try {
+    const normalizedDomain = normalizeDomain(domain) ?? domain
     const route53 = new Route53Client()
     const { HostedZones } = await route53.listHostedZonesByName({
-      DNSName: domain,
+      DNSName: normalizedDomain,
     })
 
     if (!HostedZones || HostedZones.length === 0)
-      return err(handleError(`No hosted zones found for domain ${domain}`))
+      return err(handleError(`No hosted zones found for domain ${normalizedDomain}`))
 
     // The API returns hosted zones sorted by name in ASCII order,
     // so the desired hosted zone (if it exists) should be the first one in the list
     const hostedZone = HostedZones[0]
 
-    if (hostedZone && hostedZone.Name === `${domain}.`)
+    if (hostedZone && normalizeDomain(hostedZone.Name) === normalizedDomain)
       return ok(hostedZone.Id) as unknown as Result<string | null | undefined, Error>
 
     return ok(null) as unknown as Result<string | null | undefined, Error>
@@ -239,15 +259,16 @@ export async function getNameservers(domainName?: string): Promise<string[] | un
  * This works for any hosted zone, regardless of where the domain is registered
  */
 export async function getHostedZoneNameservers(domainName: string): Promise<string[]> {
-  log.debug('Getting hosted zone nameservers for domain:', domainName)
+  const normalizedDomain = normalizeDomain(domainName) ?? domainName
+  log.debug('Getting hosted zone nameservers for domain:', normalizedDomain)
 
   try {
     const route53 = new Route53Client()
     const hostedZones = await route53.listHostedZonesByName({
-      DNSName: domainName,
+      DNSName: normalizedDomain,
     })
 
-    const hostedZone = hostedZones.HostedZones?.find((zone: any) => zone.Name === `${domainName}.`)
+    const hostedZone = hostedZones.HostedZones?.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
 
     if (!hostedZone) {
       log.debug('No hosted zone found for domain:', domainName)
@@ -266,52 +287,73 @@ export async function getHostedZoneNameservers(domainName: string): Promise<stri
   }
 }
 
+export function nameserversEqual(a: readonly string[], b: readonly string[]): boolean {
+  const normalizedA = [...a].map(normalizeNameserverName).sort()
+  const normalizedB = [...b].map(normalizeNameserverName).sort()
+  return normalizedA.length === normalizedB.length && normalizedA.every((ns, i) => ns === normalizedB[i])
+}
+
 /**
  * Update nameservers for a domain registered via Route53 Domains
  * If the domain is not registered via Route53 (external domain), this will skip the update
  * and just write the hosted zone nameservers to config
  */
 export async function updateNameservers(
-  hostedZoneNameservers: string[],
+  hostedZoneNameservers: readonly string[],
   domainName?: string,
+  options?: {
+    getCurrentNameservers?: (domain?: string) => Promise<string[] | undefined>
+    updateDomainNameservers?: (params: { DomainName: string, Nameservers: Array<{ Name: string }> }) => Promise<unknown>
+    writeConfig?: (nameservers: string[]) => void
+  },
 ): Promise<boolean | undefined> {
   if (!domainName)
     domainName = config.app.url
 
   domainName = domainName ? normalizeDomain(domainName) : domainName
 
+  // Clone and normalize trailing dots so we never mutate the caller's array
+  const normalizedHostedZoneNameservers = hostedZoneNameservers.map(ns => ns.trim().replace(/\.+$/, ''))
+  const writeConfig = options?.writeConfig ?? writeNameserversToConfig
+
   // Get current nameservers from Route53 Domains (returns empty for external domains)
-  const domainNameservers = await getNameservers(domainName)
+  const domainNameservers = options?.getCurrentNameservers
+    ? await options.getCurrentNameservers(domainName)
+    : await getNameservers(domainName)
 
   // If we can't get domain nameservers, the domain is likely external (not registered via Route53)
   if (!domainNameservers || domainNameservers.length === 0) {
     log.debug('Domain is not registered via Route53 Domains - skipping automatic nameserver update')
-    writeNameserversToConfig(hostedZoneNameservers)
+    writeConfig(normalizedHostedZoneNameservers)
     return false
   }
 
-  // Check if nameservers need to be updated
-  if (JSON.stringify(domainNameservers.sort()) !== JSON.stringify(hostedZoneNameservers.sort())) {
+  // Check if nameservers need to be updated (without mutating either array)
+  if (!nameserversEqual(domainNameservers, normalizedHostedZoneNameservers)) {
     log.info('Updating your domain nameservers to match the ones in your hosted zone...')
-    log.debug('Hosted zone nameservers:', hostedZoneNameservers)
+    log.debug('Hosted zone nameservers:', normalizedHostedZoneNameservers)
     log.debug('Domain nameservers:', domainNameservers)
 
     try {
-      const route53Domains = new Route53DomainsClient()
+      const updateFn = options?.updateDomainNameservers
+        ?? (async (params: { DomainName: string, Nameservers: Array<{ Name: string }> }) => {
+          const route53Domains = new Route53DomainsClient()
+          await route53Domains.updateDomainNameservers(params)
+        })
 
-      await route53Domains.updateDomainNameservers({
+      await updateFn({
         DomainName: domainName!,
-        Nameservers: hostedZoneNameservers.map((ns: any) => ({ Name: ns })),
+        Nameservers: normalizedHostedZoneNameservers.map(ns => ({ Name: ns })),
       })
 
-      writeNameserversToConfig(hostedZoneNameservers)
+      writeConfig(normalizedHostedZoneNameservers)
 
       log.info('Nameservers updated.')
       return true
     }
     catch (error) {
       log.debug('Failed to update nameservers via Route53 Domains:', error)
-      writeNameserversToConfig(hostedZoneNameservers)
+      writeConfig(normalizedHostedZoneNameservers)
       return false
     }
   }
@@ -343,7 +385,7 @@ export async function hasUserDomainBeenAddedToCloud(domainName?: string): Promis
   if (!existingHostedZones || !existingHostedZones.HostedZones || existingHostedZones.HostedZones.length === 0)
     return false
 
-  const existingHostedZone = existingHostedZones.HostedZones.find((zone: any) => zone.Name === `${domainName}.`)
+  const existingHostedZone = existingHostedZones.HostedZones.find((zone: any) => normalizeDomain(zone.Name) === domainName)
 
   if (existingHostedZone) {
     log.debug('Hosted zone found:', existingHostedZone)

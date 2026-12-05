@@ -65,15 +65,16 @@ type DefinitionAttributes<TDef> = TDef extends { readonly attributes: infer TAtt
 
 type AttributeKeys<TDef> = keyof DefinitionAttributes<TDef> & string
 
-type PrimitiveType<TType> = TType extends 'string'
+type PrimitiveType<TType> = TType extends 'string' | 'text' | 'email' | 'varchar' | 'char' | 'uuid' | 'url' | 'slug' | 'time'
   ? string
-  : TType extends 'number' ? number
-    : TType extends 'boolean' ? boolean
+  : TType extends 'number' | 'integer' | 'int' | 'bigint' | 'float' | 'double' | 'decimal' | 'real' ? number
+    : TType extends 'boolean' | 'bool' ? boolean
       : TType extends 'date' ? Date
-        : TType extends 'json' ? Record<string, unknown>
-          : TType extends readonly (infer TValue)[] ? TValue
-            : TType extends Validator<infer TValue> ? TValue
-              : unknown
+        : TType extends 'datetime' | 'timestamp' ? Date | string
+          : TType extends 'json' | 'jsonb' ? Record<string, unknown>
+            : TType extends readonly (infer TValue)[] ? TValue
+              : TType extends Validator<infer TValue> ? TValue
+                : unknown
 
 type WidenDefault<TValue> = TValue extends string
   ? string

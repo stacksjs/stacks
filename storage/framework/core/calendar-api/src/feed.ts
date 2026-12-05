@@ -17,6 +17,8 @@ export interface CalendarFeedEvent {
   url?: string
   /** RFC 5545 RRULE value (no `RRULE:` prefix); clients expand it themselves. */
   rrule?: string
+  /** Excluded occurrence instants (RFC 5545 EXDATE). */
+  exdates?: Date[]
   /** Bump on every edit so clients pick the newer copy. */
   sequence?: number
   /** Last modification, for SEQUENCE tie-breaking. */
@@ -28,8 +30,10 @@ export interface CalendarFeedOptions {
   name: string
   /** Advisory IANA timezone for the calendar as a whole. */
   timezone?: string
-  /** Suggested refresh cadence. @default 'PT1H' */
+  /** Suggested refresh cadence (emitted as both REFRESH-INTERVAL and X-PUBLISHED-TTL). @default 'PT1H' */
   refreshInterval?: string
+  /** Optional explicit X-PUBLISHED-TTL override; defaults to refreshInterval ('PT1H'). */
+  publishedTtl?: string
   prodId?: string
   events: CalendarFeedEvent[]
 }
@@ -89,6 +93,19 @@ export function dateStamp(date: Date): string {
 }
 
 /**
+ * Compute the RFC 5545 exclusive end date for an all-day event whose `from` and
+ * `to` are inclusive calendar dates (e.g. Oct 12..Oct 13 -> Oct 14, same-day
+ * Oct 12..Oct 12 -> Oct 13).
+ */
+export function exclusiveAllDayEnd(from: Date, to: Date): Date {
+  const startUtc = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
+  const endUtc = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate())
+  const end = new Date(Math.max(startUtc, endUtc))
+  end.setUTCDate(end.getUTCDate() + 1)
+  return end
+}
+
+/**
  * A value that is not TEXT, so it cannot be escaped: a control character in it
  * is refused. A line break would end the property and start whatever follows,
  * in every subscriber's calendar.
@@ -135,7 +152,10 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
   if (options.timezone)
     lines.push(`X-WR-TIMEZONE:${escapeIcsText(options.timezone)}`)
 
-  lines.push(`REFRESH-INTERVAL;VALUE=DURATION:${structural('refreshInterval', options.refreshInterval ?? 'PT1H')}`)
+  const refreshInterval = structural('refreshInterval', options.refreshInterval ?? 'PT1H')
+  const publishedTtl = structural('publishedTtl', options.publishedTtl ?? refreshInterval)
+  lines.push(`REFRESH-INTERVAL;VALUE=DURATION:${refreshInterval}`)
+  lines.push(`X-PUBLISHED-TTL:${publishedTtl}`)
 
   for (const event of options.events) {
     lines.push('BEGIN:VEVENT')
@@ -145,10 +165,8 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 
     if (event.allDay) {
       lines.push(`DTSTART;VALUE=DATE:${dateStamp(event.start)}`)
-      // DTEND on all-day events is exclusive.
-      const end = new Date(event.end)
-      end.setUTCDate(end.getUTCDate() + 1)
-      lines.push(`DTEND;VALUE=DATE:${dateStamp(end)}`)
+      // DTEND on all-day events is exclusive per RFC 5545 §3.6.1.
+      lines.push(`DTEND;VALUE=DATE:${dateStamp(exclusiveAllDayEnd(event.start, event.end))}`)
     }
     else {
       lines.push(`DTSTART:${utcStamp(event.start)}`)
@@ -157,6 +175,12 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 
     if (event.rrule)
       lines.push(`RRULE:${structural('rrule', event.rrule, event.uid).replace(/^RRULE:/i, '')}`)
+    if (event.exdates?.length) {
+      if (event.allDay)
+        lines.push(`EXDATE;VALUE=DATE:${event.exdates.map(dateStamp).join(',')}`)
+      else
+        lines.push(`EXDATE:${event.exdates.map(utcStamp).join(',')}`)
+    }
     if (event.description)
       lines.push(`DESCRIPTION:${escapeIcsText(event.description)}`)
     if (event.location)
@@ -173,7 +197,7 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
   }
 
   lines.push('END:VCALENDAR')
-  return lines.map(foldIcsLine).join('\r\n')
+  return `${lines.map(foldIcsLine).join('\r\n')}\r\n`
 }
 
 /** Response headers for serving a feed at a stable URL. */

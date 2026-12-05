@@ -392,7 +392,7 @@ export function resolveDevWindowUrl(port: number, options: OpenDevWindowOptions 
 
   const configured = options.url || process.env.APP_URL
   if (!configured)
-    return `https://stacks.test`
+    return `http://localhost:${port}`
 
   const withProtocol = /^https?:\/\//.test(configured) ? configured : `https://${configured}`
   return new URL(withProtocol).toString().replace(/\/$/, '')
@@ -417,6 +417,16 @@ export function craftDevCommand(port: number, options: OpenDevWindowOptions = {}
   if (options.hideDockIcon) command.push('--hide-dock-icon')
   if (options.menubarOnly) command.push('--menubar-only')
   if (options.trayPopover) command.push('--tray-popover')
+  if (options.nativeSidebar) command.push('--native-sidebar')
+  if (options.sidebarWidth !== undefined) command.push('--sidebar-width', String(options.sidebarWidth))
+  if (options.sidebarConfig !== undefined) {
+    command.push(
+      '--sidebar-config',
+      typeof options.sidebarConfig === 'string'
+        ? options.sidebarConfig
+        : JSON.stringify(options.sidebarConfig),
+    )
+  }
 
   return command
 }

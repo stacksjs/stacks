@@ -41,8 +41,8 @@ export interface CommentablesTable {
   title: string
   body: string
   status: string
-  approved_at: number | null
-  rejected_at: number | null
+  approved_at: string | number | null
+  rejected_at: string | number | null
   commentables_id: number
   commentables_type: string
   user_id: number | null

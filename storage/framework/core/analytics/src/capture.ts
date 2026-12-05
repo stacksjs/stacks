@@ -1,17 +1,85 @@
 /**
- * First-party server-side pageview capture.
+ * First-party server-side pageview & custom event capture.
  *
  * The stx servers see every page GET; when `config.analytics.capturePageviews`
  * is on, each qualifying request becomes an `analytics_events` row
  * (name `pageview`, category `web`) - the data source the native
- * /analytics/pages, /referrers and /devices dashboards were built for but
- * never had. No script, no cookies, no fingerprinting: path, referrer host,
- * and a coarse device/browser classification from the user agent.
+ * /analytics/pages, /referrers and /devices dashboards were built for.
+ * No script, no cookies, no fingerprinting: path, UTM attribution params,
+ * referrer host, coarse device/browser classification, and optional daily
+ * rotating visitor hash.
  */
 
+import { createHmac } from 'node:crypto'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 
 const ASSET_EXT = /\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|txt|xml|json|webmanifest|mp[34]|webm|pdf|zip)$/i
+
+export const UTM_PARAM_KEYS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+] as const
+
+export type UtmParamKey = typeof UTM_PARAM_KEYS[number]
+export type UtmParams = Partial<Record<UtmParamKey, string>>
+
+/**
+ * Extract standard UTM attribution parameters from a URL while discarding all
+ * other query parameters (OAuth codes, session tokens, search terms).
+ */
+export function extractUtmParams(url: URL | string): UtmParams {
+  let parsed: URL
+  if (url instanceof URL) {
+    parsed = url
+  }
+  else {
+    try {
+      parsed = new URL(url, 'http://localhost')
+    }
+    catch {
+      return {}
+    }
+  }
+
+  const out: UtmParams = {}
+  for (const key of UTM_PARAM_KEYS) {
+    const raw = parsed.searchParams.get(key)?.trim()
+    if (raw)
+      out[key] = raw.slice(0, 255)
+  }
+  return out
+}
+
+function utcDayKey(date: Date | string = new Date()): string {
+  const parsed = date instanceof Date ? date : new Date(date)
+  const effective = Number.isFinite(parsed.getTime()) ? parsed : new Date()
+  return effective.toISOString().slice(0, 10)
+}
+
+/**
+ * Compute a privacy-preserving daily rotating visitor hash using HMAC-SHA256.
+ *
+ * - Zero cookies, zero cross-day tracking, zero reversible PII.
+ * - Deterministic within a single UTC day for the same IP + User-Agent + salt.
+ * - Rotates automatically on the next UTC day or whenever `dailySalt` rotates.
+ */
+export function dailyVisitorHash(
+  ip: string,
+  userAgent: string,
+  dailySalt: string,
+  date: Date | string = new Date(),
+): string {
+  if (!dailySalt || typeof dailySalt !== 'string')
+    throw new Error('[analytics] dailyVisitorHash() requires a non-empty dailySalt')
+
+  const day = utcDayKey(date)
+  return createHmac('sha256', dailySalt)
+    .update(`${day}|${ip.trim()}|${userAgent.trim()}`)
+    .digest('hex')
+}
 
 /** Should this request count as a pageview? Pure, testable. */
 export function isPageviewRequest(method: string, pathname: string, headers: Headers): boolean {
@@ -77,12 +145,23 @@ export function referrerHost(referrer: string | null, ownHost: string): string |
   }
 }
 
+export interface RecordPageviewOptions {
+  /** Optional daily rotating salt to compute a cookie-free `visitorHash`. */
+  dailySalt?: string
+  /** Optional client IP override (defaults to `x-forwarded-for` / `x-real-ip`). */
+  ip?: string
+  /** Injectable database client (defaults to `@stacksjs/database/runtime` `db`). */
+  db?: typeof db
+  /** Injectable clock for testing. */
+  now?: Date
+}
+
 /**
  * Record one pageview. Fire-and-forget from the serving hot path - callers
  * do `void recordPageview(...)`; a failed insert loses one statistic, never
  * a page render.
  */
-export async function recordPageview(req: Request): Promise<void> {
+export async function recordPageview(req: Request, options: RecordPageviewOptions = {}): Promise<void> {
   try {
     const url = new URL(req.url)
     if (!isPageviewRequest(req.method, url.pathname, req.headers))
@@ -90,7 +169,8 @@ export async function recordPageview(req: Request): Promise<void> {
 
     const agent = req.headers.get('user-agent') ?? ''
     const { device, browser } = classifyAgent(agent)
-    const now = sqlDateTime(new Date())
+    const nowDate = options.now ?? new Date()
+    const now = sqlDateTime(nowDate)
     // The site's own host. Behind rpx the URL carries the upstream address
     // rpx connects to and the site's host arrives on X-Forwarded-Host, so the
     // self-referral check has to use this too: against the upstream address,
@@ -102,19 +182,35 @@ export async function recordPageview(req: Request): Promise<void> {
     const path = url.pathname.slice(0, 2048)
     const rawReferrer = referrerHost(req.headers.get('referer'), host)
     const referrer = rawReferrer ? rawReferrer.slice(0, 255) : null
+    const utm = extractUtmParams(url)
 
-    await db
+    let visitorHash: string | undefined
+    if (options.dailySalt) {
+      const clientIp = options.ip
+        ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+        ?? req.headers.get('x-real-ip')?.trim()
+        ?? ''
+      if (clientIp)
+        visitorHash = dailyVisitorHash(clientIp, agent, options.dailySalt, nowDate)
+    }
+
+    const properties: Record<string, unknown> = {
+      host,
+      referrer,
+      device,
+      browser,
+      ...utm,
+      ...(visitorHash ? { visitorHash } : {}),
+    }
+
+    const targetDb = options.db ?? db
+    await targetDb
       .insertInto('analytics_events')
       .values({
         name: 'pageview',
         category: 'web',
         path,
-        properties: JSON.stringify({
-          host,
-          referrer,
-          device,
-          browser,
-        }),
+        properties: JSON.stringify(properties),
         created_at: now,
         updated_at: now,
       } as never)
@@ -122,5 +218,112 @@ export async function recordPageview(req: Request): Promise<void> {
   }
   catch {
     // Analytics must never take a page down.
+  }
+}
+
+export interface TrackEventInput {
+  /** Event name (e.g. `'signup'`, `'checkout_completed'`, `'download'`). */
+  name: string
+  /** Optional grouping category. Defaults to `'custom'`. */
+  category?: string
+  /** Arbitrary JSON-serializable event metadata. */
+  properties?: Record<string, unknown>
+  /** Page or request URL; path and UTM parameters are extracted automatically. */
+  url?: string
+  /** Optional referrer URL or host. */
+  referrer?: string | null
+  /** Optional daily rotating visitor hash (from `dailyVisitorHash()`). */
+  visitorHash?: string
+  /** Optional numeric value (only written when explicitly provided). */
+  value?: number
+  /** Optional 3-letter currency code (only written when explicitly provided). */
+  currency?: string
+  /** Optional event timestamp (defaults to `new Date()`). */
+  timestamp?: Date | string
+}
+
+export interface TrackEventOptions {
+  /** Injectable database client (defaults to `@stacksjs/database/runtime` `db`). */
+  db?: typeof db
+}
+
+/**
+ * Record a server-side custom analytics event in `analytics_events`.
+ *
+ * Extracts `path` and UTM attribution parameters from `url` (while stripping
+ * non-UTM query parameters), merges custom `properties`, `referrer`, and
+ * `visitorHash`, and never throws if the database write fails.
+ */
+export async function trackEvent(input: TrackEventInput, options: TrackEventOptions = {}): Promise<boolean> {
+  try {
+    const name = typeof input.name === 'string' ? input.name.trim().slice(0, 100) : ''
+    if (!name)
+      return false
+
+    const category = (typeof input.category === 'string' && input.category.trim() ? input.category.trim() : 'custom').slice(0, 50)
+    const eventDate = input.timestamp instanceof Date
+      ? input.timestamp
+      : input.timestamp
+        ? new Date(input.timestamp)
+        : new Date()
+    const now = sqlDateTime(Number.isFinite(eventDate.getTime()) ? eventDate : new Date())
+
+    let path: string | null = null
+    let host: string | undefined
+    let utm: UtmParams = {}
+    if (input.url) {
+      try {
+        const parsed = new URL(input.url, 'http://localhost')
+        path = parsed.pathname.slice(0, 2048)
+        if (/^https?:\/\//i.test(input.url))
+          host = parsed.host.slice(0, 255)
+        utm = extractUtmParams(parsed)
+      }
+      catch {
+        path = input.url.split('?')[0]?.slice(0, 2048) ?? null
+      }
+    }
+
+    let referrer: string | null | undefined
+    if (input.referrer) {
+      referrer = host
+        ? referrerHost(input.referrer, host)
+        : (() => {
+            try { return new URL(input.referrer).host.toLowerCase().slice(0, 255) }
+            catch { return input.referrer.slice(0, 255) }
+          })()
+    }
+
+    const properties: Record<string, unknown> = {
+      ...(input.properties ?? {}),
+      ...utm,
+      ...(host ? { host } : {}),
+      ...(referrer !== undefined && referrer !== null ? { referrer } : {}),
+      ...(input.visitorHash ? { visitorHash: input.visitorHash } : {}),
+    }
+
+    const row: Record<string, unknown> = {
+      name,
+      category,
+      path,
+      properties: JSON.stringify(properties),
+      created_at: now,
+      updated_at: now,
+    }
+    if (typeof input.value === 'number' && Number.isFinite(input.value))
+      row.value = input.value
+    if (typeof input.currency === 'string' && input.currency.trim())
+      row.currency = input.currency.trim().slice(0, 3).toUpperCase()
+
+    const targetDb = options.db ?? db
+    await targetDb
+      .insertInto('analytics_events')
+      .values(row as never)
+      .execute()
+
+    return true
+  }
+  catch {
+    return false
   }
 }

@@ -338,4 +338,13 @@ export interface ConfiguredAIClient {
     schema: Record<string, unknown>,
     options?: GenerateObjectOptions,
   ) => Promise<{ data: T, result: AIResult }>
+  stream: (
+    promptOrMessages: string | AIMessage[],
+    options?: ChatCompletionOptions & { system?: string },
+  ) => AsyncGenerator<string, AIResult, undefined>
+  streamEvents: (
+    promptOrMessages: string | AIMessage[],
+    options?: ChatCompletionOptions & { system?: string },
+  ) => AsyncGenerator<AIStreamEvent, void, undefined>
+  runAgent: (options: import('./agent').RunAgentOptions extends infer R ? Omit<R, 'client'> : never) => Promise<import('./agent').AgentRunResult>
 }

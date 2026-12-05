@@ -21,14 +21,43 @@ export interface InboundSmsResult {
   reply?: string
 }
 
-export function normalizePhone(raw: string): string {
-  const digits = raw.replace(/[^\d+]/g, '')
-  // Normalize bare US 10-digit to E.164 so 'STOP' from (310) 555-0199 and
-  // +13105550199 land on one row.
-  if (/^\d{10}$/.test(digits))
-    return `+1${digits}`
-  if (/^1\d{10}$/.test(digits))
+export function normalizePhone(raw: string, defaultCountryCode?: string): string {
+  const trimmed = raw.trim().replace(/^(?:whatsapp|tel|sms):/i, '').trim()
+  if (!trimmed)
+    return ''
+
+  const hasLeadingPlus = trimmed.startsWith('+')
+  const digits = trimmed.replace(/\D/g, '')
+  if (!digits)
+    return ''
+
+  // Explicit international prefix (+<country><number>)
+  if (hasLeadingPlus)
     return `+${digits}`
+
+  // International 00-prefixed dialing (e.g. 0044 7911 123456 -> +447911123456)
+  if (digits.startsWith('00') && digits.length >= 9)
+    return `+${digits.slice(2)}`
+
+  // Explicit default country code (strip optional single leading trunk '0')
+  if (defaultCountryCode) {
+    const cc = defaultCountryCode.replace(/^\+/, '').replace(/\D/g, '')
+    if (cc) {
+      const local = digits.startsWith('0') && digits.length > 6 ? digits.slice(1) : digits
+      return `+${cc}${local}`
+    }
+  }
+
+  // Normalize bare US 10-digit and 11-digit 1-prefixed numbers to E.164
+  if (digits.length === 10)
+    return `+1${digits}`
+  if (digits.length === 11 && digits.startsWith('1'))
+    return `+${digits}`
+
+  // Bare international E.164 without leading '+' (e.g. Vonage msisdn '447700900000' or '491701234567')
+  if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0'))
+    return `+${digits}`
+
   return digits
 }
 

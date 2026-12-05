@@ -1,3 +1,5 @@
+import { CSRF_COOKIE_NAME, readCsrfToken } from '../composables/csrf'
+
 /**
  * Loose payload type for `Fetch.{get,post,patch,put,destroy}`.
  *
@@ -20,15 +22,15 @@ interface ApiFetch {
   put: (url: string, params?: Params, header?: Headers) => Promise<FetchResponse>
   setToken: (authToken: string) => void
   baseURL: '/' | string
-  loading: boolean
+  readonly loading: boolean
   token: string
 }
 
-type FetchResponse = string | Blob | ArrayBuffer | ReadableStream<Uint8Array> | object
+type FetchResponse = string | Blob | ArrayBuffer | ReadableStream<Uint8Array> | object | null
 
-let loading = false
+let activeRequests = 0
 let token = ''
-const baseURL = '/'
+let baseURL = '/'
 
 function appendParam(search: URLSearchParams, key: string, value: unknown): void {
   if (value === undefined || value === null)
@@ -74,19 +76,76 @@ function isAuthTarget(url: string): boolean {
   }
 }
 
-function applyAuth(url: string, headers?: Headers): Headers {
+function readCookieByName(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie)
+    return null
+
+  for (const part of document.cookie.split(';')) {
+    const separator = part.indexOf('=')
+    if (separator === -1)
+      continue
+    if (part.slice(0, separator).trim() !== name)
+      continue
+    const value = part.slice(separator + 1).trim()
+    return value ? decodeURIComponent(value) : null
+  }
+
+  return null
+}
+
+function readMetaCsrfToken(): string | null {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function')
+    return null
+  const meta = document.querySelector('meta[name="csrf-token"]')
+  const content = meta?.getAttribute('content')?.trim()
+  return content || null
+}
+
+function applyAuthAndCsrf(method: string, url: string, headers?: Headers): Headers {
   const h = new Headers(headers)
-  if (token && !h.has('Authorization') && isAuthTarget(url))
+  const sameTarget = isAuthTarget(url)
+  if (token && !h.has('Authorization') && sameTarget)
     h.set('Authorization', `Bearer ${token}`)
+
+  const isMutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+  if (isMutating && sameTarget && !h.has(CSRF_COOKIE_NAME) && !h.has('X-XSRF-TOKEN')) {
+    const csrfCookie = readCsrfToken()
+    if (csrfCookie) {
+      h.set(CSRF_COOKIE_NAME, csrfCookie)
+    }
+    else {
+      const xsrfCookie = readCookieByName('XSRF-TOKEN')
+      if (xsrfCookie) {
+        h.set('X-XSRF-TOKEN', xsrfCookie)
+      }
+      else {
+        const metaToken = readMetaCsrfToken()
+        if (metaToken)
+          h.set('X-CSRF-TOKEN', metaToken)
+      }
+    }
+  }
+
   return h
 }
 
 async function parseBody(response: Response): Promise<FetchResponse> {
+  if (response.status === 204 || response.status === 205 || response.status === 304)
+    return null
+  if (response.headers.get('content-length') === '0')
+    return null
+
   const contentType = response.headers.get('content-type') ?? ''
-  if (contentType.includes('application/json'))
-    return await response.json()
+  if (contentType.includes('application/json')) {
+    const text = await response.text()
+    if (!text.trim())
+      return null
+    return JSON.parse(text)
+  }
   if (contentType.startsWith('text/') || contentType.includes('xml'))
     return await response.text()
+  if (response.body === null)
+    return null
   return await response.blob()
 }
 
@@ -98,7 +157,7 @@ async function request(
 ): Promise<FetchResponse> {
   const sendsBody = method !== 'GET' && method !== 'DELETE'
   const finalUrl = sendsBody ? buildUrl(url) : buildUrl(url, params)
-  const finalHeaders = applyAuth(finalUrl, headers)
+  const finalHeaders = applyAuthAndCsrf(method, finalUrl, headers)
   const init: RequestInit = { method, headers: finalHeaders }
 
   if (sendsBody && params !== undefined) {
@@ -107,8 +166,7 @@ async function request(
     init.body = JSON.stringify(params)
   }
 
-  if (sendsBody)
-    loading = true
+  activeRequests++
 
   try {
     const response = await fetch(finalUrl, init)
@@ -122,8 +180,7 @@ async function request(
     return await parseBody(response)
   }
   finally {
-    if (sendsBody)
-      loading = false
+    activeRequests = Math.max(0, activeRequests - 1)
   }
 }
 
@@ -157,8 +214,20 @@ export const Fetch: ApiFetch = {
   patch,
   put,
   destroy,
-  baseURL,
-  token,
   setToken,
-  loading,
+  get baseURL() {
+    return baseURL
+  },
+  set baseURL(value: string) {
+    baseURL = value
+  },
+  get token() {
+    return token
+  },
+  set token(value: string) {
+    token = value
+  },
+  get loading() {
+    return activeRequests > 0
+  },
 }

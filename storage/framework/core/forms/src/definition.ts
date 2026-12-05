@@ -12,17 +12,20 @@ function parseJson<T>(raw: unknown, fallback: T): T {
     : fallback
 }
 
-/** Nested JSON must have the shapes the renderer and validator actually consume. */
-function validField(field: FormFieldDefinition): boolean {
-  const options = field.options
-  if (options.choices !== undefined && (!Array.isArray(options.choices) || !options.choices.every(choice => choice !== null && typeof choice === 'object' && typeof choice.label === 'string' && typeof choice.value === 'string'))) return false
-  if (options.accept !== undefined && (!Array.isArray(options.accept) || !options.accept.every(type => typeof type === 'string'))) return false
-  const conditions = field.conditions
+function validCondition(conditions: FieldConditions | null | undefined): boolean {
   if (!conditions) return true
   return ['show', 'hide'].includes(conditions.action) && ['all', 'any'].includes(conditions.logic)
     && Array.isArray(conditions.rules) && conditions.rules.every(rule => rule !== null && typeof rule === 'object' && typeof rule.field === 'string'
       && ['eq', 'neq', 'contains', 'gt', 'lt', 'empty', 'not_empty'].includes(rule.op)
       && (rule.value === undefined || typeof rule.value === 'string' || typeof rule.value === 'number'))
+}
+
+/** Nested JSON must have the shapes the renderer and validator actually consume. */
+function validField(field: FormFieldDefinition): boolean {
+  const options = field.options
+  if (options.choices !== undefined && (!Array.isArray(options.choices) || !options.choices.every(choice => choice !== null && typeof choice === 'object' && typeof choice.label === 'string' && typeof choice.value === 'string'))) return false
+  if (options.accept !== undefined && (!Array.isArray(options.accept) || !options.accept.every(type => typeof type === 'string'))) return false
+  return validCondition(field.conditions)
 }
 
 function isSafeRedirectUrl(value: string): boolean {
@@ -52,6 +55,18 @@ function validSettings(settings: FormSettings): boolean {
   }
   if (settings.payment !== undefined && (!settings.payment || typeof settings.payment !== 'object'
     || !['fixed', 'user_amount', 'field_sum'].includes(settings.payment.mode))) return false
+  if (settings.maxSubmissions !== undefined && (typeof settings.maxSubmissions !== 'number' || !Number.isInteger(settings.maxSubmissions) || settings.maxSubmissions < 0)) return false
+  if (settings.preventDuplicateEmail !== undefined && typeof settings.preventDuplicateEmail !== 'boolean') return false
+  if (settings.steps !== undefined) {
+    if (!Array.isArray(settings.steps) || !settings.steps.every(step =>
+      step !== null && typeof step === 'object'
+      && typeof step.id === 'string' && typeof step.title === 'string'
+      && (step.description === undefined || typeof step.description === 'string')
+      && Array.isArray(step.fields) && step.fields.every(name => typeof name === 'string')
+      && validCondition(step.condition),
+    ))
+      return false
+  }
   return true
 }
 
@@ -126,6 +141,7 @@ export async function loadFormByUuid(uuid: string, siteId: number | null): Promi
     status: (['draft', 'active', 'closed'].includes(form.status) ? form.status : 'draft') as FormDefinition['status'],
     settings,
     fields: resolvedFields,
+    ...(settings.steps ? { steps: settings.steps } : {}),
   }
 }
 
@@ -135,6 +151,7 @@ export async function loadFormByUuid(uuid: string, siteId: number | null): Promi
  * must show).
  */
 export function publicDefinition(form: FormDefinition): PublicFormDefinition {
+  const steps = form.steps ?? form.settings.steps
   return {
     uuid: form.uuid,
     name: form.name,
@@ -166,5 +183,6 @@ export function publicDefinition(form: FormDefinition): PublicFormDefinition {
         },
         conditions: field.conditions,
       })),
+    ...(steps ? { steps } : {}),
   }
 }

@@ -38,7 +38,9 @@ import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPrevi
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, derivePreviewConfig, previewDomain, previewPort, previewTarget } from './preview-deploy'
 import type { SshTarget } from './deploy-ssh-target'
-import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, remoteExecOptions, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget } from './deploy-ssh-target'
+import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, planFleetRollingDeploy, remoteExecOptions, resolveSshFleetTargets, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget, verifyCutoverHealthWithRollback } from './deploy-ssh-target'
+
+export { planFleetRollingDeploy, resolveSshFleetTargets, verifyCutoverHealthWithRollback }
 import type { BoxRemote } from './deploy-box-pipeline'
 import { awsBoxDeployProblem, awsCredentialSource, awsSameBoxMailMessage, driverBoxRemote, resolveDeploymentMode, resolveDeployPipeline, sshBoxRemote, usesBoxPipeline } from './deploy-box-pipeline'
 
@@ -2283,6 +2285,19 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
     }
 
     sshTarget = resolved
+
+    const fleet = resolveSshFleetTargets(tsCloudConfig)
+    if (fleet.all.length > 1) {
+      const plan = planFleetRollingDeploy(fleet)
+      log.info(`SSH fleet resolved: ${fleet.all.length} host(s) across ${plan.batches.length} rolling batch(es) (app:${fleet.byRole.app.length}, web:${fleet.byRole.web.length}, worker:${fleet.byRole.worker.length}, cron:${fleet.byRole.cron.length}).`)
+      for (const hostTarget of fleet.all) {
+        if (hostTarget.identityFile && !existsSync(hostTarget.identityFile)) {
+          log.error(`SSH private key not found for ${hostTarget.host} (${hostTarget.role}) at ${hostTarget.identityFile}.`)
+          log.info('Fix ssh.hosts[].privateKeyPath in config/cloud.ts, or set TS_CLOUD_SSH_KEY.')
+          process.exit(ExitCode.FatalError)
+        }
+      }
+    }
 
     // A key named in config that is not on disk fails much later, inside a
     // remote command, as a bare "Permission denied (publickey)". Say it here.
@@ -6131,7 +6146,7 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
  * preview is derived in `preview-deploy.ts`; this finds the box, picks the
  * port, deploys through the ordinary attach path, and undoes it on removal.
  */
-async function runPreviewCommand(name: string, options: { base?: string, verbose?: boolean }, action: 'deploy' | 'remove'): Promise<void> {
+export async function runPreviewCommand(name: string, options: { base?: string, verbose?: boolean }, action: 'deploy' | 'remove'): Promise<void> {
   const base = resolveDeploymentEnvironment({ option: options.base }) as 'production' | 'staging' | 'development'
   if (action === 'deploy')
     await assertPublicationAllowed({ cwd: p.projectPath(), channel: 'preview' })
@@ -6375,7 +6390,64 @@ export function deploy(buddy: CLI): void {
     verbose: 'Enable verbose output',
   }
 
-  const deployToEnvironment = withDeployNotification(
+  buddy
+    .command('deploy [env]', descriptions.deploy)
+    .option('--domain <domain>', descriptions.domain, { default: undefined })
+    .option('--env-file <file>', 'Deploy with only this runtime environment file', { default: undefined })
+    .option('--retire-domains <domains>', 'Explicitly retire omitted gateway hostnames (comma-separated)', { default: undefined })
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--prod', descriptions.production, { default: false })
+    .option('--dev', descriptions.development, { default: false })
+    .option('--yes', descriptions.yes, { default: false })
+    .option('--site <name>', 'Deploy only this one site to the existing server (multi-tenant surgical add)', { default: undefined })
+    .option('--staging', descriptions.staging, { default: false })
+    .option('--dry-run', 'Preview the deployment and change nothing', { default: false })
+    .option('--plan', 'List the sites, services and infrastructure the deployment would provision and ship, and change nothing', { default: false })
+    .option('--hold-dns', 'Ship and start the release without publishing DNS, TLS, CDN or mail records (bring a new server up before a cutover)', { default: false })
+    .option('--docker', 'Also build an OCI image with pantry (native, no Docker daemon) and push it to the pantry registry', { default: false })
+    .option('-J, --json', 'Emit a machine-readable deployment preview', { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action((envArg: string | undefined, options: DeployOptions) => runDeployAction(envArg, options))
+
+  buddy
+    .command('deploy:rollback [site]', 'Roll back a deployment to a preserved release')
+    .option('--env <environment>', 'Environment to roll back', { default: 'production' })
+    .option('--to <release>', 'Preserved release id to activate', { default: undefined })
+    .option('--dry-run', 'Preview the rollback without changing the active release', { default: false })
+    .option('--all', 'Every configured site, instead of one', { default: false })
+    .option('--only-if-live <release>', 'Only roll back a site whose live release is this commit (what a failed deploy switched)', { default: undefined })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (site: string | undefined, options: DeployRollbackOptions) => {
+      const exitCode = await runDeployRollback(site, options)
+      if (exitCode !== ExitCode.Success)
+        process.exit(exitCode)
+    })
+
+  buddy
+    .command('deploy:preview <name>', 'Deploy or remove a preview (e.g. pr-123) as its own tenant on the app\'s box, at <name>.<preview domain>')
+    .option('--base <environment>', 'The environment whose box the preview runs on', { default: 'production' })
+    .option('--remove', 'Remove the preview from the app\'s box: its services, gateway route, certificate, files, and DNS records', { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .example('buddy deploy:preview pr-123')
+    .example('buddy deploy:preview pr-123 --remove')
+    .action(async (name: string, options: { base?: string, remove?: boolean, verbose?: boolean }) => {
+      await runPreviewCommand(name, options, options.remove ? 'remove' : 'deploy')
+    })
+
+  onUnknownSubcommand(buddy, 'deploy')
+}
+
+export function runDeployAction(envArg: string | undefined, options: DeployOptions): Promise<void> {
+  const environment = resolveDeploymentEnvironment({
+    positional: envArg,
+    option: (options as unknown as { env?: string }).env,
+    staging: options.staging,
+    development: options.dev,
+  })
+  return deployToEnvironment(environment, options)
+}
+
+const deployToEnvironment = withDeployNotification(
     async (deployEnvName: string, options: DeployOptions) => {
       log.debug('Running `buddy deploy` ...', options)
 
@@ -6612,61 +6684,6 @@ export function deploy(buddy: CLI): void {
     },
     (_environment, options) => !deploymentDryRunRequested(options),
   )
-
-  buddy
-    .command('deploy [env]', descriptions.deploy)
-    .option('--domain <domain>', descriptions.domain, { default: undefined })
-    .option('--env-file <file>', 'Deploy with only this runtime environment file', { default: undefined })
-    .option('--retire-domains <domains>', 'Explicitly retire omitted gateway hostnames (comma-separated)', { default: undefined })
-    .option('-p, --project [project]', descriptions.project, { default: false })
-    .option('--prod', descriptions.production, { default: false })
-    .option('--dev', descriptions.development, { default: false })
-    .option('--yes', descriptions.yes, { default: false })
-    .option('--site <name>', 'Deploy only this one site to the existing server (multi-tenant surgical add)', { default: undefined })
-    .option('--staging', descriptions.staging, { default: false })
-    .option('--dry-run', 'Preview the deployment and change nothing', { default: false })
-    .option('--plan', 'List the sites, services and infrastructure the deployment would provision and ship, and change nothing', { default: false })
-    .option('--hold-dns', 'Ship and start the release without publishing DNS, TLS, CDN or mail records (bring a new server up before a cutover)', { default: false })
-    .option('--docker', 'Also build an OCI image with pantry (native, no Docker daemon) and push it to the pantry registry', { default: false })
-    .option('-J, --json', 'Emit a machine-readable deployment preview', { default: false })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action((envArg: string | undefined, options: DeployOptions) => {
-      const environment = resolveDeploymentEnvironment({
-        positional: envArg,
-        option: (options as unknown as { env?: string }).env,
-        staging: options.staging,
-        development: options.dev,
-      })
-      return deployToEnvironment(environment, options)
-    })
-
-  buddy
-    .command('deploy:rollback [site]', 'Roll back a deployment to a preserved release')
-    .option('--env <environment>', 'Environment to roll back', { default: 'production' })
-    .option('--to <release>', 'Preserved release id to activate', { default: undefined })
-    .option('--dry-run', 'Preview the rollback without changing the active release', { default: false })
-    .option('--all', 'Every configured site, instead of one', { default: false })
-    .option('--only-if-live <release>', 'Only roll back a site whose live release is this commit (what a failed deploy switched)', { default: undefined })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (site: string | undefined, options: DeployRollbackOptions) => {
-      const exitCode = await runDeployRollback(site, options)
-      if (exitCode !== ExitCode.Success)
-        process.exit(exitCode)
-    })
-
-  buddy
-    .command('deploy:preview <name>', 'Deploy or remove a preview (e.g. pr-123) as its own tenant on the app\'s box, at <name>.<preview domain>')
-    .option('--base <environment>', 'The environment whose box the preview runs on', { default: 'production' })
-    .option('--remove', 'Remove the preview from the app\'s box: its services, gateway route, certificate, files, and DNS records', { default: false })
-    .option('--verbose', descriptions.verbose, { default: false })
-    .example('buddy deploy:preview pr-123')
-    .example('buddy deploy:preview pr-123 --remove')
-    .action(async (name: string, options: { base?: string, remove?: boolean, verbose?: boolean }) => {
-      await runPreviewCommand(name, options, options.remove ? 'remove' : 'deploy')
-    })
-
-  onUnknownSubcommand(buddy, "deploy")
-}
 
 async function confirmProductionDeployment() {
   // In a non-interactive shell (CI, a background job, piped stdin) there is no

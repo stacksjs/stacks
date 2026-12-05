@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
 export interface WhatsAppCloudConfig {
   accessToken: string
   phoneNumberId: string
@@ -9,6 +11,112 @@ export interface WhatsAppCloudResult {
   messageId?: string
   error?: string
   httpStatus?: number
+}
+
+export interface WhatsAppTemplateParameter {
+  type: 'text' | 'currency' | 'date_time' | 'image' | 'document' | 'video'
+  text?: string
+  parameter_name?: string
+  currency?: { fallback_value: string, code: string, amount_1000: number }
+  date_time?: { fallback_value: string }
+  image?: { link?: string, id?: string }
+  document?: { link?: string, id?: string, filename?: string }
+  video?: { link?: string, id?: string }
+}
+
+export interface WhatsAppTemplateComponent {
+  type: 'header' | 'body' | 'button'
+  sub_type?: 'quick_reply' | 'url' | 'copy_code'
+  index?: string | number
+  parameters: WhatsAppTemplateParameter[]
+}
+
+export interface WhatsAppTemplateMessage {
+  name: string
+  languageCode: string
+  components?: WhatsAppTemplateComponent[]
+  /** Convenience shorthand: ordered text parameters mapped to a `body` component. */
+  bodyParams?: string[]
+}
+
+/**
+ * Verify Meta WhatsApp Cloud webhook `X-Hub-Signature-256` header (`sha256=<hex>`)
+ * using HMAC-SHA256 with the Meta App Secret and constant-time comparison.
+ */
+export function verifyWhatsAppWebhookSignature(
+  rawBody: string | Uint8Array,
+  signatureHeader: string | null | undefined,
+  appSecret: string,
+): boolean {
+  if (!signatureHeader || !appSecret)
+    return false
+  const trimmed = signatureHeader.trim()
+  if (!trimmed.toLowerCase().startsWith('sha256='))
+    return false
+  const receivedHex = trimmed.slice(7).toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(receivedHex))
+    return false
+
+  const expectedHex = createHmac('sha256', appSecret).update(rawBody).digest('hex')
+  const expectedBuf = Buffer.from(expectedHex)
+  const receivedBuf = Buffer.from(receivedHex)
+  return expectedBuf.length === receivedBuf.length && timingSafeEqual(expectedBuf, receivedBuf)
+}
+
+/**
+ * Verify Meta WhatsApp webhook GET subscription challenge (`hub.mode=subscribe`).
+ */
+export function verifyWhatsAppWebhookChallenge(
+  requestOrUrl: Request | URL | string,
+  verifyToken: string,
+): { verified: boolean, challenge?: string } {
+  if (!verifyToken)
+    return { verified: false }
+  const url = requestOrUrl instanceof URL
+    ? requestOrUrl
+    : new URL(typeof requestOrUrl === 'string' ? requestOrUrl : requestOrUrl.url, 'http://localhost')
+  const mode = url.searchParams.get('hub.mode')
+  const token = url.searchParams.get('hub.verify_token') ?? ''
+  const challenge = url.searchParams.get('hub.challenge') ?? ''
+  if (mode !== 'subscribe' || !challenge)
+    return { verified: false }
+
+  const expected = Buffer.from(verifyToken)
+  const actual = Buffer.from(token)
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
+    return { verified: false }
+
+  return { verified: true, challenge }
+}
+
+/**
+ * Build a Graph API payload for a WhatsApp Cloud template message.
+ */
+export function buildWhatsAppTemplatePayload(
+  to: string,
+  template: WhatsAppTemplateMessage,
+  options: { callbackData?: string } = {},
+): Record<string, unknown> {
+  const components: WhatsAppTemplateComponent[] = [...(template.components ?? [])]
+  if (template.bodyParams?.length) {
+    components.push({
+      type: 'body',
+      parameters: template.bodyParams.map(text => ({ type: 'text', text })),
+    })
+  }
+
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: to.replace(/^\+/, ''),
+    type: 'template',
+    template: {
+      name: template.name,
+      language: { code: template.languageCode },
+      ...(components.length ? { components } : {}),
+    },
+    ...(options.callbackData ? { biz_opaque_callback_data: options.callbackData } : {}),
+  }
 }
 
 /** Per-account Cloud API client. Acceptance is not a delivery receipt. */
@@ -65,6 +173,53 @@ export class WhatsAppCloudClient {
         return { outcome: 'rejected', error: `WhatsApp error ${data.error.code ?? 'unknown'}`, httpStatus: response.status }
       const messageId = data.messages?.[0]?.id
       return messageId ? { outcome: 'accepted', messageId, httpStatus: response.status }
+        : { outcome: 'unknown', error: 'WhatsApp acknowledgement has no message ID', httpStatus: response.status }
+    }
+    catch {
+      return { outcome: 'unknown', error: 'WhatsApp acknowledgement is not valid JSON', httpStatus: response.status }
+    }
+  }
+
+  /** Send a pre-approved Meta WhatsApp template message (e.g. OTP, utility, marketing). */
+  async sendTemplate(
+    to: string,
+    template: WhatsAppTemplateMessage,
+    options: { callbackData?: string } = {},
+  ): Promise<WhatsAppCloudResult> {
+    if (!/^\+?[1-9]\d{6,14}$/.test(to))
+      return { outcome: 'rejected', error: 'Valid international recipient is required' }
+    if (!template.name?.trim() || !template.languageCode?.trim())
+      return { outcome: 'rejected', error: 'Template name and languageCode are required' }
+    if ((options.callbackData?.length ?? 0) > 512)
+      return { outcome: 'rejected', error: 'callbackData exceeds 512 characters' }
+
+    let response: Response
+    try {
+      response = await this.fetcher(this.endpoint('/messages'), {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          'Authorization': `Bearer ${this.config.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(buildWhatsAppTemplatePayload(to, template, options)),
+      })
+    }
+    catch {
+      return { outcome: 'unknown', error: 'WhatsApp acknowledgement unavailable' }
+    }
+
+    if (!response.ok)
+      return { outcome: response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', error: `WhatsApp HTTP ${response.status}`, httpStatus: response.status }
+
+    try {
+      const data = await response.json() as { messages?: Array<{ id?: string }>, error?: { code?: number } }
+      if (data.error)
+        return { outcome: 'rejected', error: `WhatsApp error ${data.error.code ?? 'unknown'}`, httpStatus: response.status }
+      const messageId = data.messages?.[0]?.id
+      return messageId
+        ? { outcome: 'accepted', messageId, httpStatus: response.status }
         : { outcome: 'unknown', error: 'WhatsApp acknowledgement has no message ID', httpStatus: response.status }
     }
     catch {

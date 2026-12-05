@@ -30,12 +30,17 @@ export interface LocalTunnel {
   subdomain: string
   client: TunnelClient
   close: () => Promise<void>
+  [Symbol.asyncDispose]?: () => Promise<void>
+}
+
+export function resolveTunnelPort(options?: Pick<TunnelOptions, 'port'>): number {
+  return options?.port ?? 3000
 }
 
 export async function localTunnel(options?: TunnelOptions | { port: number }): Promise<LocalTunnel> {
   const { startLocalTunnel } = await import('localtunnels')
-  const opts: TunnelOptions = options || { port: 3000 }
-  const port = opts.port || 3000
+  const opts: TunnelOptions = options ?? { port: 3000 }
+  const port = resolveTunnelPort(opts)
 
   const tunnelOpts: Parameters<typeof startLocalTunnel>[0] = {
     port,
@@ -53,10 +58,19 @@ export async function localTunnel(options?: TunnelOptions | { port: number }): P
 
   const client = await startLocalTunnel(tunnelOpts)
 
+  let closed = false
+  const close = async (): Promise<void> => {
+    if (closed)
+      return
+    closed = true
+    await client.disconnect()
+  }
+
   return {
     url: client.getTunnelUrl(),
     subdomain: client.getSubdomain(),
     client,
-    close: () => client.disconnect() as Promise<void>,
+    close,
+    [Symbol.asyncDispose]: close,
   }
 }

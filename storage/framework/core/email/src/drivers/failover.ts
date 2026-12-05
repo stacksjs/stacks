@@ -1,4 +1,4 @@
-import type { EmailDriver, EmailDriverConfig, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailDriver, EmailDriverConfig, EmailMessage, EmailResult, EmailTemplateOptions } from '@stacksjs/types'
 import type { TemplateOptions } from '../template'
 import { log } from '@stacksjs/logging'
 import { BaseEmailDriver } from './base'
@@ -60,7 +60,7 @@ export class FailoverEmailDriver extends BaseEmailDriver {
 
     for (const driver of this.drivers) {
       try {
-        const result = await driver.send(message, options)
+        const result = await driver.send(message, options as EmailTemplateOptions | undefined)
         if (result.success) {
           return result
         }

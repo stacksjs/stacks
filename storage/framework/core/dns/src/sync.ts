@@ -97,13 +97,112 @@ function unquote(value: string): string {
   return value.replace(/^"(.*)"$/s, '$1')
 }
 
-// Never publish a private/loopback/link-local/placeholder address to public DNS
+function parseIpv4Octets(value: string): [number, number, number, number] | null {
+  const parts = value.trim().split('.')
+  if (parts.length !== 4)
+    return null
+  const octets: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part))
+      return null
+    const n = Number(part)
+    if (n < 0 || n > 255)
+      return null
+    octets.push(n)
+  }
+  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
+}
+
+function isPublicIpv4Octets([a, b]: [number, number, number, number]): boolean {
+  if (a === 0 || a === 10 || a === 127)
+    return false
+  if (a === 100 && b >= 64 && b <= 127) // CGNAT 100.64.0.0/10
+    return false
+  if (a === 169 && b === 254) // Link-local / metadata 169.254.0.0/16
+    return false
+  if (a === 172 && b >= 16 && b <= 31) // Private 172.16.0.0/12
+    return false
+  if (a === 192 && b === 168) // Private 192.168.0.0/16
+    return false
+  if (a >= 224) // Multicast 224.0.0.0/4 & Reserved/Broadcast 240.0.0.0/4
+    return false
+  return true
+}
+
+function parseIpv6Groups(raw: string): number[] | null {
+  const value = (raw.trim().split('%')[0] ?? '').toLowerCase()
+  if (!value)
+    return null
+  const doubleColonParts = value.split('::')
+  if (doubleColonParts.length > 2)
+    return null
+
+  const parseSegmentList = (segmentStr: string): number[] | null => {
+    if (!segmentStr)
+      return []
+    const tokens = segmentStr.split(':')
+    const groups: number[] = []
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]!
+      if (i === tokens.length - 1 && token.includes('.')) {
+        const octets = parseIpv4Octets(token)
+        if (!octets)
+          return null
+        groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
+      }
+      else {
+        if (!/^[0-9a-f]{1,4}$/.test(token))
+          return null
+        groups.push(Number.parseInt(token, 16))
+      }
+    }
+    return groups
+  }
+
+  if (doubleColonParts.length === 1) {
+    const groups = parseSegmentList(doubleColonParts[0]!)
+    return groups && groups.length === 8 ? groups : null
+  }
+
+  const left = parseSegmentList(doubleColonParts[0]!)
+  const right = parseSegmentList(doubleColonParts[1]!)
+  if (!left || !right)
+    return null
+  const missing = 8 - (left.length + right.length)
+  if (missing < 1)
+    return null
+  return [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
+}
+
+// Never publish a private/loopback/link-local/CGNAT/multicast/IPv4-mapped/placeholder address to public DNS
 // (guards against, e.g., the framework-default config/dns.ts 10.0.0.1 sample).
-function isPublishable(record: DnsRecord): boolean {
-  if (record.type === 'A')
-    return !/^(?:0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(record.content)
-  if (record.type === 'AAAA')
-    return !/^(?:::1$|fe80:|f[cd])/i.test(record.content)
+export function isPublishable(record: DnsRecord): boolean {
+  if (record.type === 'A') {
+    const octets = parseIpv4Octets(record.content)
+    if (!octets)
+      return !/^(?:0\.|10\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|2(?:2[4-9]|3\d|4\d|5[0-5])\.)/.test(record.content.trim())
+    return isPublicIpv4Octets(octets)
+  }
+  if (record.type === 'AAAA') {
+    const groups = parseIpv6Groups(record.content)
+    if (!groups)
+      return !/^(?:::1$|::$|fe[89ab][0-9a-f]:|f[cd]|ff|::ffff:)/i.test(record.content.trim())
+    const allZero = groups.every(g => g === 0)
+    if (allZero) // Unspecified ::
+      return false
+    const isLoopback = groups.slice(0, 7).every(g => g === 0) && groups[7] === 1
+    if (isLoopback) // Loopback ::1
+      return false
+    if ((groups[0]! & 0xFFC0) === 0xFE80) // Link-local fe80::/10
+      return false
+    if ((groups[0]! & 0xFE00) === 0xFC00) // Unique local fc00::/7
+      return false
+    if ((groups[0]! & 0xFF00) === 0xFF00) // Multicast ff00::/8
+      return false
+    if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) // IPv4-mapped ::ffff:0:0/96
+      return false
+    return true
+  }
   return true
 }
 
@@ -337,17 +436,17 @@ export function renderDnsConfig(domain: string, records: DnsRecord[]): string {
     `const dns: DnsConfig = {`,
   ]
 
-  const a = [...byType('A'), ...byType('AAAA')]
-  if (a.length) {
+  const aRecords = byType('A')
+  if (aRecords.length) {
     lines.push(`  a: [`)
-    for (const r of byType('A')) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
+    for (const r of aRecords) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
-    const aaaa = byType('AAAA')
-    if (aaaa.length) {
-      lines.push(`  aaaa: [`)
-      for (const r of aaaa) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
-      lines.push(`  ],`)
-    }
+  }
+  const aaaaRecords = byType('AAAA')
+  if (aaaaRecords.length) {
+    lines.push(`  aaaa: [`)
+    for (const r of aaaaRecords) lines.push(`    { name: ${str(hostOf(domain, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
+    lines.push(`  ],`)
   }
   const cname = byType('CNAME')
   if (cname.length) {

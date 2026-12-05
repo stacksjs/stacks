@@ -75,8 +75,15 @@ export interface ChromeWebStorePublishResult {
 
 interface GoogleTokenResponse {
   access_token?: string
+  expires_in?: number
   error?: string
   error_description?: string
+}
+
+interface ResolvedChromeAccessToken {
+  token: string
+  /** Unix timestamp (seconds) after which the token should be refreshed. */
+  expiresAt?: number
 }
 
 function base64urlJson(value: unknown): string {
@@ -103,10 +110,10 @@ export function chromeWebStoreServiceAccountAssertion(serviceAccount: GoogleServ
   return `${input}.${sign('sha256', Buffer.from(input), key).toString('base64url')}`
 }
 
-async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): Promise<string> {
+async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): Promise<ResolvedChromeAccessToken> {
   const supplied = options.accessToken ?? process.env.CHROME_WEB_STORE_ACCESS_TOKEN
   if (supplied)
-    return supplied
+    return { token: supplied }
 
   const configuredPath = options.serviceAccountPath
     ?? process.env.CHROME_WEB_STORE_SERVICE_ACCOUNT_PATH
@@ -127,19 +134,28 @@ async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): P
   if (!serviceAccount.client_email || !serviceAccount.private_key)
     throw new Error('[browser-extension] Chrome Web Store service-account JSON needs client_email and private_key')
 
+  const nowSeconds = options.now ? options.now() : Math.floor(Date.now() / 1000)
   const tokenUri = serviceAccount.token_uri ?? 'https://oauth2.googleapis.com/token'
   const response = await (options.fetch ?? globalThis.fetch)(tokenUri, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: chromeWebStoreServiceAccountAssertion(serviceAccount, options.now?.()),
+      assertion: chromeWebStoreServiceAccountAssertion(serviceAccount, nowSeconds),
     }),
   })
   const body = await response.json().catch(() => ({})) as GoogleTokenResponse
   if (!response.ok || !body.access_token)
     throw new Error(`[browser-extension] Google OAuth token exchange failed (${response.status})${body.error_description ? `: ${body.error_description}` : ''}`)
-  return body.access_token
+  const expiresIn = typeof body.expires_in === 'number' && Number.isFinite(body.expires_in) && body.expires_in > 0
+    ? body.expires_in
+    : 3600
+  // Refresh ahead of expiry with a 60s safety buffer (scaled down for very short test lifetimes).
+  const safetyBuffer = Math.min(60, Math.floor(expiresIn / 2))
+  return {
+    token: body.access_token,
+    expiresAt: nowSeconds + Math.max(1, expiresIn - safetyBuffer),
+  }
 }
 
 function storeItemName(config: ChromeWebStoreConfig): string {
@@ -149,19 +165,48 @@ function storeItemName(config: ChromeWebStoreConfig): string {
 export class ChromeWebStoreClient {
   private readonly options: ChromeWebStoreClientOptions
   private readonly baseUrl: string
-  private accessToken?: Promise<string>
+  private cachedToken?: ResolvedChromeAccessToken
+  private pendingToken?: Promise<ResolvedChromeAccessToken>
 
   constructor(options: ChromeWebStoreClientOptions = {}) {
     this.options = options
     this.baseUrl = (options.baseUrl ?? chromeWebStoreBaseUrl).replace(/\/$/, '')
   }
 
+  private nowSeconds(): number {
+    return this.options.now ? this.options.now() : Math.floor(Date.now() / 1000)
+  }
+
+  private async getAccessToken(): Promise<string> {
+    if (this.cachedToken) {
+      if (this.cachedToken.expiresAt === undefined || this.nowSeconds() < this.cachedToken.expiresAt)
+        return this.cachedToken.token
+      this.cachedToken = undefined
+    }
+
+    if (!this.pendingToken) {
+      const current = resolveChromeAccessToken(this.options)
+        .then((resolved) => {
+          this.cachedToken = resolved
+          return resolved
+        })
+        .finally(() => {
+          if (this.pendingToken === current)
+            this.pendingToken = undefined
+        })
+      this.pendingToken = current
+    }
+
+    const resolved = await this.pendingToken
+    return resolved.token
+  }
+
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    this.accessToken ??= resolveChromeAccessToken(this.options)
+    const token = await this.getAccessToken()
     const response = await (this.options.fetch ?? globalThis.fetch)(`${this.baseUrl}${path}`, {
       ...init,
       headers: {
-        Authorization: `Bearer ${await this.accessToken}`,
+        Authorization: `Bearer ${token}`,
         ...init.headers,
       },
     })

@@ -4,24 +4,7 @@ import type { CLI, CloudCliOptions } from '@stacksjs/types'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { intro, italic, log, onUnknownSubcommand, outro, prompts, runCommand, text, underline } from "@stacksjs/cli"
-import {
-  addJumpBox,
-  deleteCdkRemnants,
-  deleteIamUsers,
-  deleteJumpBox,
-  deleteLogGroups,
-  deleteParameterStore,
-  deleteStacksBuckets,
-  deleteStacksFunctions,
-  deleteSubnets,
-  deleteVpcs,
-  cloudEnvironment,
-  diffStackTemplate,
-  getCloudFrontDistributionId,
-  stacksCloudRegion,
-} from '@stacksjs/cloud'
-import { hasTTY, isCI } from '@stacksjs/env'
+import { intro, italic, log, onUnknownSubcommand, outro, prompts, runCommand, text, underline } from '@stacksjs/cli'
 import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
@@ -847,7 +830,10 @@ function describeAttachEdits(slug: string, owner: string, edit: AttachEditOutcom
  */
 async function runCloudDiff(): Promise<string | undefined> {
   try {
-    const { InfrastructureGenerator } = await import('@stacksjs/ts-cloud')
+    const [{ InfrastructureGenerator }, { cloudEnvironment, diffStackTemplate }] = await Promise.all([
+      import('@stacksjs/ts-cloud'),
+      import('@stacksjs/cloud'),
+    ])
     const { tsCloud: cloudConfig } = await import(p.projectPath('config/cloud'))
 
     const environment = cloudEnvironment() as 'production' | 'staging' | 'development'
@@ -967,6 +953,7 @@ export function cloud(buddy: CLI): void {
       if (options.ssh || options.connect) {
         // The jump box is the deployed stack's, found by its output. Without
         // one this used to start a session with `--target undefined`.
+        const { addJumpBox } = await import('@stacksjs/cloud')
         const jumpBox = await addJumpBox()
         if (isResultError(jumpBox)) {
           await outro('Could not find the jump box', { startTime, useSeconds: true }, getResultError(jumpBox))
@@ -1018,7 +1005,10 @@ export function cloud(buddy: CLI): void {
         log.info('Invalidating the CloudFront cache...')
 
         // Use ts-cloud CloudFront client instead of AWS SDK
-        const { AWSCloudFrontClient } = await import('@stacksjs/ts-cloud')
+        const [{ AWSCloudFrontClient }, { getCloudFrontDistributionId }] = await Promise.all([
+          import('@stacksjs/ts-cloud'),
+          import('@stacksjs/cloud'),
+        ])
         const cloudfront = new AWSCloudFrontClient()
         const distributionId = await getCloudFrontDistributionId()
 
@@ -1065,6 +1055,7 @@ export function cloud(buddy: CLI): void {
         // The jump box is a resource of the deployed stack, declared by
         // `infrastructure.jumpBox` in config/cloud.ts, so adding one is a
         // config change and a deploy. This reports which of the two is missing.
+        const { addJumpBox } = await import('@stacksjs/cloud')
         const result = await addJumpBox()
 
         if (isResultError(result)) {
@@ -1123,6 +1114,7 @@ export function cloud(buddy: CLI): void {
         // removed by dropping it from config/cloud.ts and deploying. This used
         // to terminate it directly, behind CloudFormation's back. It deletes
         // nothing now, so it needs neither `--yes` nor the guard below.
+        const { deleteJumpBox } = await import('@stacksjs/cloud')
         const result = await deleteJumpBox()
 
         if (isResultError(result)) {
@@ -1148,6 +1140,7 @@ export function cloud(buddy: CLI): void {
       // bypass; without it, a non-interactive shell (CI, piped stdin) refuses
       // to run instead of hanging on a prompt no one can answer, and an
       // interactive shell must confirm before any AWS call is made.
+      const { hasTTY, isCI } = await import('@stacksjs/env')
       if (!options.yes && (isCI || !hasTTY || !process.stdin.isTTY)) {
         log.syncError(`Refusing to remove the "${environment}" cloud infrastructure from a non-interactive shell without confirmation.`)
         log.syncError(`   ➡️  Re-run with \`--yes\` to confirm (e.g. in CI): \`buddy cloud:remove --yes\``)
@@ -1211,7 +1204,10 @@ export function cloud(buddy: CLI): void {
 
       // Use the new undeployStack function with CDK-style status updates
       try {
-        const { undeployStack } = await import('@stacksjs/actions/deploy/stack')
+        const [{ undeployStack }, { stacksCloudRegion }] = await Promise.all([
+          import('@stacksjs/actions/deploy/stack'),
+          import('@stacksjs/cloud'),
+        ])
 
         // Where `buddy deploy` put it: AWS_REGION, else the configured region.
         const region = await stacksCloudRegion(undefined, environment)
@@ -1285,6 +1281,7 @@ export function cloud(buddy: CLI): void {
         // be declared again later. It belongs to the stack, so dropping it is
         // a config change and a deploy, which this spells out. It used to
         // terminate the instance directly and report success whatever happened.
+        const { deleteJumpBox } = await import('@stacksjs/cloud')
         const result = await deleteJumpBox()
 
         if (isResultError(result)) {
@@ -1324,6 +1321,17 @@ export function cloud(buddy: CLI): void {
 
       // sleep for 2 seconds to get the user to read the message
       await new Promise(resolve => setTimeout(resolve, 2000))
+
+      const {
+        deleteCdkRemnants,
+        deleteIamUsers,
+        deleteLogGroups,
+        deleteParameterStore,
+        deleteStacksBuckets,
+        deleteStacksFunctions,
+        deleteSubnets,
+        deleteVpcs,
+      } = await import('@stacksjs/cloud')
 
       // No jump-box step: the jump box is a resource of the stack, so
       // CloudFormation deletes it with the stack and nothing of it is retained.
@@ -1400,6 +1408,7 @@ export function cloud(buddy: CLI): void {
       }
 
       log.info('Invalidating the CloudFront cache...')
+      const { getCloudFrontDistributionId } = await import('@stacksjs/cloud')
       const distributionId = await getCloudFrontDistributionId()
       if (!distributionId) {
         await outro(
@@ -2115,6 +2124,7 @@ export async function confirmInvalidation(options: { yes?: boolean }, retry: str
 export async function confirmCloudChange(options: { yes?: boolean }, retry: string, question: string, action: string): Promise<boolean> {
   if (options.yes)
     return true
+  const { hasTTY, isCI } = await import('@stacksjs/env')
   if (isCI || !hasTTY || !process.stdin.isTTY) {
     log.syncError(`Refusing to ${action} from a non-interactive shell without confirmation.`)
     log.syncError(`   ➡️  Re-run with \`--yes\`: \`${retry}\``)

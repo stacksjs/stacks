@@ -1,9 +1,36 @@
-import type { FailedJob, RepoStatus } from './types'
-import { ghFetch, GITHUB_API } from './client'
+import type { GitHubClientOptions } from './client'
+import type { FailedJob, RepoStatus, RepoStatusKind } from './types'
+import { ghFetch, GITHUB_API, githubRequest } from './client'
 
-async function fillLatestCommit(base: RepoStatus, owner: string, name: string, branch: string): Promise<void> {
+function request(path: string, options?: GitHubClientOptions): Promise<Response> {
+  return options ? githubRequest(path, {}, options) : ghFetch(`${GITHUB_API}${path}`)
+}
+
+const NON_FAILING_JOB_CONCLUSIONS = new Set(['success', 'skipped', 'cancelled', 'neutral'])
+
+export function classifyRunConclusion(conclusion: string | null): RepoStatusKind {
+  switch (conclusion) {
+    case 'success':
+    case 'neutral':
+      return 'success'
+    case 'skipped':
+      return 'skipped'
+    case 'cancelled':
+      return 'cancelled'
+    default:
+      return 'failure'
+  }
+}
+
+async function fillLatestCommit(
+  base: RepoStatus,
+  owner: string,
+  name: string,
+  branch: string,
+  options?: GitHubClientOptions,
+): Promise<void> {
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?sha=${encodeURIComponent(branch)}&per_page=1`)
+    const res = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?sha=${encodeURIComponent(branch)}&per_page=1`, options)
     if (!res.ok)
       return
 
@@ -27,15 +54,20 @@ async function fillLatestCommit(base: RepoStatus, owner: string, name: string, b
   }
 }
 
-export async function fetchFailedJobs(owner: string, name: string, runId: number): Promise<FailedJob[]> {
+export async function fetchFailedJobs(
+  owner: string,
+  name: string,
+  runId: number,
+  options?: GitHubClientOptions,
+): Promise<FailedJob[]> {
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`)
+    const res = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(runId))}/jobs?filter=latest`, options)
     if (!res.ok)
       return []
 
     const data = await res.json() as { jobs: Array<{ name: string, conclusion: string | null, html_url: string }> }
-    return data.jobs
-      .filter(j => j.conclusion && j.conclusion !== 'success' && j.conclusion !== 'skipped')
+    return (data.jobs ?? [])
+      .filter(j => j.conclusion && !NON_FAILING_JOB_CONCLUSIONS.has(j.conclusion))
       .map(j => ({ name: j.name, conclusion: j.conclusion!, url: j.html_url }))
   }
   catch {
@@ -43,7 +75,12 @@ export async function fetchFailedJobs(owner: string, name: string, runId: number
   }
 }
 
-export async function fetchRepoStatus(owner: string, name: string, defaultBranch: string): Promise<RepoStatus> {
+export async function fetchRepoStatus(
+  owner: string,
+  name: string,
+  defaultBranch: string,
+  options?: GitHubClientOptions,
+): Promise<RepoStatus> {
   const base: RepoStatus = {
     name,
     owner,
@@ -68,11 +105,11 @@ export async function fetchRepoStatus(owner: string, name: string, defaultBranch
   }
 
   try {
-    const res = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?branch=${encodeURIComponent(defaultBranch)}&event=push&per_page=1`)
+    const res = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?branch=${encodeURIComponent(defaultBranch)}&event=push&per_page=1`, options)
 
     if (!res.ok) {
       base.status = 'error'
-      await fillLatestCommit(base, owner, name, defaultBranch)
+      await fillLatestCommit(base, owner, name, defaultBranch, options)
       return base
     }
 
@@ -92,7 +129,7 @@ export async function fetchRepoStatus(owner: string, name: string, defaultBranch
 
     const [run] = data.workflow_runs ?? []
     if (!run) {
-      await fillLatestCommit(base, owner, name, defaultBranch)
+      await fillLatestCommit(base, owner, name, defaultBranch, options)
       return base
     }
 
@@ -105,11 +142,11 @@ export async function fetchRepoStatus(owner: string, name: string, defaultBranch
     base.runUrl = run.html_url
 
     if (run.status === 'completed') {
-      base.status = run.conclusion === 'success' ? 'success' : 'failure'
+      base.status = classifyRunConclusion(run.conclusion)
       base.conclusion = run.conclusion
 
       if (base.status === 'failure')
-        base.failedJobs = await fetchFailedJobs(owner, name, run.id)
+        base.failedJobs = await fetchFailedJobs(owner, name, run.id, options)
     }
     else {
       base.status = 'pending'

@@ -1,7 +1,6 @@
 {
   "name": "@stacksjs/auth",
   "type": "module",
-  "sideEffects": false,
   "version": "0.75.792",
   "description": "A more simplistic way to authenticate.",
   "author": "Chris Breuer",

@@ -31,6 +31,8 @@ export interface DurableReplayOptions {
 export interface MemoryDurableReplayOptions extends DurableReplayOptions {
   /** Deterministic fake only. SQL incarnations always use cryptographic UUIDs. */
   incarnation?: () => string
+  /** Maximum distinct channels retained in memory before evicting idle/oldest channels (default: 10_000). */
+  maxChannels?: number
 }
 export class DurableReplayError extends Error {
   constructor(readonly code: string, message: string) { super(message); this.name = 'DurableReplayError' }

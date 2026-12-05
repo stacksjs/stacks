@@ -1,5 +1,5 @@
-import { sqlDateTime } from '@stacksjs/database/runtime'
 import type { CommentablesTable } from '@stacksjs/orm'
+import { sqlDateTime } from '@stacksjs/database/runtime'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'
 
@@ -16,11 +16,82 @@ async function readComment(db: any, id: number): Promise<CommentablesTable> {
   return row as CommentablesTable
 }
 
+export interface BeforeCommentContext {
+  title: string
+  body: string
+  commentables_id: number
+  commentables_type: string
+  parent_id: number | null
+  user_id?: number | null
+  status?: string
+}
+
+export interface BeforeCommentDecision {
+  allowed: boolean
+  reason?: string
+  status?: 'pending' | 'approved' | 'rejected' | 'spam'
+}
+
+export type BeforeCommentHook = (
+  context: BeforeCommentContext,
+) => Promise<boolean | BeforeCommentDecision | void> | boolean | BeforeCommentDecision | void
+
+export interface CommentHookOptions {
+  /** Optional spam/rate-limit guard executed before persisting a comment. */
+  onBeforeComment?: BeforeCommentHook
+}
+
+let registeredBeforeCommentHook: BeforeCommentHook | null = null
+
+/**
+ * Register (or clear with `null`) a global pre-comment spam/rate-limit hook.
+ */
+export function onBeforeComment(hook: BeforeCommentHook | null): void {
+  registeredBeforeCommentHook = hook
+}
+
+async function runBeforeCommentHook(
+  context: BeforeCommentContext,
+  overrideHook?: BeforeCommentHook,
+): Promise<{ statusOverride?: string }> {
+  const hook = overrideHook ?? registeredBeforeCommentHook
+  if (!hook)
+    return {}
+
+  const decision = await hook(context)
+  if (decision === false)
+    throw new Error('Comment rejected by spam/rate-limit check')
+
+  if (decision && typeof decision === 'object') {
+    if (decision.allowed === false)
+      throw new Error(decision.reason || 'Comment rejected by spam/rate-limit check')
+    if (decision.status)
+      return { statusOverride: decision.status }
+  }
+
+  return {}
+}
+
+function resolveParentId(data: { parentId?: number | null, parent_id?: number | null }): number | null {
+  const raw = data.parentId !== undefined ? data.parentId : data.parent_id
+  if (raw === undefined || raw === null)
+    return null
+  if (!Number.isSafeInteger(raw) || raw <= 0)
+    throw new RangeError(`Invalid parent_id: ${String(raw)}`)
+  return raw
+}
+
 export interface CreateCommentInput {
   title: string
   body: string
   commentables_id: number
   commentables_type: string
+  /** Optional parent comment id for threaded replies. */
+  parentId?: number | null
+  /** Snake-case alias for `parentId`. */
+  parent_id?: number | null
+  user_id?: number | null
+  status?: string
 }
 
 export interface UpdateCommentInput {
@@ -29,17 +100,33 @@ export interface UpdateCommentInput {
   status?: string
 }
 
-export async function createComment(data: CreateCommentInput): Promise<CommentablesTable> {
+export async function createComment(
+  data: CreateCommentInput,
+  options: CommentHookOptions = {},
+): Promise<CommentablesTable> {
   const db = await getDb()
   const now = new Date()
+  const parentId = resolveParentId(data)
 
-  const commentData = {
+  const hookResult = await runBeforeCommentHook({
     title: data.title,
     body: data.body,
     commentables_id: data.commentables_id,
     commentables_type: data.commentables_type,
-    status: 'pending',
+    parent_id: parentId,
+    user_id: data.user_id ?? null,
+    status: data.status ?? 'pending',
+  }, options.onBeforeComment)
+
+  const commentData: Record<string, unknown> = {
+    title: data.title,
+    body: data.body,
+    commentables_id: data.commentables_id,
+    commentables_type: data.commentables_type,
+    status: hookResult.statusOverride ?? data.status ?? 'pending',
     created_at: sqlDateTime(now),
+    ...(parentId !== null && { parent_id: parentId }),
+    ...(data.user_id !== undefined && data.user_id !== null && { user_id: data.user_id }),
   }
 
   const written = await db
@@ -75,12 +162,13 @@ export async function updateComment(
 
 export async function approveComment(id: number): Promise<CommentablesTable> {
   const db = await getDb()
+  const now = sqlDateTime()
   await db
     .updateTable('commentables')
     .set({
       status: 'approved',
-      approved_at: Date.now(),
-      updated_at: sqlDateTime(),
+      approved_at: now as unknown as number,
+      updated_at: now,
     })
     .where('id', '=', id)
     .execute()
@@ -90,12 +178,13 @@ export async function approveComment(id: number): Promise<CommentablesTable> {
 
 export async function rejectComment(id: number): Promise<CommentablesTable> {
   const db = await getDb()
+  const now = sqlDateTime()
   await db
     .updateTable('commentables')
     .set({
       status: 'rejected',
-      rejected_at: Date.now(),
-      updated_at: sqlDateTime(),
+      rejected_at: now as unknown as number,
+      updated_at: now,
     })
     .where('id', '=', id)
     .execute()
@@ -111,25 +200,31 @@ export async function deleteComment(id: number): Promise<void> {
     .execute()
 }
 
-interface CommentStore {
+export interface CommentStore {
   title: string
   body: string
-  status: string
+  status?: string
   user_id: number
   commentables_id: number
   commentables_type: string
+  parentId?: number | null
+  parent_id?: number | null
   is_active?: boolean | null
-  approved_at?: number | null
-  rejected_at?: number | null
+  approved_at?: string | number | null
+  rejected_at?: string | number | null
 }
 
 /**
  * Create a new comment
  *
  * @param data The comment data to store
+ * @param options Optional hooks (e.g. `onBeforeComment`)
  * @returns The newly created comment record
  */
-export async function store(data: CommentStore): Promise<CommentablesTable> {
+export async function store(
+  data: CommentStore,
+  options: CommentHookOptions = {},
+): Promise<CommentablesTable> {
   const db = await getDb()
   try {
     if (!data.title || data.title.trim() === '') {
@@ -144,21 +239,36 @@ export async function store(data: CommentStore): Promise<CommentablesTable> {
       throw new Error('Comment commentables_type is required')
     }
 
-    const validStatuses = ['pending', 'approved', 'rejected']
+    const validStatuses = ['pending', 'approved', 'rejected', 'spam']
     if (data.status && !validStatuses.includes(data.status)) {
       throw new Error(`Invalid comment status: ${data.status}`)
     }
 
+    const parentId = resolveParentId(data)
+
+    const hookResult = await runBeforeCommentHook({
+      title: data.title,
+      body: data.body,
+      commentables_id: data.commentables_id,
+      commentables_type: data.commentables_type,
+      parent_id: parentId,
+      user_id: data.user_id,
+      status: data.status,
+    }, options.onBeforeComment)
+
+    const resolvedStatus = hookResult.statusOverride ?? data.status
+
     // An absent status or is_active is left out so the column defaults
     // ('pending', true) apply. Written as undefined it binds NULL, which
     // both NOT NULL columns reject (stacksjs/stacks#3010).
-    const commentData = {
+    const commentData: Record<string, unknown> = {
       title: data.title,
       body: data.body,
       commentables_id: data.commentables_id,
       commentables_type: data.commentables_type,
       user_id: data.user_id,
-      ...(data.status !== undefined && { status: data.status }),
+      ...(parentId !== null && { parent_id: parentId }),
+      ...(resolvedStatus !== undefined && { status: resolvedStatus }),
       ...(data.is_active !== undefined && { is_active: data.is_active }),
     }
 
@@ -183,4 +293,61 @@ export async function store(data: CommentStore): Promise<CommentablesTable> {
 
     throw error
   }
+}
+
+export interface CommentTreeInput {
+  id: number
+  parent_id?: number | null
+  parentId?: number | null
+}
+
+export type CommentTreeNode<T extends CommentTreeInput> = T & {
+  replies: CommentTreeNode<T>[]
+}
+
+/**
+ * Assemble a flat list of comments into a nested reply tree.
+ * Handles out-of-order inputs, promotes orphaned replies (whose parent is
+ * missing from the list) to top-level roots, and guards against cycles.
+ */
+export function buildCommentTree<T extends CommentTreeInput>(comments: ReadonlyArray<T>): CommentTreeNode<T>[] {
+  const nodes = new Map<number, CommentTreeNode<T>>()
+  const parentOf = new Map<number, number | null>()
+
+  for (const comment of comments) {
+    const id = Number(comment.id)
+    const rawParent = comment.parent_id !== undefined ? comment.parent_id : comment.parentId
+    const parentId = rawParent !== undefined && rawParent !== null ? Number(rawParent) : null
+    nodes.set(id, { ...comment, replies: [] })
+    parentOf.set(id, parentId)
+  }
+
+  // Detect whether attaching `childId` under `parentId` would form a cycle.
+  const createsCycle = (childId: number, parentId: number): boolean => {
+    let cursor: number | null | undefined = parentId
+    const seen = new Set<number>([childId])
+    while (cursor !== null && cursor !== undefined) {
+      if (seen.has(cursor))
+        return true
+      seen.add(cursor)
+      cursor = parentOf.get(cursor)
+    }
+    return false
+  }
+
+  const roots: CommentTreeNode<T>[] = []
+  for (const comment of comments) {
+    const id = Number(comment.id)
+    const node = nodes.get(id)!
+    const parentId = parentOf.get(id) ?? null
+
+    if (parentId !== null && parentId !== id && nodes.has(parentId) && !createsCycle(id, parentId)) {
+      nodes.get(parentId)!.replies.push(node)
+    }
+    else {
+      roots.push(node)
+    }
+  }
+
+  return roots
 }

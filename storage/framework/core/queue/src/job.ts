@@ -271,6 +271,7 @@ class JobBuilder {
         timeout: this.options.timeout,
         backoff: this.options.backoff,
         encrypted: this.options.encrypted,
+        connection: this.options.connection,
       },
     }
   }

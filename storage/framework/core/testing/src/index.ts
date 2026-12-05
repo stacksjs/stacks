@@ -17,8 +17,12 @@
 //
 // Tests that don't need them get a fast, hang-free import from
 // '@stacksjs/testing'.
+export * from './a11y'
 export * from './assertable-json'
+export * from './faults'
 export * from './feature'
+export * from './openapi-assertions'
+export * from './snapshots'
 // Clock control (stacksjs/stacks#2581). No database dependency, so unlike the
 // fixtures it is safe at the root.
 export * from './console'

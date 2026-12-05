@@ -1,7 +1,7 @@
 import type { CLI, CreateOptions } from '@stacksjs/types'
 import { chmodSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { bold, cyan, dim, intro, log, onUnknownSubcommand, prompts, runCommand } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
 import { isCompiledBinary, relative, resolve } from '@stacksjs/path'

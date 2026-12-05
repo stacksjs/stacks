@@ -97,8 +97,25 @@ const inFlightJobs = new Set<Promise<unknown>>()
 // Track the whole claim-to-handler handoff so the drain cannot return in that gap.
 const inFlightDatabaseBatches = new Set<Promise<unknown>>()
 
-/** When a reserve failure was last reported, per queue. See the poll loop. */
+/** When a reserve failure was last reported, per queue. Bounded to avoid unbounded growth. */
+const MAX_RESERVE_ERROR_ENTRIES = 500
 const reserveErrorLoggedAt = new Map<string, number>()
+
+function recordReserveErrorLogged(queueName: string, now: number): void {
+  reserveErrorLoggedAt.delete(queueName)
+  if (reserveErrorLoggedAt.size >= MAX_RESERVE_ERROR_ENTRIES) {
+    // Prune stale entries (> 60s old) first, then evict oldest if still at capacity.
+    for (const [k, ts] of reserveErrorLoggedAt) {
+      if (now - ts > 60_000) reserveErrorLoggedAt.delete(k)
+    }
+    while (reserveErrorLoggedAt.size >= MAX_RESERVE_ERROR_ENTRIES) {
+      const oldest = reserveErrorLoggedAt.keys().next().value
+      if (oldest === undefined) break
+      reserveErrorLoggedAt.delete(oldest)
+    }
+  }
+  reserveErrorLoggedAt.set(queueName, now)
+}
 let reservationScanAfter = 0
 
 /**
@@ -564,7 +581,7 @@ async function processDatabaseBatch(queueName: string, concurrency: number): Pro
     const now = Date.now()
     const last = reserveErrorLoggedAt.get(queueName) ?? 0
     if (now - last > 60_000) {
-      reserveErrorLoggedAt.set(queueName, now)
+      recordReserveErrorLogged(queueName, now)
       log.error(`[queue] Could not reserve jobs on "${queueName}" - retrying each cycle:`, error)
     }
     return false

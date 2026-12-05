@@ -134,6 +134,13 @@ export interface DevMCPServerOptions {
   getDatabaseSchema?: (table?: string, includeRowCounts?: boolean) => Promise<{ driver: string, tables: DevMCPTableSchema[] }>
   evaluate?: (code: string, options: { timeoutMs: number, context: Record<string, unknown> }) => Promise<DevMCPEvalResult> | DevMCPEvalResult
   tinkerContext?: Record<string, unknown>
+  /**
+   * Use `@stacksjs/tinker`'s `createTinkerSession` for `tinker_eval` instead of
+   * the lightweight fallback evaluator. Pass `{ boot: false }` to use the full
+   * TypeScript tinker session without booting the full Stacks app (ideal for tests),
+   * or `false` to force the lightweight evaluator.
+   */
+  tinkerSession?: boolean | { boot?: boolean, cwd?: string }
   queryDebugbarEntries?: (params: DevMCPDebugbarQueryParams) => Promise<{ entries: unknown[], total: number, hasMore: boolean }>
   readLogs?: (params: { lines: number, level?: string, search?: string, file?: string }) => Promise<DevMCPLogsResult>
   searchDocs?: (params: { query: string, scope: 'all' | 'docs' | 'skills', limit: number }) => Promise<DevMCPDocsSearchResult>
@@ -556,6 +563,92 @@ async function defaultEvaluate(
   finally {
     if (timer !== undefined)
       clearTimeout(timer)
+  }
+}
+
+interface TinkerSessionLike {
+  evaluate: (code: string, options?: { id?: string }) => Promise<{
+    ok: boolean
+    cancelled?: boolean
+    value?: unknown
+    thrown?: unknown
+    frames: Array<{ type: string, text?: string, value?: unknown }>
+    durationMs: number
+  }>
+  cancel?: (id?: string) => boolean
+  dispose: () => void
+}
+
+async function evaluateWithTinkerSession(
+  code: string,
+  options: { timeoutMs: number, context: Record<string, unknown>, boot: boolean, cwd?: string },
+): Promise<DevMCPEvalResult | null> {
+  const tinkerModule = '@stacksjs/tinker'
+  let createTinkerSessionFn: ((opts: Record<string, unknown>) => Promise<TinkerSessionLike>) | undefined
+  try {
+    const mod = await import(tinkerModule) as { createTinkerSession?: (opts: Record<string, unknown>) => Promise<TinkerSessionLike> }
+    createTinkerSessionFn = mod.createTinkerSession
+  }
+  catch {
+    return null
+  }
+  if (typeof createTinkerSessionFn !== 'function')
+    return null
+
+  const session = await createTinkerSessionFn({
+    boot: options.boot,
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    globals: options.context,
+  })
+
+  const evalId = `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
+  try {
+    const evalPromise = session.evaluate(code, { id: evalId })
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true
+        session.cancel?.(evalId)
+        reject(new Error(`Evaluation timed out after ${options.timeoutMs}ms`))
+      }, options.timeoutMs)
+    })
+
+    const evaluation = await Promise.race([evalPromise, timeoutPromise])
+    if (timedOut || evaluation.cancelled)
+      throw new Error(`Evaluation timed out after ${options.timeoutMs}ms`)
+    if (!evaluation.ok) {
+      const thrown = evaluation.thrown
+      throw thrown instanceof Error ? thrown : new Error(String(thrown ?? 'Tinker evaluation failed'))
+    }
+
+    const logs: string[] = []
+    for (const frame of evaluation.frames) {
+      if (frame.type === 'stdout' && typeof frame.text === 'string') {
+        const cleaned = frame.text.replace(/\n$/, '')
+        if (cleaned) logs.push(cleaned)
+      }
+      else if (frame.type === 'stderr' && typeof frame.text === 'string') {
+        const cleaned = frame.text.replace(/\n$/, '')
+        if (cleaned) logs.push(`[stderr] ${cleaned}`)
+      }
+      else if (frame.type === 'dump') {
+        logs.push(formatLogArg(frame.value))
+      }
+    }
+
+    return {
+      result: safeSerialize(evaluation.value),
+      logs,
+      durationMs: evaluation.durationMs,
+    }
+  }
+  finally {
+    if (timer !== undefined)
+      clearTimeout(timer)
+    // Detach console/stdout hooks immediately so stdio MCP framing stays intact;
+    // any globals declared by the snippet remain on globalThis for future calls.
+    session.dispose()
   }
 }
 
@@ -1602,9 +1695,29 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
         const timeoutMs = typeof args.timeoutMs === 'number' ? Math.max(50, Math.min(30000, Math.floor(args.timeoutMs))) : 5000
         const context = options.tinkerContext ?? {}
         try {
-          const evalResult = options.evaluate
-            ? await options.evaluate(code, { timeoutMs, context })
-            : await defaultEvaluate(code, { timeoutMs, context })
+          let evalResult: DevMCPEvalResult
+          if (options.evaluate) {
+            evalResult = await options.evaluate(code, { timeoutMs, context })
+          }
+          else {
+            const explicitTinker = options.tinkerSession
+            const isTestEnv = process.env.BUN_ENV === 'test' || process.env.NODE_ENV === 'test'
+            const shouldUseTinker = explicitTinker === true
+              || (typeof explicitTinker === 'object' && explicitTinker !== null)
+              || (explicitTinker === undefined && options.tinkerContext === undefined && !isTestEnv)
+
+            let tinkerResult: DevMCPEvalResult | null = null
+            if (shouldUseTinker) {
+              const boot = typeof explicitTinker === 'object' && explicitTinker !== null
+                ? (explicitTinker.boot ?? true)
+                : true
+              const cwd = typeof explicitTinker === 'object' && explicitTinker !== null
+                ? (explicitTinker.cwd ?? options.projectRoot)
+                : options.projectRoot
+              tinkerResult = await evaluateWithTinkerSession(code, { timeoutMs, context, boot, cwd })
+            }
+            evalResult = tinkerResult ?? await defaultEvaluate(code, { timeoutMs, context })
+          }
           return mcpTextResult({
             result: safeSerialize(evalResult.result),
             logs: evalResult.logs,

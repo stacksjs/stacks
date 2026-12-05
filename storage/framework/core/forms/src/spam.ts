@@ -1,3 +1,8 @@
+import { Buffer } from 'node:buffer'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import process from 'node:process'
+import { config } from '@stacksjs/config'
+
 /**
  * The spam signals a public form can check without a CAPTCHA.
  *
@@ -5,9 +10,9 @@
  *   `autocomplete=off`). Form-filling bots fill every input, so any value
  *   in it means a bot.
  * - The time on the page: the client reports how many milliseconds passed
- *   between showing the form and sending it. Nobody reads a form and types
- *   their name and email in under a few seconds.
- *
+ *   between showing the form and sending it (or returns an HMAC-signed render
+ *   timestamp token from `signFormRenderTimestamp`). Nobody reads a form and
+ *   types their name and email in under a few seconds.
  * - A link in a name: signup spam puts a URL in the name field and a
  *   victim's address in the email field, so the app's own welcome email
  *   carries the link. No one's name contains `https://`, `www.`, a
@@ -15,10 +20,8 @@
  * - Missing fields, on a route that asks for them: a form that renders the
  *   honeypot always sends both fields, so a submission without them did not
  *   come from the page; it was posted straight at the endpoint.
- *
- * None of them proves a human, and neither tracks anyone or loads a third-party
- * script. They stop the common drive-by bots; a rate limit per address or
- * IP is still the caller's job.
+ * - Optional pluggable CAPTCHA / Cloudflare Turnstile verification when a
+ *   route requires human-proof challenges.
  */
 
 export interface SpamSignals {
@@ -75,4 +78,206 @@ export function checkSubmissionSpam(signals: SpamSignals, policy: SpamPolicy = {
   if (minSeconds > 0 && elapsed !== undefined && Number.isFinite(elapsed) && elapsed < minSeconds * 1000)
     return 'too_fast'
   return null
+}
+
+/** Resolve the HMAC signing secret from an explicit argument, config.app.key, or APP_KEY. */
+export function resolveFormSigningSecret(secret?: string): string {
+  const configured = secret
+    ?? (config as { app?: { key?: string } }).app?.key
+    ?? process.env.APP_KEY
+  if (!configured || typeof configured !== 'string' || configured.trim() === '')
+    throw new Error('[forms] Signing secret is required (pass secret or configure APP_KEY)')
+  return configured
+}
+
+function hmacSign(payload: string, secret: string): string {
+  return createHmac('sha256', secret).update(payload).digest('base64url')
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a)
+  const bufB = Buffer.from(b)
+  if (bufA.length !== bufB.length)
+    return false
+  return timingSafeEqual(bufA, bufB)
+}
+
+const RENDER_TOKEN_PREFIX = 'frt.'
+const DEFAULT_MIN_ELAPSED_MS = 3000
+const DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Issue an HMAC-SHA256 signed render timestamp token so the client cannot forge
+ * `renderedAtMs`. Embed this token in a hidden form field when rendering.
+ */
+export function signFormRenderTimestamp(renderedAtMs: number = Date.now(), secret?: string): string {
+  if (!Number.isSafeInteger(renderedAtMs) || renderedAtMs < 0)
+    throw new RangeError('[forms] renderedAtMs must be a non-negative safe integer')
+  const key = resolveFormSigningSecret(secret)
+  const payload = String(renderedAtMs)
+  const signature = hmacSign(`${RENDER_TOKEN_PREFIX}${payload}`, key)
+  return `${RENDER_TOKEN_PREFIX}${payload}.${signature}`
+}
+
+export interface VerifyRenderTimestampOptions {
+  /** Minimum milliseconds that must have elapsed since render. Default 3000. 0 disables. */
+  minElapsedMs?: number
+  /** Maximum token age in milliseconds. Default 24 hours. 0 disables. */
+  maxAgeMs?: number
+  /** Override HMAC signing secret. */
+  secret?: string
+  /** Injectable clock for testing. Defaults to `Date.now()`. */
+  nowMs?: number
+}
+
+export type VerifyRenderTimestampResult
+  = | { ok: true, renderedAtMs: number, elapsedMs: number }
+    | { ok: false, reason: 'invalid' | 'too_fast' | 'expired' | 'future', renderedAtMs?: number, elapsedMs?: number }
+
+/**
+ * Verify an HMAC-signed render timestamp token issued by `signFormRenderTimestamp`.
+ */
+export function verifyFormRenderTimestamp(
+  token: string,
+  options: VerifyRenderTimestampOptions = {},
+): VerifyRenderTimestampResult {
+  if (typeof token !== 'string' || !token.startsWith(RENDER_TOKEN_PREFIX))
+    return { ok: false, reason: 'invalid' }
+
+  const rest = token.slice(RENDER_TOKEN_PREFIX.length)
+  const dot = rest.indexOf('.')
+  if (dot <= 0 || dot === rest.length - 1 || rest.indexOf('.', dot + 1) !== -1)
+    return { ok: false, reason: 'invalid' }
+
+  const rawTs = rest.slice(0, dot)
+  const sig = rest.slice(dot + 1)
+  if (!/^\d+$/.test(rawTs))
+    return { ok: false, reason: 'invalid' }
+
+  let key: string
+  try {
+    key = resolveFormSigningSecret(options.secret)
+  }
+  catch {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  const expected = hmacSign(`${RENDER_TOKEN_PREFIX}${rawTs}`, key)
+  if (!constantTimeEquals(sig, expected))
+    return { ok: false, reason: 'invalid' }
+
+  const renderedAtMs = Number(rawTs)
+  if (!Number.isSafeInteger(renderedAtMs))
+    return { ok: false, reason: 'invalid' }
+
+  const nowMs = options.nowMs ?? Date.now()
+  const elapsedMs = nowMs - renderedAtMs
+  if (elapsedMs < 0)
+    return { ok: false, reason: 'future', renderedAtMs, elapsedMs }
+
+  const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS
+  if (maxAgeMs > 0 && elapsedMs > maxAgeMs)
+    return { ok: false, reason: 'expired', renderedAtMs, elapsedMs }
+
+  const minElapsedMs = options.minElapsedMs ?? DEFAULT_MIN_ELAPSED_MS
+  if (minElapsedMs > 0 && elapsedMs < minElapsedMs)
+    return { ok: false, reason: 'too_fast', renderedAtMs, elapsedMs }
+
+  return { ok: true, renderedAtMs, elapsedMs }
+}
+
+export interface CaptchaVerifyContext {
+  remoteIp?: string
+  fetch?: typeof fetch
+}
+
+export interface CaptchaVerificationResult {
+  ok: boolean
+  errorCodes?: string[]
+  challengeTs?: string
+  hostname?: string
+  action?: string
+}
+
+/** Pluggable CAPTCHA verifier interface (Cloudflare Turnstile, hCaptcha, reCAPTCHA, custom). */
+export interface CaptchaVerifier {
+  verify: (token: string, context?: CaptchaVerifyContext) => Promise<CaptchaVerificationResult>
+}
+
+export interface TurnstileVerifyOptions {
+  secret: string
+  remoteIp?: string
+  idempotencyKey?: string
+  endpoint?: string
+  fetch?: typeof fetch
+}
+
+const DEFAULT_TURNSTILE_ENDPOINT = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+/**
+ * Verify a Cloudflare Turnstile response token against the siteverify API.
+ */
+export async function verifyTurnstileToken(
+  token: string,
+  options: TurnstileVerifyOptions,
+): Promise<CaptchaVerificationResult> {
+  if (!options.secret || typeof options.secret !== 'string')
+    return { ok: false, errorCodes: ['missing-input-secret'] }
+  if (!token || typeof token !== 'string' || token.trim() === '')
+    return { ok: false, errorCodes: ['missing-input-response'] }
+
+  const fetchImpl = options.fetch ?? globalThis.fetch
+  const endpoint = options.endpoint ?? DEFAULT_TURNSTILE_ENDPOINT
+  const body = new URLSearchParams({
+    secret: options.secret,
+    response: token.trim(),
+  })
+  if (options.remoteIp)
+    body.set('remoteip', options.remoteIp)
+  if (options.idempotencyKey)
+    body.set('idempotency_key', options.idempotencyKey)
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    })
+    if (!response.ok)
+      return { ok: false, errorCodes: [`http-${response.status}`] }
+
+    const data = await response.json() as {
+      'success'?: boolean
+      'error-codes'?: string[]
+      'challenge_ts'?: string
+      'hostname'?: string
+      'action'?: string
+    }
+
+    return {
+      ok: data.success === true,
+      ...(Array.isArray(data['error-codes']) ? { errorCodes: data['error-codes'] } : {}),
+      ...(typeof data.challenge_ts === 'string' ? { challengeTs: data.challenge_ts } : {}),
+      ...(typeof data.hostname === 'string' ? { hostname: data.hostname } : {}),
+      ...(typeof data.action === 'string' ? { action: data.action } : {}),
+    }
+  }
+  catch {
+    return { ok: false, errorCodes: ['network-error'] }
+  }
+}
+
+/** Create a reusable `CaptchaVerifier` backed by Cloudflare Turnstile. */
+export function createTurnstileVerifier(
+  secret: string,
+  defaults: Omit<TurnstileVerifyOptions, 'secret'> = {},
+): CaptchaVerifier {
+  return {
+    verify: (token, context) => verifyTurnstileToken(token, {
+      ...defaults,
+      secret,
+      remoteIp: context?.remoteIp ?? defaults.remoteIp,
+      fetch: context?.fetch ?? defaults.fetch,
+    }),
+  }
 }

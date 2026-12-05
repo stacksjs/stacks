@@ -1,11 +1,15 @@
 import type { CLI } from '@stacksjs/types'
 import { readFileSync, existsSync } from 'node:fs'
 import process from 'node:process'
-import { email as emailConfig } from '@stacksjs/config'
 import { ExitCode } from '@stacksjs/types'
 import { onUnknownSubcommand } from '@stacksjs/cli'
 import { getErrorMessage } from '@stacksjs/utils'
 import { reprocessInboundEmails } from '../email-reprocess'
+
+async function loadEmailConfig(): Promise<any> {
+  const { email } = await import('@stacksjs/config')
+  return email
+}
 
 const TIMEOUT_MS = 30000 // 30 second timeout for AWS operations
 
@@ -147,7 +151,10 @@ export function email(buddy: CLI): void {
       await loadAwsCredentials()
 
       try {
-        const { SESClient } = await import('@stacksjs/ts-cloud')
+        const [{ SESClient }, emailConfig] = await Promise.all([
+          import('@stacksjs/ts-cloud'),
+          loadEmailConfig(),
+        ])
         const ses = new SESClient(process.env.AWS_REGION || 'us-east-1')
 
         const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
@@ -183,13 +190,13 @@ export function email(buddy: CLI): void {
   buddy
     .command('email:test [recipient]', descriptions.test)
     .action(async (recipient?: string) => {
+      const { config, email: emailConfig } = await import('@stacksjs/config')
       const to = recipient || emailConfig?.from?.address || 'test@example.com'
 
       // Send via the mailer the app is ACTUALLY configured to use
       // (config.email.default ← MAIL_MAILER/MAIL_DRIVER), not a hardcoded
       // provider — so `email:test` exercises the real send path (e.g. the
       // self-hosted SMTP server) instead of always hitting SES.
-      const { config } = await import('@stacksjs/config')
       // The same order @stacksjs/email resolves its mailer in, so the name
       // printed here is the mailer that sends.
       const driver = (config)?.email?.default || process.env.MAIL_MAILER || 'ses'
@@ -240,6 +247,7 @@ export function email(buddy: CLI): void {
     .action(async () => {
       console.log('\n📧 Configured Mailboxes\n')
 
+      const emailConfig = await loadEmailConfig()
       const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
       const mailboxes = emailConfig?.mailboxes || []
 
@@ -386,6 +394,7 @@ export function email(buddy: CLI): void {
     .action(async (mailbox?: string, options?: { limit?: string; raw?: string; bucket?: string }) => {
       await loadAwsCredentials()
 
+      const emailConfig = await loadEmailConfig()
       const region = process.env.AWS_REGION || 'us-east-1'
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const emailDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'
@@ -578,6 +587,7 @@ export function email(buddy: CLI): void {
     .action(async (options?: { bucket?: string; prefix?: string; domain?: string }) => {
       await loadAwsCredentials()
 
+      const emailConfig = await loadEmailConfig()
       const region = process.env.AWS_REGION || 'us-east-1'
       const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
       const bucketName = options?.bucket || `${appName}-production-email`

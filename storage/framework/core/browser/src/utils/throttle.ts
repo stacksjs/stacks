@@ -1,9 +1,18 @@
+export interface ThrottledFunction<T extends (...args: any[]) => any> {
+  (this: unknown, ...args: Parameters<T>): void
+  cancel: () => void
+}
+
 /**
  * Throttle a function.
  *
+ * Executes immediately on the leading edge, invokes at most once per `wait`
+ * window with a trailing call if invoked during the cooldown, resets properly
+ * once the cooldown expires, and exposes `.cancel()` to clear pending timers.
+ *
  * @param {Function} fn - The function to throttle.
  * @param {number} [wait] - The time to wait between function calls.
- * @returns {Function} - A new function that throttles the calls to the original function.
+ * @returns {ThrottledFunction} - A new function that throttles the calls to the original function.
  *
  * @example
  * ```ts
@@ -17,30 +26,48 @@
  * )
  * ```
  */
-export function throttle<T extends (...args: any[]) => any>(fn: T, wait = 300): (...args: Parameters<T>) => void {
-  let inThrottle: boolean
-  let lastFn: ReturnType<typeof setTimeout>
-  let lastTime: number
+export function throttle<T extends (...args: any[]) => any>(fn: T, wait = 300): ThrottledFunction<T> {
+  let inThrottle = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let pendingArgs: Parameters<T> | undefined
+  let pendingThis: unknown
 
-  return function (this: unknown, ...args: Parameters<T>): void {
-    if (!inThrottle) {
-      fn.apply(this, args)
-
-      lastTime = Date.now()
-      inThrottle = true
+  const onCooldownEnd = () => {
+    if (pendingArgs !== undefined) {
+      const argsToRun = pendingArgs
+      const thisToRun = pendingThis
+      pendingArgs = undefined
+      pendingThis = undefined
+      fn.apply(thisToRun, argsToRun)
+      timer = setTimeout(onCooldownEnd, wait)
     }
     else {
-      clearTimeout(lastFn)
-
-      lastFn = setTimeout(
-        () => {
-          if (Date.now() - lastTime >= wait) {
-            fn.apply(this, args) // Use 'this' directly
-            lastTime = Date.now()
-          }
-        },
-        Math.max(wait - (Date.now() - lastTime), 0),
-      )
+      inThrottle = false
+      timer = undefined
     }
   }
+
+  const throttled = function (this: unknown, ...args: Parameters<T>): void {
+    if (!inThrottle) {
+      fn.apply(this, args)
+      inThrottle = true
+      timer = setTimeout(onCooldownEnd, wait)
+    }
+    else {
+      pendingArgs = args
+      pendingThis = this
+    }
+  } as ThrottledFunction<T>
+
+  throttled.cancel = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    inThrottle = false
+    pendingArgs = undefined
+    pendingThis = undefined
+  }
+
+  return throttled
 }

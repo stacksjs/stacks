@@ -57,6 +57,10 @@
     "typecheck": "bun tsc --noEmit",
     "prepublishOnly": "bun run build"
   },
+  "dependencies": {
+    "@stacksjs/cache": "workspace:*",
+    "@stacksjs/database": "workspace:*"
+  },
   "devDependencies": {
     "better-dx": "^0.2.42",
     "@stacksjs/notifications": "workspace:*"

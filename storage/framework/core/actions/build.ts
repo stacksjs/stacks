@@ -1,4 +1,3 @@
-import { dts } from '@dtsx/bun'
 import { rm } from 'node:fs/promises'
 /**
  * Build the @stacksjs/actions package.
@@ -31,15 +30,6 @@ await rm(`${import.meta.dir}/dist`, { recursive: true, force: true })
 await transpilePackage({
   dir: import.meta.dir,
   external: frameworkExternal(['bun', 'bun:*', 'node:*']),
-  plugins: [
-    // Ship declarations: without them every consumer of this package sees
-    // `any`, which is how a typed framework silently stops being typed.
-    dts({
-      root: './src',
-      outdir: './dist',
-      exclude: ['tests/**'],
-    }),
-  ],
 })
 
 await outro({

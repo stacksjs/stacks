@@ -1,4 +1,15 @@
-import type { TinkerFrame, TinkerModelSummary, TinkerSession, TinkerSessionInfo, TinkerSessionOptions } from './session'
+import type {
+  TinkerCompletionItem,
+  TinkerDriverInfo,
+  TinkerFrame,
+  TinkerModelSummary,
+  TinkerPanel,
+  TinkerRouteInfo,
+  TinkerSession,
+  TinkerSessionInfo,
+  TinkerSessionOptions,
+  TinkerTableSchema,
+} from './session'
 import { writeSync } from 'node:fs'
 import { createTinkerSession } from './session'
 
@@ -23,6 +34,15 @@ export type TinkerRequest =
   | { op: 'eval', id?: string, code: string, settle?: boolean }
   | { op: 'ping', id?: string }
   | { op: 'models', id?: string }
+  | { op: 'driver', id?: string, reload?: boolean }
+  | { op: 'panels', id?: string }
+  | { op: 'routes', id?: string }
+  | { op: 'schema', id?: string, table?: string }
+  | { op: 'config', id?: string, section?: string }
+  | { op: 'complete', id?: string, code: string, cursor?: number }
+  | { op: 'reset', id?: string }
+  | { op: 'sql', id?: string, query: string, params?: unknown[] }
+  | { op: 'cancel', id?: string }
   | { op: 'exit' }
 
 export type TinkerWireFrame =
@@ -30,7 +50,16 @@ export type TinkerWireFrame =
   | { type: 'ready', session: TinkerSessionInfo, protocol: number }
   | { type: 'pong', id?: string }
   | { type: 'models', id?: string, models: TinkerModelSummary[] }
-  | { type: 'protocol-error', message: string }
+  | { type: 'driver', id?: string, driver: TinkerDriverInfo | null }
+  | { type: 'panels', id?: string, panels: TinkerPanel[] }
+  | { type: 'routes', id?: string, routes: TinkerRouteInfo[] }
+  | { type: 'schema', id?: string, tables: TinkerTableSchema[] }
+  | { type: 'config', id?: string, config: unknown }
+  | { type: 'completions', id?: string, items: TinkerCompletionItem[] }
+  | { type: 'reset', id?: string, ok: true }
+  | { type: 'sql', id?: string, rows: Record<string, unknown>[], columns: string[], durationMs: number }
+  | { type: 'cancelled', id?: string }
+  | { type: 'protocol-error', id?: string, message: string }
 
 /** Bumped when a frame changes shape in a way an older reader would misread. */
 export const PROTOCOL_VERSION = 2
@@ -98,12 +127,11 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   // Frames bypass process.stdout, which the session patches to capture the
   // snippet's own output. Writing through it would feed frames back into
   // the capture.
-  const write = options.write ?? ((text: string) => {
+  const { input, write: writeOption, once, ...sessionOptions } = options
+  const write = writeOption ?? ((text: string) => {
     writeSync(1, text)
   })
   const send = (frame: TinkerWireFrame): void => write(encodeFrame(frame))
-
-  const { input, write: _write, once, ...sessionOptions } = options
   const session = await createTinkerSession({ ...sessionOptions, onFrame: send })
   send({ type: 'ready', session: session.info, protocol: PROTOCOL_VERSION })
 
@@ -118,6 +146,14 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   const decoder = new TextDecoder()
   let buffered = ''
   const source = input ?? (Bun.stdin.stream() as unknown as AsyncIterable<Uint8Array>)
+  const pendingEvals = new Set<Promise<void>>()
+
+  const drainPending = async (): Promise<void> => {
+    while (pendingEvals.size > 0)
+      await Promise.all([...pendingEvals])
+  }
+
+  const withId = (id?: string): { id?: string } => (id ? { id } : {})
 
   const handle = async (line: string): Promise<boolean> => {
     if (!line.trim())
@@ -130,22 +166,130 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       send({ type: 'protocol-error', message: 'request is not valid JSON' })
       return true
     }
-    if (request.op === 'exit')
+
+    if (!request || typeof request !== 'object' || Array.isArray(request)) {
+      send({ type: 'protocol-error', message: 'request must be a JSON object' })
+      return true
+    }
+
+    if (request.op === 'exit') {
+      await drainPending()
       return false
+    }
+
     if (request.op === 'ping') {
-      send({ type: 'pong', ...(request.id ? { id: request.id } : {}) })
+      send({ type: 'pong', ...withId(request.id) })
       return true
     }
-    if (request.op === 'models') {
-      send({ type: 'models', ...(request.id ? { id: request.id } : {}), models: session.models() })
+
+    if (request.op === 'cancel') {
+      const aborted = session.cancel(request.id)
+      if (!aborted)
+        send({ type: 'cancelled', ...withId(request.id) })
       return true
     }
+
     if (request.op === 'eval' && typeof request.code === 'string') {
-      const evaluation = await session.evaluate(request.code, { id: request.id, ...(typeof request.settle === 'boolean' ? { settle: request.settle } : {}) })
-      if (!evaluation.ok)
-        ok = false
+      const evalPromise = session.evaluate(request.code, {
+        id: request.id,
+        ...(typeof request.settle === 'boolean' ? { settle: request.settle } : {}),
+      }).then((evaluation) => {
+        if (!evaluation.ok)
+          ok = false
+      }).finally(() => {
+        pendingEvals.delete(evalPromise)
+      })
+      pendingEvals.add(evalPromise)
       return true
     }
+
+    // All remaining ops observe or mutate session state, so wait for any
+    // queued evaluations to settle first to preserve request ordering.
+    await drainPending()
+
+    if (request.op === 'models') {
+      send({ type: 'models', ...withId(request.id), models: session.models() })
+      return true
+    }
+
+    if (request.op === 'driver') {
+      try {
+        const driver = await session.loadDriver({ reload: request.reload === true })
+        send({ type: 'driver', ...withId(request.id), driver })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'panels') {
+      try {
+        const panels = await session.panels()
+        send({ type: 'panels', ...withId(request.id), panels })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'routes') {
+      try {
+        const routes = await session.routes()
+        send({ type: 'routes', ...withId(request.id), routes })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'schema') {
+      try {
+        const tables = await session.schema(request.table)
+        send({ type: 'schema', ...withId(request.id), tables })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'config') {
+      try {
+        const config = await session.config(request.section)
+        send({ type: 'config', ...withId(request.id), config })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'complete' && typeof request.code === 'string') {
+      const items: TinkerCompletionItem[] = session.complete(request.code, request.cursor)
+      send({ type: 'completions', ...withId(request.id), items })
+      return true
+    }
+
+    if (request.op === 'reset') {
+      session.reset()
+      send({ type: 'reset', ...withId(request.id), ok: true })
+      return true
+    }
+
+    if (request.op === 'sql' && typeof request.query === 'string') {
+      try {
+        const result = await session.sql(request.query, request.params)
+        send({ type: 'sql', ...withId(request.id), ...result })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
     send({ type: 'protocol-error', message: `unknown request: ${String((request as { op?: unknown }).op)}` })
     return true
   }
@@ -166,5 +310,6 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   if (!stopped && buffered.trim())
     await handle(buffered)
 
+  await drainPending()
   return { ok, session }
 }

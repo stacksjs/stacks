@@ -8,6 +8,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Loose on purpose: parents type phone numbers every way imaginable, and a
 // school would rather have "(310) 555-0199 cell" than a rejection.
 const PHONE_RE = /^[\d\s()+.\-ext]{7,32}$/i
+const TIME_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/
+const SAFE_SIGNATURE_DATA_URL_RE = new RegExp('^data:image/(?:png|jpeg|webp|svg\\+xml);base64,[A-Za-z0-9+/=]+$')
 
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
@@ -19,10 +21,45 @@ function currencyCents(value: unknown): number | null {
   return Number.isSafeInteger(cents) && cents >= 0 ? cents : null
 }
 
-function checkField(field: FormFieldDefinition, value: unknown, form: Pick<FormDefinition, 'uuid'>): string | null {
+function parseFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? value : null
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+function isValidTime(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const match = TIME_RE.exec(value.trim())
+  if (!match) return false
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  const seconds = match[3] !== undefined ? Number(match[3]) : 0
+  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59 && seconds >= 0 && seconds <= 59
+}
+
+function isValidHttpUrl(value: unknown, maxLength: number): boolean {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > maxLength) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  }
+  catch {
+    return false
+  }
+}
+
+export function checkFieldValue(field: FormFieldDefinition, value: unknown, form: Pick<FormDefinition, 'uuid'>): string | null {
   const options: FieldOptions = field.options ?? {}
 
-  if (isBlank(value))
+  if (isBlank(value) || (field.type === 'multiselect' && Array.isArray(value) && value.length === 0))
     return field.required ? `${field.label} is required` : null
 
   switch (field.type) {
@@ -56,6 +93,19 @@ function checkField(field: FormFieldDefinition, value: unknown, form: Pick<FormD
         : `${field.label} must be one of the listed choices`
     }
 
+    case 'multiselect': {
+      if (!Array.isArray(value) || !value.every(item => typeof item === 'string'))
+        return `${field.label} must be a list of choices`
+      const choices = new Set((options.choices ?? []).map(choice => choice.value))
+      if (!value.every(item => choices.has(item)))
+        return `${field.label} must only contain listed choices`
+      if (options.min !== undefined && value.length < options.min)
+        return `${field.label} must select at least ${options.min} options`
+      if (options.max !== undefined && value.length > options.max)
+        return `${field.label} must select at most ${options.max} options`
+      return null
+    }
+
     case 'checkbox':
       return typeof value === 'boolean' || value === 'true' || value === 'false'
         ? null
@@ -64,6 +114,66 @@ function checkField(field: FormFieldDefinition, value: unknown, form: Pick<FormD
     case 'date': {
       if (!isCalendarDate(value))
         return `${field.label} must be a valid date`
+      return null
+    }
+
+    case 'time': {
+      if (!isValidTime(value))
+        return `${field.label} must be a valid time (HH:MM or HH:MM:SS)`
+      return null
+    }
+
+    case 'number': {
+      const num = parseFiniteNumber(value)
+      if (num === null)
+        return `${field.label} must be a valid number`
+      if (options.min !== undefined && num < options.min)
+        return `${field.label} must be at least ${options.min}`
+      if (options.max !== undefined && num > options.max)
+        return `${field.label} must be at most ${options.max}`
+      return null
+    }
+
+    case 'url': {
+      const max = options.max ?? 2048
+      return isValidHttpUrl(value, max)
+        ? null
+        : `${field.label} must be a valid URL`
+    }
+
+    case 'rating': {
+      const min = options.min ?? 1
+      const max = options.max ?? 5
+      const rawNum = typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^\d+$/.test(value.trim())
+          ? Number(value.trim())
+          : Number.NaN
+      if (!Number.isSafeInteger(rawNum) || rawNum < min || rawNum > max)
+        return `${field.label} must be a rating between ${min} and ${max}`
+      return null
+    }
+
+    case 'hidden': {
+      if (typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value)) && typeof value !== 'boolean')
+        return `${field.label} must be a scalar value`
+      const max = options.max ?? 2000
+      if (String(value).length > max)
+        return `${field.label} must be at most ${max} characters`
+      return null
+    }
+
+    case 'signature': {
+      if (typeof value !== 'string')
+        return `${field.label} must be a valid signature`
+      const trimmed = value.trim()
+      const max = options.max ?? 500_000
+      if (trimmed.length > max)
+        return `${field.label} signature is too large`
+      if (/^javascript:/i.test(trimmed))
+        return `${field.label} must be a valid signature`
+      if (/^data:/i.test(trimmed) && !SAFE_SIGNATURE_DATA_URL_RE.test(trimmed))
+        return `${field.label} must be a valid image signature`
       return null
     }
 
@@ -100,11 +210,15 @@ function checkField(field: FormFieldDefinition, value: unknown, form: Pick<FormD
   }
 }
 
-function coerce(field: FormFieldDefinition, value: unknown): unknown {
+export function coerceFieldValue(field: FormFieldDefinition, value: unknown): unknown {
   if (field.type === 'checkbox')
     return value === true || value === 'true'
-  if (field.type === 'currency')
-    return Number(value)
+  if (field.type === 'currency' || field.type === 'number' || field.type === 'rating')
+    return Number(typeof value === 'string' ? value.trim() : value)
+  if (field.type === 'url' || field.type === 'time')
+    return typeof value === 'string' ? value.trim() : value
+  if (field.type === 'multiselect' && Array.isArray(value))
+    return [...value]
   return value
 }
 
@@ -188,13 +302,14 @@ export function validateSubmission(form: FormDefinition, payload: Record<string,
       continue
 
     const raw = Object.hasOwn(payload, field.name) ? payload[field.name] : undefined
-    const problem = checkField(field, raw, form)
+    const problem = checkFieldValue(field, raw, form)
     if (problem) {
       errors[field.name] = problem
       continue
     }
-    if (!isBlank(raw))
-      values[field.name] = coerce(field, raw)
+    const emptyMultiselect = field.type === 'multiselect' && Array.isArray(raw) && raw.length === 0
+    if (!isBlank(raw) && !emptyMultiselect)
+      values[field.name] = coerceFieldValue(field, raw)
   }
 
   if (Object.keys(errors).length > 0)

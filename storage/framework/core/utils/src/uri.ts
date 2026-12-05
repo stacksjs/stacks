@@ -15,12 +15,16 @@ interface ParsedUriParts {
   fragment: string | null
 }
 
+const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function cloneQueryValue(value: unknown): unknown {
   if (Array.isArray(value))
     return value.map(cloneQueryValue)
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (UNSAFE_QUERY_KEYS.has(k))
+        continue
       out[k] = cloneQueryValue(v)
     }
     return out
@@ -55,7 +59,9 @@ function parseQueryString(raw: string): Record<string, unknown> {
     const arrayMatch = /^([^\[]+)\[\d*\]$/.exec(key)
     if (arrayMatch) {
       const baseKey = arrayMatch[1]!
-      const existing = result[baseKey]
+      if (UNSAFE_QUERY_KEYS.has(baseKey))
+        continue
+      const existing = Object.prototype.hasOwnProperty.call(result, baseKey) ? result[baseKey] : undefined
       if (Array.isArray(existing)) {
         existing.push(value)
       }
@@ -73,7 +79,9 @@ function parseQueryString(raw: string): Record<string, unknown> {
     if (nestedMatch) {
       const baseKey = nestedMatch[1]!
       const subKey = nestedMatch[2]!
-      const existing = result[baseKey]
+      if (UNSAFE_QUERY_KEYS.has(baseKey) || UNSAFE_QUERY_KEYS.has(subKey))
+        continue
+      const existing = Object.prototype.hasOwnProperty.call(result, baseKey) ? result[baseKey] : undefined
       const obj = existing && typeof existing === 'object' && !Array.isArray(existing)
         ? (existing as Record<string, unknown>)
         : {}
@@ -81,6 +89,9 @@ function parseQueryString(raw: string): Record<string, unknown> {
       result[baseKey] = obj
       continue
     }
+
+    if (UNSAFE_QUERY_KEYS.has(key))
+      continue
 
     if (Object.prototype.hasOwnProperty.call(result, key)) {
       const existing = result[key]
@@ -377,6 +388,8 @@ export class Uri {
   withQuery(query: Record<string, unknown>, merge = true): Uri {
     const next = merge ? cloneQuery(this.parts.query) : {}
     for (const [k, v] of Object.entries(query)) {
+      if (UNSAFE_QUERY_KEYS.has(k))
+        continue
       if (v === undefined)
         delete next[k]
       else
@@ -389,6 +402,8 @@ export class Uri {
   withQueryIfMissing(query: Record<string, unknown>): Uri {
     const next = cloneQuery(this.parts.query)
     for (const [k, v] of Object.entries(query)) {
+      if (UNSAFE_QUERY_KEYS.has(k))
+        continue
       if (!Object.prototype.hasOwnProperty.call(next, k) && v !== undefined) {
         next[k] = cloneQueryValue(v)
       }
@@ -413,9 +428,11 @@ export class Uri {
 
   /** Append one or more values onto an array query parameter without overwriting existing items. */
   pushOntoQuery(key: string, value: unknown): Uri {
+    if (UNSAFE_QUERY_KEYS.has(key))
+      return new Uri({ ...this.parts, query: cloneQuery(this.parts.query) })
     const next = cloneQuery(this.parts.query)
     const valuesToAdd = Array.isArray(value) ? value.map(cloneQueryValue) : [cloneQueryValue(value)]
-    const existing = next[key]
+    const existing = Object.prototype.hasOwnProperty.call(next, key) ? next[key] : undefined
 
     if (Array.isArray(existing)) {
       next[key] = [...existing, ...valuesToAdd]

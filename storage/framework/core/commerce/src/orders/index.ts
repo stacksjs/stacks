@@ -45,8 +45,10 @@ export {
   emitOrderCreated,
   emitOrderDelivered,
   emitOrderPaid,
+  emitOrderPartiallyRefunded,
   emitOrderRefunded,
   emitOrderShipped,
+  InvalidOrderTransitionError,
 } from './events'
 export type { OrderStatus } from './events'
 
@@ -55,6 +57,33 @@ export {
   updateDeliveryInfo,
   updateStatus,
 } from './update'
+export type { UpdateOrderOptions } from './update'
+
+// Full & partial order refund orchestration.
+export { refundOrder, REFUNDS_SCHEMA_SQL } from './refund'
+export type {
+  RefundOrderInput,
+  RefundOrderResult,
+  RefundPaymentContext,
+  RefundPaymentResponse,
+  RefundRestockItem,
+} from './refund'
+
+// Abandoned cart recovery discovery, signed tokens, and dispatch.
+export {
+  createCartRecoveryToken,
+  dispatchAbandonedCartRecovery,
+  findRecoverableCarts,
+  verifyCartRecoveryToken,
+} from './abandoned-cart'
+export type {
+  AbandonedCartDispatchResult,
+  CartRecoveryTokenVerification,
+  DispatchAbandonedCartRecoveryOptions,
+  FindRecoverableCartsOptions,
+  RecoverableCart,
+  RecoverableCartDispatchPayload,
+} from './abandoned-cart'
 
 // Payment webhook handling (stacksjs/stacks#1879 Co-17, #665): pass each event
 // the payment driver's verifyWebhook() returns to handleCommercePaymentEvent().

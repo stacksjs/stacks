@@ -18,5 +18,16 @@ export { VonageDriver, createVonageDriver } from './drivers/vonage'
 export * from './compliance'
 
 export type { TwilioReceipt, TwilioSendResult, TwilioTransportOptions } from './drivers/twilio'
-export { WhatsAppCloudClient } from './whatsapp-cloud'
-export type { WhatsAppCloudConfig, WhatsAppCloudResult } from './whatsapp-cloud'
+export {
+  buildWhatsAppTemplatePayload,
+  verifyWhatsAppWebhookChallenge,
+  verifyWhatsAppWebhookSignature,
+  WhatsAppCloudClient,
+} from './whatsapp-cloud'
+export type {
+  WhatsAppCloudConfig,
+  WhatsAppCloudResult,
+  WhatsAppTemplateComponent,
+  WhatsAppTemplateMessage,
+  WhatsAppTemplateParameter,
+} from './whatsapp-cloud'

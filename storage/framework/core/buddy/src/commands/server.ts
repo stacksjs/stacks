@@ -4,9 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { intro, onUnknownSubcommand, outro, prompts } from '@stacksjs/cli'
-import { hasTTY, isCI } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
-import { loadTsCloudConfig, loadTsCloudDeployApi, resolveProvider } from './deploy'
 import { mergeSshStatePin, resolveSshTarget, sshCliArgs, sshStatePin, type SshTarget } from './deploy-ssh-target'
 import {
   describeDisk,
@@ -168,6 +166,7 @@ async function resolveDecompressor(): Promise<string[]> {
  * approach `tsCloudPersistentStateSupport` takes for the deploy path.
  */
 async function loadSshApi(): Promise<any> {
+  const { loadTsCloudDeployApi } = await import('./deploy')
   const api = await loadTsCloudDeployApi() as any
   const missing = ['SshDriver', 'buildCloudInitFirstBoot', 'buildSshBootstrapScript', 'evaluatePreflight', 'formatPreflightFindings']
     .filter(name => typeof api[name] !== 'function')
@@ -184,6 +183,7 @@ async function loadSshApi(): Promise<any> {
 
 /** The config this project deploys with, or a message about configuring one. */
 async function loadSshProject(environment: string): Promise<{ config: any, target: SshTarget }> {
+  const { loadTsCloudConfig, resolveProvider } = await import('./deploy')
   const config = await loadTsCloudConfig(environment)
   if (!config) {
     log.error('No ts-cloud configuration found. Expected a `tsCloud` export from config/cloud.ts.')
@@ -437,6 +437,7 @@ export function server(buddy: CLI): void {
       }
 
       if (!options.yes) {
+        const { hasTTY, isCI } = await import('@stacksjs/env')
         // No one to answer: refuse rather than hang on, or quietly decline,
         // a prompt about erasing a disk.
         if (isCI || !hasTTY || !process.stdin.isTTY) {

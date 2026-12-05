@@ -1,23 +1,167 @@
+import type { SocksClientOptions } from './socks'
 import type { ProxyData, WhoIsOptions, WhoIsResponse } from './types'
 import Net from 'node:net'
 import { log } from '@stacksjs/logging'
 import { IANA_CHK_URL, PARAMETERS, SERVERS } from './constants'
-import { SocksClient } from './socks'
-import type { SocksClientOptions } from './socks'
+import { encodeIPv6, SocksClient } from './socks'
 import { ProxyType } from './types'
 import { shallowCopy } from './utils'
 
+const DEFAULT_FETCH_TIMEOUT_MS = 10_000
+const DEFAULT_MAX_REFERRAL_HOPS = 3
+const DEFAULT_RDAP_BASE_URL = 'https://rdap.org/domain/'
+
+function parseIpv4(host: string): [number, number, number, number] | null {
+  const parts = host.split('.')
+  if (parts.length !== 4)
+    return null
+  const octets: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part))
+      return null
+    const n = Number(part)
+    if (n < 0 || n > 255)
+      return null
+    octets.push(n)
+  }
+  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
+}
+
+function isPrivateIpv4([a, b]: [number, number, number, number]): boolean {
+  if (a === 0 || a === 10 || a === 127)
+    return true
+  if (a === 100 && b >= 64 && b <= 127)
+    return true
+  if (a === 169 && b === 254)
+    return true
+  if (a === 172 && b >= 16 && b <= 31)
+    return true
+  if (a === 192 && b === 168)
+    return true
+  if (a >= 224)
+    return true
+  return false
+}
+
+function isPrivateHost(rawHost: string): boolean {
+  const host = (rawHost.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? '').toLowerCase()
+  if (!host)
+    return true
+
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal'))
+    return true
+
+  const ipv4 = parseIpv4(host)
+  if (ipv4)
+    return isPrivateIpv4(ipv4)
+
+  if (host.includes(':')) {
+    try {
+      const buf = encodeIPv6(host)
+      const groups: number[] = []
+      for (let i = 0; i < 8; i++)
+        groups.push(buf.readUInt16BE(i * 2))
+      if (groups.every(g => g === 0)) // ::
+        return true
+      if (groups.slice(0, 7).every(g => g === 0) && groups[7] === 1) // ::1
+        return true
+      if ((groups[0]! & 0xFFC0) === 0xFE80) // fe80::/10
+        return true
+      if ((groups[0]! & 0xFE00) === 0xFC00) // fc00::/7
+        return true
+      if ((groups[0]! & 0xFF00) === 0xFF00) // ff00::/8
+        return true
+      if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) {
+        const mapped: [number, number, number, number] = [
+          (groups[6]! >> 8) & 0xFF,
+          groups[6]! & 0xFF,
+          (groups[7]! >> 8) & 0xFF,
+          groups[7]! & 0xFF,
+        ]
+        return isPrivateIpv4(mapped)
+      }
+      return false
+    }
+    catch {
+      return true
+    }
+  }
+
+  return false
+}
+
 /**
- * Find the WhoIs server for the TLD from IANA WhoIs service. The TLD is be searched and the HTML response is parsed to extract the WhoIs server
+ * Validate a WHOIS server hostname/IP and port against SSRF and arbitrary port-scanning.
+ * By default only public hostnames/IPs on standard WHOIS port 43 are allowed.
+ */
+export function validateWhoisTarget(
+  server: string,
+  port: number,
+  options?: { allowCustomPort?: boolean, allowPrivateHost?: boolean },
+): void {
+  const host = server.trim()
+  if (!host || /[\s/\\@\r\n\0]/.test(host))
+    throw new Error(`Invalid WHOIS server host: "${server}"`)
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error(`Invalid WHOIS server port: ${port}`)
+
+  if (port !== 43 && !options?.allowCustomPort)
+    throw new Error(`Disallowed WHOIS port ${port}: only port 43 is allowed unless allowCustomPort is enabled`)
+
+  const strippedHost = host.replace(/^\[|\]$/g, '')
+  const isIp = parseIpv4(strippedHost) !== null || strippedHost.includes(':')
+  if (!isIp && !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/.test(host))
+    throw new Error(`Invalid WHOIS server hostname: "${server}"`)
+
+  if (!options?.allowPrivateHost && isPrivateHost(host))
+    throw new Error(`Disallowed private or loopback WHOIS server host: "${server}"`)
+}
+
+/**
+ * Extract a referral WHOIS server from a registry WHOIS response (e.g. Verisign thin registry).
+ */
+export function extractWhoisReferral(rawData: string): string | null {
+  const patterns = [
+    /^[ \t]*Registrar WHOIS Server:[ \t]*(\S+)/im,
+    /^[ \t]*Whois Server:[ \t]*(\S+)/im,
+    /^[ \t]*ReferralServer:[ \t]*(\S+)/im,
+    /^[ \t]*refer:[ \t]*(\S+)/im,
+  ]
+
+  for (const pattern of patterns) {
+    const match = rawData.match(pattern)
+    if (!match?.[1])
+      continue
+    let candidate = match[1].trim()
+    candidate = candidate.replace(/^(?:r?whois|https?):\/\//i, '')
+    candidate = candidate.replace(/\/.*$/, '')
+    candidate = candidate.replace(/:43$/, '')
+    if (candidate && !candidate.includes(':') && /^[a-zA-Z0-9.-]+$/.test(candidate))
+      return candidate.toLowerCase()
+  }
+
+  return null
+}
+
+/**
+ * Find the WhoIs server for the TLD from IANA WhoIs service. The TLD is searched and the response is parsed to extract the WhoIs server
  *
  * @param tld TLD of the domain
+ * @param timeoutMs Fetch timeout in milliseconds (default: 10000)
  * @returns WhoIs server which hosts the information for the domains of the TLD
  */
-export async function findWhoIsServer(tld: string): Promise<string> {
-  const chkURL = IANA_CHK_URL + tld
+export async function findWhoIsServer(tld: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<string> {
+  const normalizedTld = tld.trim().toLowerCase()
+  if (!normalizedTld)
+    return ''
+
+  const chkURL = `${IANA_CHK_URL}${encodeURIComponent(normalizedTld)}`
 
   try {
-    const res = await fetch(chkURL)
+    const res = await fetch(chkURL, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })
     if (res.ok)
       return parseIanaWhoisServer(await res.text())
   }
@@ -26,6 +170,77 @@ export async function findWhoIsServer(tld: string): Promise<string> {
   }
 
   return ''
+}
+
+/**
+ * Perform an RDAP HTTPS lookup for a domain and normalize into WhoIsResponse shape.
+ */
+export async function rdapLookup(
+  domain: string,
+  options?: { endpoint?: string, timeoutMs?: number, allowPrivateHost?: boolean, parse?: boolean },
+): Promise<WhoIsResponse> {
+  const base = options?.endpoint ?? DEFAULT_RDAP_BASE_URL
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  const targetUrl = new URL(encodeURIComponent(domain.trim().toLowerCase()), normalizedBase)
+
+  if (targetUrl.protocol !== 'https:' && !(options?.allowPrivateHost && targetUrl.protocol === 'http:'))
+    throw new Error(`RDAP endpoint must use HTTPS: ${targetUrl.href}`)
+
+  if (!options?.allowPrivateHost && isPrivateHost(targetUrl.hostname))
+    throw new Error(`Disallowed private or loopback RDAP host: "${targetUrl.hostname}"`)
+
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
+  const res = await fetch(targetUrl.href, {
+    headers: { Accept: 'application/rdap+json, application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+
+  if (!res.ok)
+    throw new Error(`RDAP lookup failed with HTTP ${res.status}`)
+
+  const rawText = await res.text()
+  if (options?.parse === false) {
+    return {
+      _raw: rawText,
+      parsedData: null,
+    }
+  }
+
+  let data: any
+  try {
+    data = JSON.parse(rawText)
+  }
+  catch {
+    return {
+      _raw: rawText,
+      parsedData: null,
+    }
+  }
+
+  const events: Array<{ eventAction?: string, eventDate?: string }> = Array.isArray(data.events) ? data.events : []
+  const findEvent = (action: string): string =>
+    events.find(e => e.eventAction?.toLowerCase() === action)?.eventDate ?? ''
+
+  let registrar = ''
+  const entities: any[] = Array.isArray(data.entities) ? data.entities : []
+  const registrarEntity = entities.find(e => Array.isArray(e.roles) && e.roles.includes('registrar'))
+  if (registrarEntity && Array.isArray(registrarEntity.vcardArray?.[1])) {
+    const fnEntry = registrarEntity.vcardArray[1].find((entry: any) => Array.isArray(entry) && entry[0] === 'fn')
+    if (fnEntry && typeof fnEntry[3] === 'string')
+      registrar = fnEntry[3]
+  }
+
+  return {
+    _raw: rawText,
+    parsedData: {
+      'Domain Name': typeof data.ldhName === 'string' ? data.ldhName : domain,
+      'Creation Date': findEvent('registration'),
+      'Updated Date': findEvent('last changed'),
+      'Registry Expiry Date': findEvent('expiration'),
+      'Domain Status': Array.isArray(data.status) ? data.status.filter((s: unknown) => typeof s === 'string') : [],
+      'Registrar': registrar,
+    },
+  }
 }
 
 /**
@@ -202,13 +417,16 @@ export async function tcpWhois(
   port: number,
   encoding: string,
   proxy: ProxyData | null,
+  targetOptions?: { allowCustomPort?: boolean, allowPrivateHost?: boolean, timeoutMs?: number },
 ): Promise<string> {
   assertSafeWhoisQueryToken(domain, 'domain')
   assertSafeWhoisQueryToken(queryOptions, 'query options')
+  validateWhoisTarget(server, port, targetOptions)
 
   const decoder = new TextDecoder(encoding)
   const encoder = new TextEncoder()
   const wirePayload = queryOptions !== '' ? `${queryOptions} ${domain}\r\n` : `${domain}\r\n`
+  const timeoutMs = targetOptions?.timeoutMs ?? 30_000
 
   const readAllFromSocket = (
     socket: Net.Socket,
@@ -236,7 +454,7 @@ export async function tcpWhois(
       resolve(decoder.decode(combined))
     }
 
-    socket.setTimeout(30_000)
+    socket.setTimeout(timeoutMs)
 
     socket.on('data', (data) => {
       const bytes = typeof data === 'string'
@@ -253,7 +471,7 @@ export async function tcpWhois(
     socket.on('end', () => finish())
     socket.on('close', () => finish())
     socket.on('error', error => finish(error))
-    socket.on('timeout', () => finish(new Error(`WHOIS request to ${server}:${port} timed out after 30s`)))
+    socket.on('timeout', () => finish(new Error(`WHOIS request to ${server}:${port} timed out after ${timeoutMs}ms`)))
   }
 
   if (!proxy) {
@@ -346,32 +564,102 @@ export async function whois(
     let serverData = getWhoIsServer(tld as keyof typeof SERVERS)
     if (!serverData) {
       log.debug(`No WhoIs server found for TLD: ${tld}! Attempting IANA WhoIs database for server!`)
-      serverData = await findWhoIsServer(tld)
+      serverData = await findWhoIsServer(tld, options?.timeout ?? DEFAULT_FETCH_TIMEOUT_MS)
       if (!serverData) {
+        if (options?.rdapFallback) {
+          try {
+            return await rdapLookup(domain, {
+              endpoint: options.rdapEndpoint,
+              timeoutMs: options.timeout,
+              allowPrivateHost: options.allowPrivateHost,
+              parse,
+            })
+          }
+          catch (rdapErr) {
+            log.debug(`RDAP fallback failed for ${domain}`, rdapErr)
+          }
+        }
         log.debug('WhoIs server could not be found!')
         return {
           _raw: '',
           parsedData: null,
         }
       }
-      log.debug(`WhoIs sever found for ${tld}: ${server}`)
+      log.debug(`WhoIs server found for ${tld}: ${serverData}`)
     }
 
     server = serverData
   }
 
-  const qOptions = getParameters(server)
-  const queryOptions = qOptions || ''
+  const targetOptions = {
+    allowCustomPort: options?.allowCustomPort,
+    allowPrivateHost: options?.allowPrivateHost,
+    timeoutMs: options?.timeout,
+  }
+
+  // Enforce SSRF & port-scan guard before attempting any network connection
+  validateWhoisTarget(server, port, targetOptions)
+
+  const maxHops = Math.max(0, options?.follow ?? DEFAULT_MAX_REFERRAL_HOPS)
 
   try {
-    log.debug(`Attempting WHOIS lookup for ${domain} on server ${server}`)
-    const rawData = await tcpWhois(domain, queryOptions, server, port, encoding, proxy)
+    let currentServer = server
+    let currentPort = port
+    const visited = new Set<string>([currentServer.toLowerCase()])
+    let rawData = ''
+
+    for (let hop = 0; hop <= maxHops; hop++) {
+      const qOptions = getParameters(currentServer)
+      const queryOptions = qOptions || ''
+      log.debug(`Attempting WHOIS lookup for ${domain} on server ${currentServer}`)
+      let hopRaw: string
+      try {
+        hopRaw = await tcpWhois(domain, queryOptions, currentServer, currentPort, encoding, proxy, targetOptions)
+      }
+      catch (hopErr) {
+        if (hop > 0 && rawData) {
+          log.debug(`Referral WHOIS lookup on ${currentServer} failed; preserving prior response`, hopErr)
+          break
+        }
+        throw hopErr
+      }
+      if (hopRaw)
+        rawData = hopRaw
+
+      if (hop >= maxHops || !hopRaw)
+        break
+
+      const referral = extractWhoisReferral(hopRaw)
+      if (!referral || visited.has(referral.toLowerCase()))
+        break
+
+      try {
+        validateWhoisTarget(referral, 43, targetOptions)
+      }
+      catch (refValidationErr) {
+        log.debug(`Skipping unsafe WHOIS referral server ${referral}:`, refValidationErr)
+        break
+      }
+
+      visited.add(referral.toLowerCase())
+      currentServer = referral
+      currentPort = 43
+    }
+
     log.debug(`Raw WHOIS data received:`, rawData)
+    if (!rawData && options?.rdapFallback) {
+      return await rdapLookup(domain, {
+        endpoint: options.rdapEndpoint,
+        timeoutMs: options.timeout,
+        allowPrivateHost: options.allowPrivateHost,
+        parse,
+      })
+    }
+
     if (!parse) {
-      const parsedData = WhoIsParser.parseData(rawData, null)
       return {
         _raw: rawData,
-        parsedData,
+        parsedData: null,
       }
     }
 
@@ -396,6 +684,19 @@ export async function whois(
   }
   catch (err: any) {
     log.debug(`Error in WHOIS lookup for ${domain} on server ${server}`, err)
+    if (options?.rdapFallback) {
+      try {
+        return await rdapLookup(domain, {
+          endpoint: options.rdapEndpoint,
+          timeoutMs: options.timeout,
+          allowPrivateHost: options.allowPrivateHost,
+          parse,
+        })
+      }
+      catch (rdapErr) {
+        log.debug(`RDAP fallback failed for ${domain}`, rdapErr)
+      }
+    }
     return {
       _raw: '',
       parsedData: null,
@@ -458,5 +759,5 @@ export async function batchWhois(
 export * from './constants'
 export * from './types'
 
-export { SocksClient } from './socks'
+export { encodeIPv6, SocksClient } from './socks'
 export type { SocksClientOptions } from './socks'

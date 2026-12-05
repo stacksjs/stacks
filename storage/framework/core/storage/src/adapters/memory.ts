@@ -162,7 +162,27 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   }
 
   protected normalizePath(path: string): string {
-    return path.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (path.includes('\0'))
+      throw new Error(`Invalid storage path: '${path}' contains a null byte`)
+
+    const cleaned = path.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!cleaned)
+      return ''
+
+    const segments: string[] = []
+    for (const part of cleaned.split('/')) {
+      if (part === '' || part === '.')
+        continue
+      if (part === '..') {
+        if (segments.length === 0)
+          throw new Error(`Path traversal detected: '${path}' resolves outside storage root`)
+        segments.pop()
+        continue
+      }
+      segments.push(part)
+    }
+
+    return segments.join('/')
   }
 
   private getDirectoryPath(path: string): string {

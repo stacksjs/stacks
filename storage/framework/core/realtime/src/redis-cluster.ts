@@ -134,7 +134,7 @@ export function createMemoryClusterBroker(): MemoryClusterBroker {
 }
 
 function supportsBunRedisPubSub(): boolean {
-  const client = (globalThis.Bun as { RedisClient?: { prototype?: Record<string, unknown> } } | undefined)?.RedisClient
+  const client = (globalThis.Bun as unknown as { RedisClient?: { prototype?: Record<string, unknown> } } | undefined)?.RedisClient
   return Boolean(
     client?.prototype
     && ['connect', 'close', 'publish', 'subscribe', 'unsubscribe'].every(m => typeof client.prototype![m] === 'function'),

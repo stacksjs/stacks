@@ -1,8 +1,178 @@
-import type { BroadcastServer, ConnectionAuthorizationResult, ServerConfig, User } from 'ts-broadcasting'
+import type { BroadcastServer, ConnectionAuthorizationResult, RateLimitConfig, ServerConfig, User } from 'ts-broadcasting'
 import { Broadcast, BroadcastServer as Server } from 'ts-broadcasting'
 import type { ClusterEnvelope, RedisClusterFanout } from './redis-cluster'
 import { recordBroadcast } from './replay-buffer'
 import { getWsAuthenticator } from './ws'
+
+/** Hardened production-safe WebSocket defaults applied by `createServer()`. */
+export const DEFAULT_WS_MAX_PAYLOAD_LENGTH = 1024 * 1024 // 1 MiB
+export const DEFAULT_WS_IDLE_TIMEOUT = 120 // seconds
+export const DEFAULT_WS_SEND_PINGS = true
+export const DEFAULT_WS_RATE_LIMIT: Readonly<RateLimitConfig> = Object.freeze({ max: 60, window: 10_000 })
+export const DEFAULT_WS_MAX_CONNECTIONS_PER_IP = 100
+
+export interface StacksServerConfig extends Omit<ServerConfig, 'rateLimit'> {
+  /** Per-connection message rate limit. Defaults to 60 messages / 10s; pass `false` to disable. */
+  rateLimit?: RateLimitConfig | false
+  /** Maximum concurrent WebSocket connections per client IP. Defaults to 100; pass `0` or `false` to disable. */
+  maxConnectionsPerIp?: number | false
+  /** Optional custom client IP resolver for per-IP connection limiting. */
+  resolveClientIp?: (req: Request) => string | null | undefined
+}
+
+const IP_TOKEN_KEY = '__stacksClientIpToken'
+const IP_ADDR_KEY = '__stacksClientIp'
+const PENDING_UPGRADE_TTL_MS = 5_000
+
+interface PerIpTracker {
+  maxPerIp: number
+  countsByIp: Map<string, number>
+  ipBySocketId: Map<string, string>
+  pendingByToken: Map<string, { ip: string, timer: ReturnType<typeof setTimeout> }>
+  checkLimit: (ip: string) => boolean
+  reserve: (ip: string) => string | null
+  releasePending: (token: string) => void
+  bindSocket: (socketId: string, token: string | undefined, fallbackIp: string | undefined) => void
+  releaseSocket: (socketId: string) => void
+  clear: () => void
+}
+
+function createPerIpTracker(maxPerIp: number): PerIpTracker {
+  const countsByIp = new Map<string, number>()
+  const ipBySocketId = new Map<string, string>()
+  const pendingByToken = new Map<string, { ip: string, timer: ReturnType<typeof setTimeout> }>()
+
+  const decrementIp = (ip: string): void => {
+    const next = (countsByIp.get(ip) ?? 0) - 1
+    if (next <= 0)
+      countsByIp.delete(ip)
+    else
+      countsByIp.set(ip, next)
+  }
+
+  const releasePending = (token: string): void => {
+    const entry = pendingByToken.get(token)
+    if (!entry) return
+    clearTimeout(entry.timer)
+    pendingByToken.delete(token)
+    decrementIp(entry.ip)
+  }
+
+  return {
+    maxPerIp,
+    countsByIp,
+    ipBySocketId,
+    pendingByToken,
+    checkLimit(ip: string): boolean {
+      if (maxPerIp <= 0) return true
+      return (countsByIp.get(ip) ?? 0) < maxPerIp
+    },
+    reserve(ip: string): string | null {
+      if (maxPerIp <= 0) return null
+      const current = countsByIp.get(ip) ?? 0
+      if (current >= maxPerIp) return null
+      countsByIp.set(ip, current + 1)
+      const token = crypto.randomUUID()
+      const timer = setTimeout(() => {
+        releasePending(token)
+      }, PENDING_UPGRADE_TTL_MS)
+      ;(timer as { unref?: () => void }).unref?.()
+      pendingByToken.set(token, { ip, timer })
+      return token
+    },
+    releasePending,
+    bindSocket(socketId: string, token: string | undefined, fallbackIp: string | undefined): void {
+      if (token) {
+        const entry = pendingByToken.get(token)
+        if (entry) {
+          clearTimeout(entry.timer)
+          pendingByToken.delete(token)
+          ipBySocketId.set(socketId, entry.ip)
+          return
+        }
+      }
+      if (fallbackIp) {
+        countsByIp.set(fallbackIp, (countsByIp.get(fallbackIp) ?? 0) + 1)
+        ipBySocketId.set(socketId, fallbackIp)
+      }
+    },
+    releaseSocket(socketId: string): void {
+      const ip = ipBySocketId.get(socketId)
+      if (!ip) return
+      ipBySocketId.delete(socketId)
+      decrementIp(ip)
+    },
+    clear(): void {
+      for (const entry of pendingByToken.values())
+        clearTimeout(entry.timer)
+      pendingByToken.clear()
+      ipBySocketId.clear()
+      countsByIp.clear()
+    },
+  }
+}
+
+export function resolveHardenedServerConfig(config: StacksServerConfig = {}): {
+  serverConfig: ServerConfig
+  maxConnectionsPerIp: number
+} {
+  const {
+    rateLimit,
+    maxConnectionsPerIp,
+    ...rawRest
+  } = config
+  const rest: ServerConfig = { ...rawRest }
+  delete (rest as { resolveClientIp?: unknown }).resolveClientIp
+
+  const resolvedMaxPerIp = maxConnectionsPerIp === false || maxConnectionsPerIp === 0
+    ? 0
+    : (typeof maxConnectionsPerIp === 'number' && Number.isFinite(maxConnectionsPerIp) && maxConnectionsPerIp > 0
+        ? Math.floor(maxConnectionsPerIp)
+        : DEFAULT_WS_MAX_CONNECTIONS_PER_IP)
+
+  const defaultConnOpts = rest.connections?.[rest.default || 'bun']?.options
+  const resolvedWebsocket = {
+    maxPayloadLength: defaultConnOpts?.maxPayloadLength ?? DEFAULT_WS_MAX_PAYLOAD_LENGTH,
+    idleTimeout: defaultConnOpts?.idleTimeout ?? DEFAULT_WS_IDLE_TIMEOUT,
+    sendPings: defaultConnOpts?.sendPings ?? DEFAULT_WS_SEND_PINGS,
+    ...(rest.websocket ?? {}),
+  }
+
+  const serverConfig: ServerConfig = {
+    ...rest,
+    websocket: resolvedWebsocket,
+  }
+
+  if (rateLimit === false) {
+    delete serverConfig.rateLimit
+  }
+  else if (rateLimit !== undefined) {
+    serverConfig.rateLimit = rateLimit
+  }
+  else {
+    serverConfig.rateLimit = { ...DEFAULT_WS_RATE_LIMIT }
+  }
+
+  return { serverConfig, maxConnectionsPerIp: resolvedMaxPerIp }
+}
+
+function defaultResolveClientIp(req: Request, serverRef: { current: BroadcastServer | null }): string {
+  const bunServer = (serverRef.current as unknown as {
+    server?: { requestIP?: (request: Request) => { address?: string } | null }
+  } | null)?.server
+  const socketIp = bunServer?.requestIP?.(req)?.address
+  if (socketIp) return socketIp
+
+  const realIp = req.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp
+
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  if (forwarded) return forwarded
+
+  return 'unknown'
+}
+
+let activeIpTrackerCleanup: (() => void) | null = null
 
 let serverInstance: BroadcastServer | null = null
 let removeReplayHook: (() => void) | null = null
@@ -193,10 +363,24 @@ function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
  * upgrade, so one installed after the server started still applies), then
  * runs any `authorizeConnection` the app passed in its own config.
  */
-function stacksConnectionAuthorizer(config: ServerConfig): NonNullable<ServerConfig['authorizeConnection']> {
+function stacksConnectionAuthorizer(
+  config: ServerConfig,
+  options?: {
+    ipTracker?: PerIpTracker
+    resolveIp?: (req: Request) => string
+  },
+): NonNullable<ServerConfig['authorizeConnection']> {
   return async (req, user) => {
     if (!isAllowedWsOrigin(req, config))
       return { ok: false, status: 403, message: 'Forbidden origin' }
+
+    const tracker = options?.ipTracker
+    const clientIp = tracker && tracker.maxPerIp > 0
+      ? (options?.resolveIp?.(req) || 'unknown')
+      : undefined
+
+    if (tracker && clientIp && !tracker.checkLimit(clientIp))
+      return { ok: false, status: 429, message: 'Too many concurrent WebSocket connections' }
 
     let accepted: { user?: User | null, data?: Record<string, unknown> } = {}
 
@@ -211,38 +395,120 @@ function stacksConnectionAuthorizer(config: ServerConfig): NonNullable<ServerCon
     }
 
     const resolvedUser = accepted.user !== undefined ? accepted.user : user
+    let finalUser = resolvedUser
+    let finalData = accepted.data
+
     if (config.authorizeConnection) {
       const result = await config.authorizeConnection(req, resolvedUser)
-      if (result === true)
-        return { ok: true, user: resolvedUser, data: accepted.data } satisfies ConnectionAuthorizationResult
-      if (result && typeof result === 'object' && result.ok) {
-        return {
-          ...result,
-          user: result.user !== undefined ? result.user : resolvedUser,
-          data: result.data !== undefined ? result.data : accepted.data,
-        } satisfies ConnectionAuthorizationResult
+      if (result === true) {
+        finalUser = resolvedUser
+        finalData = accepted.data
       }
-      return result
+      else if (result && typeof result === 'object' && result.ok) {
+        finalUser = result.user !== undefined ? result.user : resolvedUser
+        finalData = result.data !== undefined ? result.data : accepted.data
+      }
+      else {
+        return result
+      }
     }
 
-    return { ok: true, user: resolvedUser, data: accepted.data } satisfies ConnectionAuthorizationResult
+    if (tracker && clientIp) {
+      const token = tracker.reserve(clientIp)
+      if (!token)
+        return { ok: false, status: 429, message: 'Too many concurrent WebSocket connections' }
+      return {
+        ok: true,
+        user: finalUser,
+        data: {
+          ...(finalData ?? {}),
+          [IP_TOKEN_KEY]: token,
+          [IP_ADDR_KEY]: clientIp,
+        },
+      } satisfies ConnectionAuthorizationResult
+    }
+
+    return { ok: true, user: finalUser, data: finalData } satisfies ConnectionAuthorizationResult
   }
 }
 
 /**
- * Create and start a new broadcast server.
+ * Create and start a new broadcast server with hardened production-safe defaults:
+ * - `websocket.maxPayloadLength`: 1 MiB (overridable)
+ * - `websocket.idleTimeout`: 120s & `websocket.sendPings`: true (overridable)
+ * - `rateLimit`: 60 messages / 10s per connection (overridable, disable via `rateLimit: false`)
+ * - `maxConnectionsPerIp`: 100 concurrent connections per IP (overridable, disable via `0` or `false`)
  *
  * This is the WebSocket endpoint Stacks apps serve (`/app` and `/ws` on the
  * configured host/port), and the authenticator installed with
- * `setWsAuthenticator()` now gates it: it used to be consulted only by
- * `handleWebSocketRequest()`, which nothing called, while this server
- * upgraded every request it got.
+ * `setWsAuthenticator()` gates every upgrade.
  */
-export async function createServer(config: ServerConfig): Promise<BroadcastServer> {
+export async function createServer(config: StacksServerConfig = {}): Promise<BroadcastServer> {
   const broadcasting = await import('ts-broadcasting')
   const Server = (broadcasting).BroadcastServer
-  const server = new Server({ ...config, authorizeConnection: stacksConnectionAuthorizer(config) })
+  const { serverConfig, maxConnectionsPerIp } = resolveHardenedServerConfig(config)
+  const ipTracker = maxConnectionsPerIp > 0 ? createPerIpTracker(maxConnectionsPerIp) : undefined
+  const serverRef: { current: BroadcastServer | null } = { current: null }
+
+  const resolveIp = (req: Request): string => {
+    const custom = config.resolveClientIp?.(req)
+    if (custom && custom.trim()) return custom.trim()
+    return defaultResolveClientIp(req, serverRef)
+  }
+
+  const server = new Server({
+    ...serverConfig,
+    authorizeConnection: stacksConnectionAuthorizer(serverConfig, { ipTracker, resolveIp }),
+  })
+  serverRef.current = server
+
+  let cleanupTracker: (() => void) | null = null
+  if (ipTracker && server.monitoring) {
+    const onConnection = (evt: { socketId: string }) => {
+      if (evt.socketId === 'server') return
+      const connections = (server as unknown as {
+        connections?: Map<string, { data?: { data?: Record<string, unknown> } }>
+      }).connections
+      const ws = connections?.get(evt.socketId)
+      const wsData = ws?.data?.data
+      const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
+      const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
+      if (wsData) {
+        delete wsData[IP_TOKEN_KEY]
+        delete wsData[IP_ADDR_KEY]
+      }
+      ipTracker.bindSocket(evt.socketId, token, ip)
+    }
+
+    const onDisconnection = (evt: { socketId: string }) => {
+      ipTracker.releaseSocket(evt.socketId)
+    }
+
+    server.monitoring.on('connection', onConnection)
+    server.monitoring.on('disconnection', onDisconnection)
+
+    const originalStop = server.stop.bind(server)
+    server.stop = async () => {
+      try {
+        await originalStop()
+      }
+      finally {
+        server.monitoring?.off('connection', onConnection)
+        server.monitoring?.off('disconnection', onDisconnection)
+        ipTracker.clear()
+      }
+    }
+
+    cleanupTracker = () => {
+      server.monitoring?.off('connection', onConnection)
+      server.monitoring?.off('disconnection', onDisconnection)
+      ipTracker.clear()
+    }
+  }
+
   await server.start()
+  activeIpTrackerCleanup?.()
+  activeIpTrackerCleanup = cleanupTracker
   setServer(server)
   return server
 }
@@ -253,6 +519,8 @@ export async function createServer(config: ServerConfig): Promise<BroadcastServe
 export async function stopServer(): Promise<void> {
   if (serverInstance) {
     await serverInstance.stop()
+    activeIpTrackerCleanup?.()
+    activeIpTrackerCleanup = null
     setServer(null)
   }
 }

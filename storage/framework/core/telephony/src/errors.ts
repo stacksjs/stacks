@@ -5,7 +5,13 @@ export class TelephonyError extends Error {
   constructor(
     public readonly code: TelephonyErrorCode,
     message: string,
-    public readonly details: { status?: number, providerCode?: number, operationKey?: string } = {},
+    public readonly details: {
+      status?: number
+      providerCode?: number
+      retryAfter?: string
+      retryAfterSeconds?: number
+      operationKey?: string
+    } = {},
   ) {
     super(message)
     this.name = 'TelephonyError'

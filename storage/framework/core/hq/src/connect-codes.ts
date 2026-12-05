@@ -13,7 +13,7 @@ export interface ConnectCodeRecord {
   codeHash: string
   /** The app the CLI named, shown on the approve page. */
   app: string
-  status: 'pending' | 'approved'
+  status: 'pending' | 'approving' | 'approved'
   sealedGrant: string | null
   /** Epoch milliseconds. */
   expiresAt: number
@@ -22,6 +22,16 @@ export interface ConnectCodeRecord {
 export interface ConnectCodeStore {
   create: (record: ConnectCodeRecord) => Promise<void>
   find: (codeHash: string) => Promise<ConnectCodeRecord | null>
+  /**
+   * Atomically claim a PENDING record before provisioning resources, preventing
+   * concurrent replays from double-provisioning. Returns a claim token on win,
+   * or `null` if missing or already claimed/approved.
+   */
+  claim?: (codeHash: string) => Promise<string | null>
+  /** Finalize a claimed record to APPROVED with its sealed grant. */
+  completeApproval?: (codeHash: string, claimToken: string, sealedGrant: string) => Promise<boolean>
+  /** Release an in-flight claim back to PENDING if provisioning failed. */
+  releaseClaim?: (codeHash: string, claimToken: string) => Promise<void>
   /** Move a PENDING record to approved. `false` when it is missing or already approved. */
   approve: (codeHash: string, sealedGrant: string) => Promise<boolean>
   /**
@@ -35,6 +45,7 @@ export interface ConnectCodeStore {
 
 export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: () => ConnectCodeRecord[] } {
   const records = new Map<string, ConnectCodeRecord>()
+  const claims = new Map<string, string>()
   return {
     async create(record) {
       records.set(record.codeHash, { ...record })
@@ -43,10 +54,35 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       return record ? { ...record } : null
     },
+    async claim(codeHash) {
+      const record = records.get(codeHash)
+      if (!record || record.status !== 'pending')
+        return null
+      const token = crypto.randomUUID()
+      records.set(codeHash, { ...record, status: 'approving' })
+      claims.set(codeHash, token)
+      return token
+    },
+    async completeApproval(codeHash, claimToken, sealedGrant) {
+      const record = records.get(codeHash)
+      if (!record || record.status !== 'approving' || claims.get(codeHash) !== claimToken)
+        return false
+      claims.delete(codeHash)
+      records.set(codeHash, { ...record, status: 'approved', sealedGrant })
+      return true
+    },
+    async releaseClaim(codeHash, claimToken) {
+      const record = records.get(codeHash)
+      if (!record || record.status !== 'approving' || claims.get(codeHash) !== claimToken)
+        return
+      claims.delete(codeHash)
+      records.set(codeHash, { ...record, status: 'pending' })
+    },
     async approve(codeHash, sealedGrant) {
       const record = records.get(codeHash)
       if (!record || record.status !== 'pending')
         return false
+      claims.delete(codeHash)
       records.set(codeHash, { ...record, status: 'approved', sealedGrant })
       return true
     },
@@ -54,13 +90,16 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       if (!record || record.status !== 'approved')
         return null
+      claims.delete(codeHash)
       records.delete(codeHash)
       return { ...record }
     },
     async prune(now) {
       for (const [hash, record] of records) {
-        if (record.expiresAt < now)
+        if (record.expiresAt < now) {
           records.delete(hash)
+          claims.delete(hash)
+        }
       }
     },
     records: () => [...records.values()].map(record => ({ ...record })),
@@ -116,7 +155,11 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
   const toRecord = (row: Record<string, unknown>): ConnectCodeRecord => ({
     codeHash: String(row.code_hash),
     app: String(row.app),
-    status: row.status === 'approved' || row.status === 'consumed' ? 'approved' : 'pending',
+    status: row.status === 'approved' || row.status === 'consumed'
+      ? 'approved'
+      : row.status === 'approving'
+        ? 'approving'
+        : 'pending',
     sealedGrant: row.sealed_grant == null ? null : String(row.sealed_grant),
     expiresAt: Number(row.expires_at),
   })
@@ -153,6 +196,28 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const found = await row(codeHash)
       // A consumed row is on its way out; to a reader it is already gone.
       return found && found.status !== 'consumed' ? toRecord(found) : null
+    },
+    async claim(codeHash) {
+      const claimed = await transition(codeHash, 'pending', 'approving')
+      return claimed ? String(claimed.claim) : null
+    },
+    async completeApproval(codeHash, claimToken, sealedGrant) {
+      const p = await placeholders()
+      await runSql(
+        client,
+        `UPDATE ${table} SET status = ${p(1)}, sealed_grant = ${p(2)} WHERE code_hash = ${p(3)} AND status = ${p(4)} AND claim = ${p(5)}`,
+        ['approved', sealedGrant, codeHash, 'approving', claimToken],
+      )
+      const after = await row(codeHash)
+      return Boolean(after && after.status === 'approved' && after.claim === claimToken)
+    },
+    async releaseClaim(codeHash, claimToken) {
+      const p = await placeholders()
+      await runSql(
+        client,
+        `UPDATE ${table} SET status = ${p(1)}, claim = NULL WHERE code_hash = ${p(2)} AND status = ${p(3)} AND claim = ${p(4)}`,
+        ['pending', codeHash, 'approving', claimToken],
+      )
     },
     async approve(codeHash, sealedGrant) {
       // Claim via 'approving' first so a concurrent CLI poll/consume cannot

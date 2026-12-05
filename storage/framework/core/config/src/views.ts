@@ -63,7 +63,7 @@ export const DEFAULT_VIEW_TEMPLATES: readonly string[] = ['cms']
  * the mail previews. Named so a test can hold every file in the defaults
  * tree to exactly one of these three lists.
  */
-export const DEFAULT_VIEWS_ALWAYS: readonly string[] = ['index.stx', 'coming-soon.stx', 'errors', 'emails']
+export const DEFAULT_VIEWS_ALWAYS: readonly string[] = ['index.stx', 'coming-soon.stx', 'errors']
 
 export interface ViewPatternResolution {
   /** What to hand stx as `patterns`, in precedence order (app views first). */

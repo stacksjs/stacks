@@ -1,9 +1,67 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import process from 'node:process'
 import { getCurrentRequest } from './request-context'
 
 const MAX_QUERIES = 50
-const N1_THRESHOLD = 5
+const DEFAULT_N1_THRESHOLD = 5
+
+export type N1DetectionMode = 'warn' | 'throw' | 'off'
+
+export interface N1Violation {
+  shape: string
+  count: number
+  threshold: number
+  query: string
+  connection?: string
+  callerFrame?: string
+}
+
+export interface N1DetectionConfig {
+  /** Number of repeated identical read-query shapes allowed before triggering (default: `config.database?.n1Threshold ?? 5`). */
+  threshold?: number
+  /** Reaction to an N+1 violation: `'warn'` (default), `'throw'`, or `'off'`. */
+  mode?: N1DetectionMode
+  /** Capture a concise caller stack frame when a violation fires (default: `false`). */
+  includeStack?: boolean
+  /** Optional synchronous callback invoked on each N+1 violation. */
+  onViolation?: (violation: N1Violation) => void
+}
+
+export interface ResolvedN1DetectionConfig {
+  threshold: number
+  mode: N1DetectionMode
+  includeStack: boolean
+  onViolation?: (violation: N1Violation) => void
+}
+
+/**
+ * Thrown when N+1 detection is running in `'throw'` mode and a read query
+ * shape executes more than `threshold` times in a single request or
+ * `runWithQueryTracking` scope.
+ */
+export class NPlusOneQueryError extends Error {
+  readonly shape: string
+  readonly count: number
+  readonly threshold: number
+  readonly query: string
+  readonly connection?: string
+  readonly callerFrame?: string
+
+  constructor(violation: N1Violation) {
+    const stackLine = violation.callerFrame ? `\n  at ${violation.callerFrame}` : ''
+    super(
+      `[orm] N+1 query detected - query shape ran ${violation.count}× (threshold: ${violation.threshold}):\n  ${violation.shape}${stackLine}\n  Hint: load related rows with .with('relation') or eager-load via includes() before iterating.`,
+    )
+    this.name = 'NPlusOneQueryError'
+    this.shape = violation.shape
+    this.count = violation.count
+    this.threshold = violation.threshold
+    this.query = violation.query
+    this.connection = violation.connection
+    this.callerFrame = violation.callerFrame
+  }
+}
 
 interface QueryTrack {
   buffer: Array<{ query: string, time?: number, connection?: string } | null>
@@ -11,6 +69,11 @@ interface QueryTrack {
   count: number
   shapeCounts: Map<string, number>
   n1Warned: Set<string>
+}
+
+interface ScopedQueryTrack {
+  track: QueryTrack
+  options?: N1DetectionConfig
 }
 
 function newQueryTrack(): QueryTrack {
@@ -24,7 +87,84 @@ function newQueryTrack(): QueryTrack {
 }
 
 const REQUEST_QUERY_TRACK_KEY = Symbol.for('stacks.queryTracking')
+const QUERY_TRACKING_ALS_KEY = Symbol.for('stacks.queryTracking.als')
+
+function getQueryTrackingAls(): AsyncLocalStorage<ScopedQueryTrack> {
+  const g = globalThis as Record<symbol, unknown>
+  let als = g[QUERY_TRACKING_ALS_KEY] as AsyncLocalStorage<ScopedQueryTrack> | undefined
+  if (!als) {
+    als = new AsyncLocalStorage<ScopedQueryTrack>()
+    g[QUERY_TRACKING_ALS_KEY] = als
+  }
+  return als
+}
+
 let fallbackTrack: QueryTrack | undefined
+let globalN1Config: N1DetectionConfig = {}
+
+function readConfigThreshold(): number | undefined {
+  try {
+    // Lazy require avoids pulling `@stacksjs/config` into router cold-start graph.
+    // eslint-disable-next-line ts/no-require-imports
+    const mod = require('@stacksjs/config/runtime') as { config?: { database?: { n1Threshold?: unknown } } }
+    const raw = mod?.config?.database?.n1Threshold
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1)
+      return Math.floor(raw)
+  }
+  catch {
+    // Config runtime unavailable in isolated unit tests — fall back to default.
+  }
+  return undefined
+}
+
+function resolveN1Config(scopeOptions?: N1DetectionConfig): ResolvedN1DetectionConfig {
+  const rawThreshold = scopeOptions?.threshold ?? globalN1Config.threshold ?? readConfigThreshold() ?? DEFAULT_N1_THRESHOLD
+  const threshold = Number.isFinite(rawThreshold) && rawThreshold >= 1
+    ? Math.floor(rawThreshold)
+    : DEFAULT_N1_THRESHOLD
+  const mode: N1DetectionMode = scopeOptions?.mode ?? globalN1Config.mode ?? 'warn'
+  const includeStack = scopeOptions?.includeStack ?? globalN1Config.includeStack ?? false
+  const onViolation = scopeOptions?.onViolation ?? globalN1Config.onViolation
+  return { threshold, mode, includeStack, onViolation }
+}
+
+/**
+ * Configure global N+1 query detection defaults.
+ */
+export function configureN1Detection(options: N1DetectionConfig): void {
+  globalN1Config = {
+    ...globalN1Config,
+    ...options,
+  }
+}
+
+/**
+ * Reset N+1 detection configuration back to defaults (`config.database?.n1Threshold ?? 5`, mode `'warn'`).
+ */
+export function resetN1DetectionConfig(): void {
+  globalN1Config = {}
+}
+
+/**
+ * Inspect the currently effective N+1 detection configuration.
+ */
+export function getN1DetectionConfig(): ResolvedN1DetectionConfig {
+  return resolveN1Config()
+}
+
+/**
+ * Execute `fn` within an isolated `AsyncLocalStorage` query-tracking scope.
+ *
+ * Gives queue jobs, CLI commands, and tests isolated N+1 tracking without
+ * requiring an HTTP request context or polluting the process-wide fallback buffer.
+ */
+export function runWithQueryTracking<T>(fn: () => T, opts?: N1DetectionConfig): T {
+  const scoped: ScopedQueryTrack = {
+    track: newQueryTrack(),
+    options: opts,
+  }
+  return getQueryTrackingAls().run(scoped, fn)
+}
 
 function getRequestTrack(req: EnhancedRequest & { [k: symbol]: unknown }): QueryTrack {
   let track = req[REQUEST_QUERY_TRACK_KEY] as QueryTrack | undefined
@@ -35,9 +175,16 @@ function getRequestTrack(req: EnhancedRequest & { [k: symbol]: unknown }): Query
   return track
 }
 
-function getQueryTrack(): QueryTrack {
+function getActiveScope(): { track: QueryTrack, active: boolean, options?: N1DetectionConfig, explicitScope: boolean } {
+  const scoped = getQueryTrackingAls().getStore()
+  if (scoped)
+    return { track: scoped.track, active: true, options: scoped.options, explicitScope: true }
+
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
-  return req ? getRequestTrack(req) : fallbackTrack ??= newQueryTrack()
+  if (req)
+    return { track: getRequestTrack(req), active: true, explicitScope: false }
+
+  return { track: fallbackTrack ??= newQueryTrack(), active: false, explicitScope: false }
 }
 
 export function isDebugAllowed(): boolean {
@@ -45,6 +192,55 @@ export function isDebugAllowed(): boolean {
   if (appEnv === 'development') return true
   if (!appEnv && process.env.NODE_ENV === 'development') return true
   return false
+}
+
+function isAsciiOrUnicodeWhitespace(str: string, index: number): boolean {
+  const code = str.charCodeAt(index)
+  if (code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11)
+    return true
+  return code > 127 && /\s/.test(str[index]!)
+}
+
+/**
+ * Strip leading whitespace and SQL comments (`/* ... *\/` and `-- ...`) in
+ * linear O(n) time without backtracking regex quantifiers.
+ */
+function stripLeadingSqlComments(query: string): string {
+  let i = 0
+  const len = query.length
+  while (i < len) {
+    while (i < len && isAsciiOrUnicodeWhitespace(query, i))
+      i++
+    if (i + 1 < len && query[i] === '/' && query[i + 1] === '*') {
+      const end = query.indexOf('*/', i + 2)
+      if (end === -1)
+        return ''
+      i = end + 2
+      continue
+    }
+    if (i + 1 < len && query[i] === '-' && query[i + 1] === '-') {
+      i += 2
+      while (i < len && query[i] !== '\n' && query[i] !== '\r')
+        i++
+      if (i < len && query[i] === '\r')
+        i++
+      if (i < len && query[i] === '\n')
+        i++
+      continue
+    }
+    break
+  }
+  return query.slice(i)
+}
+
+/**
+ * True when a SQL statement is a read query (`SELECT` or `WITH` CTE).
+ * Write loops (`INSERT` / `UPDATE` / `DELETE`) and `EXPLAIN` queries are
+ * excluded from N+1 detection to prevent false positives on legitimate batch writes.
+ */
+function isReadQuery(query: string): boolean {
+  const stripped = stripLeadingSqlComments(query)
+  return /^(?:SELECT|WITH)\b/i.test(stripped)
 }
 
 function normalizeQueryShape(query: string): string {
@@ -58,28 +254,70 @@ function normalizeQueryShape(query: string): string {
     .toUpperCase()
 }
 
+function captureCallerFrame(): string | undefined {
+  // eslint-disable-next-line unicorn/error-message
+  const stack = new Error().stack
+  if (!stack)
+    return undefined
+  for (const rawLine of stack.split('\n').slice(1)) {
+    const line = rawLine.trim()
+    if (!line)
+      continue
+    if (line.includes('query-tracking.ts') || line.includes('query-tracking.js'))
+      continue
+    return line.replace(/^at\s+/, '')
+  }
+  return undefined
+}
+
 export function trackQuery(query: string, time?: number, connection?: string): void {
-  const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
-  const track = req ? getRequestTrack(req) : fallbackTrack ??= newQueryTrack()
+  const { track, active, options, explicitScope } = getActiveScope()
   track.buffer[track.writeIndex] = { query, time, connection }
   track.writeIndex = (track.writeIndex + 1) % MAX_QUERIES
   if (track.count < MAX_QUERIES) track.count++
 
-  // N+1 detection only runs inside a request. Outside one (CLI commands, queue
-  // workers) the fallback track lives for the whole process, so its shape counts
-  // never reset: an import's batch writes and a worker's unrelated jobs all add
-  // up to one "N+1" that says nothing about any single unit of work. The recent
-  // queries above are still recorded for the error page.
-  if (!req || !isDebugAllowed()) return
+  // N+1 detection only runs inside an HTTP request or an explicit
+  // `runWithQueryTracking` scope. Outside both, the fallback track lives for
+  // the whole process and only retains recent queries for error pages.
+  if (!active) return
+
+  const resolved = resolveN1Config(options)
+  if (resolved.mode === 'off') return
+
+  // For implicit HTTP request scopes in warn mode without a custom violation
+  // listener, preserve the dev-only guard so production traffic pays no cost.
+  if (!explicitScope && resolved.mode === 'warn' && !resolved.onViolation && !isDebugAllowed())
+    return
+
+  if (!isReadQuery(query)) return
+
   const shape = normalizeQueryShape(query)
-  if (shape.startsWith('INSERT INTO QUERY_LOGS') || shape.startsWith('EXPLAIN')) return
+  if (shape.startsWith('EXPLAIN')) return
+
   const next = (track.shapeCounts.get(shape) ?? 0) + 1
   track.shapeCounts.set(shape, next)
-  if (next === N1_THRESHOLD + 1 && !track.n1Warned.has(shape)) {
+
+  if (next === resolved.threshold + 1 && !track.n1Warned.has(shape)) {
     track.n1Warned.add(shape)
+    const callerFrame = resolved.includeStack ? captureCallerFrame() : undefined
+    const violation: N1Violation = {
+      shape,
+      count: next,
+      threshold: resolved.threshold,
+      query,
+      connection,
+      callerFrame,
+    }
+
+    resolved.onViolation?.(violation)
+
+    if (resolved.mode === 'throw')
+      throw new NPlusOneQueryError(violation)
+
+    const stackLine = callerFrame ? `\n  at ${callerFrame}` : ''
     import('@stacksjs/logging').then(({ log }) => {
       log.warn(
-        `[orm] Possible N+1 - query shape ran ${next}× in this request:\n  ${shape}\n  `
+        `[orm] Possible N+1 - query shape ran ${next}× in this request:\n  ${shape}${stackLine}\n  `
         + `Hint: load related rows with .with('relation') or eager-load via includes() before iterating.`,
       )
     }).catch(() => { /* logging unavailable - silently skip */ })
@@ -93,7 +331,7 @@ export function registerQueryTracker(): void {
 }
 
 export function getRecentQueries(): Array<{ query: string, time?: number, connection?: string }> {
-  const track = getQueryTrack()
+  const { track } = getActiveScope()
   if (track.count === 0) return []
   const result: Array<{ query: string, time?: number, connection?: string }> = []
   const start = track.count < MAX_QUERIES ? 0 : track.writeIndex
@@ -105,10 +343,19 @@ export function getRecentQueries(): Array<{ query: string, time?: number, connec
 }
 
 export function getQueryShapeCounts(): ReadonlyMap<string, number> {
-  return new Map(getQueryTrack().shapeCounts)
+  return new Map(getActiveScope().track.shapeCounts)
 }
 
 export function clearTrackedQueries(): void {
+  const scoped = getQueryTrackingAls().getStore()
+  if (scoped) {
+    scoped.track.buffer.fill(null)
+    scoped.track.writeIndex = 0
+    scoped.track.count = 0
+    scoped.track.shapeCounts.clear()
+    scoped.track.n1Warned.clear()
+    return
+  }
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
   if (req) {
     if (req[REQUEST_QUERY_TRACK_KEY])

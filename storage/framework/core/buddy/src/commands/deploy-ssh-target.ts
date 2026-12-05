@@ -33,13 +33,74 @@ export interface SshTarget {
   hostKey: SshHostKeyPolicy
 }
 
-/** One host as declared in `ssh.hosts`. */
+/** Supported host roles in a multi-host SSH fleet. */
+export type SshHostRole = 'app' | 'worker' | 'web' | 'cron'
+
+/** One host as declared in `ssh.hosts` or `cloud.hosts`. */
 export interface SshHostConfig {
   host?: string
+  name?: string
   user?: string
   port?: number
   privateKeyPath?: string
   role?: string
+  profile?: SshProfile
+  hostKey?: SshHostKeyPolicy
+}
+
+/** A resolved SSH deploy target annotated with its fleet role. */
+export interface SshFleetTarget extends SshTarget {
+  role: SshHostRole
+  name?: string
+}
+
+/** Resolved multi-host SSH fleet grouped by role. */
+export interface SshFleetTargets {
+  all: SshFleetTarget[]
+  byRole: Record<SshHostRole, SshFleetTarget[]>
+}
+
+export interface FleetRollingDeployOptions {
+  maxConcurrency?: number
+  healthCheckUrl?: string | ((target: SshFleetTarget) => string)
+}
+
+export interface FleetDeployBatchTarget extends SshFleetTarget {
+  healthCheckUrl?: string
+}
+
+export interface FleetDeployBatch {
+  index: number
+  roleGroup: 'web-app' | 'background'
+  targets: FleetDeployBatchTarget[]
+}
+
+export interface FleetRollingDeployPlan {
+  totalTargets: number
+  maxConcurrency: number
+  batches: FleetDeployBatch[]
+}
+
+export interface CutoverHealthCheckResult {
+  ok: boolean
+  status?: number
+  message?: string
+}
+
+export interface CutoverHealthRollbackOptions {
+  checkHealth: (attempt: number) => Promise<boolean | CutoverHealthCheckResult>
+  rollback: (reason: string) => Promise<void>
+  retries?: number
+  intervalMs?: number
+  sleep?: (ms: number) => Promise<void>
+}
+
+export interface CutoverHealthRollbackResult {
+  healthy: boolean
+  rolledBack: boolean
+  attempts: number
+  reason?: string
+  rollbackError?: string
 }
 
 /** The `ssh` block of a ts-cloud config. */
@@ -447,4 +508,212 @@ export function sshFleetFromConfigAndState(
   }
 
   return [...byHost.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function normalizeSshRole(raw?: string): SshHostRole {
+  const role = String(raw ?? '').trim().toLowerCase()
+  if (role === 'worker' || role === 'web' || role === 'cron' || role === 'app')
+    return role
+  return 'app'
+}
+
+/**
+ * Resolve ALL SSH fleet targets declared in `cloud.hosts` or `cloud.ssh.hosts`,
+ * grouped by role (`app`, `worker`, `web`, `cron`).
+ *
+ * Unlike `resolveSshTarget` (which picks only the first app host for v1 single-box
+ * deploys), this returns the complete fleet so rolling deployments can update
+ * every web, app, worker, and cron host in role-ordered batches.
+ */
+export function resolveSshFleetTargets(
+  cloudConfig: { ssh?: SshConfigBlock, hosts?: SshHostConfig[] } | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): SshFleetTargets {
+  const byRole: Record<SshHostRole, SshFleetTarget[]> = {
+    app: [],
+    worker: [],
+    web: [],
+    cron: [],
+  }
+
+  const ssh = cloudConfig?.ssh
+  const rawHosts: SshHostConfig[] = [
+    ...(Array.isArray(cloudConfig?.hosts) ? cloudConfig.hosts : []),
+    ...(Array.isArray(ssh?.hosts) ? ssh.hosts : []),
+  ]
+
+  const defaultHostKeyRaw = env.TS_CLOUD_SSH_HOST_KEY || ssh?.hostKey
+  const defaultHostKey: SshHostKeyPolicy = defaultHostKeyRaw === 'accept-new' || defaultHostKeyRaw === 'insecure'
+    ? defaultHostKeyRaw
+    : 'pin'
+  const defaultProfileRaw = env.TS_CLOUD_SSH_PROFILE || ssh?.profile
+  const defaultProfile: SshProfile = defaultProfileRaw === 'raspberry-pi' ? 'raspberry-pi' : 'generic'
+
+  const seen = new Set<string>()
+  const all: SshFleetTarget[] = []
+
+  for (const entry of rawHosts) {
+    const host = entry?.host?.trim()
+    if (!host)
+      continue
+
+    const user = entry.user || env.TS_CLOUD_SSH_USER || 'root'
+    const configPort = Number(entry.port)
+    const port = Number.isFinite(configPort) && configPort > 0 ? configPort : DEFAULT_SSH_PORT
+    const role = normalizeSshRole(entry.role)
+    const dedupeKey = `${host}:${port}:${role}`
+    if (seen.has(dedupeKey))
+      continue
+    seen.add(dedupeKey)
+
+    const key = entry.privateKeyPath || env.TS_CLOUD_SSH_KEY
+    const hostKeyRaw = entry.hostKey || defaultHostKey
+    const hostKey: SshHostKeyPolicy = hostKeyRaw === 'accept-new' || hostKeyRaw === 'insecure' ? hostKeyRaw : 'pin'
+    const profile: SshProfile = entry.profile === 'raspberry-pi' ? 'raspberry-pi' : defaultProfile
+
+    const target: SshFleetTarget = {
+      host,
+      user,
+      port,
+      identityFile: key ? expandHome(key, env) : undefined,
+      profile,
+      hostKey,
+      role,
+      ...(entry.name ? { name: entry.name } : {}),
+    }
+
+    all.push(target)
+    byRole[role].push(target)
+  }
+
+  // Single-host env-var override fallback when no host array is declared.
+  if (all.length === 0) {
+    const single = resolveSshTarget(cloudConfig, env)
+    if (single) {
+      const target: SshFleetTarget = { ...single, role: 'app' }
+      all.push(target)
+      byRole.app.push(target)
+    }
+  }
+
+  return { all, byRole }
+}
+
+/**
+ * Plan a rolling deployment across a multi-host SSH fleet.
+ *
+ * Web and app hosts are updated first (in batches of `maxConcurrency`, default 1
+ * for canary-safe zero-downtime rollout) with health-check URLs attached; once
+ * serving nodes are healthy, worker and cron hosts roll next.
+ */
+export function planFleetRollingDeploy(
+  targets: SshFleetTargets | readonly SshFleetTarget[],
+  options: FleetRollingDeployOptions = {},
+): FleetRollingDeployPlan {
+  const maxConcurrency = Math.max(1, Math.floor(Number(options.maxConcurrency ?? 1) || 1))
+  const list: SshFleetTarget[] = Array.isArray(targets) ? [...targets] : [...(targets as SshFleetTargets).all]
+
+  const webAppHosts = list.filter(t => t.role === 'app' || t.role === 'web')
+  const backgroundHosts = list.filter(t => t.role === 'worker' || t.role === 'cron')
+
+  const resolveHealthUrl = (target: SshFleetTarget): string | undefined => {
+    if (typeof options.healthCheckUrl === 'function')
+      return options.healthCheckUrl(target)
+    if (typeof options.healthCheckUrl === 'string' && options.healthCheckUrl.trim())
+      return options.healthCheckUrl.trim()
+    if (target.role === 'app' || target.role === 'web')
+      return `http://${target.host}/up`
+    return undefined
+  }
+
+  const batches: FleetDeployBatch[] = []
+  let batchIndex = 0
+
+  const chunkIntoBatches = (group: SshFleetTarget[], roleGroup: 'web-app' | 'background') => {
+    for (let i = 0; i < group.length; i += maxConcurrency) {
+      const slice = group.slice(i, i + maxConcurrency).map((target) => {
+        const healthUrl = resolveHealthUrl(target)
+        return {
+          ...target,
+          ...(healthUrl ? { healthCheckUrl: healthUrl } : {}),
+        }
+      })
+      batches.push({
+        index: batchIndex++,
+        roleGroup,
+        targets: slice,
+      })
+    }
+  }
+
+  chunkIntoBatches(webAppHosts, 'web-app')
+  chunkIntoBatches(backgroundHosts, 'background')
+
+  return {
+    totalTargets: list.length,
+    maxConcurrency,
+    batches,
+  }
+}
+
+/**
+ * Verify post-cutover health with retries and automatically trigger rollback
+ * when every retry fails, preventing a broken release from staying live.
+ */
+export async function verifyCutoverHealthWithRollback(
+  options: CutoverHealthRollbackOptions,
+): Promise<CutoverHealthRollbackResult> {
+  const retries = Math.max(1, Math.floor(Number(options.retries ?? 3) || 3))
+  const intervalMs = Math.max(0, Math.floor(Number(options.intervalMs ?? 1000) || 0))
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+
+  let lastReason = 'Health check returned unhealthy'
+
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const result = await options.checkHealth(attempt)
+      const ok = typeof result === 'boolean' ? result : Boolean(result?.ok)
+      if (ok) {
+        return {
+          healthy: true,
+          rolledBack: false,
+          attempts: attempt,
+        }
+      }
+
+      if (typeof result === 'object' && result) {
+        const statusPart = result.status !== undefined ? `HTTP ${result.status}` : ''
+        const msgPart = result.message ? result.message : ''
+        lastReason = [statusPart, msgPart].filter(Boolean).join(': ') || lastReason
+      }
+      else {
+        lastReason = `Health check failed on attempt ${attempt}`
+      }
+    }
+    catch (err) {
+      lastReason = err instanceof Error ? err.message : String(err)
+    }
+
+    if (attempt < retries && intervalMs > 0)
+      await sleep(intervalMs)
+  }
+
+  try {
+    await options.rollback(lastReason)
+    return {
+      healthy: false,
+      rolledBack: true,
+      attempts: retries,
+      reason: lastReason,
+    }
+  }
+  catch (err) {
+    return {
+      healthy: false,
+      rolledBack: false,
+      attempts: retries,
+      reason: lastReason,
+      rollbackError: err instanceof Error ? err.message : String(err),
+    }
+  }
 }

@@ -1,6 +1,6 @@
 import type { CLI, CliQueueOptions } from '@stacksjs/types'
 import process from 'node:process'
-import { runAction } from '@stacksjs/actions'
+import { lazyRunAction as runAction } from '../lazy-action'
 import { intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
@@ -558,6 +558,70 @@ export function queue(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Failed to prune failed jobs:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('queue:restart', 'Signal all running queue workers to gracefully restart after their current job')
+    .option('--json', 'Output restart signal metadata as JSON', { default: false })
+    .example('buddy queue:restart')
+    .example('buddy queue:restart --json')
+    .action(async (options: { json?: boolean }) => {
+      log.debug('Running `buddy queue:restart` ...', options)
+      const perf = options.json ? undefined : await intro('buddy queue:restart')
+
+      try {
+        const { signalQueueRestart } = await import('@stacksjs/queue')
+        const timestampMs = await signalQueueRestart()
+        const restartedAt = new Date(timestampMs).toISOString()
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ restarted: true, timestampMs, restartedAt }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(`Broadcasting queue restart signal (${restartedAt}).`)
+        await outro('Queue restart signal sent', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to broadcast queue restart signal:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('queue:prune-batches', 'Prune stale entries from the job batches table')
+    .option('--hours <n>', 'Number of hours to retain finished batches (default: 24)', { default: '24' })
+    .option('--json', 'Output prune result as JSON', { default: false })
+    .example('buddy queue:prune-batches')
+    .example('buddy queue:prune-batches --hours 48 --json')
+    .action(async (options: { hours?: string | number, json?: boolean }) => {
+      log.debug('Running `buddy queue:prune-batches` ...', options)
+      const perf = options.json ? undefined : await intro('buddy queue:prune-batches')
+
+      try {
+        const hours = Number(options.hours ?? 24)
+        if (!Number.isFinite(hours) || hours < 0) {
+          await log.error(`Invalid --hours value "${options.hours}": expected a non-negative number.`)
+          process.exit(ExitCode.InvalidArgument)
+        }
+
+        const { pruneJobBatches } = await import('@stacksjs/queue')
+        const pruned = await pruneJobBatches(hours)
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ pruned, hours }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(`Pruned ${pruned} job batch(es)${hours > 0 ? ` older than ${hours} hour(s)` : ''}.`)
+        await outro(`Pruned ${pruned} job batch(es)`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to prune job batches:', error)
         process.exit(ExitCode.FatalError)
       }
     })

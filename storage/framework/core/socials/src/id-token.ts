@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { assertSafePublicHttpsUrl } from './url-guard'
 
 /**
  * Verify an OIDC `id_token` against its issuer's published signing keys.
@@ -10,27 +11,57 @@ import { Buffer } from 'node:buffer'
  * checking it is not a weaker check, it is no check at all
  * (stacksjs/stacks#2907).
  *
- * This matters most on the native flow. A server that redeemed the code itself
- * holds the token over TLS straight from the issuer, which OIDC Core 3.1.3.7
- * permits as a substitute for local verification. A server handed a token by a
- * phone has no such guarantee, and the two arrive at the same method as the
- * same string. Verifying always is the only version of this that cannot be
- * held wrong.
- *
- * Scope: RS256 only, which is what both Apple and Google publish. An
- * unexpected `alg` is refused rather than accommodated, because "accept
- * whatever the token asks for" is the shape of every JWT algorithm-confusion
- * bug ever written, `alg: none` included.
+ * Supported asymmetric algorithms: RS256, RS384, RS512, and ES256 via Web Crypto.
+ * Symmetric algorithms (HS*) and `alg: none` are unconditionally refused, and
+ * the JWK's `kty` (and `alg`, when present) must match the JWT header algorithm.
  */
 
-/** The RSA fields of a JWK, as a JWKS endpoint publishes them. */
+export type SupportedIdTokenAlgorithm = 'RS256' | 'RS384' | 'RS512' | 'ES256'
+
+const SUPPORTED_ALGORITHMS: ReadonlyArray<SupportedIdTokenAlgorithm> = ['RS256', 'RS384', 'RS512', 'ES256']
+
+interface AlgorithmSpec {
+  kty: 'RSA' | 'EC'
+  crv?: 'P-256'
+  importAlgorithm: RsaHashedImportParams | EcKeyImportParams
+  verifyAlgorithm: AlgorithmIdentifier | EcdsaParams
+}
+
+const ALGORITHM_SPECS: Record<SupportedIdTokenAlgorithm, AlgorithmSpec> = {
+  RS256: {
+    kty: 'RSA',
+    importAlgorithm: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    verifyAlgorithm: { name: 'RSASSA-PKCS1-v1_5' },
+  },
+  RS384: {
+    kty: 'RSA',
+    importAlgorithm: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-384' },
+    verifyAlgorithm: { name: 'RSASSA-PKCS1-v1_5' },
+  },
+  RS512: {
+    kty: 'RSA',
+    importAlgorithm: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' },
+    verifyAlgorithm: { name: 'RSASSA-PKCS1-v1_5' },
+  },
+  ES256: {
+    kty: 'EC',
+    crv: 'P-256',
+    importAlgorithm: { name: 'ECDSA', namedCurve: 'P-256' },
+    verifyAlgorithm: { name: 'ECDSA', hash: 'SHA-256' },
+  },
+}
+
+/** The RSA or EC fields of a JWK, as a JWKS endpoint publishes them. */
 interface SigningKey {
   kty: string
   kid?: string
   alg?: string
   use?: string
-  n: string
-  e: string
+  n?: string
+  e?: string
+  crv?: string
+  x?: string
+  y?: string
 }
 
 export interface VerifyIdTokenOptions {
@@ -46,6 +77,8 @@ export interface VerifyIdTokenOptions {
   audience: string | string[]
   /** When supplied, the token's `nonce` must match it exactly. */
   nonce?: string
+  /** Allowed signing algorithms. Defaults to `['RS256', 'RS384', 'RS512', 'ES256']`. */
+  algorithms?: ReadonlyArray<SupportedIdTokenAlgorithm>
   /** Tolerance for clock drift between this server and the issuer. Default 60s. */
   clockSkewSeconds?: number
   /** Milliseconds since the epoch; injectable so tests need no real clock. */
@@ -85,6 +118,8 @@ export function clearSigningKeyCache(): void {
 }
 
 async function fetchSigningKeys(jwksUrl: string, now: number): Promise<SigningKey[]> {
+  assertSafePublicHttpsUrl(jwksUrl, 'JWKS URL')
+
   const response = await fetch(jwksUrl, {
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
@@ -104,7 +139,7 @@ async function fetchSigningKeys(jwksUrl: string, now: number): Promise<SigningKe
  * A miss against a cached set is retried once against a fresh one, so a key
  * rotation does not reject valid tokens until the TTL happens to expire.
  */
-async function resolveSigningKey(jwksUrl: string, kid: string, now: number): Promise<SigningKey> {
+async function resolveSigningKey(jwksUrl: string, kid: string, expectedAlg: SupportedIdTokenAlgorithm, now: number): Promise<SigningKey> {
   const cached = keyCache.get(jwksUrl)
   const fresh = cached !== undefined && now - cached.fetchedAt < CACHE_TTL_MS
 
@@ -119,8 +154,12 @@ async function resolveSigningKey(jwksUrl: string, kid: string, now: number): Pro
   if (!key)
     throw new Error(`id_token verification failed: no signing key matches kid "${kid}"`)
 
-  if (key.kty !== 'RSA')
-    throw new Error(`id_token verification failed: signing key "${kid}" is ${key.kty}, expected RSA`)
+  const spec = ALGORITHM_SPECS[expectedAlg]
+  if (key.kty !== spec.kty)
+    throw new Error(`id_token verification failed: signing key "${kid}" is ${key.kty}, expected ${spec.kty}`)
+
+  if (key.alg !== undefined && key.alg !== expectedAlg)
+    throw new Error(`id_token verification failed: signing key "${kid}" is pinned to ${key.alg}, not ${expectedAlg}`)
 
   return key
 }
@@ -137,6 +176,32 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
   }
 }
 
+async function importVerificationKey(key: SigningKey, alg: SupportedIdTokenAlgorithm): Promise<CryptoKey> {
+  const spec = ALGORITHM_SPECS[alg]
+  if (spec.kty === 'RSA') {
+    if (typeof key.n !== 'string' || typeof key.e !== 'string')
+      throw new Error(`id_token verification failed: RSA signing key is missing n/e parameters`)
+    return await crypto.subtle.importKey(
+      'jwk',
+      { kty: 'RSA', n: key.n, e: key.e, alg, ext: true },
+      spec.importAlgorithm,
+      false,
+      ['verify'],
+    )
+  }
+
+  if (key.crv !== spec.crv || typeof key.x !== 'string' || typeof key.y !== 'string')
+    throw new Error(`id_token verification failed: EC signing key must use curve ${spec.crv} with x/y parameters`)
+
+  return await crypto.subtle.importKey(
+    'jwk',
+    { kty: 'EC', crv: key.crv, x: key.x, y: key.y, ext: true },
+    spec.importAlgorithm,
+    false,
+    ['verify'],
+  )
+}
+
 /**
  * Verify `token` and return its claims.
  *
@@ -146,6 +211,8 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
  * verified; nothing else in this module hands back unverified ones.
  */
 export async function verifyIdToken(token: string, options: VerifyIdTokenOptions): Promise<IdTokenClaims> {
+  assertSafePublicHttpsUrl(options.jwksUrl, 'JWKS URL')
+
   const parts = token.split('.')
   if (parts.length !== 3)
     throw new Error('id_token verification failed: malformed token')
@@ -153,28 +220,22 @@ export async function verifyIdToken(token: string, options: VerifyIdTokenOptions
   const [rawHeader, rawPayload, rawSignature] = parts as [string, string, string]
   const header = decodeSegment(rawHeader, 'header')
 
-  if (header.alg !== 'RS256')
-    throw new Error(`id_token verification failed: unsupported algorithm ${JSON.stringify(header.alg)}, expected RS256`)
+  const allowed = options.algorithms ?? SUPPORTED_ALGORITHMS
+  const alg = header.alg
+  if (typeof alg !== 'string' || !SUPPORTED_ALGORITHMS.includes(alg as SupportedIdTokenAlgorithm) || !allowed.includes(alg as SupportedIdTokenAlgorithm))
+    throw new Error(`id_token verification failed: unsupported algorithm ${JSON.stringify(alg)}, expected ${allowed.join(', ')}`)
+
+  const verifiedAlg = alg as SupportedIdTokenAlgorithm
 
   if (typeof header.kid !== 'string' || header.kid === '')
     throw new Error('id_token verification failed: header has no kid')
 
   const now = options.now ?? Date.now()
-  const key = await resolveSigningKey(options.jwksUrl, header.kid, now)
-
-  // Rebuilt from the fields this verification depends on, rather than passed
-  // through: `use`, `key_ops` and unknown members are the caller's business,
-  // not ours, and importKey rejects some combinations of them.
-  const cryptoKey = await crypto.subtle.importKey(
-    'jwk',
-    { kty: 'RSA', n: key.n, e: key.e, alg: 'RS256', ext: true },
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  )
+  const key = await resolveSigningKey(options.jwksUrl, header.kid, verifiedAlg, now)
+  const cryptoKey = await importVerificationKey(key, verifiedAlg)
 
   const signed = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5',
+    ALGORITHM_SPECS[verifiedAlg].verifyAlgorithm,
     cryptoKey,
     Buffer.from(rawSignature, 'base64url'),
     Buffer.from(`${rawHeader}.${rawPayload}`),

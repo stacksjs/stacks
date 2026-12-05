@@ -1,5 +1,12 @@
 import { Auth } from '@stacksjs/auth/authentication'
 import { authCookieName } from '@stacksjs/auth/cookie'
+import {
+  clearRememberCookie,
+  extractRememberCookie,
+  getDefaultRememberTokenStore,
+  REMEMBER_COOKIE_NAME,
+  verifyRememberCookie,
+} from '@stacksjs/auth/remember-me'
 import { sessionUser } from '@stacksjs/auth/session-auth'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware, parseBearerToken } from '@stacksjs/router'
@@ -28,6 +35,51 @@ async function stampTokenUser(request: any, token: string): Promise<void> {
   request._currentAccessToken = await Auth.currentAccessToken()
 }
 
+function setResponseCookie(request: any, setCookieHeader: string): void {
+  const existing = request._responseHeaders && typeof request._responseHeaders === 'object'
+    ? request._responseHeaders as Record<string, string>
+    : {}
+  request._responseHeaders = {
+    ...existing,
+    'Set-Cookie': setCookieHeader,
+  }
+}
+
+async function authenticateViaRememberMe(request: any): Promise<boolean> {
+  const rawRememberCookie = request.cookie?.(REMEMBER_COOKIE_NAME)
+    ?? extractRememberCookie(request as unknown as Request)
+  if (!rawRememberCookie)
+    return false
+
+  const store = getDefaultRememberTokenStore()
+  const verified = await verifyRememberCookie(rawRememberCookie, store, { rotate: true })
+  if (!verified.valid || verified.userId === undefined) {
+    setResponseCookie(request, clearRememberCookie())
+    throw new HttpError(401, 'Unauthorized. Invalid or expired remember token.')
+  }
+
+  const { User } = await import('@stacksjs/orm')
+  const numericId = Number(verified.userId)
+  const lookupId = Number.isSafeInteger(numericId) && String(numericId) === String(verified.userId)
+    ? numericId
+    : verified.userId
+  const user = await (User as any).find(lookupId)
+  if (!user) {
+    setResponseCookie(request, clearRememberCookie())
+    throw new HttpError(401, 'Unauthorized. Remembered user not found.')
+  }
+
+  Auth.setUser(user)
+  request._authenticatedUser = user
+
+  if (verified.rotated) {
+    request._rotatedRememberCookie = verified.rotated.setCookie
+    setResponseCookie(request, verified.rotated.setCookie)
+  }
+
+  return true
+}
+
 export default new Middleware({
   name: 'Auth',
   priority: 1,
@@ -54,13 +106,21 @@ export default new Middleware({
     const sessionId = request.cookie?.('session_id')
     if (sessionId) {
       const user = await sessionUser(sessionId)
-      if (!user)
-        throw new HttpError(401, 'Unauthorized. Session expired.')
+      if (user) {
+        Auth.setUser(user)
+        request._authenticatedUser = user
+        return
+      }
+    }
 
-      Auth.setUser(user)
-      request._authenticatedUser = user
+    // Fall back to the split-token remember-me cookie (`stacks_remember`) when
+    // no bearer token or active session produced a user, rotating the token on use.
+    if (await authenticateViaRememberMe(request)) {
       return
     }
+
+    if (sessionId)
+      throw new HttpError(401, 'Unauthorized. Session expired.')
 
     throw new HttpError(401, 'Unauthorized. No token or session provided.')
   },

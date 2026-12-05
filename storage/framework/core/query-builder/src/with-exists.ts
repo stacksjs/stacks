@@ -308,7 +308,7 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
   if (typeof originalSelectFrom !== 'function')
     return qb
 
-  qb.selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
+  ;(qb as Record<string, any>).selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
     const selectBuilder = originalSelectFrom.call(this, table, ...rest)
     if (!selectBuilder || typeof selectBuilder !== 'object')
       return selectBuilder
@@ -317,12 +317,14 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
     const sqlExpressions: string[] = []
     const constrainedSpecs: Array<{ spec: ParsedWithExistsSpec, rel: ResolvedQbRelation }> = []
     let terminalsPatched = false
-    let sqlFlushed = false
+    let flushedExpressionCount = 0
+    const normalizedRows = new WeakSet<object>()
 
     const flushSqlExpressions = () => {
-      if (sqlFlushed || sqlExpressions.length === 0) return
-      sqlFlushed = true
-      selectBuilder.selectRaw(qb.raw(sqlExpressions.join(', ')))
+      if (flushedExpressionCount >= sqlExpressions.length) return
+      const pending = sqlExpressions.slice(flushedExpressionCount)
+      flushedExpressionCount = sqlExpressions.length
+      selectBuilder.selectRaw(qb.raw(pending.join(', ')))
     }
 
     const normalizeRows = (result: unknown): unknown => {
@@ -336,9 +338,15 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
       }
 
       if (constrainedSpecs.length > 0) {
-        const rows = Array.isArray(result) ? result : (result && typeof result === 'object' ? [result] : [])
-        return applyConstrainedWithExists(qb, rows as Record<string, unknown>[], constrainedSpecs).then(() => {
-          for (const row of rows) applyAliases(row)
+        const allRows = Array.isArray(result) ? result : (result && typeof result === 'object' ? [result] : [])
+        const pendingRows = (allRows as Record<string, unknown>[]).filter((row) => {
+          if (!row || typeof row !== 'object' || normalizedRows.has(row)) return false
+          normalizedRows.add(row)
+          return true
+        })
+        if (pendingRows.length === 0) return result
+        return applyConstrainedWithExists(qb, pendingRows, constrainedSpecs).then(() => {
+          for (const row of pendingRows) applyAliases(row)
           return result
         })
       }

@@ -390,14 +390,17 @@ export async function resolveRecipientLocale(
 
   let resolved: string | undefined
   if (typeof recipient.preferredLocale === 'function') {
-    resolved = await recipient.preferredLocale()
+    const candidate = await recipient.preferredLocale()
+    if (typeof candidate === 'string' && candidate.trim() !== '') {
+      resolved = candidate.trim()
+    }
   }
   if (!resolved && typeof recipient.locale === 'string' && recipient.locale.trim() !== '') {
-    resolved = recipient.locale
+    resolved = recipient.locale.trim()
   }
 
-  if (resolved && resolved.trim() !== '') {
-    return { ...payload, locale: resolved.trim() }
+  if (resolved) {
+    return { ...payload, locale: resolved }
   }
   return payload
 }
@@ -422,7 +425,7 @@ async function dispatchToQueue(dispatch: QueuedNotificationDispatch): Promise<vo
   }
 
   const { job } = await import('@stacksjs/queue')
-  let pending = job('SendNotificationJob', {
+  let pending = job('SendNotificationJob' as Parameters<typeof job>[0], {
     recipient: dispatch.recipient,
     payload: dispatch.payload,
     channels: dispatch.channels,
@@ -623,7 +626,11 @@ async function notifyImpl(
             }
           }
           const driver = useSMS()
-          ensureSuccessfulProviderResult(await driver.send({ to: recipient.phone, body: notificationSmsBody(localizedPayload, options.category) }))
+          ensureSuccessfulProviderResult(await driver.send({
+            to: recipient.phone,
+            body: notificationSmsBody(localizedPayload, options.category),
+            ...(options.ignoreOptOut === true ? { bypassCompliance: true } : {}),
+          } as SmsMessage & { bypassCompliance?: boolean }))
           break
         }
         case 'chat': {

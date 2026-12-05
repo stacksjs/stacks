@@ -1,6 +1,32 @@
-import { campaigns } from './campaigns'
+import {
+  ingestNewsletterWebhook,
+  parseMailgunWebhook,
+  parseSendGridEvents,
+  parseSesNotification,
+  recordBounce,
+  recordComplaint,
+} from './bounces'
+import {
+  allocateCampaignRecipients,
+  assignCampaignVariant,
+  campaigns,
+  campaignStats,
+  pauseCampaign,
+  recordCampaignClick,
+  recordCampaignOpen,
+  resumeCampaign,
+} from './campaigns'
 import { lists } from './lists'
-import { confirm, subscribe, unsubscribe, unsubscribeAll } from './subscriptions'
+import { resolveCampaignRecipients } from './segments'
+import {
+  confirm,
+  sendConfirmationEmail,
+  signConfirmationToken,
+  subscribe,
+  unsubscribe,
+  unsubscribeAll,
+  verifyConfirmationToken,
+} from './subscriptions'
 
 /**
  * Top-level Newsletter facade.
@@ -16,6 +42,20 @@ export const newsletter: {
   confirm: typeof confirm
   unsubscribe: typeof unsubscribe
   unsubscribeAll: typeof unsubscribeAll
+  recordBounce: typeof recordBounce
+  recordComplaint: typeof recordComplaint
+  ingestWebhook: typeof ingestNewsletterWebhook
+  signConfirmationToken: typeof signConfirmationToken
+  verifyConfirmationToken: typeof verifyConfirmationToken
+  sendConfirmationEmail: typeof sendConfirmationEmail
+  resolveRecipients: typeof resolveCampaignRecipients
+  pauseCampaign: typeof pauseCampaign
+  resumeCampaign: typeof resumeCampaign
+  recordOpen: typeof recordCampaignOpen
+  recordClick: typeof recordCampaignClick
+  campaignStats: typeof campaignStats
+  assignVariant: typeof assignCampaignVariant
+  allocateRecipients: typeof allocateCampaignRecipients
 } = {
   lists,
   campaigns,
@@ -23,6 +63,44 @@ export const newsletter: {
   confirm,
   unsubscribe,
   unsubscribeAll,
+  recordBounce,
+  recordComplaint,
+  ingestWebhook: ingestNewsletterWebhook,
+  signConfirmationToken,
+  verifyConfirmationToken,
+  sendConfirmationEmail,
+  resolveRecipients: resolveCampaignRecipients,
+  pauseCampaign,
+  resumeCampaign,
+  recordOpen: recordCampaignOpen,
+  recordClick: recordCampaignClick,
+  campaignStats,
+  assignVariant: assignCampaignVariant,
+  allocateRecipients: allocateCampaignRecipients,
 }
 
-export { campaigns, confirm, lists, subscribe, unsubscribe, unsubscribeAll }
+export {
+  allocateCampaignRecipients,
+  assignCampaignVariant,
+  campaigns,
+  campaignStats,
+  confirm,
+  ingestNewsletterWebhook,
+  lists,
+  parseMailgunWebhook,
+  parseSendGridEvents,
+  parseSesNotification,
+  pauseCampaign,
+  recordBounce,
+  recordCampaignClick,
+  recordCampaignOpen,
+  recordComplaint,
+  resolveCampaignRecipients,
+  resumeCampaign,
+  sendConfirmationEmail,
+  signConfirmationToken,
+  subscribe,
+  unsubscribe,
+  unsubscribeAll,
+  verifyConfirmationToken,
+}

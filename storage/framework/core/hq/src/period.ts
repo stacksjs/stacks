@@ -12,12 +12,17 @@
 
 /** The metering period a moment falls in: `YYYY-MM`, in UTC. */
 export function periodOf(at: Date | string = new Date()): string {
-  return (typeof at === 'string' ? at : at.toISOString()).slice(0, 7)
+  return toDate(at).toISOString().slice(0, 7)
 }
 
 /** Whether `value` is a monthly period, `YYYY-MM`. */
 export function isPeriod(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(value)
+}
+
+/** Whether `value` is any valid metering period: monthly (`YYYY-MM`), daily (`YYYY-MM-DD`), or anchored (`YYYY-MM@DD`). */
+export function isAnyPeriod(value: unknown): value is string {
+  return isPeriod(value) || isDayPeriod(value) || isAnchoredPeriod(value)
 }
 
 /** The day a moment falls in: `YYYY-MM-DD`, in UTC. */

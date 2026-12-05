@@ -10,15 +10,34 @@ export interface APNSConfig {
   topic?: string
   sandbox?: boolean
 }
+
+export type APNSInterruptionLevel = 'passive' | 'active' | 'time-sensitive' | 'critical'
+export type APNSPushType = 'alert' | 'background'
+
 export interface APNSMessage {
   title?: string
-  body: string
+  body?: string
   data?: Record<string, unknown>
   badge?: number
-  sound?: 'default' | null
+  sound?: 'default' | string | null
   priority?: 'high' | 'normal' | 'default'
   collapseId?: string
+  /** Silent background wake (`aps['content-available'] = 1`). */
+  contentAvailable?: boolean
+  /** Allow Notification Service Extension to modify content (`aps['mutable-content'] = 1`). */
+  mutableContent?: boolean
+  /** iOS 15+ interruption level (`aps['interruption-level']`). */
+  interruptionLevel?: APNSInterruptionLevel
+  /** Group related notifications (`aps['thread-id']`). */
+  threadId?: string
+  /** Notification action category identifier (`aps.category`). */
+  category?: string
+  /** Expiration Unix timestamp in seconds (or Date). `0` means discard immediately if undeliverable. */
+  expiration?: number | Date
+  /** Explicit APNs push type header (`'alert'` or `'background'`). */
+  pushType?: APNSPushType
 }
+
 let configured: APNSConfig = {}
 /**
  * Provider tokens by signing identity. One server can send for several apps
@@ -27,25 +46,198 @@ let configured: APNSConfig = {}
  * token for its hour rather than taking turns with one slot.
  */
 const cached = new Map<string, { token: string, issuedAt: number }>()
-export function configure(options: APNSConfig): void { configured = { ...options }; cached.clear() }
-export function resetConfiguration(): void { configured = {}; cached.clear() }
+
+// =============================================================================
+// Persistent HTTP/2 Session Pool (keyed by host:port)
+// =============================================================================
+
+interface PooledApnsSession {
+  key: string
+  authority: string
+  session: http2.ClientHttp2Session
+  lastUsedAt: number
+  idleTimer?: ReturnType<typeof setTimeout>
+}
+
+const sessionPool = new Map<string, PooledApnsSession>()
+let poolIdleTtlMs = 60_000
+
+export function configureApnsPool(options: { idleTtlMs?: number }): void {
+  if (options.idleTtlMs !== undefined && Number.isFinite(options.idleTtlMs) && options.idleTtlMs >= 0)
+    poolIdleTtlMs = options.idleTtlMs
+}
+
+export function apnsPoolSize(): number {
+  return sessionPool.size
+}
+
+function evictPooledSession(key: string, target?: http2.ClientHttp2Session): void {
+  const entry = sessionPool.get(key)
+  if (!entry)
+    return
+  if (target && entry.session !== target)
+    return
+  if (entry.idleTimer)
+    clearTimeout(entry.idleTimer)
+  sessionPool.delete(key)
+  if (!entry.session.destroyed)
+    entry.session.destroy()
+}
+
+function scheduleIdleEviction(entry: PooledApnsSession): void {
+  if (entry.idleTimer)
+    clearTimeout(entry.idleTimer)
+  if (poolIdleTtlMs <= 0)
+    return
+  entry.idleTimer = setTimeout(() => {
+    evictPooledSession(entry.key, entry.session)
+  }, poolIdleTtlMs)
+  if (typeof entry.idleTimer === 'object' && entry.idleTimer && 'unref' in entry.idleTimer)
+    (entry.idleTimer as { unref: () => void }).unref()
+}
+
+function authorityKey(authority: string): string {
+  const url = new URL(authority)
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80')
+  return `${url.hostname}:${port}`
+}
+
+function acquireApnsSession(authority: string): PooledApnsSession {
+  const key = authorityKey(authority)
+  const existing = sessionPool.get(key)
+  if (existing && !existing.session.destroyed && !existing.session.closed) {
+    existing.lastUsedAt = Date.now()
+    scheduleIdleEviction(existing)
+    return existing
+  }
+  if (existing)
+    evictPooledSession(key, existing.session)
+
+  const session = http2.connect(authority)
+  const entry: PooledApnsSession = {
+    key,
+    authority,
+    session,
+    lastUsedAt: Date.now(),
+  }
+  sessionPool.set(key, entry)
+
+  const drop = () => {
+    evictPooledSession(key, session)
+  }
+  session.on('error', drop)
+  session.on('goaway', drop)
+  session.on('close', drop)
+
+  scheduleIdleEviction(entry)
+  return entry
+}
+
+/**
+ * Gracefully close and destroy all pooled APNs HTTP/2 sessions.
+ */
+export async function closeApnsPool(): Promise<void> {
+  const entries = [...sessionPool.values()]
+  sessionPool.clear()
+  await Promise.all(entries.map(entry => new Promise<void>((resolve) => {
+    if (entry.idleTimer)
+      clearTimeout(entry.idleTimer)
+    if (entry.session.destroyed) {
+      resolve()
+      return
+    }
+    let done = false
+    const finish = () => {
+      if (done)
+        return
+      done = true
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      if (!entry.session.destroyed)
+        entry.session.destroy()
+      finish()
+    }, 500)
+    if (typeof timer === 'object' && timer && 'unref' in timer)
+      (timer as { unref: () => void }).unref()
+    entry.session.once('close', () => {
+      clearTimeout(timer)
+      finish()
+    })
+    try {
+      entry.session.close(() => {
+        clearTimeout(timer)
+        if (!entry.session.destroyed)
+          entry.session.destroy()
+        finish()
+      })
+    }
+    catch {
+      clearTimeout(timer)
+      entry.session.destroy()
+      finish()
+    }
+  })))
+}
+
+export function configure(options: APNSConfig): void {
+  configured = { ...options }
+  cached.clear()
+}
+
+export function resetConfiguration(): void {
+  configured = {}
+  cached.clear()
+  for (const key of [...sessionPool.keys()])
+    evictPooledSession(key)
+}
 
 export function buildProviderToken(teamId: string, keyId: string, privateKey: string, now = Math.floor(Date.now() / 1000)): string {
   const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid: keyId })).toString('base64url')
   const claims = Buffer.from(JSON.stringify({ iss: teamId, iat: now })).toString('base64url')
   const unsigned = `${header}.${claims}`
   const key = createPrivateKey(privateKey.replace(/\\n/g, '\n'))
-  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('APNs requires an ES256 P-256 signing key')
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1')
+    throw new Error('APNs requires an ES256 P-256 signing key')
   return `${unsigned}.${sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`
 }
 
+export function resolvePushType(message: APNSMessage): APNSPushType {
+  if (message.pushType)
+    return message.pushType
+  if (message.contentAvailable && !message.title && !message.body)
+    return 'background'
+  return 'alert'
+}
+
 export function buildPayload(message: APNSMessage): string {
-  const payload = JSON.stringify({ ...message.data, aps: {
-    alert: { title: message.title ?? '', body: message.body },
-    ...(message.sound !== null ? { sound: message.sound ?? 'default' } : {}),
-    ...(message.badge !== undefined ? { badge: message.badge } : {}),
-  } })
-  if (Buffer.byteLength(payload) > 4096) throw new Error('APNs notification exceeds 4096 bytes')
+  const pushType = resolvePushType(message)
+  const aps: Record<string, unknown> = {}
+
+  if (pushType === 'background') {
+    aps['content-available'] = 1
+  }
+  else {
+    aps.alert = { title: message.title ?? '', body: message.body ?? '' }
+    if (message.sound !== null)
+      aps.sound = message.sound ?? 'default'
+    if (message.badge !== undefined)
+      aps.badge = message.badge
+    if (message.contentAvailable)
+      aps['content-available'] = 1
+    if (message.mutableContent)
+      aps['mutable-content'] = 1
+    if (message.interruptionLevel)
+      aps['interruption-level'] = message.interruptionLevel
+    if (message.threadId)
+      aps['thread-id'] = message.threadId
+    if (message.category)
+      aps.category = message.category
+  }
+
+  const payload = JSON.stringify({ ...message.data, aps })
+  if (Buffer.byteLength(payload) > 4096)
+    throw new Error('APNs notification exceeds 4096 bytes')
   return payload
 }
 
@@ -82,23 +274,29 @@ export interface APNSLiveActivityUpdate<State extends object = Record<string, un
 /** A date for the APNs envelope, which counts in whole seconds. A number is already seconds. */
 function seconds(value: Date | number): number {
   const at = value instanceof Date ? value.valueOf() / 1000 : value
-  if (!Number.isFinite(at)) throw new Error('A Live Activity date must be a valid Date or a number of seconds')
+  if (!Number.isFinite(at))
+    throw new Error('A Live Activity date must be a valid Date or a number of seconds')
   return Math.floor(at)
 }
 
 export function buildLiveActivityPayload(update: APNSLiveActivityUpdate, now = Math.floor(Date.now() / 1000)): string {
-  if (update.event !== 'update' && update.event !== 'end') throw new Error('A Live Activity push is an update or an end')
-  if (!update.contentState || typeof update.contentState !== 'object' || Array.isArray(update.contentState)) throw new Error('A Live Activity push carries the activity\'s whole content state')
-  const payload = JSON.stringify({ aps: {
-    timestamp: update.timestamp === undefined ? now : seconds(update.timestamp),
-    event: update.event,
-    'content-state': update.contentState,
-    ...(update.staleDate !== undefined ? { 'stale-date': seconds(update.staleDate) } : {}),
-    ...(update.dismissalDate !== undefined ? { 'dismissal-date': seconds(update.dismissalDate) } : {}),
-    ...(update.relevanceScore !== undefined ? { 'relevance-score': update.relevanceScore } : {}),
-    ...(update.alert ? { alert: { title: update.alert.title ?? '', body: update.alert.body }, ...(update.alert.sound ? { sound: update.alert.sound } : {}) } : {}),
-  } })
-  if (Buffer.byteLength(payload) > 4096) throw new Error('APNs Live Activity update exceeds 4096 bytes')
+  if (update.event !== 'update' && update.event !== 'end')
+    throw new Error('A Live Activity push is an update or an end')
+  if (!update.contentState || typeof update.contentState !== 'object' || Array.isArray(update.contentState))
+    throw new Error('A Live Activity push carries the activity\'s whole content state')
+  const payload = JSON.stringify({
+    aps: {
+      timestamp: update.timestamp === undefined ? now : seconds(update.timestamp),
+      event: update.event,
+      'content-state': update.contentState,
+      ...(update.staleDate !== undefined ? { 'stale-date': seconds(update.staleDate) } : {}),
+      ...(update.dismissalDate !== undefined ? { 'dismissal-date': seconds(update.dismissalDate) } : {}),
+      ...(update.relevanceScore !== undefined ? { 'relevance-score': update.relevanceScore } : {}),
+      ...(update.alert ? { alert: { title: update.alert.title ?? '', body: update.alert.body }, ...(update.alert.sound ? { sound: update.alert.sound } : {}) } : {}),
+    },
+  })
+  if (Buffer.byteLength(payload) > 4096)
+    throw new Error('APNs Live Activity update exceeds 4096 bytes')
   return payload
 }
 
@@ -140,16 +338,10 @@ export interface CraftActivityState {
 
 /**
  * A complete Craft content state from the fields an app has.
- *
- * Craft's `ContentState` requires `status`, `distanceMeters`,
- * `durationSeconds` and `progress`, and a push missing one is dropped by the
- * phone without a word. An order or a booking has no distance or duration, so
- * they are filled in as zero and the distance is hidden. `null` and
- * `undefined` are left out: an absent optional field decodes as unset, and a
- * `null` for a non-optional one does not decode at all.
  */
 export function craftActivityState(state: CraftActivityState): Record<string, unknown> {
-  if (typeof state?.status !== 'string' || !state.status.trim()) throw new Error('A Craft Live Activity state needs a status')
+  if (typeof state?.status !== 'string' || !state.status.trim())
+    throw new Error('A Craft Live Activity state needs a status')
   const complete: Record<string, unknown> = {
     distanceMeters: 0,
     durationSeconds: 0,
@@ -157,9 +349,11 @@ export function craftActivityState(state: CraftActivityState): Record<string, un
     ...(state.distanceMeters === undefined ? { showsDistance: false } : {}),
   }
   for (const [key, value] of Object.entries(state)) {
-    if (value !== undefined && value !== null) complete[key] = value
+    if (value !== undefined && value !== null)
+      complete[key] = value
   }
-  if (Array.isArray(complete.actions)) complete.actions = (complete.actions as CraftActivityState['actions'])!.slice(0, 2)
+  if (Array.isArray(complete.actions))
+    complete.actions = (complete.actions as CraftActivityState['actions'])!.slice(0, 2)
   return complete
 }
 
@@ -168,15 +362,85 @@ interface Delivery { success: boolean, status: number, reason?: string, messageI
 const MAX_APNS_CONCURRENT_STREAMS = 50
 const MAX_CACHED_PROVIDER_TOKENS = 256
 
-/** One HTTP/2 session, bounded concurrent streams per session, each answered on its own. */
-async function deliver(tokens: string[], payload: string, headers: Record<string, string>, credentials: Required<Pick<APNSConfig, 'teamId' | 'keyId' | 'privateKey'>> & { sandbox?: boolean }): Promise<Delivery[]> {
+function sendOnSession(
+  session: http2.ClientHttp2Session,
+  deviceToken: string,
+  token: string,
+  payload: string,
+  headers: Record<string, string>,
+): Promise<Delivery & { transportRetryable?: boolean }> {
+  return new Promise((resolve) => {
+    let settled = false
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    const finish = (delivery: Delivery & { transportRetryable?: boolean }) => {
+      if (settled)
+        return
+      settled = true
+      if (deadline)
+        clearTimeout(deadline)
+      resolve(delivery)
+    }
+
+    if (session.destroyed || session.closed) {
+      finish({ success: false, status: 0, reason: 'TransportClosed', transportRetryable: true })
+      return
+    }
+
+    let stream: http2.ClientHttp2Stream
+    try {
+      stream = session.request({
+        ':method': 'POST',
+        ':path': `/3/device/${deviceToken}`,
+        'authorization': `bearer ${token}`,
+        'content-type': 'application/json',
+        ...headers,
+      })
+    }
+    catch {
+      finish({ success: false, status: 0, reason: 'TransportError', transportRetryable: true })
+      return
+    }
+
+    let status = 0
+    let body = ''
+    let messageId: string | undefined
+    stream.setEncoding('utf8')
+    deadline = setTimeout(() => {
+      stream.close(constants.NGHTTP2_CANCEL)
+      finish({ success: false, status: 0, reason: 'Timeout' })
+    }, 15_000)
+    stream.on('close', () => finish({ success: false, status, reason: 'TransportClosed', transportRetryable: status === 0 }))
+    stream.on('response', (resHeaders) => {
+      status = Number(resHeaders[':status'])
+      messageId = String(resHeaders['apns-id'] ?? '') || undefined
+    })
+    stream.on('data', (chunk) => { body += chunk })
+    stream.on('error', () => finish({ success: false, status, reason: 'TransportError', transportRetryable: status === 0 }))
+    stream.on('end', () => {
+      let reason: string | undefined
+      try {
+        reason = JSON.parse(body).reason
+      }
+      catch { /* successful responses have no body */ }
+      finish({ success: status === 200, status, reason, messageId })
+    })
+    stream.end(payload)
+  })
+}
+
+/** Pooled persistent HTTP/2 delivery with bounded concurrent streams and automatic GOAWAY reconnect. */
+async function deliver(
+  tokens: string[],
+  payload: string,
+  headers: Record<string, string>,
+  credentials: Required<Pick<APNSConfig, 'teamId' | 'keyId' | 'privateKey'>> & { sandbox?: boolean },
+): Promise<Delivery[]> {
   const { teamId, keyId, privateKey } = credentials
   const now = Math.floor(Date.now() / 1000)
   const keyDigest = createHash('sha256').update(privateKey).digest('hex')
   const identity = `${teamId}:${keyId}:${keyDigest}`
   let entry = cached.get(identity)
   if (!entry || now - entry.issuedAt >= 3000 || now < entry.issuedAt) {
-    // Evict expired entries and bound cache size before inserting.
     for (const [k, v] of cached) {
       if (now - v.issuedAt >= 3000 || now < v.issuedAt)
         cached.delete(k)
@@ -190,56 +454,36 @@ async function deliver(tokens: string[], payload: string, headers: Record<string
     cached.set(identity, entry)
   }
   const token = entry.token
-  const session = http2.connect(credentials.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com')
-  session.on('error', () => {})
-  const sendOne = (deviceToken: string) => new Promise<Delivery>((resolve) => {
-    let settled = false
-    let deadline: ReturnType<typeof setTimeout> | undefined
-    const finish = (delivery: Delivery) => {
-      if (settled)
-        return
-      settled = true
-      if (deadline)
-        clearTimeout(deadline)
-      resolve(delivery)
+  const authority = credentials.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
+
+  const sendOne = async (deviceToken: string): Promise<Delivery> => {
+    const pooled = acquireApnsSession(authority)
+    const first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
+    if (first.transportRetryable) {
+      evictPooledSession(pooled.key, pooled.session)
+      const fresh = acquireApnsSession(authority)
+      const retry = await sendOnSession(fresh.session, deviceToken, token, payload, headers)
+      fresh.lastUsedAt = Date.now()
+      scheduleIdleEviction(fresh)
+      return { success: retry.success, status: retry.status, reason: retry.reason, messageId: retry.messageId }
     }
-    let stream: http2.ClientHttp2Stream
-    try {
-      stream = session.request({ ':method': 'POST', ':path': `/3/device/${deviceToken}`, authorization: `bearer ${token}`, 'content-type': 'application/json', ...headers })
-    }
-    catch {
-      finish({ success: false, status: 0, reason: 'TransportError' })
-      return
-    }
-    let status = 0, body = '', messageId: string | undefined
-    stream.setEncoding('utf8')
-    deadline = setTimeout(() => { stream.close(constants.NGHTTP2_CANCEL); finish({ success: false, status: 0, reason: 'Timeout' }) }, 15000)
-    stream.on('close', () => finish({ success: false, status, reason: 'TransportClosed' }))
-    stream.on('response', headers => { status = Number(headers[':status']); messageId = String(headers['apns-id'] ?? '') || undefined })
-    stream.on('data', chunk => { body += chunk })
-    stream.on('error', () => finish({ success: false, status, reason: 'TransportError' }))
-    stream.on('end', () => {
-      let reason: string | undefined
-      try { reason = JSON.parse(body).reason } catch { /* successful responses have no body */ }
-      finish({ success: status === 200, status, reason, messageId })
-    })
-    stream.end(payload)
-  })
-  try {
-    const results: Delivery[] = Array.from({ length: tokens.length })
-    let cursor = 0
-    const workers = Array.from({ length: Math.min(MAX_APNS_CONCURRENT_STREAMS, tokens.length) }, async () => {
-      while (true) {
-        const index = cursor++
-        if (index >= tokens.length)
-          break
-        results[index] = await sendOne(tokens[index]!)
-      }
-    })
-    await Promise.all(workers)
-    return results
+    pooled.lastUsedAt = Date.now()
+    scheduleIdleEviction(pooled)
+    return { success: first.success, status: first.status, reason: first.reason, messageId: first.messageId }
   }
-  finally { session.destroy() }
+
+  const results: Delivery[] = Array.from({ length: tokens.length })
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(MAX_APNS_CONCURRENT_STREAMS, tokens.length) }, async () => {
+    while (true) {
+      const index = cursor++
+      if (index >= tokens.length)
+        break
+      results[index] = await sendOne(tokens[index]!)
+    }
+  })
+  await Promise.all(workers)
+  return results
 }
 
 /** The signing identity and topic for one send: its own, then `configure()`, then `config/services.ts`. */
@@ -256,12 +500,6 @@ async function resolveCredentials(credentials: APNSConfig): Promise<{ teamId?: s
 
 /**
  * Apple device tokens come from the native bridge, independently of Firebase.
- *
- * `credentials` are this send's own, for a server that sends for more than
- * one app: a white-label app has its own bundle ID as the topic, and one
- * published on another team signs with that team's key. Each field it sets
- * wins over `configure()` and `config/services.ts`; what it leaves out comes
- * from them.
  */
 export async function send(to: string | string[], message: APNSMessage, credentials: APNSConfig = {}): Promise<PushResult> {
   const tokens = Array.isArray(to) ? to : [to]
@@ -274,33 +512,53 @@ export async function send(to: string | string[], message: APNSMessage, credenti
       validTokens.push(token)
     }
   })
-  if (!validTokens.length) return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
+  if (!validTokens.length)
+    return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
-  if (!teamId || !keyId || !privateKey || !topic) return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
+  if (!teamId || !keyId || !privateKey || !topic)
+    return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
     const payload = buildPayload(message)
-    const delivered = await deliver(validTokens, payload, { 'apns-topic': topic, 'apns-push-type': 'alert', 'apns-priority': message.priority === 'normal' ? '5' : '10', ...(message.collapseId ? { 'apns-collapse-id': message.collapseId } : {}) }, { teamId, keyId, privateKey, sandbox })
+    const pushType = resolvePushType(message)
+    const priority = pushType === 'background'
+      ? '5'
+      : (message.priority === 'normal' ? '5' : '10')
+    const headers: Record<string, string> = {
+      'apns-topic': topic,
+      'apns-push-type': pushType,
+      'apns-priority': priority,
+      ...(message.collapseId ? { 'apns-collapse-id': message.collapseId } : {}),
+    }
+    if (message.expiration !== undefined) {
+      const exp = message.expiration instanceof Date
+        ? Math.floor(message.expiration.getTime() / 1000)
+        : Math.floor(message.expiration)
+      if (!Number.isFinite(exp) || exp < 0)
+        throw new RangeError('APNs expiration must be a non-negative Unix timestamp or Date')
+      headers['apns-expiration'] = String(exp)
+    }
+
+    const delivered = await deliver(validTokens, payload, headers, { teamId, keyId, privateKey, sandbox })
     const results: Delivery[] = tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' }))
     validIndices.forEach((idx, i) => { results[idx] = delivered[i]! })
     const accepted = results.filter(result => result.success).length
-    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} notifications`, messageId: results.find(r => r.messageId)?.messageId, data: { results } }
+    return {
+      success: accepted === tokens.length,
+      provider: 'apns',
+      message: `Apple accepted ${accepted}/${tokens.length} notifications`,
+      messageId: results.find(r => r.messageId)?.messageId,
+      data: { results },
+    }
   }
-  catch (error) { return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' } }
+  catch (error) {
+    return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' }
+  }
 }
 
 const LIVE_ACTIVITY_TOPIC = '.push-type.liveactivity'
 
 /**
  * Update or end Live Activities through APNs, while their app is suspended.
- *
- * `to` is an activity's own push token, which ActivityKit issues when the
- * activity is started for remote updates: longer than a device token, and
- * good for that one activity only. The topic is the app's bundle ID with
- * Apple's Live Activity suffix, added here, so `topic` stays the bundle ID it
- * is for alerts. The key, team and environment are the alert ones too.
- *
- * The result lists one answer per token in order. A `410`, or a `400` with
- * `BadDeviceToken`, means the activity is gone and its token can be deleted.
  */
 export async function sendLiveActivity(to: string | string[], update: APNSLiveActivityUpdate, credentials: APNSConfig = {}): Promise<PushResult> {
   const tokens = Array.isArray(to) ? to : [to]
@@ -313,9 +571,11 @@ export async function sendLiveActivity(to: string | string[], update: APNSLiveAc
       validTokens.push(token)
     }
   })
-  if (!validTokens.length) return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
+  if (!validTokens.length)
+    return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
-  if (!teamId || !keyId || !privateKey || !topic) return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
+  if (!teamId || !keyId || !privateKey || !topic)
+    return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
     const payload = buildLiveActivityPayload(update)
     const delivered = await deliver(validTokens, payload, {
@@ -326,9 +586,17 @@ export async function sendLiveActivity(to: string | string[], update: APNSLiveAc
     const results: Delivery[] = tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' }))
     validIndices.forEach((idx, i) => { results[idx] = delivered[i]! })
     const accepted = results.filter(result => result.success).length
-    return { success: accepted === tokens.length, provider: 'apns', message: `Apple accepted ${accepted}/${tokens.length} Live Activity updates`, messageId: results.find(r => r.messageId)?.messageId, data: { results } }
+    return {
+      success: accepted === tokens.length,
+      provider: 'apns',
+      message: `Apple accepted ${accepted}/${tokens.length} Live Activity updates`,
+      messageId: results.find(r => r.messageId)?.messageId,
+      data: { results },
+    }
   }
-  catch (error) { return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' } }
+  catch (error) {
+    return { success: false, provider: 'apns', message: error instanceof Error ? error.message : 'APNs delivery failed' }
+  }
 }
 
 /** Whether Apple's answer for one token means the activity (or device) is gone for good. */

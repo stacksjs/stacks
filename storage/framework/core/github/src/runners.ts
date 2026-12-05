@@ -1,34 +1,62 @@
-import { ghFetch, GITHUB_API } from './client'
+import type { GitHubClientOptions } from './client'
+import { ghFetch, GITHUB_API, githubRequest } from './client'
+
+function request(path: string, options?: GitHubClientOptions): Promise<Response> {
+  return options ? githubRequest(path, {}, options) : ghFetch(`${GITHUB_API}${path}`)
+}
 
 /**
- * Count jobs (not runs) currently using runners. A workflow run can be
- * "in_progress" while some of its matrix jobs are still queued — only the
- * actually-running jobs occupy runners, so we sum at the job level.
+ * Count jobs (not runs) currently using or waiting for runners. A workflow run
+ * can be `in_progress` while some of its matrix jobs are still queued, OR the
+ * entire run can be in `queued` status while waiting for its first runner. We
+ * fetch both `in_progress` and `queued` runs, deduplicate by run ID, and sum
+ * at the job level.
  */
-export async function fetchRepoActiveRuns(owner: string, name: string): Promise<{ running: number, queued: number }> {
+export async function fetchRepoActiveRuns(
+  owner: string,
+  name: string,
+  options?: GitHubClientOptions,
+): Promise<{ running: number, queued: number }> {
   try {
-    const runRes = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?status=in_progress&per_page=100`)
-    if (!runRes.ok)
-      return { running: 0, queued: 0 }
+    const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs`
+    const [inProgressRes, queuedRes] = await Promise.all([
+      request(`${base}?status=in_progress&per_page=100`, options),
+      request(`${base}?status=queued&per_page=100`, options),
+    ])
 
-    const runData = await runRes.json() as { workflow_runs: Array<{ id: number }> }
-    const runs = runData.workflow_runs ?? []
+    const seen = new Map<number, { id: number, status?: string }>()
+    for (const [res, fallbackStatus] of [[inProgressRes, 'in_progress'], [queuedRes, 'queued']] as const) {
+      if (!res.ok)
+        continue
+      const runData = await res.json() as { workflow_runs?: Array<{ id: number, status?: string }> }
+      for (const r of runData.workflow_runs ?? []) {
+        if (!seen.has(r.id))
+          seen.set(r.id, { id: r.id, status: r.status ?? fallbackStatus })
+      }
+    }
+
+    const runs = Array.from(seen.values())
     if (runs.length === 0)
       return { running: 0, queued: 0 }
 
     const counts = await Promise.all(runs.map(async (r) => {
-      const jobsRes = await ghFetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs/${encodeURIComponent(String(r.id))}/jobs`)
+      const jobsRes = await request(`${base}/${encodeURIComponent(String(r.id))}/jobs`, options)
       if (!jobsRes.ok)
-        return { running: 0, queued: 0 }
-      const jobsData = await jobsRes.json() as { jobs: Array<{ status: string }> }
+        return { running: 0, queued: r.status === 'queued' ? 1 : 0 }
+      const jobsData = await jobsRes.json() as { jobs?: Array<{ status: string }> }
+      const jobs = jobsData.jobs ?? []
       let running = 0
       let queued = 0
-      for (const j of jobsData.jobs ?? []) {
+      for (const j of jobs) {
         if (j.status === 'in_progress')
           running++
-        else if (j.status === 'queued')
+        else if (j.status === 'queued' || j.status === 'waiting' || j.status === 'pending')
           queued++
       }
+      // If a queued workflow run has no job records materialized yet, count it
+      // as 1 queued unit of demand so runner pressure is not under-reported.
+      if (jobs.length === 0 && r.status === 'queued')
+        queued = 1
       return { running, queued }
     }))
 

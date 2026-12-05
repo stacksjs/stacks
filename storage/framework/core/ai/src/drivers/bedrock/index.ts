@@ -249,7 +249,7 @@ export async function chat(messages: AIMessage[], options: ChatCompletionOptions
  * reported at its `contentBlockStop`, whole. Structured output streams as
  * text via `outputConfig.textFormat`. Usage arrives last, in `metadata`.
  */
-export async function* streamChatEvents(messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): AsyncGenerator<AIStreamEvent> {
+export async function* streamChatEvents(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> } = {}): AsyncGenerator<AIStreamEvent> {
   const startedAt = Date.now()
   const { input, region } = converseRequest(messages, options)
   const { stream } = await converseStream(input, region)
@@ -319,7 +319,7 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
  * the stop reason are in the result the generator returns; iterate
  * {@link streamChatEvents} to act on a tool call as soon as it arrives.
  */
-export function streamChat(messages: AIMessage[], options: ChatCompletionOptions & { system?: string } = {}): AsyncGenerator<string, AIResult, undefined> {
+export function streamChat(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> } = {}): AsyncGenerator<string, AIResult, undefined> {
   return streamText(streamChatEvents(messages, options))
 }
 

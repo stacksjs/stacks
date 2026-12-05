@@ -7,10 +7,14 @@ import { photonDriver } from './drivers/photon'
 
 /** The driver `config/maps.ts` names. */
 export function geocodingDriverFromConfig(config: MapsConfig = {}): GeocodingDriver {
-  const name = config.driver ?? 'nominatim'
+  const name = config.driver ?? (process.env.MAPS_DRIVER || 'nominatim')
   switch (name) {
-    case 'mapshq':
-      return mapshqDriver({ key: config.drivers?.mapshq?.key || process.env.MAPSHQ_KEY, url: config.drivers?.mapshq?.url || process.env.MAPSHQ_API_URL || undefined })
+    case 'mapshq': {
+      const explicitKey = config.drivers?.mapshq?.key
+      const key = explicitKey !== undefined ? explicitKey : (process.env.MAPSHQ_KEY || process.env.MAPSHQ_API_KEY)
+      const url = config.drivers?.mapshq?.url || process.env.MAPSHQ_URL || process.env.MAPSHQ_API_URL || undefined
+      return mapshqDriver({ key, url })
+    }
     case 'nominatim':
       return nominatimDriver(config.drivers?.nominatim ?? {})
     case 'photon':
@@ -60,14 +64,41 @@ export function createGeocoder(driver: GeocodingDriver, defaults: Pick<MapsConfi
 }
 
 let current: Geocoder | undefined
+let pending: Promise<Geocoder> | undefined
+let generation = 0
 
 async function configured(): Promise<Geocoder> {
   if (current)
     return current
-  const { config } = await import('@stacksjs/config')
-  const maps = ((config as { maps?: MapsConfig }).maps ?? {}) as MapsConfig
-  current = createGeocoder(geocodingDriverFromConfig(maps), maps)
-  return current
+  if (pending)
+    return pending
+
+  const gen = generation
+  pending = (async () => {
+    const { config } = await import('@stacksjs/config')
+    const baseMaps = ((config as { maps?: MapsConfig }).maps ?? {}) as MapsConfig
+    const maps: MapsConfig = {
+      ...baseMaps,
+      driver: process.env.MAPS_DRIVER || baseMaps.driver,
+      drivers: {
+        ...baseMaps.drivers,
+        mapshq: {
+          ...baseMaps.drivers?.mapshq,
+          key: baseMaps.drivers?.mapshq?.key || process.env.MAPSHQ_KEY || process.env.MAPSHQ_API_KEY || undefined,
+          url: baseMaps.drivers?.mapshq?.url || process.env.MAPSHQ_URL || process.env.MAPSHQ_API_URL || undefined,
+        },
+      },
+    }
+    const geocoder = createGeocoder(geocodingDriverFromConfig(maps), maps)
+    if (generation === gen)
+      current = geocoder
+    return current ?? geocoder
+  })().finally(() => {
+    if (generation === gen)
+      pending = undefined
+  })
+
+  return pending
 }
 
 /**
@@ -91,11 +122,15 @@ export const Geocoder = {
   resolve: configured,
   /** Use this driver (a fake in tests, or one an app wires itself) until `reset()`. */
   use(driver: GeocodingDriver, defaults?: Pick<MapsConfig, 'country' | 'language'>): Geocoder {
+    generation += 1
+    pending = undefined
     current = createGeocoder(driver, defaults)
     return current
   },
   /** Back to `config/maps.ts` on the next call. */
   reset(): void {
+    generation += 1
+    pending = undefined
     current = undefined
   },
 }

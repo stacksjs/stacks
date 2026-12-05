@@ -1,5 +1,5 @@
 import type { CalendarLink } from '../types'
-import { dateStamp, utcStamp } from '../feed'
+import { dateStamp, exclusiveAllDayEnd, utcStamp } from '../feed'
 
 /**
  * Times go in UTC with a `Z`, so Google reads them as the instants they are.
@@ -11,7 +11,7 @@ export function generateGoogle(link: CalendarLink): string {
   let url = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
 
   url = link.allDay
-    ? `${url}&dates=${dateStamp(link.from)}/${dateStamp(link.to)}`
+    ? `${url}&dates=${dateStamp(link.from)}/${dateStamp(exclusiveAllDayEnd(link.from, link.to))}`
     : `${url}&dates=${utcStamp(link.from)}/${utcStamp(link.to)}`
 
   if (link.timezone)

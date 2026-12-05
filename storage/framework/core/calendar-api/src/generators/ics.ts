@@ -1,6 +1,6 @@
 import type { CalendarLink } from '../types'
 import { createHash } from 'node:crypto'
-import { dateStamp, escapeIcsText, foldIcsLine, utcStamp } from '../feed'
+import { dateStamp, escapeIcsText, exclusiveAllDayEnd, foldIcsLine, utcStamp } from '../feed'
 
 /**
  * The calendar file itself, as text.
@@ -11,7 +11,7 @@ import { dateStamp, escapeIcsText, foldIcsLine, utcStamp } from '../feed'
  * where a base64 data URL is not a file.
  */
 export function generateIcsBody(link: CalendarLink): string {
-  return icsLines(link).join('\r\n')
+  return `${icsLines(link).join('\r\n')}\r\n`
 }
 
 export function generateIcs(link: CalendarLink): string {
@@ -40,7 +40,7 @@ function icsLines(link: CalendarLink): string[] {
 
   if (link.allDay) {
     lines.push(`DTSTART;VALUE=DATE:${dateStamp(link.from)}`)
-    lines.push(`DURATION:P${Math.max(1, dateDiffInDays(link.from, link.to))}D`)
+    lines.push(`DTEND;VALUE=DATE:${dateStamp(exclusiveAllDayEnd(link.from, link.to))}`)
   }
   else {
     lines.push(`DTSTART:${utcStamp(link.from)}`)
@@ -69,15 +69,6 @@ function buildLink(body: string): string {
   for (const byte of new TextEncoder().encode(body))
     binary += String.fromCharCode(byte)
   return `data:text/calendar;charset=utf8;base64,${btoa(binary)}`
-}
-
-/** Whole UTC days from `from` to `to`. */
-function dateDiffInDays(from: Date, to: Date): number {
-  const MS_PER_DAY = 1000 * 60 * 60 * 24
-  const utc1 = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
-  const utc2 = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate())
-
-  return Math.floor((utc2 - utc1) / MS_PER_DAY)
 }
 
 /**

@@ -322,12 +322,15 @@ export interface Policy<T = any> {
   [key: string]: PolicyMethod | undefined
 }
 
+/** Any policy class constructor (including `BasePolicy<T>` subclasses). */
+export type PolicyConstructor = new () => Policy<any> | { before?: Policy['before'] }
+
 /**
  * Gate registry state
  */
 interface GateState {
   gates: Map<string, GateCallback>
-  policies: Map<string, new () => Policy>
+  policies: Map<string, PolicyConstructor>
   beforeCallbacks: GateBeforeCallback[]
   afterCallbacks: GateAfterCallback[]
 }
@@ -408,7 +411,7 @@ export function define<T = any>(ability: Ability, callback: GateCallback<T>): vo
  * policy('Post', PostPolicy)
  * policy(Post, PostPolicy)
  */
-export function policy(model: PolicyModelName | { name: PolicyModelName }, policyClass: new () => Policy): void {
+export function policy(model: PolicyModelName | { name: PolicyModelName }, policyClass: PolicyConstructor): void {
   const modelName = typeof model === 'string' ? model : model.name
   state.policies.set(modelName, policyClass)
 }

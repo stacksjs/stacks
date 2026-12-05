@@ -1,17 +1,361 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/Select')
 <script client>
 import type { AuditOperationsResponse } from '../../../../functions/operations'
+import { dashboardApi } from '../../../../functions/dashboard-api'
 import { fetchAuditOperations } from '../../../../functions/operations'
 import { pushToast } from '../../../../functions/toasts'
+
+interface AppAuditEntry {
+  id: string
+  source: 'model' | 'auth'
+  event: string
+  model: string
+  targetId: string
+  actorId: string | null
+  subjectId: string | null
+  occurredAt: string
+  oldValues: unknown
+  newValues: unknown
+  details: unknown
+  chainSeq: number | null
+  chainHash: string | null
+}
+
+interface AppAuditChainItem {
+  chain: string
+  status: string
+  checked: number
+  headSeq: number
+  headHash: string | null
+  outside: number
+  broken: boolean
+}
+
+interface AppAuditResponse {
+  entries: AppAuditEntry[]
+  pagination: {
+    total: number
+    page: number
+    perPage: number
+    lastPage: number
+  }
+  filters: {
+    models: string[]
+    events: string[]
+  }
+  summary: {
+    total: number
+    modelCount: number
+    authCount: number
+    chainsHealthy: boolean
+  }
+  chainIntegrity: {
+    healthy: boolean
+    chains: AppAuditChainItem[]
+  }
+}
+
+const activeTab = state<'operator' | 'application'>('operator')
 const data = state<AuditOperationsResponse | null>(null)
 const loading = state(true)
-async function load(): Promise<void> { loading.set(true); try { data.set(await fetchAuditOperations()) } catch (error) { pushToast('error', 'Could not load audit log', { detail: String(error) }) } finally { loading.set(false) } }
-function date(value: string): string { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)) }
-onMount(() => void load())
+
+const appAudit = state<AppAuditResponse | null>(null)
+const appLoading = state(false)
+const appSearch = state('')
+const appSource = state<'all' | 'model' | 'auth'>('all')
+const appModel = state('')
+const appEvent = state('')
+const appPage = state(1)
+
+async function loadOperator(): Promise<void> {
+  loading.set(true)
+  try {
+    data.set(await fetchAuditOperations())
+  }
+  catch (error) {
+    pushToast('error', 'Could not load audit log', { detail: String(error) })
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function loadAppAudit(): Promise<void> {
+  appLoading.set(true)
+  try {
+    const params = new URLSearchParams({
+      source: appSource(),
+      page: String(appPage()),
+      per_page: '25',
+    })
+    if (appSearch().trim()) params.set('q', appSearch().trim())
+    if (appModel()) params.set('model', appModel())
+    if (appEvent()) params.set('event', appEvent())
+
+    appAudit.set(await dashboardApi<AppAuditResponse>(`/api/dashboard/operations/audit/application?${params.toString()}`))
+  }
+  catch (error) {
+    pushToast('error', 'Could not load application audit trail', { detail: String(error) })
+  }
+  finally {
+    appLoading.set(false)
+  }
+}
+
+async function refreshActive(): Promise<void> {
+  if (activeTab() === 'application')
+    await loadAppAudit()
+  else
+    await loadOperator()
+}
+
+function selectTab(tab: 'operator' | 'application'): void {
+  activeTab.set(tab)
+  if (tab === 'application' && !appAudit())
+    void loadAppAudit()
+}
+
+const scheduleAppAuditSearch = useDebounce(() => {
+  appPage.set(1)
+  void loadAppAudit()
+}, 250)
+
+function setSourceFilter(value: string): void {
+  appSource.set(value === 'model' || value === 'auth' ? value : 'all')
+  appPage.set(1)
+  void loadAppAudit()
+}
+
+function setModelFilter(value: string): void {
+  appModel.set(value)
+  appPage.set(1)
+  void loadAppAudit()
+}
+
+function setEventFilter(value: string): void {
+  appEvent.set(value)
+  appPage.set(1)
+  void loadAppAudit()
+}
+
+function resetAppFilters(): void {
+  appSearch.set('')
+  appSource.set('all')
+  appModel.set('')
+  appEvent.set('')
+  appPage.set(1)
+  void loadAppAudit()
+}
+
+function goToAppPage(next: number): void {
+  const maxPage = appAudit()?.pagination.lastPage ?? 1
+  const clamped = Math.min(Math.max(1, next), maxPage)
+  if (clamped === appPage())
+    return
+  appPage.set(clamped)
+  void loadAppAudit()
+}
+
+function date(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime()))
+    return value
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(parsed)
+}
+
+function summarizePayload(entry: AppAuditEntry): string {
+  const payload = entry.source === 'auth'
+    ? entry.details
+    : (entry.newValues ?? entry.oldValues)
+  if (payload === null || payload === undefined)
+    return 'No payload details'
+  if (typeof payload === 'string')
+    return payload.length > 140 ? `${payload.slice(0, 140)}…` : payload
+  try {
+    const text = JSON.stringify(payload)
+    return text.length > 140 ? `${text.slice(0, 140)}…` : text
+  }
+  catch {
+    return String(payload)
+  }
+}
+
+onMount(() => void loadOperator())
 </script>
+
 <div class="flex flex-col gap-6">
-  <PageHeader title="Operations" description="Inspect the append-only operator event stream with actor and operation correlation."><template #actions><Button variant="secondary" :loading="loading()" @click="load"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button></template></PageHeader>
+  <PageHeader title="Operations" description="Inspect operator infrastructure events and tamper-evident model & auth audit trails.">
+    <template #actions>
+      <Button variant="secondary" :loading="activeTab() === 'application' ? appLoading() : loading()" @click="refreshActive">
+        <span :if="!(activeTab() === 'application' ? appLoading() : loading())" class="h-4 w-4 i-hugeicons-refresh"></span>
+        Refresh
+      </Button>
+    </template>
+  </PageHeader>
+
   <OperationsNavigation active="audit" />
-  <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><StatsCard title="Events" :value="String(data()?.summary.events || 0)" icon="i-hugeicons-activity-03" iconBg="primary" :loading="loading()" /><StatsCard title="Operators" :value="String(data()?.summary.operators || 0)" icon="i-hugeicons-user-group" iconBg="neutral" :loading="loading()" /><StatsCard title="Failures" :value="String(data()?.summary.failures || 0)" icon="i-hugeicons-alert-02" iconBg="warning" :loading="loading()" /><StatsCard title="Latest sequence" :value="String(data()?.summary.latestSequence || 0)" icon="i-hugeicons-list-view" iconBg="success" :loading="loading()" /></section>
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800"><div class="px-4 py-4 border-b border-gray-200 dark:border-neutral-800"><h2 class="font-semibold text-gray-900 dark:text-white">Operator events</h2><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Events are sequence ordered and retained in the ts-cloud control plane.</p></div><div :if="!loading() && !data()?.events.length" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">No operator events have been recorded.</div><div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800"><div :for="event in data()?.events || []" class="grid gap-2 md:grid-cols-[5rem_1fr_10rem_12rem] px-4 py-3"><span class="font-mono text-gray-500 text-xs dark:text-gray-400">#{{ event.sequence }}</span><div><p class="font-medium text-gray-900 text-sm dark:text-white">{{ event.type }}</p><p class="mt-1 font-mono text-gray-500 text-xs dark:text-neutral-400">{{ event.operationId || event.id }}</p></div><span class="text-gray-600 text-sm dark:text-neutral-300">{{ event.actorName }}</span><time class="text-gray-500 text-xs dark:text-neutral-400">{{ date(event.createdAt) }}</time></div></div></section>
+
+  <div role="tablist" aria-label="Audit trail source" class="inline-flex gap-1 p-1 self-start bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-800">
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="String(activeTab() === 'operator')"
+      class="px-3 py-1.5 font-medium text-sm rounded-md transition-colors"
+      :class="activeTab() === 'operator' ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm' : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'"
+      @click="selectTab('operator')"
+    >
+      Infrastructure Events
+    </button>
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="String(activeTab() === 'application')"
+      class="px-3 py-1.5 font-medium text-sm rounded-md transition-colors"
+      :class="activeTab() === 'application' ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm' : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'"
+      @click="selectTab('application')"
+    >
+      Application Audit Trail
+    </button>
+  </div>
+
+  <!-- Tab 1: Operator / Infrastructure Events -->
+  <div :if="activeTab() === 'operator'" class="flex flex-col gap-6">
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <StatsCard title="Events" :value="String(data()?.summary.events || 0)" icon="i-hugeicons-activity-03" iconBg="primary" :loading="loading()" />
+      <StatsCard title="Operators" :value="String(data()?.summary.operators || 0)" icon="i-hugeicons-user-group" iconBg="neutral" :loading="loading()" />
+      <StatsCard title="Failures" :value="String(data()?.summary.failures || 0)" icon="i-hugeicons-alert-02" iconBg="warning" :loading="loading()" />
+      <StatsCard title="Latest sequence" :value="String(data()?.summary.latestSequence || 0)" icon="i-hugeicons-list-view" iconBg="success" :loading="loading()" />
+    </section>
+
+    <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+      <div class="px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
+        <h2 class="font-semibold text-gray-900 dark:text-white">Operator events</h2>
+        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Events are sequence ordered and retained in the ts-cloud control plane.</p>
+      </div>
+      <div :if="!loading() && !data()?.events.length" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+        No operator events have been recorded.
+      </div>
+      <div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800">
+        <div :for="event in data()?.events || []" class="grid gap-2 md:grid-cols-[5rem_1fr_10rem_12rem] px-4 py-3">
+          <span class="font-mono text-gray-500 text-xs dark:text-gray-400">#{{ event.sequence }}</span>
+          <div>
+            <p class="font-medium text-gray-900 text-sm dark:text-white">{{ event.type }}</p>
+            <p class="mt-1 font-mono text-gray-500 text-xs dark:text-neutral-400">{{ event.operationId || event.id }}</p>
+          </div>
+          <span class="text-gray-600 text-sm dark:text-neutral-300">{{ event.actorName }}</span>
+          <time class="text-gray-500 text-xs dark:text-neutral-400">{{ date(event.createdAt) }}</time>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Tab 2: Application-Level Model & Auth Audit Trail -->
+  <div :if="activeTab() === 'application'" class="flex flex-col gap-6">
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <StatsCard title="Total entries" :value="String(appAudit()?.summary.total || 0)" icon="i-hugeicons-list-view" iconBg="primary" :loading="appLoading()" />
+      <StatsCard title="Model audits" :value="String(appAudit()?.summary.modelCount || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="appLoading()" />
+      <StatsCard title="Auth & impersonation" :value="String(appAudit()?.summary.authCount || 0)" icon="i-hugeicons-shield-01" iconBg="warning" :loading="appLoading()" />
+      <StatsCard title="Chain integrity" :value="appAudit()?.chainIntegrity.healthy === false ? 'Broken' : 'Verified'" icon="i-hugeicons-security-check" :iconBg="appAudit()?.chainIntegrity.healthy === false ? 'warning' : 'success'" :loading="appLoading()" />
+    </section>
+
+    <section :if="(appAudit()?.chainIntegrity.chains.length || 0) > 0" class="flex flex-wrap gap-2">
+      <div
+        :for="chain in appAudit()?.chainIntegrity.chains || []"
+        class="inline-flex gap-2 items-center px-3 py-1.5 text-xs border rounded-lg"
+        :class="chain.broken ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'"
+      >
+        <span :class="chain.broken ? 'h-3.5 w-3.5 i-hugeicons-alert-02' : 'h-3.5 w-3.5 i-hugeicons-checkmark-circle-02'"></span>
+        <span class="font-mono font-semibold">{{ chain.chain }}</span>
+        <span>{{ chain.status }} ({{ chain.checked }} checked, head #{{ chain.headSeq }})</span>
+      </div>
+    </section>
+
+    <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+      <div class="flex flex-wrap gap-3 items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
+        <div>
+          <h2 class="font-semibold text-gray-900 dark:text-white">Application Audit Trail</h2>
+          <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Tamper-evident record of <code>model_audits</code> and <code>auth_privileged_audits</code>.</p>
+        </div>
+
+        <div class="flex flex-wrap gap-2 items-center">
+          <SearchFilter
+            v-model:searchValue="appSearch"
+            placeholder="Search actor, model, event, payload..."
+            ariaLabel="Search application audit trail"
+            class="w-60"
+            @search="scheduleAppAuditSearch"
+          />
+
+          <Select
+            v-model:value="appSource"
+            ariaLabel="Filter by audit source"
+            size="sm"
+            placeholder=""
+            :options="[{ value: 'all', label: 'All sources' }, { value: 'model', label: 'Model audits' }, { value: 'auth', label: 'Auth privileged' }]"
+            @change="setSourceFilter"
+          />
+
+          <Select
+            v-model:value="appModel"
+            ariaLabel="Filter by model"
+            size="sm"
+            placeholder=""
+            :options="[{ value: '', label: 'All models' }, ...(appAudit()?.filters.models || []).map(model => ({ value: model, label: model }))]"
+            @change="setModelFilter"
+          />
+
+          <Select
+            v-model:value="appEvent"
+            ariaLabel="Filter by event"
+            size="sm"
+            placeholder=""
+            :options="[{ value: '', label: 'All events' }, ...(appAudit()?.filters.events || []).map(ev => ({ value: ev, label: ev }))]"
+            @change="setEventFilter"
+          />
+
+          <Button :if="appSearch() || appSource() !== 'all' || appModel() || appEvent()" variant="ghost" size="xs" @click="resetAppFilters">
+            Clear
+          </Button>
+        </div>
+      </div>
+
+      <div :if="!appLoading() && !(appAudit()?.entries.length)" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+        No application audit records match the current filters.
+      </div>
+
+      <div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800">
+        <div :for="entry in appAudit()?.entries || []" class="grid gap-3 md:grid-cols-[6rem_8rem_1fr_9rem_11rem] items-start px-4 py-3 text-sm">
+          <span
+            class="inline-flex items-center justify-center px-2 py-0.5 font-medium text-[11px] uppercase rounded-full"
+            :class="entry.source === 'auth' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'"
+          >
+            {{ entry.source }}
+          </span>
+          <span class="font-mono font-medium text-neutral-800 text-xs dark:text-neutral-200">{{ entry.event }}</span>
+          <div class="min-w-0">
+            <p class="font-medium text-neutral-900 text-sm truncate dark:text-white">
+              {{ entry.model }}<span :if="entry.targetId" class="text-neutral-500 dark:text-neutral-400">#{{ entry.targetId }}</span>
+            </p>
+            <p class="mt-0.5 font-mono text-neutral-500 text-xs truncate dark:text-neutral-400" :title="summarizePayload(entry)">
+              {{ summarizePayload(entry) }}
+            </p>
+          </div>
+          <div class="text-neutral-600 text-xs dark:text-neutral-300">
+            <span :if="entry.actorId">Actor #{{ entry.actorId }}</span>
+            <span :if="!entry.actorId" class="text-neutral-400">System</span>
+            <span :if="entry.subjectId" class="block text-amber-700 dark:text-amber-300">Subject #{{ entry.subjectId }}</span>
+          </div>
+          <time class="text-neutral-500 text-xs text-right dark:text-neutral-400">{{ date(entry.occurredAt) }}</time>
+        </div>
+      </div>
+
+      <div :if="(appAudit()?.pagination.total || 0) > 0" class="flex items-center justify-between px-4 py-2.5 bg-neutral-50 dark:bg-white/5 border-neutral-200 border-t dark:border-neutral-800 text-neutral-500 text-xs dark:text-neutral-400">
+        <span>Page {{ appAudit()?.pagination.page || 1 }} of {{ appAudit()?.pagination.lastPage || 1 }} ({{ appAudit()?.pagination.total || 0 }} entries)</span>
+        <div class="flex gap-1.5 items-center">
+          <Button variant="secondary" size="xs" :disabled="appPage() <= 1 || appLoading()" @click="goToAppPage(appPage() - 1)">Previous</Button>
+          <Button variant="secondary" size="xs" :disabled="appPage() >= (appAudit()?.pagination.lastPage || 1) || appLoading()" @click="goToAppPage(appPage() + 1)">Next</Button>
+        </div>
+      </div>
+    </section>
+  </div>
 </div>

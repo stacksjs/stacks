@@ -80,6 +80,13 @@ export interface EncryptedSessionStoreOptions {
    * security package's encrypt/decrypt helpers as `customPassphrase`.
    */
   appKey?: string
+  /**
+   * Explicitly allow reading legacy unencrypted session records that lack
+   * the `_enc: true` envelope marker (useful during one-time migration).
+   * Defaults to `false`, rejecting unencrypted payloads as `null` to prevent
+   * silent confidentiality downgrades.
+   */
+  allowPlaintextFallback?: boolean
 }
 
 /**
@@ -169,13 +176,10 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
   }
 
   /**
-   * Inverse of `wrap`. Tolerates two non-encrypted entry shapes for
-   * migration: (a) a payload that was written by the unwrapped store
-   * before the wrapper was installed (raw SessionData with no `_enc`
-   * marker), and (b) an envelope whose decrypt fails (corrupted or
-   * post-rotation key mismatch). Both fall back to null so the
-   * caller treats it as "no session" and starts a fresh one — better
-   * than throwing every request through the session middleware.
+   * Inverse of `wrap`. Rejects non-encrypted entries (lacking `_enc: true`)
+   * as `null` by default to prevent silent downgrade attacks, unless
+   * `allowPlaintextFallback: true` is explicitly configured for migration.
+   * Also returns `null` if decrypt fails (corrupted ciphertext or rotated key).
    */
   private async unwrap(stored: unknown): Promise<SessionData | null> {
     if (!stored || typeof stored !== 'object') return null
@@ -195,8 +199,10 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
       }
     }
 
-    // Pre-wrapper migration path: row was written without encryption.
-    // Return it as-is so the next `set()` writes the encrypted form.
-    return candidate as SessionData
+    // Only allow pre-wrapper plaintext payloads when explicitly opted in for migration.
+    if (this.opts.allowPlaintextFallback === true)
+      return candidate as SessionData
+
+    return null
   }
 }

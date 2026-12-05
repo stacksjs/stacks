@@ -20,20 +20,25 @@ buddy() {
 
   local buddy_bin="$buddy_path"
   local buddy_dir="$(dirname "$buddy_bin")"
-  local buddy_start_time=$(date +%s)
+  local buddy_marker=""
+
+  if [[ $1 = "make:"* && -n "$BUDDY_OPEN_ON_MAKE_EDITOR" ]]; then
+    buddy_marker=$(mktemp "${TMPDIR:-/tmp}/buddy-make.XXXXXX" 2>/dev/null)
+  fi
 
   "$buddy_bin" "$@"
 
   local buddy_exit_status=$? # Store the exit status so we can return it later
 
-  if [[ $1 = "make:"* && "$BUDDY_OPEN_ON_MAKE_EDITOR" != "" ]]; then
-    # Find and open files created by buddy
+  if [[ -n "$buddy_marker" ]]; then
+    # Find and open files created by buddy (portable across BSD/macOS and GNU find)
     find \
-    "$buddy_dir/app" \
-    "$buddy_dir/tests" \
-    -type f \
-    -newermt "-$(($(date +%s) - $buddy_start_time + 1)) seconds" \
-    -exec "$BUDDY_OPEN_ON_MAKE_EDITOR" {} \; 2>/dev/null
+      "$buddy_dir/app" \
+      "$buddy_dir/tests" \
+      -type f \
+      -newer "$buddy_marker" \
+      -exec "$BUDDY_OPEN_ON_MAKE_EDITOR" {} \; 2>/dev/null
+    rm -f "$buddy_marker"
   fi
 
   return "$buddy_exit_status"
@@ -47,9 +52,12 @@ stacks() {
   buddy "$@"
 }
 
-stx() {
-  buddy "$@"
-}
+# Only define `stx` as a buddy shorthand if no real `stx` CLI binary is installed on PATH.
+if ! whence -p stx >/dev/null 2>&1; then
+  stx() {
+    buddy "$@"
+  }
+fi
 
 b() {
   buddy "$@"
@@ -83,7 +91,9 @@ brb() {
   bun run build
 }
 
-compdef _buddy_add_completion buddy
+if (( $+functions[compdef] )); then
+  compdef _buddy_add_completion buddy
+fi
 
 _buddy_find() {
   # First, look for a project-local buddy launcher up the file tree until root
@@ -114,5 +124,5 @@ _buddy_add_completion() {
 }
 
 _buddy_get_command_list() {
-  buddy list | sed "s/[[ :space: ]].*//g"
+  buddy list | sed 's/[[:space:]].*//'
 }

@@ -33,37 +33,36 @@ export function craftRoot(): Record<string, any> | undefined {
   return bridge && typeof bridge === 'object' ? bridge as Record<string, any> : undefined
 }
 
-function userAgent(): string {
-  return typeof navigator === 'undefined' ? '' : navigator.userAgent || ''
+/** Detect iOS/iPadOS, including iPadOS 13+ desktop-class Safari (`Macintosh` + touch). */
+export function isIosUserAgent(
+  nav?: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>,
+  host: CraftHost | undefined = craftHost(),
+): boolean {
+  const n = nav ?? host?.navigator ?? (typeof navigator === 'undefined' ? undefined : navigator)
+  const ua = n?.userAgent || ''
+  if (/iPhone|iPad|iPod/.test(ua)) return true
+  if (!(/Macintosh/.test(ua) || n?.platform === 'MacIntel')) return false
+  return (n?.maxTouchPoints ?? 0) > 1
+    || Boolean(host && 'ontouchend' in host)
+    || Boolean(host?.document && 'ontouchend' in host.document)
+    || (typeof document !== 'undefined' && 'ontouchend' in document)
 }
 
-/**
- * Whether this page runs inside Craft's phone shell, before the bridge exists.
- *
- * Craft installs `window.craft` once the page has finished loading on an older
- * shell — images and all — so a bridge check answers `false` during setup on
- * a phone, and a layout that decides then renders the website's chrome in the
- * app. The transports are there from the start: Android's `CraftAndroid`
- * interface, and on iOS the `craft` message handler. Craft's macOS windows
- * carry that handler too, so on iOS an iPhone or iPad user agent is what makes
- * it the phone app.
- */
+/** Whether this page runs inside Craft's mobile shell, before the bridge exists. */
 export function hasNativeMobileHost(): boolean {
   const host = craftHost()
   if (!host) return false
   if (host.CraftAndroid) return true
-  // A native screen (stx drawn by Craft's own renderer, no web view): the
-  // bridge is there before the screen runs, and it names the phone.
   const platform = (craftRoot() as { platform?: unknown } | undefined)?.platform
   if (platform === 'ios' || platform === 'android') return true
-  return Boolean(host.webkit?.messageHandlers?.craft) && /iPhone|iPad|iPod/.test(userAgent())
+  return Boolean(host.webkit?.messageHandlers?.craft) && isIosUserAgent(host.navigator, host)
 }
 
 /** A native host whose bridge object is not installed yet: worth waiting for. */
 export function bridgePending(): boolean {
   const host = craftHost()
   if (!host || host.craft) return false
-  return hasNativeMobileHost() || Boolean(host.webkit?.messageHandlers?.craft)
+  return Boolean(host.CraftAndroid || host.webkit?.messageHandlers?.craft)
 }
 
 /**

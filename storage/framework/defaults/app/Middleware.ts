@@ -30,6 +30,7 @@ export default defineMiddleware({
   'guest': 'Guest',
   'api': 'Api',
   'team': 'Team',
+  'tenant': 'ResolveTenant',
   'site': 'Site',
   'logger': 'Logger',
   'abilities': 'Abilities',
@@ -52,5 +53,14 @@ export default defineMiddleware({
   'same-origin': 'SameOrigin',
   'compress': 'Compress',
   'waf': 'Waf',
+  'encrypt.cookies': 'EncryptCookies',
+  'password.confirm': 'PasswordConfirm',
+  'trim.strings': 'TrimStrings',
+  'convert.empty.strings': 'ConvertEmptyStringsToNull',
+  'trust.proxies': 'TrustProxies',
+  'trust.hosts': 'TrustHosts',
+  'idempotent': 'IdempotencyKey',
+  'cache.headers': 'SetCacheHeaders',
+  'webhook': 'VerifyWebhook',
   // Add more middleware aliases here
 })

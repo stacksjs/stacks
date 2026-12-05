@@ -4,6 +4,60 @@ import { log, onUnknownSubcommand } from "@stacksjs/cli"
 import { decryptEnv, encryptEnv, envKeyNames, getEnv, getKeypair, isValidPublicKey, publicKeyMatchesPrivateKey, resolveEnvFile, resolveEnvPrivateKey, rotateKeypair, setEnv } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import { resolvePrivateTenants } from '../cloud-tenants'
+import { diffEnvFiles, type EnvDiffInput, type EnvDiffSummary } from '../doctor-checks'
+
+export { diffEnvFiles, type EnvDiffInput, type EnvDiffSummary }
+
+/**
+ * Format an `EnvDiffSummary` for terminal output.
+ * Secret values are never accepted or printed — only key names and statuses.
+ */
+export function formatEnvDiffReport(diff: EnvDiffSummary): string {
+  const lines: string[] = []
+  lines.push(`Comparing ${diff.envPath} against ${diff.examplePath}`)
+
+  if (!diff.exampleExists) {
+    lines.push(`✗ Example file not found: ${diff.examplePath}`)
+    return lines.join('\n')
+  }
+
+  if (!diff.envExists) {
+    lines.push(`✗ Target env file not found: ${diff.envPath}`)
+    if (diff.missing.length > 0)
+      lines.push(`Missing (${diff.missing.length}): ${diff.missing.join(', ')}`)
+    return lines.join('\n')
+  }
+
+  lines.push(`Matching (${diff.matching.length}) | Missing (${diff.missing.length}) | Empty (${diff.empty.length}) | Extra (${diff.extra.length})`)
+
+  if (diff.missing.length > 0) {
+    lines.push('')
+    lines.push('Missing from target (declared in example):')
+    for (const key of diff.missing)
+      lines.push(`  - ${key}  [missing]`)
+  }
+
+  if (diff.empty.length > 0) {
+    lines.push('')
+    lines.push('Empty values in target:')
+    for (const key of diff.empty)
+      lines.push(`  ~ ${key}  [empty]`)
+  }
+
+  if (diff.extra.length > 0) {
+    lines.push('')
+    lines.push('Extra in target (not in example):')
+    for (const key of diff.extra)
+      lines.push(`  + ${key}  [extra]`)
+  }
+
+  if (diff.missing.length === 0 && diff.empty.length === 0 && diff.extra.length === 0) {
+    lines.push('')
+    lines.push('✓ Environment files are in sync.')
+  }
+
+  return lines.join('\n')
+}
 
 interface EnvOptions {
   get: string
@@ -615,6 +669,44 @@ export function env(buddy: CLI): void {
         console.log(green('✓ All checks passed! Your environment configuration looks healthy.'))
         process.exit(ExitCode.Success)
       }
+    })
+
+  buddy
+    .command('env:diff', 'Compare .env against .env.example (key names and status only; never prints secret values)')
+    .option('--example <path>', 'Path to the example env template', { default: '.env.example' })
+    .option('--env <path>', 'Path to the env file to compare', { default: '.env' })
+    .option('--json', 'Output diff summary as JSON', { default: false })
+    .example('buddy env:diff')
+    .example('buddy env:diff --example .env.example --env .env.staging')
+    .example('buddy env:diff --json')
+    .action(async (options: { example?: string, env?: string, json?: boolean }) => {
+      log.debug('Running `buddy env:diff` ...', options)
+      const { existsSync } = await import('node:fs')
+      const { resolve } = await import('node:path')
+
+      const examplePath = options.example || '.env.example'
+      const rawEnv = options.env || '.env'
+      const resolvedEnvPath = !rawEnv.includes('/') && !rawEnv.startsWith('.') && !existsSync(resolve(process.cwd(), rawEnv))
+        ? resolveEnvFile('', rawEnv)
+        : rawEnv
+
+      const diff = diffEnvFiles({
+        cwd: process.cwd(),
+        examplePath,
+        envPath: resolvedEnvPath,
+      })
+
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify(diff, null, 2)}\n`)
+      }
+      else {
+        console.log(formatEnvDiffReport(diff))
+      }
+
+      if (!diff.exampleExists || !diff.envExists || diff.missing.length > 0)
+        process.exit(ExitCode.FatalError)
+
+      process.exit(ExitCode.Success)
     })
 
   onUnknownSubcommand(buddy, "env")

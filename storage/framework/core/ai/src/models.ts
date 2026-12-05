@@ -25,3 +25,25 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
  */
 export const DEFAULT_ANTHROPIC_FAST_MODEL = 'claude-haiku-4-5'
 export const DEFAULT_BEDROCK_FAST_MODEL = 'global.anthropic.claude-haiku-4-5-20251001-v1:0'
+
+/**
+ * Built-in USD per-million-token pricing entries for first-party Anthropic
+ * Claude models. Kept here alongside the default ids so every Claude model id
+ * in `@stacksjs/ai` lives in one place.
+ */
+export const ANTHROPIC_MODEL_PRICING: Record<string, { inputPerMillion: number, outputPerMillion: number }> = {
+  [DEFAULT_ANTHROPIC_MODEL]: { inputPerMillion: 3, outputPerMillion: 15 },
+  [DEFAULT_ANTHROPIC_FAST_MODEL]: { inputPerMillion: 0.8, outputPerMillion: 4 },
+  'claude-opus-5-5': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-opus-4-6': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-sonnet-4-6': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-opus-4-5': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-sonnet-4-5': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-opus-4': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-sonnet-4': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-3-7-sonnet': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-3-5-sonnet': { inputPerMillion: 3, outputPerMillion: 15 },
+  'claude-3-5-haiku': { inputPerMillion: 0.8, outputPerMillion: 4 },
+  'claude-3-opus': { inputPerMillion: 15, outputPerMillion: 75 },
+  'claude-3-haiku': { inputPerMillion: 0.25, outputPerMillion: 1.25 },
+}

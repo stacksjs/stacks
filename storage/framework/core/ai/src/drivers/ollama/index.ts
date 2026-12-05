@@ -332,7 +332,7 @@ export async function* streamChatEvents(
  */
 export function streamChat(
   messages: AIMessage[],
-  options: ChatCompletionOptions = {},
+  options: ChatCompletionOptions & { driverConfig?: Partial<OllamaDriverConfig> } = {},
 ): AsyncGenerator<string, AIResult, undefined> {
   return streamText(streamChatEvents(messages, options))
 }

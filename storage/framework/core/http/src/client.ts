@@ -73,6 +73,186 @@ export type FakeStubs = FakeCallback | Record<string, FakeStubValue>
 
 export type RecordedPredicate = (request: HttpRequest, response: HttpResponse) => boolean
 
+export interface CircuitBreakerLike {
+  execute: <T>(
+    fn: () => T | Promise<T>,
+    fallback?: (error: unknown) => T | Promise<T>,
+  ) => Promise<T>
+  state: () => string
+}
+
+export interface HttpCircuitBreakerOptions {
+  /** Named circuit breaker key in `CircuitBreaker.for(name, opts)` (omit for an isolated breaker). */
+  name?: string
+  /** Number of consecutive (or sliding-window) failures to open the circuit (default: 5). */
+  failureThreshold?: number
+  /** Duration in ms to keep the circuit open before probing in half-open state (default: 30_000). */
+  resetTimeoutMs?: number
+  /** Max probe calls (and required consecutive successes) in half-open state (default: 1). */
+  halfOpenMaxCalls?: number
+  /** Optional sliding time window in ms for counting failures in closed state. */
+  slidingWindowMs?: number
+  /** Jitter ratio in `[0, 1]` applied to `resetTimeoutMs`. */
+  jitterRatio?: number
+  /** Decide whether an HTTP response counts as a circuit failure (default: 5xx server errors). */
+  isFailureResponse?: (response: HttpResponse) => boolean
+  /** Decide whether a thrown error counts as a circuit failure (default: all non-StrayRequestException errors). */
+  isFailure?: (error: unknown) => boolean
+  /** Optional fallback producing a response when the circuit is open or a request fails. */
+  fallback?: (error: unknown, request: HttpRequest) => HttpResponse | Promise<HttpResponse>
+  /** Callback invoked on circuit state transitions. */
+  onStateChange?: (event: { name: string, from: string, to: string, reason: string, timestamp: number }) => void
+  /** Optional clock provider for deterministic tests. */
+  now?: () => number
+}
+
+export interface PublicOutboundOptions {
+  /** Accept `http:` as well as `https:`. Default false. */
+  allowHttp?: boolean
+  /** Accept loopback, private, link-local and other non-public addresses (dev/tests only). Default false. */
+  allowPrivate?: boolean
+  /** Resolve a host name to its addresses. Defaults to the system resolver. */
+  resolve?: (hostname: string) => Promise<string[]>
+  /** Redirect hops to follow, each re-validated (default: PendingRequest's maxRedirects or 3). */
+  maxRedirects?: number
+  /** Refuse a response body larger than this in bytes (default: 5 MiB). */
+  maxBytes?: number
+}
+
+interface SecurityOutboundModule {
+  assertPublicOutboundUrl: (url: string, options?: PublicOutboundOptions) => Promise<URL>
+  fetchPublicUrl: (
+    url: string,
+    init?: RequestInit,
+    options?: PublicOutboundOptions & { timeoutMs?: number },
+  ) => Promise<globalThis.Response>
+}
+
+interface UtilsCircuitBreakerModule {
+  CircuitBreaker: {
+    for: (name: string, options?: Record<string, unknown>) => CircuitBreakerLike
+  }
+  createCircuitBreaker: (options?: Record<string, unknown>) => CircuitBreakerLike
+  CircuitOpenError: new (breakerName: string, retryAfterMs: number, state?: string) => Error
+}
+
+interface PulseOutboundRecorder {
+  recordOutboundHttp: (input: { method: string, url: string, status: number, durationMs: number }) => void
+}
+
+let cachedCircuitUtilsPromise: Promise<UtilsCircuitBreakerModule | null> | undefined
+let cachedPulsePromise: Promise<PulseOutboundRecorder | null> | undefined
+let cachedSecurityOutboundPromise: Promise<SecurityOutboundModule | null> | undefined
+
+function loadSecurityOutbound(): Promise<SecurityOutboundModule | null> {
+  if (!cachedSecurityOutboundPromise) {
+    const subSpec = '@stacksjs/security/outbound'
+    const rootSpec = '@stacksjs/security'
+    cachedSecurityOutboundPromise = import(subSpec)
+      .catch(() => import(rootSpec))
+      .then((mod: Record<string, unknown>) => {
+        if (
+          mod
+          && typeof mod.fetchPublicUrl === 'function'
+          && typeof mod.assertPublicOutboundUrl === 'function'
+        ) {
+          return mod as unknown as SecurityOutboundModule
+        }
+        return null
+      })
+      .catch(() => null)
+  }
+  return cachedSecurityOutboundPromise
+}
+
+function isOutboundUrlError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'OutboundUrlError'
+}
+
+const CROSS_ORIGIN_SENSITIVE_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+])
+
+const REDIRECT_BODY_HEADERS = new Set([
+  'content-encoding',
+  'content-language',
+  'content-location',
+  'content-type',
+  'content-length',
+])
+
+function stripHeaders(headers: Record<string, string>, namesToDrop: ReadonlySet<string>): Record<string, string> {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (!namesToDrop.has(key.toLowerCase()))
+      next[key] = value
+  }
+  return next
+}
+
+function loadCircuitUtils(): Promise<UtilsCircuitBreakerModule | null> {
+  if (!cachedCircuitUtilsPromise) {
+    const spec = '@stacksjs/utils'
+    cachedCircuitUtilsPromise = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        if (mod && typeof mod.createCircuitBreaker === 'function' && mod.CircuitBreaker)
+          return mod as unknown as UtilsCircuitBreakerModule
+        return null
+      })
+      .catch(() => null)
+  }
+  return cachedCircuitUtilsPromise
+}
+
+function loadPulseRecorder(): Promise<PulseOutboundRecorder | null> {
+  if (!cachedPulsePromise) {
+    const spec = '@stacksjs/debugbar'
+    cachedPulsePromise = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        const pulse = mod?.Pulse as PulseOutboundRecorder | undefined
+        if (pulse && typeof pulse.recordOutboundHttp === 'function')
+          return pulse
+        return null
+      })
+      .catch(() => null)
+  }
+  return cachedPulsePromise
+}
+
+async function recordOutboundHttpTelemetry(
+  method: string,
+  url: string,
+  status: number,
+  durationMs: number,
+): Promise<void> {
+  try {
+    const pulse = await loadPulseRecorder()
+    pulse?.recordOutboundHttp({ method, url, status, durationMs })
+  }
+  catch {
+    // Telemetry must never break outbound HTTP calls.
+  }
+}
+
+class CircuitResponseFailure extends Error {
+  readonly response: HttpResponse
+
+  constructor(response: HttpResponse) {
+    super(`HTTP ${response.status()}`)
+    this.name = 'CircuitResponseFailure'
+    this.response = response
+  }
+}
+
+function isCircuitBreakerInstance(value: unknown): value is CircuitBreakerLike {
+  return value !== null
+    && typeof value === 'object'
+    && typeof (value as CircuitBreakerLike).execute === 'function'
+    && typeof (value as CircuitBreakerLike).state === 'function'
+}
+
 /**
  * Thrown by `response.throw()`, `response.throwIf()`, `response.throwUnless()`,
  * or after exhausting retries with `throwOnFail = true`.
@@ -678,7 +858,7 @@ function toHttpResponse(value: unknown): HttpResponse {
 async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse | null> {
   // Check URL-keyed stubs in reverse order so later fakes override earlier ones
   for (let i = fakeState.urlStubs.length - 1; i >= 0; i--) {
-    const { pattern, stub } = fakeState.urlStubs[i]
+    const { pattern, stub } = fakeState.urlStubs[i]!
     if (!matchUrlPattern(pattern, request.url()))
       continue
 
@@ -695,7 +875,7 @@ async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse |
 
   // Check global callbacks
   for (let i = fakeState.globalCallbacks.length - 1; i >= 0; i--) {
-    const result = await fakeState.globalCallbacks[i](request)
+    const result = await fakeState.globalCallbacks[i]!(request)
     if (result !== undefined)
       return toHttpResponse(result)
   }
@@ -790,8 +970,13 @@ export class PendingRequest {
   private _bodyFormat: 'json' | 'form' | 'multipart' = 'json'
   private _attachments: HttpAttachment[] = []
   private _maxRedirects?: number
+  private _publicOnly?: PublicOutboundOptions
   private _sinkPath?: string
   private _retry?: RetryConfig
+  private _circuitBreaker?: {
+    instance?: CircuitBreakerLike
+    options: HttpCircuitBreakerOptions
+  }
   private _requestMiddleware: RequestMiddleware[] = []
   private _responseMiddleware: ResponseMiddleware[] = []
   private _beforeSending: BeforeSendingHook[] = []
@@ -895,6 +1080,23 @@ export class PendingRequest {
     return this
   }
 
+  /**
+   * Enforce SSRF protection: reject private, loopback, link-local/metadata IPs
+   * (e.g. `169.254.169.254`, `127.0.0.1`, RFC 1918, IPv6 ULA/loopback), pin the
+   * resolved IP to prevent DNS rebinding, and re-validate every redirect hop.
+   */
+  publicOnly(options: PublicOutboundOptions = {}): this {
+    this._publicOnly = { ...options }
+    return this
+  }
+
+  /**
+   * Alias for {@link publicOnly} blocking requests to private/loopback/metadata networks.
+   */
+  preventPrivateNetworks(options: PublicOutboundOptions = {}): this {
+    return this.publicOnly(options)
+  }
+
   sink(filePath: string): this {
     this._sinkPath = filePath
     return this
@@ -924,6 +1126,29 @@ export class PendingRequest {
 
   beforeSending(fn: BeforeSendingHook): this {
     this._beforeSending.push(fn)
+    return this
+  }
+
+  withCircuitBreaker(
+    nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike,
+    options?: Omit<HttpCircuitBreakerOptions, 'name'>,
+  ): this {
+    if (isCircuitBreakerInstance(nameOrOptions)) {
+      this._circuitBreaker = {
+        instance: nameOrOptions,
+        options: options ?? {},
+      }
+      return this
+    }
+    if (typeof nameOrOptions === 'string') {
+      this._circuitBreaker = {
+        options: { ...options, name: nameOrOptions },
+      }
+      return this
+    }
+    this._circuitBreaker = {
+      options: { ...nameOrOptions },
+    }
     return this
   }
 
@@ -1068,6 +1293,50 @@ export class PendingRequest {
     )
 
     try {
+      if (this._publicOnly) {
+        const security = await loadSecurityOutbound()
+        if (!security)
+          throw new Error('SSRF protection (`publicOnly` / `preventPrivateNetworks`) requires `@stacksjs/security`.')
+
+        const connectController = connectMs ? new AbortController() : undefined
+        const connectTimer = connectController
+          ? setTimeout(
+              () => connectController.abort(new Error(`HTTP connect timed out after ${this._connectTimeoutSeconds}s`)),
+              connectMs,
+            )
+          : undefined
+
+        const signal = connectController
+          ? AbortSignal.any([totalController.signal, connectController.signal])
+          : totalController.signal
+
+        try {
+          const fetchRes = await security.fetchPublicUrl(
+            httpRequest.url(),
+            {
+              method: httpRequest.method(),
+              headers: httpRequest.headers(),
+              body: serializedBody as BodyInit | undefined,
+              signal,
+            },
+            {
+              allowHttp: this._publicOnly.allowHttp,
+              allowPrivate: this._publicOnly.allowPrivate,
+              resolve: this._publicOnly.resolve,
+              maxRedirects: this._publicOnly.maxRedirects ?? this._maxRedirects ?? 3,
+              maxBytes: this._publicOnly.maxBytes,
+              timeoutMs: totalMs,
+            },
+          )
+          return await HttpResponse.fromFetchResponse(fetchRes)
+        }
+        finally {
+          if (connectTimer)
+            clearTimeout(connectTimer)
+        }
+      }
+
+      const maxRedirects = this._maxRedirects ?? 20
       let currentUrl = httpRequest.url()
       let currentMethod = httpRequest.method()
       let currentHeaders = httpRequest.headers()
@@ -1093,7 +1362,7 @@ export class PendingRequest {
             method: currentMethod,
             headers: currentHeaders,
             body: currentBody as BodyInit | undefined,
-            redirect: this._maxRedirects !== undefined ? 'manual' : 'follow',
+            redirect: 'manual',
             signal,
           })
         }
@@ -1102,10 +1371,7 @@ export class PendingRequest {
             clearTimeout(connectTimer)
         }
 
-        if (
-          this._maxRedirects !== undefined
-          && [301, 302, 303, 307, 308].includes(fetchRes.status)
-        ) {
+        if ([301, 302, 303, 307, 308].includes(fetchRes.status)) {
           const location = fetchRes.headers.get('location')
           if (!location)
             return await HttpResponse.fromFetchResponse(fetchRes)
@@ -1113,9 +1379,9 @@ export class PendingRequest {
           if (this._maxRedirects === 0)
             return await HttpResponse.fromFetchResponse(fetchRes)
 
-          if (redirects >= this._maxRedirects) {
+          if (redirects >= maxRedirects) {
             await fetchRes.body?.cancel()
-            throw new Error(`Exceeded maximum redirects (${this._maxRedirects})`)
+            throw new Error(`Exceeded maximum redirects (${maxRedirects})`)
           }
 
           const nextUrl = new URL(location, currentUrl).toString()
@@ -1126,14 +1392,15 @@ export class PendingRequest {
           redirects++
           currentUrl = nextUrl
           if (nextOrigin !== prevOrigin) {
-            const nextHeaders = { ...currentHeaders }
-            delete nextHeaders.authorization
-            delete nextHeaders.cookie
-            currentHeaders = nextHeaders
+            currentHeaders = stripHeaders(currentHeaders, CROSS_ORIGIN_SENSITIVE_HEADERS)
           }
-          if (fetchRes.status === 303 || ((fetchRes.status === 301 || fetchRes.status === 302) && currentMethod === 'POST')) {
+          if (
+            (fetchRes.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD')
+            || ((fetchRes.status === 301 || fetchRes.status === 302) && currentMethod === 'POST')
+          ) {
             currentMethod = 'GET'
             currentBody = undefined
+            currentHeaders = stripHeaders(currentHeaders, REDIRECT_BODY_HEADERS)
           }
           continue
         }
@@ -1176,69 +1443,148 @@ export class PendingRequest {
       attachments: this._attachments,
     })
 
-    const maxAttempts = this._retry ? this._retry.times : 1
-    let lastError: unknown
-    let lastResponse: HttpResponse | undefined
+    const runAttempts = async (): Promise<HttpResponse> => {
+      const startedAt = performance.now()
+      const maxAttempts = this._retry ? this._retry.times : 1
+      let lastError: unknown
+      let lastResponse: HttpResponse | undefined
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      lastError = undefined
-      lastResponse = undefined
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        lastError = undefined
+        lastResponse = undefined
 
-      try {
-        let response = await this.performSingleAttempt(httpRequest, serialized)
+        try {
+          let response = await this.performSingleAttempt(httpRequest, serialized)
 
-        for (const mw of this._responseMiddleware) {
-          const updated = await mw(response, httpRequest)
-          if (updated)
-            response = updated
+          for (const mw of this._responseMiddleware) {
+            const updated = await mw(response, httpRequest)
+            if (updated)
+              response = updated
+          }
+
+          lastResponse = response
+
+          if (!this._retry || attempt >= maxAttempts) {
+            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
+            if (this._retry && this._retry.throwOnFail && response.failed())
+              response.throw()
+            return response
+          }
+
+          const shouldRetry = this._retry.whenFn
+            ? await this._retry.whenFn(undefined, response, attempt)
+            : (response.serverError() || response.tooManyRequests())
+
+          if (!shouldRetry) {
+            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
+            if (this._retry.throwOnFail && response.failed())
+              response.throw()
+            return response
+          }
+
+          const delayMs = this.computeRetryDelay(attempt, undefined, response)
+          await sleep(delayMs)
         }
+        catch (error) {
+          // Never retry StrayRequestException or SSRF OutboundUrlError
+          if (error instanceof StrayRequestException || isOutboundUrlError(error))
+            throw error
 
-        lastResponse = response
+          lastError = error
 
-        if (!this._retry || attempt >= maxAttempts) {
-          if (this._retry && this._retry.throwOnFail && response.failed())
-            response.throw()
-          return response
+          if (!this._retry || attempt >= maxAttempts) {
+            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
+            throw error
+          }
+
+          const shouldRetry = this._retry.whenFn
+            ? await this._retry.whenFn(error, undefined, attempt)
+            : true
+
+          if (!shouldRetry) {
+            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
+            throw error
+          }
+
+          const delayMs = this.computeRetryDelay(attempt, error, undefined)
+          await sleep(delayMs)
         }
-
-        const shouldRetry = this._retry.whenFn
-          ? await this._retry.whenFn(undefined, response, attempt)
-          : (response.serverError() || response.tooManyRequests())
-
-        if (!shouldRetry) {
-          if (this._retry.throwOnFail && response.failed())
-            response.throw()
-          return response
-        }
-
-        const delayMs = this.computeRetryDelay(attempt, undefined, response)
-        await sleep(delayMs)
       }
-      catch (error) {
-        // Never retry StrayRequestException
-        if (error instanceof StrayRequestException)
-          throw error
 
-        lastError = error
+      if (lastError !== undefined)
+        throw lastError
+      return lastResponse!
+    }
 
-        if (!this._retry || attempt >= maxAttempts)
-          throw error
+    if (!this._circuitBreaker)
+      return await runAttempts()
 
-        const shouldRetry = this._retry.whenFn
-          ? await this._retry.whenFn(error, undefined, attempt)
-          : true
+    return await this.executeWithCircuitBreaker(httpRequest, runAttempts)
+  }
 
-        if (!shouldRetry)
-          throw error
+  private async executeWithCircuitBreaker(
+    httpRequest: HttpRequest,
+    runAttempts: () => Promise<HttpResponse>,
+  ): Promise<HttpResponse> {
+    const cfg = this._circuitBreaker!
+    const opts = cfg.options
+    const isFailureResponse = opts.isFailureResponse ?? ((res: HttpResponse) => res.serverError())
 
-        const delayMs = this.computeRetryDelay(attempt, error, undefined)
-        await sleep(delayMs)
+    let breaker = cfg.instance
+    if (!breaker) {
+      const utils = await loadCircuitUtils()
+      if (!utils)
+        throw new Error('Circuit breaker support requires `@stacksjs/utils`.')
+
+      const userIsFailure = opts.isFailure
+      const breakerOptions: Record<string, unknown> = {
+        failureThreshold: opts.failureThreshold,
+        resetTimeoutMs: opts.resetTimeoutMs,
+        halfOpenMaxCalls: opts.halfOpenMaxCalls,
+        slidingWindowMs: opts.slidingWindowMs,
+        jitterRatio: opts.jitterRatio,
+        onStateChange: opts.onStateChange,
+        now: opts.now,
+        isFailure: (error: unknown): boolean => {
+          if (error instanceof StrayRequestException || isOutboundUrlError(error))
+            return false
+          if (error instanceof CircuitResponseFailure)
+            return true
+          return userIsFailure ? userIsFailure(error) : true
+        },
+      }
+
+      if (opts.name) {
+        breaker = utils.CircuitBreaker.for(opts.name, breakerOptions)
+      }
+      else {
+        breaker = utils.createCircuitBreaker(breakerOptions)
+        cfg.instance = breaker
       }
     }
 
-    if (lastError !== undefined)
-      throw lastError
-    return lastResponse!
+    const fallback = opts.fallback
+      ? (error: unknown): HttpResponse | Promise<HttpResponse> => {
+          const normalizedError = error instanceof CircuitResponseFailure
+            ? new HttpRequestException(error.response)
+            : error
+          return opts.fallback!(normalizedError, httpRequest)
+        }
+      : undefined
+
+    try {
+      return await breaker.execute(async () => {
+        const response = await runAttempts()
+        if (isFailureResponse(response))
+          throw new CircuitResponseFailure(response)
+        return response
+      }, fallback)
+    }
+    catch (error) {
+      if (error instanceof CircuitResponseFailure)
+        return error.response
+      throw error
+    }
   }
 
   private computeRetryDelay(attempt: number, error: unknown, response?: HttpResponse): number {
@@ -1282,6 +1628,11 @@ export class Pool {
   acceptJson(): PendingRequest { return this.unnamed().acceptJson() }
   asJson(): PendingRequest { return this.unnamed().asJson() }
   asForm(): PendingRequest { return this.unnamed().asForm() }
+  publicOnly(options?: PublicOutboundOptions): PendingRequest { return this.unnamed().publicOnly(options) }
+  preventPrivateNetworks(options?: PublicOutboundOptions): PendingRequest { return this.unnamed().preventPrivateNetworks(options) }
+  withCircuitBreaker(nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike, options?: Omit<HttpCircuitBreakerOptions, 'name'>): PendingRequest {
+    return this.unnamed().withCircuitBreaker(nameOrOptions, options)
+  }
   get(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return this.unnamed().get(url, query) }
   head(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return this.unnamed().head(url, query) }
   post(url: string, data?: unknown): Promise<HttpResponse> { return this.unnamed().post(url, data) }
@@ -1303,8 +1654,8 @@ export class Pool {
 
     const keyed: Record<string, HttpResponse | Error> = {}
     for (let i = 0; i < promises.length; i++) {
-      const alias = this.aliases.get(promises[i]) ?? String(i)
-      keyed[alias] = values[i]
+      const alias = this.aliases.get(promises[i]!) ?? String(i)
+      keyed[alias] = values[i]!
     }
     return keyed
   }
@@ -1334,6 +1685,8 @@ export class Http {
   }
 
   static maxRedirects(max: number): PendingRequest { return new PendingRequest().maxRedirects(max) }
+  static publicOnly(options?: PublicOutboundOptions): PendingRequest { return new PendingRequest().publicOnly(options) }
+  static preventPrivateNetworks(options?: PublicOutboundOptions): PendingRequest { return new PendingRequest().preventPrivateNetworks(options) }
   static sink(filePath: string): PendingRequest { return new PendingRequest().sink(filePath) }
   static retry(times: number, sleepMsOrFn: number | RetrySleepFn = 0, whenFn?: RetryWhenFn, throwOnFail = true): PendingRequest {
     return new PendingRequest().retry(times, sleepMsOrFn, whenFn, throwOnFail)
@@ -1342,6 +1695,12 @@ export class Http {
   static withRequestMiddleware(fn: RequestMiddleware): PendingRequest { return new PendingRequest().withRequestMiddleware(fn) }
   static withResponseMiddleware(fn: ResponseMiddleware): PendingRequest { return new PendingRequest().withResponseMiddleware(fn) }
   static beforeSending(fn: BeforeSendingHook): PendingRequest { return new PendingRequest().beforeSending(fn) }
+  static withCircuitBreaker(
+    nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike,
+    options?: Omit<HttpCircuitBreakerOptions, 'name'>,
+  ): PendingRequest {
+    return new PendingRequest().withCircuitBreaker(nameOrOptions, options)
+  }
 
   // --- Direct verbs ---
   static get(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return new PendingRequest().get(url, query) }
@@ -1442,8 +1801,8 @@ export class Http {
   static assertSentInOrder(predicates: RecordedPredicate[]): void {
     Http.assertSentCount(predicates.length)
     for (let i = 0; i < predicates.length; i++) {
-      const [req, res] = fakeState.recorded[i]
-      if (!predicates[i](req, res))
+      const [req, res] = fakeState.recorded[i]!
+      if (!predicates[i]!(req, res))
         throw new Error(`HTTP request at index ${i} (${req.method()} ${req.url()}) did not match expected predicate.`)
     }
   }

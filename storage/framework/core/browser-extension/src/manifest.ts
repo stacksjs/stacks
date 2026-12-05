@@ -55,10 +55,14 @@ export function contentScriptOut(entry: string, out?: string): string {
  * `browser_specific_settings.safari` (15.4+ runs MV3 service workers, and the
  * bundles are classic IIFEs, so the module hint is dropped).
  */
-export function generateManifest(config: ExtensionConfig, opts: { version: string, target?: ExtensionTarget }): GeneratedManifest {
+export function generateManifest(
+  config: ExtensionConfig,
+  opts: { version: string, target?: ExtensionTarget, format?: 'iife' | 'esm' },
+): GeneratedManifest {
   const target = opts.target ?? 'chrome'
   const isFirefox = target === 'firefox'
   const isSafari = target === 'safari'
+  const isModule = opts.format === 'esm' && !isSafari
   const m = config.manifest ?? {}
 
   const manifest: GeneratedManifest = {
@@ -85,10 +89,8 @@ export function generateManifest(config: ExtensionConfig, opts: { version: strin
 
   if (config.background) {
     manifest.background = isFirefox
-      ? { scripts: ['background.js'], type: 'module' }
-      : isSafari
-        ? { service_worker: 'background.js' }
-        : { service_worker: 'background.js', type: 'module' }
+      ? { scripts: ['background.js'], ...(isModule ? { type: 'module' } : {}) }
+      : { service_worker: 'background.js', ...(isModule ? { type: 'module' } : {}) }
   }
 
   if (isFirefox && config.geckoId) {

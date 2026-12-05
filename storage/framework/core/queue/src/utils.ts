@@ -92,9 +92,10 @@ export async function storeJob(name: string, options: QueueOption): Promise<void
       throw new Error('[queue] Redis queue connection is not configured')
     const { sharedRedisQueue } = await import('./drivers/redis')
     const redisQueue = sharedRedisQueue(row.queue, redisConfig as Parameters<typeof sharedRedisQueue>[1])
-    await redisQueue.add(name, JSON.parse(row.payload), {
-      delay: options.delay ? options.delay * 1000 : undefined,
-      attempts: options.maxTries ?? 3,
+    await redisQueue.add(JSON.parse(row.payload), {
+      delay: options.delay,
+      maxTries: options.maxTries ?? 3,
+      queue: row.queue,
     })
     return
   }

@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { bold, confirmOrNull, cyan, dim, formatTable, green, intro, log, outro, red, yellow } from '@stacksjs/cli'
-import { assertDestructiveCommandAllowed } from '@stacksjs/database'
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
 import { buildBackupManifest, manifestPath, writeBackupManifest } from '../backup-manifest'
@@ -391,6 +390,7 @@ export function db(buddy: CLI): void {
       const perf = await intro('buddy db:restore')
 
       try {
+        const { assertDestructiveCommandAllowed } = await import('@stacksjs/database/runtime')
         assertDestructiveCommandAllowed('db:restore')
         const target = await backupTarget()
         if (!target) {
@@ -679,6 +679,82 @@ export function db(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Database monitor failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('db:wipe', 'Drop all tables (and optionally views) from the active database')
+    .option('--drop-views', 'Also drop database views', { default: false })
+    .option('--json', 'Output wipe result as JSON', { default: false })
+    .example('buddy db:wipe')
+    .example('buddy db:wipe --drop-views --json')
+    .action(async (options: { dropViews?: boolean, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy db:wipe')
+
+      try {
+        const { wipeDatabase } = await import('@stacksjs/database')
+        const result = await wipeDatabase({ dropViews: Boolean(options.dropViews) })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(
+          `Dropped ${result.droppedTables.length} table(s)`
+          + `${result.droppedViews.length > 0 ? ` and ${result.droppedViews.length} view(s)` : ''}.`,
+        )
+        await outro('Database wiped successfully', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Database wipe failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('schema:dump', 'Dump the active database schema to a deterministic SQL file')
+    .option('--output <path>', 'Custom output path for the schema SQL dump')
+    .option('--prune', 'Delete recorded migration files after dumping the schema', { default: false })
+    .option('--json', 'Output schema dump metadata as JSON', { default: false })
+    .example('buddy schema:dump')
+    .example('buddy schema:dump --output database/schema/sqlite-schema.sql --prune')
+    .action(async (options: { output?: string, prune?: boolean, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy schema:dump')
+
+      try {
+        const { dumpDatabaseSchema, getDatabaseDialect, resolveMigrationDirectory } = await import('@stacksjs/database')
+        const prune = Boolean(options.prune)
+        const result = await dumpDatabaseSchema({
+          outputPath: options.output || undefined,
+          prune,
+          migrationsDir: prune ? resolveMigrationDirectory(getDatabaseDialect()) : undefined,
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({
+            path: result.path,
+            dialect: result.dialect,
+            tableCount: result.tableCount,
+            migrationCount: result.migrationCount,
+            prunedMigrations: result.prunedMigrations,
+          }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        log.success(
+          `Dumped ${result.dialect} schema (${result.tableCount} table(s), ${result.migrationCount} recorded migration(s)) to ${result.path}`,
+        )
+        if (result.prunedMigrations.length > 0)
+          log.info(`Pruned ${result.prunedMigrations.length} migration file(s).`)
+
+        await outro('Database schema dumped successfully', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Schema dump failed:', error)
         process.exit(ExitCode.FatalError)
       }
     })

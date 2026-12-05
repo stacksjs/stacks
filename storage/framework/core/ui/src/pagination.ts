@@ -89,11 +89,14 @@ export function buildPageSequence(
 export function urlForPage(view: PaginatorView, page: number): string {
   const template = view.next_page_url || view.prev_page_url || view.first_page_url || view.last_page_url
   if (template) {
-    if (/[?&]page=\d+/.test(template))
-      return template.replace(/([?&])page=\d+/, `$1page=${page}`)
+    const hashIndex = template.indexOf('#')
+    const base = hashIndex === -1 ? template : template.slice(0, hashIndex)
+    const hash = hashIndex === -1 ? '' : template.slice(hashIndex)
+    if (/[?&]page=\d+/.test(base))
+      return `${base.replace(/([?&])page=\d+/, `$1page=${page}`)}${hash}`
     // Template has no page= param yet (rare — paginator built without P2
-    // enrichment but a URL was attached manually); append it.
-    return `${template}${template.includes('?') ? '&' : '?'}page=${page}`
+    // enrichment but a URL was attached manually); append it before any #hash.
+    return `${base}${base.includes('?') ? '&' : '?'}page=${page}${hash}`
   }
   return `?page=${page}`
 }

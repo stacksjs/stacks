@@ -3,6 +3,31 @@ import type { SearchResultItem, SearchResults, SearchUnavailable } from '../../.
 import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { fetchGlobalSearch } from '../../../functions/search'
 
+interface SpotlightItem extends SearchResultItem {
+  keywords?: string[]
+  shortcut?: string
+}
+
+const QUICK_PAGES: SpotlightItem[] = [
+  { id: 'page-dashboard', title: 'Dashboard', subtitle: 'Overview metrics and recent activity', href: '/', icon: 'i-hugeicons-home-01', keywords: ['home', 'overview', 'stats'] },
+  { id: 'page-models', title: 'Models', subtitle: 'Browse, filter, and export model records', href: '/models', icon: 'i-hugeicons-database-01', keywords: ['tables', 'records', 'data', 'crud'] },
+  { id: 'page-queue', title: 'Queue', subtitle: 'Monitor background jobs and workers', href: '/queue', icon: 'i-hugeicons-layers-01', keywords: ['jobs', 'workers', 'failed', 'batches'] },
+  { id: 'page-health', title: 'Health', subtitle: 'Runtime probes and service readiness', href: '/health', icon: 'i-hugeicons-health', keywords: ['status', 'uptime', 'probes', 'diagnostics'] },
+  { id: 'page-insights', title: 'Insights', subtitle: 'Performance, requests, and cloud metrics', href: '/insights', icon: 'i-hugeicons-pulse-01', keywords: ['analytics', 'performance', 'metrics'] },
+  { id: 'page-audit', title: 'Audit', subtitle: 'Operator events and tamper-evident audit trail', href: '/operations/audit', icon: 'i-hugeicons-shield-01', keywords: ['security', 'compliance', 'history', 'events', 'impersonation'] },
+  { id: 'page-logs', title: 'Logs', subtitle: 'Inspect application and runtime logs', href: '/logs', icon: 'i-hugeicons-file-01', keywords: ['errors', 'stdout', 'trace', 'debug'] },
+  { id: 'page-settings', title: 'Settings', subtitle: 'Application, billing, and team preferences', href: '/settings', icon: 'i-hugeicons-settings-01', keywords: ['config', 'preferences', 'account'] },
+  { id: 'page-api-docs', title: 'API Docs', subtitle: 'Interactive Scalar OpenAPI reference', href: '/docs/api', icon: 'i-hugeicons-api', keywords: ['openapi', 'scalar', 'swagger', 'endpoints', 'rest'] },
+]
+
+const QUICK_ACTIONS: SpotlightItem[] = [
+  { id: 'action-browse-models', title: 'Browse & Export Model Data', subtitle: 'Jump to model tables with CSV & NDJSON export', href: '/models', icon: 'i-hugeicons-download-01', keywords: ['export', 'csv', 'ndjson', 'table'] },
+  { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits and auth_privileged_audits chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation'] },
+  { id: 'action-health-check', title: 'View System Health Checks', subtitle: 'Check database, cache, disk, and queue readiness', href: '/health', icon: 'i-hugeicons-activity-03', keywords: ['doctor', 'ready', 'live', 'check'] },
+  { id: 'action-api-reference', title: 'Open Interactive API Reference', subtitle: 'Explore live OpenAPI endpoints at /docs/api', href: '/docs/api', icon: 'i-hugeicons-book-open-01', keywords: ['openapi', 'scalar', 'docs', 'api'] },
+  { id: 'action-settings', title: 'Open Workspace Settings', subtitle: 'Configure application and security settings', href: '/settings', icon: 'i-hugeicons-sliders-horizontal', keywords: ['settings', 'preferences'] },
+]
+
 const query = state('')
 const results = state<SearchResults>({})
 const unavailable = state<SearchUnavailable[]>([])
@@ -13,12 +38,35 @@ const error = state('')
 const searchInput = useRef('globalSearchInput')
 let searchRequest: AbortController | null = null
 
-function flatResults(): SearchResultItem[] {
-  return Object.values(results()).flat()
+function matchesSpotlight(item: SpotlightItem, needle: string): boolean {
+  if (!needle)
+    return true
+  const haystack = [item.title, item.subtitle ?? '', item.href, ...(item.keywords ?? [])].join(' ').toLowerCase()
+  return haystack.includes(needle)
 }
 
 function resultGroups(): Array<{ type: string, items: SearchResultItem[] }> {
-  return Object.entries(results()).map(([type, items]) => ({ type, items }))
+  const needle = query().trim().toLowerCase()
+  const groups: Array<{ type: string, items: SearchResultItem[] }> = []
+
+  const matchedPages = QUICK_PAGES.filter(item => matchesSpotlight(item, needle))
+  if (matchedPages.length > 0)
+    groups.push({ type: 'Jump to Page', items: matchedPages })
+
+  const matchedActions = QUICK_ACTIONS.filter(item => matchesSpotlight(item, needle))
+  if (matchedActions.length > 0)
+    groups.push({ type: 'Quick Actions', items: matchedActions })
+
+  for (const [type, items] of Object.entries(results())) {
+    if (items.length > 0)
+      groups.push({ type, items })
+  }
+
+  return groups
+}
+
+function flatResults(): SearchResultItem[] {
+  return resultGroups().flatMap(group => group.items)
 }
 
 function resultIndex(item: SearchResultItem): number {
@@ -42,6 +90,7 @@ function close(): void {
 
 async function runSearch(value: string): Promise<void> {
   searchRequest?.abort()
+  selectedIndex.set(0)
   if (!value.trim()) {
     results.set({})
     unavailable.set([])
@@ -132,7 +181,7 @@ onDestroy(() => {
 
 <Modal
   :isOpen="isOpen()"
-  ariaLabel="Search dashboard"
+  ariaLabel="Spotlight command palette"
   size="md"
   position="top"
   panelClassName="overflow-hidden border border-neutral-200 dark:border-neutral-700"
@@ -148,8 +197,8 @@ onDestroy(() => {
         x-model="query"
         type="search"
         autofocus
-        placeholder="Search model records"
-        aria-label="Search model records"
+        placeholder="Jump to page, run action, or search records..."
+        aria-label="Spotlight command palette"
         class="px-3 py-4 w-full text-neutral-900 text-sm dark:text-white placeholder:text-neutral-400 bg-transparent border-none focus:outline-none focus:ring-0"
         @input="scheduleSearch($event.target.value)"
       />
@@ -159,17 +208,16 @@ onDestroy(() => {
       </kbd>
     </div>
 
-    <div class="overflow-y-auto max-h-80">
-      <div :if="error()" role="alert" class="px-4 py-8 text-center">
-        <span class="mb-2 mx-auto h-8 w-8 text-red-400 i-hugeicons-alert-02"></span>
-        <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
+    <div class="overflow-y-auto max-h-96">
+      <div :if="error()" role="alert" class="mt-3 mx-3 px-3 py-2 text-red-600 text-xs dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+        {{ error() }}
       </div>
 
       <div :if="!error() && unavailable().length > 0" role="status" class="mt-3 mx-3 px-3 py-2 text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
         {{ unavailable().length }} searchable {{ unavailable().length === 1 ? 'model is' : 'models are' }} unavailable. Run migrations or fix the reported model configuration.
       </div>
 
-      <template :if="!error() && Object.keys(results()).length > 0">
+      <template :if="resultGroups().length > 0">
         <div :for="group in resultGroups()" class="contents">
           <div class="pb-1 pt-3 px-3">
             <h3 class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
@@ -197,13 +245,9 @@ onDestroy(() => {
         </div>
       </template>
 
-      <div :if="!error() && query().trim() && !isSearching() && Object.keys(results()).length === 0" class="px-4 py-8 text-center">
+      <div :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0" class="px-4 py-8 text-center">
         <span class="mb-2 mx-auto h-8 w-8 text-neutral-300 dark:text-neutral-600 i-hugeicons-search-02"></span>
-        <p class="text-neutral-500 text-sm dark:text-neutral-400">No results found for "{{ query() }}"</p>
-      </div>
-
-      <div :if="!error() && !query().trim() && !isSearching()" class="px-4 py-8 text-center">
-        <p class="text-neutral-500 text-sm dark:text-neutral-400">Search fields declared by each model's useSearch trait.</p>
+        <p class="text-neutral-500 text-sm dark:text-neutral-400">No pages, actions, or records found for "{{ query() }}"</p>
       </div>
     </div>
 

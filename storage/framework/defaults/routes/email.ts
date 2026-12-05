@@ -177,3 +177,9 @@ route.get('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.uns
 // the inbox-native unsubscribe affordance — the request never carries a
 // CSRF token because the mailbox provider isn't in our session, so skip.
 route.post('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.unsubscribe.oneclick').skipCsrf()
+
+// Inbound newsletter provider webhooks (SES, SendGrid, Mailgun) feeding
+// bounce/complaint/unsubscribe state transitions into `@stacksjs/newsletter`.
+route.post('/api/newsletter/webhooks/{provider}', 'Actions/Newsletter/NewsletterWebhookAction')
+  .name('newsletter.webhooks')
+  .skipCsrf()

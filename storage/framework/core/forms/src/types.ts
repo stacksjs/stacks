@@ -1,6 +1,7 @@
 export type FormFieldType
   = | 'text' | 'textarea' | 'email' | 'phone' | 'select' | 'checkbox'
     | 'radio' | 'date' | 'file' | 'currency' | 'section_break'
+    | 'number' | 'url' | 'time' | 'multiselect' | 'rating' | 'hidden' | 'signature'
 
 export interface FieldChoice {
   label: string
@@ -40,6 +41,23 @@ export interface FormFieldDefinition {
   conditions: FieldConditions | null
 }
 
+export interface FormStep {
+  id: string
+  title: string
+  description?: string
+  /** Field names belonging to this step. */
+  fields: string[]
+  /** Optional visibility condition; when it evaluates false, the step is skipped. */
+  condition?: FieldConditions | null
+}
+
+export interface FormWebhookSettings {
+  url: string
+  secret?: string
+  retries?: number
+  headers?: Record<string, string>
+}
+
 export interface FormSettings {
   submitLabel?: string
   confirmation?: { type: 'message' | 'redirect', value: string }
@@ -48,6 +66,24 @@ export interface FormSettings {
   emailField?: string
   /** Which field supplies the typed `name` column. Default: first text field named like a name. */
   nameField?: string
+  /** Multi-step wizard definition (alternative to top-level `FormDefinition.steps`). */
+  steps?: FormStep[]
+  /** Maximum total non-spam submissions accepted by this form. */
+  maxSubmissions?: number
+  /** Earliest timestamp (ISO string or Date) when submissions are accepted. */
+  opensAt?: string | Date
+  /** Latest timestamp (ISO string or Date) when submissions are accepted. */
+  closesAt?: string | Date
+  /** Reject a second non-spam submission carrying an already-submitted email address. */
+  preventDuplicateEmail?: boolean
+  /** Outbound webhook URL to POST signed submission JSON payloads to. */
+  webhookUrl?: string
+  /** Shared HMAC-SHA256 secret for signing outbound webhook payloads. */
+  webhookSecret?: string
+  /** Retry attempts for outbound webhook delivery (default 3). */
+  webhookRetries?: number
+  /** Structured outbound webhook configuration. */
+  webhook?: FormWebhookSettings
   payment?: {
     mode: 'fixed' | 'user_amount' | 'field_sum'
     amountCents?: number
@@ -68,6 +104,8 @@ export interface FormDefinition {
   status: 'draft' | 'active' | 'closed'
   settings: FormSettings
   fields: FormFieldDefinition[]
+  /** Optional multi-step wizard configuration. */
+  steps?: FormStep[]
 }
 
 /**
@@ -103,6 +141,7 @@ export interface PublicFormDefinition {
     minAmountCents?: number
   } | null
   fields: PublicFormField[]
+  steps?: FormStep[]
 }
 
 export interface SubmissionErrors {

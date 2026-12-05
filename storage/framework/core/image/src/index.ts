@@ -1,5 +1,5 @@
 import type { ImageData, ResizeFit } from 'ts-images'
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
@@ -13,9 +13,11 @@ export * from './app-icons'
 export * from './app-store'
 export * from './fonts'
 export * from './generate'
+export * from './responsive'
 export * from './social'
 export * from './splash'
 export * from './theme'
+export * from './transform-url'
 export * from './upload'
 
 export type ImageFormat = 'avif' | 'webp' | 'jpeg' | 'png'
@@ -221,13 +223,4 @@ export function negotiateImageVariant(variants: readonly ImageVariant[], accept 
 
 export function imageResponseHeaders(variant: ImageVariant): Record<string, string> {
   return { 'Content-Type': variant.mimeType, 'Content-Length': String(variant.bytes), 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${variant.cacheKey}"`, 'Vary': 'Accept', 'X-Image-Width': String(variant.width), 'X-Image-Height': String(variant.height) }
-}
-
-export function signImageTransform(path: string, expires: number, secret: string): string {
-  return createHmac('sha256', secret).update(`${path}\n${expires}`).digest('base64url')
-}
-export function verifyImageTransform(path: string, expires: number, signature: string, secret: string, now: number = Date.now()): boolean {
-  if (!Number.isInteger(expires) || expires * 1000 <= now) return false
-  const expected = Buffer.from(signImageTransform(path, expires, secret)); const actual = Buffer.from(signature)
-  return expected.length === actual.length && timingSafeEqual(expected, actual)
 }

@@ -1,7 +1,7 @@
 import type { PageBlock } from '../blocks/types'
 import type { PublishedPage } from './resolve'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { storagePath } from '@stacksjs/path'
 import { getBlock } from '../blocks/registry'
@@ -24,21 +24,76 @@ async function getRenderTemplate(): Promise<typeof import('@stacksjs/stx').rende
 }
 
 /**
+ * Default directories searched for CMS templates: the app's views first
+ * (the usual app-dir-wins override), then the framework defaults.
+ */
+function defaultViewRoots(): string[] {
+  return [
+    join(process.cwd(), 'resources/views'),
+    // The vendored tree, or the installed @stacksjs/defaults when the app
+    // does not vendor it.
+    storagePath('framework/defaults/resources/views'),
+  ]
+}
+
+/**
  * Where a template resolves from: the app's views first (the usual
  * app-dir-wins override), then the framework defaults.
  */
-function resolveViewFile(relative: string): string | null {
-  const candidates = [
-    join(process.cwd(), 'resources/views', relative),
-    // The vendored tree, or the installed @stacksjs/defaults when the app
-    // does not vendor it.
-    join(storagePath('framework/defaults/resources/views'), relative),
-  ]
-  for (const candidate of candidates) {
+function resolveViewFile(relative: string, roots: readonly string[] = defaultViewRoots()): string | null {
+  for (const root of roots) {
+    const base = resolve(root)
+    const candidate = resolve(base, relative)
+    // Containment guard: resolved path must stay strictly inside the views root.
+    if (candidate !== base && !candidate.startsWith(`${base}${sep}`))
+      continue
     if (existsSync(candidate))
       return candidate
   }
   return null
+}
+
+/**
+ * Sanitize a CMS page template name against path traversal and unexpected
+ * characters. Returns a clean relative template name (without `.stx`), or
+ * `null` when the input is empty, default, or unsafe.
+ */
+export function sanitizeTemplateName(template: string | null | undefined): string | null {
+  if (!template || typeof template !== 'string')
+    return null
+
+  const trimmed = template.trim().replace(/\.stx$/i, '')
+  if (!trimmed || trimmed === 'default' || trimmed === 'page')
+    return null
+
+  // Reject backslashes, null bytes, leading/trailing slashes, or traversal segments.
+  if (trimmed.includes('\\') || trimmed.includes('\0') || trimmed.startsWith('/') || trimmed.endsWith('/'))
+    return null
+
+  const segments = trimmed.split('/')
+  if (segments.some(segment => !segment || segment === '.' || segment === '..' || !/^[a-z0-9][a-z0-9_-]*$/i.test(segment)))
+    return null
+
+  return segments.join('/')
+}
+
+/**
+ * Resolve the `.stx` template file for a CMS page. Tries `cms/<template>.stx`
+ * when a safe non-default template name is specified, and falls back cleanly
+ * to `cms/page.stx`.
+ */
+export function resolvePageTemplate(
+  template?: string | null,
+  roots: readonly string[] = defaultViewRoots(),
+): string | null {
+  const safeName = sanitizeTemplateName(template)
+  if (safeName) {
+    const custom = resolveViewFile(`cms/${safeName}.stx`, roots)
+    if (custom)
+      return custom
+  }
+
+  return resolveViewFile('cms/page.stx', roots)
 }
 
 /**
@@ -83,21 +138,26 @@ async function renderBlock(block: PageBlock, site: CmsSiteContextLike): Promise<
 }
 
 /**
- * Render a published page to a full HTML response. The page template
- * (`cms/page.stx`, app-overridable) receives the pre-rendered block HTML as
- * `content` plus `page`/`site` for the head and chrome.
+ * Render a published (or previewed) page to a full HTML response. Resolves
+ * `cms/<page.template>.stx` when specified and safe, falling back cleanly to
+ * `cms/page.stx` (both app-overridable). The template receives the pre-rendered
+ * block HTML as `content` plus `page`/`site` for the head and chrome.
  */
 export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPage): Promise<Response> {
   const pieces = await Promise.all(page.blocks.map(block => renderBlock(block, site)))
   const content = pieces.join('\n')
+  const isPreview = Boolean(page.isPreview)
 
-  const template = resolveViewFile('cms/page.stx')
+  const template = resolvePageTemplate(page.template)
   if (!template) {
     // No template shipped or overridden - serve the bare content so the page
     // still exists; the default template ships with the framework, so this
     // is a broken install, not a normal path.
     return new Response(`<!DOCTYPE html><html><head><title>${escapeHtml(page.title)}</title></head><body>${content}</body></html>`, {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        ...(isPreview && { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' }),
+      },
     })
   }
 
@@ -111,6 +171,7 @@ export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPag
         path: page.path,
         template: page.template,
         metaDescription: page.metaDescription ?? '',
+        isPreview,
       },
       content,
     },
@@ -121,9 +182,11 @@ export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPag
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      // Short shared cache: pages change rarely, hosts differ per site.
-      'Cache-Control': 'public, max-age=60',
+      // Draft previews must never be cached by CDNs or browsers; published
+      // pages use a short shared cache since hosts differ per site.
+      'Cache-Control': isPreview ? 'private, no-store' : 'public, max-age=60',
       'Vary': 'Host',
+      ...(isPreview && { 'X-Robots-Tag': 'noindex, nofollow' }),
     },
   })
 }

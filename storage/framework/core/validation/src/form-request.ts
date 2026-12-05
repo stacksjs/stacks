@@ -16,7 +16,7 @@ import { HttpError } from '@stacksjs/error-handling/http-error'
 import type { FieldMessages } from './messages'
 import type { RequestLike, ValidateOptions, ValidationRules } from './request-validator'
 import { gatherRequestInput, validate } from './request-validator'
-import { getErrors, reportError } from './reporter'
+import { beginValidation, getErrors, reportError } from './reporter'
 
 export interface FormRequestAfterContext<TData extends Record<string, unknown> = Record<string, unknown>> {
   readonly data: TData
@@ -271,6 +271,8 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     request?: RequestLike | Record<string, unknown>,
     options: Omit<ValidateOptions, 'errorBag'> = {},
   ): Promise<TValidated> {
+    beginValidation(this.errorBag)
+    this.validatedData = null
     const source = request ?? this.rawRequest
     if (source !== undefined) {
       this.rawRequest = source

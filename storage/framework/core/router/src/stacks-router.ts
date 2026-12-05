@@ -26,7 +26,7 @@ import { Buffer } from 'node:buffer'
 import { existsSync, lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
 import { log, report } from '@stacksjs/logging/runtime'
-import { runDeferredCallbacksFromScope, runWithDeferredScope } from './defer'
+import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
 import type { BindableModelLike, RouteModelContext, RouteModelResolution, RouteModelResolver } from './route-model-binding'
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
 import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
@@ -711,11 +711,88 @@ export interface StacksRouterConfig {
    * @default true
    */
   requestContext?: boolean
+  /**
+   * Enable per-request `@stacksjs/cache` memoization scope (`runWithCacheMemoScope`).
+   * Set `false` to skip importing `@stacksjs/cache` on requests.
+   * @default true
+   */
+  cacheMemoScope?: boolean
+  /**
+   * Enable per-request `@stacksjs/feature-flags` cache scope (`runWithFeatureCache`).
+   * Set `false` to skip importing `@stacksjs/feature-flags` on requests.
+   * @default true
+   */
+  featureCacheScope?: boolean
+  /**
+   * Enable optional `@stacksjs/debugbar` Pulse request/exception telemetry.
+   * Set `false` to skip importing `@stacksjs/debugbar` on requests.
+   * @default true
+   */
+  pulse?: boolean
 }
+
+export interface ImageTransformRouteOptions {
+  /** Signing secret used to verify image transform URLs (defaults to `IMAGE_TRANSFORM_SECRET` or `APP_KEY`). */
+  secret?: string
+  /** Optional Storage disk name used by the default source resolver. */
+  disk?: string
+  /** Custom source resolver overriding the default Storage disk lookup. */
+  resolveSource?: (path: string, request: Request) => Promise<Uint8Array | string | null | undefined> | Uint8Array | string | null | undefined
+  /** Optional custom image transform pipeline. */
+  transform?: (source: Uint8Array, params: Record<string, unknown>, request: Request) => Promise<{ bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }> | { bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }
+  /** Cache-Control header value for transformed responses. */
+  cacheControl?: string
+  /** Maximum allowed output width in pixels. */
+  maxWidth?: number
+  /** Maximum allowed output height in pixels. */
+  maxHeight?: number
+  /** Deterministic clock override for tests. */
+  now?: () => number
+}
+
+export interface TusRouteOptions {
+  /** Custom tus upload store (defaults to `MemoryTusUploadStore`). */
+  store?: unknown
+  /** Optional Storage disk to persist completed uploads into. */
+  storage?: unknown
+  /** Optional function to map a completed upload to a storage key. */
+  storageKey?: (upload: any) => string
+  /** Override URL path prefix reported in Location headers (defaults to route prefix). */
+  pathPrefix?: string
+  /** Maximum permitted upload length in bytes (returns 413 when exceeded). */
+  maxSize?: number
+  /** Expiration TTL in milliseconds from creation. */
+  ttlMs?: number
+  /** Custom ID generator. */
+  generateId?: () => string
+  /** Deterministic clock override for tests. */
+  now?: () => number
+  /** Hook invoked once an upload completes and is finalized. */
+  onUploadComplete?: (upload: any, context: { request: Request, store: any }) => void | Promise<void>
+}
+
+export interface OhDearHealthRouteOptions {
+  /** Shared secret verified against the `oh-dear-health-check-secret` header (defaults to `OHDEAR_HEALTH_CHECK_SECRET`). */
+  secret?: string
+  /** Optional HealthRegistry instance (defaults to the global `Health` registry from `@stacksjs/health`). */
+  registry?: { run: (options?: Record<string, unknown>) => Promise<any> }
+  /** Optional run options forwarded to `registry.run(...)`. */
+  runOptions?: Record<string, unknown>
+}
+
+// eslint-disable-next-line pickier/no-unused-vars
+export type ControllerClass = new (...args: any[]) => Record<string, any>
+export type ControllerReference = string | ControllerClass | Record<string, any>
 
 interface GroupOptions {
   prefix?: string
   middleware?: MiddlewareReference | MiddlewareReference[]
+  /** Domain pattern (e.g. `'{tenant}.example.com'` or `'api.example.com'`). */
+  domain?: string
+  /** Route name prefix applied to `.name(...)` inside the group (e.g. `'admin.'`). */
+  as?: string
+  /** Shared controller class, instance, or action prefix for routes in the group. */
+  controller?: ControllerReference
   /**
    * When `true`, every route registered inside the group forces a JSON
    * response regardless of content negotiation — `formatResult()` skips
@@ -732,6 +809,18 @@ interface GroupOptions {
    * `validationResponse` wins over both. See {@link ValidationResponder}.
    */
   validationResponse?: ValidationResponder
+}
+
+export type SingletonAction = 'show' | 'edit' | 'update' | 'create' | 'store' | 'destroy'
+
+export interface SingletonRouteOptions {
+  /** Also register `create` (for non-API) and `store` (`POST /<name>`). */
+  creatable?: boolean
+  /** Also register `destroy` (`DELETE /<name>`). */
+  destroyable?: boolean
+  only?: readonly SingletonAction[]
+  except?: readonly SingletonAction[]
+  middleware?: MiddlewareReference | MiddlewareReference[]
 }
 
 /**
@@ -924,6 +1013,26 @@ export interface ChainableRoute {
    * Include soft-deleted models during route model binding resolution.
    */
   withTrashed: (enabled?: boolean) => ChainableRoute
+  /**
+   * Constrain one or more route parameters by regex (returns 404 on mismatch).
+   */
+  where: (param: string | Record<string, string | RegExp>, regex?: string | RegExp) => ChainableRoute
+  /** Constrain parameter(s) to digits (`^\d+$`). */
+  whereNumber: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to ASCII letters (`^[A-Za-z]+$`). */
+  whereAlpha: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to ASCII letters and digits (`^[A-Za-z0-9]+$`). */
+  whereAlphaNumeric: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to standard UUID format. */
+  whereUuid: (param: string | string[]) => ChainableRoute
+  /** Constrain parameter(s) to Crockford Base32 ULID format. */
+  whereUlid: (param: string | string[]) => ChainableRoute
+  /** Constrain a parameter to an explicit allowlist of values. */
+  whereIn: (param: string, values: readonly (string | number)[]) => ChainableRoute
+  /** Per-route maximum request body size in bytes (returns 413 when exceeded). */
+  maxBodySize: (bytes: number) => ChainableRoute
+  /** Per-route handler execution deadline in milliseconds (returns 504 on timeout). */
+  timeout: (ms: number) => ChainableRoute
 }
 
 /** A route's own say in how it is monitored. `false` leaves it alone. */
@@ -980,6 +1089,18 @@ interface RouteRuntimeState {
   handlerKey?: string
   /** True when the route handler is an inline closure function. */
   isClosure?: boolean
+  /** Parameter regex constraints attached via `.where*()`. */
+  paramConstraints?: Record<string, RegExp>
+  /** Per-route max request body size in bytes (`.maxBodySize()`). */
+  maxBodySize?: number
+  /** Per-route handler timeout in milliseconds (`.timeout()`). */
+  timeoutMs?: number
+  /** Domain pattern (e.g. `{tenant}.example.com`) when registered via `route.domain()`. */
+  domain?: string
+  /** Precompiled domain regex for host matching. */
+  domainRegex?: RegExp
+  /** Domain parameter names in capture order. */
+  domainParams?: string[]
 }
 
 export interface RouterCacheIntrospection {
@@ -1315,8 +1436,14 @@ const EMPTY_MIDDLEWARE_TIMINGS: MiddlewareTiming[] = []
 const EMPTY_MIDDLEWARE_ENTRIES: readonly string[] = []
 const CSRF_ONLY_MIDDLEWARE: readonly string[] = ['csrf']
 
+interface CachedMiddlewareChain {
+  entries: readonly ResolvedMiddleware[]
+  hasParams: boolean
+}
+
 /** Finished middleware descriptors, reused until a development cache clear. */
 let resolvedMiddlewareEntryCache: Map<string, ResolvedMiddleware> | undefined
+let resolvedMiddlewareChainCache: BoundedMap<string, CachedMiddlewareChain> | undefined
 let resolvedCsrfOnlyMiddleware: ResolvedMiddleware[] | undefined
 
 /**
@@ -1454,9 +1581,74 @@ function braceParams(path: string): string {
  * implementation appends whatever it did not consume as a query string, which
  * is what `url('email.unsubscribe', { token })` relies on.
  */
+export interface UrlRouteKeyObject {
+  getRouteKey?: () => string | number
+  getRouteKeyName?: () => string
+  slug?: string
+  uuid?: string
+  id?: string | number
+  [key: string]: unknown
+}
+
+export type UrlParamValue = string | number | UrlRouteKeyObject
+
+const URL_DEFAULTS_KEY = Symbol.for('stacks.router.urlDefaults')
+
+function getUrlDefaultsStore(): Record<string, UrlParamValue> {
+  const g = globalThis as Record<symbol, unknown>
+  let store = g[URL_DEFAULTS_KEY] as Record<string, UrlParamValue> | undefined
+  if (!store) {
+    store = Object.create(null) as Record<string, UrlParamValue>
+    g[URL_DEFAULTS_KEY] = store
+  }
+  return store
+}
+
+/**
+ * Set default route parameters applied automatically by `url()` when a named
+ * route requires (or optionally accepts) a parameter not explicitly supplied.
+ */
+export function setUrlDefaults(defaults: Record<string, UrlParamValue>): void {
+  Object.assign(getUrlDefaultsStore(), defaults)
+}
+
+/** Read the current global URL defaults map. */
+export function getUrlDefaults(): Record<string, UrlParamValue> {
+  return { ...getUrlDefaultsStore() }
+}
+
+/** Clear all global URL defaults (useful in test teardown). */
+export function clearUrlDefaults(): void {
+  const store = getUrlDefaultsStore()
+  for (const key of Object.keys(store))
+    delete store[key]
+}
+
+function resolveUrlParamValue(value: UrlParamValue, preferredColumn?: string): string {
+  if (value !== null && typeof value === 'object') {
+    const obj = value as UrlRouteKeyObject
+    if (typeof obj.getRouteKey === 'function')
+      return String(obj.getRouteKey())
+    if (typeof obj.getRouteKeyName === 'function') {
+      const keyName = obj.getRouteKeyName()
+      if (keyName && obj[keyName] !== undefined && obj[keyName] !== null)
+        return String(obj[keyName])
+    }
+    if (preferredColumn && obj[preferredColumn] !== undefined && obj[preferredColumn] !== null)
+      return String(obj[preferredColumn])
+    if (typeof obj.slug === 'string' && obj.slug.length > 0)
+      return obj.slug
+    if (typeof obj.uuid === 'string' && obj.uuid.length > 0)
+      return obj.uuid
+    if (obj.id !== undefined && obj.id !== null)
+      return String(obj.id)
+  }
+  return String(value)
+}
+
 export type UrlParams<TName extends string>
-  = { [K in keyof ExtractRouteParams<PathForRouteName<TName>>]: string | number }
-    & Record<string, string | number>
+  = { [K in keyof ExtractRouteParams<PathForRouteName<TName>>]: UrlParamValue }
+    & Record<string, UrlParamValue>
 
 /** The keys of `T` that are not optional. */
 type RequiredParamKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T]
@@ -1478,17 +1670,33 @@ export function url<TName extends KnownRouteName>(
   routeName: TName,
   ...params: RequiresUrlParams<TName> extends true ? [params: UrlParams<TName>] : [params?: UrlParams<TName>]
 ): string
-export function url(routeName: string, params: Record<string, string | number> = {}): string {
+export function url(routeName: string, params: Record<string, UrlParamValue> = {}): string {
   const named = namedRouteRegistry?.get(routeName)
   if (!named) {
     const availableRoutes = namedRouteRegistry ? [...namedRouteRegistry.keys()].join(', ') : ''
     throw new Error(`Route '${routeName}' is not defined. Available routes: ${availableRoutes}`)
   }
 
+  // Merge URL.defaults() only for path parameters (required or optional) that
+  // were not explicitly provided, so global defaults (e.g. `locale`) never
+  // leak into unrelated routes' query strings.
+  const defaultsStore = getUrlDefaultsStore()
+  const effectiveParams: Record<string, UrlParamValue> = { ...params }
+  for (const paramName of named.paramNames) {
+    if ((!(paramName in effectiveParams) || effectiveParams[paramName] === undefined) && paramName in defaultsStore) {
+      effectiveParams[paramName] = defaultsStore[paramName]!
+    }
+  }
+  for (const optionalName of named.optionalNames) {
+    if ((!(optionalName in effectiveParams) || effectiveParams[optionalName] === undefined) && optionalName in defaultsStore) {
+      effectiveParams[optionalName] = defaultsStore[optionalName]!
+    }
+  }
+
   // Catch missing required path params before they end up as literal
   // `{id}` in the rendered URL — that bug was previously only caught
   // when the SPA tried to navigate to the bad URL.
-  const missing = named.paramNames.filter(name => !(name in params) || params[name] === undefined)
+  const missing = named.paramNames.filter(name => !(name in effectiveParams) || effectiveParams[name] === undefined)
   if (missing.length > 0) {
     throw new Error(
       `url('${routeName}'): missing required path param${missing.length > 1 ? 's' : ''} `
@@ -1517,25 +1725,27 @@ export function url(routeName: string, params: Record<string, string | number> =
   let resolvedPath = named.path
   const queryParams: Record<string, string> = {}
 
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined)
+  for (const [key, rawValue] of Object.entries(effectiveParams)) {
+    if (rawValue === undefined)
       continue
+    const preferredColumn = getRouteModelBindingState().paramColumns?.get(key)
+    const resolvedVal = resolveUrlParamValue(rawValue, preferredColumn)
     const curly = `{${key}}`
     const optional = `{${key}?}`
     if (resolvedPath.includes(curly)) {
-      resolvedPath = resolvedPath.replaceAll(curly, encodeURIComponent(String(value)))
+      resolvedPath = resolvedPath.replaceAll(curly, encodeURIComponent(resolvedVal))
     }
     else if (resolvedPath.includes(optional)) {
-      resolvedPath = resolvedPath.replaceAll(optional, encodeURIComponent(String(value)))
+      resolvedPath = resolvedPath.replaceAll(optional, encodeURIComponent(resolvedVal))
     }
     else {
       const re = named.colonRegex.get(key)
       if (re && re.test(resolvedPath)) {
         re.lastIndex = 0
-        resolvedPath = resolvedPath.replace(re, `$1${encodeURIComponent(String(value))}`)
+        resolvedPath = resolvedPath.replace(re, `$1${encodeURIComponent(resolvedVal)}`)
       }
       else {
-        queryParams[key] = String(value)
+        queryParams[key] = resolvedVal
       }
     }
   }
@@ -1644,7 +1854,8 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
       seen.add(key)
       const idx = key.indexOf(':')
       if (idx === -1) continue
-      const method = key.slice(0, idx)
+      const rawMethod = key.slice(0, idx)
+      const method = rawMethod.includes('@') ? rawMethod.slice(0, rawMethod.indexOf('@')) : rawMethod
       const path = key.slice(idx + 1)
       const routeName = namesByPath?.get(path)
       out.push({
@@ -1963,8 +2174,13 @@ const providedMiddleware = new Map<string, () => Promise<{ default?: unknown }>>
 export function provideMiddleware(loaders: Record<string, () => Promise<{ default?: unknown }>>): void {
   for (const [name, load] of Object.entries(loaders))
     providedMiddleware.set(name.endsWith('.ts') ? name.slice(0, -3) : name, load)
-  // A name that failed before it was provided must not stay failed.
+  // A name that failed before it was provided must not stay failed,
+  // and any cached sorted chains referencing overridden aliases must rebuild.
   middlewareCache = undefined
+  negatedMiddlewareCache = undefined
+  resolvedMiddlewareEntryCache = undefined
+  resolvedMiddlewareChainCache = undefined
+  resolvedCsrfOnlyMiddleware = undefined
 }
 
 /**
@@ -2228,6 +2444,7 @@ export function clearMiddlewareCache(): void {
   middlewareCache = undefined
   negatedMiddlewareCache = undefined
   resolvedMiddlewareEntryCache = undefined
+  resolvedMiddlewareChainCache = undefined
   resolvedCsrfOnlyMiddleware = undefined
   // In-flight parses keep their original map and cannot refill this cache
   // with aliases from before a reload.
@@ -2574,7 +2791,8 @@ function finishSynchronousResult(
 }
 
 function routeCapabilityFlags(routeKey: string, handler: StacksHandler, csrfEnabled: boolean): number {
-  const routeMethod = routeKey.slice(0, routeKey.indexOf(':')).toUpperCase()
+  const rawRouteMethod = routeKey.slice(0, routeKey.indexOf(':'))
+  const routeMethod = (rawRouteMethod.includes('@') ? rawRouteMethod.slice(0, rawRouteMethod.indexOf('@')) : rawRouteMethod).toUpperCase()
   const action = isRouterAction(handler) ? handler : undefined
   const forcesJson = routeApiResponseRegistry?.has(routeKey) === true || action?.apiResponse === true
   let flags = 0
@@ -2595,10 +2813,197 @@ function routeCapabilityFlags(routeKey: string, handler: StacksHandler, csrfEnab
 
 let routeRateLimitModule: typeof import('./rate-limit') | undefined
 
+const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
+
+function compileParamConstraint(pattern: string | RegExp): RegExp {
+  const source = pattern instanceof RegExp ? pattern.source : pattern
+  const flags = pattern instanceof RegExp ? pattern.flags.replace(/[gy]/g, '') : ''
+  const stripped = source.replace(/^\^/, '').replace(/\$$/, '')
+  return new RegExp(`^(?:${stripped})$`, flags)
+}
+
+function compileDomainPattern(domain: string): { regex: RegExp, params: string[] } {
+  const params: string[] = []
+  let regexSource = ''
+  const tokenRe = /\{([A-Za-z_][\w]*)\}/g
+  let lastIdx = 0
+  for (let match = tokenRe.exec(domain); match !== null; match = tokenRe.exec(domain)) {
+    const literal = domain.slice(lastIdx, match.index).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
+    regexSource += literal
+    params.push(match[1]!)
+    regexSource += '([^.]+)'
+    lastIdx = match.index + match[0].length
+  }
+  regexSource += domain.slice(lastIdx).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
+  return {
+    regex: new RegExp(`^${regexSource}$`, 'i'),
+    params,
+  }
+}
+
+function extractRequestHostname(req: Request): string {
+  const hostHeader = req.headers.get('host')?.trim()
+  if (hostHeader) {
+    if (hostHeader.startsWith('[')) {
+      const end = hostHeader.indexOf(']')
+      return (end === -1 ? hostHeader : hostHeader.slice(0, end + 1)).toLowerCase()
+    }
+    const colon = hostHeader.indexOf(':')
+    return (colon === -1 ? hostHeader : hostHeader.slice(0, colon)).toLowerCase()
+  }
+  try {
+    return new URL(req.url).hostname.toLowerCase()
+  }
+  catch {
+    return ''
+  }
+}
+
+function matchDomainAndConstraints(
+  req: EnhancedRequest,
+  routeState: RouteRuntimeState | undefined,
+  globalParamPatterns?: Map<string, RegExp>,
+): boolean {
+  if (routeState?.domainRegex) {
+    const hostname = extractRequestHostname(req as unknown as Request)
+    const match = routeState.domainRegex.exec(hostname)
+    if (!match)
+      return false
+    if (routeState.domainParams && routeState.domainParams.length > 0) {
+      req.params ??= {}
+      for (let i = 0; i < routeState.domainParams.length; i++) {
+        req.params[routeState.domainParams[i]!] = match[i + 1] ?? ''
+      }
+    }
+  }
+
+  const routeConstraints = routeState?.paramConstraints
+  const hasGlobal = globalParamPatterns !== undefined && globalParamPatterns.size > 0
+  if (!routeConstraints && !hasGlobal)
+    return true
+
+  const params = req.params
+  if (!params)
+    return true
+
+  for (const [paramName, rawVal] of Object.entries(params)) {
+    if (rawVal === undefined)
+      continue
+    const constraint = routeConstraints?.[paramName] ?? globalParamPatterns?.get(paramName)
+    if (constraint && !constraint.test(String(rawVal)))
+      return false
+  }
+  return true
+}
+
+const REQUEST_AUTH_STATE_KEY = Symbol.for('stacks.requestAuthState')
+const GUARD_REQUEST_STATE_KEY = Symbol.for('stacks.authGuardStates')
+
+function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
+  const cookies: string[] = []
+  const slots = req as unknown as Record<symbol, unknown>
+
+  const authState = slots[REQUEST_AUTH_STATE_KEY] as { rotatedRememberCookie?: string } | undefined
+  if (authState?.rotatedRememberCookie) {
+    cookies.push(authState.rotatedRememberCookie)
+    authState.rotatedRememberCookie = undefined
+  }
+
+  const guardStates = slots[GUARD_REQUEST_STATE_KEY] as Map<string, { rotatedRememberCookie?: string }> | undefined
+  if (guardStates && typeof guardStates.values === 'function') {
+    for (const state of guardStates.values()) {
+      if (state?.rotatedRememberCookie) {
+        if (!cookies.includes(state.rotatedRememberCookie))
+          cookies.push(state.rotatedRememberCookie)
+        state.rotatedRememberCookie = undefined
+      }
+    }
+  }
+
+  // Fallback for apps/tests that expose a global Auth facade with a custom rotatedRememberCookie() hook
+  const globalAuth = (globalThis as { Auth?: { rotatedRememberCookie?: () => string | undefined, clearRotatedRememberCookie?: () => void } }).Auth
+  if (globalAuth && typeof globalAuth.rotatedRememberCookie === 'function') {
+    try {
+      const cookie = globalAuth.rotatedRememberCookie()
+      if (typeof cookie === 'string' && cookie.length > 0 && !cookies.includes(cookie))
+        cookies.push(cookie)
+      if (typeof globalAuth.clearRotatedRememberCookie === 'function')
+        globalAuth.clearRotatedRememberCookie()
+    }
+    catch { /* ignore */ }
+  }
+
+  return cookies
+}
+
+function applyRotatedRememberCookie(req: EnhancedRequest, response: Response): Response {
+  const cookies = consumeRotatedRememberCookies(req)
+  if (cookies.length === 0)
+    return response
+
+  const existing = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : []
+  const toAppend = cookies.filter(c => !existing.includes(c))
+  if (toAppend.length === 0)
+    return response
+
+  try {
+    for (const cookie of toAppend)
+      response.headers.append('Set-Cookie', cookie)
+    return response
+  }
+  catch {
+    const headers = new Headers(response.headers)
+    for (const cookie of toAppend)
+      headers.append('Set-Cookie', cookie)
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+}
+
+function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response): Response {
+  const pending = req._pendingFlashInput
+  if (!pending)
+    return response
+
+  const existingCookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : []
+  if (existingCookies.some(c => c.startsWith(`${FLASH_OLD_INPUT_COOKIE}=`)))
+    return response
+
+  const secureAttr = requestIsSecure(req) ? '; Secure' : ''
+  const cookieVal = `${FLASH_OLD_INPUT_COOKIE}=${encodeURIComponent(JSON.stringify(pending))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
+  try {
+    response.headers.append('Set-Cookie', cookieVal)
+    return response
+  }
+  catch {
+    const headers = new Headers(response.headers)
+    headers.append('Set-Cookie', cookieVal)
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+}
+
 /**
  * Create a wrapped handler with middleware support
  */
-function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteRuntimeState>, routeKey: string, handler: StacksHandler, csrfEnabled = true): RouteHandlerFn {
+function createMiddlewareHandler(
+  router: Router,
+  routeStates: Map<string, RouteRuntimeState>,
+  routeKey: string,
+  handler: StacksHandler,
+  csrfEnabled = true,
+  globalParamPatterns?: Map<string, RegExp>,
+): RouteHandlerFn {
   const routeState = routeStates.get(routeKey)
 
   /*
@@ -2633,6 +3038,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     preparedBaseResult?: Response | Promise<Response>,
     hasPreparedBaseResult = false,
   ): Promise<Response> => {
+    if (routeState?.name)
+      req._routeName = routeState.name
+    if (!matchDomainAndConstraints(req, routeState, globalParamPatterns))
+      return await createNotFoundErrorResponse(new URL(req.url).pathname, req)
     if (routeMatchedChannel.hasSubscribers)
       publishRouteMatch(req, routeKey, handler, routeState?.middleware)
     // `.cache({ canonicalQuery })`: send an equivalent URL to its canonical
@@ -2646,12 +3055,12 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
         return redirect
     }
     // Parse body and enhance request first. parseRequestBody can throw
-    // an HttpError(400) on malformed JSON (stacksjs/stacks#1859 H-5) —
+    // an HttpError(400/413) on malformed JSON/multipart or oversized body —
     // route that to the standard error response path instead of letting
     // it bubble out of the handler as an unhandled rejection.
     if ((routeFlags & ROUTE_MAY_HAVE_BODY) !== 0 && routeState?.parseBody !== false) {
       try {
-        await parseRequestBody(req)
+        await parseRequestBody(req, routeState?.maxBodySize)
       }
       catch (err) {
         const error = err instanceof Error ? err : new Error(String(err))
@@ -2804,6 +3213,9 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       }
       hasPreparedBaseResult = true
       if (preparedBaseResult instanceof Response) {
+        if (enhancedReq._pendingFlashInput)
+          preparedBaseResult = applyPendingFlashInputCookie(enhancedReq, preparedBaseResult)
+        preparedBaseResult = applyRotatedRememberCookie(enhancedReq, preparedBaseResult)
         const finished = finishSynchronousResult(enhancedReq, preparedBaseResult, csrfHandledByOuter, (routeFlags & ROUTE_SEEDS_CSRF) !== 0)
         if (finished)
           return finished
@@ -2894,82 +3306,112 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
           // rather than hoisted alongside `routeFlags`: this log line is its
           // only consumer, so a route serving requests with debug logging off
           // should not pay to compute it.
-          const routeMethod = routeKey.slice(0, routeKey.indexOf(':')).toUpperCase()
+          const rawRouteMethod = routeKey.slice(0, routeKey.indexOf(':'))
+  const routeMethod = (rawRouteMethod.includes('@') ? rawRouteMethod.slice(0, rawRouteMethod.indexOf('@')) : rawRouteMethod).toUpperCase()
           log.debug(`[middleware] Executing chain: [${middlewareEntries.join(', ')}] for ${routeMethod} ${urlPath}`)
         }
 
-        // Pre-resolve every entry to its handler + priority. Each
-        // Middleware instance declares an optional `priority` (lower
-        // runs earlier, default 10); without sorting, declared order
-        // alone decides execution — which contradicts the Cors header
-        // contract requiring CORS to precede auth/throttle so 4xx
-        // responses still carry the right headers. See
-        // stacksjs/stacks#1863, #1859 (H-1).
-        const cachedCsrfOnlyMiddleware = middlewareEntries === CSRF_ONLY_MIDDLEWARE
-          ? resolvedCsrfOnlyMiddleware
-          : undefined
-        const resolved: ResolvedMiddleware[] = cachedCsrfOnlyMiddleware ?? []
-        const resolvedCache = resolvedMiddlewareEntryCache ??= new Map()
-        const unresolvedEntries = cachedCsrfOnlyMiddleware ? EMPTY_MIDDLEWARE_ENTRIES : middlewareEntries
-        for (const middlewareEntry of unresolvedEntries) {
-          let resolvedEntry = resolvedCache.get(middlewareEntry)
-          if (!resolvedEntry) {
-            const pending = parseMiddlewareEntry(middlewareEntry)
-            const parsed = pending instanceof Promise ? await pending : pending
-            const loaded = loadParsedMiddleware(parsed)
-            const middleware = loaded instanceof Promise ? await loaded : loaded
-            if (middleware && typeof middleware.handle === 'function') {
-              const rawPriority = (middleware as { priority?: unknown }).priority
-              let priority = DEFAULT_MIDDLEWARE_PRIORITY
-              if (typeof rawPriority === 'number' && Number.isFinite(rawPriority) && rawPriority >= 0) {
-                priority = rawPriority
+        // Pre-resolve every entry to its handler + priority and cache the
+        // sorted chain keyed by the exact middleware list. Each Middleware
+        // instance declares an optional `priority` (lower runs earlier,
+        // default 10); sorting once at cache-fill time avoids per-request
+        // array allocations and sorting while preserving the Cors header
+        // contract. See stacksjs/stacks#1863, #1859 (H-1).
+        const chainKey = middlewareEntries.length === 1
+          ? middlewareEntries[0]!
+          : middlewareEntries.join('\0')
+        const chainCache = resolvedMiddlewareChainCache ??= new BoundedMap<string, CachedMiddlewareChain>(2048)
+        let cachedChain = chainCache.get(chainKey)
+        let resolved: readonly ResolvedMiddleware[]
+
+        if (cachedChain) {
+          resolved = cachedChain.entries
+          if (cachedChain.hasParams) {
+            for (const entry of resolved) {
+              if (entry.params && entry.parameterName) {
+                enhancedReq._middlewareParams = enhancedReq._middlewareParams || {}
+                enhancedReq._middlewareParams[entry.parameterName] = entry.params
               }
-              else if (rawPriority !== undefined) {
-                warnInvalidMiddlewarePriority(middlewareEntry, rawPriority)
-              }
-              resolvedEntry = {
-                name: middlewareEntry,
-                timingName: parsed.timingName,
-                handler: middleware,
-                priority,
-                parameterName: parsed.params ? parsed.name : undefined,
-                params: parsed.params,
-              }
-              resolvedCache.set(middlewareEntry, resolvedEntry)
             }
           }
-
-          if (!resolvedEntry) {
-            // Fail CLOSED. The previous `continue` served the route WITHOUT
-            // the middleware — a typo'd `auth` alias silently unprotected the
-            // route. Every entry point (including dev hot-reload cache clears
-            // and late package registrations) must get a 500 instead.
-            // Boot-time validation (assertRouteMiddlewareResolvable) catches
-            // these earlier and louder; this branch is the request-time
-            // guarantee. See stacksjs/stacks#1957.
-            log.error(`[Router] Middleware '${middlewareEntry}' on ${routeKey} could not be resolved - failing closed`)
-            const failClosedError = new Error(`Middleware '${middlewareEntry}' could not be resolved`)
-            const failClosedResponse = await createErrorResponse(failClosedError, enhancedReq, { status: 500 })
-            return await applyCorsIfConfigured(enhancedReq, failClosedResponse)
-          }
-
-          // Store middleware params on request for middleware to access.
-          // Params are keyed by middleware name so this is order-independent.
-          if (resolvedEntry.params && resolvedEntry.parameterName) {
-            ;enhancedReq._middlewareParams = enhancedReq._middlewareParams || {}
-            ;enhancedReq._middlewareParams[resolvedEntry.parameterName] = resolvedEntry.params
-          }
-          resolved.push(resolvedEntry)
         }
+        else {
+          const cachedCsrfOnlyMiddleware = middlewareEntries === CSRF_ONLY_MIDDLEWARE
+            ? resolvedCsrfOnlyMiddleware
+            : undefined
+          const built: ResolvedMiddleware[] = cachedCsrfOnlyMiddleware ? [...cachedCsrfOnlyMiddleware] : []
+          const resolvedCache = resolvedMiddlewareEntryCache ??= new Map()
+          const unresolvedEntries = cachedCsrfOnlyMiddleware ? EMPTY_MIDDLEWARE_ENTRIES : middlewareEntries
+          let hasParams = false
 
-        if (middlewareEntries === CSRF_ONLY_MIDDLEWARE && !cachedCsrfOnlyMiddleware && resolved.length === 1 && resolvedCache === resolvedMiddlewareEntryCache)
-          resolvedCsrfOnlyMiddleware = resolved
+          for (const middlewareEntry of unresolvedEntries) {
+            let resolvedEntry = resolvedCache.get(middlewareEntry)
+            if (!resolvedEntry) {
+              const pending = parseMiddlewareEntry(middlewareEntry)
+              const parsed = pending instanceof Promise ? await pending : pending
+              const loaded = loadParsedMiddleware(parsed)
+              const middleware = loaded instanceof Promise ? await loaded : loaded
+              if (middleware && typeof middleware.handle === 'function') {
+                const rawPriority = (middleware as { priority?: unknown }).priority
+                let priority = DEFAULT_MIDDLEWARE_PRIORITY
+                if (typeof rawPriority === 'number' && Number.isFinite(rawPriority) && rawPriority >= 0) {
+                  priority = rawPriority
+                }
+                else if (rawPriority !== undefined) {
+                  warnInvalidMiddlewarePriority(middlewareEntry, rawPriority)
+                }
+                resolvedEntry = {
+                  name: middlewareEntry,
+                  timingName: parsed.timingName,
+                  handler: middleware,
+                  priority,
+                  parameterName: parsed.params ? parsed.name : undefined,
+                  params: parsed.params,
+                }
+                resolvedCache.set(middlewareEntry, resolvedEntry)
+              }
+            }
 
-        // Stable sort — V8 + Bun guarantee Array.sort is stable since 2018,
-        // so same-priority entries preserve insertion order. This keeps
-        // declared sequencing within a priority band predictable.
-        if (resolved.length > 1)
-          resolved.sort((a, b) => a.priority - b.priority)
+            if (!resolvedEntry) {
+              // Fail CLOSED. The previous `continue` served the route WITHOUT
+              // the middleware — a typo'd `auth` alias silently unprotected the
+              // route. Every entry point (including dev hot-reload cache clears
+              // and late package registrations) must get a 500 instead.
+              // Boot-time validation (assertRouteMiddlewareResolvable) catches
+              // these earlier and louder; this branch is the request-time
+              // guarantee. See stacksjs/stacks#1957.
+              log.error(`[Router] Middleware '${middlewareEntry}' on ${routeKey} could not be resolved - failing closed`)
+              const failClosedError = new Error(`Middleware '${middlewareEntry}' could not be resolved`)
+              const failClosedResponse = await createErrorResponse(failClosedError, enhancedReq, { status: 500 })
+              return await applyCorsIfConfigured(enhancedReq, failClosedResponse)
+            }
+
+            // Store middleware params on request for middleware to access.
+            // Params are keyed by middleware name so this is order-independent.
+            if (resolvedEntry.params && resolvedEntry.parameterName) {
+              hasParams = true
+              enhancedReq._middlewareParams = enhancedReq._middlewareParams || {}
+              enhancedReq._middlewareParams[resolvedEntry.parameterName] = resolvedEntry.params
+            }
+            built.push(resolvedEntry)
+          }
+
+          // Stable sort — V8 + Bun guarantee Array.sort is stable since 2018,
+          // so same-priority entries preserve insertion order. This keeps
+          // declared sequencing within a priority band predictable.
+          if (built.length > 1)
+            built.sort((a, b) => a.priority - b.priority)
+
+          if (middlewareEntries === CSRF_ONLY_MIDDLEWARE && !cachedCsrfOnlyMiddleware && built.length === 1 && resolvedCache === resolvedMiddlewareEntryCache)
+            resolvedCsrfOnlyMiddleware = built
+
+          // Only populate the active chain cache if no invalidation occurred while awaiting imports.
+          if (resolvedCache === resolvedMiddlewareEntryCache && chainCache === resolvedMiddlewareChainCache) {
+            cachedChain = { entries: built, hasParams }
+            chainCache.set(chainKey, cachedChain)
+          }
+          resolved = built
+        }
 
         // Run middleware in priority order
         const collectsMiddlewareTimings = enhancedReq._startNs != null
@@ -3108,6 +3550,7 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       // in this continuation avoids creating a `.then(formatResult)` promise
       // in `wrappedBase` only to await it immediately.
       const formatsResolvedInlineResult = asynchronousInlineHandler !== undefined && !hasPreparedBaseResult
+      const routeTimeoutMs = routeState?.timeoutMs
       let response: Response
       try {
         const baseResult = hasPreparedBaseResult
@@ -3117,7 +3560,36 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
             : synchronousInlineHandler
               ? invokeInlineHandler(enhancedReq, synchronousInlineHandler, undefined)
               : wrappedBase!(enhancedReq)
-        const resolvedResult = baseResult instanceof Response ? baseResult : await baseResult
+
+        let resolvedResult: unknown
+        if (baseResult instanceof Response) {
+          resolvedResult = baseResult
+        }
+        else if (routeTimeoutMs !== undefined && routeTimeoutMs > 0) {
+          let routeTimer: ReturnType<typeof setTimeout> | undefined
+          const TIMEOUT_SENTINEL = Symbol('route.timeout')
+          try {
+            const raced = await Promise.race([
+              baseResult,
+              new Promise<typeof TIMEOUT_SENTINEL>((resolve) => {
+                routeTimer = setTimeout(() => resolve(TIMEOUT_SENTINEL), routeTimeoutMs)
+              }),
+            ])
+            if (raced === TIMEOUT_SENTINEL) {
+              const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+              throw new HttpError(504, `Route exceeded timeout of ${routeTimeoutMs}ms`)
+            }
+            resolvedResult = raced
+          }
+          finally {
+            if (routeTimer !== undefined)
+              clearTimeout(routeTimer)
+          }
+        }
+        else {
+          resolvedResult = await baseResult
+        }
+
         response = formatsResolvedInlineResult
           ? formatResult(resolvedResult, enhancedReq)
           : resolvedResult as Response
@@ -3168,6 +3640,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       // same `applyCorsIfConfigured` helper as the error paths above
       // so policy enforcement is consistent across all responses
       // (stacksjs/stacks#1859 H-3).
+      if (response) {
+        response = applyRotatedRememberCookie(enhancedReq, response)
+      }
+
       if (response && enhancedReq._corsConfig) {
         const corsResponse = applyCorsIfConfigured(enhancedReq, response)
         response = corsResponse instanceof Response ? corsResponse : await corsResponse
@@ -3299,6 +3775,10 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
       if (cachePolicy && response)
         response = await applyCachePolicy(enhancedReq as unknown as Request, response, cachePolicy)
 
+      if (response && enhancedReq._pendingFlashInput) {
+        response = applyPendingFlashInputCookie(enhancedReq, response)
+      }
+
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is
       // set by the `compress` middleware's `handle()` when it's in this
@@ -3326,10 +3806,18 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     return rememberStacksRouteHandler(bindAsyncRouteHandler(handleAsyncInContext))
 
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
+    if (routeState?.name)
+      req._routeName = routeState.name
     const needsModelBinding = hasRouteModelBindings()
       && ((routeState?.paramOrder && routeState.paramOrder.length > 0)
         || (req.params !== undefined && Object.keys(req.params).length > 0))
-    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || needsModelBinding)
+    const needsConstraintsOrTimeout = Boolean(
+      routeState?.domainRegex
+      || routeState?.paramConstraints
+      || routeState?.timeoutMs
+      || (globalParamPatterns && globalParamPatterns.size > 0),
+    )
+    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || needsModelBinding || needsConstraintsOrTimeout)
       return runWithRequestArgument(req, handleAsyncInContext, req)
 
     // Routes that reach the asynchronous handler publish there.
@@ -3362,6 +3850,9 @@ function createMiddlewareHandler(router: Router, routeStates: Map<string, RouteR
     }
 
     if (preparedBaseResult instanceof Response) {
+      if (req._pendingFlashInput)
+        preparedBaseResult = applyPendingFlashInputCookie(req, preparedBaseResult)
+      preparedBaseResult = applyRotatedRememberCookie(req, preparedBaseResult)
       const finished = finishSynchronousResult(req, preparedBaseResult, csrfHandledByOuter, (routeFlags & ROUTE_SEEDS_CSRF) !== 0)
       if (finished)
         return finished
@@ -3401,10 +3892,25 @@ function createInertRoute(): ChainableRoute {
     scopeBindings: () => inert,
     withoutScopedBindings: () => inert,
     withTrashed: () => inert,
+    where: () => inert,
+    whereNumber: () => inert,
+    whereAlpha: () => inert,
+    whereAlphaNumeric: () => inert,
+    whereUuid: () => inert,
+    whereUlid: () => inert,
+    whereIn: () => inert,
+    maxBodySize: () => inert,
+    timeout: () => inert,
   }
 
   return inert
 }
+
+const PARAM_NUMBER_RE = /^\d+$/
+const PARAM_ALPHA_RE = /^[A-Za-z]+$/
+const PARAM_ALPHANUMERIC_RE = /^[A-Za-z0-9]+$/
+const PARAM_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PARAM_ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i
 
 function createChainableRoute(
   routeStates: Map<string, RouteRuntimeState>,
@@ -3412,6 +3918,7 @@ function createChainableRoute(
   shadowed = false,
   siblingRouteKeys: string[] = [],
   instanceNamedRoutes?: Map<string, string>,
+  namePrefix = '',
 ): ChainableRoute {
   if (shadowed)
     return createInertRoute()
@@ -3460,11 +3967,12 @@ function createChainableRoute(
     name(routeName: string) {
       // Pre-compile the placeholder regex once at registration time;
       // every later `url()` call reads from this cached shape.
+      const fullRouteName = namePrefix ? `${namePrefix}${routeName}` : routeName
       const registry = namedRouteRegistry ??= new Map()
-      registry.set(routeName, compileNamedRoute(routePath))
-      instanceNamedRoutes?.set(routeName, routePath)
+      registry.set(fullRouteName, compileNamedRoute(routePath))
+      instanceNamedRoutes?.set(fullRouteName, routePath)
       for (const state of states)
-        state.name = routeName
+        state.name = fullRouteName
       return chain
     },
 
@@ -3530,6 +4038,104 @@ function createChainableRoute(
     withTrashed(enabled = true) {
       for (const state of states)
         state.withTrashed = enabled
+      return chain
+    },
+
+    where(param: string | Record<string, string | RegExp>, regex?: string | RegExp) {
+      if (typeof param === 'string') {
+        if (regex === undefined)
+          throw new TypeError(`[Router] .where('${param}'): regex pattern is required`)
+        const compiled = compileParamConstraint(regex)
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[param] = compiled
+        }
+      }
+      else {
+        for (const [k, pattern] of Object.entries(param)) {
+          const compiled = compileParamConstraint(pattern)
+          for (const state of states) {
+            state.paramConstraints ??= {}
+            state.paramConstraints[k] = compiled
+          }
+        }
+      }
+      return chain
+    },
+
+    whereNumber(param: string | string[]) {
+      for (const name of Array.isArray(param) ? param : [param]) {
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[name] = PARAM_NUMBER_RE
+        }
+      }
+      return chain
+    },
+
+    whereAlpha(param: string | string[]) {
+      for (const name of Array.isArray(param) ? param : [param]) {
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[name] = PARAM_ALPHA_RE
+        }
+      }
+      return chain
+    },
+
+    whereAlphaNumeric(param: string | string[]) {
+      for (const name of Array.isArray(param) ? param : [param]) {
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[name] = PARAM_ALPHANUMERIC_RE
+        }
+      }
+      return chain
+    },
+
+    whereUuid(param: string | string[]) {
+      for (const name of Array.isArray(param) ? param : [param]) {
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[name] = PARAM_UUID_RE
+        }
+      }
+      return chain
+    },
+
+    whereUlid(param: string | string[]) {
+      for (const name of Array.isArray(param) ? param : [param]) {
+        for (const state of states) {
+          state.paramConstraints ??= {}
+          state.paramConstraints[name] = PARAM_ULID_RE
+        }
+      }
+      return chain
+    },
+
+    whereIn(param: string, values: readonly (string | number)[]) {
+      const escaped = values.map(v => String(v).replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      const re = escaped.length > 0 ? new RegExp(`^(?:${escaped.join('|')})$`) : /^(?!)$/
+      for (const state of states) {
+        state.paramConstraints ??= {}
+        state.paramConstraints[param] = re
+      }
+      return chain
+    },
+
+    maxBodySize(bytes: number) {
+      if (!Number.isSafeInteger(bytes) || bytes < 1)
+        throw new RangeError(`[Router] .maxBodySize(): expected a positive integer byte count, got ${String(bytes)}`)
+      for (const state of states)
+        state.maxBodySize = bytes
+      return chain
+    },
+
+    timeout(ms: number) {
+      if (!Number.isFinite(ms) || ms <= 0)
+        throw new RangeError(`[Router] .timeout(): expected a positive finite millisecond duration, got ${String(ms)}`)
+      for (const state of states)
+        state.timeoutMs = ms
       return chain
     },
   }
@@ -3744,7 +4350,8 @@ function isLocalPagePath(path: string): boolean {
 
 /** Whether the request came over https, directly or through a proxy that says so. */
 function requestIsSecure(req: EnhancedRequest): boolean {
-  return req.headers.get('x-forwarded-proto') === 'https' || req.url.startsWith('https:')
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  return forwardedProto === 'https' || req.url.startsWith('https:')
 }
 
 /**
@@ -5132,9 +5739,194 @@ function getAllInputFor(req: EnhancedRequest): Record<string, unknown> {
 
 function flashInputFor(req: EnhancedRequest, keys?: string[]): void {
   const input = getAllInputFor(req)
-  ;req._oldInput = keys
+  const snapshot = keys
     ? Object.fromEntries(keys.filter(key => key in input).map(key => [key, input[key]]))
     : { ...input }
+  ;req._oldInput = snapshot
+  ;req._pendingFlashInput = snapshot
+}
+
+function readOldInputFromCookie(req: EnhancedRequest): Record<string, unknown> | undefined {
+  const cookieHeader = req.headers?.get?.('cookie')
+  if (!cookieHeader) return undefined
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=')
+    if (eq === -1) continue
+    const name = part.slice(0, eq).trim()
+    if (name !== FLASH_OLD_INPUT_COOKIE) continue
+    const rawVal = part.slice(eq + 1).trim()
+    if (!rawVal) return undefined
+    try {
+      const parsed = JSON.parse(decodeURIComponent(rawVal))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        return parsed as Record<string, unknown>
+    }
+    catch {
+      return undefined
+    }
+  }
+  return undefined
+}
+
+function parseFormattedDate(raw: string, format: string): Date | null {
+  const tokens: string[] = []
+  let regexStr = '^'
+  for (let i = 0; i < format.length;) {
+    const rest = format.slice(i)
+    if (rest.startsWith('YYYY')) {
+      tokens.push('YYYY')
+      regexStr += '(\\d{4})'
+      i += 4
+    }
+    else if (rest.startsWith('MM')) {
+      tokens.push('MM')
+      regexStr += '(\\d{2})'
+      i += 2
+    }
+    else if (rest.startsWith('DD')) {
+      tokens.push('DD')
+      regexStr += '(\\d{2})'
+      i += 2
+    }
+    else if (rest.startsWith('HH')) {
+      tokens.push('HH')
+      regexStr += '(\\d{2})'
+      i += 2
+    }
+    else if (rest.startsWith('mm')) {
+      tokens.push('mm')
+      regexStr += '(\\d{2})'
+      i += 2
+    }
+    else if (rest.startsWith('ss')) {
+      tokens.push('ss')
+      regexStr += '(\\d{2})'
+      i += 2
+    }
+    else {
+      regexStr += format[i]!.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      i += 1
+    }
+  }
+  regexStr += '$'
+  const match = new RegExp(regexStr).exec(raw.trim())
+  if (!match)
+    return null
+
+  let year = 1970
+  let month = 1
+  let day = 1
+  let hour = 0
+  let minute = 0
+  let second = 0
+
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const val = Number.parseInt(match[idx + 1]!, 10)
+    switch (tokens[idx]) {
+      case 'YYYY': year = val; break
+      case 'MM': month = val; break
+      case 'DD': day = val; break
+      case 'HH': hour = val; break
+      case 'mm': minute = val; break
+      case 'ss': second = val; break
+    }
+  }
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
+    return null
+
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  if (
+    Number.isNaN(date.getTime())
+    || date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return date
+}
+
+function wildcardMatch(pattern: string, value: string): boolean {
+  if (pattern === '*')
+    return true
+  let pIdx = 0
+  let vIdx = 0
+  let starIdx = -1
+  let matchIdx = 0
+  const pLen = pattern.length
+  const vLen = value.length
+
+  while (vIdx < vLen) {
+    if (pIdx < pLen && pattern[pIdx] === '*') {
+      starIdx = pIdx
+      matchIdx = vIdx
+      pIdx++
+    }
+    else if (pIdx < pLen && pattern[pIdx] === value[vIdx]) {
+      pIdx++
+      vIdx++
+    }
+    else if (starIdx !== -1) {
+      pIdx = starIdx + 1
+      matchIdx++
+      vIdx = matchIdx
+    }
+    else {
+      return false
+    }
+  }
+
+  while (pIdx < pLen && pattern[pIdx] === '*')
+    pIdx++
+
+  return pIdx === pLen
+}
+
+function normalizeMimeShorthand(type: string): string {
+  const lower = type.trim().toLowerCase()
+  if (lower === 'json') return 'application/json'
+  if (lower === 'html') return 'text/html'
+  if (lower === 'xml') return 'application/xml'
+  if (lower === 'text' || lower === 'txt') return 'text/plain'
+  return lower
+}
+
+function fallbackVerifySignedUrl(urlStr: string, options?: { absolute?: boolean }): boolean {
+  const secret = process.env.APP_KEY || process.env.STACKS_SIGNED_URL_SECRET
+  if (!secret || secret.length < 16)
+    return false
+  let parsed: URL
+  try {
+    parsed = new URL(urlStr, process.env.APP_URL || 'https://localhost')
+  }
+  catch {
+    return false
+  }
+  const sigs = parsed.searchParams.getAll('signature')
+  if (sigs.length !== 1 || !sigs[0])
+    return false
+  const presented = sigs[0].toLowerCase()
+  const expVals = parsed.searchParams.getAll('expires')
+  if (expVals.length > 1) return false
+  if (expVals.length === 1) {
+    if (!/^\d+$/.test(expVals[0]!)) return false
+    if (Date.now() / 1000 > Number.parseInt(expVals[0]!, 10)) return false
+  }
+  const stripped = new URL(parsed.toString())
+  stripped.searchParams.delete('signature')
+  stripped.searchParams.sort()
+  const checkPayload = (payload: string) => {
+    const expected = new Bun.CryptoHasher('sha256', secret).update(payload).digest('hex').toLowerCase()
+    if (expected.length !== presented.length) return false
+    let diff = 0
+    for (let i = 0; i < expected.length; i++)
+      diff |= expected.charCodeAt(i) ^ presented.charCodeAt(i)
+    return diff === 0
+  }
+  if (options?.absolute === false)
+    return checkPayload(`${stripped.pathname}${stripped.search}`)
+  return checkPayload(stripped.toString())
 }
 
 const nativeRequestText = Request.prototype.text
@@ -5264,6 +6056,37 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
   merge(data: Record<string, unknown>) {
     Object.assign(getAllInputFor(this), data)
   },
+  mergeIfMissing(data: Record<string, unknown>) {
+    const input = getAllInputFor(this)
+    for (const [k, v] of Object.entries(data)) {
+      if (!(k in input) || input[k] === undefined)
+        input[k] = v
+    }
+  },
+  isNotFilled(key: string | string[]) {
+    const input = getAllInputFor(this)
+    const notFilled = (k: string): boolean => {
+      const value = input[k]
+      return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+    }
+    if (Array.isArray(key))
+      return key.every(notFilled)
+    return notFilled(key)
+  },
+  anyFilled(keys: string[]) {
+    const input = getAllInputFor(this)
+    return keys.some((k) => {
+      const value = input[k]
+      return value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0)
+    })
+  },
+  whenMissing(key: string, callback: () => void, defaultCallback?: (value: unknown) => void) {
+    const input = getAllInputFor(this)
+    if (!(key in input) || input[key] === undefined)
+      callback()
+    else
+      defaultCallback?.(input[key])
+  },
   keys() {
     return Object.keys(getAllInputFor(this))
   },
@@ -5308,10 +6131,18 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       return defaultValue
     if (typeof value === 'boolean')
       return value
-    if (value === 'true' || value === '1' || value === 1)
-      return true
-    if (value === 'false' || value === '0' || value === 0)
-      return false
+    if (typeof value === 'number') {
+      if (value === 1) return true
+      if (value === 0) return false
+      return defaultValue
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase()
+      if (normalized === 'true' || normalized === '1' || normalized === 'on' || normalized === 'yes')
+        return true
+      if (normalized === 'false' || normalized === '0' || normalized === 'off' || normalized === 'no')
+        return false
+    }
     return defaultValue
   },
   array(key: string) {
@@ -5321,10 +6152,14 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       return value
     return value !== undefined && value !== null ? [value] : []
   },
-  date(key: string) {
+  date(key: string, format?: string) {
     const value = getAllInputFor(this)[key]
     if (value === undefined || value === null || value === '')
       return null
+    if (value instanceof Date)
+      return Number.isNaN(value.getTime()) ? null : value
+    if (format && typeof value === 'string')
+      return parseFormattedDate(value, format)
     const parsed = new Date(value as string | number | Date)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   },
@@ -5421,6 +6256,11 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     }
   },
   old(key: string, defaultValue?: unknown) {
+    if (this._oldInput === undefined) {
+      const fromCookie = readOldInputFromCookie(this)
+      if (fromCookie)
+        this._oldInput = fromCookie
+    }
     const oldInput = (this)._oldInput as Record<string, unknown> | undefined
     return oldInput?.[key] ?? defaultValue
   },
@@ -5432,9 +6272,94 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
   },
   flashInputExcept(keys: string[]) {
     const input = getAllInputFor(this)
-    ;(this)._oldInput = Object.fromEntries(
+    const snapshot = Object.fromEntries(
       Object.entries(input).filter(([key]) => !keys.includes(key)),
     )
+    ;(this)._oldInput = snapshot
+    ;(this)._pendingFlashInput = snapshot
+  },
+  ajax() {
+    return (this.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest'
+  },
+  wantsJson() {
+    const accept = (this.headers.get('accept') ?? '').toLowerCase()
+    return accept.includes('application/json') || accept.includes('+json')
+  },
+  expectsJson() {
+    const isAjax = (this.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest'
+    const isPjax = this.headers.get('x-pjax') === 'true'
+    const accept = (this.headers.get('accept') ?? '').toLowerCase()
+    const acceptsAny = !accept || accept.includes('*/*')
+    return (isAjax && !isPjax && acceptsAny) || accept.includes('application/json') || accept.includes('+json')
+  },
+  accepts(contentTypes: string | string[]) {
+    const acceptHeader = (this.headers.get('accept') ?? '').trim().toLowerCase()
+    if (!acceptHeader || acceptHeader === '*/*')
+      return true
+    const offered = acceptHeader
+      .split(',')
+      .map(part => part.split(';')[0]!.trim())
+      .filter(Boolean)
+    const candidates = (Array.isArray(contentTypes) ? contentTypes : [contentTypes]).map(normalizeMimeShorthand)
+    return candidates.some((candidate) => {
+      const [candType] = candidate.split('/')
+      return offered.some(entry =>
+        entry === '*/*'
+        || entry === candidate
+        || (candType && entry === `${candType}/*`),
+      )
+    })
+  },
+  is(...patterns: string[]) {
+    let pathname = '/'
+    try {
+      pathname = new URL(this.url).pathname
+    }
+    catch {
+      pathname = this.url
+    }
+    const cleanPath = pathname.replace(/^\/+/, '')
+    return patterns.some((pattern) => {
+      const cleanPattern = pattern.replace(/^\/+/, '')
+      return wildcardMatch(cleanPattern, cleanPath) || wildcardMatch(pattern, pathname)
+    })
+  },
+  routeIs(...patterns: string[]) {
+    const currentName = this._routeName
+    if (!currentName)
+      return false
+    return patterns.some(pattern => wildcardMatch(pattern, currentName))
+  },
+  fullUrlWithQuery(query: Record<string, unknown>) {
+    const parsed = new URL(this.url)
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null) {
+        parsed.searchParams.delete(k)
+      }
+      else if (Array.isArray(v)) {
+        parsed.searchParams.delete(k)
+        for (const item of v)
+          parsed.searchParams.append(k, String(item))
+      }
+      else {
+        parsed.searchParams.set(k, String(v))
+      }
+    }
+    return parsed.toString()
+  },
+  fullUrlWithoutQuery(keys: string | string[]) {
+    const parsed = new URL(this.url)
+    for (const key of Array.isArray(keys) ? keys : [keys])
+      parsed.searchParams.delete(key)
+    return parsed.toString()
+  },
+  hasValidSignature(options?: { absolute?: boolean }) {
+    const verifier = (globalThis as Record<symbol, unknown>)[Symbol.for('stacks.router.verifySignedUrl')] as
+      | ((input: string | URL, opts?: { absolute?: boolean }) => { valid: boolean })
+      | undefined
+    if (typeof verifier === 'function')
+      return verifier(this.url, options).valid
+    return fallbackVerifySignedUrl(this.url, options)
   },
   // File handling — returns UploadedFile with store/storeAs methods.
   file(key: string) {
@@ -5978,8 +6903,38 @@ function addFormValue(body: Record<string, unknown>, key: string, value: unknown
 }
 
 const DEFAULT_MAX_TEXT_BODY_BYTES = 10 * 1024 * 1024 // 10 MiB
+const DEFAULT_MAX_MULTIPART_BODY_BYTES = 50 * 1024 * 1024 // 50 MiB
 
-async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT_BODY_BYTES): Promise<string> {
+let cachedConfiguredMaxBodyBytes: number | null | undefined
+
+async function resolveMaxRequestBodyBytes(routeMaxBodySize?: number, isMultipart = false): Promise<number> {
+  if (typeof routeMaxBodySize === 'number' && Number.isSafeInteger(routeMaxBodySize) && routeMaxBodySize > 0)
+    return routeMaxBodySize
+
+  if (cachedConfiguredMaxBodyBytes === undefined) {
+    cachedConfiguredMaxBodyBytes = null
+    try {
+      const envLimit = Number(process.env.MAX_REQUEST_BODY_SIZE)
+      if (Number.isSafeInteger(envLimit) && envLimit > 0) {
+        cachedConfiguredMaxBodyBytes = envLimit
+      }
+      else {
+        const configSpec = '@stacksjs/config'
+        const mod = await import(configSpec) as { config?: { server?: { maxRequestBodySize?: unknown } } }
+        const cfgLimit = Number(mod?.config?.server?.maxRequestBodySize)
+        if (Number.isSafeInteger(cfgLimit) && cfgLimit > 0)
+          cachedConfiguredMaxBodyBytes = cfgLimit
+      }
+    }
+    catch {
+      // Config not available; fall back to default ceiling
+    }
+  }
+
+  return cachedConfiguredMaxBodyBytes ?? (isMultipart ? DEFAULT_MAX_MULTIPART_BODY_BYTES : DEFAULT_MAX_TEXT_BODY_BYTES)
+}
+
+async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uint8Array> {
   const declaredLength = request.headers.get('content-length')
   if (declaredLength) {
     const parsedLength = Number(declaredLength)
@@ -5991,12 +6946,12 @@ async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT
 
   const stream = request.body
   if (!stream || typeof stream.getReader !== 'function') {
-    const raw = await request.text()
-    if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
+    const buf = new Uint8Array(await request.arrayBuffer())
+    if (buf.byteLength > maxBytes) {
       const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
       throw new HttpError(413, 'Payload Too Large')
     }
-    return raw
+    return buf
   }
 
   const reader = stream.getReader()
@@ -6020,21 +6975,27 @@ async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT
     reader.releaseLock()
   }
 
-  if (chunks.length === 0) return ''
-  if (chunks.length === 1) return new TextDecoder().decode(chunks[0])
+  if (chunks.length === 0) return new Uint8Array(0)
+  if (chunks.length === 1) return chunks[0]!
   const merged = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return new TextDecoder().decode(merged)
+  return merged
+}
+
+async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT_BODY_BYTES): Promise<string> {
+  const bytes = await readBoundedBytes(request, maxBytes)
+  if (bytes.byteLength === 0) return ''
+  return new TextDecoder().decode(bytes)
 }
 
 /**
  * Parse request body and attach to request object
  */
-async function parseRequestBody(req: EnhancedRequest): Promise<void> {
+async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number): Promise<void> {
   // Skip if body was already parsed (avoid double-parsing)
   if (req._bodyParsed) return
   ;req._bodyParsed = true
@@ -6043,23 +7004,22 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
   // Media types are case-insensitive: `Application/X-WWW-Form-Urlencoded` is
   // a form. Compared as written, it left the body silently unparsed.
   const mediaType = contentType.toLowerCase()
+  const isMultipart = mediaType.includes('multipart/form-data')
+  const maxBytes = await resolveMaxRequestBodyBytes(routeMaxBodySize, isMultipart)
 
   try {
+    // Reject any request whose declared Content-Length exceeds the cap early.
+    const declaredLength = req.headers.get('content-length')
+    if (declaredLength) {
+      const parsedLength = Number(declaredLength)
+      if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+        throw new HttpError(413, 'Payload Too Large')
+      }
+    }
+
     if (contentType === 'application/json' || JSON_CONTENT_TYPE.test(contentType)) {
-      // Empty body on a JSON-typed POST is common (clients sending only
-      // query/path params). Land as `{}` so `request.get('x')` returns
-      // undefined instead of throwing, and validation reports the missing
-      // field cleanly. **Malformed** JSON used to collapse to `{}` too,
-      // which let bad-shape bodies bypass action validation when the
-      // action didn't declare schemas for every field (e.g. truncated
-      // JSON sent by an attacker). Now: a parse error throws a 400 so
-      // the middleware chain returns a proper "Invalid JSON body"
-      // response. Empty body is still allowed (Content-Length: 0 →
-      // empty string → no parse attempt). See stacksjs/stacks#1859 H-5.
-      // Read directly with a byte cap so unbounded bodies cannot OOM the
-      // process. Keep the exact bytes so rawBody() remains suitable for
-      // webhook signatures and replacement body readers.
-      const raw = await readBoundedTextBody(req as unknown as Request)
+      const raw = await readBoundedTextBody(req as unknown as Request, maxBytes)
       ;req._rawBody = raw
       ;req._rawBodyContentType = contentType
       if (raw.length === 0) {
@@ -6078,7 +7038,7 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
       }
     }
     else if (mediaType.includes('application/x-www-form-urlencoded')) {
-      const text = await readBoundedTextBody(req.clone())
+      const text = await readBoundedTextBody(req.clone(), maxBytes)
       const params = new URLSearchParams(text)
       const formBody = Object.create(null) as NonNullable<EnhancedRequest['formBody']>
       params.forEach((value, key) => {
@@ -6087,7 +7047,21 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
       ;req.formBody = formBody
     }
     else if (mediaType.includes('multipart/form-data')) {
-      const formData = await req.clone().formData()
+      const bytes = await readBoundedBytes(req.clone(), maxBytes)
+      let formData: FormData
+      try {
+        const boundedReq = new Request(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: bytes.slice().buffer,
+        })
+        formData = await boundedReq.formData()
+      }
+      catch (parseErr) {
+        const message = parseErr instanceof Error ? parseErr.message : 'Invalid multipart body'
+        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+        throw new HttpError(400, `Invalid multipart body: ${message}`)
+      }
       const formBody: Record<string, unknown> = Object.create(null)
       const files: Record<string, File | File[]> = Object.create(null)
 
@@ -6112,6 +7086,10 @@ async function parseRequestBody(req: EnhancedRequest): Promise<void> {
 
       Reflect.set(req, 'formBody', formBody)
       Reflect.set(req, 'files', files)
+    }
+    else if (routeMaxBodySize !== undefined && req.body !== null) {
+      // Enforce explicit `.maxBodySize()` even for text/plain or binary payloads
+      await readBoundedBytes(req.clone(), maxBytes)
     }
   }
   catch (e) {
@@ -6175,6 +7153,241 @@ async function answerPreflight(req: Request): Promise<Response> {
   }
 }
 
+type ScopeRunner = <T>(fn: () => T) => T
+type AsyncScopeRunner = <T>(fn: () => T | Promise<T>) => Promise<T>
+
+interface PulseRequestRecorderLike {
+  readonly enabled?: boolean
+  isEnabled?: () => boolean
+  recordRequest?: (input: { method: string, path: string, status: number, durationMs: number, userId?: string | number }) => void
+  recordException?: (input: { name: string, message: string, file?: string, line?: number }) => void
+}
+
+const DB_SLOW_QUERY_REGISTRY_KEY = Symbol.for('stacks.database.slowQueryRegistry')
+
+let resolvedCacheMemoRunner: ScopeRunner | null | undefined
+let pendingCacheMemoRunner: Promise<ScopeRunner | null> | undefined
+let resolvedFeatureCacheRunner: ScopeRunner | null | undefined
+let pendingFeatureCacheRunner: Promise<ScopeRunner | null> | undefined
+let resolvedPulseRecorder: PulseRequestRecorderLike | null | undefined
+let pendingPulseRecorder: Promise<PulseRequestRecorderLike | null> | undefined
+let resolvedQueryDurationBudgetRunner: AsyncScopeRunner | null | undefined
+let pendingQueryDurationBudgetRunner: Promise<AsyncScopeRunner | null> | undefined
+
+function isEnvExplicitlyDisabled(raw: string | undefined): boolean {
+  if (!raw) return false
+  const norm = raw.trim().toLowerCase()
+  return norm === 'false' || norm === '0' || norm === 'off'
+}
+
+function isPulseActive(pulse: PulseRequestRecorderLike | null | undefined): boolean {
+  if (!pulse) return false
+  if (typeof pulse.isEnabled === 'function')
+    return pulse.isEnabled() === true
+  if (typeof pulse.enabled === 'boolean')
+    return pulse.enabled
+  return true
+}
+
+function hasQueryDurationBudgetListeners(): boolean {
+  const reg = (globalThis as Record<symbol, { listeners?: { size?: number } } | undefined>)[DB_SLOW_QUERY_REGISTRY_KEY]
+  return (reg?.listeners?.size ?? 0) > 0
+}
+
+function getCacheMemoRunner(): ScopeRunner | null | Promise<ScopeRunner | null> {
+  if (resolvedCacheMemoRunner !== undefined)
+    return resolvedCacheMemoRunner
+  if (isEnvExplicitlyDisabled(process.env.STACKS_CACHE_MEMO_SCOPE))
+    return null
+  if (!pendingCacheMemoRunner) {
+    const spec = '@stacksjs/cache'
+    pendingCacheMemoRunner = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        resolvedCacheMemoRunner = typeof mod?.runWithCacheMemoScope === 'function'
+          ? mod.runWithCacheMemoScope as ScopeRunner
+          : null
+        return resolvedCacheMemoRunner
+      })
+      .catch(() => {
+        resolvedCacheMemoRunner = null
+        return null
+      })
+  }
+  return pendingCacheMemoRunner
+}
+
+function getFeatureCacheRunner(): ScopeRunner | null | Promise<ScopeRunner | null> {
+  if (resolvedFeatureCacheRunner !== undefined)
+    return resolvedFeatureCacheRunner
+  if (isEnvExplicitlyDisabled(process.env.STACKS_FEATURE_CACHE_SCOPE))
+    return null
+  if (!pendingFeatureCacheRunner) {
+    const spec = '@stacksjs/feature-flags'
+    pendingFeatureCacheRunner = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        resolvedFeatureCacheRunner = typeof mod?.runWithFeatureCache === 'function'
+          ? mod.runWithFeatureCache as ScopeRunner
+          : null
+        return resolvedFeatureCacheRunner
+      })
+      .catch(() => {
+        resolvedFeatureCacheRunner = null
+        return null
+      })
+  }
+  return pendingFeatureCacheRunner
+}
+
+function getPulseRecorder(): PulseRequestRecorderLike | null | Promise<PulseRequestRecorderLike | null> {
+  if (resolvedPulseRecorder !== undefined)
+    return resolvedPulseRecorder
+  if (isEnvExplicitlyDisabled(process.env.PULSE_ENABLED))
+    return null
+  if (!pendingPulseRecorder) {
+    const spec = '@stacksjs/debugbar'
+    pendingPulseRecorder = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        const pulse = mod?.Pulse as PulseRequestRecorderLike | undefined
+        resolvedPulseRecorder = pulse && typeof pulse.recordRequest === 'function' ? pulse : null
+        return resolvedPulseRecorder
+      })
+      .catch(() => {
+        resolvedPulseRecorder = null
+        return null
+      })
+  }
+  return pendingPulseRecorder
+}
+
+function getQueryDurationBudgetRunner(): AsyncScopeRunner | null | Promise<AsyncScopeRunner | null> {
+  if (resolvedQueryDurationBudgetRunner !== undefined)
+    return resolvedQueryDurationBudgetRunner
+  if (!pendingQueryDurationBudgetRunner) {
+    const spec = '@stacksjs/database/slow-query'
+    pendingQueryDurationBudgetRunner = import(spec)
+      .then((mod: Record<string, unknown>) => {
+        resolvedQueryDurationBudgetRunner = typeof mod?.runWithQueryDurationBudget === 'function'
+          ? mod.runWithQueryDurationBudget as AsyncScopeRunner
+          : null
+        return resolvedQueryDurationBudgetRunner
+      })
+      .catch(() => {
+        resolvedQueryDurationBudgetRunner = null
+        return null
+      })
+  }
+  return pendingQueryDurationBudgetRunner
+}
+
+const FORBIDDEN_VIEW_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function escapeViewHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('\'', '&#39;')
+}
+
+function resolveViewExpr(data: Record<string, unknown>, expr: string): string {
+  const parts = expr.split('.')
+  let cur: unknown = data
+  for (const p of parts) {
+    if (!p || FORBIDDEN_VIEW_PATH_SEGMENTS.has(p))
+      return ''
+    if (cur === null || cur === undefined || typeof cur !== 'object')
+      return ''
+    if (!Object.hasOwn(cur, p))
+      return ''
+    cur = (cur as Record<string, unknown>)[p]
+  }
+  return cur === undefined || cur === null ? '' : String(cur)
+}
+
+function normalizeRoutePrefix(prefix: string, fallback: string): string {
+  const trimmed = prefix.trim().replace(/^\/+|\/+$/g, '')
+  return trimmed ? `/${trimmed}` : fallback
+}
+
+function createFastUpResponse(): Response {
+  return Response.json(
+    {
+      ok: true,
+      status: 'up',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+    },
+    {
+      status: 200,
+      headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+    },
+  )
+}
+
+function resolveGroupControllerHandler(handler: StacksHandler, controller: ControllerReference | undefined): StacksHandler {
+  if (!controller || typeof handler !== 'string')
+    return handler
+
+  if (typeof controller === 'string') {
+    if (handler.includes('/') || handler.includes('@'))
+      return handler
+    if (controller.endsWith('/'))
+      return `${controller}${handler}` as ActionPath
+    if (handler.endsWith('Action'))
+      return `${controller}${handler}` as ActionPath
+    return `${controller}@${handler}` as ActionPath
+  }
+
+  // Class constructor or object instance
+  let cachedInstance: Record<string, any> | undefined
+  const methodName = handler
+  return (req: EnhancedRequest) => {
+    if (typeof controller === 'function') {
+      const staticMethod = (controller as unknown as Record<string, unknown>)[methodName]
+      if (typeof staticMethod === 'function')
+        return (staticMethod as (r: EnhancedRequest) => unknown).call(controller, req)
+      const instance = cachedInstance ?? (cachedInstance = new (controller as ControllerClass)())
+      const method = instance[methodName]
+      if (typeof method !== 'function')
+        throw new TypeError(`[Router] Controller '${controller.name || 'Anonymous'}' has no method '${methodName}'`)
+      return method.call(instance, req)
+    }
+    const method = controller[methodName]
+    if (typeof method !== 'function')
+      throw new TypeError(`[Router] Controller object has no method '${methodName}'`)
+    return method.call(controller, req)
+  }
+}
+
+function resolveResourceHandlerBase(handler: string): string {
+  const stripped = handler.replace(/Action$/, '')
+  return stripped.startsWith('Actions/') ? stripped : `Actions/${stripped}`
+}
+
+function registerOnBunRouter(bunRouter: Router, method: string, fullPath: string, handler: RouteHandlerFn): void {
+  switch (method) {
+    case 'GET':
+      bunRouter.get(fullPath, handler)
+      break
+    case 'POST':
+      bunRouter.post(fullPath, handler)
+      break
+    case 'PUT':
+      bunRouter.put(fullPath, handler)
+      break
+    case 'PATCH':
+      bunRouter.patch(fullPath, handler)
+      break
+    case 'DELETE':
+      bunRouter.delete(fullPath, handler)
+      break
+    case 'OPTIONS':
+      bunRouter.options(fullPath, handler)
+      break
+  }
+}
+
 /**
  * Create a Stacks-enhanced router
  */
@@ -6205,99 +7418,183 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
   let currentGroupMiddleware: string[] = []
   let currentGroupApiResponse = false
   let currentGroupValidationResponse: ValidationResponder | undefined
+  let currentGroupDomain: string | undefined
+  let currentGroupNamePrefix = ''
+  let currentGroupController: ControllerReference | undefined
 
   /** Mutable policy and duplicate detection for this router's routes. */
   const routeStates = new Map<string, RouteRuntimeState>()
   const instanceNamedRoutes = new Map<string, string>()
   const instanceRedirects = new Map<string, RedirectRoute>()
+  const globalParamPatterns = new Map<string, RegExp>()
+  const domainDispatchers = new Map<string, Array<{
+    domainRegex: RegExp
+    domainParams: string[]
+    handler: RouteHandlerFn
+  }>>()
   let fallbackRouteHandler: RouteHandlerFn | null = null
+  let defaultUpHandlerRegistered = false
+  let userUpHandler: RouteHandlerFn | null = null
+
+  const cacheMemoEnabled = config.cacheMemoScope !== false
+  const featureCacheEnabled = config.featureCacheScope !== false
+  const pulseEnabled = config.pulse !== false
+  let composedScopeRunner: ScopeRunner | null | undefined
+
+  async function resolveComposedScopeRunner(): Promise<ScopeRunner | null> {
+    if (composedScopeRunner !== undefined)
+      return composedScopeRunner
+
+    const cacheMaybe = cacheMemoEnabled ? getCacheMemoRunner() : null
+    const featureMaybe = featureCacheEnabled ? getFeatureCacheRunner() : null
+    const [cacheRunner, featureRunner] = (cacheMaybe instanceof Promise || featureMaybe instanceof Promise)
+      ? await Promise.all([cacheMaybe, featureMaybe])
+      : [cacheMaybe, featureMaybe]
+
+    if (cacheRunner && featureRunner) {
+      composedScopeRunner = <T>(fn: () => T): T => cacheRunner(() => featureRunner(fn))
+    }
+    else {
+      composedScopeRunner = cacheRunner ?? featureRunner ?? null
+    }
+    return composedScopeRunner
+  }
 
   // Wrap bunRouter.handleRequest once per router instance so every request
   // (both `router.handleRequest()` and `router.serve()`) gets:
-  //   1. Isolated per-request unified `Context` scope (`Symbol.for('stacks.utils.contextStorage')`)
-  //   2. Per-request `defer()` scope executing asynchronously after Response return
-  //   3. `route.fallback(handler)` dispatch on unmatched routes
+  //   1. Consolidated per-request cache memo & feature cache scope (cached once, skipped if disabled)
+  //   2. Isolated per-request unified `Context` scope (`Symbol.for('stacks.utils.contextStorage')`)
+  //   3. Per-request `defer()` scope tracked for graceful drain via `drainDeferredCallbacks()`
+  //   4. Optional per-request cumulative query duration budget when slow-query listeners are active
+  //   5. `route.fallback(handler)` dispatch on unmatched routes
+  //   6. Optional non-blocking `Pulse` request & exception telemetry (skipped before URL parsing when disabled)
   const rawHandleRequest = bunRouter.handleRequest.bind(bunRouter)
-  bunRouter.handleRequest = (req: Request): Promise<Response> => {
+  bunRouter.handleRequest = async (req: Request): Promise<Response> => {
+    const scopeRunner = composedScopeRunner !== undefined
+      ? composedScopeRunner
+      : await resolveComposedScopeRunner()
+
     const contextStorage = getSharedContextStorage()
     const contextStore: RouterContextStore = { data: {}, hidden: {} }
+    const shouldCheckPulse = pulseEnabled && resolvedPulseRecorder !== null
+    const startedAt = shouldCheckPulse && (resolvedPulseRecorder === undefined || isPulseActive(resolvedPulseRecorder))
+      ? performance.now()
+      : 0
 
-    return contextStorage.run(contextStore, () => {
-      return runWithDeferredScope(async (deferredScope) => {
-        let hadError = false
-        try {
-          let res = await rawHandleRequest(req)
+    const executeRequest = (): Promise<Response> =>
+      contextStorage.run(contextStore, () =>
+        runWithDeferredScope(async (deferredScope) => {
+          let hadError = false
+          let responseStatus = 500
+          try {
+            let res = await rawHandleRequest(req)
 
-          if (fallbackRouteHandler && await isUnmatchedRouteResponse(res, req)) {
-            const enhanced = bunRouter.enhanceRequest(req, {})
-            res = await fallbackRouteHandler(enhanced)
+            if (fallbackRouteHandler && await isUnmatchedRouteResponse(res, req)) {
+              const enhanced = bunRouter.enhanceRequest(req, {})
+              res = await fallbackRouteHandler(enhanced)
+            }
+
+            responseStatus = res.status
+            if (res.status >= 500)
+              hadError = true
+
+            return res
           }
-
-          if (res.status >= 500)
+          catch (err) {
             hadError = true
-
-          return res
-        }
-        catch (err) {
-          hadError = true
-          throw err
-        }
-        finally {
-          if (deferredScope.callbacks.length > 0) {
-            const errorFlag = hadError
-            setTimeout(() => {
-              contextStorage.run(contextStore, () => {
-                void runDeferredCallbacksFromScope(deferredScope, errorFlag)
-              })
-            }, 0)
+            if (shouldCheckPulse) {
+              try {
+                const maybePulse = getPulseRecorder()
+                const pulse = maybePulse instanceof Promise ? await maybePulse : maybePulse
+                if (pulse?.recordException && isPulseActive(pulse)) {
+                  const errorObj = err instanceof Error ? err : new Error(String(err))
+                  pulse.recordException({
+                    name: errorObj.name || 'Error',
+                    message: errorObj.message || 'Unknown error',
+                  })
+                }
+              }
+              catch { /* telemetry is optional */ }
+            }
+            throw err
           }
-        }
-      })
-    })
+          finally {
+            if (shouldCheckPulse) {
+              try {
+                const maybePulse = getPulseRecorder()
+                const pulse = maybePulse instanceof Promise ? await maybePulse : maybePulse
+                if (pulse?.recordRequest && isPulseActive(pulse)) {
+                  const durationMs = startedAt > 0 ? performance.now() - startedAt : 0
+                  let pathname = '/'
+                  try {
+                    pathname = new URL(req.url).pathname
+                  }
+                  catch {
+                    pathname = req.url
+                  }
+                  const userId = (req as EnhancedRequest)._authenticatedUser?.id
+                  pulse.recordRequest({
+                    method: req.method,
+                    path: pathname,
+                    status: responseStatus,
+                    durationMs,
+                    ...(userId !== undefined ? { userId } : {}),
+                  })
+                }
+              }
+              catch { /* telemetry is optional */ }
+            }
+
+            if (deferredScope.callbacks.length > 0) {
+              const errorFlag = hadError
+              const scheduled = new Promise<void>((resolve) => {
+                setTimeout(() => {
+                  contextStorage.run(contextStore, () => {
+                    void runDeferredCallbacksFromScope(deferredScope, errorFlag).finally(resolve)
+                  })
+                }, 0)
+              })
+              trackDeferredPromise(scheduled)
+            }
+          }
+        }))
+
+    if (hasQueryDurationBudgetListeners()) {
+      const maybeBudget = getQueryDurationBudgetRunner()
+      const budgetRunner = maybeBudget instanceof Promise ? await maybeBudget : maybeBudget
+      if (budgetRunner) {
+        return scopeRunner
+          ? scopeRunner(() => budgetRunner(executeRequest))
+          : budgetRunner(executeRequest)
+      }
+    }
+
+    return scopeRunner ? scopeRunner(executeRequest) : executeRequest()
   }
 
-  // Helper to register a route with group middleware applied
-  function registerRoute(method: string, path: string, _handler: StacksHandler | Response) {
+  // Helper to register a route with group middleware, domain, and controller applied
+  function registerRoute(method: string, path: string, rawHandler: StacksHandler | Response) {
+    const _handler = rawHandler instanceof Response
+      ? rawHandler
+      : resolveGroupControllerHandler(rawHandler, currentGroupController)
     const rawFullPath = currentPrefix + braceParams(path)
     const { normalizedPath: fullPath, paramOrder, paramColumns } = parseRouteParamBindings(rawFullPath)
-    const routeKey = `${method}:${fullPath}`
+    const baseKey = `${method}:${fullPath}`
+    const routeKey = currentGroupDomain ? `${method}@${currentGroupDomain}:${fullPath}` : baseKey
     const handlerKind = _handler instanceof Response
       ? 'static response'
       : typeof _handler === 'string' ? _handler : 'function'
-    log.debug(`[router] ${method} ${fullPath} → ${handlerKind}`)
+    log.debug(`[router] ${method} ${currentGroupDomain ? `[${currentGroupDomain}] ` : ''}${fullPath} → ${handlerKind}`)
 
-    // A second registration of the same method+path never serves: bun-router's
-    // compiler skips it (`RouteCompiler.addRoute` returns false on a duplicate
-    // key) and the static fast map only fills an empty slot, so the FIRST
-    // registration is the live one. That is the whole basis of the override
-    // model in `route-loader.ts`, which loads user routes before framework
-    // defaults precisely so a user route wins.
-    //
-    // The registries below are keyed by `routeKey` alone, so without this
-    // guard the shadowed registration writes into the LIVE route's state:
-    // a user's public `route.get('/dashboard/home', ...)` was answering 401,
-    // because the framework's later duplicate inside
-    // `route.group({ middleware: 'auth' }, ...)` stamped `auth` onto it
-    // (stacksjs/stacks#2332). `.skipCsrf()` on a dead duplicate could likewise
-    // disable CSRF on the live route.
-    //
-    // Tracked per ROUTER INSTANCE, not per module, because bun-router's
-    // duplicate skip is per instance: two `createStacksRouter()` instances
-    // registering the same path both serve it, and both must keep their own
-    // middleware.
-    // Withheld: no state, no bun-router registration, an inert chain.
     const withheldBecause = routeAdmission && typeof _handler === 'string' ? routeAdmission(_handler) : undefined
     if (withheldBecause) {
       withheldRoutes.push({ method, path: fullPath, handler: _handler as string, reason: withheldBecause })
-      return { fullPath, routeKey, shadowed: true, withheld: true }
+      return { fullPath, baseKey, routeKey, handler: _handler, shadowed: true, withheld: true, domain: currentGroupDomain }
     }
 
     const shadowed = routeStates.has(routeKey)
       || clearedRouteKeysByRegistry.get(routeStates)?.has(routeKey) === true
 
-    // Routes without middleware share the frozen empty-list fast path. A
-    // route-owned array is allocated only for group middleware or when the
-    // chainable `.middleware()` API is actually used.
     if (!shadowed) {
       const routeState: RouteRuntimeState = { csrfMode: CSRF_DEFAULT }
       if (currentGroupMiddleware.length > 0)
@@ -6310,6 +7607,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           registerRouteModelColumn(paramName, colName)
         }
       }
+      if (currentGroupDomain) {
+        const compiledDomain = compileDomainPattern(currentGroupDomain)
+        routeState.domain = currentGroupDomain
+        routeState.domainRegex = compiledDomain.regex
+        routeState.domainParams = compiledDomain.params
+      }
       if (typeof _handler === 'string') {
         routeState.handlerKey = _handler
       }
@@ -6320,8 +7623,6 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       routeStateRegistries.add(routeStates)
     }
 
-    // Pre-populate apiResponse registry with the group flag so the request
-    // handler can flip `req._forceJson` without re-walking the group stack.
     if (!shadowed && currentGroupApiResponse) {
       const registry = routeApiResponseRegistry ??= new Set()
       registry.add(routeKey)
@@ -6330,24 +7631,56 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const registry = routeValidationResponseRegistry ??= new Map()
       registry.set(routeKey, currentGroupValidationResponse)
     }
-
-    // Track string handlers so the CSRF gate can look up action-level
-    // skipCsrf flags without re-importing on every request. Guarded for the
-    // same reason, and it is also what made `listRegisteredRoutes()` name a
-    // handler that never runs.
     if (!shadowed && typeof _handler === 'string') {
       routeHandlerKeyRegistry.set(routeKey, _handler)
     }
-
-    // Same purpose for an action registered by import: `listRegisteredRoutes()`
-    // hands it straight to the OpenAPI generator, which would otherwise have
-    // no file to read the schema out of.
     if (!shadowed && isRouterAction(_handler)) {
       const registry = routeActionRegistry ??= new Map()
       registry.set(routeKey, _handler)
     }
 
-    return { fullPath, routeKey, shadowed, withheld: false }
+    return { fullPath, baseKey, routeKey, handler: _handler, shadowed, withheld: false, domain: currentGroupDomain }
+  }
+
+  function mountRouteHandler(method: string, fullPath: string, baseKey: string, routeKey: string, handler: StacksHandler, domain?: string): void {
+    const wrapped = createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled, globalParamPatterns)
+    if (!domain) {
+      if (method === 'GET' && fullPath === '/up' && defaultUpHandlerRegistered) {
+        userUpHandler = wrapped
+        return
+      }
+      registerOnBunRouter(bunRouter, method, fullPath, wrapped)
+      return
+    }
+
+    const state = routeStates.get(routeKey)
+    const domainRegex = state?.domainRegex ?? compileDomainPattern(domain).regex
+    const domainParams = state?.domainParams ?? compileDomainPattern(domain).params
+
+    let entries = domainDispatchers.get(baseKey)
+    if (!entries) {
+      entries = []
+      domainDispatchers.set(baseKey, entries)
+      const list = entries
+      const dispatcher: RouteHandlerFn = async (req: EnhancedRequest) => {
+        const hostname = extractRequestHostname(req as unknown as Request)
+        for (const entry of list) {
+          const match = entry.domainRegex.exec(hostname)
+          if (!match)
+            continue
+          if (entry.domainParams.length > 0) {
+            req.params ??= {}
+            for (let i = 0; i < entry.domainParams.length; i++) {
+              req.params[entry.domainParams[i]!] = match[i + 1] ?? ''
+            }
+          }
+          return await entry.handler(req)
+        }
+        return await createNotFoundErrorResponse(new URL(req.url).pathname, req)
+      }
+      registerOnBunRouter(bunRouter, method, fullPath, rememberStacksRouteHandler(dispatcher))
+    }
+    entries.push({ domainRegex, domainParams, handler: wrapped })
   }
 
   const stacksRouter: StacksRouterInstance = {
@@ -6389,45 +7722,115 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // HTTP methods with string handler support
     get(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('GET', path, handler)
-      if (!withheld)
-        bunRouter.get(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('GET', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('GET', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     post(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('POST', path, handler)
-      if (!withheld)
-        bunRouter.post(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('POST', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('POST', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     put(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('PUT', path, handler)
-      if (!withheld)
-        bunRouter.put(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PUT', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('PUT', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     patch(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('PATCH', path, handler)
-      if (!withheld)
-        bunRouter.patch(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PATCH', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('PATCH', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     delete(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('DELETE', path, handler)
-      if (!withheld)
-        bunRouter.delete(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('DELETE', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('DELETE', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     options(path: string, handler: StacksHandler) {
-      const { fullPath, routeKey, shadowed, withheld } = registerRoute('OPTIONS', path, handler)
-      if (!withheld)
-        bunRouter.options(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('OPTIONS', path, handler)
+      if (!withheld && !shadowed)
+        mountRouteHandler('OPTIONS', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
+    },
+
+    // Laravel's Route::view(path, viewName, data?)
+    view(path: string, viewName: string, data: Record<string, unknown> = {}) {
+      const viewHandler = async (req: EnhancedRequest) => {
+        const mergedData: Record<string, unknown> = { ...data, ...(req.params ?? {}) }
+        const normalizedView = viewName.replace(/\./g, '/').replace(/^\/+/, '').replace(/\.(?:stx|html)$/, '')
+        const candidates = [
+          projectPath(`resources/views/${normalizedView}.stx`),
+          projectPath(`resources/views/${normalizedView}.html`),
+          projectPath(`resources/views/${normalizedView}/index.stx`),
+          projectPath(`resources/views/${normalizedView}/index.html`),
+        ]
+        for (const filePath of candidates) {
+          if (existsSync(filePath)) {
+            const raw = await Bun.file(filePath).text()
+            const rendered = raw.replace(
+              /\{\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}\}|\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}/g,
+              // eslint-disable-next-line pickier/no-unused-vars
+              (match, rawExpr: string | undefined, escapedExpr: string | undefined) => {
+                if (rawExpr !== undefined)
+                  return resolveViewExpr(mergedData, rawExpr)
+                return escapeViewHtml(resolveViewExpr(mergedData, escapedExpr!))
+              },
+            )
+            return new Response(rendered, {
+              status: 200,
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            })
+          }
+        }
+        // Fallback when no template file exists on disk (e.g. unit tests or virtual views)
+        // eslint-disable-next-line no-control-regex
+        const safeHeaderView = viewName.replace(/[\r\n\x00-\x1F\x7F]/g, '')
+        return new Response(`<!-- view:${escapeViewHtml(viewName)} -->`, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'X-Stacks-View': safeHeaderView,
+          },
+        })
+      }
+      return stacksRouter.get(path, viewHandler)
+    },
+
+    // Register a route matching all standard HTTP methods
+    any(path: string, handler: StacksHandler) {
+      return stacksRouter.match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], path, handler)
+    },
+
+    // Register global parameter regex constraint(s)
+    pattern(param: string, regex: string | RegExp) {
+      globalParamPatterns.set(param, compileParamConstraint(regex))
+      return stacksRouter
+    },
+
+    patterns(map: Record<string, string | RegExp>) {
+      for (const [param, regex] of Object.entries(map))
+        globalParamPatterns.set(param, compileParamConstraint(regex))
+      return stacksRouter
+    },
+
+    // Convenience domain group
+    domain(pattern: string, callback: () => void | Promise<void>) {
+      return stacksRouter.group({ domain: pattern }, callback)
+    },
+
+    // Convenience controller group
+    controller(controller: ControllerReference, callback: () => void | Promise<void>) {
+      return stacksRouter.group({ controller }, callback)
     },
 
     // Laravel's Route::redirect. The query string travels with the request,
@@ -6443,14 +7846,15 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         const location = search && !to.includes('?') ? `${to}${search}` : to
         return new Response(null, { status, headers: { Location: location } })
       }
-      const { fullPath, routeKey, shadowed } = registerRoute('GET', from, handler)
-      bunRouter.get(fullPath, createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled))
+      const { fullPath, baseKey, routeKey, shadowed, domain } = registerRoute('GET', from, handler)
+      if (!shadowed)
+        mountRouteHandler('GET', fullPath, baseKey, routeKey, handler, domain)
       if (!shadowed) {
         const redirectEntry: RedirectRoute = { path: fullPath, to, status }
         ;(redirectRouteRegistry ??= new Map()).set(fullPath, redirectEntry)
         instanceRedirects.set(fullPath, redirectEntry)
       }
-      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes)
+      return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     // Laravel's Route::permanentRedirect: a 301, for a page that has moved for good.
@@ -6458,17 +7862,23 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       return stacksRouter.redirect(from, to, 301)
     },
 
-    // Route grouping with prefix and middleware support
+    // Route grouping with prefix, middleware, domain, name prefix (`as`), and controller support
     group(options: GroupOptions, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance> {
       const previousPrefix = currentPrefix
       const previousMiddleware = [...currentGroupMiddleware]
       const previousApiResponse = currentGroupApiResponse
       const previousValidationResponse = currentGroupValidationResponse
+      const previousDomain = currentGroupDomain
+      const previousNamePrefix = currentGroupNamePrefix
+      const previousController = currentGroupController
       const restoreGroupState = () => {
         currentPrefix = previousPrefix
         currentGroupMiddleware = previousMiddleware
         currentGroupApiResponse = previousApiResponse
         currentGroupValidationResponse = previousValidationResponse
+        currentGroupDomain = previousDomain
+        currentGroupNamePrefix = previousNamePrefix
+        currentGroupController = previousController
       }
 
       // Apply prefix
@@ -6484,6 +7894,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         currentGroupMiddleware = [...currentGroupMiddleware, ...middlewareList]
       }
 
+      if (options.domain) {
+        currentGroupDomain = options.domain
+      }
+
+      if (options.as) {
+        currentGroupNamePrefix = previousNamePrefix + options.as
+      }
+
+      if (options.controller !== undefined) {
+        currentGroupController = options.controller
+      }
+
       // Inherit apiResponse from the enclosing group; an inner `false`
       // cannot un-force JSON once an outer group opted in (groups stack
       // additively, same as middleware).
@@ -6493,7 +7915,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       if (options.validationResponse)
         currentGroupValidationResponse = options.validationResponse
 
-      log.debug(`[router] Entering group: prefix=${options.prefix || '/'} middleware=[${middlewareList?.join(', ') || ''}]${currentGroupApiResponse ? ' apiResponse=true' : ''}`)
+      log.debug(`[router] Entering group: prefix=${options.prefix || '/'} middleware=[${middlewareList?.join(', ') || ''}]${currentGroupDomain ? ` domain=${currentGroupDomain}` : ''}${currentGroupNamePrefix ? ` as=${currentGroupNamePrefix}` : ''}${currentGroupApiResponse ? ' apiResponse=true' : ''}`)
 
       let result: void | Promise<void>
       try {
@@ -6504,16 +7926,10 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         throw error
       }
 
-      // For async callbacks that need to import files, we need to wait
-      // But for regular async callbacks (with sync route registrations inside),
-      // we restore immediately since routes are registered synchronously
       if (result instanceof Promise) {
-        // Check if this is a dynamic import scenario (route-loader)
-        // by returning a promise that properly waits
         return result.then(() => stacksRouter).finally(restoreGroupState)
       }
 
-      // Sync callback - restore state immediately
       restoreGroupState()
       return stacksRouter
     },
@@ -6528,59 +7944,190 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           ? actions.filter(a => !options.except!.includes(a))
           : actions
 
-      /*
-       * `'Post'` → `'Actions/Post'`, and an explicit `'Actions/Blog/Blog'` is
-       * left alone.
-       *
-       * Without the prefix the composed name went through the resolver's
-       * generic branch and looked for `app/PostIndexAction.ts` - the project
-       * root, not `app/Actions/`. `buddy make:crud` writes its five actions to
-       * `app/Actions/` and then prints `route.resource('posts', 'Post')` as the
-       * next step, so the documented, scaffolded happy path resolved to a file
-       * that had just been written somewhere else and 500'd on first request.
-       * Nothing caught it: the tests asserted five routes were REGISTERED, and
-       * a string handler is not resolved until the route is hit.
-       */
-      const stripped = handler.replace(/Action$/, '')
-      const handlerBase = stripped.startsWith('Actions/') ? stripped : `Actions/${stripped}`
+      const handlerBase = resolveResourceHandlerBase(handler)
       log.debug(`[router] Resource: /${name} → ${handlerBase}*Action [${activeActions.join(', ')}]`)
 
-      /*
-       * The siblings are composed at runtime, so they cannot be listed at the
-       * call site - and `only`/`except` mean the required set is not even fixed.
-       * The type below checks that the base names at least ONE real action;
-       * which of the five exist is settled when the route is hit, as before.
-       */
       const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
 
       const registerResourceRoutes = () => {
         for (const action of activeActions) {
           switch (action) {
             case 'index':
-              stacksRouter.get(`/${name}`, sibling('IndexAction'))
+              stacksRouter.get(`/${name}`, sibling('IndexAction')).name(`${name}.index`)
               break
             case 'store':
-              stacksRouter.post(`/${name}`, sibling('StoreAction'))
+              stacksRouter.post(`/${name}`, sibling('StoreAction')).name(`${name}.store`)
               break
             case 'show':
-              stacksRouter.get(`/${name}/:id`, sibling('ShowAction'))
+              stacksRouter.get(`/${name}/:id`, sibling('ShowAction')).name(`${name}.show`)
               break
             case 'update':
-              stacksRouter.put(`/${name}/:id`, sibling('UpdateAction'))
+              stacksRouter.put(`/${name}/:id`, sibling('UpdateAction')).name(`${name}.update`)
               break
             case 'destroy':
-              stacksRouter.delete(`/${name}/:id`, sibling('DestroyAction'))
+              stacksRouter.delete(`/${name}/:id`, sibling('DestroyAction')).name(`${name}.destroy`)
               break
           }
         }
       }
 
-      // Wrap resource routes in a group if middleware is specified
       if (options?.middleware) {
         stacksRouter.group({ middleware: options.middleware }, registerResourceRoutes)
       }
       else {
         registerResourceRoutes()
+      }
+
+      return stacksRouter
+    },
+
+    // API resource route helper (excludes HTML `create` / `edit` form routes, supports PUT & PATCH update)
+    apiResource(name: string, handler: string, options?: ResourceRouteOptions) {
+      const actions: ResourceAction[] = ['index', 'store', 'show', 'update', 'destroy']
+      const activeActions = options?.only
+        ? actions.filter(a => options.only!.includes(a))
+        : options?.except
+          ? actions.filter(a => !options.except!.includes(a))
+          : actions
+
+      const cleanName = name.replace(/^\/+/, '')
+      const handlerBase = resolveResourceHandlerBase(handler)
+      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
+
+      const registerApiResourceRoutes = () => {
+        for (const action of activeActions) {
+          switch (action) {
+            case 'index':
+              stacksRouter.get(`/${cleanName}`, sibling('IndexAction')).name(`${cleanName}.index`)
+              break
+            case 'store':
+              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
+              break
+            case 'show':
+              stacksRouter.get(`/${cleanName}/:id`, sibling('ShowAction')).name(`${cleanName}.show`)
+              break
+            case 'update':
+              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}/:id`, sibling('UpdateAction')).name(`${cleanName}.update`)
+              break
+            case 'destroy':
+              stacksRouter.delete(`/${cleanName}/:id`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
+              break
+          }
+        }
+      }
+
+      if (options?.middleware) {
+        stacksRouter.group({ middleware: options.middleware }, registerApiResourceRoutes)
+      }
+      else {
+        registerApiResourceRoutes()
+      }
+
+      return stacksRouter
+    },
+
+    apiResources(map: Record<string, string>, options?: ResourceRouteOptions) {
+      for (const [name, handler] of Object.entries(map)) {
+        stacksRouter.apiResource(name, handler, options)
+      }
+      return stacksRouter
+    },
+
+    // Singleton resource routes (without `{id}`): show, edit, update (+ optional creatable/destroyable)
+    singleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
+      const baseActions: SingletonAction[] = ['show', 'edit', 'update']
+      if (options.creatable)
+        baseActions.push('create', 'store')
+      if (options.destroyable)
+        baseActions.push('destroy')
+
+      const activeActions = options.only
+        ? baseActions.filter(a => options.only!.includes(a))
+        : options.except
+          ? baseActions.filter(a => !options.except!.includes(a))
+          : baseActions
+
+      const cleanName = name.replace(/^\/+/, '')
+      const handlerBase = resolveResourceHandlerBase(handler)
+      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
+
+      const registerSingletonRoutes = () => {
+        for (const action of activeActions) {
+          switch (action) {
+            case 'create':
+              stacksRouter.get(`/${cleanName}/create`, sibling('CreateAction')).name(`${cleanName}.create`)
+              break
+            case 'store':
+              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
+              break
+            case 'show':
+              stacksRouter.get(`/${cleanName}`, sibling('ShowAction')).name(`${cleanName}.show`)
+              break
+            case 'edit':
+              stacksRouter.get(`/${cleanName}/edit`, sibling('EditAction')).name(`${cleanName}.edit`)
+              break
+            case 'update':
+              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}`, sibling('UpdateAction')).name(`${cleanName}.update`)
+              break
+            case 'destroy':
+              stacksRouter.delete(`/${cleanName}`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
+              break
+          }
+        }
+      }
+
+      if (options.middleware) {
+        stacksRouter.group({ middleware: options.middleware }, registerSingletonRoutes)
+      }
+      else {
+        registerSingletonRoutes()
+      }
+
+      return stacksRouter
+    },
+
+    // API singleton resource routes (excludes `create` / `edit` HTML routes)
+    apiSingleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
+      const baseActions: SingletonAction[] = ['show', 'update']
+      if (options.creatable)
+        baseActions.push('store')
+      if (options.destroyable)
+        baseActions.push('destroy')
+
+      const activeActions = options.only
+        ? baseActions.filter(a => options.only!.includes(a))
+        : options.except
+          ? baseActions.filter(a => !options.except!.includes(a))
+          : baseActions
+
+      const cleanName = name.replace(/^\/+/, '')
+      const handlerBase = resolveResourceHandlerBase(handler)
+      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
+
+      const registerApiSingletonRoutes = () => {
+        for (const action of activeActions) {
+          switch (action) {
+            case 'store':
+              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
+              break
+            case 'show':
+              stacksRouter.get(`/${cleanName}`, sibling('ShowAction')).name(`${cleanName}.show`)
+              break
+            case 'update':
+              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}`, sibling('UpdateAction')).name(`${cleanName}.update`)
+              break
+            case 'destroy':
+              stacksRouter.delete(`/${cleanName}`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
+              break
+          }
+        }
+      }
+
+      if (options.middleware) {
+        stacksRouter.group({ middleware: options.middleware }, registerApiSingletonRoutes)
+      }
+      else {
+        registerApiSingletonRoutes()
       }
 
       return stacksRouter
@@ -6592,34 +8139,15 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const routeKeys: string[] = []
       for (const method of methods) {
         const m = method.toUpperCase()
-        const { fullPath, routeKey, shadowed, withheld } = registerRoute(m, path, handler)
+        const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute(m, path, handler)
         if (withheld)
           continue
-        if (!shadowed)
+        if (!shadowed) {
           routeKeys.push(routeKey)
-        const wrappedHandler = createMiddlewareHandler(bunRouter, routeStates, routeKey, handler, csrfEnabled)
-        switch (m) {
-          case 'GET':
-            bunRouter.get(fullPath, wrappedHandler)
-            break
-          case 'POST':
-            bunRouter.post(fullPath, wrappedHandler)
-            break
-          case 'PUT':
-            bunRouter.put(fullPath, wrappedHandler)
-            break
-          case 'PATCH':
-            bunRouter.patch(fullPath, wrappedHandler)
-            break
-          case 'DELETE':
-            bunRouter.delete(fullPath, wrappedHandler)
-            break
-          case 'OPTIONS':
-            bunRouter.options(fullPath, wrappedHandler)
-            break
+          mountRouteHandler(m, fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
         }
       }
-      return createChainableRoute(routeStates, routeKeys[0] ?? '', routeKeys.length === 0, routeKeys.slice(1), instanceNamedRoutes)
+      return createChainableRoute(routeStates, routeKeys[0] ?? '', routeKeys.length === 0, routeKeys.slice(1), instanceNamedRoutes, currentGroupNamePrefix)
     },
 
     // Register a fallback handler invoked whenever no explicit route matches
@@ -6680,6 +8208,19 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       })
       bunRouter.get('/api/health/ready', ready)
       bunRouter.get('/api/health', ready)
+
+      // Fast `/up` liveness endpoint (Laravel 11/12 parity). Never clobbers a
+      // user-defined `GET /up` registered before or after `health()`.
+      const hasUpRoute = routeStates.has('GET:/up')
+        || bunRouter.routes.some(r => (r.method === 'GET' || r.method === 'ALL') && r.path === '/up')
+      if (!hasUpRoute) {
+        defaultUpHandlerRegistered = true
+        bunRouter.get('/up', (req: EnhancedRequest) => {
+          if (userUpHandler)
+            return userUpHandler(req)
+          return createFastUpResponse()
+        })
+      }
       // Internal route-introspection endpoint. Powers `buddy dev` route
       // listing on startup and future `buddy route:list` consumers.
       //
@@ -6820,6 +8361,115 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           )
         }
       })
+
+      // Interactive Scalar API Reference UI — shares the same authorization
+      // gate as /__openapi.json and /__routes, lazily importing @stacksjs/api
+      // so router startup never eagerly pulls in the API docs generator.
+      bunRouter.get('/docs/api', async (req: Request) => {
+        if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
+        try {
+          const { createApiDocsResponse } = await import('@stacksjs/api')
+          return createApiDocsResponse({ specUrl: '/__openapi.json' })
+        }
+        catch (err) {
+          return Response.json(
+            { error: 'API docs rendering failed', message: err instanceof Error ? err.message : String(err) },
+            { status: 500 },
+          )
+        }
+      })
+      return stacksRouter
+    },
+
+    imageTransform(prefix = '/_img', options: ImageTransformRouteOptions = {}) {
+      const normalizedPrefix = normalizeRoutePrefix(prefix, '/_img')
+      let cachedHandler: ((request: Request) => Promise<Response>) | undefined
+
+      const handleImageRequest = async (req: Request): Promise<Response> => {
+        if (!cachedHandler) {
+          const secret = options.secret ?? process.env.IMAGE_TRANSFORM_SECRET ?? process.env.APP_KEY ?? ''
+          if (!secret)
+            return new Response('Image transform signing secret is not configured', { status: 503 })
+
+          const imageSpec = '@stacksjs/image'
+          const imageMod = await import(imageSpec) as {
+            createImageTransformHandler: (opts: Record<string, unknown>) => (request: Request) => Promise<Response>
+          }
+
+          const resolveSource = options.resolveSource ?? (async (safePath: string) => {
+            const { Storage } = signedStorageModule ??= await import('@stacksjs/storage')
+            const adapter = options.disk ? Storage.disk(options.disk) : Storage.disk()
+            if (!await adapter.fileExists(safePath))
+              return null
+            const buf = await adapter.readToBuffer(safePath)
+            return new Uint8Array(buf)
+          })
+
+          cachedHandler = imageMod.createImageTransformHandler({
+            secret,
+            prefix: normalizedPrefix,
+            resolveSource,
+            ...(options.transform ? { transform: options.transform } : {}),
+            ...(options.cacheControl !== undefined ? { cacheControl: options.cacheControl } : {}),
+            ...(options.maxWidth !== undefined ? { maxWidth: options.maxWidth } : {}),
+            ...(options.maxHeight !== undefined ? { maxHeight: options.maxHeight } : {}),
+            ...(options.now ? { now: options.now } : {}),
+          })
+        }
+
+        return await cachedHandler(req)
+      }
+
+      bunRouter.get(`${normalizedPrefix}/*`, handleImageRequest)
+      return stacksRouter
+    },
+
+    tus(prefix = '/tus', options: TusRouteOptions = {}) {
+      const normalizedPrefix = normalizeRoutePrefix(prefix, '/tus')
+      let cachedHandler: ((request: Request) => Promise<Response>) | undefined
+
+      const handleTusRequest = async (req: Request): Promise<Response> => {
+        if (!cachedHandler) {
+          const storageSpec = '@stacksjs/storage'
+          const storageMod = await import(storageSpec) as {
+            createTusHandler: (opts?: Record<string, unknown>) => (request: Request) => Promise<Response>
+          }
+          cachedHandler = storageMod.createTusHandler({
+            ...options,
+            pathPrefix: options.pathPrefix ?? normalizedPrefix,
+          })
+        }
+        return await cachedHandler(req)
+      }
+
+      bunRouter.options(normalizedPrefix, handleTusRequest)
+      bunRouter.post(normalizedPrefix, handleTusRequest)
+      bunRouter.options(`${normalizedPrefix}/{id}`, handleTusRequest)
+      bunRouter.get(`${normalizedPrefix}/{id}`, handleTusRequest)
+      bunRouter.patch(`${normalizedPrefix}/{id}`, handleTusRequest)
+      bunRouter.delete(`${normalizedPrefix}/{id}`, handleTusRequest)
+      return stacksRouter
+    },
+
+    ohDearHealth(path = '/__ohdear', options: OhDearHealthRouteOptions = {}) {
+      const normalizedPath = normalizeRoutePrefix(path, '/__ohdear')
+
+      const handleOhDearRequest = async (req: Request): Promise<Response> => {
+        const healthSpec = '@stacksjs/health'
+        const healthMod = await import(healthSpec) as {
+          Health: { run: (opts?: Record<string, unknown>) => Promise<unknown> }
+          createOhDearHealthResponse: (report: unknown, opts?: { secret?: string, request?: Request }) => Response
+        }
+        const registry = options.registry ?? healthMod.Health
+        const report = await registry.run(options.runOptions)
+        const secret = options.secret ?? process.env.OHDEAR_HEALTH_CHECK_SECRET
+        return healthMod.createOhDearHealthResponse(report, {
+          ...(secret ? { secret } : {}),
+          request: req,
+        })
+      }
+
+      bunRouter.get(normalizedPath, handleOhDearRequest)
       return stacksRouter
     },
 
@@ -7390,6 +9040,21 @@ export interface StacksRouterInstance {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
     (path: string, handler: StacksHandler): ChainableRoute
   }
+  /** Register a GET route that renders a view template with optional data. */
+  view: (path: string, viewName: string, data?: Record<string, unknown>) => ChainableRoute
+  /** Register a route responding to all standard HTTP methods. */
+  any: {
+    <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
+    (path: string, handler: StacksHandler): ChainableRoute
+  }
+  /** Register a global regex constraint for a route parameter across all routes on this router. */
+  pattern: (param: string, regex: string | RegExp) => StacksRouterInstance
+  /** Register multiple global parameter regex constraints at once. */
+  patterns: (map: Record<string, string | RegExp>) => StacksRouterInstance
+  /** Group routes restricted to a hostname pattern (e.g. `'{tenant}.example.com'`). */
+  domain: (pattern: string, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
+  /** Group routes sharing a controller class, object, or action prefix. */
+  controller: (controller: ControllerReference, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
   /**
    * Send `from` to `to` (Laravel's `Route::redirect`), 302 unless a status is
    * given. In a root-mounted route file (`app/Routes.ts` `web`, or `prefix: ''`)
@@ -7415,6 +9080,14 @@ export interface StacksRouterInstance {
       middleware?: MiddlewareReference | MiddlewareReference[]
     },
   ) => StacksRouterInstance
+  /** Register API CRUD resource routes (index, store, show, update [PUT/PATCH], destroy). */
+  apiResource: (name: string, handler: string, options?: ResourceRouteOptions) => StacksRouterInstance
+  /** Register multiple API resources from a `{ [name]: handler }` map. */
+  apiResources: (map: Record<string, string>, options?: ResourceRouteOptions) => StacksRouterInstance
+  /** Register singleton resource routes without `{id}` (show, edit, update, optional creatable/destroyable). */
+  singleton: (name: string, handler: string, options?: SingletonRouteOptions) => StacksRouterInstance
+  /** Register API singleton resource routes without `{id}` or HTML form routes. */
+  apiSingleton: (name: string, handler: string, options?: SingletonRouteOptions) => StacksRouterInstance
   match: {
     <TPath extends string>(methods: string[], path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute
     (methods: string[], path: string, handler: StacksHandler): ChainableRoute
@@ -7434,6 +9107,12 @@ export interface StacksRouterInstance {
    */
   bind: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
   health: () => StacksRouterInstance
+  /** Lazily mount signed on-the-fly image transforms (`@stacksjs/image`) under `prefix` (default `'/_img'`). */
+  imageTransform: (prefix?: string, options?: ImageTransformRouteOptions) => StacksRouterInstance
+  /** Lazily mount tus 1.0.0 resumable uploads (`@stacksjs/storage`) under `prefix` (default `'/tus'`). */
+  tus: (prefix?: string, options?: TusRouteOptions) => StacksRouterInstance
+  /** Lazily mount the Oh Dear application health check endpoint (`@stacksjs/health`) at `path` (default `'/__ohdear'`). */
+  ohDearHealth: (path?: string, options?: OhDearHealthRouteOptions) => StacksRouterInstance
   use: (middleware: ActionHandler | BunMiddlewareHandler) => StacksRouterInstance
   register: (routePath: string, options?: { prefix?: string, middleware?: MiddlewareReference | MiddlewareReference[] }) => Promise<StacksRouterInstance>
   /**

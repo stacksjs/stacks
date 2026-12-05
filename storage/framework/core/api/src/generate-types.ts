@@ -4,11 +4,20 @@ import { resolve } from 'node:path'
 export interface SchemaObject {
   [key: string]: unknown
   $ref?: string
-  type?: string
+  type?: string | string[]
+  format?: string
+  pattern?: string
+  minLength?: number
+  maxLength?: number
+  minimum?: number
+  maximum?: number
+  minItems?: number
+  maxItems?: number
   nullable?: boolean
   readOnly?: boolean
   writeOnly?: boolean
   enum?: unknown[]
+  const?: unknown
   properties?: Record<string, SchemaObject>
   required?: string[]
   items?: SchemaObject
@@ -16,6 +25,11 @@ export interface SchemaObject {
   oneOf?: SchemaObject[]
   anyOf?: SchemaObject[]
   allOf?: SchemaObject[]
+  description?: string
+  example?: unknown
+  examples?: unknown[]
+  default?: unknown
+  contentMediaType?: string
 }
 
 export interface OpenApiReference { $ref: string }
@@ -52,7 +66,12 @@ export interface OpenApiPathItem {
   trace?: OpenApiOperation
 }
 export interface OpenApiDocument {
+  openapi?: string
+  jsonSchemaDialect?: string
+  servers?: Array<{ url: string, description?: string }>
+  tags?: Array<{ name: string, description?: string }>
   paths?: Record<string, OpenApiPathItem>
+  webhooks?: Record<string, OpenApiPathItem>
   components?: {
     schemas?: Record<string, SchemaObject>
     parameters?: Record<string, OpenApiParameter | OpenApiReference>
@@ -135,13 +154,7 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
     }
     // An enum still constrains nullable schemas: null must itself be an enum member.
     if (schema.enum?.length) return union(schema.enum.map(value => literal(value)))
-    let base: string | undefined
-    if (schema.type === 'string') base = schema.format === 'binary' ? 'Blob' : 'string'
-    else if (schema.type === 'number' || schema.type === 'integer') base = 'number'
-    else if (schema.type === 'boolean') base = 'boolean'
-    else if (schema.type === 'null') base = 'null'
-    else if (schema.type === 'array') base = `Array<${render(schema.items)}>`
-    else if (schema.type === 'object' || schema.properties || schema.additionalProperties !== undefined) {
+    const renderObjectShape = (): string => {
       const required = new Set(schema.required ?? [])
       const properties = Object.entries(schema.properties ?? {}).filter(([, value]) => {
         const resolved = value.$ref && options.document ? resolveOpenApiReference<SchemaObject>(value, options.document) : value
@@ -156,7 +169,27 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
         const index = union([extra, ...propertyTypes.map(field => field.type), ...(propertyTypes.some(field => field.optional) ? ['undefined'] : [])])
         fields.push(`[key: string]: ${index}`)
       }
-      base = fields.length ? `{ ${fields.join('; ')} }` : schema.additionalProperties === false ? 'Record<string, never>' : 'Record<string, unknown>'
+      return fields.length ? `{ ${fields.join('; ')} }` : schema.additionalProperties === false ? 'Record<string, never>' : 'Record<string, unknown>'
+    }
+    const renderSingleType = (singleType: string): string | undefined => {
+      if (singleType === 'string') return schema.format === 'binary' ? 'Blob' : 'string'
+      if (singleType === 'number' || singleType === 'integer') return 'number'
+      if (singleType === 'boolean') return 'boolean'
+      if (singleType === 'null') return 'null'
+      if (singleType === 'array') return `Array<${render(schema.items)}>`
+      if (singleType === 'object') return renderObjectShape()
+      return undefined
+    }
+    let base: string | undefined
+    if (Array.isArray(schema.type)) {
+      const variants = schema.type.map(renderSingleType).filter((t): t is string => t !== undefined)
+      if (variants.length) base = union(variants)
+    }
+    else if (typeof schema.type === 'string') {
+      base = renderSingleType(schema.type)
+    }
+    else if (schema.properties || schema.additionalProperties !== undefined) {
+      base = renderObjectShape()
     }
     const composed: string[] = []
     if (base) composed.push(base)
