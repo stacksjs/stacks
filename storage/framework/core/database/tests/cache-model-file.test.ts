@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'bun:test'
+import process from 'node:process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cacheModelFile } from '../src/drivers/helpers'
+
+// `cache/models` used to be written with `mkdir -p && cp`, and `cp` answers
+// "File exists" when another process creates the destination between its
+// check and its write. Two test files refreshing their databases at the same
+// moment made one of them fail in setup.
+describe('cacheModelFile', () => {
+  it('creates the directory, replaces an older copy and leaves no temporary files', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-cache-model-'))
+    try {
+      const source = join(root, 'Team.ts')
+      const destination = join(root, 'cache', 'models', 'Team.ts')
+      writeFileSync(source, 'export default { name: "Team" }\n')
+      cacheModelFile(source, destination)
+      writeFileSync(source, 'export default { name: "Team", attributes: {} }\n')
+      cacheModelFile(source, destination)
+      expect(readFileSync(destination, 'utf8')).toBe('export default { name: "Team", attributes: {} }\n')
+      expect(readdirSync(join(root, 'cache', 'models'))).toEqual(['Team.ts'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('lets many processes record the same model at once', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-cache-model-'))
+    try {
+      const source = join(root, 'PaymentMethod.ts')
+      const destination = join(root, 'cache', 'models', 'PaymentMethod.ts')
+      const body = `export default ${JSON.stringify({ attributes: Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`field${i}`, i])) })}\n`
+      writeFileSync(source, body)
+      const helpers = join(import.meta.dir, '../src/drivers/helpers.ts')
+      const script = `const { cacheModelFile } = await import(${JSON.stringify(helpers)}); for (let i = 0; i < 25; i++) cacheModelFile(${JSON.stringify(source)}, ${JSON.stringify(destination)})`
+      const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' }))
+      const results = await Promise.all(children.map(async child => ({ code: await child.exited, stderr: await new Response(child.stderr).text() })))
+      for (const result of results)
+        expect(result.code, result.stderr).toBe(0)
+      expect(readFileSync(destination, 'utf8')).toBe(body)
+      expect(readdirSync(join(root, 'cache', 'models'))).toEqual(['PaymentMethod.ts'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 60_000)
+})

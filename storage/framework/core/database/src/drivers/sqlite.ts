@@ -20,6 +20,7 @@ import { snakeCase } from '@stacksjs/strings'
 // barrel — see `./helpers.ts` for the cycle-deadlock rationale.
 import {
   arrangeColumns,
+  cacheModelFile,
   checkPivotMigration,
   deleteFrameworkModels,
   deleteMigrationFiles,
@@ -33,6 +34,7 @@ import {
   pluckChanges,
 } from './helpers'
 import { dropCommonTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function resetSqliteDatabase(): Promise<Result<string, never>> {
   await deleteFrameworkModels()
@@ -96,6 +98,7 @@ export async function dropSqliteTables(): Promise<void> {
   finally {
     await db.unsafe('PRAGMA foreign_keys = ON').execute()
   }
+  await dropRemainingTables('sqlite')
 }
 
 /** The SQLite file the configured connection uses, which is the one a reset must act on. */
@@ -138,7 +141,7 @@ export async function generateSqliteMigration(modelPath: string): Promise<void> 
   }
 
   // store the fields of the model to a file
-  await Bun.$`mkdir -p ${path.frameworkPath('cache/models')} && cp ${modelPath} ${copiedModelPath}`
+  cacheModelFile(modelPath, copiedModelPath)
 
   // if the fields have changed, we need to create a new update migration
   // if the fields have not changed, we need to migrate the table
@@ -175,7 +178,7 @@ export async function copyModelFiles(modelPath: string): Promise<void> {
   }
 
   // store the fields of the model to a file
-  await Bun.$`mkdir -p ${path.frameworkPath('cache/models')} && cp ${modelPath} ${copiedModelPath}`
+  cacheModelFile(modelPath, copiedModelPath)
 }
 
 async function createTableMigration(modelPath: string) {

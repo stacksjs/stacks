@@ -2,7 +2,7 @@
   "name": "@stacksjs/testing",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.792",
+  "version": "0.75.797",
   "description": "The Stacks way of testing.",
   "author": "Chris Breuer",
   "contributors": [
@@ -111,7 +111,7 @@
     "very-happy-dom": "^0.4.2"
   },
   "devDependencies": {
-    "@dtsx/dtsx": "^0.11.56",
+    "@dtsx/dtsx": "^0.11.57",
     "better-dx": "^0.2.42"
   }
 }

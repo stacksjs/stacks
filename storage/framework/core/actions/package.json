@@ -2,7 +2,7 @@
   "name": "@stacksjs/actions",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.792",
+  "version": "0.75.797",
   "description": "The Stacks actions.",
   "author": "Chris Breuer",
   "contributors": [
@@ -76,7 +76,7 @@
     "@stacksjs/charts": "workspace:*",
     "@stacksjs/build": "workspace:*",
     "@stacksjs/bumpx": "^0.2.32",
-    "@stacksjs/bunpress": "^0.2.36",
+    "@stacksjs/bunpress": "^0.2.38",
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/cloud": "workspace:*",
     "@stacksjs/cms": "workspace:*",

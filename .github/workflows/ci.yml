@@ -448,7 +448,7 @@ jobs:
         with:
           version: '0.11.231'
           install: 'false'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org ffmpeg.org@9.0.2'
+          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org ffmpeg.org@9.0.2 zsh.sourceforge.io@5.9.0'
           services: postgres@17.11 mysql@26.7.0 redis@8.8.0 dynamodb@3.3.0
 
       - name: Use cached node_modules

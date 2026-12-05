@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import * as net from 'node:net'
 import { tmpdir } from 'node:os'
@@ -178,6 +178,18 @@ describe('edge origin-request handler edge cases', () => {
 })
 
 describe('cloud helpers edge cases', () => {
+  // AWS_REGION outranks the config's regions by design; a runner or an
+  // earlier test that sets it would decide the region these cases assert.
+  let awsRegion: string | undefined
+  beforeEach(() => {
+    awsRegion = process.env.AWS_REGION
+    delete process.env.AWS_REGION
+  })
+  afterEach(() => {
+    if (awsRegion === undefined) delete process.env.AWS_REGION
+    else process.env.AWS_REGION = awsRegion
+  })
+
   it('prevents prototype pollution and Object.prototype property lookup in applyPurchaseFlags', () => {
     const base = purchaseOptionsFromContactInfo({
       firstName: 'Ada',

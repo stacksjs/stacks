@@ -7,7 +7,8 @@ it('keeps deployment credentials out of an explicitly isolated runtime environme
     website: { port: 3200, env: { APP_NAME: 'LSU website' } },
   }, { HCLOUD_TOKEN: 'provider-secret', CLOUDFLARE_API_TOKEN: 'dns-secret', APP_KEY: 'website-key', PORT: '3000' })
   expect(sites.training.env).toEqual({ APP_NAME: 'LSU', DB_PASSWORD: 'own-db' })
-  expect(sites.website.env.HCLOUD_TOKEN).toBe('provider-secret')
+  // The inheriting site gets the app's config and none of the deploy's own credentials.
+  expect(sites.website.env).toEqual({ APP_KEY: 'website-key', APP_NAME: 'LSU website' })
   expect(sites.website.env.PORT).toBeUndefined()
 })
 

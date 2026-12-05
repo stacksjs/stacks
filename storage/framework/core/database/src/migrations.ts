@@ -63,6 +63,7 @@ import { migrateNewsletterTables } from './newsletter-tables'
 import { ensureNotificationForeignKeys, migrateNotificationTables, notificationTablePreflight } from './notification-tables'
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { AUTH_TABLES } from './auth-tables'
+import { dropRemainingTables } from './drop-remaining-tables'
 import { migrateWebhookTables, WEBHOOK_TABLES } from './webhook-tables'
 import { migrateFrameworkFeatureTables } from './feature-tables'
 import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
@@ -2565,6 +2566,12 @@ export async function resetDatabase(): Promise<Result<string, Error>> {
       await qbResetDatabase(defaultsDir, { dialect, preserveMigrationState: true })
     else
       log.debug(`No framework default models directory at ${defaultsDir}; skipping.`)
+
+    // Every list above comes from the framework or the models. A table only a
+    // migration creates (a hand-written `usage_counters`, a service table, an
+    // FTS index) survived them, and the replay's `CREATE TABLE IF NOT EXISTS`
+    // then kept its rows: `fresh` reported success over the old data.
+    await dropRemainingTables(dialect)
 
     // Postgres enum types outlive the tables that used them: `DROP TABLE`
     // leaves the type behind, and the replay that follows tries to create it

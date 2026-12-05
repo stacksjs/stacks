@@ -6,12 +6,17 @@
  * initialises the test environment.
  */
 
-// Env vars that config reads at module-evaluation time
+// Env vars that config reads at module-evaluation time.
 if (!Bun.env.STRIPE_SECRET_KEY)
   Bun.env.STRIPE_SECRET_KEY = 'sk_test_fake_key_for_testing'
 
-import { applyRuntimeDirectoryEnv } from '@stacksjs/path'
-import { bootTestEnvironment } from '@stacksjs/testing'
+// Loaded with import(), not `import` statements: those are hoisted above the
+// assignment, so @stacksjs/config (which @stacksjs/testing pulls in) was
+// evaluated with the key still empty. Whether that mattered depended on load
+// timing: a lone file saw the key, but under `bun test --isolate` (how
+// `buddy test` runs) every file after the first read an empty one.
+const { applyRuntimeDirectoryEnv } = await import('@stacksjs/path')
+const { bootTestEnvironment } = await import('@stacksjs/testing')
 
 // The suite does not go through the preloader, so point stx and ts-cloud at
 // `storage/` here too. Without it a test that renders a template or touches a

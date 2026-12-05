@@ -19,6 +19,7 @@ import { plural, snakeCase } from '@stacksjs/strings'
 // barrel — see `./helpers.ts` for the cycle-deadlock rationale.
 import {
   arrangeColumns,
+  cacheModelFile,
   checkPivotMigration,
   deleteFrameworkModels,
   deleteMigrationFiles,
@@ -33,6 +34,7 @@ import {
 } from './helpers'
 
 import { dropCommonTables, dropMigrationTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function dropPostgresTables(): Promise<void> {
   const tables = await fetchPostgresTables()
@@ -48,6 +50,8 @@ export async function dropPostgresTables(): Promise<void> {
     const pivotTables = await getPivotTables(userModelPath, userModel)
     for (const pivotTable of pivotTables) await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}" CASCADE`).execute()
   }
+
+  await dropRemainingTables('postgres')
 }
 
 
@@ -117,7 +121,7 @@ export async function generatePostgresMigration(modelPath: string): Promise<void
   }
 
   // store the fields of the model to a file
-  await Bun.$`mkdir -p ${path.frameworkPath('cache/models')} && cp ${modelPath} ${copiedModelPath}`
+  cacheModelFile(modelPath, copiedModelPath)
 
   // if the fields have changed, we need to create a new update migration
   // if the fields have not changed, we need to migrate the table

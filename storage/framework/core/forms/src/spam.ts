@@ -96,8 +96,11 @@ export function checkSubmissionSpam(signals: SpamSignals, policy: SpamPolicy = {
 
 /** Resolve the HMAC signing secret from an explicit argument, config.app.key, or APP_KEY. */
 export function resolveFormSigningSecret(secret?: string): string {
+  // An unset APP_KEY reaches config as '', which `??` would keep: a blank
+  // configured key counts as no key, so the environment is still consulted.
+  const fromConfig = (config as { app?: { key?: string } }).app?.key
   const configured = secret
-    ?? (config as { app?: { key?: string } }).app?.key
+    ?? (typeof fromConfig === 'string' && fromConfig.trim() !== '' ? fromConfig : undefined)
     ?? process.env.APP_KEY
   if (!configured || typeof configured !== 'string' || configured.trim() === '')
     throw new Error('[forms] Signing secret is required (pass secret or configure APP_KEY)')

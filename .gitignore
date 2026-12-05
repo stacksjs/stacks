@@ -196,6 +196,7 @@ storage/framework/core/defaults/*
 # Migrations are source: re-included so a machine-wide `*.sql` ignore (common,
 # to keep dumps out of repos) cannot silently leave one out of a commit.
 !database/migrations/*.sql
+!storage/framework/defaults/database/migrations/*.sql
 database/migrations/*.sql.unsupported
 database/migrations/*.sql.disabled
 database/migrations/*.sql.ungated

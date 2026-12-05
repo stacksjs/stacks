@@ -389,6 +389,34 @@ export interface CloudOptions {
    */
   tenants: string[]
 
+  /**
+   * Keys of `.env.<environment>` that the deploy uses and the server must
+   * never receive.
+   *
+   * `buddy deploy` ships the decrypted env file as each site's `.env`, minus a
+   * built-in list of the credentials only the deploy itself reads: the SSH
+   * identity (`DEPLOY_SSH_KEY`), the cloud provider tokens (`HCLOUD_TOKEN`,
+   * `FLY_API_TOKEN`) and the DNS provider keys (Porkbun, Cloudflare, GoDaddy).
+   * The full list is `DEPLOY_ONLY_ENV_KEYS` in `buddy/src/deploy-only-env.ts`.
+   *
+   * ```ts
+   * deployOnlyEnv: {
+   *   keys: ['SENTRY_RELEASE_TOKEN'],  // also held back
+   *   keep: ['CLOUDFLARE_API_TOKEN'],  // built-in, but this app calls the API at run time
+   * }
+   * ```
+   *
+   * A bare array is shorthand for `{ keys }`. AWS credentials are not built
+   * in, because the running app sends mail and reads buckets with them; name
+   * them in `keys` when yours are used by the deploy alone.
+   */
+  deployOnlyEnv: string[] | {
+    /** More keys to keep off the server. */
+    keys?: string[]
+    /** Built-in deploy-only keys this app's running code needs after all. */
+    keep?: string[]
+  }
+
   infrastructure: InfrastructureOptions
   cdn: any
   api: any

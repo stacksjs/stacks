@@ -25,6 +25,7 @@ import { snakeCase } from '@stacksjs/strings'
 // barrel — see `./helpers.ts` for the cycle-deadlock rationale.
 import {
   arrangeColumns,
+  cacheModelFile,
   checkPivotMigration,
   deleteFrameworkModels,
   deleteMigrationFiles,
@@ -40,6 +41,7 @@ import {
 } from './helpers'
 
 import { dropCommonTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function resetMysqlDatabase(): Promise<Result<string, never>> {
   await dropMysqlTables()
@@ -77,6 +79,9 @@ export async function dropMysqlTables(): Promise<void> {
       await db.unsafe(`DROP TABLE IF EXISTS \`${pivotTable.table}\``).execute()
     }
   }
+
+
+  await dropRemainingTables('mysql')
 }
 
 export async function generateMysqlMigration(modelPath: string): Promise<void> {
@@ -109,7 +114,7 @@ export async function generateMysqlMigration(modelPath: string): Promise<void> {
   }
 
   // store the fields of the model to a file
-  await Bun.$`mkdir -p ${path.frameworkPath('cache/models')} && cp ${modelPath} ${copiedModelPath}`
+  cacheModelFile(modelPath, copiedModelPath)
 
   // if the fields have changed, we need to create a new update migration
   // if the fields have not changed, we need to migrate the table

@@ -21,6 +21,7 @@
 
 import type { DateValidatorType, EnumValidatorType, NumberValidatorType, StringValidatorType, ValidationType } from '@stacksjs/ts-validation'
 import type { Attribute, AttributesElements, Model } from '@stacksjs/types'
+import process from 'node:process'
 import { log } from '@stacksjs/logging'
 // These helpers read a model definition to derive a table name; they live in
 // `@stacksjs/model-meta`, which depends on nothing that leads back here.
@@ -53,6 +54,29 @@ export async function deleteMigrationFiles(): Promise<void> {
           await Bun.$`rm ${migrationPath}`
       }
     }
+  }
+}
+
+/**
+ * Record a model file in `cache/models`, the snapshot later runs compare its
+ * fields against.
+ *
+ * This used to shell out to `mkdir -p && cp`, and `cp` refuses with "File
+ * exists" when another process creates the same destination between its
+ * check and its write: two test files refreshing their databases at once made
+ * one of them fail in setup. Copying to a private temporary name and renaming
+ * it over the destination is atomic, so concurrent writers both succeed and a
+ * reader never sees half a file.
+ */
+export function cacheModelFile(modelPath: string, copiedModelPath: string): void {
+  fs.mkdirSync(path.dirname(copiedModelPath), { recursive: true })
+  const temporary = `${copiedModelPath}.${process.pid}.${crypto.randomUUID()}.tmp`
+  try {
+    fs.copyFileSync(modelPath, temporary)
+    fs.renameSync(temporary, copiedModelPath)
+  }
+  finally {
+    fs.rmSync(temporary, { force: true })
   }
 }
 
