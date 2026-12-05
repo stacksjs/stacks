@@ -46,7 +46,7 @@ userEventsPath()                   // ~/app/Events.ts
 ```typescript
 actionsPath()                      // ~/storage/framework/core/actions
 buddyPath()                        // ~/storage/framework/core/buddy
-runtimePath()                      // ~/storage/framework/buddy (Buddy output)
+runtimePath()                      // ~/storage/framework/runtime (runtime state)
 buildPath()                        // ~/storage/framework/core/build
 cachePath()                        // ~/storage/framework/core/cache (package source, not cache data)
 cloudPath()                        // ~/storage/framework/core/cloud (package source)

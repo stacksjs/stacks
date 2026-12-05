@@ -1,4 +1,4 @@
-import type { EmailMessage } from '@stacksjs/types'
+import type { SendEmailPayload } from '@stacksjs/email'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
@@ -16,10 +16,6 @@ import { Job } from '@stacksjs/queue'
  * registered transport — preserves the driver the producer chose at
  * dispatch time even if the worker process inherits a different default.
  */
-interface SendEmailPayload {
-  message: EmailMessage
-  driver?: string
-}
 
 export default new Job({
   name: 'SendEmail',
