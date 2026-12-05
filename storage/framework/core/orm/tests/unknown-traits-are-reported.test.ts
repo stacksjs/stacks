@@ -84,10 +84,11 @@ describe('defineModel', () => {
         const source = readFileSync(p, 'utf8')
           // Prose in a docblock is not a read.
           .split('\n').filter(line => !/^\s*(\*|\/\/)/.test(line)).join('\n')
-        // `traits.join(', ')` is an array method on a local of that name, and
-        // `types/traits.d.ts` is a filename. Neither is a trait read.
+        // `traits.join(', ')` is an array method on a local of that name,
+        // `info.traits.length` is the size of such a list, and
+        // `types/traits.d.ts` is a filename. None is a trait read.
         for (const match of source.matchAll(/traits\??\.\??([a-zA-Z_]\w*)(.?)/g)) {
-          if (match[2] === '(' || match[1] === 'd')
+          if (match[2] === '(' || match[1] === 'd' || match[1] === 'length')
             continue
           read.add(match[1])
         }

@@ -512,7 +512,9 @@ describe('routeShape (user routes win regardless of parameter NAME) (#2224)', ()
 describe('isUniqueViolation', () => {
   it('is true for the dialect-specific duplicate shapes', () => {
     expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT_UNIQUE' })).toBe(true)
-    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT' })).toBe(true)
+    // The generic code is also a CHECK or FOREIGN KEY refusal: only the unique one counts.
+    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT', message: 'UNIQUE constraint failed: users.email' })).toBe(true)
+    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT', message: 'CHECK constraint failed: age' })).toBe(false)
     expect(isUniqueViolation({ errno: 1062 })).toBe(true)
     expect(isUniqueViolation({ code: '23505' })).toBe(true)
   })
