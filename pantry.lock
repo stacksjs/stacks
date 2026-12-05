@@ -152,7 +152,7 @@
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/build": "workspace:*",
         "@stacksjs/bumpx": "^0.2.32",
-        "@stacksjs/bunpress": "^0.2.36",
+        "@stacksjs/bunpress": "^0.2.38",
         "@stacksjs/charts": "workspace:*",
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/cloud": "workspace:*",
@@ -781,7 +781,7 @@
       "name": "@stacksjs/docs",
       "version": "0.75.795",
       "dependencies": {
-        "@stacksjs/bunpress": "^0.2.36",
+        "@stacksjs/bunpress": "^0.2.38",
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/orm": "workspace:*",
@@ -1595,7 +1595,7 @@
       "name": "@stacksjs/types",
       "version": "0.75.795",
       "dependencies": {
-        "@stacksjs/bunpress": "^0.2.36",
+        "@stacksjs/bunpress": "^0.2.38",
         "@stacksjs/clapp": "^0.2.17",
         "@stacksjs/events": "workspace:*",
         "@stacksjs/hq": "workspace:*",

@@ -17,7 +17,67 @@ import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { ChromeLaunchError } from '@stacksjs/testing/browser'
 import { version as generatorVersion } from '../package.json'
 
-export interface ScreenshotViewport { name: string, width: number, height: number }
+export type ScreenshotDeviceKind = 'desktop' | 'laptop' | 'tablet' | 'mobile' | 'ios' | 'android' | 'macos'
+export type ScreenshotColorScheme = 'light' | 'dark'
+export interface ScreenshotViewport {
+  name: string
+  width: number
+  height: number
+  /** Readable device/viewport label shown in documentation (e.g. "Desktop", "Tablet", "Mobile"). */
+  label?: string
+  /** Device form factor used for hardware/browser framing and grouping in documentation. */
+  device?: ScreenshotDeviceKind
+  /** Optional color scheme emulation (`light` or `dark`). */
+  colorScheme?: ScreenshotColorScheme
+  /** Optional device pixel ratio (1 to 3). */
+  scale?: number
+  /** Emulate mobile touch/viewport metrics when using Chrome. */
+  mobile?: boolean
+}
+
+const VALID_DEVICES = new Set<ScreenshotDeviceKind>(['desktop', 'laptop', 'tablet', 'mobile', 'ios', 'android', 'macos'])
+
+/** Infer a device form factor when a viewport omits `device`. */
+export function inferScreenshotDevice(viewport: Pick<ScreenshotViewport, 'name' | 'width' | 'device'>): ScreenshotDeviceKind {
+  if (viewport.device && VALID_DEVICES.has(viewport.device)) return viewport.device
+  const lower = viewport.name.toLowerCase()
+  if (lower.includes('ios') || lower.includes('iphone')) return 'ios'
+  if (lower.includes('android') || lower.includes('pixel')) return 'android'
+  if (lower.includes('macos') || lower.includes('macbook')) return 'macos'
+  if (lower.includes('tablet') || lower.includes('ipad')) return 'tablet'
+  if (lower.includes('mobile') || lower.includes('phone')) return 'mobile'
+  if (lower.includes('laptop')) return 'laptop'
+  if (viewport.width <= 480) return 'mobile'
+  if (viewport.width <= 1024) return 'tablet'
+  return 'desktop'
+}
+
+/** Standard viewport presets covering desktop, laptop, tablet, mobile, and dark-mode captures. */
+export const deviceViewports = {
+  desktop: { name: 'desktop', label: 'Desktop', device: 'desktop', width: 1440, height: 900, colorScheme: 'light' },
+  laptop: { name: 'laptop', label: 'Laptop', device: 'laptop', width: 1280, height: 800, colorScheme: 'light' },
+  tablet: { name: 'tablet', label: 'Tablet', device: 'tablet', width: 820, height: 1180, colorScheme: 'light', mobile: true },
+  mobile: { name: 'mobile', label: 'Mobile', device: 'mobile', width: 390, height: 844, colorScheme: 'light', mobile: true },
+  desktopDark: { name: 'desktop-dark', label: 'Desktop (Dark)', device: 'desktop', width: 1440, height: 900, colorScheme: 'dark' },
+  tabletDark: { name: 'tablet-dark', label: 'Tablet (Dark)', device: 'tablet', width: 820, height: 1180, colorScheme: 'dark', mobile: true },
+  mobileDark: { name: 'mobile-dark', label: 'Mobile (Dark)', device: 'mobile', width: 390, height: 844, colorScheme: 'dark', mobile: true },
+} as const satisfies Record<string, ScreenshotViewport>
+
+/** Convenience helper returning a multi-device viewport matrix for full responsive coverage. */
+export function allDeviceViewports(options: { includeDark?: boolean, includeLaptop?: boolean, includeTabletDark?: boolean } = {}): ScreenshotViewport[] {
+  const list: ScreenshotViewport[] = [
+    { ...deviceViewports.desktop },
+    ...(options.includeLaptop ? [{ ...deviceViewports.laptop }] : []),
+    { ...deviceViewports.tablet },
+    { ...deviceViewports.mobile },
+  ]
+  if (options.includeDark) {
+    list.push({ ...deviceViewports.desktopDark })
+    if (options.includeTabletDark) list.push({ ...deviceViewports.tabletDark })
+    list.push({ ...deviceViewports.mobileDark })
+  }
+  return list
+}
 export interface ScreenshotContext {
   view: Bun.WebView
   baseUrl: string
@@ -171,6 +231,14 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
   for (const viewport of config.viewports ?? defaults) {
     if (!safeName(viewport.name) || viewportNames.has(viewport.name) || ![viewport.width, viewport.height].every(value => Number.isInteger(value) && value >= 200 && value <= 7680))
       throw new Error('Viewports need unique safe names and integer dimensions from 200 to 7680')
+    if (viewport.device !== undefined && !VALID_DEVICES.has(viewport.device))
+      throw new Error(`Unknown viewport device kind: ${String(viewport.device)}`)
+    if (viewport.colorScheme !== undefined && viewport.colorScheme !== 'light' && viewport.colorScheme !== 'dark')
+      throw new Error(`Invalid viewport colorScheme: ${String(viewport.colorScheme)}`)
+    if (viewport.scale !== undefined && (!Number.isFinite(viewport.scale) || viewport.scale < 1 || viewport.scale > 3))
+      throw new Error(`Viewport scale must be between 1 and 3: ${viewport.name}`)
+    if (viewport.mobile !== undefined && typeof viewport.mobile !== 'boolean')
+      throw new Error(`Viewport mobile flag must be a boolean: ${viewport.name}`)
     viewportNames.add(viewport.name)
   }
   if (!viewportNames.size) throw new Error('At least one viewport is required')
@@ -268,10 +336,43 @@ async function captureProfile(configFile: string, profile: string, options: Scre
             const concrete = { ...page, path }
             const context: ScreenshotContext = { view: view!, baseUrl: config.baseUrl, profile, viewport, page: concrete }
             result.path = target.pathname
+            phase = 'emulating the device and color scheme'
+            let cdpEmulatedColorScheme = false
+            const cdpCall = typeof (view as unknown as { cdp?: (method: string, params?: Record<string, unknown>) => Promise<unknown> }).cdp === 'function'
+              ? (method: string, params?: Record<string, unknown>) => (view as unknown as { cdp: (method: string, params?: Record<string, unknown>) => Promise<unknown> }).cdp(method, params)
+              : undefined
+            if (cdpCall && (viewport.scale !== undefined || viewport.mobile !== undefined)) {
+              try {
+                await cdpCall('Emulation.setDeviceMetricsOverride', {
+                  width: viewport.width,
+                  height: viewport.height,
+                  deviceScaleFactor: viewport.scale ?? 1,
+                  mobile: Boolean(viewport.mobile),
+                })
+              }
+              catch { /* WebKit and non-CDP views keep their configured viewport size. */ }
+            }
+            if (cdpCall && viewport.colorScheme) {
+              try {
+                await cdpCall('Emulation.setEmulatedMedia', {
+                  features: [{ name: 'prefers-color-scheme', value: viewport.colorScheme }],
+                })
+                cdpEmulatedColorScheme = true
+              }
+              catch { /* Fall back to DOM color-scheme attributes after navigation. */ }
+            }
             phase = 'preparing the review profile'
             await config.profiles?.[profile]?.prepare?.(context)
             phase = 'opening the screen'
             await view!.navigate(new URL(concrete.path, config.baseUrl).href)
+            if (viewport.colorScheme && !cdpEmulatedColorScheme) {
+              await view!.evaluate(`(() => {
+                const scheme = ${JSON.stringify(viewport.colorScheme)};
+                document.documentElement.style.colorScheme = scheme;
+                document.documentElement.setAttribute('data-theme', scheme);
+                document.documentElement.classList.toggle('dark', scheme === 'dark');
+              })()`)
+            }
             phase = 'checking the document HTTP status'
             const httpStatus = Number(await view!.evaluate(`performance.getEntriesByType('navigation')[0]?.responseStatus || 0`))
             if (Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599) {
@@ -466,13 +567,13 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     try {
       if (options.publish !== false && coversInventory(report)) {
         if (config.film) report.films = await filmScreenshots(output, report.results, config.viewports ?? defaults, config.film === true ? {} : config.film, config.backend)
-        if (config.docs) report.docsPage = await writeScreensPage(root, report, config.docs)
+        if (config.docs) report.docsPage = await writeScreensPage(root, report, { ...config.docs, outDir: options.outDir ?? config.outDir })
       }
     }
     catch (error) { publishing = error }
     await Bun.write(join(output, 'manifest.json.tmp'), `${JSON.stringify(report, null, 2)}\n`)
     await rename(join(output, 'manifest.json.tmp'), join(output, 'manifest.json'))
-    const escape = (value: string): string => value.replace(/[\\`*_[\]<>]/g, '\\$&').replaceAll('\n', ' ')
+    const escape = (value: string): string => value.replace(/[\\`*_[\]<>]/g, '\\$&').replaceAll('\n', ' ').replace(/\bhttps?:\/\/[^\s)<>]*[^\s)<>.,;:!?]/g, url => `<${url}>`)
     const gallery = ['# Screen captures', '', `Generated from the explicit screen inventory with @stacksjs/docs ${generatorVersion}. Review the images before publishing.`, '']
     for (const result of report.results) {
       gallery.push(`## ${escape(result.title)} (${result.profile}, ${result.viewport.name})`, '', escape(result.description), '', ...(result.reason ? [escape(result.reason), ''] : []), result.status === 'captured' ? `![${escape(result.title)}](${result.file})` : `**${result.status}:** ${escape(result.error ?? 'No image')}`, '')
@@ -512,7 +613,7 @@ export async function publishScreenshots(options: Pick<ScreenshotOptions, 'confi
   delete report.films
   delete report.docsPage
   if (config.film) report.films = await filmScreenshots(output, report.results, config.viewports ?? defaults, config.film === true ? {} : config.film, config.backend)
-  if (config.docs) report.docsPage = await writeScreensPage(root, report, config.docs)
+  if (config.docs) report.docsPage = await writeScreensPage(root, report, { ...config.docs, outDir: options.outDir ?? config.outDir })
   await Bun.write(join(output, 'manifest.json.tmp'), `${JSON.stringify(report, null, 2)}\n`)
   await rename(join(output, 'manifest.json.tmp'), file)
   return report

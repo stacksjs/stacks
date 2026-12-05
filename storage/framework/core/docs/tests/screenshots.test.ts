@@ -3,7 +3,8 @@ import { lstat, mkdtemp, mkdir, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { captureWorkerTempTemplate } from '../src/capture-browser'
-import { captureScreenshots, publishScreenshots, type ScreenshotConfig, validateScreenshotConfig } from '../src/screenshots'
+import { allDeviceViewports, captureScreenshots, deviceViewports, inferScreenshotDevice, publishScreenshots, type ScreenshotConfig, validateScreenshotConfig } from '../src/screenshots'
+import { renderScreensPage } from '../src/screenshot-publish'
 
 const roots: string[] = []
 afterAll(async () => { for (const root of roots) await rm(root, { recursive: true, force: true }) })
@@ -326,3 +327,62 @@ test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' 
   }
   finally { server.stop(true) }
 }, 120_000)
+
+describe('multi-device viewports and BunPress gallery rendering', () => {
+  test('provides multi-device presets, infers device form factors, and validates viewport metadata', async () => {
+    const viewports = allDeviceViewports({ includeDark: true })
+    expect(viewports.map(v => v.name)).toEqual(['desktop', 'tablet', 'mobile', 'desktop-dark', 'mobile-dark'])
+    expect(inferScreenshotDevice({ name: 'desktop', width: 1440 })).toBe('desktop')
+    expect(inferScreenshotDevice({ name: 'ipad-pro', width: 1024 })).toBe('tablet')
+    expect(inferScreenshotDevice({ name: 'iphone-16', width: 390 })).toBe('ios')
+    expect(inferScreenshotDevice({ name: 'pixel-9', width: 412 })).toBe('android')
+    expect(inferScreenshotDevice({ name: 'custom-narrow', width: 375 })).toBe('mobile')
+
+    const valid = config()
+    valid.viewports = [deviceViewports.desktop, deviceViewports.tablet, deviceViewports.mobile, deviceViewports.desktopDark]
+    await validateScreenshotConfig(valid)
+
+    const badScheme = config()
+    badScheme.viewports = [{ name: 'desktop', width: 1440, height: 900, colorScheme: 'sepia' as any }]
+    await expect(validateScreenshotConfig(badScheme)).rejects.toThrow('colorScheme')
+
+    const badScale = config()
+    badScale.viewports = [{ name: 'desktop', width: 1440, height: 900, scale: 5 }]
+    await expect(validateScreenshotConfig(badScale)).rejects.toThrow('scale')
+  })
+
+  test('renders a BunPress-framed multi-device gallery with filters, themes, films, and autolinked exclusions', () => {
+    const page = renderScreensPage({
+      generatorVersion: '0.75.796',
+      inventory: [
+        { id: 'index', title: 'Home', path: '/', sources: ['resources/views/index.stx'] },
+        { id: 'admin', title: 'Admin', path: '/admin', sources: ['resources/views/admin.stx'], skip: 'Hosted separately at https://ops.example.test/admin.' },
+      ],
+      results: [
+        { id: 'index', profile: 'guest', viewport: deviceViewports.desktop, title: 'Home', description: 'Storefront home.', path: '/', status: 'captured', file: 'index/guest-desktop.png', sha256: 'a'.repeat(64) },
+        { id: 'index', profile: 'guest', viewport: deviceViewports.tablet, title: 'Home', description: 'Storefront home.', path: '/', status: 'captured', file: 'index/guest-tablet.png', sha256: 'b'.repeat(64) },
+        { id: 'index', profile: 'guest', viewport: deviceViewports.mobile, title: 'Home', description: 'Storefront home.', path: '/', status: 'captured', file: 'index/guest-mobile.png', sha256: 'c'.repeat(64) },
+        { id: 'index', profile: 'guest', viewport: deviceViewports.desktopDark, title: 'Home', description: 'Storefront home.', path: '/', status: 'captured', file: 'index/guest-desktop-dark.png', sha256: 'd'.repeat(64) },
+      ],
+      films: [
+        { viewport: 'desktop', file: 'film-desktop.mp4', sha256: 'e'.repeat(64), screens: 1, seconds: 2, label: 'Desktop', device: 'desktop', width: 1440, height: 900, colorScheme: 'light' },
+      ],
+    }, { page: 'docs/screens.md', base: '/screens', outDir: 'docs/public/screens', title: 'Every Screen' })
+
+    expect(page).toContain('data-bp-screens-gallery')
+    expect(page).toContain('data-bp-filter-viewport="tablet"')
+    expect(page).toContain('data-bp-filter-scheme="dark"')
+    expect(page).toContain('data-device="desktop"')
+    expect(page).toContain('data-device="tablet"')
+    expect(page).toContain('data-device="mobile"')
+    expect(page).toContain('data-scheme="dark"')
+    expect(page).toContain('data-file-path="docs/public/screens/index/guest-mobile.png"')
+    expect(page).toContain('class="bp-device-chrome"')
+    expect(page).toContain('class="bp-device-notch"')
+    expect(page).toContain('class="bp-device-homebar"')
+    expect(page).toContain('src="/screens/film-desktop.mp4"')
+    expect(page).toContain('<https://ops.example.test/admin>.')
+    expect(page).not.toContain('—')
+    expect(page).not.toContain('–')
+  })
+})
