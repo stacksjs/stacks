@@ -158,6 +158,11 @@ export async function verifySignedCookie(
   if (!rawValue || !providedMac || providedMac.length !== 32) {
     return null
   }
+  // Enforce canonical base64url encoding so flipped trailing padding bits
+  // (e.g. 'A' -> 'B' in the 43rd char of a 32-byte MAC) are rejected.
+  if (toBase64Url(providedMac) !== encodedMac || toBase64Url(rawValue) !== encodedValue) {
+    return null
+  }
 
   const value = rawValue.toString('utf8')
   const candidateKeys = resolveCandidateKeys(options)
@@ -223,8 +228,12 @@ export async function decryptCookie(
     return null
   }
 
-  const payload = fromBase64Url(encryptedValue.slice(COOKIE_ENC_PREFIX.length))
+  const encodedPayload = encryptedValue.slice(COOKIE_ENC_PREFIX.length)
+  const payload = fromBase64Url(encodedPayload)
   if (!payload || payload.length < SALT_BYTES + IV_BYTES + GCM_TAG_BYTES) {
+    return null
+  }
+  if (toBase64Url(payload) !== encodedPayload) {
     return null
   }
 
@@ -287,6 +296,15 @@ function splitSetCookie(header: string): { name: string, value: string, attribut
   return { name, value, attributes }
 }
 
+// eslint-disable-next-line no-control-regex
+const UNSAFE_COOKIE_HEADER_VALUE_RE = /[;\r\n\x00-\x1f\x7f]/
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CONTROL_CHAR_RE = /[\r\n\x00-\x1f\x7f]/
+
+function isSafeCookieHeaderValue(value: string): boolean {
+  return !UNSAFE_COOKIE_HEADER_VALUE_RE.test(value)
+}
+
 /**
  * Create HTTP middleware that transparently decrypts/verifies incoming `Cookie`
  * headers and encrypts/signs outgoing `Set-Cookie` headers while skipping any
@@ -312,7 +330,9 @@ export function createEncryptCookiesMiddleware(
 
       for (const { name, value } of pairs) {
         if (exceptSet.has(name)) {
-          decryptedPairs.push(`${name}=${value}`)
+          if (isSafeCookieHeaderValue(value)) {
+            decryptedPairs.push(`${name}=${value}`)
+          }
           continue
         }
 
@@ -320,7 +340,9 @@ export function createEncryptCookiesMiddleware(
           ? await verifySignedCookie(name, value, cryptoOpts)
           : await decryptCookie(name, value, cryptoOpts)
 
-        if (plain !== null) {
+        // Reject ';', CR, LF, and control characters so a decrypted/verified
+        // cookie can never inject extra cookies into the downstream Cookie header.
+        if (plain !== null && isSafeCookieHeaderValue(plain)) {
           decryptedPairs.push(`${name}=${plain}`)
         }
       }
@@ -357,6 +379,10 @@ export function createEncryptCookiesMiddleware(
       if (exceptSet.has(name) || isCookieDeletion(value, attributes)) {
         newHeaders.append('set-cookie', rawSetCookie)
         continue
+      }
+
+      if (UNSAFE_CONTROL_CHAR_RE.test(value) || value.includes(';')) {
+        throw new RangeError(`Cookie "${name}" value contains illegal header characters`)
       }
 
       const protectedValue = mode === 'sign'

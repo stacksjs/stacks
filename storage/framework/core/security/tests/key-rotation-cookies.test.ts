@@ -136,10 +136,24 @@ describe('signed cookies', () => {
     }
   })
 
-  test('verifySignedCookie rejects tampered payload or signature', async () => {
+  test('verifySignedCookie rejects tampered payload or signature (including interior byte and trailing padding-bit flips)', async () => {
     const signed = await signCookie('session', 'user-1', { key: KEY_V1 })
-    const tamperedSig = `${signed.slice(0, -1)}${signed.endsWith('A') ? 'B' : 'A'}`
-    expect(await verifySignedCookie('session', tamperedSig, { key: KEY_V1 })).toBeNull()
+    const lastDot = signed.lastIndexOf('.')
+    const mac = signed.slice(lastDot + 1)
+    // Flip an interior character of the MAC
+    const mid = Math.floor(mac.length / 2)
+    const flippedInterior = `${signed.slice(0, lastDot + 1)}${mac.slice(0, mid)}${mac[mid] === 'A' ? 'B' : 'A'}${mac.slice(mid + 1)}`
+    expect(await verifySignedCookie('session', flippedInterior, { key: KEY_V1 })).toBeNull()
+
+    // Flip ONLY the non-canonical trailing padding bits of the 43rd base64url char (e.g. 'A' -> 'B')
+    const b64Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+    const lastChar = mac[mac.length - 1]!
+    const idx = b64Alphabet.indexOf(lastChar)
+    const nonCanonicalChar = b64Alphabet[idx ^ 0x01]!
+    const nonCanonicalSigned = `${signed.slice(0, -1)}${nonCanonicalChar}`
+    expect(nonCanonicalSigned).not.toBe(signed)
+    expect(await verifySignedCookie('session', nonCanonicalSigned, { key: KEY_V1 })).toBeNull()
+
     expect(await verifySignedCookie('session', 'not-signed', { key: KEY_V1 })).toBeNull()
     expect(await verifySignedCookie('session', 's1.onlyonepart', { key: KEY_V1 })).toBeNull()
   })

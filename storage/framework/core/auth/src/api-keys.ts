@@ -383,8 +383,12 @@ export type ApiKeyVerification = { ok: true, key: ApiKeyRecord } | ApiKeyFailure
 
 function originOf(request: Request): string | null {
   const origin = request.headers.get('origin')
-  if (origin && origin !== 'null')
-    return origin.toLowerCase()
+  if (origin !== null) {
+    const normalized = origin.trim().toLowerCase()
+    if (!normalized || normalized === 'null')
+      return null
+    return normalized
+  }
   const referer = request.headers.get('referer')
   if (!referer)
     return null

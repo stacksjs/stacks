@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { shouldSecureAuthCookie } from './cookie'
 
 /** Default cookie name for persistent remember-me authentication. */
@@ -27,6 +27,12 @@ export interface RememberTokenStore {
   findBySelector: (selector: string) => Promise<RememberTokenRecord | null | undefined> | RememberTokenRecord | null | undefined
   deleteBySelector: (selector: string) => Promise<void> | void
   deleteAllForUser: (userId: number | string) => Promise<void> | void
+  /**
+   * Atomically consume (delete) a remember-me record matching both `selector`
+   * and `validatorHash`. Returns `true` iff this caller won the deletion, or
+   * `false` if a concurrent request already consumed it.
+   */
+  consumeBySelector?: (selector: string, validatorHash: string) => Promise<boolean> | boolean
 }
 
 export interface CreateRememberTokenOptions {
@@ -189,6 +195,13 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     this.records.delete(selector)
   }
 
+  consumeBySelector(selector: string, validatorHash: string): boolean {
+    const existing = this.records.get(selector)
+    if (!existing || !timingSafeHexEqual(existing.validatorHash, validatorHash))
+      return false
+    return this.records.delete(selector)
+  }
+
   deleteAllForUser(userId: number | string): void {
     const target = String(userId)
     for (const [selector, record] of this.records) {
@@ -317,6 +330,14 @@ export class DatabaseRememberTokenStore implements RememberTokenStore {
     await db.deleteFrom(this.tableName)
       .where('selector', '=', selector)
       .execute()
+  }
+
+  async consumeBySelector(selector: string, validatorHash: string): Promise<boolean> {
+    const result = await db.deleteFrom(this.tableName)
+      .where('selector', '=', selector)
+      .where('validator_hash', '=', validatorHash)
+      .execute()
+    return mutationCount(result) === 1
   }
 
   async deleteAllForUser(userId: number | string): Promise<void> {
@@ -577,8 +598,15 @@ export async function verifyRememberCookie(
     return { valid: false, reason: 'mismatch' }
   }
 
-  // Consume the old token immediately to prevent replay.
-  await store.deleteBySelector(parsed.selector)
+  // Atomically consume the old token so concurrent replays cannot both succeed.
+  if (typeof store.consumeBySelector === 'function') {
+    const consumed = await store.consumeBySelector(parsed.selector, record.validatorHash)
+    if (!consumed)
+      return { valid: false, reason: 'not_found' }
+  }
+  else {
+    await store.deleteBySelector(parsed.selector)
+  }
 
   const rotate = options.rotate !== false
   let rotated: CreatedRememberToken | undefined

@@ -98,6 +98,7 @@ describe('@stacksjs/auth — security & protocol hardening', () => {
       sub: 'user-42',
       iss: 'https://auth.example.com',
       aud: ['client-a', 'client-b'],
+      azp: 'client-b',
       nonce: 'n-123',
       atHash: computeAtHash('access-token-xyz'),
       issuedAt: now,

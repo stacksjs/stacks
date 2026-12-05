@@ -21,8 +21,10 @@ export interface AuthGuard<TUser = any> {
   user: () => Promise<TUser | undefined>
   id: () => Promise<number | string | undefined>
   validate: (credentials: AuthCredentials) => Promise<boolean>
+  attempt?: (credentials: AuthCredentials, options?: any) => Promise<boolean>
   setUser: (user: TUser | undefined) => void
-  login: (credentialsOrUser: AuthCredentials | TUser, options?: any) => Promise<any>
+  login: (credentials: AuthCredentials, options?: any) => Promise<any>
+  loginUser?: (user: TUser, options?: any) => Promise<any>
   loginUsingId: (id: number | string, options?: any) => Promise<any>
   once: (credentials: AuthCredentials) => Promise<boolean>
   onceUsingId: (id: number | string) => Promise<TUser | false>
@@ -42,6 +44,11 @@ export interface GuardUserProvider<TUser = any> {
   retrieveById: (id: number | string) => Promise<TUser | null | undefined> | TUser | null | undefined
   retrieveByCredentials?: (credentials: AuthCredentials) => Promise<TUser | null | undefined> | TUser | null | undefined
   validateCredentials?: (user: TUser, credentials: AuthCredentials) => Promise<boolean> | boolean
+  /**
+   * Optional combined credential verification hook (e.g. enforcing rate limiting
+   * and constant-time dummy hash verification on missing users).
+   */
+  verifyCredentials?: (credentials: AuthCredentials) => Promise<TUser | null | undefined> | TUser | null | undefined
 }
 
 export interface StatefulGuardOptions<TUser = any> {
@@ -79,15 +86,6 @@ function getRequestGuardMap(): Map<string, GuardScopedState> | null {
     ;(req as Record<symbol, unknown>)[GUARD_REQUEST_STATE_KEY] = map
   }
   return map
-}
-
-function isCredentialsObject(input: unknown): input is AuthCredentials {
-  return Boolean(
-    input
-    && typeof input === 'object'
-    && ('password' in input || 'email' in input)
-    && !('id' in input),
-  )
 }
 
 /**
@@ -191,41 +189,34 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
     state.loggedOut = user === undefined
   }
 
-  public async validate(credentials: AuthCredentials): Promise<boolean> {
-    if (!this.options.provider.retrieveByCredentials)
-      return false
-    const user = await this.options.provider.retrieveByCredentials(credentials)
-    if (!user)
-      return false
-    if (this.options.provider.validateCredentials)
-      return Boolean(await this.options.provider.validateCredentials(user, credentials))
-    return true
-  }
-
-  public async login(
-    credentialsOrUser: AuthCredentials | TUser,
-    options?: { remember?: boolean, maxAge?: number },
-  ): Promise<{ user: TUser, rememberCookie?: string } | null> {
-    let user: TUser | null | undefined
-
-    if (isCredentialsObject(credentialsOrUser) && this.options.provider.retrieveByCredentials) {
-      const candidate = await this.options.provider.retrieveByCredentials(credentialsOrUser)
-      if (!candidate)
-        return null
-      if (this.options.provider.validateCredentials) {
-        const ok = await this.options.provider.validateCredentials(candidate, credentialsOrUser)
-        if (!ok)
-          return null
-      }
-      user = candidate
-    }
-    else {
-      user = credentialsOrUser as TUser
-    }
-
-    if (!user)
+  private async authenticateCredentials(credentials: AuthCredentials): Promise<TUser | null> {
+    if (!credentials || typeof credentials !== 'object')
       return null
 
+    if (this.options.provider.verifyCredentials) {
+      return (await this.options.provider.verifyCredentials(credentials)) ?? null
+    }
+
+    if (!this.options.provider.retrieveByCredentials)
+      return null
+
+    const candidate = await this.options.provider.retrieveByCredentials(credentials)
+    if (!candidate)
+      return null
+
+    if (this.options.provider.validateCredentials) {
+      const ok = await this.options.provider.validateCredentials(candidate, credentials)
+      if (!ok)
+        return null
+    }
+
+    return candidate
+  }
+
+  private async establishSession(
+    user: TUser,
+    options?: { remember?: boolean, maxAge?: number },
+  ): Promise<{ user: TUser, rememberCookie?: string }> {
     const state = this.getState()
     state.user = user
     state.viaRemember = false
@@ -249,6 +240,44 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
     return { user, rememberCookie }
   }
 
+  public async validate(credentials: AuthCredentials): Promise<boolean> {
+    return (await this.authenticateCredentials(credentials)) !== null
+  }
+
+  public async attempt(
+    credentials: AuthCredentials,
+    options?: { remember?: boolean, maxAge?: number },
+  ): Promise<boolean> {
+    const user = await this.authenticateCredentials(credentials)
+    if (!user)
+      return false
+    await this.establishSession(user, options)
+    return true
+  }
+
+  /**
+   * Explicitly log in an already-authenticated user object (for trusted
+   * server-side flows such as `loginUsingId`, OAuth callbacks, or passkeys).
+   */
+  public async loginUser(
+    user: TUser,
+    options?: { remember?: boolean, maxAge?: number },
+  ): Promise<{ user: TUser, rememberCookie?: string } | null> {
+    if (!user)
+      return null
+    return this.establishSession(user, options)
+  }
+
+  public async login(
+    credentials: AuthCredentials,
+    options?: { remember?: boolean, maxAge?: number },
+  ): Promise<{ user: TUser, rememberCookie?: string } | null> {
+    const user = await this.authenticateCredentials(credentials)
+    if (!user)
+      return null
+    return this.establishSession(user, options)
+  }
+
   public async loginUsingId(
     id: number | string,
     options?: { remember?: boolean, maxAge?: number },
@@ -256,20 +285,13 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
     const user = await this.options.provider.retrieveById(id)
     if (!user)
       return null
-    return this.login(user, options)
+    return this.loginUser(user, options)
   }
 
   public async once(credentials: AuthCredentials): Promise<boolean> {
-    if (!this.options.provider.retrieveByCredentials)
-      return false
-    const user = await this.options.provider.retrieveByCredentials(credentials)
+    const user = await this.authenticateCredentials(credentials)
     if (!user)
       return false
-    if (this.options.provider.validateCredentials) {
-      const ok = await this.options.provider.validateCredentials(user, credentials)
-      if (!ok)
-        return false
-    }
     const state = this.getState()
     state.user = user
     state.viaRemember = false
@@ -290,7 +312,7 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
 
   public async logout(): Promise<void> {
     const state = this.getState()
-    const current = state.user
+    const current = state.user ?? (await this.user())
     const uid = this.extractId(current)
     await this.options.onLogout?.(current)
     if (uid !== undefined)

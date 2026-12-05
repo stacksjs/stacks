@@ -44,6 +44,18 @@ export type NamedLimiterCallback<TContext = any> = (
 
 const MAX_MEMORY_BUCKETS = 100_000
 
+function assertPositiveFinite(value: number, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    throw new RangeError(`${name} must be a finite positive number`)
+  return value
+}
+
+function assertNonNegativeFinite(value: number, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    throw new RangeError(`${name} must be a finite non-negative number`)
+  return value
+}
+
 /**
  * In-memory {@link RateLimitStore} with TTL expiration and bounded size eviction.
  */
@@ -90,11 +102,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
   }
 
   increment(key: string, amount: number, decaySeconds: number): RateLimitBucket {
+    assertPositiveFinite(amount, 'amount')
+    const safeDecay = Math.max(1, assertNonNegativeFinite(decaySeconds, 'decaySeconds'))
     const now = this.clock()
     const existing = this.get(key)
     const next: RateLimitBucket = existing
       ? { hits: existing.hits + amount, expiresAt: existing.expiresAt }
-      : { hits: amount, expiresAt: now + Math.max(1, decaySeconds) * 1000 }
+      : { hits: amount, expiresAt: now + safeDecay * 1000 }
     this.set(key, next)
     return { ...next }
   }
@@ -266,10 +280,34 @@ export class RateLimiterManager {
     callback: () => T | Promise<T>,
     decaySeconds = 60,
   ): Promise<T | false> {
-    if (await this.tooManyAttempts(key, maxAttempts))
+    const safeDecay = Math.max(1, assertNonNegativeFinite(decaySeconds, 'decaySeconds'))
+
+    if (maxAttempts !== Number.POSITIVE_INFINITY && (!Number.isFinite(maxAttempts) || maxAttempts <= 0))
       return false
 
-    await this.hit(key, decaySeconds)
+    if (typeof this.store.increment === 'function') {
+      // Atomically increment FIRST to prevent TOCTOU overshoot across concurrent callers.
+      const bucket = await this.store.increment(key, 1, safeDecay)
+      if (maxAttempts !== Number.POSITIVE_INFINITY && bucket.hits > maxAttempts) {
+        // Roll back the speculative rejected increment without ever dropping below maxAttempts.
+        const current = await this.getActiveBucket(key)
+        if (current && current.hits > maxAttempts) {
+          const remainingSeconds = Math.max(1, Math.ceil((current.expiresAt - this.clock()) / 1000))
+          await this.store.set(
+            key,
+            { hits: Math.max(maxAttempts, current.hits - 1), expiresAt: current.expiresAt },
+            remainingSeconds,
+          )
+        }
+        return false
+      }
+    }
+    else {
+      if (await this.tooManyAttempts(key, maxAttempts))
+        return false
+
+      await this.hit(key, safeDecay)
+    }
 
     const result = await callback()
     return result === undefined ? (true as T) : result
@@ -290,6 +328,7 @@ export class RateLimiterManager {
    * Increment the counter for `key` by 1 for `decaySeconds` seconds.
    */
   async hit(key: string, decaySeconds = 60): Promise<number> {
+    assertNonNegativeFinite(decaySeconds, 'decaySeconds')
     return this.increment(key, decaySeconds, 1)
   }
 
@@ -297,7 +336,8 @@ export class RateLimiterManager {
    * Increment the counter for `key` by `amount` for `decaySeconds` seconds.
    */
   async increment(key: string, decaySeconds = 60, amount = 1): Promise<number> {
-    const safeDecay = Math.max(1, decaySeconds)
+    assertPositiveFinite(amount, 'amount')
+    const safeDecay = Math.max(1, assertNonNegativeFinite(decaySeconds, 'decaySeconds'))
     if (typeof this.store.increment === 'function') {
       const updated = await this.store.increment(key, amount, safeDecay)
       return updated.hits
@@ -327,6 +367,8 @@ export class RateLimiterManager {
    * Decrement the counter for `key` by `amount` (clamped to 0).
    */
   async decrement(key: string, decaySeconds = 60, amount = 1): Promise<number> {
+    assertPositiveFinite(amount, 'amount')
+    assertNonNegativeFinite(decaySeconds, 'decaySeconds')
     const existing = await this.getActiveBucket(key)
     if (!existing)
       return 0

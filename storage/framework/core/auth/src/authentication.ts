@@ -34,7 +34,7 @@ import { authenticatedImpersonationService, clearRequestImpersonation, resolveRe
 import type { AuthGuard, AuthGuardFactory } from './guards'
 import { StatefulAuthGuard } from './guards'
 import type { RememberTokenStore } from './remember-me'
-import { extractRememberCookie, getDefaultRememberTokenStore, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
+import { extractRememberCookie, getDefaultRememberTokenStore, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
 
 /**
  * The signed-in user on a request is the User model row this class resolves
@@ -204,13 +204,10 @@ export class Auth {
       user: () => this.apiUser(),
       id: async () => (await this.apiUser())?.id,
       validate: (credentials: AuthCredentials) => this.apiValidate(credentials),
+      attempt: (credentials: AuthCredentials) => this.apiAttempt(credentials),
       setUser: (user: UserModel | undefined) => this.apiSetUser(user),
-      login: (credentials: AuthCredentials | UserModel, options?: TokenCreateOptions) => {
-        if (credentials && typeof credentials === 'object' && 'id' in credentials && !('password' in credentials))
-          return this.loginUsingId(Number((credentials as { id?: number | string }).id), options)
-        return this.login(credentials as AuthCredentials, options)
-      },
-      loginUsingId: (id: number | string, options?: TokenCreateOptions) => this.loginUsingId(Number(id), options),
+      login: (credentials: AuthCredentials, options?: TokenCreateOptions) => this.apiLogin(credentials, options),
+      loginUsingId: (id: number | string, options?: TokenCreateOptions) => this.apiLoginUsingId(Number(id), options),
       once: (credentials: AuthCredentials) => this.apiOnce(credentials),
       onceUsingId: (id: number | string) => this.apiOnceUsingId(id),
       logout: () => this.apiLogout(),
@@ -239,6 +236,13 @@ export class Auth {
           const authPass = credentials[passwordField] || ''
           const hashToVerify = (user as { password?: string })?.password || DUMMY_BCRYPT_HASH
           return await verifyHash(authPass, hashToVerify)
+        },
+        verifyCredentials: async (credentials: AuthCredentials) => {
+          const verified = await this.verifyCredentials(credentials)
+          if (!verified)
+            return null
+          schedulePasswordRehash(verified.user.id!, verified.plaintext, verified.hash)
+          return verified.user
         },
       },
       resolveRequestUser: async (req) => {
@@ -449,6 +453,16 @@ export class Auth {
    * Similar to Laravel's Auth::attempt()
    */
   public static async attempt(credentials: AuthCredentials): Promise<boolean> {
+    if (!this.isDefaultApiGuard()) {
+      const guard = this.guard()
+      if (typeof guard.attempt === 'function')
+        return await guard.attempt(credentials)
+      return Boolean(await guard.login(credentials))
+    }
+    return this.apiAttempt(credentials)
+  }
+
+  private static async apiAttempt(credentials: AuthCredentials): Promise<boolean> {
     const verified = await this.verifyCredentials(credentials)
     if (!verified) return false
     schedulePasswordRehash(verified.user.id!, verified.plaintext, verified.hash)
@@ -550,6 +564,14 @@ export class Auth {
   public static async login(credentials: AuthCredentials, options?: TokenCreateOptions): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
+    if (!this.isDefaultApiGuard())
+      return await this.guard().login(credentials, options)
+    return this.apiLogin(credentials, options)
+  }
+
+  private static async apiLogin(credentials: AuthCredentials, options?: TokenCreateOptions): Promise<
+    { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
+  > {
     const result = await this.withVerifiedCredentials(credentials, async (user) => {
       const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, options)
       await recordSignIn(user.id as number)
@@ -574,6 +596,14 @@ export class Auth {
    * the person signing in is not the user, as the debugbar's "Sign in as" is.
    */
   public static async loginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
+    { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
+  > {
+    if (!this.isDefaultApiGuard())
+      return await this.guard().loginUsingId(userId, options)
+    return this.apiLoginUsingId(userId, options)
+  }
+
+  private static async apiLoginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
     const user = await this.findUserById(userId)
@@ -613,17 +643,40 @@ export class Auth {
   }
 
   private static async apiLogout(): Promise<void> {
+    const state = authStateOrNull()
+    const currentRequest = getCurrentRequest()
     const bearerToken = this.getBearerToken()
+    const sessionId = !bearerToken ? currentRequest?.cookie?.('session_id') : undefined
+
+    let userId: number | string | undefined = state?.authUser?.id
+      ?? state?.currentToken?.userId
+      ?? (currentRequest?._authenticatedUser as { id?: number | string } | undefined)?.id
+
+    if (userId === undefined) {
+      if (bearerToken) {
+        userId = (await this.getUserFromToken(bearerToken))?.id
+      }
+      else if (sessionId) {
+        userId = (await sessionUser(sessionId))?.id
+      }
+      else if (currentRequest) {
+        const rememberCookie = extractRememberCookie(currentRequest)
+        if (rememberCookie) {
+          const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { rotate: false })
+          if (verified.valid && verified.userId !== undefined)
+            userId = verified.userId
+        }
+      }
+    }
 
     if (bearerToken)
       await this.revokeToken(bearerToken)
-    else {
-      const sessionId = getCurrentRequest()?.cookie?.('session_id')
-      if (sessionId)
-        await sessionLogout(sessionId)
-    }
+    else if (sessionId)
+      await sessionLogout(sessionId)
 
-    const state = authStateOrNull()
+    if (userId !== undefined)
+      await revokeRememberTokens(userId, this.getRememberTokenStore())
+
     if (state) {
       state.authUser = undefined
       state.currentToken = undefined
@@ -633,7 +686,6 @@ export class Auth {
     }
     // Middleware and request macros keep their own cached user/token markers.
     // Clear them only after revocation succeeds, just like the Auth state.
-    const currentRequest = getCurrentRequest()
     if (currentRequest) {
       currentRequest._authenticatedUser = undefined
       currentRequest._currentAccessToken = undefined
@@ -684,6 +736,7 @@ export class Auth {
 
     await revokeTokenPairs(Number(user.id), DEFAULT_TOKENABLE_TYPE, keepTokenId)
     await sessionDestroyAll(Number(user.id), keepSessionId ? { exceptId: keepSessionId } : {})
+    await revokeRememberTokens(Number(user.id), this.getRememberTokenStore())
 
     return {
       keptTokenId: keepTokenId ?? null,
@@ -1040,7 +1093,11 @@ export class Auth {
     // outlive the credential's own expiry, the same rule `currentAccessToken`
     // applies to its cached row.
     const state = authStateOrNull()
-    if (state && impersonating) state.authUser = undefined
+    if (state && impersonating) {
+      state.authUser = undefined
+      state.currentToken = undefined
+      state.resolvedToken = undefined
+    }
     const resolved = state?.resolvedToken
     if (!impersonating && resolved && resolved.token === token && !resolved.accessToken.revoked
       && (resolved.accessToken.expiresAt == null || resolved.accessToken.expiresAt.getTime() > Date.now()))
@@ -1126,13 +1183,13 @@ export class Auth {
       .where('id', '=', accessToken.id)
       .execute()
 
-    // Only an accepted credential may populate the request's ability cache.
-    const stateForToken = authStateOrNull()
-    if (stateForToken)
-      stateForToken.currentToken = this.tokenFromRow({ ...accessToken, updated_at: updatedAt })
-
     const currentRequest = getCurrentRequest()
+    const stateForToken = authStateOrNull()
     if (currentRequest?.headers.has(IMPERSONATION_HEADER)) {
+      // Never populate or retain the actor's wildcard `['*']` token on an
+      // impersonation request — neither when rejected nor while viewing a subject.
+      if (stateForToken)
+        stateForToken.currentToken = undefined
       if (!parseScopes(accessToken.scopes).includes('*')) return undefined
       // Bind the support context to the same credential the request actually
       // supplied. An arbitrary token passed by application code cannot switch it.
@@ -1141,6 +1198,10 @@ export class Auth {
       if (!session) return undefined
       return await User.find(session.subjectId) ?? undefined
     }
+
+    // Only an accepted non-impersonated credential may populate the request's ability cache.
+    if (stateForToken)
+      stateForToken.currentToken = this.tokenFromRow({ ...accessToken, updated_at: updatedAt })
     return user
   }
 
@@ -1173,6 +1234,10 @@ export class Auth {
    * Similar to Laravel's $request->user()->currentAccessToken()
    */
   public static async currentAccessToken(): Promise<PersonalAccessToken | undefined> {
+    // Do not expose the actor's wildcard bearer token during impersonation requests.
+    if (getCurrentRequest()?.headers.has(IMPERSONATION_HEADER))
+      return undefined
+
     const state = authStateOrNull()
     if (state?.currentToken) {
       // Request-local caching must not extend a credential's lifetime.

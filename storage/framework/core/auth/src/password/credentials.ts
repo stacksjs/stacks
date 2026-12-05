@@ -6,6 +6,7 @@ import { makeHash, verifyHash } from '@stacksjs/security'
 import { withVerifiedPassword } from '../credential-version'
 import { revokeMagicLinks } from '../magic-link-revocation'
 import { revokeOAuthSubjectAuthorizationState } from '../oauth-grants'
+import { getDefaultRememberTokenStore, revokeRememberTokens } from '../remember-me'
 import { sessionDestroyAll } from '../session-auth'
 import { revokeTokenPairs } from '../token-revocation'
 import { DEFAULT_TOKENABLE_TYPE } from '../tokens'
@@ -96,6 +97,21 @@ async function revokePendingPasswordResets(email: unknown): Promise<void> {
 }
 
 
+/** Old installations may not have remember_tokens yet; other storage errors fail the sweep. */
+async function revokeUserRememberTokens(userId: number): Promise<void> {
+  try {
+    await db.transaction(async () => {
+      await revokeRememberTokens(userId, getDefaultRememberTokenStore())
+    })
+  }
+  catch (error) {
+    const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+      ? error.message : String(error)
+    if (/^(?:no such table: (?:main\.)?remember_tokens|relation "remember_tokens" does not exist|Table '(?:[^'.]+\.)?remember_tokens' doesn't exist)$/i.test(message)) return
+    throw error
+  }
+}
+
 export async function revokeAccountCredentials(userId: number, options: RevokeAccountCredentialsOptions = {}): Promise<RevokeAccountCredentialsResult> {
   if (!Number.isSafeInteger(userId) || userId <= 0)
     throw new TypeError('[auth] revokeAccountCredentials needs a positive integer user id.')
@@ -140,6 +156,7 @@ export async function revokeAccountCredentials(userId: number, options: RevokeAc
     await revokeOAuthSubjectAuthorizationState('users', userId)
     await revokeTokenPairs(userId, DEFAULT_TOKENABLE_TYPE, options.exceptTokenId)
     await sessionDestroyAll(userId, options.exceptSessionId !== undefined ? { exceptId: options.exceptSessionId } : {})
+    await revokeUserRememberTokens(userId)
 
     let keptTokenId: number | null = null
     if (options.exceptTokenId !== undefined && passwordChangedAt) {

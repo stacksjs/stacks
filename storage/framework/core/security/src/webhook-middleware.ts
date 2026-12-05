@@ -199,35 +199,51 @@ function readProviderHeaders(
   }
 }
 
+function extractSignedTimestamp(signatureHeader: string): string {
+  for (const part of signatureHeader.split(',')) {
+    const idx = part.indexOf('=')
+    if (idx === -1)
+      continue
+    const key = part.slice(0, idx).trim()
+    const value = part.slice(idx + 1).trim()
+    if (key === 't' && /^\d+$/.test(value))
+      return value
+  }
+  return ''
+}
+
 /**
- * Extract a stable delivery identifier for webhook idempotency.
+ * Extract a stable, authenticated delivery identifier for webhook idempotency.
+ *
+ * Security invariant: the dedupe key is derived STRICTLY from material covered
+ * by the provider's cryptographic signature so an attacker cannot bypass replay
+ * suppression by mutating or injecting unsigned headers (e.g. `x-delivery-id`,
+ * `x-shopify-webhook-id`, `x-github-delivery`, or cross-provider `svix-id`).
  */
 export function extractWebhookDeliveryId(
   provider: WebhookProvider,
   headers: Headers,
   rawBody: string,
   overrideHeader?: string,
+  verified?: { id?: string, timestamp?: string, signature?: string },
 ): string {
-  if (overrideHeader) {
-    const custom = headers.get(overrideHeader)
-    if (custom)
-      return `${provider}:${custom}`
+  // Svix & Standard Webhooks cryptographically bind `${id}.${timestamp}.${rawBody}`.
+  // Use the EXACT header verified by `verifySvix()` (same header precedence).
+  if (provider === 'svix' || provider === 'standard-webhooks') {
+    const verifiedId = verified?.id || getHeader(
+      headers,
+      overrideHeader
+        ? [overrideHeader]
+        : provider === 'standard-webhooks'
+          ? ['webhook-id', 'svix-id']
+          : ['svix-id', 'webhook-id'],
+    )
+    if (verifiedId)
+      return `${provider}:${verifiedId}`
   }
 
-  const directHeader = getHeader(headers, [
-    'svix-id',
-    'webhook-id',
-    'x-github-delivery',
-    'x-shopify-webhook-id',
-    'x-slack-request-id',
-    'x-webhook-id',
-    'x-delivery-id',
-  ])
-  if (directHeader)
-    return `${provider}:${directHeader}`
-
-  // Stripe and Linear embed stable event IDs in the JSON payload.
-  if (provider === 'stripe' || provider === 'linear' || headers.has('stripe-signature')) {
+  // Stripe and Linear embed stable event IDs inside the signed JSON body.
+  if (provider === 'stripe' || provider === 'linear') {
     try {
       const parsed = JSON.parse(rawBody) as { id?: unknown, webhookId?: unknown }
       if (parsed && typeof parsed === 'object') {
@@ -238,10 +254,30 @@ export function extractWebhookDeliveryId(
       }
     }
     catch {
-      // Fall through to deterministic SHA-256 content hash.
+      // Fall through to deterministic SHA-256 hash of signed content.
     }
+    const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
+    return `${provider}:sha256:${digest}`
   }
 
+  // Slack signs `v0:${timestamp}:${rawBody}` — bind dedupe to signed timestamp + body.
+  if (provider === 'slack') {
+    const ts = verified?.timestamp || getHeader(headers, ['x-slack-request-timestamp'])
+    const material = ts ? `${provider}:${ts}:${rawBody}` : `${provider}:${rawBody}`
+    const digest = createHash('sha256').update(material).digest('hex')
+    return `${provider}:sha256:${digest}`
+  }
+
+  // `signed` signs `${t}.${rawBody}` — bind dedupe to signed timestamp + body.
+  if (provider === 'signed') {
+    const sigHeader = verified?.signature || getHeader(headers, ['x-signature', 'x-webhook-signature'])
+    const ts = extractSignedTimestamp(sigHeader)
+    const material = ts ? `${provider}:${ts}:${rawBody}` : `${provider}:${rawBody}`
+    const digest = createHash('sha256').update(material).digest('hex')
+    return `${provider}:sha256:${digest}`
+  }
+
+  // GitHub, Shopify, generic: only `rawBody` is authenticated — never trust unsigned headers.
   const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
   return `${provider}:sha256:${digest}`
 }
@@ -354,6 +390,7 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
       req.headers,
       rawBody,
       options.headerNames?.deliveryId,
+      { id, timestamp, signature },
     )
     req._webhookDeliveryId = deliveryId
     req._webhookProvider = options.provider

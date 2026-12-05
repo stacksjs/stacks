@@ -52,6 +52,7 @@ export interface IssueIdTokenInput {
   sub: string | number
   aud: string | string[]
   iss: string
+  azp?: string
   nonce?: string
   authTime?: number
   email?: string
@@ -74,6 +75,7 @@ export interface IdTokenPayload {
   iss: string
   sub: string
   aud: string | string[]
+  azp?: string
   exp: number
   iat: number
   nonce?: string
@@ -290,23 +292,22 @@ export async function loadOidcSigningKeyFromJwk(
   }
 }
 
-let defaultSigningKeyPromise: Promise<OidcSigningKey> | null = null
-let defaultSigningKeyAlg: OidcSigningAlgorithm | null = null
+const defaultSigningKeyCache = new Map<OidcSigningAlgorithm, Promise<OidcSigningKey>>()
 
 /**
- * Return the process-wide default OIDC signing key.
+ * Return the process-wide default OIDC signing key for `alg`.
  * If `process.env.OIDC_SIGNING_PRIVATE_JWK` is set, loads it; otherwise generates
- * and caches a keypair with a stable `kid`.
+ * and caches a keypair per algorithm with a stable `kid`.
  */
 export async function getDefaultOidcSigningKey(
   alg: OidcSigningAlgorithm = 'RS256',
 ): Promise<OidcSigningKey> {
-  if (defaultSigningKeyPromise && defaultSigningKeyAlg === alg) {
-    return await defaultSigningKeyPromise
+  const existing = defaultSigningKeyCache.get(alg)
+  if (existing) {
+    return await existing
   }
 
-  defaultSigningKeyAlg = alg
-  defaultSigningKeyPromise = (async () => {
+  const pending = (async () => {
     const envJwk = process.env.OIDC_SIGNING_PRIVATE_JWK
     if (envJwk) {
       const parsed = JSON.parse(envJwk) as JsonWebKey
@@ -315,19 +316,26 @@ export async function getDefaultOidcSigningKey(
     return await generateOidcSigningKey(alg)
   })()
 
-  return await defaultSigningKeyPromise
+  defaultSigningKeyCache.set(alg, pending)
+  try {
+    return await pending
+  }
+  catch (err) {
+    if (defaultSigningKeyCache.get(alg) === pending) {
+      defaultSigningKeyCache.delete(alg)
+    }
+    throw err
+  }
 }
 
-/** Override the default process-level OIDC signing key (useful for key rotation or tests). */
+/** Override the default process-level OIDC signing key for `key.alg` (useful for key rotation or tests). */
 export function setDefaultOidcSigningKey(key: OidcSigningKey): void {
-  defaultSigningKeyAlg = key.alg
-  defaultSigningKeyPromise = Promise.resolve(key)
+  defaultSigningKeyCache.set(key.alg, Promise.resolve(key))
 }
 
-/** Reset the cached default OIDC signing key so the next call re-loads or re-generates. */
+/** Reset all cached default OIDC signing keys so the next call re-loads or re-generates. */
 export function resetDefaultOidcSigningKey(): void {
-  defaultSigningKeyPromise = null
-  defaultSigningKeyAlg = null
+  defaultSigningKeyCache.clear()
 }
 
 /**
@@ -417,6 +425,7 @@ export async function issueIdToken(
     aud: input.aud,
     iat,
     exp,
+    ...(input.azp !== undefined ? { azp: input.azp } : {}),
     ...(input.nonce !== undefined ? { nonce: input.nonce } : {}),
     ...(input.authTime !== undefined ? { auth_time: input.authTime } : {}),
     ...(input.email !== undefined ? { email: input.email } : {}),
@@ -443,14 +452,40 @@ function isSigningKey(entry: OidcSigningKey | OidcPublicJwk): entry is OidcSigni
   return 'publicKey' in entry && 'privateKey' in entry
 }
 
+async function loadConfiguredDefaultKeysForVerification(): Promise<OidcSigningKey[]> {
+  const keys: OidcSigningKey[] = []
+  for (const promise of defaultSigningKeyCache.values()) {
+    try {
+      keys.push(await promise)
+    }
+    catch {
+      // Ignore failed key loads during lookup
+    }
+  }
+  if (keys.length === 0 && process.env.OIDC_SIGNING_PRIVATE_JWK) {
+    try {
+      const parsed = JSON.parse(process.env.OIDC_SIGNING_PRIVATE_JWK) as JsonWebKey & { kid?: string }
+      const inferredAlg: OidcSigningAlgorithm = parsed.alg === 'ES256' || parsed.kty === 'EC' ? 'ES256' : 'RS256'
+      const loaded = await loadOidcSigningKeyFromJwk(parsed, { alg: inferredAlg })
+      defaultSigningKeyCache.set(loaded.alg, Promise.resolve(loaded))
+      keys.push(loaded)
+    }
+    catch {
+      // Fall through so caller receives a clean OidcTokenVerificationError
+    }
+  }
+  return keys
+}
+
 async function resolveVerificationKey(
   kid: string,
   alg: OidcSigningAlgorithm,
   candidates?: Array<OidcSigningKey | OidcPublicJwk>,
 ): Promise<CryptoKey> {
+  // Never generate or overwrite signing keys from an unauthenticated token header.
   const pool: Array<OidcSigningKey | OidcPublicJwk> = candidates && candidates.length > 0
     ? candidates
-    : [await getDefaultOidcSigningKey(alg)]
+    : await loadConfiguredDefaultKeysForVerification()
 
   const match = pool.find(item => item.kid === kid && item.alg === alg)
     ?? (pool.length === 1 && !kid && pool[0]!.alg === alg ? pool[0] : undefined)
@@ -549,6 +584,20 @@ export async function verifyIdToken(
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud]
     if (!audiences.includes(options.audience)) {
       throw new OidcTokenVerificationError(`Audience mismatch: "${options.audience}" not in token aud.`)
+    }
+    // OIDC Core §3.1.3.7: Multi-audience ID tokens MUST contain an `azp` claim
+    // matching the Client ID (`options.audience`), and any present `azp` must match.
+    if (audiences.length > 1) {
+      if (typeof payload.azp !== 'string' || payload.azp !== options.audience) {
+        throw new OidcTokenVerificationError(
+          `Authorized party (azp) mismatch: multi-audience ID token requires azp === "${options.audience}".`,
+        )
+      }
+    }
+    else if (payload.azp !== undefined && payload.azp !== options.audience) {
+      throw new OidcTokenVerificationError(
+        `Authorized party (azp) mismatch: expected "${options.audience}", received "${String(payload.azp)}".`,
+      )
     }
   }
 

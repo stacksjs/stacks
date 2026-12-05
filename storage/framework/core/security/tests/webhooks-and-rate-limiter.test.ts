@@ -310,17 +310,27 @@ describe('createInboundWebhookMiddleware', () => {
     await expect(
       middleware(makeReq(), () => { throw new Error('db hiccup') }),
     ).rejects.toThrow('db hiccup')
-    expect(seen.has('shopify:shop_evt_1')).toBe(false)
+    expect(seen.size).toBe(0)
 
-    // Retry succeeds and records delivery ID
+    // Retry succeeds and records authenticated content-hash delivery ID (never unsigned header)
     const okRes = await middleware(makeReq(), () => new Response('processed', { status: 201 }))
     expect(okRes.status).toBe(201)
-    expect(seen.has('shopify:shop_evt_1')).toBe(true)
+    expect(seen.size).toBe(1)
+    const [recordedId] = [...seen]
+    expect(recordedId).toStartWith('shopify:sha256:')
 
-    // Subsequent duplicate returns 200 { duplicate: true }
-    const dupRes = await middleware(makeReq(), () => new Response('nope'))
+    // Subsequent duplicate returns 200 { duplicate: true } even if unsigned header changes
+    const replayWithForgedHeader = new Request('https://app.test/webhooks/shopify', {
+      method: 'POST',
+      headers: {
+        'x-shopify-hmac-sha256': sig,
+        'x-shopify-webhook-id': 'shop_evt_forged_999',
+      },
+      body,
+    }) as WebhookRequest
+    const dupRes = await middleware(replayWithForgedHeader, () => new Response('nope'))
     expect(dupRes.status).toBe(200)
-    expect(await dupRes.json()).toEqual({ duplicate: true, deliveryId: 'shopify:shop_evt_1' })
+    expect(await dupRes.json()).toEqual({ duplicate: true, deliveryId: recordedId })
   })
 
   it('falls back to SHA-256 body hash when no provider delivery header is present', async () => {
