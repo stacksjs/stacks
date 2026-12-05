@@ -137,7 +137,7 @@ function renderDeviceFrame(shot: ScreenshotResult, base: string, outDir: string 
   const alt = `${shot.title}, ${label}`
   const dimText = `${shot.viewport.width}x${shot.viewport.height}`
   const metaParts = [dimText]
-  if (shot.profile !== 'default') metaParts.push(shot.profile)
+  if (shot.profile !== 'default') metaParts.push(`signed in as ${shot.profile}`)
   const lines: string[] = [
     `<figure class="bp-device-frame" data-device="${html(device)}" data-viewport="${html(shot.viewport.name)}" data-viewport-label="${html(`${label} (${dimText})`)}" data-scheme="${html(scheme)}" data-profile="${html(shot.profile)}" data-screen-title="${html(shot.title)}" data-screen-route="${html(shot.path)}" data-file-path="${html(filePath)}">`,
     '  <div class="bp-device-shell">',
@@ -303,8 +303,8 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
         `### ${markdown(screen.title)}`,
         '',
         `<div class="bp-screen-showcase" data-screen-id="${html(screen.id)}" data-screen-title="${html(screen.title)}" data-screen-route="${html(screen.path)}">`,
-        `  <p>${html(shots[0]!.description)}</p>`,
-        ...(shots[0]!.reason ? [`  <p>${html(shots[0]!.reason)}</p>`] : []),
+        `  <p>${markdown(shots[0]!.description)}</p>`,
+        ...(shots[0]!.reason ? [`  <p>${markdown(shots[0]!.reason)}</p>`] : []),
         '  <div class="bp-screen-meta">',
         `    <span class="bp-screen-route">Route <code>${html(screen.path)}</code></span>`,
         '    <div class="bp-screen-badges">',
