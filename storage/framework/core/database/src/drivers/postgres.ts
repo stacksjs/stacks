@@ -33,6 +33,7 @@ import {
 } from './helpers'
 
 import { dropCommonTables, dropMigrationTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function dropPostgresTables(): Promise<void> {
   const tables = await fetchPostgresTables()
@@ -49,12 +50,7 @@ export async function dropPostgresTables(): Promise<void> {
     for (const pivotTable of pivotTables) await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}" CASCADE`).execute()
   }
 
-  // Then whatever the schema still holds: the lists above come from the
-  // models, so a table only a migration creates outlived "drop all tables"
-  // and kept its rows through the migration's `CREATE TABLE IF NOT EXISTS`.
-  const remaining = await db.unsafe('SELECT tablename FROM pg_tables WHERE schemaname = current_schema()').execute() as unknown as Array<{ tablename: string }>
-  for (const { tablename } of remaining)
-    await db.unsafe(`DROP TABLE IF EXISTS "${tablename.replaceAll('"', '""')}" CASCADE`).execute()
+  await dropRemainingTables('postgres')
 }
 
 

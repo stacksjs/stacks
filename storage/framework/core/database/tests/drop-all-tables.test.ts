@@ -8,9 +8,9 @@ import { join } from 'node:path'
 // models name, so a table only a migration creates (a hand-written
 // `usage_counters`, an FTS index) kept its rows: the migration's
 // `CREATE TABLE IF NOT EXISTS` then found it and moved on.
-for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
+for (const [dialect, entry] of (['sqlite', 'postgres', 'mysql'] as const).flatMap(d => (['driver', 'fresh'] as const).map(e => [d, e] as const))) {
   const connection = dialect === 'postgres' ? process.env.STACKS_TEST_POSTGRES_URL : process.env.STACKS_TEST_MYSQL_URL
-  test.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} drops the tables no model names`, async () => {
+  test.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} ${entry === 'fresh' ? 'migrate:fresh' : 'driver reset'} drops the tables no model names`, async () => {
     const url = dialect === 'sqlite' ? undefined : new URL(connection!)
     if (url && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
       throw new Error('Drop-all tests require a local disposable database server')
@@ -27,7 +27,7 @@ for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
         env: {
           ...process.env, APP_ENV: 'test', DB_CONNECTION: dialect, DB_QUERY_LOGGING_ENABLED: 'false',
           DB_DATABASE_PATH: dialect === 'sqlite' ? join(directory, 'drop-all.sqlite') : ':memory:',
-          STACKS_DROP_ALL_CONFIG: config,
+          STACKS_DROP_ALL_CONFIG: config, STACKS_DROP_ALL_ENTRY: entry,
           ...(url ? { DB_DATABASE: name, DB_HOST: url.hostname, DB_PORT: url.port || (dialect === 'mysql' ? '3306' : '5432'),
             DB_USERNAME: decodeURIComponent(url.username), DB_PASSWORD: decodeURIComponent(url.password),
             DB_SSL: url.searchParams.get('ssl') === 'true' ? 'true' : 'false' } : {}),

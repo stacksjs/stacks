@@ -33,6 +33,7 @@ import {
   pluckChanges,
 } from './helpers'
 import { dropCommonTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function resetSqliteDatabase(): Promise<Result<string, never>> {
   await deleteFrameworkModels()
@@ -92,23 +93,11 @@ export async function dropSqliteTables(): Promise<void> {
         await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}"`).execute()
       }
     }
-
-    // Then whatever the database still holds. The lists above come from the
-    // models, so a table only a migration creates (a hand-written
-    // `usage_counters`, a framework service table) outlived "drop all
-    // tables", and the migration's `CREATE TABLE IF NOT EXISTS` kept its rows.
-    // Virtual tables go first: dropping one removes its shadow tables.
-    for (const virtualOnly of [true, false]) {
-      const remaining = await db.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND ${virtualOnly ? '' : 'NOT '}(sql LIKE 'CREATE VIRTUAL TABLE%')`,
-      ).execute() as unknown as Array<{ name: string }>
-      for (const { name } of remaining)
-        await db.unsafe(`DROP TABLE IF EXISTS "${name.replaceAll('"', '""')}"`).execute()
-    }
   }
   finally {
     await db.unsafe('PRAGMA foreign_keys = ON').execute()
   }
+  await dropRemainingTables('sqlite')
 }
 
 /** The SQLite file the configured connection uses, which is the one a reset must act on. */

@@ -40,6 +40,7 @@ import {
 } from './helpers'
 
 import { dropCommonTables } from './defaults/traits'
+import { dropRemainingTables } from '../drop-remaining-tables'
 
 export async function resetMysqlDatabase(): Promise<Result<string, never>> {
   await dropMysqlTables()
@@ -78,24 +79,8 @@ export async function dropMysqlTables(): Promise<void> {
     }
   }
 
-  // Then whatever the database still holds: the lists above come from the
-  // models, so a table only a migration creates outlived "drop all tables"
-  // and kept its rows through the migration's `CREATE TABLE IF NOT EXISTS`.
-  const remaining = await db.unsafe(
-    'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = \'BASE TABLE\'',
-  ).execute() as unknown as Array<{ name?: string, NAME?: string, TABLE_NAME?: string }>
-  if (remaining.length > 0) {
-    await db.unsafe('SET FOREIGN_KEY_CHECKS = 0').execute()
-    try {
-      for (const row of remaining) {
-        const name = String(row.name ?? row.NAME ?? row.TABLE_NAME)
-        await db.unsafe(`DROP TABLE IF EXISTS \`${name.replaceAll('`', '``')}\``).execute()
-      }
-    }
-    finally {
-      await db.unsafe('SET FOREIGN_KEY_CHECKS = 1').execute()
-    }
-  }
+
+  await dropRemainingTables('mysql')
 }
 
 export async function generateMysqlMigration(modelPath: string): Promise<void> {

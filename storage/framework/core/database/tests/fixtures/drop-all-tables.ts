@@ -13,7 +13,9 @@ else {
 }
 const { overridesReady } = await import('@stacksjs/config')
 await overridesReady
-const { db, dropMysqlTables, dropPostgresTables, dropSqliteTables, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('../../src')
+const { db, dropMysqlTables, dropPostgresTables, dropSqliteTables, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabase } = await import('../../src')
+const entry = process.env.STACKS_DROP_ALL_ENTRY
+assert(entry === 'driver' || entry === 'fresh')
 await ensureDatabaseConfigLoaded()
 const connection = dialect === 'sqlite' ? { database: process.env.DB_DATABASE_PATH } : {
   name: process.env.DB_DATABASE, host: process.env.DB_HOST, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME, password: process.env.DB_PASSWORD,
@@ -40,7 +42,15 @@ if (dialect === 'sqlite')
   await run('CREATE VIRTUAL TABLE search_index USING fts5(body)')
 assert((await tables()).includes('usage_counters'))
 
-await (dialect === 'sqlite' ? dropSqliteTables() : dialect === 'mysql' ? dropMysqlTables() : dropPostgresTables())
+// `migrate:fresh` goes through resetDatabase(), not the driver resets: both
+// must leave nothing behind.
+if (entry === 'fresh') {
+  const reset = await resetDatabase()
+  assert(reset.isOk, reset.isErr ? reset.error.message : '')
+}
+else {
+  await (dialect === 'sqlite' ? dropSqliteTables() : dialect === 'mysql' ? dropMysqlTables() : dropPostgresTables())
+}
 
 assert.deepEqual(await tables(), [])
 console.log('drop all OK')
