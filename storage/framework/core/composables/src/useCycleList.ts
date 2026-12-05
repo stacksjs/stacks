@@ -36,8 +36,11 @@ export function useCycleList<T>(list: T[], options: UseCycleListOptions<T> = {})
   const state = computed<T>(() => at(index.value))
 
   function normalizeIndex(i: number): number {
+    if (!Number.isFinite(i))
+      return index.value
+    const int = Math.trunc(i)
     // Handle negative modulo properly
-    return ((i % length) + length) % length
+    return ((int % length) + length) % length
   }
 
   function next(n: number = 1): T {

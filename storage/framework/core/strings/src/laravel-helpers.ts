@@ -225,7 +225,7 @@ export function deduplicate(str: string, char: string | readonly string[] = ' ')
   for (const ch of chars) {
     if (!ch) continue
     const pattern = new RegExp(`(?:${escapeRegExp(ch)})+`, 'g')
-    result = result.replace(pattern, ch)
+    result = result.replace(pattern, () => ch)
   }
   return result
 }
@@ -338,7 +338,9 @@ export function betweenFirst(str: string, from: string, to: string): string {
  */
 export function limit(str: string, max = 100, end = '...', preserveWords = false): string {
   const chars = Array.from(str)
-  const cap = Math.max(0, Math.floor(max))
+  const cap = Number.isFinite(max)
+    ? Math.max(0, Math.floor(max))
+    : (max === Number.POSITIVE_INFINITY ? chars.length : 0)
   if (chars.length <= cap) return str
 
   if (!preserveWords) {
@@ -360,7 +362,8 @@ export function limit(str: string, max = 100, end = '...', preserveWords = false
  * Limit the number of words in a string.
  */
 export function words(str: string, maxWords = 100, end = '...'): string {
-  const cap = Math.max(0, Math.floor(maxWords))
+  if (maxWords === Number.POSITIVE_INFINITY) return str
+  const cap = Number.isFinite(maxWords) ? Math.max(0, Math.floor(maxWords)) : 0
   if (cap === 0) return str.trim() === '' ? str : end
 
   const regex = new RegExp(`^\\s*(?:\\S+\\s*){1,${cap}}`, 'u')
@@ -388,7 +391,10 @@ export function take(str: string, count: number): string {
  * Wrap a string to a given number of characters.
  */
 export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongWords = false): string {
-  const width = Math.max(1, Math.floor(characters))
+  if (characters === Number.POSITIVE_INFINITY) {
+    return str.split('\n').join(breakStr)
+  }
+  const width = Number.isFinite(characters) ? Math.max(1, Math.floor(characters)) : 1
   const lines = str.split('\n')
   const wrappedLines: string[] = []
 
@@ -743,10 +749,12 @@ export function excerpt(
  * character maps plus Unicode NFD normalization.
  */
 export function ascii(str: string, locale?: string): string {
-  const localeMap = locale ? (slugLocales[locale] ?? {}) : {}
+  const localeMap = locale && Object.hasOwn(slugLocales, locale) ? slugLocales[locale]! : {}
   let mapped = ''
   for (const ch of str.normalize('NFC')) {
-    mapped += localeMap[ch] ?? slugCharMap[ch] ?? ch
+    mapped += (Object.hasOwn(localeMap, ch) ? localeMap[ch] : undefined)
+      ?? (Object.hasOwn(slugCharMap, ch) ? slugCharMap[ch] : undefined)
+      ?? ch
   }
   return mapped
     .normalize('NFD')
@@ -830,7 +838,7 @@ function renderInline(text: string, options: MarkdownOptions): string {
   // Extract images and links before escaping so URLs stay intact
   const linkPlaceholders: string[] = []
   // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (match, alt: string, url: string, title?: string) => {
+  processed = processed.replace(/!\[([^\]]*)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (match, alt: string, url: string, title?: string) => {
     const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
     const idx = linkPlaceholders.length
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
@@ -839,7 +847,7 @@ function renderInline(text: string, options: MarkdownOptions): string {
   })
 
   // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (match, label: string, url: string, title?: string) => {
+  processed = processed.replace(/\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (match, label: string, url: string, title?: string) => {
     const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
     const idx = linkPlaceholders.length
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
@@ -1011,6 +1019,7 @@ export function password(
   symbols = true,
   spaces = false,
 ): string {
+  if (!Number.isFinite(length)) return ''
   const len = Math.floor(length)
   if (len <= 0) return ''
 

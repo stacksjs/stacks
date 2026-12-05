@@ -125,20 +125,23 @@ export class Stringable {
 
   trim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trim())
-    const escaped = characters.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+|[${escaped}]+$`, 'g'), ''))
+    if (characters === '') return new Stringable(this.raw)
+    const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+    return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+|[${escaped}]+$`, 'gu'), ''))
   }
 
   ltrim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trimStart())
-    const escaped = characters.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+`, 'g'), ''))
+    if (characters === '') return new Stringable(this.raw)
+    const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+    return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+`, 'gu'), ''))
   }
 
   rtrim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trimEnd())
-    const escaped = characters.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return new Stringable(this.raw.replace(new RegExp(`[${escaped}]+$`, 'g'), ''))
+    if (characters === '') return new Stringable(this.raw)
+    const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+    return new Stringable(this.raw.replace(new RegExp(`[${escaped}]+$`, 'gu'), ''))
   }
 
   // ── Substring extraction ─────────────────────────────
@@ -200,6 +203,7 @@ export class Stringable {
     if (search instanceof RegExp) {
       return new Stringable(this.raw.replace(search, replacement))
     }
+    if (search === '') return new Stringable(this.raw)
     return new Stringable(this.raw.split(search).join(replacement))
   }
 

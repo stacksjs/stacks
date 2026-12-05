@@ -140,7 +140,8 @@ export class Chart {
   }
 
   private syncCanvasSize(): { width: number, height: number } {
-    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1
+    const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+    const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1
     const rect = this.canvas.getBoundingClientRect()
     const parentRect = this.canvas.parentElement?.getBoundingClientRect()
     const size = resolveCanvasCssSize(
@@ -291,10 +292,12 @@ export class Chart {
       max = 1
     if (cfg.beginAtZero !== false && min > 0)
       min = 0
-    if (cfg.min !== undefined)
+    if (cfg.min !== undefined && Number.isFinite(cfg.min))
       min = cfg.min
-    if (cfg.max !== undefined)
+    if (cfg.max !== undefined && Number.isFinite(cfg.max))
       max = cfg.max
+    if (min > max)
+      [min, max] = [max, min]
     if (min === max) {
       max = min + 1
     }
@@ -516,7 +519,10 @@ export class Chart {
       datasets.forEach((ds, dsIdx) => {
         const realDatasetIndex = datasetIndices?.[dsIdx] ?? dsIdx
         const axis = ds.yAxisID === 'y1' && yAxis1 ? yAxis1 : yAxis
-        const value = ds.data[i] ?? 0
+        const rawValue = ds.data[i]
+        if (rawValue === undefined || !Number.isFinite(rawValue))
+          return
+        const value = rawValue
         const baseValue = stacked ? (value >= 0 ? posStack : negStack) : 0
         const topValue = baseValue + value
 
@@ -596,10 +602,14 @@ export class Chart {
     const cx = offsetX + plotW / 2
     const cy = offsetY + plotH / 2
     const radius = Math.min(plotW, plotH) / 2 - 8
+    if (!Number.isFinite(radius) || radius <= 0)
+      return
     const cutoutRaw = this.options.cutout
-    const cutoutPct = typeof cutoutRaw === 'string' && cutoutRaw.endsWith('%')
+    const defaultCutout = this.type === 'doughnut' ? 0.6 : 0
+    const parsedCutout = typeof cutoutRaw === 'string' && cutoutRaw.endsWith('%')
       ? Number.parseFloat(cutoutRaw) / 100
-      : (this.type === 'doughnut' ? 0.6 : 0)
+      : defaultCutout
+    const cutoutPct = Number.isFinite(parsedCutout) ? Math.min(0.99, Math.max(0, parsedCutout)) : defaultCutout
     const inner = radius * cutoutPct
 
     // Layout each slice via d3-shape's `pie()` generator (from
@@ -608,7 +618,7 @@ export class Chart {
     // We then render with `arc()` against the canvas context so the
     // existing canvas-only API stays unchanged from the caller's POV.
     const pieLayout = (d3Pie())
-      .value((d: number) => Math.max(0, d || 0))
+      .value((d: number) => Number.isFinite(d) && d > 0 ? d : 0)
       .startAngle(-Math.PI / 2)
       .endAngle(-Math.PI / 2 + Math.PI * 2)
       .sort(null)

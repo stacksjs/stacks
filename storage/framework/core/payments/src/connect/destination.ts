@@ -267,12 +267,16 @@ export function splitFee<K extends string>(amount: number, weights: Readonly<Rec
   const sign = amount < 0 ? -1 : 1
   const whole = Math.abs(amount)
   const totalWeight = keys.reduce((sum, key) => sum + weights[key], 0)
+  if (!Number.isFinite(totalWeight)) fail('share weights sum overflows finite precision')
   if (totalWeight === 0) {
     result[fallback ?? keys[0]!] = amount
     return result
   }
 
-  const exact = keys.map(key => (whole * weights[key]) / totalWeight)
+  const exact = keys.map((key) => {
+    const product = whole * weights[key]
+    return Number.isFinite(product) ? product / totalWeight : whole * (weights[key] / totalWeight)
+  })
   const floors = exact.map(value => Math.floor(value + 1e-9))
   let left = whole - floors.reduce((sum, value) => sum + value, 0)
   const order = keys.map((_, index) => index).sort((a, b) => (exact[b]! - floors[b]!) - (exact[a]! - floors[a]!) || a - b)

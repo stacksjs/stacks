@@ -254,6 +254,8 @@ export type SignedUrlVerifyResult =
  * code per failure mode.
  */
 export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOptions = {}): SignedUrlVerifyResult {
+  if (typeof input === 'string' && /^\/[/\\]/.test(input))
+    return { valid: false, reason: 'invalid-signature' }
   const isRelativeInput = typeof input === 'string' && !/^https?:\/\//i.test(input)
   let url: URL
   try {

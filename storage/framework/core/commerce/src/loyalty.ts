@@ -31,22 +31,26 @@ export interface PunchCardEvaluation {
   nextStampsAfterOrder: number
 }
 
+function finiteOrZero(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
 export function evaluatePunchCard(
   state: PunchCardState,
   orderSubtotalCents: number,
 ): PunchCardEvaluation {
-  const target = Math.max(1, Math.trunc(state.targetStamps))
+  const target = Math.max(1, Math.trunc(finiteOrZero(state.targetStamps)))
   const nowMs = (state.now ?? new Date()).getTime()
-  const expiresDays = Math.max(0, Math.trunc(state.expiresAfterDays ?? 0))
+  const expiresDays = Math.max(0, Math.trunc(finiteOrZero(state.expiresAfterDays)))
   const lastMs = state.lastStampAt ? new Date(state.lastStampAt).getTime() : Number.NaN
   const expired = expiresDays > 0 && Number.isFinite(lastMs) && (nowMs - lastMs) > expiresDays * 86_400_000
 
-  const current = expired ? 0 : Math.max(0, Math.trunc(state.currentStamps))
-  const minOrder = Math.max(0, Math.round(state.minimumOrderCents ?? 0))
-  const safeSubtotal = Math.max(0, Math.round(orderSubtotalCents))
-  const eligibleOrder = safeSubtotal >= minOrder
-  const rewardPercent = Math.max(0, Math.min(100, Math.round(state.rewardPercent ?? 0)))
-  const fixedReward = Math.max(0, Math.round(state.rewardCents ?? 0))
+  const current = expired ? 0 : Math.max(0, Math.trunc(finiteOrZero(state.currentStamps)))
+  const minOrder = Math.max(0, Math.round(finiteOrZero(state.minimumOrderCents)))
+  const safeSubtotal = Math.max(0, Math.round(finiteOrZero(orderSubtotalCents)))
+  const eligibleOrder = Number.isFinite(orderSubtotalCents) && safeSubtotal >= minOrder
+  const rewardPercent = Math.max(0, Math.min(100, Math.round(finiteOrZero(state.rewardPercent))))
+  const fixedReward = Math.max(0, Math.round(finiteOrZero(state.rewardCents)))
   const hasReward = rewardPercent > 0 || fixedReward > 0
   const canRedeem = hasReward && current >= target && eligibleOrder
 
@@ -54,7 +58,7 @@ export function evaluatePunchCard(
   if (canRedeem) {
     if (rewardPercent > 0) {
       const rawPct = Math.round((safeSubtotal * rewardPercent) / 100)
-      const cap = state.maxDiscountCents && state.maxDiscountCents > 0
+      const cap = state.maxDiscountCents && Number.isFinite(state.maxDiscountCents) && state.maxDiscountCents > 0
         ? Math.round(state.maxDiscountCents)
         : safeSubtotal
       discountCents = Math.min(safeSubtotal, cap, rawPct)
@@ -103,35 +107,36 @@ export function evaluateMembershipPass(
     pass: MembershipPassBenefits | null | undefined
   },
 ): MembershipPassAdjustment {
+  const safeFeePercent = Math.max(0, finiteOrZero(input.platformFeePercent))
   const pass = input.pass
   if (!pass || !pass.active) {
     return {
       serviceFeeWaivedCents: 0,
       priorityFeeWaivedCents: 0,
       totalSavingsCents: 0,
-      effectivePlatformFeePercent: input.platformFeePercent,
+      effectivePlatformFeePercent: safeFeePercent,
     }
   }
 
-  const minSubtotal = Math.max(0, Math.round(pass.minimumSubtotalCents ?? 0))
-  if (input.subtotalCents < minSubtotal) {
+  const minSubtotal = Math.max(0, Math.round(finiteOrZero(pass.minimumSubtotalCents)))
+  if (!Number.isFinite(input.subtotalCents) || input.subtotalCents < minSubtotal) {
     return {
       serviceFeeWaivedCents: 0,
       priorityFeeWaivedCents: 0,
       totalSavingsCents: 0,
-      effectivePlatformFeePercent: input.platformFeePercent,
+      effectivePlatformFeePercent: safeFeePercent,
     }
   }
 
-  const rawServiceFee = Math.floor((Math.max(0, input.subtotalCents) * input.platformFeePercent) / 100)
+  const rawServiceFee = Math.floor((Math.max(0, input.subtotalCents) * safeFeePercent) / 100)
   const serviceFeeWaivedCents = pass.waiveServiceFee ? rawServiceFee : 0
-  const priorityFeeWaivedCents = pass.waivePriorityFee ? Math.max(0, Math.round(input.priorityFeeCents ?? 0)) : 0
+  const priorityFeeWaivedCents = pass.waivePriorityFee ? Math.max(0, Math.round(finiteOrZero(input.priorityFeeCents))) : 0
 
   return {
     serviceFeeWaivedCents,
     priorityFeeWaivedCents,
     totalSavingsCents: serviceFeeWaivedCents + priorityFeeWaivedCents,
-    effectivePlatformFeePercent: pass.waiveServiceFee ? 0 : input.platformFeePercent,
+    effectivePlatformFeePercent: pass.waiveServiceFee ? 0 : safeFeePercent,
   }
 }
 
@@ -161,14 +166,15 @@ export function evaluateReferralReward(input: {
   if (input.refereePriorCompletedOrders > 0) {
     return { eligible: false, reason: 'already_ordered', referrerCreditCents: 0, refereeCreditCents: 0 }
   }
-  if (input.orderSubtotalCents < input.config.minimumFirstOrderCents) {
+  const minFirstOrder = Math.max(0, Math.round(finiteOrZero(input.config.minimumFirstOrderCents)))
+  if (!Number.isFinite(input.orderSubtotalCents) || input.orderSubtotalCents < minFirstOrder) {
     return { eligible: false, reason: 'below_minimum', referrerCreditCents: 0, refereeCreditCents: 0 }
   }
 
   return {
     eligible: true,
-    referrerCreditCents: Math.max(0, Math.round(input.config.referrerCreditCents)),
-    refereeCreditCents: Math.max(0, Math.round(input.config.refereeCreditCents)),
+    referrerCreditCents: Math.max(0, Math.round(finiteOrZero(input.config.referrerCreditCents))),
+    refereeCreditCents: Math.max(0, Math.round(finiteOrZero(input.config.refereeCreditCents))),
   }
 }
 
@@ -200,13 +206,13 @@ export function evaluateMerchantReferral(input: {
     return { qualified: false, reason: 'self_referral', referrerBonusCents: 0, refereeBonusCents: 0 }
   if (input.alreadyQualified)
     return { qualified: false, reason: 'already_qualified', referrerBonusCents: 0, refereeBonusCents: 0 }
-  const minOrder = Math.max(0, Math.round(input.config.minimumFirstOrderCents ?? 0))
-  if (Math.round(input.firstOrderSubtotalCents) < minOrder)
+  const minOrder = Math.max(0, Math.round(finiteOrZero(input.config.minimumFirstOrderCents)))
+  if (!Number.isFinite(input.firstOrderSubtotalCents) || Math.round(input.firstOrderSubtotalCents) < minOrder)
     return { qualified: false, reason: 'below_minimum', referrerBonusCents: 0, refereeBonusCents: 0 }
 
   return {
     qualified: true,
-    referrerBonusCents: Math.max(0, Math.round(input.config.referrerBonusCents)),
-    refereeBonusCents: Math.max(0, Math.round(input.config.refereeBonusCents)),
+    referrerBonusCents: Math.max(0, Math.round(finiteOrZero(input.config.referrerBonusCents))),
+    refereeBonusCents: Math.max(0, Math.round(finiteOrZero(input.config.refereeBonusCents))),
   }
 }

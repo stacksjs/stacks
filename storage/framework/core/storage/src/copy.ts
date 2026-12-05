@@ -1,6 +1,9 @@
-import { contains } from '@stacksjs/arrays'
 import { join } from '@stacksjs/path'
 import { fs } from './fs'
+
+function isExcludedPath(targetPath: string, exclude: string[]): boolean {
+  return exclude.some(pattern => pattern.length > 0 && targetPath.includes(pattern))
+}
 
 export function copy(src: string | string[], dest: string, exclude: string[] = []): void {
   if (Array.isArray(src)) {
@@ -25,7 +28,7 @@ export function copyFolder(src: string, dest: string, exclude: string[] = []): v
 
   if (fs.existsSync(src)) {
     fs.readdirSync(src).forEach((file) => {
-      if (!contains(join(src, file), exclude)) {
+      if (!isExcludedPath(join(src, file), exclude)) {
         const srcPath = join(src, file)
         const destPath = join(dest, file)
 

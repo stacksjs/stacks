@@ -204,9 +204,9 @@ export function shouldApplyConditional<V>(
   parent: Record<string, unknown> | null | undefined,
 ): boolean {
   if (parent === null || parent === undefined) return false
-  const siblingValue = Object.hasOwn(parent, record.field) ? parent[record.field] : undefined
+  const siblingValue = getSiblingValue(parent, record.field)
   if (typeof record.match === 'function') {
-    return (record.match as (value: unknown) => boolean)(siblingValue)
+    return Boolean((record.match as (value: unknown) => boolean)(siblingValue))
   }
   return siblingValue === record.match
 }
@@ -301,6 +301,8 @@ export function cloneValidator<V>(v: V): V {
   Object.assign(clone, v)
   const rules = (v as unknown as { rules?: unknown[] }).rules
   if (Array.isArray(rules)) (clone as unknown as { rules: unknown[] }).rules = rules.slice()
+  const conditionals = (v as unknown as { __conditionals?: ConditionalRecord<any>[] }).__conditionals
+  if (Array.isArray(conditionals)) (clone as unknown as { __conditionals: ConditionalRecord<any>[] }).__conditionals = conditionals.slice()
   const fieldConditions = (v as unknown as { __fieldConditions?: FieldCondition[] }).__fieldConditions
   if (Array.isArray(fieldConditions)) (clone as unknown as { __fieldConditions: FieldCondition[] }).__fieldConditions = fieldConditions.slice()
   return clone as V

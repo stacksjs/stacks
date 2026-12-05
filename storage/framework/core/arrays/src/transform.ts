@@ -322,16 +322,26 @@ export type SortSelector<T> = ((value: T) => number | string | bigint | boolean 
   order?: 'asc' | 'desc'
 }
 
+function compareNumeric(a: number, b: number): number {
+  const aNaN = Number.isNaN(a)
+  const bNaN = Number.isNaN(b)
+  if (aNaN && bNaN) return 0
+  if (aNaN) return 1
+  if (bNaN) return -1
+  if (a === b) return 0
+  return a < b ? -1 : 1
+}
+
 function compareSelected(a: unknown, b: unknown): number {
   if (a instanceof Date && b instanceof Date)
-    return a.getTime() - b.getTime()
+    return compareNumeric(a.getTime(), b.getTime())
   if (typeof a === 'string' && typeof b === 'string')
     return a < b ? -1 : a > b ? 1 : 0
   if (typeof a === 'boolean' && typeof b === 'boolean')
     return Number(a) - Number(b)
   if (typeof a === 'bigint' && typeof b === 'bigint')
     return a < b ? -1 : a > b ? 1 : 0
-  return Number(a) - Number(b)
+  return compareNumeric(Number(a), Number(b))
 }
 
 /**

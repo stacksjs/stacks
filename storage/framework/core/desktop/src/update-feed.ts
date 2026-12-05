@@ -343,8 +343,9 @@ export async function serveUpdateArtifact(options: ServeUpdateArtifactOptions): 
   const range = parseByteRange(options.range, stored.size)
   if (range === false) return refused(416, 'The requested range is outside the file.', { 'content-range': `bytes */${stored.size}` })
   const length = range ? range.end - range.start + 1 : stored.size
+  const ext = options.file.slice(options.file.lastIndexOf('.') + 1).toLowerCase()
   const headers: Record<string, string> = {
-    'content-type': artifactTypes[options.file.slice(options.file.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream',
+    'content-type': Object.hasOwn(artifactTypes, ext) ? artifactTypes[ext]! : 'application/octet-stream',
     'content-length': String(length),
     'content-disposition': `attachment; filename="${options.file}"`,
     'accept-ranges': 'bytes',

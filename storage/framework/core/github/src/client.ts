@@ -138,7 +138,7 @@ export async function githubRequest(
   attempt = 0,
 ): Promise<Response> {
   const fetcher = options.fetch ?? globalThis.fetch
-  const apiBase = options.apiUrl ?? GITHUB_API
+  const apiBase = (options.apiUrl ?? GITHUB_API).replace(/\/+$/, '')
   const url = path.startsWith('http://') || path.startsWith('https://')
     ? path
     : `${apiBase}${path.startsWith('/') ? path : `/${path}`}`
@@ -221,6 +221,13 @@ export async function ghFetch(url: string, attempt = 0, timeoutMs = DEFAULT_TIME
  * Result indices match input indices.
  */
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0)
+    return []
+  const concurrency = Number.isFinite(limit)
+    ? Math.max(1, Math.floor(limit))
+    : limit === Number.POSITIVE_INFINITY
+      ? items.length
+      : 1
   const results: R[] = Array.from({ length: items.length })
   let next = 0
   async function worker(): Promise<void> {
@@ -231,6 +238,6 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (i
       results[i] = await fn(items[i]!)
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()))
   return results
 }

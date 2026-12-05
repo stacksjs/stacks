@@ -415,7 +415,7 @@ export function resolveApiBase(configuredPort?: number, env: NodeJS.ProcessEnv =
     return env.API_URL
 
   const explicitPort = Number(env.PORT_API)
-  if (explicitPort)
+  if (Number.isInteger(explicitPort) && explicitPort >= 1 && explicitPort <= 65_535)
     return `http://127.0.0.1:${explicitPort}`
 
   const deployed = ['production', 'staging', 'development']

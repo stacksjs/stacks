@@ -316,7 +316,7 @@ implements Iterable<T>, AsyncIterable<T> {
     const count = Math.trunc(limit)
     return this.createDerived<T, IsAsync>(
       function* () {
-        if (count === 0) return
+        if (Number.isNaN(count) || count === 0) return
         if (count > 0) {
           let taken = 0
           for (const item of self) {
@@ -335,7 +335,7 @@ implements Iterable<T>, AsyncIterable<T> {
         }
       },
       async function* () {
-        if (count === 0) return
+        if (Number.isNaN(count) || count === 0) return
         if (count > 0) {
           let taken = 0
           for await (const item of self) {
@@ -947,16 +947,19 @@ implements Iterable<T>, AsyncIterable<T> {
     secondArg?: unknown,
   ): MaybePromise<boolean, IsAsync> {
     const hasSecondArg = arguments.length >= 2
+    const sameValueZero = (a: unknown, b: unknown): boolean =>
+      a === b || (Number.isNaN(a) && Number.isNaN(b))
     const matches = (item: T, index: number): boolean => {
       if (hasSecondArg) {
         return item !== null
           && typeof item === 'object'
-          && (item as Record<PropertyKey, unknown>)[firstArg as PropertyKey] === secondArg
+          && Object.hasOwn(item as object, firstArg as PropertyKey)
+          && sameValueZero((item as Record<PropertyKey, unknown>)[firstArg as PropertyKey], secondArg)
       }
       if (typeof firstArg === 'function') {
         return Boolean((firstArg as (item: T, index: number) => boolean)(item, index))
       }
-      return Object.is(item, firstArg)
+      return sameValueZero(item, firstArg)
     }
 
     if (this.isAsync) {

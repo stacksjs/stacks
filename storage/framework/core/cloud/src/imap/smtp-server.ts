@@ -44,6 +44,7 @@ interface SmtpSession {
   mailFrom?: string
   rcptTo: string[]
   dataBuffer: string
+  dataOverflow?: boolean
   buffer: string
   tlsUpgraded: boolean
 }
@@ -359,7 +360,7 @@ export class SmtpServer {
       return
     }
 
-    const parts = args.split(' ')
+    const parts = args.trim().split(/\s+/)
     const mechanism = parts[0]?.toUpperCase()
     if (!mechanism) {
       this.send(session, '504 Authentication mechanism required')
@@ -397,7 +398,9 @@ export class SmtpServer {
       const decoded = Buffer.from(credentials, 'base64').toString('utf-8')
       const parts = decoded.split('\0')
 
-      // Format can be: \0username\0password or authzid\0authcid\0password
+      // Format can be: \0username\0password, authzid\0authcid\0password, or legacy username\0password
+      if (parts.length < 2 || parts.length > 3)
+        throw new Error('Malformed AUTH PLAIN credentials')
       const username = parts.length === 3 ? parts[1] : parts[0]
       const password = parts.length === 3 ? parts[2] : parts[1]
       if (!username || password === undefined) throw new Error('Malformed AUTH PLAIN credentials')
@@ -535,6 +538,7 @@ export class SmtpServer {
 
     session.state = 'data'
     session.dataBuffer = ''
+    session.dataOverflow = false
     this.send(session, '354 Start mail input; end with <CRLF>.<CRLF>')
   }
 
@@ -543,15 +547,24 @@ export class SmtpServer {
    */
   private async handleDataLine(session: SmtpSession, line: string): Promise<void> {
     if (line === '.') {
+      if (session.dataOverflow) {
+        this.send(session, '552 Message size exceeds fixed maximum message size')
+        this.resetSession(session)
+        return
+      }
       // End of data
       await this.sendEmail(session)
+    }
+    else if (session.dataOverflow) {
+      // Discard remaining body lines until terminating '.' so body lines are never executed as SMTP commands
+      return
     }
     else {
       // Handle dot-stuffing (lines starting with . have the dot removed)
       const actualLine = line.startsWith('.') ? line.slice(1) : line
       if (Buffer.byteLength(session.dataBuffer, 'utf8') + Buffer.byteLength(actualLine, 'utf8') + 2 > this.MAX_MESSAGE_BYTES) {
-        this.send(session, '552 Message size exceeds fixed maximum message size')
-        this.resetSession(session)
+        session.dataOverflow = true
+        session.dataBuffer = ''
         return
       }
       session.dataBuffer += `${actualLine}\r\n`
@@ -611,6 +624,7 @@ export class SmtpServer {
     session.mailFrom = undefined
     session.rcptTo = []
     session.dataBuffer = ''
+    session.dataOverflow = false
   }
 }
 

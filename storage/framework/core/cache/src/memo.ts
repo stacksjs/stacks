@@ -100,7 +100,7 @@ export class MemoizedCache implements CacheDriver {
       const cached = this.entries.get(key)
       if (cached !== undefined && (!cached.found || cached.hasValue)) {
         if (cached.found)
-          result[key] = cached.value as T
+          Object.defineProperty(result, key, { value: cached.value as T, enumerable: true, writable: true, configurable: true })
       }
       else {
         missingKeys.push(key)
@@ -111,7 +111,7 @@ export class MemoizedCache implements CacheDriver {
       const fetched = await this.store.mget<T>(missingKeys)
       for (const key of missingKeys) {
         if (Object.prototype.hasOwnProperty.call(fetched, key) && fetched[key] !== undefined) {
-          result[key] = fetched[key]
+          Object.defineProperty(result, key, { value: fetched[key], enumerable: true, writable: true, configurable: true })
           this.entries.set(key, { found: true, hasValue: true, value: fetched[key] })
         }
         else {

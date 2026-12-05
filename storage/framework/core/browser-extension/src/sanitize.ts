@@ -13,9 +13,10 @@ function escapeRegExp(value: string): string {
  * script(s).
  */
 export function sanitizeExtensionHtml(html: string, ownScripts: string[]): string {
+  const normalized = ownScripts.map(s => s.replace(/^\/+/, '')).filter(Boolean)
   // Keep `<script src="<ownScript>">` — drop every other inline/injected script.
-  const keep = ownScripts
-    .map(s => `(?![^>]*src=["']/?${escapeRegExp(s)}["'])`)
+  const keep = normalized
+    .map(s => `(?![^>]*\\ssrc=["']/?${escapeRegExp(s)}["'])`)
     .join('')
 
   let out = html
@@ -25,7 +26,7 @@ export function sanitizeExtensionHtml(html: string, ownScripts: string[]): strin
     .replaceAll('href="/styles.css"', 'href="styles.css"')
     .replaceAll('href="/icons/', 'href="icons/')
 
-  for (const s of ownScripts) {
+  for (const s of normalized) {
     out = out
       .replaceAll(`src="/${s}"`, `src="${s}"`)
       .replaceAll(`src='/${s}'`, `src='${s}'`)

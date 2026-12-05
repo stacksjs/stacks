@@ -9,14 +9,19 @@ export function watchAtMost<T>(
   callback: (value: T) => void,
   count: number,
 ): { stop: () => void, remaining: Ref<number> } {
-  const remaining = ref(count)
+  const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+  const remaining = ref(safeCount)
+
+  if (safeCount <= 0) {
+    return { stop: () => {}, remaining }
+  }
 
   const unwatch = watch(source, (newValue) => {
     if (remaining.value > 0) {
       remaining.value--
-      callback(newValue)
       if (remaining.value <= 0)
         unwatch()
+      callback(newValue)
     }
   })
 

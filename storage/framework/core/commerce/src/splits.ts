@@ -13,7 +13,7 @@
  * so splitting 1000 cents 3 ways yields `[334, 333, 333]`.
  */
 export function splitEvenly(totalCents: number, ways: number): number[] {
-  if (!Number.isSafeInteger(totalCents) || !Number.isSafeInteger(ways) || ways < 1)
+  if (!Number.isSafeInteger(totalCents) || totalCents < 0 || !Number.isSafeInteger(ways) || ways < 1)
     return []
 
   const base = Math.floor(totalCents / ways)
@@ -64,13 +64,19 @@ export function allocateSequentialShares<T extends { cents: number }>(
   shareAmounts: readonly number[],
   targetIndex: number,
 ): T[] | null {
-  if (targetIndex < 0 || targetIndex >= shareAmounts.length)
+  if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= shareAmounts.length)
     return null
 
   const remaining = balances.map(row => row.cents)
+  if (
+    remaining.some(amount => !Number.isSafeInteger(amount) || amount < 0)
+    || shareAmounts.some(amount => !Number.isSafeInteger(amount) || amount < 0)
+  ) {
+    return null
+  }
   const balanceTotal = remaining.reduce((sum, amount) => sum + amount, 0)
   const shareTotal = shareAmounts.reduce((sum, amount) => sum + amount, 0)
-  if (!Number.isSafeInteger(balanceTotal) || shareTotal !== balanceTotal)
+  if (!Number.isSafeInteger(balanceTotal) || !Number.isSafeInteger(shareTotal) || shareTotal !== balanceTotal)
     return null
 
   for (const [index, amount] of shareAmounts.entries()) {

@@ -123,13 +123,13 @@ export function marketplaceLineTotalCents(line: PricedLine): number {
  * Percentages round down and never exceed the subtotal or optional `maxCents`.
  */
 export function calculatePromoDiscount(subtotalCents: number, discount?: MarketplaceDiscount | null): number {
-  if (!discount || !(discount.value > 0) || subtotalCents <= 0)
+  if (!discount || !Number.isFinite(discount.value) || !(discount.value > 0) || !Number.isFinite(subtotalCents) || subtotalCents <= 0)
     return 0
 
   const raw = discount.type === 'percentage'
     ? Math.floor((subtotalCents * Math.min(100, discount.value)) / 100)
     : Math.round(discount.value)
-  const capped = discount.type === 'percentage' && discount.maxCents && discount.maxCents > 0
+  const capped = discount.type === 'percentage' && discount.maxCents && Number.isFinite(discount.maxCents) && discount.maxCents > 0
     ? Math.min(raw, discount.maxCents)
     : raw
 
@@ -145,7 +145,7 @@ export function calculateDistanceDeliveryFee(
   const perKmCents = schedule.perKmCents ?? DEFAULT_DELIVERY_FEE_SCHEDULE.perKmCents
   const maxCents = schedule.maxCents ?? DEFAULT_DELIVERY_FEE_SCHEDULE.maxCents
 
-  const km = Math.max(0, distanceMeters) / 1000
+  const km = Number.isFinite(distanceMeters) ? Math.max(0, distanceMeters) / 1000 : 0
   const raw = baseCents + Math.round(km * perKmCents)
 
   return Math.min(raw, maxCents)
@@ -170,14 +170,16 @@ export function priceMarketplaceOrder(input: MarketplacePricingInput): Marketpla
   const discountCents = calculatePromoDiscount(subtotalCents, input.discount)
   const netSubtotalCents = subtotalCents - discountCents
 
-  const serviceFeeCents = Math.floor((netSubtotalCents * input.platformFeePercent) / 100)
-  const tipCents = Math.max(0, Math.round(input.tipCents ?? 0))
-  const storeTipCents = Math.max(0, Math.round(input.storeTipCents ?? 0))
+  const safePlatformFeePercent = Number.isFinite(input.platformFeePercent) ? Math.max(0, input.platformFeePercent) : 0
+  const safeTaxRatePercent = Number.isFinite(input.taxRatePercent) ? Math.max(0, input.taxRatePercent) : 0
+  const serviceFeeCents = Math.floor((netSubtotalCents * safePlatformFeePercent) / 100)
+  const tipCents = typeof input.tipCents === 'number' && Number.isFinite(input.tipCents) ? Math.max(0, Math.round(input.tipCents)) : 0
+  const storeTipCents = typeof input.storeTipCents === 'number' && Number.isFinite(input.storeTipCents) ? Math.max(0, Math.round(input.storeTipCents)) : 0
 
   const taxableCents = netSubtotalCents + deliveryFeeCents + serviceFeeCents
   const taxCents = input.taxMode === 'inclusive'
-    ? Math.round(taxableCents - taxableCents / (1 + input.taxRatePercent / 100))
-    : Math.round((taxableCents * input.taxRatePercent) / 100)
+    ? Math.round(taxableCents - taxableCents / (1 + safeTaxRatePercent / 100))
+    : Math.round((taxableCents * safeTaxRatePercent) / 100)
 
   const totalCents = (input.taxMode === 'inclusive' ? taxableCents : taxableCents + taxCents) + tipCents + storeTipCents
   const merchantDelivery = input.fulfilment === 'delivery' && input.merchantDelivery === true

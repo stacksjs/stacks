@@ -56,9 +56,10 @@ export interface CdnPurger {
 }
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
+  const step = Number.isFinite(size) && size >= 1 ? Math.floor(size) : 1
   const out: T[][] = []
-  for (let i = 0; i < items.length; i += size)
-    out.push(items.slice(i, i + size))
+  for (let i = 0; i < items.length; i += step)
+    out.push(items.slice(i, i + step))
   return out
 }
 
@@ -95,8 +96,9 @@ export interface CloudflarePurgerOptions {
 
 /** Purge through Cloudflare: by URL, by cache tag, or everything. */
 export function cloudflarePurger(options: CloudflarePurgerOptions): CdnPurger {
-  const size = options.batchSize ?? 30
-  const pace = pacer(60_000 / (options.maxCallsPerMinute ?? 60), options.sleep ?? (ms => Bun.sleep(ms)))
+  const size = Number.isFinite(options.batchSize) && options.batchSize! >= 1 ? Math.floor(options.batchSize!) : 30
+  const maxPerMinute = Number.isFinite(options.maxCallsPerMinute) && options.maxCallsPerMinute! > 0 ? options.maxCallsPerMinute! : 60
+  const pace = pacer(60_000 / maxPerMinute, options.sleep ?? (ms => Bun.sleep(ms)))
   const call = async (kind: CdnPurgeKind, items: string[], body: Parameters<CloudflarePurgeClient['purgeCache']>[1]): Promise<CdnPurgeBatchResult> => {
     await pace()
     try {
@@ -153,8 +155,9 @@ function pathOf(url: string): string {
 
 /** Purge through CloudFront invalidations: by URL path, by prefix, or everything. */
 export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
-  const size = options.batchSize ?? 1000
-  const pace = pacer(60_000 / (options.maxCallsPerMinute ?? 30), options.sleep ?? (ms => Bun.sleep(ms)))
+  const size = Number.isFinite(options.batchSize) && options.batchSize! >= 1 ? Math.floor(options.batchSize!) : 1000
+  const maxPerMinute = Number.isFinite(options.maxCallsPerMinute) && options.maxCallsPerMinute! > 0 ? options.maxCallsPerMinute! : 30
+  const pace = pacer(60_000 / maxPerMinute, options.sleep ?? (ms => Bun.sleep(ms)))
   const call = async (kind: CdnPurgeKind, items: string[], paths: string[]): Promise<CdnPurgeBatchResult> => {
     await pace()
     try {

@@ -36,7 +36,14 @@ export function readCsrfToken(cookieSource?: string): string | null {
       continue
 
     const value = part.slice(separator + 1).trim()
-    return value ? decodeURIComponent(value) : null
+    if (!value)
+      return null
+    try {
+      return decodeURIComponent(value)
+    }
+    catch {
+      return value
+    }
   }
 
   return null
@@ -53,7 +60,8 @@ export function withCsrfHeader(
   headers: Record<string, string> = {},
   cookieSource?: string,
 ): Record<string, string> {
-  if (headers[CSRF_COOKIE_NAME])
+  const lowerTarget = CSRF_COOKIE_NAME.toLowerCase()
+  if (Object.entries(headers).some(([key, value]) => key.toLowerCase() === lowerTarget && Boolean(value)))
     return headers
 
   const token = readCsrfToken(cookieSource)

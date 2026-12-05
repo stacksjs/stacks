@@ -275,6 +275,16 @@ export interface NormalizedWebhookEvent {
   raw?: unknown
 }
 
+function formatWebhookTimestamp(value: unknown): string | undefined {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value))
+      return undefined
+    const date = new Date(value * 1000)
+    return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+  }
+  return typeof value === 'string' ? value : undefined
+}
+
 function asObject(value: unknown): Record<string, unknown> | null {
   if (typeof value === 'string') {
     try {
@@ -405,11 +415,7 @@ export function parseSendGridEvents(payload: unknown): NormalizedWebhookEvent[] 
     const type = String(ev.event ?? '').toLowerCase()
     const reason = typeof ev.reason === 'string' ? ev.reason : typeof ev.response === 'string' ? ev.response : undefined
     const messageId = typeof ev.sg_message_id === 'string' ? ev.sg_message_id : undefined
-    const timestamp = typeof ev.timestamp === 'number'
-      ? new Date(ev.timestamp * 1000).toISOString()
-      : typeof ev.timestamp === 'string'
-        ? ev.timestamp
-        : undefined
+    const timestamp = formatWebhookTimestamp(ev.timestamp)
 
     if (type === 'bounce') {
       const status = typeof ev.status === 'string' ? ev.status : ''
@@ -525,11 +531,7 @@ export function parseMailgunWebhook(payload: unknown): NormalizedWebhookEvent[] 
         : typeof data.error === 'string'
           ? data.error
           : undefined
-  const timestamp = typeof data.timestamp === 'number'
-    ? new Date(data.timestamp * 1000).toISOString()
-    : typeof data.timestamp === 'string'
-      ? data.timestamp
-      : undefined
+  const timestamp = formatWebhookTimestamp(data.timestamp)
 
   if (eventName === 'failed' || eventName === 'bounced') {
     const bounceType: BounceType = eventName === 'bounced' || severity === 'permanent' || severity === ''

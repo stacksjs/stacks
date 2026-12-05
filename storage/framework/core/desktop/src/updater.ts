@@ -188,8 +188,8 @@ export function updateManifestPayload(manifest: DesktopUpdateManifest): Buffer {
 }
 
 export function verifyUpdateManifestSignature(manifest: DesktopUpdateManifest, trustedKeys: Record<string, string>): void {
-  const encodedKey = trustedKeys[manifest.signingKeyId]
-  if (!encodedKey) throw new Error(`Desktop update signing key is not trusted: ${manifest.signingKeyId}`)
+  const encodedKey = Object.hasOwn(trustedKeys, manifest.signingKeyId) ? trustedKeys[manifest.signingKeyId] : undefined
+  if (typeof encodedKey !== 'string' || !encodedKey) throw new Error(`Desktop update signing key is not trusted: ${manifest.signingKeyId}`)
   const prefix = 'ed25519-public:'
   if (!encodedKey.startsWith(prefix)) throw new Error('Desktop update signing key has an invalid encoding')
   try {

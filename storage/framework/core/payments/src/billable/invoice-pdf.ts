@@ -59,8 +59,12 @@ export interface InvoiceVendorDetails {
 }
 
 const ZERO_DECIMAL_CURRENCIES = new Set([
-  'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA',
+  'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'MGA',
   'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+])
+
+const THREE_DECIMAL_CURRENCIES = new Set([
+  'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND',
 ])
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -104,13 +108,17 @@ export function formatInvoiceCurrency(
   currency: string,
   asciiOnly = false,
 ): string {
+  const safeUnits = Number.isFinite(minorUnits) ? minorUnits : 0
   const code = currency.toUpperCase()
-  const negative = minorUnits < 0
-  const abs = Math.abs(minorUnits)
+  const negative = safeUnits < 0
+  const abs = Math.abs(safeUnits)
   const isZeroDec = ZERO_DECIMAL_CURRENCIES.has(code)
+  const isThreeDec = THREE_DECIMAL_CURRENCIES.has(code)
   const formattedNumber = isZeroDec
     ? Math.round(abs).toLocaleString('en-US')
-    : (abs / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : isThreeDec
+      ? (abs / 1000).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+      : (abs / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const symbolMap = asciiOnly ? CURRENCY_SYMBOLS : HTML_CURRENCY_SYMBOLS
   const prefix = symbolMap[code] ?? `${code} `
   return `${negative ? '-' : ''}${prefix}${formattedNumber}`

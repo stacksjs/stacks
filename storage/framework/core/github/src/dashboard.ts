@@ -65,7 +65,7 @@ async function loadCacheFromDisk(entry: CacheEntry, path: string, filterKey: str
     if (stored.version !== DASHBOARD_CACHE_VERSION)
       return
     if (stored.entries && typeof stored.entries === 'object') {
-      const matched = stored.entries[filterKey]
+      const matched = Object.hasOwn(stored.entries, filterKey) ? stored.entries[filterKey] : undefined
       if (matched) {
         entry.data = matched.data
         entry.savedAt = matched.savedAt

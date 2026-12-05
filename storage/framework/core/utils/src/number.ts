@@ -277,6 +277,8 @@ export class NumberHelper {
 
   /** Format a number with its English ordinal suffix (e.g. `1 -> '1st'`, `22 -> '22nd'`). */
   static ordinal(number: number, locale?: string): string {
+    if (!Number.isFinite(number))
+      return String(number)
     const loc = locale ?? currentLocale
     const intVal = Math.trunc(number)
     const rules = new Intl.PluralRules(loc, { type: 'ordinal' })
@@ -328,8 +330,10 @@ export class NumberHelper {
    * Example: `Num.pairs(25, 10)` -> `[[0, 9], [10, 19], [20, 25]]`.
    */
   static pairs(to: number, by: number, start = 0, offset = 1): Array<[number, number]> {
-    if (by <= 0)
-      throw new RangeError(`Step "by" must be positive, got ${by}.`)
+    if (!Number.isFinite(by) || by <= 0)
+      throw new RangeError(`Step "by" must be a positive finite number, got ${by}.`)
+    if (!Number.isFinite(to) || !Number.isFinite(start))
+      throw new RangeError('Bounds "start" and "to" must be finite numbers.')
 
     const output: Array<[number, number]> = []
     for (let lower = start; lower < to; lower += by) {

@@ -32,7 +32,7 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
   const parsed: Record<string, string> = {}
   const errors: string[] = []
   const skippedEncrypted: string[] = []
-  const lines = src.split('\n')
+  const lines = src.replace(/^\uFEFF/, '').split('\n')
   // Bun may preload ciphertext before this parser runs. It is not a usable
   // expansion source, including for references appearing before its assignment.
   // Successfully decrypted entries in `parsed` still override this snapshot.
@@ -139,7 +139,7 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
   // Match ${...} patterns
   return value.replace(/\$\{([^}]+)\}/g, (match, expression: string) => {
     // Handle default value syntax: ${VAR:-default} or ${VAR-default}
-    const defaultMatch = expression.match(/^([^:\-+]+)(:-|-)(.+)$/)
+    const defaultMatch = expression.match(/^([^:\-+]+)(:-|-)(.*)$/)
     if (defaultMatch) {
       const [, varName, operator, defaultValue] = defaultMatch
       const varValue = lookup(varName!)
@@ -155,7 +155,7 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
     }
 
     // Handle alternate value syntax: ${VAR:+alternate} or ${VAR+alternate}
-    const alternateMatch = expression.match(/^([^:\-+]+)(:?\+)(.+)$/)
+    const alternateMatch = expression.match(/^([^:\-+]+)(:?\+)(.*)$/)
     if (alternateMatch) {
       const [, varName, operator, alternateValue] = alternateMatch
       const varValue = lookup(varName!)
@@ -298,9 +298,9 @@ function expandCommands(value: string): string {
         return ''
       }
 
-      // GNU date's -f / --file flag reads arbitrary files and echoes their
-      // lines in stderr; block file-reading flags before spawning.
-      if (executable === 'date' && parts.slice(1).some(arg => arg === '-f' || arg.startsWith('-f') || arg === '--file' || arg.startsWith('--file='))) {
+      // GNU date's -f / --file flag (including combined short flags like -uf)
+      // reads arbitrary files and echoes their lines in stderr; block before spawning.
+      if (executable === 'date' && parts.slice(1).some(arg => /^-[^-]*f/.test(arg) || arg === '--file' || arg.startsWith('--file='))) {
         console.warn('[env] Blocked command substitution with file-reading flag for date')
         return ''
       }
@@ -356,7 +356,7 @@ export async function loadEnvFiles(
       // Merge parsed values
       for (const [key, value] of Object.entries(parsed)) {
         // Skip if already set (unless overload is true)
-        if (!options.overload && allParsed[key] !== undefined) {
+        if (!options.overload && Object.hasOwn(allParsed, key)) {
           continue
         }
 

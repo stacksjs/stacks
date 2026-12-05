@@ -1398,9 +1398,10 @@ export class Schedule implements UntimedSchedule {
         }
         try {
           const result: unknown = innerTask()
-          if (result && typeof result === 'object' && typeof (result as { finally?: unknown }).finally === 'function') {
-            await (result as Promise<unknown>)
+          if (result && typeof result === 'object' && typeof (result as { then?: unknown }).then === 'function') {
+            return await (result as Promise<unknown>)
           }
+          return result
         }
         finally {
           // Swallowed on purpose, and only here. A throw from `finally`

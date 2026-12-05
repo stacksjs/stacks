@@ -130,8 +130,18 @@ function cleanDomain(value: string): string {
 export function signDkim(raw: string, options: DkimSigningOptions): string {
   const domain = cleanDomain(options.domain)
   const selector = options.selector.trim().toLowerCase()
-  if (!/^[a-z0-9.-]+$/.test(domain) || !/^[a-z0-9._-]+$/.test(selector))
+  if (
+    !/^[a-z0-9.-]+$/.test(domain)
+    || domain.startsWith('.')
+    || domain.endsWith('.')
+    || domain.includes('..')
+    || !/^[a-z0-9._-]+$/.test(selector)
+    || selector.startsWith('.')
+    || selector.endsWith('.')
+    || selector.includes('..')
+  ) {
     throw new Error('[dkim] The signing domain and selector must be plain DNS names.')
+  }
 
   const message = parse(raw)
   const present = new Set(message.headers.map(header => header.name))
@@ -227,7 +237,13 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   const emptied = field.raw.replace(/(^|[:;\s])(b=)[^;]*/, '$1$2')
   const signed = `${pick(others, names).map(header => `${header}\r\n`).join('')}${canonicalHeader(emptied)}`
 
-  const ok = createVerify('RSA-SHA256').update(signed).verify(publicKey, signature, 'base64')
+  let ok = false
+  try {
+    ok = createVerify('RSA-SHA256').update(signed).verify(publicKey, signature, 'base64')
+  }
+  catch {
+    return { ok: false, reason: 'invalid public key', domain, selector }
+  }
   return ok ? { ok, domain, selector } : { ok, reason: 'the signature does not match', domain, selector }
 }
 

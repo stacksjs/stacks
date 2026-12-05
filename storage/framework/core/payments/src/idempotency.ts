@@ -107,6 +107,8 @@ export function idempotencyFingerprint(value: unknown): string {
 function stableJson(value: unknown): string {
   if (value === null || typeof value !== 'object')
     return JSON.stringify(value) ?? 'null'
+  if (value instanceof Date)
+    return Number.isFinite(value.getTime()) ? JSON.stringify(value.toISOString()) : 'null'
   if (Array.isArray(value))
     return `[${value.map(item => stableJson(item === undefined ? null : item)).join(',')}]`
   const entries = Object.keys(value as Record<string, unknown>)

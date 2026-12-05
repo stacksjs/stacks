@@ -67,7 +67,7 @@ export function resolveUploadLimits(field: FormFieldDefinition): UploadLimits {
   const appTypes = (appConfig.allowedTypes ?? DEFAULT_ALLOWED_TYPES).map(type => type.toLowerCase().replace(/^\./, ''))
 
   const fieldMaxMb = field.options?.maxSizeMb
-  const maxMb = typeof fieldMaxMb === 'number' && fieldMaxMb > 0
+  const maxMb = typeof fieldMaxMb === 'number' && Number.isFinite(fieldMaxMb) && fieldMaxMb > 0
     ? Math.min(fieldMaxMb, appMaxMb)
     : appMaxMb
 
@@ -93,6 +93,8 @@ export function formUploadPrefix(form: Pick<FormDefinition, 'uuid'>): string {
 
 /** Is this stored path inside the form's own upload area? */
 export function isOwnedUploadPath(form: Pick<FormDefinition, 'uuid'>, path: unknown): boolean {
+  if (typeof form.uuid !== 'string' || form.uuid.length === 0 || form.uuid.includes('/') || form.uuid.includes('\\') || form.uuid.includes('..') || /[\u0000-\u001F\u007F]/.test(form.uuid))
+    return false
   if (typeof path !== 'string' || path.length === 0 || path.length > 1024)
     return false
 

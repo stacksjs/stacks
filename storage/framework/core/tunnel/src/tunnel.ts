@@ -34,7 +34,10 @@ export interface LocalTunnel {
 }
 
 export function resolveTunnelPort(options?: Pick<TunnelOptions, 'port'>): number {
-  return options?.port ?? 3000
+  const port = options?.port ?? 3000
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 0 || port > 65535)
+    throw new RangeError(`Invalid tunnel port: ${String(port)}. Expected an integer between 0 and 65535.`)
+  return port
 }
 
 export async function localTunnel(options?: TunnelOptions | { port: number }): Promise<LocalTunnel> {

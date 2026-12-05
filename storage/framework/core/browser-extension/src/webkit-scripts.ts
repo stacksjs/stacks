@@ -156,7 +156,8 @@ export function webkitBridgeSource(handler: string): string {
     if (event.type === 'storage.changed') {
       var areaName = event.area || 'local'
       each(changeListeners, [event.changes || {}, areaName])
-      each(areaListeners[areaName] || [], [event.changes || {}])
+      var targetListeners = Object.prototype.hasOwnProperty.call(areaListeners, areaName) ? areaListeners[areaName] : []
+      each(targetListeners, [event.changes || {}])
       return undefined
     }
     if (event.type !== 'runtime.message') return undefined

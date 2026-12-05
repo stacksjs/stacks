@@ -64,9 +64,14 @@ export function deliveryIdempotencyKey(input: {
 
 export function assertUsageAvailable(limits: UsageLimit[]): void {
   const exceeded = limits.find((entry) => {
+    const requested = entry.requested ?? 1
+    if (!Number.isFinite(entry.used) || !Number.isFinite(requested) || requested < 0)
+      return true
     if (entry.limit === null)
       return false
-    return entry.used + (entry.requested ?? 1) > entry.limit
+    if (!Number.isFinite(entry.limit) || entry.limit < 0)
+      return true
+    return entry.used + requested > entry.limit
   })
   if (exceeded)
     throw new Error(`Usage limit exceeded for ${exceeded.meter}`)

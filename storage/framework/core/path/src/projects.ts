@@ -77,8 +77,18 @@ function registryDir(): string {
   return stacksHome('projects')
 }
 
-function entryPath(id: string): string {
-  return join(registryDir(), `${id}.json`)
+function isSafeEntryId(id: string): boolean {
+  return Boolean(id) && id !== '.' && id !== '..' && !id.includes('/') && !id.includes('\\') && !id.includes('\0')
+}
+
+function entryPath(id: string): string | null {
+  if (!isSafeEntryId(id))
+    return null
+  const dir = resolve(registryDir())
+  const target = resolve(dir, `${id}.json`)
+  if (!target.startsWith(`${dir}${sep}`))
+    return null
+  return target
 }
 
 function slug(name: string): string {
@@ -99,9 +109,12 @@ function realPath(path: string): string {
 }
 
 function readEntry(id: string): RegisteredProject | null {
+  const file = entryPath(id)
+  if (!file)
+    return null
   try {
-    const entry = JSON.parse(readFileSync(entryPath(id), 'utf8')) as Partial<RegisteredProject>
-    if (typeof entry.path !== 'string' || !isAbsolute(entry.path))
+    const entry = JSON.parse(readFileSync(file, 'utf8')) as Partial<RegisteredProject> | null
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.path !== 'string' || !isAbsolute(entry.path))
       return null
 
     return {
@@ -110,7 +123,7 @@ function readEntry(id: string): RegisteredProject | null {
       path: entry.path,
       addedAt: typeof entry.addedAt === 'string' ? entry.addedAt : new Date(0).toISOString(),
       lastUsedAt: typeof entry.lastUsedAt === 'string' ? entry.lastUsedAt : new Date(0).toISOString(),
-      ...(entry.ports && typeof entry.ports === 'object' ? { ports: entry.ports } : {}),
+      ...(entry.ports && typeof entry.ports === 'object' && !Array.isArray(entry.ports) ? { ports: entry.ports } : {}),
     }
   }
   catch {
@@ -127,9 +140,12 @@ function writeAtomic(file: string, content: string, mode?: number): void {
 }
 
 function writeEntry(project: RegisteredProject): void {
+  const file = entryPath(project.id)
+  if (!file)
+    throw new Error(`Invalid project id: ${project.id}`)
   mkdirSync(registryDir(), { recursive: true })
   const { id: _id, ...stored } = project
-  writeAtomic(entryPath(project.id), `${JSON.stringify(stored, null, 2)}\n`)
+  writeAtomic(file, `${JSON.stringify(stored, null, 2)}\n`)
 }
 
 /**
@@ -257,20 +273,30 @@ export function noteProjectUsed(root: string, now: Date = new Date()): Registere
  * Null when the directory is not a project.
  */
 export function reserveProjectPort(root: string, service: string, base: number): number | null {
+  if (!Number.isInteger(base) || base < 1 || base > 65535)
+    throw new RangeError(`Invalid base port: ${String(base)}. Expected an integer between 1 and 65535.`)
+
   const project = registerProject(root)
   if (!project)
     return null
 
-  const held = project.ports?.[service]
-  if (held)
+  const held = project.ports && Object.hasOwn(project.ports, service) ? project.ports[service] : undefined
+  if (typeof held === 'number' && Number.isInteger(held) && held >= 1 && held <= 65535)
     return held
 
   // Every entry, present or not: a project on a volume that is not mounted
   // keeps its port for when it is.
-  const taken = new Set(listProjects({ includeMissing: true }).map(other => other.ports?.[service]).filter(Boolean))
+  const taken = new Set(
+    listProjects({ includeMissing: true })
+      .map(other => (other.ports && Object.hasOwn(other.ports, service) ? other.ports[service] : undefined))
+      .filter((p): p is number => typeof p === 'number' && Number.isInteger(p)),
+  )
   let port = base
   while (taken.has(port))
     port++
+
+  if (port > 65535)
+    throw new RangeError(`No available port found at or above ${base} for service "${service}"`)
 
   try {
     writeEntry({ ...project, ports: { ...project.ports, [service]: port } })
@@ -317,7 +343,7 @@ export function listProjects(options: ListProjectsOptions = {}): RegisteredProje
 /** Take a project off the list. The project itself is not touched. */
 export function forgetProject(project: Pick<RegisteredProject, 'id'>): boolean {
   const file = entryPath(project.id)
-  if (!existsSync(file))
+  if (!file || !existsSync(file))
     return false
 
   rmSync(file, { force: true })
@@ -449,15 +475,15 @@ export function recordProjectService(root: string, service: ProjectService): voi
 export function readProjectService(root: string, name: string): ProjectService | null {
   const file = servicePath(root, name)
 
-  let service: ProjectService
+  let service: ProjectService | null
   try {
-    service = JSON.parse(readFileSync(file, 'utf8')) as ProjectService
+    service = JSON.parse(readFileSync(file, 'utf8')) as ProjectService | null
   }
   catch {
     return null
   }
 
-  if (typeof service.pid !== 'number' || typeof service.port !== 'number' || typeof service.url !== 'string')
+  if (!service || typeof service !== 'object' || Array.isArray(service) || typeof service.pid !== 'number' || typeof service.port !== 'number' || typeof service.url !== 'string')
     return null
 
   if (!isProcessAlive(service.pid)) {

@@ -337,9 +337,11 @@ function constantTimeEqual(a: string, b: string): boolean {
     return false
   const bufA = Buffer.from(a, 'utf8')
   const bufB = Buffer.from(b, 'utf8')
-  if (bufA.length !== bufB.length)
-    return false
   const cryptoMod = process.getBuiltinModule('node:crypto') as typeof import('node:crypto')
+  if (bufA.length !== bufB.length) {
+    cryptoMod.timingSafeEqual(bufB, bufB)
+    return false
+  }
   return cryptoMod.timingSafeEqual(bufA, bufB)
 }
 
@@ -632,7 +634,26 @@ function isConfiguredAllowed(path: string): boolean {
   return false
 }
 
+function hasPathTraversal(path: string): boolean {
+  if (path.includes('\0') || path.includes('\\'))
+    return true
+  let decoded = path
+  try {
+    decoded = decodeURIComponent(path)
+  }
+  catch {
+    return true
+  }
+  if (decoded.includes('\0') || decoded.includes('\\'))
+    return true
+  const segments = decoded.split('/')
+  return segments.some(seg => seg === '..')
+}
+
 export function isAlwaysAllowed(path: string, method = 'GET'): boolean {
+  if (!path || hasPathTraversal(path))
+    return false
+
   if (ALWAYS_ALLOWED_PATHS.has(path))
     return true
 
@@ -645,10 +666,10 @@ export function isAlwaysAllowed(path: string, method = 'GET'): boolean {
   const upperMethod = method.toUpperCase()
   if (upperMethod !== 'GET' && upperMethod !== 'HEAD')
     return false
-  if (path.startsWith('/api/'))
-    return false
 
   const lower = path.toLowerCase()
+  if (lower.startsWith('/api/'))
+    return false
 
   return ALWAYS_ALLOWED_EXTENSIONS.some(ext => lower.endsWith(ext))
 }

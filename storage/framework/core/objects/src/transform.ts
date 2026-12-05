@@ -570,10 +570,18 @@ export function deepClone<T>(value: T): T {
     }
 
     if (input instanceof Error) {
-      // eslint-disable-next-line no-unused-vars
-      const Ctor = input.constructor as new (message?: string) => Error
-      const copy = new Ctor(input.message)
-      seen.set(input, copy)
+      let copy: Error
+      if (input instanceof AggregateError) {
+        copy = new AggregateError([], input.message)
+        seen.set(input, copy)
+        ;(copy as AggregateError).errors = input.errors.map(err => clone(err))
+      }
+      else {
+        // eslint-disable-next-line no-unused-vars
+        const Ctor = input.constructor as new (message?: string) => Error
+        copy = new Ctor(input.message)
+        seen.set(input, copy)
+      }
       copy.name = input.name
       if (input.stack !== undefined)
         copy.stack = input.stack
@@ -603,7 +611,9 @@ export function deepClone<T>(value: T): T {
     const proto = Object.getPrototypeOf(input)
     const copy: Record<PropertyKey, unknown> = proto === null ? Object.create(null) : Object.create(proto)
     seen.set(input, copy)
-    for (const key of Object.keys(input)) {
+    for (const key of Reflect.ownKeys(input)) {
+      if (!Object.prototype.propertyIsEnumerable.call(input, key))
+        continue
       defineKey(copy, key, clone((input as Record<PropertyKey, unknown>)[key]))
     }
     return copy
@@ -640,74 +650,81 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     else
       seen.set(left, new WeakSet([right]))
 
+    const finish = (result: boolean): boolean => {
+      if (!result)
+        seen.get(left)?.delete(right)
+      return result
+    }
+
     if (left instanceof Date || right instanceof Date) {
       if (!(left instanceof Date) || !(right instanceof Date))
-        return false
+        return finish(false)
       const lt = left.getTime()
       const rt = right.getTime()
-      return lt === rt || (Number.isNaN(lt) && Number.isNaN(rt))
+      return finish(lt === rt || (Number.isNaN(lt) && Number.isNaN(rt)))
     }
 
     if (left instanceof RegExp || right instanceof RegExp) {
       if (!(left instanceof RegExp) || !(right instanceof RegExp))
-        return false
-      return left.source === right.source && left.flags === right.flags
+        return finish(false)
+      return finish(left.source === right.source && left.flags === right.flags)
     }
 
     if (left instanceof URL || right instanceof URL) {
       if (!(left instanceof URL) || !(right instanceof URL))
-        return false
-      return left.href === right.href
+        return finish(false)
+      return finish(left.href === right.href)
     }
 
     if (left instanceof ArrayBuffer || right instanceof ArrayBuffer) {
       if (!(left instanceof ArrayBuffer) || !(right instanceof ArrayBuffer))
-        return false
+        return finish(false)
       if (left.byteLength !== right.byteLength)
-        return false
+        return finish(false)
       const la = new Uint8Array(left)
       const rb = new Uint8Array(right)
       for (let i = 0; i < la.length; i++) {
         if (la[i] !== rb[i])
-          return false
+          return finish(false)
       }
       return true
     }
 
     if (ArrayBuffer.isView(left) || ArrayBuffer.isView(right)) {
       if (!ArrayBuffer.isView(left) || !ArrayBuffer.isView(right))
-        return false
+        return finish(false)
       if (left.constructor !== right.constructor || left.byteLength !== right.byteLength)
-        return false
+        return finish(false)
       const la = new Uint8Array(left.buffer, left.byteOffset, left.byteLength)
       const rb = new Uint8Array(right.buffer, right.byteOffset, right.byteLength)
       for (let i = 0; i < la.length; i++) {
         if (la[i] !== rb[i])
-          return false
+          return finish(false)
       }
       return true
     }
 
     if (left instanceof Map || right instanceof Map) {
       if (!(left instanceof Map) || !(right instanceof Map))
-        return false
+        return finish(false)
       if (left.size !== right.size)
-        return false
+        return finish(false)
+      const remaining = Array.from(right.entries())
       for (const [k, v] of left.entries()) {
-        if (right.has(k)) {
-          if (!eq(v, right.get(k)))
-            return false
+        const directIdx = Number.isNaN(k)
+          ? remaining.findIndex(([rk]) => Number.isNaN(rk))
+          : remaining.findIndex(([rk]) => rk === k)
+        if (directIdx !== -1) {
+          const [, rv] = remaining[directIdx]!
+          if (!eq(v, rv))
+            return finish(false)
+          remaining.splice(directIdx, 1)
         }
         else {
-          let matched = false
-          for (const [rk, rv] of right.entries()) {
-            if (eq(k, rk) && eq(v, rv)) {
-              matched = true
-              break
-            }
-          }
-          if (!matched)
-            return false
+          const matchIdx = remaining.findIndex(([rk, rv]) => eq(k, rk) && eq(v, rv))
+          if (matchIdx === -1)
+            return finish(false)
+          remaining.splice(matchIdx, 1)
         }
       }
       return true
@@ -715,20 +732,21 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
     if (left instanceof Set || right instanceof Set) {
       if (!(left instanceof Set) || !(right instanceof Set))
-        return false
+        return finish(false)
       if (left.size !== right.size)
-        return false
+        return finish(false)
       const remaining = Array.from(right.values())
       for (const item of left.values()) {
-        if (right.has(item)) {
-          const idx = remaining.indexOf(item)
-          if (idx !== -1)
-            remaining.splice(idx, 1)
+        const directIdx = Number.isNaN(item)
+          ? remaining.findIndex(v => Number.isNaN(v))
+          : remaining.indexOf(item)
+        if (directIdx !== -1) {
+          remaining.splice(directIdx, 1)
           continue
         }
         const matchIdx = remaining.findIndex(candidate => eq(item, candidate))
         if (matchIdx === -1)
-          return false
+          return finish(false)
         remaining.splice(matchIdx, 1)
       }
       return true
@@ -736,14 +754,14 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
     if (Array.isArray(left) || Array.isArray(right)) {
       if (!Array.isArray(left) || !Array.isArray(right))
-        return false
+        return finish(false)
       if (left.length !== right.length)
-        return false
+        return finish(false)
       for (let i = 0; i < left.length; i++) {
         if (Object.hasOwn(left, i) !== Object.hasOwn(right, i))
-          return false
+          return finish(false)
         if (!eq(left[i], right[i]))
-          return false
+          return finish(false)
       }
       return true
     }
@@ -752,19 +770,19 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     const rightPlain = isPlainRecord(right)
     if (!leftPlain || !rightPlain) {
       if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right))
-        return false
+        return finish(false)
     }
 
-    const leftKeys = Object.keys(left)
-    const rightKeys = Object.keys(right)
+    const leftKeys = Reflect.ownKeys(left).filter(k => Object.prototype.propertyIsEnumerable.call(left, k))
+    const rightKeys = Reflect.ownKeys(right).filter(k => Object.prototype.propertyIsEnumerable.call(right, k))
     if (leftKeys.length !== rightKeys.length)
-      return false
+      return finish(false)
 
     for (const key of leftKeys) {
-      if (!Object.hasOwn(right, key))
-        return false
+      if (!Object.hasOwn(right, key) || !Object.prototype.propertyIsEnumerable.call(right, key))
+        return finish(false)
       if (!eq((left as Record<PropertyKey, unknown>)[key], (right as Record<PropertyKey, unknown>)[key]))
-        return false
+        return finish(false)
     }
 
     return true

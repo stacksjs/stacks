@@ -92,6 +92,8 @@ function parseFlac(bytes: Uint8Array, totalBytes: number): AudioInspection | nul
       const b12 = bytes[payload + 12]!
       const b13 = bytes[payload + 13]!
       const sampleRate = (b10 << 12) | (b11 << 4) | (b12 >> 4)
+      if (sampleRate <= 0)
+        return null
       const channels = ((b12 >> 1) & 0x07) + 1
       const bitDepth = (((b12 & 0x01) << 4) | (b13 >> 4)) + 1
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -150,6 +152,8 @@ function parseOgg(bytes: Uint8Array, totalBytes: number): AudioInspection | null
 
   if (ascii(bytes, payloadOffset, 8) === 'OpusHead') {
     const channels = bytes[payloadOffset + 9]!
+    if (channels <= 0)
+      return null
     const preSkip = view.getUint16(payloadOffset + 10, true)
     const inputSampleRate = view.getUint32(payloadOffset + 12, true)
     const sampleRate = inputSampleRate > 0 ? inputSampleRate : 48_000
@@ -170,6 +174,8 @@ function parseOgg(bytes: Uint8Array, totalBytes: number): AudioInspection | null
   if (bytes[payloadOffset] === 1 && ascii(bytes, payloadOffset + 1, 6) === 'vorbis' && payloadOffset + 30 <= bytes.byteLength) {
     const channels = bytes[payloadOffset + 11]!
     const sampleRate = view.getUint32(payloadOffset + 12, true)
+    if (channels <= 0 || sampleRate <= 0)
+      return null
     const nominalBitrate = view.getInt32(payloadOffset + 20, true)
     const lastGranule = readOggLastGranule(bytes)
     const duration = sampleRate > 0 && lastGranule > 0 ? lastGranule / sampleRate : 0
@@ -230,14 +236,14 @@ function parseM4a(bytes: Uint8Array, totalBytes: number): AudioInspection | null
     const version = bytes[p]!
     if (version === 1 && p + 32 <= mvhd.end) {
       const timescale = view.getUint32(p + 20, false)
-      const dur = Number(view.getBigUint64(p + 24, false))
-      if (timescale > 0)
-        duration = dur / timescale
+      const rawDur = view.getBigUint64(p + 24, false)
+      if (timescale > 0 && rawDur !== 0xFFFFFFFFFFFFFFFFn)
+        duration = Number(rawDur) / timescale
     }
     else if (p + 20 <= mvhd.end) {
       const timescale = view.getUint32(p + 12, false)
       const dur = view.getUint32(p + 16, false)
-      if (timescale > 0)
+      if (timescale > 0 && dur !== 0xFFFFFFFF)
         duration = dur / timescale
     }
   }
@@ -273,14 +279,14 @@ function parseM4a(bytes: Uint8Array, totalBytes: number): AudioInspection | null
         const version = bytes[p]!
         if (version === 1 && p + 32 <= mdhd.end) {
           const ts = view.getUint32(p + 20, false)
-          const d = Number(view.getBigUint64(p + 24, false))
-          if (ts > 0)
-            duration = d / ts
+          const rawD = view.getBigUint64(p + 24, false)
+          if (ts > 0 && rawD !== 0xFFFFFFFFFFFFFFFFn)
+            duration = Number(rawD) / ts
         }
         else if (p + 20 <= mdhd.end) {
           const ts = view.getUint32(p + 12, false)
           const d = view.getUint32(p + 16, false)
-          if (ts > 0)
+          if (ts > 0 && d !== 0xFFFFFFFF)
             duration = d / ts
         }
       }
@@ -314,7 +320,7 @@ function parseM4a(bytes: Uint8Array, totalBytes: number): AudioInspection | null
     }
   }
 
-  if (sampleRate <= 0 && channels <= 0)
+  if (sampleRate <= 0 || channels <= 0)
     return null
 
   if (duration > 0)

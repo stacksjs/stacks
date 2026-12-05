@@ -44,12 +44,19 @@ function isPrivateIpv4([a, b]: [number, number, number, number]): boolean {
 }
 
 function isPrivateHost(rawHost: string): boolean {
-  const host = (rawHost.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? '').toLowerCase()
+  const host = (rawHost.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? '').replace(/\.+$/, '').toLowerCase()
   if (!host)
     return true
 
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal'))
+  if (
+    host === 'localhost'
+    || host.endsWith('.localhost')
+    || host.endsWith('.local')
+    || host.endsWith('.internal')
+    || host === 'metadata.goog'
+  ) {
     return true
+  }
 
   const ipv4 = parseIpv4(host)
   if (ipv4)
@@ -99,8 +106,11 @@ export function validateWhoisTarget(
   port: number,
   options?: { allowCustomPort?: boolean, allowPrivateHost?: boolean },
 ): void {
+  // eslint-disable-next-line no-control-regex
+  if (typeof server !== 'string' || /[\u0000-\u001F\u007F]/.test(server))
+    throw new Error(`Invalid WHOIS server host: "${server}"`)
   const host = server.trim()
-  if (!host || /[\s/\\@\r\n\0]/.test(host))
+  if (!host || /[\s/\\@]/.test(host))
     throw new Error(`Invalid WHOIS server host: "${server}"`)
 
   if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -179,6 +189,7 @@ export async function rdapLookup(
   domain: string,
   options?: { endpoint?: string, timeoutMs?: number, allowPrivateHost?: boolean, parse?: boolean },
 ): Promise<WhoIsResponse> {
+  assertSafeWhoisQueryToken(domain, 'domain')
   const base = options?.endpoint ?? DEFAULT_RDAP_BASE_URL
   const normalizedBase = base.endsWith('/') ? base : `${base}/`
   const targetUrl = new URL(encodeURIComponent(domain.trim().toLowerCase()), normalizedBase)
@@ -290,8 +301,10 @@ export function getWhoIsServer(tld: keyof typeof SERVERS): string | undefined {
  * @returns TLD
  */
 export function getTLD(domain: string): keyof typeof SERVERS {
-  const domainParts = domain.split('.')
-  for (let i = domainParts.length - 1; i > 0; i--) {
+  const normalized = domain.trim().replace(/\.+$/, '').toLowerCase()
+  const domainParts = normalized.split('.')
+  // Match longest multi-label suffix in SERVERS first (e.g. `jpn.com` before `com`).
+  for (let i = 1; i < domainParts.length; i++) {
     const possibleTLD = domainParts.slice(i).join('.') as keyof typeof SERVERS
     if (SERVERS[possibleTLD]) {
       return possibleTLD
@@ -406,7 +419,8 @@ export class WhoIsParser {
 const MAX_WHOIS_RESPONSE_BYTES = 1024 * 1024 // 1 MiB
 
 function assertSafeWhoisQueryToken(value: string, label: string): void {
-  if (/[\r\n\0]/.test(value))
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F]/.test(value))
     throw new Error(`Invalid WHOIS ${label}: control characters are not allowed`)
 }
 
@@ -542,6 +556,7 @@ export async function whois(
   parse = false,
   options: WhoIsOptions | null = null,
 ): Promise<WhoIsResponse> {
+  assertSafeWhoisQueryToken(domain, 'domain')
   let tld: string
   let port = 43
   let server = ''

@@ -131,7 +131,8 @@ export function createStore(options: { directory: string, maxRequests: number })
   }
 
   async function list(limit: number = 50): Promise<Array<{ id: string, startedAt: string, summary: DebugbarSummary }>> {
-    const ids = (await recordIds()).reverse().slice(0, Math.max(1, Math.min(limit, max)))
+    const safeLimit = Number.isFinite(limit) ? limit : 50
+    const ids = (await recordIds()).reverse().slice(0, Math.max(1, Math.min(safeLimit, max)))
     const rows: Array<{ id: string, startedAt: string, summary: DebugbarSummary }> = []
     for (const id of ids) {
       let known = summaries.get(id)

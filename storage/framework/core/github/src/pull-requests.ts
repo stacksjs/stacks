@@ -51,8 +51,21 @@ function repoPath(owner: string, repo: string): string {
 }
 
 function validateBranch(branch: string): void {
-  if (!branch || branch.length > 240 || branch.startsWith('/') || branch.endsWith('/') || branch.includes('..') || /[~^:?*[\\\s]/.test(branch))
+  if (
+    !branch
+    || branch.length > 240
+    || branch.startsWith('/')
+    || branch.endsWith('/')
+    || branch.startsWith('.')
+    || branch.endsWith('.')
+    || branch.endsWith('.lock')
+    || branch.includes('..')
+    || branch.includes('//')
+    || branch.includes('@{')
+    || /[\x00-\x1F\x7F~^:?*[\\\s]/.test(branch)
+  ) {
     throw new Error(`Invalid Git branch name: ${branch}`)
+  }
 }
 
 function validateFiles(files: RepositoryFileChange[]): void {
@@ -63,8 +76,16 @@ function validateFiles(files: RepositoryFileChange[]): void {
   const seen = new Set<string>()
   let bytes = 0
   for (const file of files) {
-    if (!file.path || file.path.startsWith('/') || file.path.includes('\\') || file.path.split('/').includes('..'))
+    if (
+      !file.path
+      || file.path.startsWith('/')
+      || file.path.endsWith('/')
+      || file.path.includes('\\')
+      || file.path.includes('\0')
+      || file.path.split('/').some(segment => segment === '' || segment === '.' || segment === '..')
+    ) {
       throw new Error(`Unsafe repository path: ${file.path}`)
+    }
     if (seen.has(file.path))
       throw new Error(`Duplicate repository path: ${file.path}`)
     seen.add(file.path)
@@ -104,6 +125,8 @@ export async function fetchRepositoryFile(
   if (payload.type !== 'file' || payload.encoding !== 'base64' || typeof payload.content !== 'string')
     throw new Error(`GitHub path is not a base64 encoded file: ${path}`)
   const maxBytes = options.maxBytes ?? 256 * 1024
+  if (!Number.isFinite(maxBytes) || maxBytes < 0)
+    throw new RangeError(`Invalid maxBytes limit: ${String(maxBytes)}`)
   if ((payload.size ?? 0) > maxBytes)
     throw new Error(`GitHub file exceeds the ${maxBytes} byte safety limit: ${path}`)
   const content = Buffer.from(payload.content.replace(/\n/g, ''), 'base64')

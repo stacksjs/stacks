@@ -80,6 +80,8 @@ export function assertWebhookUrl(webhookUrl: string): void {
   }
   if (parsed.protocol !== 'https:')
     throw new Error('[chat/teams] webhookUrl must use https://')
+  if (parsed.username || parsed.password)
+    throw new Error('[chat/teams] webhookUrl must not include embedded credentials.')
   if (/(?:^|\.)webhook\.office\.com$/i.test(parsed.hostname)) {
     throw new Error(
       '[chat/teams] webhookUrl is an Office 365 connector webhook, which Microsoft retired in May 2026 and no longer delivers. '

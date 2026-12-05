@@ -75,7 +75,12 @@ const BANG = /^(\w+)(?:\(([^)]+)\))?!: (.+)$/
 /** logsmith's parse reads `feat!: x` as no type at all; this one keeps the type. */
 function normalized(commit: CommitInfo): CommitInfo {
   const bang = commit.type === 'misc' ? BANG.exec(commit.message) : null
-  return bang ? { ...commit, type: bang[1]!, scope: bang[2] || undefined, description: bang[3]!, breaking: true } : commit
+  const result = bang ? { ...commit, type: bang[1]!, scope: bang[2] || undefined, description: bang[3]!, breaking: true } : commit
+  // Guard against commit types matching Object.prototype keys (e.g. `constructor: ...`),
+  // which crash logsmith's plain-object `groupCommits` accumulator.
+  if (result.type && result.type in Object.prototype)
+    return { ...result, type: 'misc' }
+  return result
 }
 
 /** One line for a tester: the description as a sentence, the scope after it. */
@@ -118,7 +123,7 @@ export function testerNotes(commits: CommitInfo[], options: TesterNotesOptions =
       .map(text => `- ${text}`)
     if (!lines.length)
       continue
-    const title = SECTION_TITLES[type] ?? type.charAt(0).toUpperCase() + type.slice(1)
+    const title = Object.hasOwn(SECTION_TITLES, type) ? SECTION_TITLES[type]! : type.charAt(0).toUpperCase() + type.slice(1)
     blocks.push([options.markdown ? `**${title}**` : title, ...(options.markdown ? [''] : []), ...lines].join('\n'))
   }
   return blocks.join('\n\n')
@@ -133,9 +138,13 @@ export const NO_VISIBLE_CHANGES = 'Maintenance build: no visible changes since t
  * too; a single line longer than the limit is cut at a word.
  */
 export function fitNotes(text: string, limit: number): string {
+  if (!Number.isFinite(limit) || limit <= 0)
+    return ''
   const notes = text.trim()
   if (notes.length <= limit)
     return notes
+  if (limit === 1)
+    return '…'
   const lines = notes.split('\n')
   const isItem = (value: string) => /^\s*(?:[-*•]|\d+\.)\s/.test(value)
   const suffix = (omitted: number) => omitted > 0 ? `\n…and ${omitted} more` : '…'
@@ -155,7 +164,8 @@ export function fitNotes(text: string, limit: number): string {
     while (kept.length && !kept[kept.length - 1]!.trim()) kept.pop()
   }
   trim()
-  if (kept.length && !isItem(kept[kept.length - 1]!) && lines[kept.length] !== undefined && isItem(lines[kept.length]!) && kept.some(isItem)) {
+  const nextNonEmpty = lines.slice(kept.length).find(value => value.trim())
+  if (kept.length && !isItem(kept[kept.length - 1]!) && nextNonEmpty !== undefined && isItem(nextNonEmpty) && kept.some(isItem)) {
     kept.pop()
     trim()
   }
@@ -244,7 +254,12 @@ export function appStoreLocales(languages: string[] | undefined): string[] {
   const locales = (languages ?? [])
     .map(language => language.trim().replace('_', '-'))
     .filter(Boolean)
-    .map(language => language.includes('-') ? language : (APP_STORE_LOCALES[language.toLowerCase()] ?? language.toLowerCase()))
+    .map((language) => {
+      if (language.includes('-'))
+        return language
+      const lower = language.toLowerCase()
+      return Object.hasOwn(APP_STORE_LOCALES, lower) ? APP_STORE_LOCALES[lower]! : lower
+    })
   return [...new Set(['en-US', ...locales])]
 }
 
@@ -258,6 +273,8 @@ export function writeWhatToTest(root: string, projectDir: string, notes: string,
   mkdirSync(dir, { recursive: true })
   const text = `${fitNotes(notes, XCODE_CLOUD_NOTES_LIMIT)}\n`
   return locales.map((locale) => {
+    if (!/^[a-z0-9-]+$/i.test(locale))
+      throw new Error(`Invalid TestFlight locale "${locale}"`)
     const path = join(dir, `WhatToTest.${locale}.txt`)
     writeFileSync(path, text)
     return relative(root, path)

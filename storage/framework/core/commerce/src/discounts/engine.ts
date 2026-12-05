@@ -769,6 +769,8 @@ function assertLine(line: DiscountLineInput, index: number): void {
   if (!Number.isSafeInteger(line.quantity) || line.quantity <= 0)
     throw new TypeError(`Line ${index} quantity must be a positive whole number, got ${line.quantity}.`)
   assertMinor(line.unitPrice, `Line ${index} unitPrice`)
+  if (!Number.isSafeInteger(line.unitPrice * line.quantity))
+    throw new RangeError(`Line ${index} subtotal overflows safe integer precision.`)
   if (line.compareAtPrice != null)
     assertMinor(line.compareAtPrice, `Line ${index} compareAtPrice`)
 }

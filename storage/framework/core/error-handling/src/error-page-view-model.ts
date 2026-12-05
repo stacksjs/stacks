@@ -213,14 +213,23 @@ function redactSensitiveBody(value: unknown, depth = 0, seen = new WeakSet<objec
   if (seen.has(value))
     return '[Circular]'
   seen.add(value)
-  if (Array.isArray(value))
-    return value.map(item => redactSensitiveBody(item, depth + 1, seen))
+  if (Array.isArray(value)) {
+    const arr = value.map(item => redactSensitiveBody(item, depth + 1, seen))
+    seen.delete(value)
+    return arr
+  }
   const out: Record<string, unknown> = {}
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    out[key] = SENSITIVE_BODY_KEY_PATTERN.test(key)
-      ? '[REDACTED]'
-      : redactSensitiveBody(val, depth + 1, seen)
+    Object.defineProperty(out, key, {
+      value: SENSITIVE_BODY_KEY_PATTERN.test(key)
+        ? '[REDACTED]'
+        : redactSensitiveBody(val, depth + 1, seen),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
   }
+  seen.delete(value)
   return out
 }
 

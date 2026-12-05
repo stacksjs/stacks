@@ -453,7 +453,7 @@ async function resolveVerificationKey(
     : [await getDefaultOidcSigningKey(alg)]
 
   const match = pool.find(item => item.kid === kid && item.alg === alg)
-    ?? (pool.length === 1 && !kid ? pool[0] : undefined)
+    ?? (pool.length === 1 && !kid && pool[0]!.alg === alg ? pool[0] : undefined)
 
   if (!match) {
     throw new OidcTokenVerificationError(`No matching signing key found for kid "${kid}" and alg "${alg}".`)
@@ -489,8 +489,14 @@ export async function verifyIdToken(
   let header: IdTokenHeader
   let payload: IdTokenPayload
   try {
-    header = JSON.parse(base64UrlDecode(encodedHeader).toString('utf8')) as IdTokenHeader
-    payload = JSON.parse(base64UrlDecode(encodedPayload).toString('utf8')) as IdTokenPayload
+    const rawHeader: unknown = JSON.parse(base64UrlDecode(encodedHeader).toString('utf8'))
+    const rawPayload: unknown = JSON.parse(base64UrlDecode(encodedPayload).toString('utf8'))
+    if (!rawHeader || typeof rawHeader !== 'object' || Array.isArray(rawHeader)
+      || !rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+      throw new OidcTokenVerificationError('JWT header and payload must be JSON objects.')
+    }
+    header = rawHeader as IdTokenHeader
+    payload = rawPayload as IdTokenPayload
   }
   catch (err) {
     if (err instanceof OidcTokenVerificationError) throw err
@@ -518,13 +524,21 @@ export async function verifyIdToken(
 
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000)
   const tolerance = options.clockToleranceSeconds ?? 0
+  if (!Number.isFinite(now)) {
+    throw new RangeError('nowSeconds must be a finite number.')
+  }
+  if (!Number.isFinite(tolerance) || tolerance < 0) {
+    throw new RangeError('clockToleranceSeconds must be a non-negative finite number.')
+  }
 
-  if (typeof payload.exp !== 'number' || now - tolerance >= payload.exp) {
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) || now - tolerance >= payload.exp) {
     throw new OidcTokenVerificationError('ID token has expired.')
   }
 
-  if (typeof payload.nbf === 'number' && now + tolerance < payload.nbf) {
-    throw new OidcTokenVerificationError('ID token is not yet valid.')
+  if (payload.nbf !== undefined) {
+    if (typeof payload.nbf !== 'number' || !Number.isFinite(payload.nbf) || now + tolerance < payload.nbf) {
+      throw new OidcTokenVerificationError('ID token is not yet valid.')
+    }
   }
 
   if (options.issuer !== undefined && payload.iss !== options.issuer) {

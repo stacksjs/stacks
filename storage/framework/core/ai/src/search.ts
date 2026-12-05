@@ -372,6 +372,10 @@ export class VectorIndex {
    */
   searchByVector(queryEmbedding: number[], topK = 5): SearchResult[] {
     if (this.documents.length === 0) return []
+    const limit = topK === Number.POSITIVE_INFINITY
+      ? this.documents.length
+      : (Number.isFinite(topK) ? Math.max(0, Math.floor(topK)) : 0)
+    if (limit === 0) return []
 
     const scored = this.documents.map(doc => ({
       document: { id: doc.id, content: doc.content, metadata: doc.metadata },
@@ -380,7 +384,7 @@ export class VectorIndex {
 
     scored.sort((a, b) => b.score - a.score)
 
-    return scored.slice(0, topK).map((result, index) => ({
+    return scored.slice(0, limit).map((result, index) => ({
       ...result,
       rank: index + 1,
     }))

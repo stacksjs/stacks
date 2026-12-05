@@ -161,7 +161,7 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
   // rules already defined, so it goes after the rule files.
   const removeAfter: number[] = []
   for (const exclusion of settings.exclusions ?? []) {
-    if (!Number.isInteger(exclusion.ruleId) || exclusion.ruleId <= 0) {
+    if (!Number.isSafeInteger(exclusion.ruleId) || exclusion.ruleId <= 0 || exclusion.ruleId > 0xFFFFFFFF) {
       warnings.push(`Exclusion for rule "${exclusion.ruleId}" was dropped: the id is not a positive integer.`)
       continue
     }
@@ -172,7 +172,7 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
   }
 
   for (const { file, content } of loadedFiles)
-    lines.push(`# ${file}`, content)
+    lines.push(`# ${file.replace(/[\r\n\0]+/g, ' ')}`, content)
 
   for (const id of removeAfter)
     lines.push(`SecRuleRemoveById ${id}`)

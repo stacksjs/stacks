@@ -79,7 +79,10 @@ const FEATURE_DEFAULTS: Record<string, boolean> = {
 const overrides = new Map<FeatureFlag, boolean>()
 
 function configFor(name: string): Record<string, unknown> | undefined {
-  const raw = (config as unknown as Record<string, unknown>)[name]
+  const root = config as unknown as Record<string, unknown>
+  if (!Object.hasOwn(root, name))
+    return undefined
+  const raw = root[name]
   return raw && typeof raw === 'object' ? raw as Record<string, unknown> : undefined
 }
 
@@ -151,7 +154,7 @@ export function feature(name: FeatureFlag): boolean {
   }
 
   // Config file missing → fall back to the per-feature framework default.
-  return FEATURE_DEFAULTS[name] ?? false
+  return Object.hasOwn(FEATURE_DEFAULTS, name) ? FEATURE_DEFAULTS[name]! : false
 }
 
 /**

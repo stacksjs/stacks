@@ -167,7 +167,12 @@ async function run(
   )
   const output: Record<string, unknown> = {}
   for (let i = 0; i < entries.length; i++) {
-    output[entries[i]![0]] = results[i]
+    Object.defineProperty(output, entries[i]![0], {
+      value: results[i],
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
   }
   return output
 }

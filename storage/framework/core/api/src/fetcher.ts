@@ -125,13 +125,16 @@ class Fetcher {
 
   timeout(seconds: number): Fetcher {
     const next = this.clone()
-    next.timeoutMsValue = Math.max(1, Math.round(seconds * 1000))
+    next.timeoutMsValue = Number.isFinite(seconds) ? Math.max(1, Math.round(seconds * 1000)) : 30_000
     return next
   }
 
   retry(times: number, sleepMs = 0): Fetcher {
     const next = this.clone()
-    next.retryConfig = { times: Math.max(1, Math.floor(times)), sleepMs: Math.max(0, sleepMs) }
+    next.retryConfig = {
+      times: Number.isFinite(times) ? Math.max(1, Math.floor(times)) : 1,
+      sleepMs: Number.isFinite(sleepMs) ? Math.max(0, sleepMs) : 0,
+    }
     return next
   }
 

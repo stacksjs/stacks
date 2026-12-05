@@ -39,8 +39,8 @@ export function validateScreenshotPublishing(film: ScreenshotFilmOptions | false
   }
   if (docs) {
     const page = resolve(root, docs.page)
-    if (isAbsolute(docs.page) || relative(root, page).startsWith('..') || !docs.page.endsWith('.md')) throw new Error('docs.page must be a Markdown file inside the project')
-    if (!/^\/[\w./-]*$/.test(docs.base) || docs.base.includes('..')) throw new Error('docs.base must be a site path such as /screens')
+    if (isAbsolute(docs.page) || relative(root, page).split(/[\\/]/)[0] === '..' || !docs.page.endsWith('.md')) throw new Error('docs.page must be a Markdown file inside the project')
+    if (!/^\/[\w./-]*$/.test(docs.base) || docs.base.startsWith('//') || docs.base.split('/').includes('..')) throw new Error('docs.base must be a site path such as /screens')
   }
 }
 

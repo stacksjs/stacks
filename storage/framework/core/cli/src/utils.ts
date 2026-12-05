@@ -124,6 +124,12 @@ const hyperlinkClose = '\x1B]8;;\x07'
 const passthrough: ColorFn = text => String(text)
 
 function clamp(value: number, min: number, max: number): number {
+  if (Number.isNaN(value))
+    return min
+  if (value === Number.POSITIVE_INFINITY)
+    return max
+  if (value === Number.NEGATIVE_INFINITY)
+    return min
   return Math.min(Math.max(Math.floor(value), min), max)
 }
 
@@ -274,7 +280,7 @@ const namedColors: NamedColorMap = {
 }
 
 export function getColor(colorName: string): ColorFn {
-  return namedColors[colorName as keyof typeof namedColors] ?? passthrough
+  return Object.hasOwn(namedColors, colorName) ? namedColors[colorName as keyof typeof namedColors] : passthrough
 }
 
 export function colorize(text: ColorInput, colorOrFn: ColorLike): string {
@@ -436,14 +442,15 @@ export function align(text: string, widthOrOptions?: number | AlignOptions, alig
   const lines = String(text).split(/\r?\n/)
   const options = typeof widthOrOptions === 'object' ? widthOrOptions : undefined
 
-  const width = typeof widthOrOptions === 'number'
+  const rawWidth = typeof widthOrOptions === 'number'
     ? widthOrOptions
     : options?.width ?? normalizedWidth(lines)
+  const width = Number.isFinite(rawWidth) ? Math.max(0, Math.floor(rawWidth)) : normalizedWidth(lines)
 
   const alignment = options?.align ?? alignMode
   const padChar = options?.padChar ?? ' '
 
-  return lines.map(line => padLine(line, Math.max(0, width), alignment, padChar)).join('\n')
+  return lines.map(line => padLine(line, width, alignment, padChar)).join('\n')
 }
 
 export function leftAlign(text: string, width?: number): string {
@@ -468,9 +475,13 @@ const boxStyles = {
 
 export function box(text: string, options: BoxOptions = {}): string {
   const lines = String(text).split(/\r?\n/)
-  const style = boxStyles[options.borderStyle ?? 'single']
-  const padding = Math.max(0, options.padding ?? 1)
-  const margin = Math.max(0, options.margin ?? 0)
+  const style = (options.borderStyle && Object.hasOwn(boxStyles, options.borderStyle))
+    ? boxStyles[options.borderStyle]
+    : boxStyles.single
+  const rawPadding = options.padding ?? 1
+  const padding = Number.isFinite(rawPadding) ? Math.max(0, Math.floor(rawPadding)) : 1
+  const rawMargin = options.margin ?? 0
+  const margin = Number.isFinite(rawMargin) ? Math.max(0, Math.floor(rawMargin)) : 0
   const contentAlign = options.align ?? 'left'
   const contentWidth = normalizedWidth(lines)
   const innerWidth = contentWidth + (padding * 2)
@@ -485,10 +496,10 @@ export function box(text: string, options: BoxOptions = {}): string {
     if (!options.title)
       return `${style.topLeft}${style.horizontal.repeat(innerWidth)}${style.topRight}`
 
-    const rawTitle = ` ${stripAnsi(String(options.title))} `
-    const title = rawTitle.slice(0, innerWidth)
-    const remainder = style.horizontal.repeat(Math.max(0, innerWidth - title.length))
-    return `${style.topLeft}${title}${remainder}${style.topRight}`
+    const rawTitleChars = Array.from(` ${stripAnsi(String(options.title))} `)
+    const titleChars = rawTitleChars.slice(0, innerWidth)
+    const remainder = style.horizontal.repeat(Math.max(0, innerWidth - titleChars.length))
+    return `${style.topLeft}${titleChars.join('')}${remainder}${style.topRight}`
   }
 
   const top = borderColor(buildTopBorder())

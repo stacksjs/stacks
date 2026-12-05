@@ -54,8 +54,9 @@ export function notificationUnsubscribeToken(userId: number, channel: Unsubscrib
     throw new Error('An unsubscribe token needs a positive user id')
   if (!CHANNELS.includes(channel))
     throw new Error(`Unsupported unsubscribe channel: ${channel}`)
-  if (!category || category.includes(':'))
-    throw new Error('An unsubscribe category must be non-empty and contain no colon')
+  // eslint-disable-next-line no-control-regex
+  if (!category || !category.trim() || category.includes(':') || /[\u0000-\u001F\u007F]/.test(category))
+    throw new Error('An unsubscribe category must be non-empty and contain no colon or control characters')
   const payload = `${userId}:${channel}:${category}`
   return Buffer.from(`${payload}:${sign(payload)}`).toString('base64url')
 }

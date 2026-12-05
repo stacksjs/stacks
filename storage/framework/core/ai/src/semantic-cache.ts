@@ -60,9 +60,9 @@ function hashPrompt(key: string): string {
 }
 
 export function createSemanticCache<T = string>(options: SemanticCacheOptions = {}): SemanticCache<T> {
-  const defaultThreshold = options.threshold ?? 0.92
-  const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 500))
-  const defaultTtlMs = options.ttlMs
+  const defaultThreshold = Number.isFinite(options.threshold) ? options.threshold! : 0.92
+  const maxEntries = Number.isFinite(options.maxEntries) ? Math.max(1, Math.floor(options.maxEntries!)) : 500
+  const defaultTtlMs = options.ttlMs !== undefined && Number.isFinite(options.ttlMs) ? options.ttlMs : undefined
   const embedder = options.embedder
   const now = options.now ?? Date.now
 
@@ -129,9 +129,11 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
     // 2. Cosine-similarity lookup across cached embeddings
     const queryEmbedding = await resolveEmbedding(key, getOptions.embedding)
     if (queryEmbedding && queryEmbedding.length > 0) {
-      const threshold = getOptions.threshold ?? defaultThreshold
+      const threshold = getOptions.threshold !== undefined && Number.isFinite(getOptions.threshold)
+        ? getOptions.threshold
+        : defaultThreshold
       let bestEntry: CacheEntry<T> | undefined
-      let bestSimilarity = -1
+      let bestSimilarity = Number.NEGATIVE_INFINITY
       const expiredHashes: string[] = []
 
       for (const entry of entries.values()) {
@@ -174,7 +176,9 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   ): Promise<void> {
     const hash = hashPrompt(key)
     const embedding = await resolveEmbedding(key, setOptions.embedding)
-    const ttl = setOptions.ttlMs ?? defaultTtlMs
+    const ttl = setOptions.ttlMs !== undefined && Number.isFinite(setOptions.ttlMs)
+      ? setOptions.ttlMs
+      : defaultTtlMs
     const expiresAt = ttl !== undefined ? now() + ttl : undefined
 
     const entry: CacheEntry<T> = {

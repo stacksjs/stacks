@@ -127,6 +127,23 @@ export interface NumberFormatOptions extends Intl.NumberFormatOptions {
   precision?: number
 }
 
+function buildIntlNumberOptions(options: NumberFormatOptions): Intl.NumberFormatOptions {
+  const { compact, precision, ...rest } = options
+  const formatOptions: Intl.NumberFormatOptions = { ...rest }
+
+  if (compact) {
+    formatOptions.notation = 'compact'
+    formatOptions.compactDisplay = 'short'
+  }
+
+  if (precision !== undefined) {
+    formatOptions.minimumFractionDigits = precision
+    formatOptions.maximumFractionDigits = precision
+  }
+
+  return formatOptions
+}
+
 /**
  * Format a number
  */
@@ -136,20 +153,7 @@ export function formatNumber(
   locale?: string,
 ): string {
   const targetLocale = locale || getLocale()
-
-  const formatOptions: Intl.NumberFormatOptions = { ...options }
-
-  if (options.compact) {
-    formatOptions.notation = 'compact'
-    formatOptions.compactDisplay = 'short'
-  }
-
-  if (options.precision !== undefined) {
-    formatOptions.minimumFractionDigits = options.precision
-    formatOptions.maximumFractionDigits = options.precision
-  }
-
-  return new Intl.NumberFormat(targetLocale, formatOptions).format(value)
+  return new Intl.NumberFormat(targetLocale, buildIntlNumberOptions(options)).format(value)
 }
 
 /**
@@ -166,7 +170,7 @@ export function formatCurrency(
   return new Intl.NumberFormat(targetLocale, {
     style: 'currency',
     currency,
-    ...options,
+    ...buildIntlNumberOptions(options),
   }).format(value)
 }
 
@@ -182,7 +186,7 @@ export function formatPercent(
 
   return new Intl.NumberFormat(targetLocale, {
     style: 'percent',
-    ...options,
+    ...buildIntlNumberOptions(options),
   }).format(value)
 }
 
@@ -223,9 +227,10 @@ export function formatBytes(
   const i = absBytes < 1 ? 0 : Math.min(sizes.length - 1, Math.floor(Math.log(absBytes) / Math.log(k)))
 
   const value = absBytes / Math.pow(k, i)
+  const maxDecimals = Number.isFinite(decimals) ? Math.max(0, Math.min(20, Math.floor(decimals))) : 2
   const formatted = new Intl.NumberFormat(targetLocale, {
     minimumFractionDigits: 0,
-    maximumFractionDigits: Math.max(0, Math.min(20, decimals)),
+    maximumFractionDigits: maxDecimals,
   }).format(value)
 
   return `${sign}${formatted} ${sizes[i]}`

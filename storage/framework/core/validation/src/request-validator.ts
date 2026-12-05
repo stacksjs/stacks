@@ -125,10 +125,12 @@ function applyAttributeLabels(
   if (!attributes || Object.keys(attributes).length === 0)
     return
   for (const [field, entries] of Object.entries(errors)) {
-    const label = attributes[field] ?? (() => {
-      const matched = resolveWildcardPattern(field, attributes)
-      return matched ? attributes[matched] : undefined
-    })()
+    const label = Object.hasOwn(attributes, field)
+      ? attributes[field]
+      : (() => {
+          const matched = resolveWildcardPattern(field, attributes)
+          return matched && Object.hasOwn(attributes, matched) ? attributes[matched] : undefined
+        })()
     if (!label)
       continue
     for (const entry of entries) {
@@ -140,7 +142,7 @@ function applyAttributeLabels(
       else {
         entry.message = entry.message.replace(
           new RegExp(`\\b${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'),
-          label,
+          () => label,
         )
       }
     }

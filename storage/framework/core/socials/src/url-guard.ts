@@ -81,6 +81,7 @@ function isDisallowedHost(rawHost: string): boolean {
     || host.endsWith('.local')
     || host.endsWith('.internal')
     || host === 'metadata.google.internal'
+    || host === 'metadata.goog'
   ) {
     return true
   }

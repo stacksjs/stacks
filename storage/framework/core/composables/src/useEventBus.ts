@@ -32,15 +32,17 @@ export function useEventBus<T = any>(key: string | symbol): UseEventBusReturn<T>
 
   function once(listener: EventBusListener<T>): () => void {
     const wrapper: EventBusListener<T> = (event) => {
-      listener(event)
       off(wrapper)
+      listener(event)
     }
     return on(wrapper)
   }
 
   function emit(event: T): void {
-    for (const listener of listeners)
-      listener(event)
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener))
+        listener(event)
+    }
   }
 
   function off(listener: EventBusListener<T>): void {

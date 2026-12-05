@@ -61,11 +61,11 @@ export function evaluateAttributePredicate(
     case 'contains':
       if (Array.isArray(actual))
         return actual.includes(expected)
-      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().includes(String(expected).toLowerCase())
+      return typeof actual === 'string' && expected !== undefined && expected !== null && actual.toLowerCase().includes(String(expected).toLowerCase())
     case 'startsWith':
-      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().startsWith(String(expected).toLowerCase())
+      return typeof actual === 'string' && expected !== undefined && expected !== null && actual.toLowerCase().startsWith(String(expected).toLowerCase())
     case 'endsWith':
-      return typeof actual === 'string' && expected !== undefined && actual.toLowerCase().endsWith(String(expected).toLowerCase())
+      return typeof actual === 'string' && expected !== undefined && expected !== null && actual.toLowerCase().endsWith(String(expected).toLowerCase())
     case 'in':
       return Array.isArray(expected) && expected.includes(actual)
     case 'notIn':
@@ -95,8 +95,13 @@ export function normalizeSegmentFilter(input: {
   const excludeTags = normalizeTagList([...(base.excludeTags ?? []), ...(input.excludeTags ?? [])])
   const excludeListIds = [...new Set([...(base.excludeListIds ?? []), ...(input.excludeListIds ?? [])].filter(id => Number.isSafeInteger(id) && id > 0))]
 
+  const rest: SegmentFilter = { ...base }
+  delete rest.tags
+  delete rest.excludeTags
+  delete rest.excludeListIds
+
   return {
-    ...base,
+    ...rest,
     ...(tags.length > 0 ? { tags } : {}),
     ...(excludeTags.length > 0 ? { excludeTags } : {}),
     ...(excludeListIds.length > 0 ? { excludeListIds } : {}),
@@ -247,7 +252,12 @@ function lookupExternalMetadata(
     return undefined
   if (source instanceof Map)
     return source.get(subscriberId) ?? source.get(email) ?? source.get(String(subscriberId))
-  return source[email] ?? source[String(subscriberId)]
+  const idKey = String(subscriberId)
+  if (Object.hasOwn(source, email))
+    return source[email]
+  if (Object.hasOwn(source, idKey))
+    return source[idKey]
+  return undefined
 }
 
 /**

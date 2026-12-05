@@ -38,6 +38,8 @@ function value(input: unknown): KeysetValue {
   throw new InvalidCursorError()
 }
 
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 /**
  * Forward keyset pagination over a unique ordered tuple. The final column must
  * break ties (usually the primary key); pass an unordered, unbounded query.
@@ -55,9 +57,15 @@ export async function keysetPage<Row extends Record<string, unknown>>(query: Key
 }): Promise<KeysetPage<Row>> {
   const { order, perPage, scope } = options
   if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 500) throw new RangeError('perPage must be between 1 and 500')
-  if (!order.length || order.length > 8 || !scope) throw new TypeError('A scope and unique ordered tuple are required')
+  if (!order.length || order.length > 8 || typeof scope !== 'string' || !scope) throw new TypeError('A scope and unique ordered tuple are required')
   for (const part of order) {
-    if (!/^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?$/i.test(part.column) || part.direction && !['asc', 'desc'].includes(part.direction)) throw new TypeError('Invalid keyset ordering')
+    if (
+      typeof part.column !== 'string'
+      || !/^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?$/i.test(part.column)
+      || part.column.split('.').some(seg => RESERVED_KEYS.has(seg))
+      || (part.key !== undefined && (typeof part.key !== 'string' || !part.key || RESERVED_KEYS.has(part.key)))
+      || (part.direction !== undefined && !['asc', 'desc'].includes(part.direction))
+    ) throw new TypeError('Invalid keyset ordering')
   }
   const contract = JSON.stringify([scope, order.map(part => [part.column, part.key ?? part.column.split('.').at(-1), part.direction ?? 'desc'])])
   let position: KeysetValue[] | undefined

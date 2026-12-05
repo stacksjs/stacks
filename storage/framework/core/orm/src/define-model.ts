@@ -789,7 +789,7 @@ function serializeModelInstance(
   const allAppends = new Set<string>([...defAppends, ...(state?.appends ?? [])])
   for (const attr of allAppends) {
     if (effectiveVisible !== null && !matchesAttrSet(effectiveVisible, attr)) continue
-    if (effectiveVisible === null && state?.hidden && matchesAttrSet(state.hidden, attr)) continue
+    if (effectiveVisible === null && matchesAttrSet(effectiveHidden, attr)) continue
     out[attr] = recv[attr]
   }
 

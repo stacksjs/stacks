@@ -262,7 +262,9 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
   constructor(key: KeyResolver, options: WithoutOverlappingOptions = {}) {
     this.key = key
     this._releaseAfter = options.releaseAfter ?? 0
-    this._expireAfter = options.expireAfter ?? 60
+    this._expireAfter = typeof options.expireAfter === 'number' && Number.isFinite(options.expireAfter) && options.expireAfter > 0
+      ? options.expireAfter
+      : 60
     this._dontRelease = options.dontRelease ?? false
     this.store = options.store
   }
@@ -375,8 +377,8 @@ export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
 
   constructor(key: KeyResolver, options: RateLimitedOptions) {
     this.key = key
-    this.maxAttempts = Math.max(1, options.maxAttempts)
-    this.decaySeconds = Math.max(1, options.decaySeconds)
+    this.maxAttempts = Number.isFinite(options.maxAttempts) ? Math.max(1, options.maxAttempts) : 1
+    this.decaySeconds = Number.isFinite(options.decaySeconds) ? Math.max(1, options.decaySeconds) : 1
     this._releaseAfter = options.releaseAfter
     this._dontRelease = options.dontRelease ?? false
   }
@@ -453,8 +455,8 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
   private _by?: KeyResolver
 
   constructor(maxAttempts: number, decaySeconds: number, options: ThrottlesExceptionsOptions = {}) {
-    this.maxAttempts = Math.max(1, maxAttempts)
-    this.decaySeconds = Math.max(1, decaySeconds)
+    this.maxAttempts = Number.isFinite(maxAttempts) ? Math.max(1, maxAttempts) : 1
+    this.decaySeconds = Number.isFinite(decaySeconds) ? Math.max(1, decaySeconds) : 1
     this._backoff = options.backoff
     this._when = options.when
     this._by = options.by

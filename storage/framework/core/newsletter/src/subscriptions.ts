@@ -40,7 +40,13 @@ export function emailAddress(value: unknown): string | null {
   if (/[\x00-\x1F\x7F\\]/.test(email))
     return null
 
-  return /^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]{2,}$/.test(email) ? email : null
+  if (!/^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]{2,}$/.test(email))
+    return null
+  const atIndex = email.indexOf('@')
+  const domain = email.slice(atIndex + 1)
+  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..'))
+    return null
+  return email
 }
 
 /** A named list that does not exist, or that a public caller may not join. */

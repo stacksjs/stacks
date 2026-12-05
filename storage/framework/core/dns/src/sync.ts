@@ -22,8 +22,9 @@ import { DnsProviderFactory, policyTag } from '@stacksjs/ts-cloud'
 const SINGLE_VALUED: ReadonlySet<string> = new Set<string>(['A', 'AAAA', 'CNAME'])
 
 function ttlNumber(ttl: number | 'auto' | undefined): number {
-  const n = ttl === 'auto' || ttl == null ? 600 : ttl
-  return Math.max(600, n) // registrars such as Porkbun enforce a 600s minimum
+  if (ttl === 'auto' || ttl == null || typeof ttl !== 'number' || !Number.isFinite(ttl))
+    return 600
+  return Math.min(2_147_483_647, Math.max(600, Math.floor(ttl))) // registrars such as Porkbun enforce a 600s minimum
 }
 
 /**
@@ -38,19 +39,20 @@ function ttlNumber(ttl: number | 'auto' | undefined): number {
  */
 function toFqdn(domain: string, name: string): string {
   const zone = normalizeName(domain)
+  const trimmed = name.trim()
 
-  if (name === '@' || name === '')
-    return domain
+  if (trimmed === '@' || trimmed === '')
+    return zone
 
   // Trailing dot is the DNS convention for "this is already absolute".
-  if (name.endsWith('.'))
-    return normalizeName(name)
+  if (trimmed.endsWith('.'))
+    return normalizeName(trimmed)
 
-  const normalized = normalizeName(name)
+  const normalized = normalizeName(trimmed)
   if (normalized === zone || normalized.endsWith(`.${zone}`))
     return normalized
 
-  return `${name}.${domain}`
+  return `${normalized}.${zone}`
 }
 
 /** Public hostnames this project deploys, excluding redirect-only aliases. */
@@ -89,7 +91,7 @@ function publicDnsHostname(value: string): string | undefined {
 }
 
 function normalizeName(name: string): string {
-  return name.replace(/\.$/, '').toLowerCase()
+  return name.trim().replace(/\.+$/, '').toLowerCase()
 }
 
 // Some registrars return TXT content wrapped in quotes; compare unwrapped.
@@ -312,13 +314,14 @@ function equivalentDnsContent(type: DnsRecordType, value: string): string {
  * at all (skip). Never plans a delete or an overwrite.
  */
 export function planDnsSync(desired: DnsRecord[], current: DnsRecord[], options: { zone?: string } = {}): DnsPlan {
+  const effective: DnsRecord[] = [...current]
   const items: DnsPlanItem[] = desired.map((want) => {
     const reason = dnsRecordSkipReason(want, options.zone)
     if (reason)
       return { record: want, action: 'skip' as const, reason }
 
     const name = normalizeName(want.name)
-    const sameName = current.filter(record => normalizeName(record.name) === name)
+    const sameName = effective.filter(record => normalizeName(record.name) === name)
     const present = sameName.some(record => record.type === want.type
       && equivalentDnsContent(want.type, record.content) === equivalentDnsContent(want.type, want.content)
       && (want.type !== 'MX' || record.priority === want.priority))
@@ -331,6 +334,7 @@ export function planDnsSync(desired: DnsRecord[], current: DnsRecord[], options:
     if (conflict)
       return { record: want, action: 'skip' as const, reason: 'A conflicting record already exists at this name' }
 
+    effective.push(want)
     return { record: want, action: 'create' as const }
   })
 

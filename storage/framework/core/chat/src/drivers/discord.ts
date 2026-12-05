@@ -117,6 +117,9 @@ function assertWebhookUrl(webhookUrl: string): void {
   if (parsed.protocol !== 'https:') {
     throw new Error('[chat/discord] webhookUrl must use https://')
   }
+  if (parsed.username || parsed.password) {
+    throw new Error('[chat/discord] webhookUrl must not include embedded credentials.')
+  }
   if (!/(?:^|\.)discord(?:app)?\.com$/i.test(parsed.hostname)) {
     throw new Error(`[chat/discord] webhookUrl host "${parsed.hostname}" is not a Discord-owned domain.`)
   }
@@ -340,7 +343,7 @@ function assertDiscordWebhookUrl(webhookUrl: string): void {
   catch {
     throw new Error('Invalid Discord webhook URL')
   }
-  if (parsed.protocol !== 'https:' || !DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) || !/^\/api(?:\/v\d+)?\/webhooks\//.test(parsed.pathname))
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) || !/^\/api(?:\/v\d+)?\/webhooks\//.test(parsed.pathname))
     throw new Error('Discord webhook URL must be an https://discord.com/api/webhooks/... URL')
 }
 

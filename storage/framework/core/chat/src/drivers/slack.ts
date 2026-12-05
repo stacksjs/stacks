@@ -92,7 +92,10 @@ function assertWebhookUrl(webhookUrl: string): void {
   if (parsed.protocol !== 'https:') {
     throw new Error('[chat/slack] webhookUrl must use https:// - Slack does not accept plain HTTP webhooks.')
   }
-  if (!/(?:^|\.)slack\.com$/i.test(parsed.hostname)) {
+  if (parsed.username || parsed.password) {
+    throw new Error('[chat/slack] webhookUrl must not include embedded credentials.')
+  }
+  if (!/(?:^|\.)slack(?:-gov)?\.com$/i.test(parsed.hostname)) {
     throw new Error(`[chat/slack] webhookUrl host "${parsed.hostname}" is not a Slack-owned domain.`)
   }
 }
@@ -327,7 +330,7 @@ function assertSlackWebhookUrl(webhookUrl: string): void {
   catch {
     throw new Error('Invalid Slack webhook URL')
   }
-  if (parsed.protocol !== 'https:' || !SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()))
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()))
     throw new Error('Slack webhook URL must use https://hooks.slack.com')
 }
 

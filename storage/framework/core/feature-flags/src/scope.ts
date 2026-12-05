@@ -22,15 +22,25 @@ function stableObject(value: unknown, seen: WeakSet<object>): unknown {
   seen.add(value)
 
   try {
-    if (value instanceof Date) return { $date: value.toISOString() }
+    if (value instanceof Date) {
+      if (!Number.isFinite(value.getTime()))
+        throw new InvalidFeatureScopeError('Feature scope cannot contain an Invalid Date.')
+      return { $date: value.toISOString() }
+    }
     if (Array.isArray(value)) return value.map(item => stableObject(item, seen))
     const prototype = Object.getPrototypeOf(value)
     if (prototype !== Object.prototype && prototype !== null)
       throw new InvalidFeatureScopeError('Feature scope objects must be plain objects or expose featureFlagScope.')
 
     const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value as Record<string, unknown>).sort())
-      out[key] = stableObject((value as Record<string, unknown>)[key], seen)
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      Object.defineProperty(out, key, {
+        value: stableObject((value as Record<string, unknown>)[key], seen),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
+    }
     return out
   }
   finally {
@@ -83,12 +93,21 @@ export function featureScopeKey(scope: FeatureScope): string {
   if ('featureFlagScope' in object) {
     const provider = object as unknown as FeatureScopeKeyProvider
     const id = providerValue(provider)
-    if ((typeof id !== 'string' && typeof id !== 'number') || String(id).length === 0)
-      throw new InvalidFeatureScopeError('featureFlagScope must resolve to a non-empty string or number.')
+    if (
+      (typeof id !== 'string' && typeof id !== 'number')
+      || (typeof id === 'number' && !Number.isFinite(id))
+      || String(id).length === 0
+    ) {
+      throw new InvalidFeatureScopeError('featureFlagScope must resolve to a non-empty string or finite number.')
+    }
     return boundedScopeKey(`model:${providerType(provider)}:${String(id)}`)
   }
 
   if ('id' in object && (typeof object.id === 'string' || typeof object.id === 'number')) {
+    if (typeof object.id === 'number' && !Number.isFinite(object.id))
+      throw new InvalidFeatureScopeError('Feature scope id cannot be NaN or Infinity.')
+    if (typeof object.id === 'string' && object.id.length === 0)
+      throw new InvalidFeatureScopeError('Feature scope id cannot be empty.')
     const type = inferredObjectType(object, scope)
     return boundedScopeKey(`model:${type}:${String(object.id)}`)
   }

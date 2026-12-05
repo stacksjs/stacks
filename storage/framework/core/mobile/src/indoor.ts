@@ -70,7 +70,7 @@ export function indoorVerdict(fixes: IndoorFix[], elapsedS: number): IndoorVerdi
   }
   if (usable.length >= 10 && spread > GONE_SOMEWHERE_M && accuracy <= 15)
     return 'outside'
-  if (elapsedS < INDOOR_CHECK_AFTER_S)
+  if (!Number.isFinite(elapsedS) || elapsedS < INDOOR_CHECK_AFTER_S)
     return 'unsure'
   if (usable.length < 3 || accuracy > VAGUE_ACCURACY_M || spread < STILL_M)
     return 'indoors'

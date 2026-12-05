@@ -81,28 +81,30 @@ export function createPromiseLock() {
 
   return {
     async run<T = void>(fn: () => Promise<T>): Promise<T> {
+      const prev = currentPromise
       const runTask = async (): Promise<T> => {
-        await currentPromise
+        await prev
         return fn()
       }
 
       const taskPromise = runTask()
-      queue.push(taskPromise)
-
-      currentPromise = taskPromise
+      const tracked: Promise<void> = taskPromise
         .catch(() => {})
         .finally(() => {
-          const index = queue.indexOf(taskPromise)
+          const index = queue.indexOf(tracked)
           if (index > -1)
             queue.splice(index, 1)
         }) as Promise<void>
+
+      queue.push(tracked)
+      currentPromise = tracked
 
       return taskPromise
     },
 
     async wait(): Promise<void> {
       while (queue.length > 0) {
-        await Promise.all(queue)
+        await Promise.all(queue.slice())
       }
     },
 

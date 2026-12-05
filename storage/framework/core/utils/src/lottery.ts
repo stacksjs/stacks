@@ -144,6 +144,9 @@ export class Lottery<TWin = boolean, TLose = boolean> {
     if (times === undefined)
       return this.runOnce()
 
+    if (!Number.isFinite(times)) {
+      throw new RangeError(`Lottery choose times must be a finite number, got ${times}.`)
+    }
     const count = Math.max(0, Math.floor(times))
     const results: Array<TWin | TLose> = []
     for (let i = 0; i < count; i++) {

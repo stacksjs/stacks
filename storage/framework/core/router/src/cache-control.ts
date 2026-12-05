@@ -140,10 +140,12 @@ export function cdnCacheControlValue(policy: CachePolicy): string | undefined {
   if (!isSharedCachePolicy(policy) || maxAge === undefined)
     return undefined
   const parts = ['public', `max-age=${maxAge}`]
-  if (policy.staleWhileRevalidate !== undefined)
-    parts.push(`stale-while-revalidate=${Math.floor(policy.staleWhileRevalidate)}`)
-  if (policy.staleIfError !== undefined)
-    parts.push(`stale-if-error=${Math.floor(policy.staleIfError)}`)
+  const swr = seconds('staleWhileRevalidate', policy.staleWhileRevalidate)
+  if (swr !== undefined)
+    parts.push(`stale-while-revalidate=${swr}`)
+  const sie = seconds('staleIfError', policy.staleIfError)
+  if (sie !== undefined)
+    parts.push(`stale-if-error=${sie}`)
   return parts.join(', ')
 }
 
@@ -174,7 +176,12 @@ export function canonicalQueryRedirect(request: Request, options: CacheQueryOpti
   if (request.method !== 'GET' && request.method !== 'HEAD')
     return undefined
   const url = new URL(request.url)
-  const canonical = normalizeCacheQuery(url, options)
+  const rawCanonical = normalizeCacheQuery(url, options)
+  // Collapse leading `//` or `/\` so a double-slashed pathname like `//evil.com?b=1&a=2`
+  // can never emit a protocol-relative open redirect in Location.
+  const canonical = /^\/[/\\]/.test(rawCanonical)
+    ? `/${rawCanonical.replace(/^[/\\]+/, '')}`
+    : rawCanonical
   if (`${url.pathname}${url.search}` === canonical)
     return undefined
   return new Response(null, { status: 308, headers: { 'location': canonical, 'cache-control': 'public, max-age=86400' } })
@@ -200,13 +207,48 @@ function weakEtag(body: ArrayBuffer): string {
   return `W/"${Bun.hash(new Uint8Array(body)).toString(36)}-${body.byteLength.toString(36)}"`
 }
 
+function splitEtagList(header: string): string[] {
+  const tags: string[] = []
+  let current = ''
+  let inQuotes = false
+  let escaped = false
+  for (let i = 0; i < header.length; i++) {
+    const ch = header[i]!
+    if (escaped) {
+      current += ch
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && inQuotes) {
+      current += ch
+      escaped = true
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes
+      current += ch
+      continue
+    }
+    if (ch === ',' && !inQuotes) {
+      tags.push(current)
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  tags.push(current)
+  return tags
+}
+
 /** Whether an `If-None-Match` header matches an ETag (weak comparison, RFC 9110 §13.1.2). */
 export function ifNoneMatchMatches(header: string | null, etag: string): boolean {
   if (!header)
     return false
   const opaque = (tag: string) => tag.trim().replace(/^W\//, '')
   const target = opaque(etag)
-  return header.split(',').some(tag => tag.trim() === '*' || opaque(tag) === target)
+  if (!target)
+    return false
+  return splitEtagList(header).some(tag => tag.trim() === '*' || opaque(tag) === target)
 }
 
 /**

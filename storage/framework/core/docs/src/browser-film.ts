@@ -46,7 +46,8 @@ export interface BrowserFilm {
  */
 export function serveFilmStudio(files: Record<string, string> = {}): { url: string, stop: () => void } {
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
-    const file = files[new URL(request.url).pathname]
+    const pathname = new URL(request.url).pathname
+    const file = Object.hasOwn(files, pathname) ? files[pathname] : undefined
     if (file) return new Response(Bun.file(file), { headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' } })
     return new Response('<!doctype html><meta charset="utf-8"><title>Film</title>', { headers: { 'Content-Type': 'text/html' } })
   } })
@@ -164,6 +165,9 @@ const pictureType = (bytes: Uint8Array): string => bytes[0] === 0x89 && bytes[1]
  */
 export async function openBrowserFilm(evaluate: FilmEvaluate, options: BrowserFilmOptions): Promise<BrowserFilm> {
   if (!Number.isInteger(options.fps) || options.fps < 1 || options.fps > 60) throw new Error('Film frames per second must be an integer from 1 to 60')
+  if (options.width !== undefined && (!Number.isFinite(options.width) || options.width < 2)) throw new Error('Film width must be a finite number >= 2')
+  if (options.height !== undefined && (!Number.isFinite(options.height) || options.height < 2)) throw new Error('Film height must be a finite number >= 2')
+  if (options.bitrate !== undefined && (!Number.isFinite(options.bitrate) || options.bitrate < 0)) throw new Error('Film bitrate must be a finite non-negative number')
   await evaluate(studio(options))
   const packets: Array<[number, number, Uint8Array]> = []
   let description: Uint8Array | undefined

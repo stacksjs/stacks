@@ -45,6 +45,8 @@ const TABLE = 'queue_unique_locks'
 function stableJson(value: unknown): string {
   if (value === null || typeof value !== 'object')
     return JSON.stringify(value) ?? 'null'
+  if (value instanceof Date)
+    return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(stableJson).join(',')}]`
   return `{${Object.keys(value as object).sort().filter(key => (value as Record<string, unknown>)[key] !== undefined).map(key => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(',')}}`

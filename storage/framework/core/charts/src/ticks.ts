@@ -13,8 +13,9 @@ export function niceTicks(min: number, max: number, count: number = 8): number[]
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min)
     return [Number.isFinite(min) ? min : 0]
 
-  const scale = createLinearScale().domain([min, max]).nice(count)
-  const ticks = scale.ticks(count)
+  const safeCount = Number.isFinite(count) && count > 0 ? Math.min(100, Math.floor(count)) : 8
+  const scale = createLinearScale().domain([min, max]).nice(safeCount)
+  const ticks = scale.ticks(safeCount)
   if (ticks.length === 0)
     return [min, max]
   return ticks

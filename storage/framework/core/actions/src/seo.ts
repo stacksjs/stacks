@@ -177,7 +177,7 @@ function longestRobotsMatch(path: string, rules: readonly string[]): number {
       continue
     const anchored = rule.endsWith('$')
     const body = anchored ? rule.slice(0, -1) : rule
-    const pattern = body.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+    const pattern = body.replace(/\*+/g, '*').split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
     if (new RegExp(`^${pattern}${anchored ? '$' : ''}`).test(path))
       best = Math.max(best, rule.length)
   }
@@ -266,14 +266,19 @@ export function locPath(loc: string): string {
   }
 }
 
+const XML_ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': '\'',
+}
+
 /** Every `<loc>` in a sitemap or sitemap index. */
 export function sitemapLocs(xml: string): string[] {
-  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map(match => match[1]!
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, '\''))
+  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map(match =>
+    match[1]!.replace(/&(?:amp|lt|gt|quot|apos);/g, entity => XML_ENTITIES[entity] ?? entity),
+  )
 }
 
 /**
@@ -492,8 +497,9 @@ export async function buildSitemapXml(inputs: SitemapInputs): Promise<string> {
  * the boot warning. Empty when the hand-written file is complete.
  */
 export function pathsMissingFromSitemap(handwrittenXml: string, generated: readonly SeoSitemapEntry[]): string[] {
-  const listed = new Set(sitemapLocs(handwrittenXml).map(loc => locPath(loc).replace(/(.)\/+$/, '$1')))
-  return generated.map(entry => locPath(entry.loc)).filter(path => !listed.has(path))
+  const normalize = (loc: string) => locPath(loc).replace(/(.)\/+$/, '$1')
+  const listed = new Set(sitemapLocs(handwrittenXml).map(normalize))
+  return generated.map(entry => normalize(entry.loc)).filter(path => !listed.has(path))
 }
 
 export interface SiteSeoHandlerOptions {

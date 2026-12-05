@@ -10,7 +10,8 @@
  * ```
  */
 export function capitalize(str: string): string {
-  return str[0] ? str[0].toUpperCase() + str.slice(1).toLowerCase() : ''
+  const chars = Array.from(str)
+  return chars[0] ? chars[0].toUpperCase() + chars.slice(1).join('').toLowerCase() : ''
 }
 
 export function lowercase(str: string): string {
@@ -262,7 +263,8 @@ function capitalCaseTransformFactory(
 ) {
   return (word: string) => {
     if (!word) return word
-    return `${upper(word[0] ?? '')}${lower(word.slice(1))}`
+    const chars = Array.from(word)
+    return `${upper(chars[0] ?? '')}${lower(chars.slice(1).join(''))}`
   }
 }
 
@@ -272,10 +274,11 @@ function pascalCaseTransformFactory(
 ) {
   return (word: string, index: number) => {
     if (!word) return word
-    const char0 = word[0] ?? ''
+    const chars = Array.from(word)
+    const char0 = chars[0] ?? ''
     const initial
       = index > 0 && char0 >= '0' && char0 <= '9' ? `_${char0}` : upper(char0)
-    return initial + lower(word.slice(1))
+    return initial + lower(chars.slice(1).join(''))
   }
 }
 

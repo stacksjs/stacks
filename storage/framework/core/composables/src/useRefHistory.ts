@@ -41,6 +41,7 @@ export function useRefHistory<T>(
   options: UseRefHistoryOptions = {},
 ): UseRefHistoryReturn<T> {
   const { capacity = Infinity, deep = false, clone = false } = options
+  const maxCapacity = Number.isFinite(capacity) ? Math.max(1, Math.floor(capacity)) : Infinity
 
   const undoStack = ref<UseRefHistoryRecord<T>[]>([
     { snapshot: cloneValue(source.value, clone), timestamp: Date.now() },
@@ -65,8 +66,8 @@ export function useRefHistory<T>(
     }
     undoStack.value = [...undoStack.value, record]
 
-    if (capacity !== Infinity && undoStack.value.length > capacity) {
-      undoStack.value = undoStack.value.slice(undoStack.value.length - capacity)
+    if (maxCapacity !== Infinity && undoStack.value.length > maxCapacity) {
+      undoStack.value = undoStack.value.slice(undoStack.value.length - maxCapacity)
     }
 
     redoStack.value = []
@@ -76,35 +77,39 @@ export function useRefHistory<T>(
     if (undoStack.value.length <= 1) return
 
     isUndoRedoing = true
+    try {
+      const current = undoStack.value[undoStack.value.length - 1]
+      const newUndoStack = undoStack.value.slice(0, -1)
+      undoStack.value = newUndoStack
 
-    const current = undoStack.value[undoStack.value.length - 1]
-    const newUndoStack = undoStack.value.slice(0, -1)
-    undoStack.value = newUndoStack
+      if (current)
+        redoStack.value = [...redoStack.value, current]
 
-    if (current)
-      redoStack.value = [...redoStack.value, current]
-
-    const previous = newUndoStack[newUndoStack.length - 1]
-    if (previous)
-      source.value = cloneValue(previous.snapshot, clone)
-
-    isUndoRedoing = false
+      const previous = newUndoStack[newUndoStack.length - 1]
+      if (previous)
+        source.value = cloneValue(previous.snapshot, clone)
+    }
+    finally {
+      isUndoRedoing = false
+    }
   }
 
   function redo(): void {
     if (redoStack.value.length === 0) return
 
     isUndoRedoing = true
+    try {
+      const next = redoStack.value[redoStack.value.length - 1]
+      redoStack.value = redoStack.value.slice(0, -1)
 
-    const next = redoStack.value[redoStack.value.length - 1]
-    redoStack.value = redoStack.value.slice(0, -1)
-
-    if (next) {
-      undoStack.value = [...undoStack.value, next]
-      source.value = cloneValue(next.snapshot, clone)
+      if (next) {
+        undoStack.value = [...undoStack.value, next]
+        source.value = cloneValue(next.snapshot, clone)
+      }
     }
-
-    isUndoRedoing = false
+    finally {
+      isUndoRedoing = false
+    }
   }
 
   function clear(): void {
@@ -114,12 +119,12 @@ export function useRefHistory<T>(
     redoStack.value = []
   }
 
-  // Auto-commit on source changes
+  // Auto-commit on source changes synchronously so isUndoRedoing accurately suppresses undo/redo echoes
   watch(source, () => {
     if (!isUndoRedoing) {
       commit()
     }
-  }, { deep })
+  }, { deep, flush: 'sync' })
 
   return {
     history: undoStack,

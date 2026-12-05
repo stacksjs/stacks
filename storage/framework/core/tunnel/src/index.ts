@@ -12,19 +12,17 @@ export async function createLocalTunnelHandle(portOrOptions: number | TunnelOpti
     ? { port: portOrOptions }
     : portOrOptions
   const tunnel = await localTunnel(options)
-  activeTunnels.set(tunnel.url, tunnel)
 
   const originalClose = tunnel.close
-  const trackedClose = async (): Promise<void> => {
-    activeTunnels.delete(tunnel.url)
-    await originalClose()
-  }
-
   const handle: LocalTunnel = {
     ...tunnel,
-    close: trackedClose,
-    [Symbol.asyncDispose]: trackedClose,
+    close: async (): Promise<void> => {
+      if (activeTunnels.get(tunnel.url) === handle)
+        activeTunnels.delete(tunnel.url)
+      await originalClose()
+    },
   }
+  handle[Symbol.asyncDispose] = handle.close
   activeTunnels.set(tunnel.url, handle)
   return handle
 }
@@ -55,7 +53,10 @@ export async function closeLocalTunnel(url?: string): Promise<void> {
 
   const tunnels = Array.from(activeTunnels.values())
   activeTunnels.clear()
-  await Promise.all(tunnels.map(tunnel => tunnel.close()))
+  const settled = await Promise.allSettled(tunnels.map(tunnel => tunnel.close()))
+  const rejected = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (rejected)
+    throw rejected.reason
 }
 
 /**

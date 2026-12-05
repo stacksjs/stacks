@@ -103,6 +103,20 @@ export function validateRule(rule: unknown, value: unknown): { valid: boolean, e
   return result
 }
 
+function resolveInputValue(input: Record<string, unknown>, field: string): unknown {
+  if (Object.hasOwn(input, field))
+    return input[field]
+  if (!field.includes('.'))
+    return undefined
+  let cur: unknown = input
+  for (const part of field.split('.')) {
+    if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.hasOwn(cur, part))
+      return undefined
+    cur = (cur as Record<string, unknown>)[part]
+  }
+  return cur
+}
+
 /** Apply field messages to exact or flattened descendant errors without losing failure metadata. */
 export function applyFieldMessages(
   errors: Record<string, ReportedError[]>,
@@ -116,7 +130,7 @@ export function applyFieldMessages(
       // A field-wide string applies to all descendants. Per-rule maps target
       // the field itself, not unrelated rules on its children.
       if (key !== field && typeof message !== 'string') continue
-      errors[key] = fieldErrorMessages(rules[field], input[field], errors[key]!, message, field).map(text => ({ message: text }))
+      errors[key] = fieldErrorMessages(rules[field], resolveInputValue(input, key), errors[key]!, message, field).map(text => ({ message: text }))
     }
   }
 }

@@ -103,7 +103,11 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}) 
       })
     }
     const open = () => openMessenger?.()
-    const unread = (event: Event) => { if (button) button.unread = Number((event as CustomEvent).detail?.count || 0) }
+    const unread = (event: Event) => {
+      if (!button) return
+      const raw = Number((event as CustomEvent).detail?.count)
+      button.unread = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0
+    }
     const show = () => {
       panel.setAttribute('data-open', '')
       if (button) button.expanded = true
@@ -168,9 +172,10 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}) 
   function close() { active().close() }
   async function update(options: SupportUpdateOptions) {
     const instance = active()
+    const current = generation
     const locale = options.locale ? messengerLocale(options.locale) : undefined
     await instance.update({ token: options.sessionToken, locale })
-    if (locale) {
+    if (locale && current === generation) {
       updateLauncherLocale?.(locale)
       if (host) host.dir = messengerDirection(locale)
     }

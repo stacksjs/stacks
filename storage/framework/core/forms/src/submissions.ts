@@ -318,7 +318,7 @@ function formatSubmissionCsvRow(
   fields: Array<Pick<FormFieldDefinition, 'name' | 'label'>>,
   includeMetadataColumns: boolean,
 ): string {
-  const cells = fields.map(field => csvEscape(row.values[field.name]))
+  const cells = fields.map(field => csvEscape(Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined))
   if (includeMetadataColumns) {
     cells.push(
       csvEscape(row.email),

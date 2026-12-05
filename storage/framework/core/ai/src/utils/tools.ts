@@ -38,8 +38,11 @@ export function toolResultsTurn(results: AIToolResult[]): AIMessage {
 export function parseToolArguments(raw: unknown, tool: string): Record<string, unknown> {
   if (raw === undefined || raw === null || raw === '')
     return {}
-  if (typeof raw !== 'string')
-    return raw as Record<string, unknown>
+  if (typeof raw !== 'string') {
+    if (typeof raw === 'object' && !Array.isArray(raw))
+      return raw as Record<string, unknown>
+    throw new Error(`The model called "${tool}" with arguments that are not a JSON object: ${String(raw).slice(0, 200)}`)
+  }
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))

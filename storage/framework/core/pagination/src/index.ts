@@ -117,21 +117,40 @@ function pageLinks(value: Record<string, unknown>): boolean {
     && (value.path === undefined || typeof value.path === 'string')
 }
 
+function clampPositiveSafeInt(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback
+  const floored = Math.floor(value)
+  if (floored < 1) return 1
+  if (floored > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER
+  return floored
+}
+
+function clampNonNegativeSafeInt(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback
+  const floored = Math.floor(value)
+  if (floored <= 0) return 0
+  if (floored > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER
+  return floored
+}
+
 /** Validate all required full-paginator metadata before narrowing. */
 export function isPaginator<T = unknown>(value: unknown): value is Paginator<T> {
-  if (value === null || typeof value !== 'object') return false
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
   const v = value as Record<string, unknown>
   return Array.isArray(v.data)
     && positiveInteger(v.current_page) && positiveInteger(v.per_page) && positiveInteger(v.last_page)
     && typeof v.total === 'number' && Number.isSafeInteger(v.total) && v.total >= 0
-    && nullableOffset(v.from) && nullableOffset(v.to) && typeof v.has_more_pages === 'boolean'
+    && nullableOffset(v.from) && nullableOffset(v.to)
+    && (v.from === null) === (v.to === null)
+    && (v.from === null || (v.from as number) <= (v.to as number))
+    && typeof v.has_more_pages === 'boolean'
     && pageLinks(v)
     && [v.first_page_url, v.last_page_url].every(link => link === undefined || typeof link === 'string')
 }
 
 /** Validate the simple paginator without claiming knowledge of a total. */
 export function isSimplePaginator<T = unknown>(value: unknown): value is SimplePaginator<T> {
-  if (value === null || typeof value !== 'object') return false
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
   const v = value as Record<string, unknown>
   return Array.isArray(v.data) && positiveInteger(v.current_page) && positiveInteger(v.per_page)
     && typeof v.has_more_pages === 'boolean' && !('total' in v) && pageLinks(v)
@@ -139,7 +158,7 @@ export function isSimplePaginator<T = unknown>(value: unknown): value is SimpleP
 
 /** Validate both cursor directions and the page-size metadata. */
 export function isCursorPaginator<T = unknown>(value: unknown): value is CursorPaginator<T> {
-  if (value === null || typeof value !== 'object') return false
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
   const v = value as Record<string, unknown>
   return Array.isArray(v.data) && positiveInteger(v.per_page) && typeof v.has_more_pages === 'boolean'
     && [v.next_cursor, v.prev_cursor].every(cursor => cursor === null || typeof cursor === 'string')
@@ -156,13 +175,16 @@ export function toPaginator<T>(
   result: { data: T[], meta: { perPage: number, page: number, total: number, lastPage: number } },
 ): Paginator<T> {
   const { data } = result
-  const page = Math.max(1, Math.floor(Number.isFinite(result.meta.page) ? result.meta.page : 1))
-  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
-  const total = Math.max(0, Math.floor(Number.isFinite(result.meta.total) ? result.meta.total : 0))
-  const lastPage = Math.max(1, Math.floor(Number.isFinite(result.meta.lastPage) ? result.meta.lastPage : Math.ceil(total / perPage)))
+  const page = clampPositiveSafeInt(result.meta.page, 1)
+  const perPage = clampPositiveSafeInt(result.meta.perPage, 1)
+  const total = clampNonNegativeSafeInt(result.meta.total, 0)
+  const derivedLastPage = Math.max(1, Math.ceil(total / perPage))
+  const lastPage = clampPositiveSafeInt(result.meta.lastPage, derivedLastPage)
   const empty = data.length === 0
-  const from = empty ? null : (page - 1) * perPage + 1
-  const to = empty ? null : from! + data.length - 1
+  const rawFrom = (page - 1) * perPage + 1
+  const from = empty ? null : (rawFrom > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : rawFrom)
+  const rawTo = from === null ? null : from + data.length - 1
+  const to = rawTo === null ? null : (rawTo > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : rawTo)
   return {
     data,
     current_page: page,
@@ -180,8 +202,8 @@ export function toPaginator<T>(
 export function toSimplePaginator<T>(
   result: { data: T[], meta: { perPage: number, page: number, hasMore: boolean } },
 ): SimplePaginator<T> {
-  const page = Math.max(1, Math.floor(Number.isFinite(result.meta.page) ? result.meta.page : 1))
-  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
+  const page = clampPositiveSafeInt(result.meta.page, 1)
+  const perPage = clampPositiveSafeInt(result.meta.perPage, 1)
   return {
     data: result.data,
     current_page: page,
@@ -196,7 +218,7 @@ export function toSimplePaginator<T>(
 export function toCursorPaginator<T>(
   result: { data: T[], meta: { perPage: number, nextCursor: unknown, prevCursor: unknown } },
 ): CursorPaginator<T> {
-  const perPage = Math.max(1, Math.floor(Number.isFinite(result.meta.perPage) ? result.meta.perPage : 1))
+  const perPage = clampPositiveSafeInt(result.meta.perPage, 1)
   return {
     data: result.data,
     per_page: perPage,
@@ -215,7 +237,10 @@ function serializeCursor(cursor: unknown): string | null {
   // round-trip through `?cursor=...` without any consumer-side parsing.
   // SQL BIGINT identifiers must retain all digits through JSON and URL parsing.
   // Decimal strings are accepted by SQL bindings, for scalar and tuple cursors.
-  const encoded = JSON.stringify(cursor, (_key, value) => {
+  const encoded = JSON.stringify(cursor, function (key, value) {
+    const raw = (this as Record<string, unknown>)[key]
+    if (raw instanceof Date && Number.isNaN(raw.getTime()))
+      throw new TypeError('Cursor dates must be valid')
     if (typeof value === 'number' && !Number.isFinite(value))
       throw new TypeError('Cursor numbers must be finite')
     return typeof value === 'bigint' ? value.toString() : value

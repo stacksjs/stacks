@@ -88,6 +88,8 @@ export function verifySlackInteraction(
   if (!Number.isSafeInteger(tsSeconds))
     return false
 
+  if (typeof toleranceSeconds !== 'number' || !Number.isFinite(toleranceSeconds))
+    return false
   const nowSeconds = Math.floor(now / 1000)
   if (toleranceSeconds >= 0 && Math.abs(nowSeconds - tsSeconds) > toleranceSeconds)
     return false

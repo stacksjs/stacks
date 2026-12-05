@@ -32,7 +32,7 @@ export function useStepper<T>(steps: T[], initialStep?: T): UseStepperReturn<T> 
   // index is always kept within [0, length); when steps is empty, current is read-only by callers
   const current = computed<T>(() => stepsRef.value[index.value] as T)
   const isFirst = computed<boolean>(() => index.value === 0)
-  const isLast = computed<boolean>(() => index.value === stepsRef.value.length - 1)
+  const isLast = computed<boolean>(() => stepsRef.value.length === 0 || index.value >= stepsRef.value.length - 1)
 
   function next(): void {
     if (index.value < stepsRef.value.length - 1) {
@@ -54,7 +54,7 @@ export function useStepper<T>(steps: T[], initialStep?: T): UseStepperReturn<T> 
   }
 
   function goToIndex(idx: number): void {
-    if (idx >= 0 && idx < stepsRef.value.length) {
+    if (Number.isInteger(idx) && idx >= 0 && idx < stepsRef.value.length) {
       index.value = idx
     }
   }

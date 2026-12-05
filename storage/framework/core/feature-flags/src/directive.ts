@@ -211,12 +211,12 @@ export async function renderFeatureDirective(
   const defaultScope = options.scope ?? null
 
   // Collect all referenced (flag, scope) pairs and preload in one batch to avoid N+1.
-  const preloadMap: Record<string, FeatureScope[]> = {}
+  const preloadMap: Record<string, FeatureScope[]> = Object.create(null) as Record<string, FeatureScope[]>
   const collect = (list: ParsedDirectiveNode[]): void => {
     for (const node of list) {
       if (node.type !== 'feature' || !node.flag) continue
       const scope = resolveScopeExpression(node.scopeExpr, defaultScope, options.context)
-      if (!preloadMap[node.flag]) preloadMap[node.flag] = []
+      if (!Object.hasOwn(preloadMap, node.flag)) preloadMap[node.flag] = []
       preloadMap[node.flag]!.push(scope)
       if (node.consequent) collect(node.consequent)
       if (node.alternate) collect(node.alternate)

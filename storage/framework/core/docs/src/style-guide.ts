@@ -95,8 +95,9 @@ const annotations = (content: string, name: string): string[] => [...content.mat
 
 /** Extract custom properties from a chosen declaration block, not arbitrary selectors. */
 export function styleGuideCssTokens(css: string, selector = ':root'): StyleGuideToken[] {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const block = css.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
+  const block = stripped.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
   if (!block)
     throw new Error(`Style guide: no token block for ${selector}`)
   return [...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+)(?:;|$)/g)]
@@ -108,7 +109,7 @@ function props(content: string): StyleGuideComponent['props'] {
   const found = new Map<string, StyleGuideComponent['props'][number]>()
   const contractName = content.match(/\bdefineProps\s*<\s*(\w+)\s*>/)?.[1]
   if (contractName) {
-    const body = content.match(new RegExp(`interface\\s+${contractName}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1]
+    const body = content.match(new RegExp(`interface\\s+${contractName}\\s*\\{([\\s\\S]*?)\\n[ \\t]*\\}`))?.[1]
     for (const match of (body || '').matchAll(/(?:\/\*\*([\s\S]*?)\*\/\s*)?([\w$]+)(\?)?\s*:\s*([^;\n]+)[;\n]?/g)) {
       const name = match[2]!
       found.set(name, { name, type: match[4]!.trim(), description: `${match[3] ? 'Optional. ' : 'Required. '}${(match[1] || '').replace(/\s*\*\s*/g, ' ').trim()}`.trim() })
@@ -166,8 +167,12 @@ function route(value: string): string {
   return value.replace(/\/$/, '')
 }
 
+function cssValue(value: string): string {
+  return value.replace(/[<>};]/g, '')
+}
+
 function previewDocument(config: StyleGuideConfig, title: string, content: string, appearance: { bodyClass?: string, background: string, foreground: string }): string {
-  const css = `:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;padding:24px;background:${appearance.background};color:${appearance.foreground};font-family:${config.brand.font || 'system-ui,sans-serif'}}body>main{max-width:1100px;margin:auto}button,input,select,textarea{font:inherit}@media(max-width:480px){body{padding:16px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}`
+  const css = `:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;padding:24px;background:${cssValue(appearance.background)};color:${cssValue(appearance.foreground)};font-family:${cssValue(config.brand.font || 'system-ui,sans-serif')}}body>main{max-width:1100px;margin:auto}button,input,select,textarea{font:inherit}@media(max-width:480px){body{padding:16px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}`
   return `<!doctype html>\n<html lang="en" class="${html(appearance.bodyClass || '')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>${html(`${config.brand.name}: ${title}`)}</title><link rel="stylesheet" href="./components.css"><style>${css}</style></head><body class="${html(appearance.bodyClass || '')}"><main aria-label="${html(title)}">${content}</main></body></html>\n`
 }
 

@@ -78,6 +78,23 @@ export interface WafDecision {
   inspectedBodyBytes?: number
 }
 
+function validateNonNegativeInt(name: string, value: number | undefined, fallback: number): number {
+  const n = value ?? fallback
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0)
+    throw new RangeError(`security.waf.${name} must be a non-negative integer, got ${String(value)}.`)
+  return n
+}
+
+function validatePort(name: 'clientPort' | 'serverPort', value: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 65_535)
+    throw new RangeError(`WAF request ${name} must be an integer between 0 and 65535, got ${String(value)}.`)
+  return value
+}
+
+function safePtr(buf: Uint8Array): ReturnType<typeof ptr> | null {
+  return buf.length ? ptr(buf) : null
+}
+
 export class Waf {
   readonly mode: Exclude<WafMode, 'off'>
   readonly warnings: string[]
@@ -88,7 +105,10 @@ export class Waf {
 
   constructor(options: WafOptions) {
     this.mode = options.mode ?? 'detection'
-    this.maxBodyBytes = options.maxBodyBytes ?? 131_072
+    this.maxBodyBytes = validateNonNegativeInt('maxBodyBytes', options.maxBodyBytes, 131_072)
+    const maxRequestTargetBytes = validateNonNegativeInt('maxRequestTargetBytes', options.maxRequestTargetBytes, 8192)
+    const maxHeaderCount = validateNonNegativeInt('maxHeaderCount', options.maxHeaderCount, 128)
+    const maxHeaderBytes = validateNonNegativeInt('maxHeaderBytes', options.maxHeaderBytes, 65_536)
     this.onBodyTruncated = options.onBodyTruncated ?? ((event) => {
       console.warn(
         `[waf] request body truncated in detection mode for ${event.method} ${event.uri}: inspected ${event.inspectedBodyBytes} of ${event.originalBodyBytes} bytes`,
@@ -103,13 +123,13 @@ export class Waf {
     config.setUint32(0, CONFIG_SIZE, true)
     config.setUint32(4, 0x00010001, true)
     config.setUint32(8, this.mode === 'blocking' ? Mode.ENABLED : Mode.DETECTION_ONLY, true)
-    const limits = [options.maxRequestTargetBytes ?? 8192, options.maxHeaderCount ?? 128, options.maxHeaderBytes ?? 65_536, this.maxBodyBytes, this.maxBodyBytes]
+    const limits = [maxRequestTargetBytes, maxHeaderCount, maxHeaderBytes, this.maxBodyBytes, this.maxBodyBytes]
     limits.forEach((limit, index) => config.setBigUint64(16 + index * 8, BigInt(limit), true))
 
     const text = bytes(rules.text)
     const dataDir = bytes(rules.dataDir)
     const out = new BigUint64Array(1)
-    const status = this.lib.zig_waf_create_with_rules_at(ptr(config.buffer), ptr(text), text.length, ptr(dataDir), dataDir.length, ptr(out))
+    const status = this.lib.zig_waf_create_with_rules_at(ptr(config.buffer), safePtr(text), text.length, safePtr(dataDir), dataDir.length, ptr(out))
     if (status !== Status.OK)
       throw new Error(`zig-waf refused the rules (${statusName(status)}). Run \`zig-waf validate\` on them for the line at fault.`)
     this.handle = out[0]!
@@ -119,23 +139,26 @@ export class Waf {
     if (!this.handle)
       throw new Error('This Waf has been closed.')
 
+    const clientPort = validatePort('clientPort', request.clientPort)
+    const serverPort = validatePort('serverPort', request.serverPort)
+
     const out = new BigUint64Array(1)
     this.check(this.lib.zig_waf_transaction_create(this.handle, ptr(out)), 'start a transaction')
     const tx = out[0]!
     try {
       const client = bytes(request.clientAddress)
       const server = bytes(request.serverAddress)
-      this.check(this.lib.zig_waf_transaction_process_connection(tx, ptr(client), client.length, request.clientPort, ptr(server), server.length, request.serverPort), 'read the connection')
+      this.check(this.lib.zig_waf_transaction_process_connection(tx, safePtr(client), client.length, clientPort, safePtr(server), server.length, serverPort), 'read the connection')
 
       const uri = bytes(request.uri)
       const method = bytes(request.method.toUpperCase())
       const protocol = bytes(request.protocol ?? 'HTTP/1.1')
-      this.check(this.lib.zig_waf_transaction_process_uri(tx, ptr(uri), uri.length, ptr(method), method.length, ptr(protocol), protocol.length), 'read the request line')
+      this.check(this.lib.zig_waf_transaction_process_uri(tx, safePtr(uri), uri.length, safePtr(method), method.length, safePtr(protocol), protocol.length), 'read the request line')
 
       for (const [name, value] of request.headers) {
         const n = bytes(name)
         const v = bytes(value)
-        this.check(this.lib.zig_waf_transaction_add_request_header(tx, ptr(n), n.length, v.length ? ptr(v) : null, v.length), 'read a header')
+        this.check(this.lib.zig_waf_transaction_add_request_header(tx, safePtr(n), n.length, safePtr(v), v.length), 'read a header')
       }
       this.check(this.lib.zig_waf_transaction_process_request_headers(tx), 'process the headers')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_HEADERS), 'evaluate the headers')
@@ -156,8 +179,9 @@ export class Waf {
           inspectedBodyBytes: this.maxBodyBytes,
         })
       }
-      if (body && body.length > 0)
-        this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), Math.min(body.length, this.maxBodyBytes)), 'read the body')
+      const toWrite = body ? Math.min(body.length, this.maxBodyBytes) : 0
+      if (body && toWrite > 0)
+        this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), toWrite), 'read the body')
       this.check(this.lib.zig_waf_transaction_process_request_body(tx), 'process the body')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_BODY), 'evaluate the body')
       const result = this.decision(tx)

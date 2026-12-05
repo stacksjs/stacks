@@ -38,6 +38,13 @@ const WEEKDAY_MAP: Record<string, number> = {
   Sat: 6,
 }
 
+function daysInCalendarMonth(year: number, month: number): number {
+  if (month === 2) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28
+  }
+  return [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month] ?? 30
+}
+
 function getZonedParts(date: Date, tz: string): ZonedParts {
   const parts = zonedFormatter('en-US', {
     timeZone: tz,
@@ -249,6 +256,10 @@ export class DateTime {
       ? (other instanceof DateTime ? other.timestamp : other.getTime())
       : DateTime.currentTimestamp()
 
+    if (!Number.isFinite(baseMs)) {
+      throw new RangeError('Invalid date')
+    }
+
     const diffMs = this.date.getTime() - baseMs
     const absSeconds = Math.abs(diffMs) / 1000
     const sign = diffMs < 0 ? -1 : 1
@@ -410,6 +421,7 @@ export class DateTime {
   }
 
   addWeekdays(n: number): DateTime {
+    if (!Number.isFinite(n)) throw new RangeError('addWeekdays expects a finite number')
     const count = Math.trunc(n)
     if (count === 0) return this.cloneWithDate(new Date(this.date))
     const step = count > 0 ? 1 : -1
@@ -512,6 +524,12 @@ export class DateTime {
   }
 
   startOfMonth(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const pad2 = (n: number) => String(n).padStart(2, '0')
+      const ymd = `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-01T00:00:00`
+      return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') {
       d.setUTCDate(1)
@@ -525,6 +543,13 @@ export class DateTime {
   }
 
   endOfMonth(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const lastDay = daysInCalendarMonth(p.year, p.month)
+      const pad2 = (n: number) => String(n).padStart(2, '0')
+      const ymd = `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(lastDay)}T23:59:59`
+      return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
+    }
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -533,6 +558,13 @@ export class DateTime {
   }
 
   startOfQuarter(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const quarterStartMonth = Math.floor((p.month - 1) / 3) * 3 + 1
+      const pad2 = (n: number) => String(n).padStart(2, '0')
+      const ymd = `${String(p.year).padStart(4, '0')}-${pad2(quarterStartMonth)}-01T00:00:00`
+      return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
+    }
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -541,6 +573,14 @@ export class DateTime {
   }
 
   endOfQuarter(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const quarterEndMonth = Math.floor((p.month - 1) / 3) * 3 + 3
+      const lastDay = daysInCalendarMonth(p.year, quarterEndMonth)
+      const pad2 = (n: number) => String(n).padStart(2, '0')
+      const ymd = `${String(p.year).padStart(4, '0')}-${pad2(quarterEndMonth)}-${pad2(lastDay)}T23:59:59`
+      return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
+    }
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -549,12 +589,22 @@ export class DateTime {
   }
 
   startOfYear(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const ymd = `${String(p.year).padStart(4, '0')}-01-01T00:00:00`
+      return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
+    }
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     return this.cloneWithDate(dateFromParts(y, 0, 1, 0, 0, 0, 0, utc))
   }
 
   endOfYear(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const ymd = `${String(p.year).padStart(4, '0')}-12-31T23:59:59`
+      return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
+    }
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     return this.cloneWithDate(dateFromParts(y, 11, 31, 23, 59, 59, 999, utc))

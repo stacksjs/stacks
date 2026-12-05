@@ -82,7 +82,9 @@ export function createFrameReader(): {
   const read = (line: string): { frame: TinkerWireFrame } | { stray: string } => {
     if (line.startsWith(FRAME_MARKER)) {
       try {
-        return { frame: JSON.parse(line.slice(FRAME_MARKER.length)) as TinkerWireFrame }
+        const parsed = JSON.parse(line.slice(FRAME_MARKER.length)) as unknown
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof (parsed as { type?: unknown }).type === 'string')
+          return { frame: parsed as TinkerWireFrame }
       }
       catch {
         return { stray: line }
@@ -290,7 +292,8 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       return true
     }
 
-    send({ type: 'protocol-error', message: `unknown request: ${String((request as { op?: unknown }).op)}` })
+    const reqId = typeof (request as { id?: unknown }).id === 'string' ? (request as { id: string }).id : undefined
+    send({ type: 'protocol-error', ...withId(reqId), message: `unknown request: ${String((request as { op?: unknown }).op)}` })
     return true
   }
 
@@ -307,6 +310,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       newline = buffered.indexOf('\n')
     }
   }
+  buffered += decoder.decode()
   if (!stopped && buffered.trim())
     await handle(buffered)
 

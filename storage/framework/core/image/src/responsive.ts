@@ -131,11 +131,11 @@ export function renderLqipSvgDataUri(
   width?: number,
   height?: number,
 ): string {
-  if (typeof placeholder === 'string' && placeholder.startsWith('data:image/'))
+  if (typeof placeholder === 'string' && placeholder.startsWith('data:image/') && !/['"()\s<>\\]/.test(placeholder))
     return placeholder
 
-  const safeWidth = width && width > 0 ? Math.round(width) : 32
-  const safeHeight = height && height > 0 ? Math.round(height) : 32
+  const safeWidth = typeof width === 'number' && Number.isFinite(width) && width > 0 ? Math.round(width) : 32
+  const safeHeight = typeof height === 'number' && Number.isFinite(height) && height > 0 ? Math.round(height) : 32
   const viewW = Math.max(1, safeWidth)
   const viewH = Math.max(1, safeHeight)
 
@@ -277,9 +277,9 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
       imgAttrs.push(`sizes="${escapeHtmlAttr(sizes)}"`)
   }
   imgAttrs.push(`alt="${escapeHtmlAttr(alt)}"`)
-  if (width > 0)
+  if (Number.isFinite(width) && width > 0)
     imgAttrs.push(`width="${Math.round(width)}"`)
-  if (height > 0)
+  if (Number.isFinite(height) && height > 0)
     imgAttrs.push(`height="${Math.round(height)}"`)
   if (imgClassName)
     imgAttrs.push(`class="${escapeHtmlAttr(imgClassName)}"`)
@@ -293,10 +293,13 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
 
   const styles: string[] = []
   if (lqip) {
-    const dataUri = typeof lqip === 'string'
+    const rawUri = typeof lqip === 'string'
       ? lqip
       : renderLqipSvgDataUri(manifest.placeholder, width, height)
-    styles.push(`background-image:url('${dataUri}')`, 'background-size:cover', 'background-position:center')
+    const safeUri = rawUri.startsWith('data:image/') && !/['"()\s<>\\]/.test(rawUri)
+      ? rawUri
+      : renderLqipSvgDataUri('#e5e7eb', width, height)
+    styles.push(`background-image:url('${safeUri}')`, 'background-size:cover', 'background-position:center')
   }
   if (style)
     styles.push(style.replace(/;+$/, ''))

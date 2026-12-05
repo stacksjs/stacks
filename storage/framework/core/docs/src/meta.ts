@@ -25,7 +25,9 @@ export const twitter = 'https://twitter.com/stacksjs'
 export const preconnectLinks = [googleapis, gstatic]
 export const preconnectHomeLinks = [googleapis, gstatic]
 
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /* PWA runtime caching urlPattern regular expressions */
-export const pwaFontsRegex = new RegExp(`^${googleapis}/.*`, 'i')
-export const pwaFontStylesRegex = new RegExp(`^${gstatic}/.*`, 'i')
-export const githubusercontentRegex = /^https:\/\/((i.ibb.co)|((raw|user-images).githubusercontent.com))\/.*/i
+export const pwaFontsRegex = new RegExp(`^${escapeRegex(googleapis)}/.*`, 'i')
+export const pwaFontStylesRegex = new RegExp(`^${escapeRegex(gstatic)}/.*`, 'i')
+export const githubusercontentRegex = /^https:\/\/((i\.ibb\.co)|((raw|user-images)\.githubusercontent\.com))\/.*/i

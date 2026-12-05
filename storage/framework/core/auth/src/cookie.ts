@@ -167,18 +167,39 @@ let warnedInsecureOverride = false
  */
 export function authCookie(token: string, options: AuthCookieOptions = {}): string {
   const configured = config.auth?.cookie ?? {}
+  const name = cookieName(options)
+  if (!COOKIE_NAME_RE.test(name))
+    throw new TypeError(`[auth] Invalid auth cookie name: "${name}"`)
+
+  const path = options.path ?? configured.path ?? '/'
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1F\x7F;]/.test(path))
+    throw new TypeError('[auth] Invalid auth cookie Path attribute.')
+
+  const maxAge = options.maxAge ?? configured.maxAge ?? defaultMaxAge()
+  if (typeof maxAge !== 'number' || !Number.isFinite(maxAge) || maxAge < 0)
+    throw new RangeError('[auth] authCookie maxAge must be a non-negative finite number.')
+
+  const sameSite = options.sameSite ?? configured.sameSite ?? 'Lax'
+  if (sameSite !== 'Strict' && sameSite !== 'Lax' && sameSite !== 'None')
+    throw new TypeError(`[auth] Invalid auth cookie SameSite attribute: "${String(sameSite)}"`)
+
   const secure = options.secure ?? configured.secure ?? shouldSecureAuthCookie()
   const parts = [
-    `${cookieName(options)}=${encodeURIComponent(token)}`,
-    `Path=${options.path ?? configured.path ?? '/'}`,
-    `Max-Age=${options.maxAge ?? configured.maxAge ?? defaultMaxAge()}`,
+    `${name}=${encodeURIComponent(token)}`,
+    `Path=${path}`,
+    `Max-Age=${Math.floor(maxAge)}`,
     'HttpOnly',
-    `SameSite=${options.sameSite ?? configured.sameSite ?? 'Lax'}`,
+    `SameSite=${sameSite}`,
   ]
 
   const domain = options.domain ?? configured.domain
-  if (domain)
+  if (domain) {
+    // eslint-disable-next-line no-control-regex
+    if (/[\x00-\x1F\x7F;\s]/.test(domain))
+      throw new TypeError('[auth] Invalid auth cookie Domain attribute.')
     parts.push(`Domain=${domain}`)
+  }
 
   if (secure) {
     parts.push('Secure')

@@ -183,12 +183,36 @@ function parseColumnLine(line: string): ParsedLine | null {
 }
 
 function applyModifiers(rest: string, column: Column): void {
-  const modRegex = /->([a-zA-Z_]+)\s*\(([^)]*)\)/g
+  const modStart = /->([a-zA-Z_]+)\s*\(/g
   let match: RegExpExecArray | null
-  while ((match = modRegex.exec(rest)) !== null) {
+  while ((match = modStart.exec(rest)) !== null) {
     const mod = match[1]
-    const args = match[2]?.trim() ?? ''
     if (!mod) continue
+    // Scan balanced parentheses so nested calls like `->default(DB::raw('now()'))` stay intact.
+    let i = match.index + match[0].length
+    let depth = 1
+    let quote: string | null = null
+    const argStart = i
+    while (i < rest.length && depth > 0) {
+      const ch = rest[i]!
+      if (quote) {
+        if (ch === '\\') i++
+        else if (ch === quote) quote = null
+      }
+      else if (ch === '\'' || ch === '"') {
+        quote = ch
+      }
+      else if (ch === '(') {
+        depth++
+      }
+      else if (ch === ')') {
+        depth--
+      }
+      i++
+    }
+    if (depth !== 0) break
+    const args = rest.slice(argStart, i - 1).trim()
+    modStart.lastIndex = i
 
     switch (mod) {
       case 'nullable':
@@ -241,8 +265,16 @@ function parseIndexArg(args: string): string[] {
 }
 
 function parseDefaultArg(args: string): string {
-  const stringMatch = args.match(/^['"]([^'"]*)['"]/)
-  if (stringMatch?.[1] !== undefined) return `'${stringMatch[1].replace(/'/g, '\'\'')}'`
+  const singleMatch = args.match(/^'((?:\\'|[^'])*)'/)
+  if (singleMatch?.[1] !== undefined) {
+    const unescaped = singleMatch[1].replace(/\\'/g, '\'')
+    return `'${unescaped.replace(/'/g, '\'\'')}'`
+  }
+  const doubleMatch = args.match(/^"((?:\\"|[^"])*)"/)
+  if (doubleMatch?.[1] !== undefined) {
+    const unescaped = doubleMatch[1].replace(/\\"/g, '"')
+    return `'${unescaped.replace(/'/g, '\'\'')}'`
+  }
 
   const trimmed = args.trim()
   if (trimmed === 'true') return '1'
@@ -291,7 +323,7 @@ const TYPE_MAP: Record<string, string> = {
 }
 
 function mapType(laravelMethod: string): string | null {
-  return TYPE_MAP[laravelMethod] ?? null
+  return Object.hasOwn(TYPE_MAP, laravelMethod) ? TYPE_MAP[laravelMethod]! : null
 }
 
 function emitCreateTable(

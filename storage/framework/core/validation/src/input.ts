@@ -46,7 +46,7 @@ export function parseNumberInput(value: unknown, field: string, min: number, max
     throw new InputValidationError(`${field} must be a number`)
   const number = Number(value)
   if (!Number.isFinite(number) || number < min || number > max || (Number.isInteger(number) && !Number.isSafeInteger(number)) || (integer && !Number.isInteger(number))) throw new InputValidationError(`${field} is out of range`)
-  return number
+  return Object.is(number, -0) ? 0 : number
 }
 
 /**

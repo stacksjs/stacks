@@ -14,7 +14,7 @@
  */
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { log } from '@stacksjs/cli'
 import { fs } from '@stacksjs/storage'
 
@@ -202,16 +202,24 @@ export async function rewriteSurvivingFrameworkManifests(
         continue
 
       const raw = await fs.promises.readFile(full, 'utf-8')
-      const pkg = JSON.parse(raw) as Record<string, Record<string, string> | undefined>
+      let pkg: Record<string, Record<string, string> | undefined>
+      try {
+        pkg = JSON.parse(raw) as Record<string, Record<string, string> | undefined>
+      }
+      catch {
+        continue
+      }
+      if (!pkg || typeof pkg !== 'object')
+        continue
       let touched = false
 
       for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
         const dependencies = pkg[field]
-        if (!dependencies)
+        if (!dependencies || typeof dependencies !== 'object')
           continue
 
         for (const [name, spec] of Object.entries(dependencies)) {
-          if (!spec.startsWith('workspace:') || !provided.has(name))
+          if (typeof spec !== 'string' || !spec.startsWith('workspace:') || !provided.has(name))
             continue
           dependencies[name] = range
           ranges++
@@ -223,7 +231,7 @@ export async function rewriteSurvivingFrameworkManifests(
         continue
 
       await fs.promises.writeFile(full, `${JSON.stringify(pkg, null, 2)}\n`)
-      files.push(full.replace(`${cwd}/`, ''))
+      files.push(relative(resolve(cwd), full).replaceAll('\\', '/'))
     }
   }
 

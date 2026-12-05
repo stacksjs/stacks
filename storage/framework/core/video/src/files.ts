@@ -20,6 +20,8 @@ export function parseByteRange(header: string | null | undefined, size: number):
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(header ?? '').trim())
   if (!match || (!match[1] && !match[2]))
     return null
+  if (!Number.isSafeInteger(size) || size <= 0)
+    return 'unsatisfiable'
   if (!match[1]) {
     // bytes=-500: the last 500 bytes.
     const length = Math.min(Number(match[2]), size)

@@ -74,17 +74,19 @@ function decodeBody(body: string, encoding: string): string {
   return body
 }
 
-function mimeParts(value: string): MimePart[] {
+const MAX_MIME_NESTING_DEPTH = 32
+
+function mimeParts(value: string, depth = 0): MimePart[] {
   const { headers, body } = splitHeaders(value)
   const contentType = (headers['content-type'] || 'text/plain').toLowerCase()
   const boundary = headers['content-type']?.match(/boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i)?.slice(1).find(Boolean)
 
-  if (contentType.startsWith('multipart/') && boundary) {
+  if (contentType.startsWith('multipart/') && boundary && depth < MAX_MIME_NESTING_DEPTH) {
     return body
       .split(`--${boundary}`)
       .slice(1)
       .filter(part => !part.trimStart().startsWith('--'))
-      .flatMap(mimeParts)
+      .flatMap(part => mimeParts(part, depth + 1))
   }
 
   return [{
@@ -112,8 +114,9 @@ function stripLegacyMimePreamble(value: string): string {
   return result.replace(/^[-=_]{4,}[^\s]*\s*/, '')
 }
 
-function plainText(value: string): string {
-  const stripped = decodeQuotedPrintable(stripLegacyMimePreamble(value))
+function plainText(value: string, decodeQp = true): string {
+  const prepped = stripLegacyMimePreamble(value)
+  const stripped = (decodeQp ? decodeQuotedPrintable(prepped) : prepped)
     .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -130,7 +133,10 @@ export function extractEmailPreview(rawEmail: string, maxLength = 200): string {
   const selected = parts.find(part => part.contentType.startsWith('text/plain'))
     || parts.find(part => part.contentType.startsWith('text/html'))
 
-  return plainText(selected ? decodeBody(selected.body, selected.encoding) : rawEmail).slice(0, maxLength)
+  if (selected)
+    return plainText(decodeBody(selected.body, selected.encoding), false).slice(0, maxLength)
+
+  return plainText(rawEmail, true).slice(0, maxLength)
 }
 
 export function normalizeEmailPreview(preview: string, maxLength = 200): string {

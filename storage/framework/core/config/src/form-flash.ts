@@ -75,7 +75,11 @@ const SECRET_PHRASES = ['api key', 'private key', 'card number', 'security code'
  * that only sounds like one (`tokens_per_minute`) is left out too: a value
  * typed again costs less than a secret sent back.
  */
+const FORBIDDEN_FIELD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function flashableField(name: string): boolean {
+  if (FORBIDDEN_FIELD_KEYS.has(name))
+    return false
   const words = name
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')
     .replace(/[^a-z\d]+/gi, ' ')
@@ -96,7 +100,13 @@ export function flashableField(name: string): boolean {
 export function flashableInput(input: Record<string, unknown>): Record<string, string | string[]> {
   const kept: Record<string, string | string[]> = {}
   const plain = (value: unknown): string | null =>
-    typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : null
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number'
+        ? (Number.isFinite(value) ? String(value) : null)
+        : typeof value === 'boolean'
+          ? String(value)
+          : null
 
   for (const [name, value] of Object.entries(input)) {
     if (!flashableField(name))
@@ -215,15 +225,27 @@ export function openFormFlash(value: string | undefined | null, key: string | un
     || !flash.old || typeof flash.old !== 'object' || Array.isArray(flash.old)
   )
     return null
-  if (flash.expires <= now || !samePage(flash.path, path))
+  if (!Number.isFinite(now) || flash.expires <= now || !samePage(flash.path, path))
     return null
-  if (!Object.values(flash.errors).every(stringList))
-    return null
-  if (!Object.values(flash.old).every(entry => typeof entry === 'string' || stringList(entry)))
-    return null
+  const safeErrors: Record<string, string[]> = {}
+  for (const [field, messages] of Object.entries(flash.errors)) {
+    if (FORBIDDEN_FIELD_KEYS.has(field))
+      continue
+    if (!stringList(messages))
+      return null
+    safeErrors[field] = messages
+  }
+  const safeOld: Record<string, string | string[]> = {}
+  for (const [field, entry] of Object.entries(flash.old)) {
+    if (FORBIDDEN_FIELD_KEYS.has(field))
+      continue
+    if (typeof entry !== 'string' && !stringList(entry))
+      return null
+    safeOld[field] = entry
+  }
   if ((flash.notice !== undefined && typeof flash.notice !== 'string') || (flash.formError !== undefined && typeof flash.formError !== 'string'))
     return null
-  const opened: FormFlash = { path: flash.path, errors: flash.errors, old: flash.old as FormFlash['old'], expires: flash.expires }
+  const opened: FormFlash = { path: flash.path, errors: safeErrors, old: safeOld, expires: flash.expires }
   if (flash.notice)
     opened.notice = flash.notice
   if (flash.formError)

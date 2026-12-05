@@ -34,31 +34,38 @@ export function dot(
   prepend = '',
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+  const active = new WeakSet<object>()
 
   const walk = (value: unknown, prefix: string): void => {
     if (Array.isArray(value)) {
+      if (active.has(value)) return
       if (value.length === 0) {
         if (prefix) result[prefix] = []
         return
       }
+      active.add(value)
       for (let i = 0; i < value.length; i++) {
         const key = prefix ? `${prefix}.${i}` : String(i)
         walk(value[i], key)
       }
+      active.delete(value)
       return
     }
 
     if (isPlainObject(value)) {
+      if (active.has(value)) return
       const entries = Object.entries(value)
       if (entries.length === 0) {
         if (prefix) result[prefix] = {}
         return
       }
+      active.add(value)
       for (const [k, v] of entries) {
         if (UNSAFE_KEYS.has(k)) continue
         const key = prefix ? `${prefix}.${k}` : k
         walk(v, key)
       }
+      active.delete(value)
       return
     }
 
@@ -194,7 +201,9 @@ export function multiply<T>(items: readonly T[], multiplier: number): T[] {
   }
   const result: T[] = []
   for (let i = 0; i < count; i++) {
-    result.push(...items)
+    for (let j = 0; j < items.length; j++) {
+      result.push(items[j]!)
+    }
   }
   return result
 }
@@ -255,8 +264,13 @@ export function select<T, K extends keyof T>(
     const picked = {} as Pick<T, K>
     if (item !== null && typeof item === 'object') {
       for (const key of keys) {
-        if (key in (item as object)) {
-          picked[key] = item[key]
+        if (Object.hasOwn(item as object, key)) {
+          Object.defineProperty(picked, key, {
+            value: item[key],
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          })
         }
       }
     }
@@ -284,6 +298,9 @@ export function value<T, K extends keyof T, D = undefined>(
   if (items.length === 0) return defaultValue
   const first = items[0]
   if (first === null || first === undefined || typeof first !== 'object') {
+    return defaultValue
+  }
+  if (!Object.hasOwn(first as object, key)) {
     return defaultValue
   }
   const found = (first as Record<PropertyKey, unknown>)[key]

@@ -32,6 +32,9 @@ export class TokenManager {
     if (!appKey) {
       throw new Error('APP_KEY is not set. JWT tokens cannot be generated without a secure application key.')
     }
+    if (!Number.isFinite(expiresInSeconds) || expiresInSeconds <= 0) {
+      throw new RangeError('expiresInSeconds must be a positive finite number.')
+    }
 
     const header = {
       alg: 'HS256',

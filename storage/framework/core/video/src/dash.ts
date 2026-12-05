@@ -192,10 +192,17 @@ export function createDashManifest(
   if (!variants.length)
     throw new TypeError('DASH manifest requires at least one variant')
 
-  const segDur = segmentDuration ?? 4
+  for (const [index, variant] of variants.entries()) {
+    if (!Number.isFinite(variant.width) || variant.width <= 0 || !Number.isFinite(variant.height) || variant.height <= 0)
+      throw new TypeError(`DASH variant ${index} requires positive width and height`)
+  }
+
+  const rawSegDur = segmentDuration ?? 4
+  const segDur = Number.isFinite(rawSegDur) && rawSegDur >= 0 ? rawSegDur : 4
   const minBufferTime = options.minBufferTime ?? Math.min(2, segDur)
-  const mpdType = options.type ?? 'static'
-  const timescale = options.timescale ?? 1000
+  const mpdType = options.type === 'dynamic' ? 'dynamic' : 'static'
+  const rawTimescale = options.timescale ?? 1000
+  const timescale = Number.isFinite(rawTimescale) && rawTimescale > 0 ? Math.round(rawTimescale) : 1000
   const scaledSegDur = Math.max(1, Math.round(segDur * timescale))
   const isWebm = defaultVideoCodec === 'vp9' || defaultVideoCodec === 'vp8'
   const videoMimeType = options.mimeType ?? variants[0]?.mimeType ?? (isWebm ? 'video/webm' : 'video/mp4')
@@ -212,7 +219,7 @@ export function createDashManifest(
     `profiles="${escapeXml(profiles)}"`,
     `minBufferTime="${formatIsoDuration(minBufferTime)}"`,
   ]
-  if (mpdType === 'static' && duration !== undefined && duration > 0)
+  if (mpdType === 'static' && duration !== undefined && Number.isFinite(duration) && duration > 0)
     mpdAttrs.push(`mediaPresentationDuration="${formatIsoDuration(duration)}"`)
 
   const maxWidth = Math.max(...variants.map(v => v.width))
@@ -237,7 +244,8 @@ export function createDashManifest(
 
   variants.forEach((variant, index) => {
     const id = variant.id ?? variant.name ?? `v${index}`
-    const bandwidth = variant.bandwidth ?? variant.videoBitrate ?? 1_000_000
+    const rawBandwidth = variant.bandwidth ?? variant.videoBitrate ?? 1_000_000
+    const bandwidth = Number.isFinite(rawBandwidth) && rawBandwidth > 0 ? rawBandwidth : 1_000_000
     const codec = variant.codecs ?? rfc6381VideoCodec(variant.videoCodec ?? defaultVideoCodec ?? 'h264')
     const repAttrs = [
       `id="${escapeXml(id)}"`,
@@ -246,7 +254,7 @@ export function createDashManifest(
       `height="${Math.round(variant.height)}"`,
       `codecs="${escapeXml(codec)}"`,
     ]
-    if (variant.frameRate && variant.frameRate > 0)
+    if (variant.frameRate && Number.isFinite(variant.frameRate) && variant.frameRate > 0)
       repAttrs.push(`frameRate="${Number(variant.frameRate.toFixed(3))}"`)
 
     const repUrl = variant.baseUrl ?? options.uri?.(variant, index)
@@ -271,7 +279,8 @@ export function createDashManifest(
 
   if (hasAudio && defaultAudioCodec) {
     const audioCodecStr = rfc6381AudioCodec(defaultAudioCodec)
-    const audioBw = defaultAudioBitrate ?? 128_000
+    const rawAudioBw = defaultAudioBitrate ?? 128_000
+    const audioBw = Number.isFinite(rawAudioBw) && rawAudioBw > 0 ? rawAudioBw : 128_000
     const audioLang = options.audioLanguage ?? 'und'
     lines.push(`    <AdaptationSet id="1" contentType="audio" mimeType="${escapeXml(audioMimeType)}" lang="${escapeXml(audioLang)}" segmentAlignment="true" startWithSAP="1">`)
     if (useTemplates && !options.audioBaseUrl) {

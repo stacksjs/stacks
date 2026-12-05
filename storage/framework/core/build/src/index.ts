@@ -64,7 +64,7 @@ export async function validateRuntimeExports(dir: string): Promise<void> {
     return
 
   const stderr = new TextDecoder().decode(proc.stderr ?? new Uint8Array())
-  const invalidModule = /SyntaxError|needs to refer to a top-level declared variable|does not provide an export named|Export named .* not found/i
+  const invalidModule = /SyntaxError|needs to refer to a top-level declared variable|is not declared in this file|does not provide an export named|Export named .* not found/i
 
   if (invalidModule.test(stderr)) {
     const diagnostic = stderr.split('\n').find(line => invalidModule.test(line)) ?? stderr.trim().split('\n')[0]
@@ -95,9 +95,12 @@ export async function outro(options: {
   else if (options.result.success !== undefined && !options.result.success) {
     // Bun.build format
     const firstLog = options.result.logs?.[0] || 'Unknown build error'
+    const logMessage = typeof firstLog === 'object' && firstLog !== null && 'message' in firstLog
+      ? String((firstLog as { message: unknown }).message)
+      : String(firstLog)
     // eslint-disable-next-line no-console
     console.log(firstLog)
-    throw new Error(`Build failed: ${firstLog}`)
+    throw new Error(`Build failed: ${logMessage}`)
   }
 
   // Bun also reads tsconfig paths when executing JavaScript. A linked dist

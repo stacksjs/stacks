@@ -70,7 +70,7 @@ export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] =
     if (url.username || url.password)
       return false
 
-    return allowedHosts.includes(url.host)
+    return allowedHosts.some(host => host.toLowerCase() === url.host)
   }
   catch {
     return false

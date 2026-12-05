@@ -31,7 +31,7 @@ export interface UnsubscribeHeaderOptions {
  * MIME envelope.
  */
 // eslint-disable-next-line no-control-regex
-const UNSAFE_HEADER_VALUE = /[\r\n\0<>]/
+const UNSAFE_HEADER_VALUE = /[\x00-\x1F\x7F<>]/
 
 export function buildUnsubscribeHeaders(opts: UnsubscribeHeaderOptions): Record<string, string> {
   if (!opts.url || UNSAFE_HEADER_VALUE.test(opts.url))

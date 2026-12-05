@@ -111,7 +111,7 @@ async function artifact(root: string, path: string): Promise<StoryArtifact> {
 }
 function asset(root: string, value: StoryArtifact): string {
   const path = resolve(root, value.path)
-  if (!value.path || isAbsolute(value.path) || relative(root, path).startsWith('..')) throw new Error('Story artifact escaped its output directory')
+  if (!value.path || isAbsolute(value.path) || relative(root, path).split(/[\\/]/)[0] === '..') throw new Error('Story artifact escaped its output directory')
   return path
 }
 
@@ -192,7 +192,7 @@ export async function assembleStoryFilm(manifests: readonly string[], destinatio
 /** A folder inside the project, as the manifest records it: relative and with forward slashes. One outside stays absolute. */
 export function portablePath(root: string, path: string): string {
   const inside = relative(root, path)
-  return inside && !inside.startsWith('..') && !isAbsolute(inside) ? inside.split(sep).join('/') : path
+  return inside && inside.split(/[\\/]/)[0] !== '..' && !isAbsolute(inside) ? inside.split(sep).join('/') : path
 }
 async function validate(config: StoryConfig) {
   if (!config || !Array.isArray(config.stories) || !config.stories.length) throw new Error('Story configuration needs at least one story')

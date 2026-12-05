@@ -181,9 +181,11 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
 /** The plain-text part, with the action's link and any unsubscribe link spelled out, in the payload's `locale`. */
 export function notificationEmailText(payload: { body: string, action?: NotificationAction, unsubscribe?: NotificationUnsubscribe } & NotificationFrameLocale): string {
   const strings = notificationFrameStrings(payload.locale, payload.strings)
-  let text = payload.action?.url ? `${payload.body}\n\n${payload.action.label || strings.action}: ${payload.action.url}` : payload.body
-  if (payload.unsubscribe?.url)
-    text += `\n\n${payload.unsubscribe.notice || strings.unsubscribeNotice}\n${strings.unsubscribe}: ${payload.unsubscribe.url}`
+  const safeActionUrl = payload.action?.url ? safeHeaderUrl(payload.action.url) : null
+  const safeUnsubUrl = payload.unsubscribe?.url ? safeHeaderUrl(payload.unsubscribe.url) : null
+  let text = safeActionUrl ? `${payload.body}\n\n${payload.action?.label || strings.action}: ${safeActionUrl}` : payload.body
+  if (safeUnsubUrl)
+    text += `\n\n${payload.unsubscribe?.notice || strings.unsubscribeNotice}\n${strings.unsubscribe}: ${safeUnsubUrl}`
   return text
 }
 
@@ -212,12 +214,14 @@ function safeHeaderUrl(raw: string): string | null {
 export function listUnsubscribeHeaders(unsubscribe?: NotificationUnsubscribe): Record<string, string> {
   if (!unsubscribe?.url)
     return {}
-  const target = safeHeaderUrl(unsubscribe.oneClickUrl || unsubscribe.url)
+  const safeOneClick = unsubscribe.oneClickUrl ? safeHeaderUrl(unsubscribe.oneClickUrl) : null
+  const safeUrl = safeHeaderUrl(unsubscribe.url)
+  const target = safeOneClick ?? safeUrl
   if (!target)
     return {}
   return {
     'List-Unsubscribe': `<${target}>`,
-    ...(unsubscribe.oneClickUrl && safeHeaderUrl(unsubscribe.oneClickUrl) ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
+    ...(safeOneClick ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
   }
 }
 

@@ -294,26 +294,60 @@ function mergePatterns(
  * @param customPatterns - Optional custom patterns from config
  * @returns The category for the email
  */
+function extractSenderDomain(fromLower: string): string {
+  const angle = fromLower.match(/<[^>]*@([^>\s]+)>/)
+  if (angle?.[1])
+    return angle[1]
+  const plain = fromLower.match(/@([^\s>,;]+)/)
+  if (plain?.[1])
+    return plain[1]
+  return fromLower.trim()
+}
+
+function matchesDomainPattern(senderDomain: string, pattern: string): boolean {
+  const p = pattern.toLowerCase()
+  if (!senderDomain || !p)
+    return false
+  if (p.endsWith('.'))
+    return senderDomain.startsWith(p) || senderDomain.includes(`.${p}`)
+  return senderDomain === p || senderDomain.endsWith(`.${p}`)
+}
+
+function splitHeaderBody(raw: string): { header: string, body: string } {
+  const match = raw.match(/\r?\n\r?\n/)
+  if (!match || match.index === undefined)
+    return { header: raw, body: '' }
+  return {
+    header: raw.slice(0, match.index),
+    body: raw.slice(match.index + match[0].length),
+  }
+}
+
 export function categorizeEmail(
   from: string,
   headers: Record<string, string>,
   customPatterns?: CategorizationConfig
 ): EmailCategory {
   const fromLower = from.toLowerCase()
+  const senderDomain = extractSenderDomain(fromLower)
   const patterns = mergePatterns(CATEGORY_PATTERNS, customPatterns)
+  const normalizedHeaders = new Map<string, string>()
+  for (const [k, v] of Object.entries(headers)) {
+    normalizedHeaders.set(k.toLowerCase(), v)
+  }
 
   // Check each category's patterns
   for (const [category, categoryPatterns] of Object.entries(patterns)) {
-    // Check domain patterns
+    // Check domain patterns on domain boundaries
     for (const domain of categoryPatterns.domains) {
-      if (fromLower.includes(domain)) {
+      if (matchesDomainPattern(senderDomain, domain)) {
         return category as EmailCategory
       }
     }
 
     // Check substring patterns
     for (const substring of categoryPatterns.substrings) {
-      if (fromLower.includes(substring)) {
+      if (fromLower.includes(substring.toLowerCase())) {
         return category as EmailCategory
       }
     }
@@ -321,8 +355,20 @@ export function categorizeEmail(
     // Check header patterns
     if (categoryPatterns.headers) {
       for (const [headerName, headerValues] of Object.entries(categoryPatterns.headers)) {
-        const headerValue = headers[headerName.toLowerCase()] || ''
-        if (headerValue) {
+        const lowerName = headerName.toLowerCase()
+        const matchedValues: string[] = []
+        if (lowerName.endsWith('-')) {
+          for (const [k, v] of normalizedHeaders) {
+            if (k.startsWith(lowerName) && v)
+              matchedValues.push(v)
+          }
+        }
+        else {
+          const val = normalizedHeaders.get(lowerName)
+          if (val)
+            matchedValues.push(val)
+        }
+        for (const headerValue of matchedValues) {
           // If headerValues is empty, presence of header is enough
           if (headerValues.length === 0 || headerValues[0] === '') {
             return category as EmailCategory
@@ -2309,23 +2355,29 @@ export class ImapServer {
    * Parse email headers
    */
   private parseHeaders(raw: string): Record<string, string> {
-    const headers: Record<string, string> = {}
-    const headerSection = raw.split('\r\n\r\n')[0] || raw.split('\n\n')[0] || ''
+    const headers: Record<string, string> = Object.create(null)
+    const { header: headerSection } = splitHeaderBody(raw)
 
     const lines = headerSection.split(/\r?\n/)
     let currentHeader = ''
     let currentValue = ''
 
+    const saveHeader = () => {
+      const key = currentHeader.toLowerCase()
+      if (key && key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+        headers[key] = currentValue
+      }
+    }
+
     for (const line of lines) {
       if (line.startsWith(' ') || line.startsWith('\t')) {
         // Continuation
-        currentValue += ` ${line.trim()}`
+        if (currentHeader)
+          currentValue += ` ${line.trim()}`
       }
       else {
         // Save previous header
-        if (currentHeader) {
-          headers[currentHeader.toLowerCase()] = currentValue
-        }
+        saveHeader()
 
         // Parse new header
         const colonIdx = line.indexOf(':')
@@ -2333,13 +2385,15 @@ export class ImapServer {
           currentHeader = line.substring(0, colonIdx).trim()
           currentValue = line.substring(colonIdx + 1).trim()
         }
+        else {
+          currentHeader = ''
+          currentValue = ''
+        }
       }
     }
 
     // Save last header
-    if (currentHeader) {
-      headers[currentHeader.toLowerCase()] = currentValue
-    }
+    saveHeader()
 
     return headers
   }
@@ -2384,20 +2438,19 @@ export class ImapServer {
 
     if (items.includes('BODY[]') || items.includes('BODY.PEEK[]') || items.includes('RFC822')) {
       const raw = msg.raw || await this.s3.getObject(this.config.bucket, msg.key)
-      results.push(`BODY[] {${raw.length}}\r\n${raw}`)
+      results.push(`BODY[] {${Buffer.byteLength(raw, 'utf8')}}\r\n${raw}`)
     }
 
     if (items.includes('BODY[HEADER]') || items.includes('BODY.PEEK[HEADER]')) {
       const raw = msg.raw || await this.s3.getObject(this.config.bucket, msg.key)
-      const header = raw.split('\r\n\r\n')[0] || raw.split('\n\n')[0] || ''
-      results.push(`BODY[HEADER] {${header.length + 2}}\r\n${header}\r\n`)
+      const { header } = splitHeaderBody(raw)
+      results.push(`BODY[HEADER] {${Buffer.byteLength(header, 'utf8') + 2}}\r\n${header}\r\n`)
     }
 
     if (items.includes('BODY[TEXT]') || items.includes('BODY.PEEK[TEXT]')) {
       const raw = msg.raw || await this.s3.getObject(this.config.bucket, msg.key)
-      const parts = raw.split('\r\n\r\n')
-      const text = parts.slice(1).join('\r\n\r\n') || (raw.split('\n\n').slice(1).join('\n\n'))
-      results.push(`BODY[TEXT] {${text.length}}\r\n${text}`)
+      const { body: text } = splitHeaderBody(raw)
+      results.push(`BODY[TEXT] {${Buffer.byteLength(text, 'utf8')}}\r\n${text}`)
     }
 
     return `(${results.join(' ')})`
@@ -2407,16 +2460,19 @@ export class ImapServer {
    * Build ENVELOPE response
    */
   private buildEnvelope(msg: EmailMessage): string {
-    const quote = (s?: string) => s ? `"${s.replace(/"/g, '\\"')}"` : 'NIL'
+    const escapeQuoted = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, ' ')
+    const quote = (s?: string) => s ? `"${escapeQuoted(s)}"` : 'NIL'
 
     const date = quote(msg.date.toUTCString())
     const subject = quote(msg.subject)
     // eslint-disable-next-line pickier/no-unused-vars
     const parseAddr = (addr: string) => {
-      const atIdx = addr.indexOf('@')
-      const local = atIdx >= 0 ? addr.slice(0, atIdx) : addr
-      const domain = atIdx >= 0 ? addr.slice(atIdx + 1) : ''
-      return `((NIL NIL "${local.replace(/"/g, '\\"')}" "${domain.replace(/"/g, '\\"')}"))`
+      const angle = addr.match(/<([^>]+)>/)
+      const email = angle?.[1]?.trim() ?? addr.trim()
+      const atIdx = email.indexOf('@')
+      const local = atIdx >= 0 ? email.slice(0, atIdx) : email
+      const domain = atIdx >= 0 ? email.slice(atIdx + 1) : ''
+      return `((NIL NIL "${escapeQuoted(local)}" "${escapeQuoted(domain)}"))`
     }
     const from = msg.from ? parseAddr(msg.from) : 'NIL'
     const to = msg.to ? parseAddr(msg.to) : 'NIL'
@@ -2429,12 +2485,12 @@ export class ImapServer {
    */
   private formatImapDate(date: Date): string {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const d = date.getDate().toString().padStart(2, '0')
-    const m = months[date.getMonth()]
-    const y = date.getFullYear()
-    const h = date.getHours().toString().padStart(2, '0')
-    const min = date.getMinutes().toString().padStart(2, '0')
-    const s = date.getSeconds().toString().padStart(2, '0')
+    const d = date.getUTCDate().toString().padStart(2, '0')
+    const m = months[date.getUTCMonth()]
+    const y = date.getUTCFullYear()
+    const h = date.getUTCHours().toString().padStart(2, '0')
+    const min = date.getUTCMinutes().toString().padStart(2, '0')
+    const s = date.getUTCSeconds().toString().padStart(2, '0')
     const tz = '+0000'
     return `${d}-${m}-${y} ${h}:${min}:${s} ${tz}`
   }

@@ -32,7 +32,12 @@ export function dayPeriod(at: Date | string = new Date()): string {
 
 /** Whether `value` is a daily period, `YYYY-MM-DD`. */
 export function isDayPeriod(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(value)
+  if (typeof value !== 'string')
+    return false
+  const match = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(value)
+  if (!match)
+    return false
+  return Number(match[3]) <= daysIn(Number(match[1]), Number(match[2]) - 1)
 }
 
 function toDate(at: Date | string): Date {
@@ -71,7 +76,12 @@ export function anchoredPeriod(at: Date | string, anchorDay: number): string {
 
 /** Whether `value` is an anchored period, `YYYY-MM@DD`. */
 export function isAnchoredPeriod(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])@(?:0[1-9]|[12]\d|3[01])$/.test(value)
+  if (typeof value !== 'string')
+    return false
+  const match = /^(\d{4})-(0[1-9]|1[0-2])@(0[1-9]|[12]\d|3[01])$/.exec(value)
+  if (!match)
+    return false
+  return Number(match[3]) <= daysIn(Number(match[1]), Number(match[2]) - 1)
 }
 
 /** How a counter divides time. */

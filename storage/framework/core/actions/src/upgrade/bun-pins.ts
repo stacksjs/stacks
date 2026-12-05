@@ -74,7 +74,9 @@ export async function resolveLatestStableBunVersion(
     if (!response.ok)
       throw new Error(`Failed to fetch Bun release metadata (HTTP ${response.status})`)
 
-    const data = await response.json() as { tag_name?: unknown, prerelease?: unknown, draft?: unknown }
+    const data = await response.json() as { tag_name?: unknown, prerelease?: unknown, draft?: unknown } | null
+    if (!data || typeof data !== 'object')
+      throw new Error('Unexpected Bun release metadata payload')
     if (data.draft === true || data.prerelease === true)
       throw new Error('Latest Bun release metadata points to a draft or prerelease')
 

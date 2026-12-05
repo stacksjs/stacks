@@ -353,6 +353,13 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
   const maxBytes = options.maxBytes ?? 5 * 1024 * 1024
   const timeoutMs = options.timeoutMs ?? 10_000
 
+  if (!Number.isInteger(maxRedirects) || maxRedirects < 0)
+    throw new RangeError('maxRedirects must be a non-negative integer')
+  if (!Number.isFinite(maxBytes) || maxBytes < 0)
+    throw new RangeError('maxBytes must be a non-negative finite number')
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)
+    throw new RangeError('timeoutMs must be positive and within timer bounds')
+
   const deadline = AbortSignal.timeout(timeoutMs)
   const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline
 

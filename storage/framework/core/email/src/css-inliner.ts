@@ -161,7 +161,7 @@ function splitRules(body: string): Array<{ selector: string, body: string, decla
       else if (ch === '}') depth--
       j++
     }
-    const inner = cleaned.slice(open + 1, j - 1)
+    const inner = depth === 0 ? cleaned.slice(open + 1, j - 1) : cleaned.slice(open + 1)
     // Nested blocks are CSS rules, not property declarations. Preserve their
     // body for the stylesheet instead of emitting them into an inline style.
     if (selector.startsWith('@') || inner.includes('{')) {

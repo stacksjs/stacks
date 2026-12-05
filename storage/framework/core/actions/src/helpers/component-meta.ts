@@ -191,7 +191,7 @@ function extractProps(script: string): ComponentApiProp[] {
       name: field.required ? field.name : `${field.name}?`,
       description: renderDescription(field.description),
       type: field.type,
-      default: defaults[field.name] ?? field.default ?? 'unknown',
+      default: (Object.hasOwn(defaults, field.name) ? defaults[field.name] : undefined) ?? field.default ?? 'unknown',
       required: field.required,
     }
     return merged
@@ -319,7 +319,7 @@ function parseFieldLine(line: string, description: string, _interfaces: Map<stri
  *   - withDefaults:   withDefaults(defineProps<…>(), { a: 1, b: 'x' })
  */
 function extractDefaults(script: string): Record<string, string> {
-  const defaults: Record<string, string> = {}
+  const defaults: Record<string, string> = Object.create(null)
 
   // Destructuring defaults
   const destructRe = /const\s*\{\s*([\s\S]*?)\s*\}\s*=\s*(?:withDefaults\s*\(\s*)?defineProps/g
@@ -335,8 +335,14 @@ function extractDefaults(script: string): Record<string, string> {
   if (withDefaultsIdx >= 0) {
     const afterDefine = script.indexOf('defineProps', withDefaultsIdx)
     if (afterDefine > 0) {
-      const generic = script.indexOf('>', afterDefine)
-      const closeParen = script.indexOf(')', generic >= 0 ? generic : afterDefine)
+      const genericOpen = script.indexOf('<', afterDefine)
+      let searchFrom = afterDefine
+      if (genericOpen >= 0) {
+        const genericBody = sliceBalanced(script, genericOpen, '<', '>')
+        if (genericBody !== null)
+          searchFrom = genericOpen + genericBody.length + 2
+      }
+      const closeParen = script.indexOf(')', searchFrom)
       if (closeParen > 0) {
         const commaIdx = script.indexOf(',', closeParen)
         const objStart = commaIdx >= 0 ? script.indexOf('{', commaIdx) : -1
@@ -405,12 +411,13 @@ function extractEvents(script: string): ComponentApiEvent[] {
 function extractSlots(template: string): ComponentApiSlot[] {
   const slots: ComponentApiSlot[] = []
   const seen = new Set<string>()
+  const cleanTemplate = template.replace(/<!--[\s\S]*?-->/g, '')
 
   // Self-closing or paired <slot>, optionally with `name="x"`.
   const slotRe = /<slot\b([^>]*)>/g
   let m: RegExpExecArray | null
   // eslint-disable-next-line no-cond-assign
-  while ((m = slotRe.exec(template)) !== null) {
+  while ((m = slotRe.exec(cleanTemplate)) !== null) {
     const attrs = m[1] ?? ''
     const nameMatch = /\bname\s*=\s*["']([^"']+)["']/.exec(attrs)
     const name = nameMatch?.[1] ?? 'default'
@@ -444,13 +451,23 @@ function sliceBalanced(source: string, openIdx: number, open: string, close: str
       i++
       continue
     }
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? source.length : end + 2
+      continue
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      const end = source.indexOf('\n', i + 2)
+      i = end === -1 ? source.length : end + 1
+      continue
+    }
     if (ch === '"' || ch === '\'' || ch === '`') {
       inString = ch
       i++
       continue
     }
     if (ch === open) depth++
-    else if (ch === close) {
+    else if (ch === close && !(close === '>' && source[i - 1] === '=')) {
       depth--
       if (depth === 0) return source.slice(openIdx + 1, i)
     }
@@ -478,12 +495,29 @@ function splitTopLevel(source: string, separators: string[]): string[] {
       if (ch === inString) inString = null
       continue
     }
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? source.length - 1 : end + 1
+      continue
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      const end = source.indexOf('\n', i + 2)
+      if (end === -1) break
+      if (depth === 0 && sepSet.has('\n')) {
+        out.push(source.slice(start, end))
+        start = end + 1
+      }
+      i = end
+      continue
+    }
     if (ch === '"' || ch === '\'' || ch === '`') {
       inString = ch
       continue
     }
     if (ch === '{' || ch === '[' || ch === '(' || ch === '<') depth++
-    else if (ch === '}' || ch === ']' || ch === ')' || ch === '>') depth--
+    else if (ch === '}' || ch === ']' || ch === ')' || (ch === '>' && source[i - 1] !== '=')) {
+      if (depth > 0) depth--
+    }
     else if (depth === 0 && sepSet.has(ch)) {
       out.push(source.slice(start, i))
       start = i + 1

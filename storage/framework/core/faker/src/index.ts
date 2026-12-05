@@ -41,8 +41,12 @@ const datatype: DatatypeCompatibility = {
     return baseFaker.string.alphanumeric({ length: length ?? 10 })
   },
   array<T>(generator: () => T, length?: number): T[] {
+    if (length !== undefined) {
+      if (!Number.isFinite(length) || length <= 0)
+        return []
+    }
     const arr: T[] = []
-    const len = length ?? baseFaker.number.int({ min: 1, max: 10 })
+    const len = length !== undefined ? Math.floor(length) : baseFaker.number.int({ min: 1, max: 10 })
     for (let i = 0; i < len; i++) {
       arr.push(generator())
     }
@@ -104,8 +108,10 @@ finance.creditCardNumber = (options?: string | { issuer?: string, formatted?: bo
  */
 const image = Object.create(baseFaker.image) as typeof baseFaker.image
 image.url = (options?: { width?: number, height?: number }): string => {
-  const width = options?.width ?? 640
-  const height = options?.height ?? 480
+  const rawWidth = options?.width
+  const rawHeight = options?.height
+  const width = typeof rawWidth === 'number' && Number.isFinite(rawWidth) && rawWidth > 0 ? Math.floor(rawWidth) : 640
+  const height = typeof rawHeight === 'number' && Number.isFinite(rawHeight) && rawHeight > 0 ? Math.floor(rawHeight) : 480
   const seed = baseFaker.string.alphanumeric({ length: 12 }).toLowerCase()
 
   return `https://picsum.photos/seed/${seed}/${width}/${height}`
@@ -365,7 +371,14 @@ enhancedLorem.word = (): string => {
  * @param count - Number of words (default: 3)
  */
 enhancedLorem.words = (count?: number): string => {
-  return baseFaker.lorem.words(count ?? 3)
+  if (count === undefined)
+    return baseFaker.lorem.words(3)
+  if (!Number.isFinite(count))
+    return baseFaker.lorem.words(3)
+  const resolved = Math.floor(count)
+  if (resolved <= 0)
+    return ''
+  return baseFaker.lorem.words(resolved)
 }
 
 /**
@@ -400,7 +413,13 @@ enhancedLorem.sentence = (wordCount?: number | NumberRange): string => {
  * @param separator - Separator between sentences (default: ' ')
  */
 enhancedLorem.sentences = (count?: number, separator?: string): string => {
-  return baseFaker.lorem.sentences(count ?? 3, separator ?? ' ')
+  if (count !== undefined && Number.isFinite(count)) {
+    const resolved = Math.floor(count)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.sentences(resolved, separator ?? ' ')
+  }
+  return baseFaker.lorem.sentences(3, separator ?? ' ')
 }
 
 /**
@@ -408,7 +427,13 @@ enhancedLorem.sentences = (count?: number, separator?: string): string => {
  * @param sentenceCount - Number of sentences in the paragraph
  */
 enhancedLorem.paragraph = (sentenceCount?: number): string => {
-  return baseFaker.lorem.paragraph(sentenceCount)
+  if (sentenceCount !== undefined && Number.isFinite(sentenceCount)) {
+    const resolved = Math.floor(sentenceCount)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.paragraph(resolved)
+  }
+  return baseFaker.lorem.paragraph(undefined)
 }
 
 /**
@@ -431,7 +456,15 @@ enhancedLorem.paragraphs = (count?: number | NumberRange, separator?: string): s
  * @param length - Target character length (default: 200)
  */
 enhancedLorem.text = (length?: number): string => {
-  return baseFaker.lorem.text(length)
+  if (length !== undefined) {
+    if (!Number.isFinite(length))
+      return baseFaker.lorem.text()
+    const resolved = Math.floor(length)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.text(resolved)
+  }
+  return baseFaker.lorem.text()
 }
 
 /**
@@ -439,7 +472,13 @@ enhancedLorem.text = (length?: number): string => {
  * @param wordCount - Number of words in the slug (default: 3)
  */
 enhancedLorem.slug = (wordCount?: number): string => {
-  return baseFaker.lorem.slug(wordCount ?? 3)
+  if (wordCount !== undefined && Number.isFinite(wordCount)) {
+    const resolved = Math.floor(wordCount)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.slug(resolved)
+  }
+  return baseFaker.lorem.slug(3)
 }
 
 /**
@@ -447,7 +486,13 @@ enhancedLorem.slug = (wordCount?: number): string => {
  * @param count - Number of lines (default: 3)
  */
 enhancedLorem.lines = (count?: number): string => {
-  return baseFaker.lorem.lines(count ?? 3)
+  if (count !== undefined && Number.isFinite(count)) {
+    const resolved = Math.floor(count)
+    if (resolved <= 0)
+      return ''
+    return baseFaker.lorem.lines(resolved)
+  }
+  return baseFaker.lorem.lines(3)
 }
 
 /**

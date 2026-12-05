@@ -9,7 +9,7 @@ export function createInviteLink(baseUrl: string, token: string, options: Invite
   if (!token.trim())
     throw new Error('Invite token is required')
 
-  const url = new URL('/invite', /^https?:\/\//.test(baseUrl) ? baseUrl : `https://${baseUrl}`)
+  const url = new URL('/invite', /^https?:\/\//i.test(baseUrl) ? baseUrl : `https://${baseUrl}`)
   url.searchParams.set('token', token)
   if (options.email) url.searchParams.set('email', options.email)
   if (options.team) url.searchParams.set('team', options.team)

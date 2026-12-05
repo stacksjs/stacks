@@ -175,6 +175,13 @@ function parseTimestampedSignature(header: string, label: string): { timestamp: 
  * signs with both), and `t` must be within `toleranceSeconds` of now.
  * `label` names the sender and its header in error messages.
  */
+function resolveToleranceSeconds(value: number | undefined): number {
+  const tolerance = value ?? 300
+  if (!Number.isFinite(tolerance) || tolerance < 0)
+    throw new RangeError('toleranceSeconds must be a non-negative finite number')
+  return tolerance
+}
+
 function verifyTimestampedSignature(
   secret: string,
   signatureHeader: string,
@@ -189,7 +196,7 @@ function verifyTimestampedSignature(
 
   const { timestamp, signatures } = parseTimestampedSignature(signatureHeader, label.header)
 
-  const tolerance = options.toleranceSeconds ?? 300
+  const tolerance = resolveToleranceSeconds(options.toleranceSeconds)
   const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
   // Both directions: a timestamp from the future is as replayable as an old one.
   if (Math.abs(nowSec - timestamp) > tolerance)
@@ -468,7 +475,7 @@ export function verifyLinear(
     // Linear sends `webhookTimestamp` in epoch milliseconds; accept seconds too if < 1e12.
     const timestampMs = numeric > 1e12 ? numeric : numeric * 1000
     const nowMs = options.now ?? Date.now()
-    const toleranceMs = (options.toleranceSeconds ?? 300) * 1000
+    const toleranceMs = resolveToleranceSeconds(options.toleranceSeconds) * 1000
 
     if (Math.abs(nowMs - timestampMs) > toleranceMs)
       throw new InvalidWebhookSignature('Linear webhook timestamp is outside tolerance window', 'expired')
@@ -503,7 +510,7 @@ export function verifySlack(
     throw new InvalidWebhookSignature('X-Slack-Request-Timestamp header is malformed', 'malformed')
 
   const timestamp = Number.parseInt(tsStr, 10)
-  const tolerance = options.toleranceSeconds ?? 300
+  const tolerance = resolveToleranceSeconds(options.toleranceSeconds)
   const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
 
   if (Math.abs(nowSec - timestamp) > tolerance)
@@ -555,7 +562,7 @@ export function verifySvix(
     throw new InvalidWebhookSignature('Svix/Standard-Webhooks timestamp header is malformed', 'malformed')
 
   const timestamp = Number.parseInt(tsStr, 10)
-  const tolerance = options.toleranceSeconds ?? 300
+  const tolerance = resolveToleranceSeconds(options.toleranceSeconds)
   const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
 
   if (Math.abs(nowSec - timestamp) > tolerance)

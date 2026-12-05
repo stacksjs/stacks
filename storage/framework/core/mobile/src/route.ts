@@ -29,12 +29,14 @@ export const HEART_RATE_MATCH_MS = 5000
  * near it (the strap off, or not worn yet) keeps none.
  */
 export function attachHeartRate<T extends RouteFix>(fixes: readonly T[], samples: readonly HeartRateSample[], maxGapMs = HEART_RATE_MATCH_MS): T[] {
+  if (!Number.isFinite(maxGapMs) || maxGapMs < 0) return fixes.slice()
   const readings = samples
     .filter(sample => Number.isFinite(sample.timestamp) && Number.isFinite(sample.bpm) && sample.bpm > 0)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp)
   if (!readings.length) return fixes.slice()
   return fixes.map((fix) => {
+    if (!Number.isFinite(fix.timestamp)) return fix
     // The first reading at or after the fix, and the one before it.
     let low = 0
     let high = readings.length
@@ -326,7 +328,7 @@ export const ROUTE_FULL_READ_MAX_MS = 30_000
  * wait grows with the recording, up to ROUTE_FULL_READ_MAX_MS.
  */
 export function routeReadInterval(everyMs: number, fixes: number, wholeReads: boolean): number {
-  if (!wholeReads || fixes <= ROUTE_FULL_READ_FIXES) return everyMs
+  if (!wholeReads || !Number.isFinite(fixes) || fixes <= ROUTE_FULL_READ_FIXES) return everyMs
   return Math.max(everyMs, Math.min(ROUTE_FULL_READ_MAX_MS, Math.round(everyMs * fixes / ROUTE_FULL_READ_FIXES)))
 }
 

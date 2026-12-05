@@ -299,9 +299,23 @@ export function registerListener<T extends EventSubscription>(
   listener: ListenerModule<T>,
   modulePath?: string,
 ): () => void {
-  const bindings: Array<{ event: string, handler: (_payload: unknown) => unknown | Promise<unknown> }> = []
+  const bindings: Array<{ event: string, handler: (..._args: unknown[]) => unknown | Promise<unknown> }> = []
   for (const event of eventsOf(listener.listensTo)) {
-    const handler = createListenerCallback(listener, event, modulePath)
+    const isPattern = event === '*' || event.includes('*')
+    const baseCallback = createListenerCallback(listener, event, modulePath)
+    const handler = isPattern
+      ? (firedEvent: unknown, payload: unknown) => {
+          if (listener.shouldQueue === true) {
+            return dispatchQueuedListener(
+              listener,
+              payload,
+              String(firedEvent) as EventName,
+              modulePath,
+            )
+          }
+          return listener.handle(payload as never, String(firedEvent) as EventName)
+        }
+      : baseCallback
     listen(event as never, handler as never)
     bindings.push({ event, handler })
   }

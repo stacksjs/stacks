@@ -22,6 +22,7 @@ export function createCustomerTyping(send: SendPresence) {
 
   function stop() {
     clearTimeout(idle)
+    idle = undefined
     const previous = target
     target = ''
     lastSent = 0
@@ -29,7 +30,8 @@ export function createCustomerTyping(send: SendPresence) {
   }
 
   function input(conversation: string, hasDraft: boolean) {
-    if (!conversation || !hasDraft || document.visibilityState === 'hidden') { stop(); return }
+    const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+    if (!conversation || !hasDraft || isHidden) { stop(); return }
     if (target !== conversation) { stop(); target = conversation }
     const now = Date.now()
     if (now - lastSent >= 4000) { lastSent = now; void publish(conversation, 'composing') }
@@ -38,6 +40,12 @@ export function createCustomerTyping(send: SendPresence) {
   }
 
   function listen() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      return () => {
+        clearTimeout(idle)
+        idle = undefined
+      }
+    }
     const visibility = useEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stop() }, { target: document })
     const pagehide = useEventListener('pagehide', stop)
     return () => {

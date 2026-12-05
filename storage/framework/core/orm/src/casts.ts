@@ -71,8 +71,16 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     set: (v) => v != null ? Number(v) : null,
   },
   integer: {
-    get: (v) => v != null ? Math.trunc(Number(v)) : null,
-    set: (v) => v != null ? Math.trunc(Number(v)) : null,
+    get: (v) => {
+      if (v == null) return null
+      const n = Math.trunc(Number(v))
+      return Object.is(n, -0) ? 0 : n
+    },
+    set: (v) => {
+      if (v == null) return null
+      const n = Math.trunc(Number(v))
+      return Object.is(n, -0) ? 0 : n
+    },
   },
   float: {
     get: (v) => v != null ? Number.parseFloat(String(v)) : null,
@@ -102,18 +110,26 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     },
   },
   datetime: {
-    get: (v) => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string),
-    set: (v) => v instanceof Date ? sqlDateTime(v) : v,
+    get: (v) => v == null || v === '' ? null : v instanceof Date ? (Number.isNaN(v.getTime()) ? null : v) : parseSqlDateTime(v as string),
+    set: (v) => v instanceof Date ? (Number.isNaN(v.getTime()) ? null : sqlDateTime(v)) : v,
   },
   date: {
-    get: (v) => v == null || v === '' ? null : v instanceof Date ? v : parseSqlDateTime(v as string),
-    set: (v) => v instanceof Date ? v.toISOString().split('T')[0] : v,
+    get: (v) => v == null || v === '' ? null : v instanceof Date ? (Number.isNaN(v.getTime()) ? null : v) : parseSqlDateTime(v as string),
+    set: (v) => v instanceof Date ? (Number.isNaN(v.getTime()) ? null : v.toISOString().split('T')[0]) : v,
   },
   array: {
     get: (v) => {
       if (v == null) return []
       if (Array.isArray(v)) return v
-      if (typeof v === 'string') { try { return JSON.parse(v) } catch { return [] } }
+      if (typeof v === 'string') {
+        try {
+          const parsed = JSON.parse(v)
+          return Array.isArray(parsed) ? parsed : []
+        }
+        catch {
+          return []
+        }
+      }
       return []
     },
     set: (v) => {
@@ -132,7 +148,7 @@ export function extractEnumValues(enumSource: Record<string, string | number> | 
   const record = enumSource as Record<string, string | number>
   for (const [key, value] of Object.entries(record)) {
     // TypeScript numeric enums emit reverse keys `{ '0': 'Draft', Draft: 0 }`: skip the reverse string entry.
-    if (typeof value === 'string' && typeof record[value] === 'number' && String(record[value]) === key)
+    if (typeof value === 'string' && Object.hasOwn(record, value) && typeof record[value] === 'number' && String(record[value]) === key)
       continue
     values.push(value)
   }
@@ -217,7 +233,9 @@ export function resolveModelCasts(casts: Record<string, CastDefinition>): Resolv
   const resolved: ResolvedModelCast[] = attrs.map((attr) => {
     const definition = casts[attr]!
     if (typeof definition === 'string') {
-      return { attr, definition, kind: 'simple', caster: builtInCasters[definition] }
+      if (!Object.hasOwn(builtInCasters, definition))
+        throw new Error(`[ORM] Unknown built-in cast type ${JSON.stringify(definition)} for attribute "${attr}"`)
+      return { attr, definition, kind: 'simple', caster: builtInCasters[definition as CastType] }
     }
     if (isEnumCastDefinition(definition)) {
       const values = extractEnumValues(definition.values)
@@ -251,10 +269,10 @@ export function castAttributes(
     if (kind === 'multi') {
       const multi = caster as CastsAttributes
       if (direction === 'set') {
-        if (!(attr in result)) continue
+        if (!Object.hasOwn(result, attr)) continue
         const setOut = multi.set.call(multi, model ?? result, attr, result[attr], result)
         if (isPlainRecord(setOut)) {
-          if (!(attr in setOut)) delete result[attr]
+          if (!Object.hasOwn(setOut, attr)) delete result[attr]
           Object.assign(result, setOut)
         }
         else {
@@ -262,13 +280,13 @@ export function castAttributes(
         }
       }
       else {
-        if (attr in result) {
+        if (Object.hasOwn(result, attr)) {
           result[attr] = multi.get.call(multi, model ?? result, attr, result[attr], result)
         }
       }
     }
     else {
-      if (attr in result) {
+      if (Object.hasOwn(result, attr)) {
         result[attr] = (caster as CasterInterface)[direction].call(caster, result[attr])
       }
     }

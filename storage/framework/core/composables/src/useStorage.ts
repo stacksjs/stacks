@@ -87,7 +87,7 @@ export function useStorage<T>(
   })
 
   // Listen for storage events from other tabs
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const onStorageChange = (e: StorageEvent) => {
       if (e.key !== key || e.storageArea !== store) return
       if (e.newValue === null) {
@@ -104,7 +104,12 @@ export function useStorage<T>(
     }
 
     window.addEventListener('storage', onStorageChange)
-    onUnmounted(() => window.removeEventListener('storage', onStorageChange))
+    try {
+      onUnmounted(() => window.removeEventListener('storage', onStorageChange))
+    }
+    catch {
+      // Not in a component setup context
+    }
   }
 
   return data

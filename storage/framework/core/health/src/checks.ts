@@ -212,6 +212,8 @@ export class QueueCheck extends BaseHealthCheck {
       const stats = this.getStats ? await this.getStats() : await this.defaultStats()
       const failed = stats.failed ?? 0
       const pending = stats.pending ?? 0
+      if (!Number.isFinite(failed) || !Number.isFinite(pending) || failed < 0 || pending < 0)
+        return HealthResult.failed('Queue stats reported invalid job counts', { failed, pending })
       const meta = { failed, pending, ...(stats.queue ? { queue: stats.queue } : {}) }
 
       if (failed >= this.failFailedJobs) {
@@ -296,6 +298,8 @@ export class ScheduleCheck extends BaseHealthCheck {
     }
 
     const heartbeatMs = raw instanceof Date ? raw.getTime() : raw
+    if (typeof heartbeatMs !== 'number' || !Number.isFinite(heartbeatMs))
+      return HealthResult.failed('Scheduler reported an invalid heartbeat timestamp')
     const ageSeconds = Math.max(0, Math.round((this.now() - heartbeatMs) / 1000))
     const meta = { lastHeartbeatAt: new Date(heartbeatMs).toISOString(), ageSeconds, maxAgeSeconds: this.maxAgeSeconds }
 
@@ -362,6 +366,8 @@ export class DiskSpaceCheck extends BaseHealthCheck {
 
   async run(): Promise<HealthCheckOutcome> {
     const usage = await this.getDiskUsage(this.path)
+    if (!Number.isFinite(usage.usedPercent) || usage.usedPercent < 0)
+      return HealthResult.failed('Disk usage probe returned an invalid percentage', { path: this.path })
     const pct = Math.round(usage.usedPercent * 10) / 10
     const meta = {
       path: this.path,
@@ -416,6 +422,8 @@ export class MemoryCheck extends BaseHealthCheck {
   run(): HealthCheckOutcome {
     const usage = this.getMemoryUsage()
     const bytes = this.metric === 'heapUsed' ? usage.heapUsed : usage.rss
+    if (!Number.isFinite(bytes) || bytes < 0)
+      return HealthResult.failed('Memory usage probe returned invalid bytes', { metric: this.metric })
     const usedMb = Math.round((bytes / (1024 * 1024)) * 10) / 10
     const meta = {
       metric: this.metric,

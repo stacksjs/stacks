@@ -99,8 +99,39 @@ export function getPivotTableName(formattedModelName: string, modelRelationTable
   return tables.join('_')
 }
 
+function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHasOneThrough<ModelNames>> {
+  if (!declared)
+    return []
+  if (typeof declared === 'string')
+    return [declared as ModelNames]
+  if (Array.isArray(declared))
+    return declared
+  if (typeof declared === 'object' && declared !== null) {
+    const obj = declared as Record<string, any>
+    if ('model' in obj || 'target' in obj) {
+      return [{
+        ...obj,
+        model: (obj.model ?? obj.target) as ModelNames,
+      } as BaseHasOneThrough<ModelNames>]
+    }
+    return Object.entries(obj).map(([relationName, value]) => {
+      if (typeof value === 'string')
+        return value as ModelNames
+      const entry = (value && typeof value === 'object') ? value as Record<string, any> : {}
+      return {
+        ...entry,
+        model: (entry.model ?? entry.target ?? '') as ModelNames,
+        relationName: entry.relationName || relationName,
+      } as BaseHasOneThrough<ModelNames>
+    })
+  }
+  return []
+}
+
 export function hasRelations(obj: object, key: string): boolean {
-  return key in obj
+  if (obj === null || typeof obj !== 'object')
+    return false
+  return Object.prototype.hasOwnProperty.call(obj, key)
 }
 
 export async function getRelations(model: Model, modelName: string): Promise<RelationConfig[]> {
@@ -125,7 +156,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   }
 
   if (model.hasOneThrough) {
-    for (const relationInstance of model.hasOneThrough) {
+    for (const relationInstance of normalizeThroughRelations(model.hasOneThrough)) {
       relationships.push(await processHasThrough(relationInstance, model, modelName, 'hasOneThrough'))
     }
   }
@@ -136,7 +167,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   // target: 'Comment' } }` silently no-op'd. Same shape as hasOneThrough,
   // wired through the same processor.
   if (model.hasManyThrough) {
-    for (const relationInstance of model.hasManyThrough) {
+    for (const relationInstance of normalizeThroughRelations(model.hasManyThrough)) {
       relationships.push(await processHasThrough(relationInstance, model, modelName, 'hasManyThrough'))
     }
   }
@@ -168,10 +199,14 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   // names. We don't know the target model statically, so emit a config
   // entry with the morph name and let the eager-loader resolve at runtime.
   if (model.morphTo) {
-    const morphTo = model.morphTo
+    const morphTo = model.morphTo as unknown
     const morphEntries = Array.isArray(morphTo)
       ? morphTo
-      : (typeof morphTo === 'object' && morphTo !== null ? [morphTo] : [])
+      : typeof morphTo === 'string'
+        ? [{ name: morphTo }]
+        : morphTo === true
+          ? [{}]
+          : (typeof morphTo === 'object' && morphTo !== null ? [morphTo] : [])
     for (const entry of morphEntries) {
       relationships.push(processMorphTo(entry, model, modelName))
     }
@@ -311,15 +346,17 @@ async function processHasThrough(relationInstance: ModelNames | BaseHasOneThroug
   let relationName = ''
   let throughModel = ''
   let throughForeignKey = ''
+  let declaredForeignKey = ''
 
   if (isString(relationInstance)) {
     relationModel = relationInstance
   }
   else {
-    relationModel = relationInstance.model
+    relationModel = relationInstance.model || (relationInstance as Record<string, any>).target || ''
     relationName = relationInstance.relationName || ''
-    throughModel = relationInstance.through
+    throughModel = relationInstance.through || ''
     throughForeignKey = relationInstance.throughForeignKey || ''
+    declaredForeignKey = relationInstance.foreignKey || ''
   }
 
   const { modelRelation, modelPath, modelRelationPath } = await loadModels(modelName, relationModel)
@@ -328,19 +365,20 @@ async function processHasThrough(relationInstance: ModelNames | BaseHasOneThroug
   const table = getTableName(model, modelPath)
   const modelRelationName = snakeCase(getModelName(modelRelation, modelRelationPath))
   const formattedModelName = snakeCase(modelName)
+  const foreignKey = declaredForeignKey || `${formattedModelName}_id`
 
   const relationshipData: RelationConfig = {
     relationship: relation,
     model: relationModel,
     table: modelRelationTable as TableNames,
     relationTable: table as TableNames,
-    foreignKey: `${formattedModelName}_id`,
+    foreignKey,
     modelKey: `${modelRelationName}_id`,
     relationName,
     relationModel: modelName,
     throughModel,
     throughForeignKey,
-    pivotForeign: `${formattedModelName}_id`,
+    pivotForeign: foreignKey,
     pivotKey: `${modelRelationName}_id`,
     pivotTable: table as TableNames,
   }
@@ -351,7 +389,8 @@ async function processHasThrough(relationInstance: ModelNames | BaseHasOneThroug
 async function processBelongsToMany(relationInstance: ModelNames | BaseBelongsToMany<ModelNames>, model: Model, modelName: string, relation: string, relationName: string) {
   let relationModel = ''
   let pivotTable = ''
-  let pivotForeign = ''
+  let declaredFirstKey = ''
+  let declaredSecondKey = ''
 
   const formattedModelName = snakeCase(modelName)
 
@@ -361,7 +400,8 @@ async function processBelongsToMany(relationInstance: ModelNames | BaseBelongsTo
   else {
     relationModel = relationInstance.model
     pivotTable = relationInstance.pivotTable || ''
-    pivotForeign = relationInstance.firstForeignKey || `${formattedModelName}_id`
+    declaredFirstKey = relationInstance.firstForeignKey || ''
+    declaredSecondKey = relationInstance.secondForeignKey || ''
   }
 
   const { modelRelation, modelPath, modelRelationPath } = await loadModels(modelName, relationModel)
@@ -369,20 +409,22 @@ async function processBelongsToMany(relationInstance: ModelNames | BaseBelongsTo
   const modelRelationTable = getTableName(modelRelation, modelRelationPath)
   const table = getTableName(model, modelPath)
   const modelRelationName = snakeCase(getModelName(modelRelation, modelRelationPath))
+  const foreignKey = declaredFirstKey || `${formattedModelName}_id`
+  const modelKey = declaredSecondKey || `${modelRelationName}_id`
 
   const relationshipData: RelationConfig = {
     relationship: relation,
     model: relationModel,
     table: modelRelationTable as TableNames,
     relationTable: table as TableNames,
-    foreignKey: typeof relationInstance === 'string' ? `${formattedModelName}_id` : relationInstance.firstForeignKey || `${formattedModelName}_id`,
-    modelKey: typeof relationInstance === 'string' ? `${modelRelationName}_id` : relationInstance.secondForeignKey || `${modelRelationName}_id`,
+    foreignKey,
+    modelKey,
     relationName,
     relationModel: modelName,
     throughModel: '',
     throughForeignKey: '',
-    pivotForeign,
-    pivotKey: `${modelRelationName}_id`,
+    pivotForeign: foreignKey,
+    pivotKey: modelKey,
     pivotTable: pivotTable as TableNames,
   }
 
@@ -654,14 +696,15 @@ export function getGuardedAttributes(model: Model): string[] {
 export function getFillableAttributes(model: Model, otherModelRelations: RelationConfig[]): string[] {
   const attributes = model.attributes
 
-  const additionalCols = []
+  const additionalCols: string[] = []
 
   if (attributes === undefined)
     return []
 
   const useBillable = model.traits?.billable === true
-  const usePasskey = typeof model.traits?.useAuth === 'object' ? model.traits?.useAuth.usePasskey : false
-  const useUuid = model.traits?.useUuid || false
+  const authTrait = model.traits?.useAuth ?? model.traits?.authenticatable
+  const usePasskey = authTrait !== null && typeof authTrait === 'object' ? Boolean(authTrait.usePasskey) : false
+  const useUuid = model.traits?.useUuid === true
 
   if (useBillable)
     additionalCols.push('stripe_id')
@@ -674,7 +717,7 @@ export function getFillableAttributes(model: Model, otherModelRelations: Relatio
 
   const foreignKeys = otherModelRelations.map((otherModelRelation: any) => otherModelRelation.foreignKey).filter((relation: any) => relation)
 
-  return [
+  const combined = [
     ...Object.keys(attributes)
       .filter((key) => {
         if (attributes === undefined)
@@ -686,6 +729,134 @@ export function getFillableAttributes(model: Model, otherModelRelations: Relatio
     ...additionalCols,
     ...foreignKeys,
   ]
+
+  return Array.from(new Set(combined))
+}
+
+function extractAttributeRuleMap(code: string, fieldKeys: string[]): Map<string, string> {
+  const map = new Map<string, string>()
+  if (!code || fieldKeys.length === 0)
+    return map
+
+  const attrMatch = /\battributes\s*:\s*\{/.exec(code)
+  if (!attrMatch)
+    return map
+
+  // Walk the top-level keys inside `attributes: { ... }` tracking brace depth
+  let pos = attrMatch.index + attrMatch[0].length
+  let depth = 1
+  const keyPositions: Array<{ key: string, start: number, end: number }> = []
+
+  while (pos < code.length && depth > 0) {
+    const ch = code[pos]
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      const quote = ch
+      const startQuote = pos
+      pos++
+      while (pos < code.length) {
+        if (code[pos] === '\\') {
+          pos += 2
+          continue
+        }
+        if (code[pos] === quote) {
+          pos++
+          break
+        }
+        pos++
+      }
+      if (depth === 1) {
+        const afterQuote = code.slice(pos).match(/^\s*:\s*\{/)
+        if (afterQuote) {
+          const key = code.slice(startQuote + 1, pos - 1)
+          const blockStart = pos + afterQuote[0].length
+          let blockDepth = 1
+          let blockPos = blockStart
+          while (blockPos < code.length && blockDepth > 0) {
+            const c = code[blockPos]
+            if (c === '\'' || c === '"' || c === '`') {
+              const q = c
+              blockPos++
+              while (blockPos < code.length) {
+                if (code[blockPos] === '\\') {
+                  blockPos += 2
+                  continue
+                }
+                if (code[blockPos] === q) {
+                  blockPos++
+                  break
+                }
+                blockPos++
+              }
+              continue
+            }
+            if (c === '{') blockDepth++
+            else if (c === '}') blockDepth--
+            blockPos++
+          }
+          keyPositions.push({ key, start: blockStart, end: blockPos - 1 })
+          pos = blockPos
+          continue
+        }
+      }
+      continue
+    }
+    if (ch === '/' && code[pos + 1] === '/') {
+      while (pos < code.length && code[pos] !== '\n') pos++
+      continue
+    }
+    if (ch === '/' && code[pos + 1] === '*') {
+      pos += 2
+      while (pos < code.length && !(code[pos] === '*' && code[pos + 1] === '/')) pos++
+      pos += 2
+      continue
+    }
+    if (depth === 1 && /[A-Za-z_$]/.test(ch ?? '')) {
+      const identMatch = /^([A-Za-z_$][\w$]*)\s*:\s*\{/.exec(code.slice(pos))
+      if (identMatch) {
+        const key = identMatch[1]!
+        const blockStart = pos + identMatch[0].length
+        let blockDepth = 1
+        let blockPos = blockStart
+        while (blockPos < code.length && blockDepth > 0) {
+          const c = code[blockPos]
+          if (c === '\'' || c === '"' || c === '`') {
+            const q = c
+            blockPos++
+            while (blockPos < code.length) {
+              if (code[blockPos] === '\\') {
+                blockPos += 2
+                continue
+              }
+              if (code[blockPos] === q) {
+                blockPos++
+                break
+              }
+              blockPos++
+            }
+            continue
+          }
+          if (c === '{') blockDepth++
+          else if (c === '}') blockDepth--
+          blockPos++
+        }
+        keyPositions.push({ key, start: blockStart, end: blockPos - 1 })
+        pos = blockPos
+        continue
+      }
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') depth--
+    pos++
+  }
+
+  for (const entry of keyPositions) {
+    const block = code.slice(entry.start, entry.end)
+    const ruleMatch = /rule\s*:.*$/m.exec(block)
+    if (ruleMatch)
+      map.set(entry.key, ruleMatch[0])
+  }
+
+  return map
 }
 
 export async function extractFields(model: Model, modelFile: string): Promise<ModelElement[]> {
@@ -708,13 +879,17 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
   catch {
     code = ''
   }
-  const regex = /rule:.*$/gm
-  let match: RegExpExecArray | null
-  match = regex.exec(code)
-
-  while (match !== null) {
-    rules.push(match[0])
+  const hasAttributesBlock = /\battributes\s*:\s*\{/.test(code)
+  const ruleMap = extractAttributeRuleMap(code, fieldKeys)
+  if (!hasAttributesBlock) {
+    const regex = /rule\s*:.*$/gm
+    let match: RegExpExecArray | null
     match = regex.exec(code)
+
+    while (match !== null) {
+      rules.push(match[0])
+      match = regex.exec(code)
+    }
   }
 
   const input = fieldKeys.map((field: any, index: any) => {
@@ -733,7 +908,7 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
       requiredValue = (fieldExist.validation?.rule as Validator<any> | undefined)?.isRequired ?? false
     }
 
-    const rule = rules[index] ?? ''
+    const rule = hasAttributesBlock ? (ruleMap.get(field) ?? '') : (rules[index] ?? '')
 
     return {
       field,
@@ -750,29 +925,52 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
 }
 
 function parseRule(rule: string): FieldArrayElement | null {
-  const parts = rule.split('rule: schema.')
-
-  if (parts.length !== 2)
-    return null
-  if (!parts[1])
-    parts[1] = ''
-
-  const extractedString = parts[1].replace(/,/g, '')
-
-  if (!extractedString)
+  const schemaMatch = /rule\s*:\s*schema\.(.+)$/.exec(rule)
+  if (!schemaMatch || !schemaMatch[1])
     return null
 
-  const extractedParts = extractedString.split('.')
-  const regex = /\(([^)]+)\)/
+  // Strip trailing inline comments (outside quotes) and trailing comma/semicolon
+  const raw = schemaMatch[1].trim()
+  const entityMatch = /^([A-Za-z_$][\w$]*)\s*\(/.exec(raw)
+  if (entityMatch) {
+    const entity = entityMatch[1]!
+    const openIdx = raw.indexOf('(')
+    let depth = 0
+    let closeIdx = -1
+    let inQuote: string | null = null
+    for (let i = openIdx; i < raw.length; i++) {
+      const ch = raw[i]
+      if (inQuote) {
+        if (ch === '\\') {
+          i++
+          continue
+        }
+        if (ch === inQuote)
+          inQuote = null
+        continue
+      }
+      if (ch === '\'' || ch === '"' || ch === '`') {
+        inQuote = ch
+        continue
+      }
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) {
+          closeIdx = i
+          break
+        }
+      }
+    }
+    const inner = closeIdx > openIdx + 1 ? raw.slice(openIdx + 1, closeIdx).trim() : null
+    return { entity, charValue: inner || null }
+  }
 
-  return (
-    extractedParts.map((input) => {
-      const match = regex.exec(input)
-      const value = match ? match[1] : null
-      const field = input.replace(regex, '').replace(/\(|\)/g, '')
-      return { entity: field, charValue: value }
-    })[0] || null
-  )
+  const bareMatch = /^([A-Za-z_$][\w$]*)/.exec(raw)
+  if (!bareMatch || !bareMatch[1])
+    return null
+
+  return { entity: bareMatch[1], charValue: null }
 }
 
 export function mapEntity(attribute: ModelElement): string | undefined {
@@ -832,15 +1030,19 @@ export function findUserModel(modelName: string): string {
 
 export function formatDate(date: Date | number | string): string {
   const d = typeof date === 'number' ? new Date(date) : typeof date === 'string' ? new Date(date) : date
-  if (Number.isNaN(d.getTime()))
+  if (!(d instanceof Date) || Number.isNaN(d.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
   return d.toISOString().replace('T', ' ').split('.')[0] ?? ''
 }
 
 export function extractDate(date: Date): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime()))
+    throw new Error(`Invalid date value: ${String(date)}`)
   return date.toISOString().split('T')[0] ?? ''
 }
 
 export function toTimestamp(date: Date): number {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime()))
+    throw new Error(`Invalid date value: ${String(date)}`)
   return date.getTime()
 }

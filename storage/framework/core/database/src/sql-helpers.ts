@@ -207,12 +207,16 @@ export function parseSqlDateTime(value: unknown): Date | null {
   if (!trimmed)
     return null
 
-  // `2026-08-04 01:52:47` -> `2026-08-04T01:52:47`
-  let normalized = trimmed.replace(' ', 'T')
+  // `2026-08-04 01:52:47` -> `2026-08-04T01:52:47`, strip space before offset (` +02:00`),
+  // and expand PostgreSQL 2-digit hour offsets (`+00`, `-07`) on timestamps (not bare YYYY-MM-DD dates!).
+  let normalized = trimmed
+    .replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T')
+    .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s+([+-]\d{2}(?::?\d{2})?)$/i, '$1$2')
+    .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/i, '$1$2:00')
   // No `Z` and no `±HH:MM` / `±HHMM` offset means the value is UTC by
   // convention, so say so explicitly rather than letting JS assume local.
   if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized))
-    normalized += 'Z'
+    normalized += /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? 'T00:00:00Z' : 'Z'
 
   const parsed = new Date(normalized)
   return Number.isNaN(parsed.getTime()) ? null : parsed
@@ -246,10 +250,10 @@ export function sqlDateTimeInput(value: unknown): unknown {
   let date: Date | null = null
   if (value instanceof Date)
     date = Number.isNaN(value.getTime()) ? null : value
-  else if (typeof value === 'number' || (typeof value === 'string' && /^\s*\d+\s*$/.test(value))) {
+  else if (typeof value === 'number' || (typeof value === 'string' && /^\s*[+-]?\d+\s*$/.test(value))) {
     const unix = Number(value)
     if (Number.isFinite(unix))
-      date = new Date(unix >= 1e11 ? unix : unix * 1000)
+      date = new Date(Math.abs(unix) >= 1e11 ? unix : unix * 1000)
   }
   else if (typeof value === 'string')
     date = parseSqlDateTime(value)

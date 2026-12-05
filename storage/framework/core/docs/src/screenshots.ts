@@ -162,7 +162,7 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
     if (page.profiles?.some(name => !profiles.includes(name)) || page.profiles?.length === 0) throw new Error(`Unknown or empty profiles for ${page.id}`)
     for (const source of page.sources ?? []) {
       const absolute = resolve(root, source)
-      if (relative(root, absolute).startsWith('..') || isAbsolute(source)) throw new Error(`Source must be inside the project: ${source}`)
+      if (isAbsolute(source) || relative(root, absolute).split(/[\\/]/)[0] === '..') throw new Error(`Source must be inside the project: ${source}`)
       await readFile(absolute)
       covered.add(relative(root, absolute).replaceAll('\\', '/'))
     }
@@ -183,7 +183,7 @@ export async function validateScreenshotConfig(config: ScreenshotConfig, root = 
   const found = new Set<string>()
   for (const directory of config.coverage?.directories ?? []) {
     const absolute = resolve(root, directory)
-    if (relative(root, absolute).startsWith('..')) throw new Error('Coverage directories must be inside the project')
+    if (isAbsolute(directory) || relative(root, absolute).split(/[\\/]/)[0] === '..') throw new Error('Coverage directories must be inside the project')
     if (!(await stat(absolute)).isDirectory()) throw new Error(`Missing coverage directory: ${directory}`)
     let count = 0
     for await (const entry of new Bun.Glob('**/*.stx').scan({ cwd: absolute, onlyFiles: true })) {
@@ -357,7 +357,7 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
       }
     }
     for (const film of existing.films ?? []) {
-      if (relative(output, resolve(output, film.file)).startsWith('..') || hash(await readFile(join(output, film.file))) !== film.sha256) throw new Error(`Screen film changed: ${film.file}`)
+      if (isAbsolute(film.file) || relative(output, resolve(output, film.file)).split(/[\\/]/)[0] === '..' || hash(await readFile(join(output, film.file))) !== film.sha256) throw new Error(`Screen film changed: ${film.file}`)
     }
     if (config.film && !existing.films?.length) throw new Error('The screen film is missing; capture again')
     if (config.docs && (!existing.docsPage || existing.docsPage.path !== config.docs.page || hash(await readFile(resolve(root, config.docs.page))) !== existing.docsPage.sha256)) throw new Error('The screens documentation page is missing or changed; capture again')
@@ -454,7 +454,7 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
     if (!options.only?.length && !options.viewports?.length) {
       const current = new Set(report.results.map(result => result.file).filter(Boolean))
       for (const file of owned) {
-        if (!file || current.has(file) || relative(output, resolve(output, file)).startsWith('..')) continue
+        if (!file || current.has(file) || isAbsolute(file) || relative(output, resolve(output, file)).split(/[\\/]/)[0] === '..') continue
         await rm(join(output, file), { force: true })
         await rmdir(dirname(join(output, file))).catch(() => { /* Other pictures still live there. */ })
       }

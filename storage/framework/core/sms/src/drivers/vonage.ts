@@ -84,11 +84,11 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
     // and reports success at submit time, then refuses delivery later — so
     // bad numbers used to look fine in app logs for hours before turning
     // up as undelivered in the Vonage dashboard. Reject early instead.
-    if (!/^\+?[1-9]\d{1,14}$/.test(to)) {
+    if (!/^\+?[1-9]\d{6,14}$/.test(to)) {
       return {
         success: false,
         to,
-        error: `Invalid E.164 phone number: ${to}. Expected +<country><number> with 8-15 digits.`,
+        error: `Invalid E.164 phone number: ${to}. Expected +<country><number> with 7-15 digits.`,
         provider: 'vonage',
       }
     }

@@ -184,7 +184,7 @@ export async function discoverPackages(
   const chosen = new Map<string, string>()
 
   for (const candidate of found) {
-    if (excluded.has(candidate.name))
+    if (excluded.has(candidate.name) || candidate.name === '__proto__' || candidate.name === 'constructor' || candidate.name === 'prototype')
       continue
 
     const root = toRelative(projectRoot, candidate.dir)

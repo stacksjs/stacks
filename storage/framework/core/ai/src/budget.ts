@@ -115,6 +115,10 @@ export interface TokenUsageInput {
   totalTokens?: number
 }
 
+function nonNegativeFinite(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
 /**
  * Calculate USD cost for a model call from its token usage. Returns `0` when
  * the model has no known pricing entry (e.g. local Ollama models).
@@ -124,10 +128,10 @@ export function calculateCostUsd(model: string, usage: TokenUsageInput): number 
   if (!rates)
     return 0
 
-  const promptTokens = Math.max(0, usage.promptTokens ?? 0)
-  const completionTokens = Math.max(0, usage.completionTokens ?? 0)
+  const promptTokens = nonNegativeFinite(usage.promptTokens)
+  const completionTokens = nonNegativeFinite(usage.completionTokens)
   const effectivePrompt = promptTokens === 0 && completionTokens === 0 && usage.totalTokens
-    ? Math.max(0, usage.totalTokens)
+    ? nonNegativeFinite(usage.totalTokens)
     : promptTokens
 
   const cost = (effectivePrompt / 1_000_000) * rates.inputPerMillion
@@ -305,10 +309,12 @@ export class BudgetGuard {
    */
   check(tenantId = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
     const snap = this.getActiveSnapshot(tenantId)
-    const projectedCost = snap.costUsd + (estimate?.costUsd ?? 0)
-    const projectedTokens = snap.totalTokens + (estimate?.tokens ?? 0)
+    const estCost = nonNegativeFinite(estimate?.costUsd)
+    const estTokens = nonNegativeFinite(estimate?.tokens)
+    const projectedCost = snap.costUsd + estCost
+    const projectedTokens = snap.totalTokens + estTokens
 
-    if (this.maxCostUsd !== undefined && (snap.costUsd >= this.maxCostUsd || (estimate?.costUsd && projectedCost > this.maxCostUsd))) {
+    if (this.maxCostUsd !== undefined && (snap.costUsd >= this.maxCostUsd || (estCost > 0 && projectedCost > this.maxCostUsd))) {
       throw new AIBudgetExceededError({
         tenantId,
         limitType: 'cost',
@@ -317,7 +323,7 @@ export class BudgetGuard {
       })
     }
 
-    if (this.maxTokens !== undefined && (snap.totalTokens >= this.maxTokens || (estimate?.tokens && projectedTokens > this.maxTokens))) {
+    if (this.maxTokens !== undefined && (snap.totalTokens >= this.maxTokens || (estTokens > 0 && projectedTokens > this.maxTokens))) {
       throw new AIBudgetExceededError({
         tenantId,
         limitType: 'tokens',
@@ -333,11 +339,13 @@ export class BudgetGuard {
    */
   record(entry: BudgetRecordInput): BudgetUsageSnapshot {
     const tenantId = entry.tenantId ?? this.defaultTenant
-    const promptTokens = Math.max(0, entry.promptTokens ?? 0)
-    const completionTokens = Math.max(0, entry.completionTokens ?? 0)
-    const totalTokens = Math.max(0, entry.totalTokens ?? (promptTokens + completionTokens))
+    const promptTokens = nonNegativeFinite(entry.promptTokens)
+    const completionTokens = nonNegativeFinite(entry.completionTokens)
+    const totalTokens = entry.totalTokens !== undefined
+      ? nonNegativeFinite(entry.totalTokens)
+      : (promptTokens + completionTokens)
     const costUsd = entry.costUsd !== undefined
-      ? Math.max(0, entry.costUsd)
+      ? nonNegativeFinite(entry.costUsd)
       : (entry.model ? calculateCostUsd(entry.model, { promptTokens, completionTokens, totalTokens }) : 0)
 
     const updated = this.applyUsage({

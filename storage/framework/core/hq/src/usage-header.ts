@@ -29,8 +29,12 @@ function wholeNumber(value: string): number | null {
 export function formatUsageHeader(usage: UsageHeader): string {
   if (!METER.test(usage.meter))
     throw new TypeError(`Invalid meter name '${usage.meter}'.`)
+  if (!STATES.has(usage.state))
+    throw new TypeError(`Invalid usage state '${String(usage.state)}'.`)
   const used = Math.max(0, Math.floor(Number.isFinite(usage.used) ? usage.used : 0))
-  const limit = usage.limit === null ? 'unlimited' : String(Math.max(0, Math.floor(usage.limit)))
+  const limit = usage.limit === null || usage.limit === Number.POSITIVE_INFINITY
+    ? 'unlimited'
+    : String(Math.max(0, Math.floor(Number.isFinite(usage.limit) ? usage.limit : 0)))
   const fields = [usage.meter, String(used), limit, usage.state]
   if (usage.upgradeUrl)
     fields.push(`upgrade=${encodeURIComponent(usage.upgradeUrl)}`)
@@ -58,7 +62,8 @@ export function parseUsageHeader(value: string | null | undefined): UsageHeader 
       continue
     try {
       const url = decodeURIComponent(parameter.slice('upgrade='.length))
-      if (/^https?:\/\//i.test(url))
+      // eslint-disable-next-line no-control-regex
+      if (/^https?:\/\//i.test(url) && !/[\u0000-\u001F\u007F]/.test(url))
         upgradeUrl = url
     }
     catch {

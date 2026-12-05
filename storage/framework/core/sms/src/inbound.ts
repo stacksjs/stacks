@@ -243,7 +243,7 @@ export function verifyVonageJwtWebhook(
 
   if (header.alg !== 'HS256')
     return false
-  if (typeof claims.exp === 'number' && claims.exp * 1000 <= now)
+  if (claims.exp !== undefined && (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= now))
     return false
 
   const expectedSig = createHmac('sha256', signatureSecret)
@@ -254,7 +254,9 @@ export function verifyVonageJwtWebhook(
   if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf))
     return false
 
-  if (claims.payload_hash) {
+  if (claims.payload_hash !== undefined) {
+    if (typeof claims.payload_hash !== 'string')
+      return false
     const bodyHash = createHash('sha256').update(rawBody).digest('hex')
     if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
       return false

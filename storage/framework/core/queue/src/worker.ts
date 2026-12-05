@@ -200,10 +200,13 @@ export function applyRetryJitter(
   ratio: number,
   random: () => number = Math.random,
 ): number {
-  if (!(delaySeconds > 0) || ratio <= 0)
+  if (!(delaySeconds > 0) || !Number.isFinite(delaySeconds) || !Number.isFinite(ratio) || ratio <= 0)
     return delaySeconds
 
-  return Math.round(delaySeconds + delaySeconds * ratio * random())
+  const r = random()
+  const sample = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0
+  const jittered = Math.round(delaySeconds + delaySeconds * ratio * sample)
+  return Number.isFinite(jittered) ? jittered : delaySeconds
 }
 
 /**

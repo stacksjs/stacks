@@ -27,6 +27,15 @@ function skillSources(): string[] {
  * Rejects path traversal attempts (`../`, absolute paths, path separators,
  * and null bytes) using canonical `resolve()` containment.
  */
+function isSkillFile(filePath: string): boolean {
+  try {
+    return statSync(filePath).isFile()
+  }
+  catch {
+    return false
+  }
+}
+
 function resolveSkillDir(name: string, sources: readonly string[] = skillSources()): string | null {
   if (!name || name.includes('\0') || isAbsolute(name) || name.includes('/') || name.includes('\\') || name === '.' || name === '..')
     return null
@@ -37,16 +46,18 @@ function resolveSkillDir(name: string, sources: readonly string[] = skillSources
     if (dir === canonicalSource || !dir.startsWith(`${canonicalSource}${sep}`))
       continue
 
-    if (existsSync(join(dir, 'SKILL.md')))
+    if (isSkillFile(join(dir, 'SKILL.md')))
       return dir
   }
 
   return null
 }
 
+const FORBIDDEN_METADATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function parseFrontmatter(content: string): { metadata: SkillMetadata, body: string, yamlError?: string } {
-  const normalized = content.replace(/\r\n?/g, '\n')
-  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n([\s\S]*)|$)/)
+  const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const match = normalized.match(/^---\n(?:([\s\S]*?)\n)?---(?:\n([\s\S]*)|$)/)
 
   if (!match) {
     return {
@@ -57,6 +68,13 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
 
   const [, frontmatterStr, body] = match
   const rawYaml = frontmatterStr ?? ''
+  if (rawYaml.trim().length === 0) {
+    return {
+      metadata: { name: '', description: '' },
+      body: body ?? '',
+    }
+  }
+
   let yamlError: string | undefined
 
   try {
@@ -64,18 +82,23 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { metadata: parsed as unknown as SkillMetadata, body: body ?? '' }
     }
+    if (parsed !== null && parsed !== undefined) {
+      yamlError = 'Frontmatter must be a YAML mapping'
+    }
   }
   catch (err) {
     yamlError = err instanceof Error ? err.message : String(err)
   }
 
-  const metadata: Record<string, unknown> = {}
+  const metadata: Record<string, unknown> = Object.create(null)
 
   for (const line of rawYaml.split('\n')) {
     const colonIndex = line.indexOf(':')
     if (colonIndex === -1)
       continue
     const key = line.slice(0, colonIndex).trim()
+    if (!key || FORBIDDEN_METADATA_KEYS.has(key))
+      continue
     const value = line.slice(colonIndex + 1).trim()
     metadata[key] = value
   }
@@ -97,7 +120,7 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
     for (const entry of readdirSync(source)) {
       const entryPath = join(source, entry)
       try {
-        if (statSync(entryPath).isDirectory() && existsSync(join(entryPath, 'SKILL.md')))
+        if (statSync(entryPath).isDirectory() && isSkillFile(join(entryPath, 'SKILL.md')))
           names.add(entry)
       }
       catch {
@@ -162,7 +185,7 @@ export function validateSkill(name: string, sources: readonly string[] = skillSo
   if (yamlError)
     errors.push(`Invalid YAML frontmatter: ${yamlError}`)
 
-  if (!metadata.name) {
+  if (typeof metadata.name !== 'string' || !metadata.name.trim()) {
     errors.push('Missing required field: name')
   }
   else {
@@ -174,7 +197,7 @@ export function validateSkill(name: string, sources: readonly string[] = skillSo
       errors.push(`Name "${metadata.name}" must match directory name "${name}"`)
   }
 
-  if (!metadata.description) {
+  if (typeof metadata.description !== 'string' || !metadata.description.trim()) {
     errors.push('Missing required field: description')
   }
   else if (metadata.description.length > 1024) {

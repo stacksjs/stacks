@@ -68,11 +68,20 @@ export function verifyWebhookSignature(
   let timestamp: number | null = null
   const signatures: string[] = []
   for (const part of signatureHeader.split(',')) {
-    const [key, value] = part.trim().split('=', 2)
-    if (key === 't' && value && /^\d+$/.test(value))
-      timestamp = Number(value)
-    else if (key === 'v1' && value)
+    const trimmed = part.trim()
+    const eq = trimmed.indexOf('=')
+    if (eq <= 0)
+      continue
+    const key = trimmed.slice(0, eq)
+    const value = trimmed.slice(eq + 1)
+    if (key === 't' && value && /^\d+$/.test(value)) {
+      const parsed = Number(value)
+      if (Number.isSafeInteger(parsed))
+        timestamp = parsed
+    }
+    else if (key === 'v1' && value) {
       signatures.push(value)
+    }
   }
 
   if (timestamp === null || signatures.length === 0)

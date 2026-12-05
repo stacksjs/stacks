@@ -27,18 +27,26 @@ export function syncRef<T>(left: Ref<T>, right: Ref<T>, options: SyncRefOptions 
     unwatchers.push(watch(left, (val) => {
       if (syncing) return
       syncing = true
-      right.value = val
-      syncing = false
-    }))
+      try {
+        right.value = val
+      }
+      finally {
+        syncing = false
+      }
+    }, { flush: 'sync' }))
   }
 
   if (direction === 'both' || direction === 'rtl') {
     unwatchers.push(watch(right, (val) => {
       if (syncing) return
       syncing = true
-      left.value = val
-      syncing = false
-    }))
+      try {
+        left.value = val
+      }
+      finally {
+        syncing = false
+      }
+    }, { flush: 'sync' }))
   }
 
   return () => {
@@ -58,7 +66,7 @@ export function syncRefs<T>(sources: Ref<T>[], target: Ref<T>): () => void {
   const unwatchers = sources.map(source =>
     watch(source, (val) => {
       target.value = val
-    }),
+    }, { flush: 'sync' }),
   )
 
   return () => {

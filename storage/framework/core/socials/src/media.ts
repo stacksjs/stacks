@@ -60,7 +60,7 @@ export function readImageDimensions(bytes: Uint8Array): { width: number, height:
     return width > 0 && height > 0 ? { width, height } : undefined
   }
 
-  if (type === 'image/webp' && bytes.length >= 30) {
+  if (type === 'image/webp' && bytes.length >= 25) {
     const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!)
     if (chunk === 'VP8X' && bytes.length >= 30) {
       const width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16))

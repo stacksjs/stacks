@@ -33,6 +33,9 @@ export function useVirtualList<T>(
   options: UseVirtualListOptions,
 ): UseVirtualListReturn<T> {
   const { itemHeight, overscan = 5 } = options
+  if (!Number.isFinite(itemHeight) || itemHeight <= 0)
+    throw new RangeError(`useVirtualList requires a positive finite itemHeight, got ${itemHeight}`)
+  const safeOverscan = Number.isFinite(overscan) ? Math.max(0, Math.floor(overscan)) : 5
 
   const list = ref<UseVirtualListItem<T>[]>([]) as Ref<UseVirtualListItem<T>[]>
   const containerHeight = ref(0)
@@ -48,10 +51,10 @@ export function useVirtualList<T>(
   function update(): void {
     const items = getItems()
     const totalHeight = items.length * itemHeight
-    const startIndex = Math.max(0, Math.floor(scrollTop.value / itemHeight) - overscan)
+    const startIndex = Math.max(0, Math.min(items.length, Math.floor(Math.max(0, scrollTop.value) / itemHeight) - safeOverscan))
     const endIndex = Math.min(
       items.length,
-      Math.ceil((scrollTop.value + containerHeight.value) / itemHeight) + overscan,
+      Math.ceil((Math.max(0, scrollTop.value) + Math.max(0, containerHeight.value)) / itemHeight) + safeOverscan,
     )
 
     const visibleItems: UseVirtualListItem<T>[] = []
@@ -65,7 +68,7 @@ export function useVirtualList<T>(
     wrapperProps.value = {
       style: {
         width: '100%',
-        height: `${totalHeight - startIndex * itemHeight}px`,
+        height: `${Math.max(0, totalHeight - startIndex * itemHeight)}px`,
         marginTop: `${startIndex * itemHeight}px`,
       },
     }
@@ -86,7 +89,11 @@ export function useVirtualList<T>(
   }
 
   function scrollTo(index: number): void {
-    scrollTop.value = index * itemHeight
+    if (!Number.isFinite(index))
+      return
+    const maxIndex = Math.max(0, getItems().length - 1)
+    const clamped = Math.max(0, Math.min(maxIndex, Math.floor(index)))
+    scrollTop.value = clamped * itemHeight
     update()
   }
 

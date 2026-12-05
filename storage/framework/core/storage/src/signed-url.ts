@@ -96,8 +96,12 @@ function base64UrlDecode(str: string): Buffer {
 }
 
 function normalizeExpiry(expiresIn: number | Date): number {
-  if (expiresIn instanceof Date) return Math.floor(expiresIn.getTime() / 1000)
-  return Math.floor(Date.now() / 1000) + Math.floor(expiresIn)
+  const exp = expiresIn instanceof Date
+    ? Math.floor(expiresIn.getTime() / 1000)
+    : Math.floor(Date.now() / 1000) + Math.floor(expiresIn)
+  if (!Number.isFinite(exp))
+    throw new RangeError('[storage/signed-url] expiresIn must be a valid Date or finite number of seconds')
+  return exp
 }
 
 /**

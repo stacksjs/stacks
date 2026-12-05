@@ -112,6 +112,7 @@ function isDisallowedHostname(rawHost: string): boolean {
     || host.endsWith('.local')
     || host.endsWith('.internal')
     || host === 'metadata.google.internal'
+    || host === 'metadata.goog'
   ) {
     return true
   }
@@ -149,6 +150,9 @@ function isDisallowedHostname(rawHost: string): boolean {
 }
 
 export function secureUrl(value: string, protocol: 'https:' | 'wss:' = 'https:'): string {
+  // eslint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || !value || value !== value.trim() || /[\u0000-\u001F\u007F#]/.test(value))
+    invalid('Expected a secure public callback URL without credentials or fragment.')
   try {
     const url = new URL(value)
     if (url.protocol !== protocol || url.username || url.password || url.hash)

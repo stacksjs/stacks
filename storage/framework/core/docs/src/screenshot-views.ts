@@ -59,7 +59,7 @@ function read(file: string): string {
   catch { return '' /* A view that cannot be read still gets a route-derived title. */ }
 }
 function titleOf(text: string, route: string): string {
-  const tag = text.match(/<title>([^<{@]+)<\/title>/i)?.[1]?.trim()
+  const tag = text.match(/<title\b[^>]*>([^<{@]+)<\/title>/i)?.[1]?.trim()
   if (tag) return tag
   const parts = route.split('/').filter(Boolean).map(part => part.startsWith('[') ? `by ${words(part.slice(1, -1).replace(/^\.\.\./, ''))}` : words(part))
   return parts.length ? sentence(parts.join(' / ')) : 'Home'

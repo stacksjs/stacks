@@ -54,11 +54,17 @@ export function buildPageSequence(
   last: number,
   window: number = 2,
 ): Array<number | '…'> {
-  if (last <= 1) return []
+  if (!Number.isFinite(last)) return []
+  const totalPages = Math.floor(last)
+  if (totalPages <= 1) return []
+  const safeWindow = Number.isFinite(window) ? Math.max(0, Math.floor(window)) : 2
+  const safeCurrent = Number.isFinite(current)
+    ? Math.min(totalPages, Math.max(1, Math.floor(current)))
+    : 1
   const out: Array<number | '…'> = []
-  // Window bounds, clamped to [2, last-1] so we don't double-emit 1 or last.
-  const lo = Math.max(2, current - window)
-  const hi = Math.min(last - 1, current + window)
+  // Window bounds, clamped to [2, totalPages-1] so we don't double-emit 1 or last.
+  const lo = Math.max(2, safeCurrent - safeWindow)
+  const hi = Math.min(totalPages - 1, safeCurrent + safeWindow)
   out.push(1)
   // Only emit the leading ellipsis when the gap is >1 page wide; a gap of
   // exactly 1 (e.g. lo=3, hiding only page 2) is just shown as the real
@@ -68,9 +74,9 @@ export function buildPageSequence(
   else if (lo > 3) out.push('…')
   for (let i = lo; i <= hi; i++) out.push(i)
   // Symmetric for the trailing side.
-  if (hi === last - 2) out.push(last - 1)
-  else if (hi < last - 2) out.push('…')
-  if (last > 1) out.push(last)
+  if (hi === totalPages - 2) out.push(totalPages - 1)
+  else if (hi < totalPages - 2) out.push('…')
+  out.push(totalPages)
   return out
 }
 
@@ -92,11 +98,12 @@ export function urlForPage(view: PaginatorView, page: number): string {
     const hashIndex = template.indexOf('#')
     const base = hashIndex === -1 ? template : template.slice(0, hashIndex)
     const hash = hashIndex === -1 ? '' : template.slice(hashIndex)
-    if (/[?&]page=\d+/.test(base))
-      return `${base.replace(/([?&])page=\d+/, `$1page=${page}`)}${hash}`
+    if (/[?&]page=[^&]*/.test(base))
+      return `${base.replace(/([?&])page=[^&]*/, `$1page=${page}`)}${hash}`
     // Template has no page= param yet (rare — paginator built without P2
     // enrichment but a URL was attached manually); append it before any #hash.
-    return `${base}${base.includes('?') ? '&' : '?'}page=${page}${hash}`
+    const sep = base.endsWith('?') || base.endsWith('&') ? '' : (base.includes('?') ? '&' : '?')
+    return `${base}${sep}page=${page}${hash}`
   }
   return `?page=${page}`
 }
@@ -109,7 +116,7 @@ export function urlForPage(view: PaginatorView, page: number): string {
  * lives here so the view layer doesn't need to import the orm.
  */
 export function paginatorVariant(p: unknown): 'full' | 'simple' | 'cursor' | 'unknown' {
-  if (p === null || typeof p !== 'object') return 'unknown'
+  if (p === null || typeof p !== 'object' || Array.isArray(p)) return 'unknown'
   const v = p as Record<string, unknown>
   if ('next_cursor' in v) return 'cursor'
   if ('total' in v && 'last_page' in v) return 'full'

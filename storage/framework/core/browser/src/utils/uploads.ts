@@ -142,8 +142,9 @@ function retryAfter(response: Response): number {
 export async function uploadInParts(file: Blob, options: UploadInPartsOptions): Promise<UploadSession> {
   const transport = options.transport ?? defaultTransport
   const endpoint = options.endpoint.replace(/\/+$/, '')
-  const retries = Math.max(0, options.retries ?? 5)
-  const delay = Math.max(1, options.retryDelay ?? 500)
+  const retries = Number.isFinite(options.retries) ? Math.max(0, Math.floor(options.retries!)) : 5
+  const delay = Number.isFinite(options.retryDelay) ? Math.max(1, options.retryDelay!) : 500
+  const concurrency = Number.isFinite(options.concurrency) ? Math.max(1, Math.floor(options.concurrency!)) : 3
   const store = options.resumeKey ? storageOf(options) : null
   const signal = options.signal
   aborted(signal)
@@ -206,7 +207,10 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   const sizeOf = (index: number): number => Math.min(partBytes, file.size - index * partBytes)
   const flying = new Map<number, number>()
   let settled = 0
-  for (const index of have) settled += sizeOf(index)
+  for (const index of have) {
+    if (Number.isInteger(index) && index >= 0 && index < parts)
+      settled += sizeOf(index)
+  }
   let reported = 0
   const report = (): void => {
     let loaded = settled
@@ -252,7 +256,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     report()
   }
 
-  const workers = Array.from({ length: Math.max(1, Math.min(options.concurrency ?? 3, queue.length)) }, async () => {
+  const workers = Array.from({ length: Math.max(1, Math.min(concurrency, queue.length)) }, async () => {
     for (let index = queue.shift(); index !== undefined; index = queue.shift())
       await sendPart(index)
   })

@@ -78,7 +78,7 @@ export function sqlStatementsOf(content: string): string[] {
       continue
     }
 
-    const dollar = char === '$' ? /^\$[A-Za-z_]*\$/.exec(content.slice(i)) : null
+    const dollar = char === '$' ? /^\$(?:[A-Za-z_]\w*)?\$/.exec(content.slice(i)) : null
     if (dollar) {
       dollarTag = dollar[0]
       current += dollarTag

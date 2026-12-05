@@ -57,6 +57,16 @@ export function nameContainsLink(value: unknown): boolean {
   return typeof value === 'string' && LINK_IN_TEXT.test(value)
 }
 
+function isHoneypotFilled(value: unknown): boolean {
+  if (value === undefined || value === null || value === false)
+    return false
+  if (typeof value === 'string')
+    return value.trim() !== ''
+  if (Array.isArray(value))
+    return value.some(isHoneypotFilled)
+  return true
+}
+
 /**
  * Why a submission looks automated, or null when it does not:
  * `honeypot` (answer as if it worked, and store nothing, so the bot learns
@@ -66,15 +76,19 @@ export function nameContainsLink(value: unknown): boolean {
  */
 export function checkSubmissionSpam(signals: SpamSignals, policy: SpamPolicy = {}): SpamSignal | null {
   const hasTrap = signals.honeypot !== undefined && signals.honeypot !== null
-  const hasTiming = signals.renderedAtMs !== undefined && signals.renderedAtMs !== null && signals.renderedAtMs !== ''
+  const elapsed = typeof signals.renderedAtMs === 'number'
+    ? signals.renderedAtMs
+    : typeof signals.renderedAtMs === 'string' && signals.renderedAtMs.trim() !== ''
+      ? Number(signals.renderedAtMs)
+      : undefined
+  const hasTiming = elapsed !== undefined && Number.isFinite(elapsed)
   if (policy.requireFields && (policy.honeypot ?? true) && (!hasTrap || !hasTiming))
     return 'missing_fields'
-  if ((policy.honeypot ?? true) && typeof signals.honeypot === 'string' && signals.honeypot.trim() !== '')
+  if ((policy.honeypot ?? true) && isHoneypotFilled(signals.honeypot))
     return 'honeypot'
   if ((policy.rejectLinksInNames ?? true) && (signals.names ?? []).some(nameContainsLink))
     return 'link_in_name'
   const minSeconds = policy.minSubmitSeconds ?? 3
-  const elapsed = typeof signals.renderedAtMs === 'number' ? signals.renderedAtMs : typeof signals.renderedAtMs === 'string' && signals.renderedAtMs.trim() !== '' ? Number(signals.renderedAtMs) : undefined
   if (minSeconds > 0 && elapsed !== undefined && Number.isFinite(elapsed) && elapsed < minSeconds * 1000)
     return 'too_fast'
   return null

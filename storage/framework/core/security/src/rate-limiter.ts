@@ -123,7 +123,18 @@ export function createCacheRateLimitStore(
       const raw = await cache.get<RateLimitBucket | string>(`${prefix}${key}`)
       if (!raw)
         return undefined
-      const parsed = typeof raw === 'string' ? JSON.parse(raw) as RateLimitBucket : raw
+      let parsed: RateLimitBucket
+      if (typeof raw === 'string') {
+        try {
+          parsed = JSON.parse(raw) as RateLimitBucket
+        }
+        catch {
+          return undefined
+        }
+      }
+      else {
+        parsed = raw
+      }
       if (!parsed || typeof parsed.hits !== 'number' || typeof parsed.expiresAt !== 'number')
         return undefined
       if (parsed.expiresAt <= clock()) {
@@ -203,7 +214,7 @@ export class Limit {
 
   /** Whether this limit represents unlimited attempts (`Limit.none()`). */
   get isUnlimited(): boolean {
-    return !Number.isFinite(this.maxAttempts)
+    return this.maxAttempts === Number.POSITIVE_INFINITY
   }
 }
 
@@ -268,8 +279,10 @@ export class RateLimiterManager {
    * Determine if `key` has reached or exceeded `maxAttempts`.
    */
   async tooManyAttempts(key: string, maxAttempts: number): Promise<boolean> {
-    if (!Number.isFinite(maxAttempts))
+    if (maxAttempts === Number.POSITIVE_INFINITY)
       return false
+    if (!Number.isFinite(maxAttempts) || maxAttempts <= 0)
+      return true
     return (await this.attempts(key)) >= maxAttempts
   }
 
@@ -337,8 +350,10 @@ export class RateLimiterManager {
    * Get the number of remaining attempts allowed for `key`.
    */
   async remaining(key: string, maxAttempts: number): Promise<number> {
-    if (!Number.isFinite(maxAttempts))
+    if (maxAttempts === Number.POSITIVE_INFINITY)
       return Number.POSITIVE_INFINITY
+    if (!Number.isFinite(maxAttempts) || maxAttempts <= 0)
+      return 0
     const used = await this.attempts(key)
     return Math.max(0, maxAttempts - used)
   }

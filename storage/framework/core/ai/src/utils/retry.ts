@@ -51,7 +51,12 @@ export async function fetchWithRetry(
   init?: RequestInit,
   config: RetryConfig = {},
 ): Promise<Response> {
-  const cfg = { ...DEFAULT_RETRY, ...config }
+  const rawCfg = { ...DEFAULT_RETRY, ...config }
+  const cfg: Required<RetryConfig> = {
+    maxRetries: Number.isFinite(rawCfg.maxRetries) ? Math.max(0, Math.floor(rawCfg.maxRetries)) : DEFAULT_RETRY.maxRetries,
+    baseDelayMs: Number.isFinite(rawCfg.baseDelayMs) ? Math.max(0, rawCfg.baseDelayMs) : DEFAULT_RETRY.baseDelayMs,
+    maxDelayMs: Number.isFinite(rawCfg.maxDelayMs) ? Math.max(0, rawCfg.maxDelayMs) : DEFAULT_RETRY.maxDelayMs,
+  }
   let lastResponse: Response | undefined
 
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
@@ -140,6 +145,7 @@ function parseRetryAfter(header: string | null): number | null {
  * after a brief outage.
  */
 function exponentialBackoff(attempt: number, cfg: Required<RetryConfig>): number {
+  if (cfg.baseDelayMs === 0 || cfg.maxDelayMs === 0) return 0
   const cap = Math.min(cfg.baseDelayMs * 2 ** attempt, cfg.maxDelayMs)
   return Math.random() * cap
 }

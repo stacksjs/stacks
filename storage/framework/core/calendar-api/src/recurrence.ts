@@ -103,16 +103,18 @@ export function parseRRule(rule: string): RecurrenceRule | null {
 
   const interval = parts.get('INTERVAL')
   if (interval !== undefined) {
-    if (!/^\d+$/.test(interval) || Number(interval) < 1)
+    const parsedInterval = Number(interval)
+    if (!/^\d+$/.test(interval) || !Number.isSafeInteger(parsedInterval) || parsedInterval < 1)
       return null
-    parsed.interval = Number(interval)
+    parsed.interval = parsedInterval
   }
 
   const count = parts.get('COUNT')
   if (count !== undefined) {
-    if (!/^\d+$/.test(count) || Number(count) < 1)
+    const parsedCount = Number(count)
+    if (!/^\d+$/.test(count) || !Number.isSafeInteger(parsedCount) || parsedCount < 1)
       return null
-    parsed.count = Number(count)
+    parsed.count = parsedCount
   }
 
   const until = parts.get('UNTIL')
@@ -539,8 +541,10 @@ export function expandRecurrence(
   // An invalid date compares false with everything, so the walk would never end.
   if ([dtstart, windowStart, windowEnd].some(date => Number.isNaN(date.getTime())))
     throw new RangeError('expandRecurrence needs valid dates for dtstart and the window')
-  if (!Number.isInteger(rule.interval) || rule.interval < 1)
-    throw new RangeError('expandRecurrence requires a positive integer interval')
+  if (!Number.isSafeInteger(rule.interval) || rule.interval < 1)
+    throw new RangeError('expandRecurrence requires a positive safe integer interval')
+  if (rule.count !== undefined && (!Number.isSafeInteger(rule.count) || rule.count < 1))
+    throw new RangeError('expandRecurrence requires a positive safe integer count')
 
   const formatter = options?.timezone ? createWallFormatter(options.timezone) : null
   const anchor: WallDateTime = formatter

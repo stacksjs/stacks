@@ -110,11 +110,20 @@ export function notificationTemplateVariables(text: string): string[] {
 /** The language a template is rendered in: exact, then the base language, then the fallback, then its first. */
 export function resolveNotificationLocale(available: readonly string[], locale?: string | null, fallbackLocale = 'en'): string {
   const wanted = String(locale || '').trim()
-  if (wanted && available.includes(wanted))
-    return wanted
+  if (wanted) {
+    if (available.includes(wanted))
+      return wanted
+    const normalizedWanted = wanted.replace(/_/g, '-').toLowerCase()
+    const ciMatch = available.find(candidate => candidate.replace(/_/g, '-').toLowerCase() === normalizedWanted)
+    if (ciMatch)
+      return ciMatch
+  }
   const base = wanted.split(/[-_]/)[0]?.toLowerCase()
-  if (base && available.includes(base))
-    return base
+  if (base) {
+    const baseMatch = available.find(candidate => candidate.toLowerCase() === base)
+    if (baseMatch)
+      return baseMatch
+  }
   if (available.includes(fallbackLocale))
     return fallbackLocale
   const first = available[0]

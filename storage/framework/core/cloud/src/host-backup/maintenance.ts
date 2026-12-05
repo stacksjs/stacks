@@ -11,8 +11,14 @@ export function diskUsage(path: string): number {
 }
 
 export function isReferenced(path: string, references: ReadonlySet<string>): boolean {
+  const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path
   for (const reference of references) {
-    if (reference === path || reference.startsWith(`${path}/`))
+    if (normalized === '/') {
+      if (reference.startsWith('/'))
+        return true
+      continue
+    }
+    if (reference === normalized || reference.startsWith(`${normalized}/`))
       return true
   }
   return false
@@ -88,7 +94,7 @@ export async function tryFileLock(path: string, create = false): Promise<FileLoc
 export async function withSiteLocks(sites: string[], operation: () => Promise<void>): Promise<boolean> {
   const releases: FileLock[] = []
   try {
-    for (const site of sites.sort()) {
+    for (const site of [...new Set(sites)].sort()) {
       const release = await tryFileLock(join(site, '.ts-cloud/deploy.lock'))
       if (!release)
         return false

@@ -24,6 +24,8 @@ export function rateLimitScale(): number {
 
 /** `max` under the configured scale, never below 1. */
 export function scaledLimit(max: number): number {
+  if (!Number.isFinite(max) || max <= 0)
+    return 1
   return Math.max(1, Math.floor(max * rateLimitScale()))
 }
 

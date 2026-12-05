@@ -297,8 +297,9 @@ export function migrationTable(filename: string): string | null {
 export function migrationFeature(filename: string): FeatureName | null {
   const table = migrationTable(filename)
   if (!table) return null
+  const normalized = table.toLowerCase()
   for (const f of FEATURE_NAMES) {
-    if (FEATURE_TABLES[f].includes(table)) return f
+    if (FEATURE_TABLES[f].includes(normalized)) return f
   }
   return null
 }
@@ -323,14 +324,14 @@ export function appModelFiles(root: string = projectPath(), templateRoot: string
   const files: string[] = []
   const collect = (directory: string, relative: string): void => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith('.') || entry.name.startsWith('index')) continue
+      if (entry.name.startsWith('.') || /^index\.[cm]?[jt]s$/.test(entry.name)) continue
       const file = join(directory, entry.name)
       const rel = `${relative}/${entry.name}`
       if (entry.isDirectory()) {
         collect(file, rel)
         continue
       }
-      if (!entry.isFile() || !/\.[cm]?[jt]s$/.test(entry.name)) continue
+      if (!entry.isFile() || entry.name.endsWith('.d.ts') || !/\.[cm]?[jt]s$/.test(entry.name)) continue
       const scaffold = featureModelPaths.some(path => path.endsWith('/') ? rel.startsWith(path) : rel === path)
       if (scaffold && isPublishedTemplate(file, join(templateRoot, rel))) continue
       files.push(file)
@@ -342,6 +343,7 @@ export function appModelFiles(root: string = projectPath(), templateRoot: string
 
 /** Static declaration lookup. Migrations load the exported definitions instead. */
 export function appModelClaimsTable(table: string, root: string = projectPath(), templateRoot: string = frameworkPath('defaults')): boolean {
+  if (!table) return false
   const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const declaration = new RegExp(`\\btable\\s*:\\s*['"]${escaped}['"]`)
   return appModelFiles(root, templateRoot).some(file => declaration.test(readFileSync(file, 'utf8')))

@@ -39,6 +39,8 @@ export async function pruneAnalyticsEvents(
     throw new RangeError('[analytics] olderThanDays must be a non-negative finite number')
 
   const now = options.now ?? new Date()
+  if (!Number.isFinite(now.getTime()))
+    throw new RangeError('[analytics] now must be a valid Date')
   const cutoffDate = new Date(now.getTime() - olderThanDays * MS_PER_DAY)
   const cutoff = sqlDateTime(cutoffDate)
   const targetDb = options.db ?? db
@@ -81,8 +83,13 @@ export interface DailyAnalyticsRollup {
 function normalizeUtcDay(date?: Date | string): string {
   if (!date)
     return new Date().toISOString().slice(0, 10)
-  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date.trim()))
-    return date.trim()
+  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+    const trimmed = date.trim()
+    const check = new Date(`${trimmed}T00:00:00.000Z`)
+    if (!Number.isFinite(check.getTime()) || check.toISOString().slice(0, 10) !== trimmed)
+      throw new RangeError('[analytics] date must be a valid Date or YYYY-MM-DD string')
+    return trimmed
+  }
   const parsed = date instanceof Date ? date : new Date(date)
   if (!Number.isFinite(parsed.getTime()))
     throw new RangeError('[analytics] date must be a valid Date or YYYY-MM-DD string')
@@ -108,7 +115,13 @@ function parseProperties(raw: unknown): Record<string, unknown> {
 function increment(map: Record<string, number>, key: string | null | undefined): void {
   if (!key)
     return
-  map[key] = (map[key] ?? 0) + 1
+  const current = Object.hasOwn(map, key) ? map[key]! : 0
+  Object.defineProperty(map, key, {
+    value: current + 1,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  })
 }
 
 /**

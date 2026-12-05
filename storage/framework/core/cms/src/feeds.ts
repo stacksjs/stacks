@@ -120,8 +120,8 @@ function parseDateValue(value: Date | string | number | null | undefined): Date 
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d
   }
-  // Treat SQL timestamps (`YYYY-MM-DD HH:MM:SS`) as UTC for deterministic feed dates.
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(raw)
+  // Treat timezone-naive SQL timestamps (`YYYY-MM-DD HH:MM:SS`) as UTC without breaking offset-bearing timestamps.
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)
     ? `${raw.replace(' ', 'T')}Z`
     : raw
   const d = new Date(normalized)
@@ -198,7 +198,8 @@ export function generateRssFeed(options: RssFeedOptions): string {
     }
 
     if (item.enclosure) {
-      lines.push(`      <enclosure url="${escapeXml(item.enclosure.url)}" length="${Math.max(0, Math.floor(item.enclosure.length))}" type="${escapeXml(item.enclosure.type)}" />`)
+      const length = Number.isFinite(item.enclosure.length) ? Math.max(0, Math.floor(item.enclosure.length)) : 0
+      lines.push(`      <enclosure url="${escapeXml(item.enclosure.url)}" length="${length}" type="${escapeXml(item.enclosure.type)}" />`)
     }
 
     lines.push('    </item>')

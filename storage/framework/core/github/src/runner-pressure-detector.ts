@@ -140,7 +140,7 @@ export function detectRunnerPressure(
 ): PressureAction[] {
   const now = options.now ?? Date.now()
   const windowMs = options.windowMinutes * 60_000
-  if (!Number.isFinite(windowMs) || windowMs <= 0)
+  if (!Number.isFinite(now) || !Number.isFinite(options.queuedThreshold) || !Number.isFinite(windowMs) || windowMs <= 0)
     return []
   const cutoffMs = now - windowMs
 

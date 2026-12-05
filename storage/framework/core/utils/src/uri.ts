@@ -17,16 +17,33 @@ interface ParsedUriParts {
 
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-function cloneQueryValue(value: unknown): unknown {
-  if (Array.isArray(value))
-    return value.map(cloneQueryValue)
+function safeDecodeUriComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  }
+  catch {
+    return raw
+  }
+}
+
+function cloneQueryValue(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return []
+    seen.add(value)
+    const out = value.map(item => cloneQueryValue(item, seen))
+    seen.delete(value)
+    return out
+  }
   if (value !== null && typeof value === 'object') {
+    if (seen.has(value)) return {}
+    seen.add(value)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (UNSAFE_QUERY_KEYS.has(k))
         continue
-      out[k] = cloneQueryValue(v)
+      out[k] = cloneQueryValue(v, seen)
     }
+    seen.delete(value)
     return out
   }
   return value
@@ -52,8 +69,8 @@ function parseQueryString(raw: string): Record<string, unknown> {
     const rawKey = eqIdx === -1 ? pair : pair.slice(0, eqIdx)
     const rawVal = eqIdx === -1 ? '' : pair.slice(eqIdx + 1)
 
-    const key = decodeURIComponent(rawKey.replace(/\+/g, ' '))
-    const value = decodeURIComponent(rawVal.replace(/\+/g, ' '))
+    const key = safeDecodeUriComponent(rawKey.replace(/\+/g, ' '))
+    const value = safeDecodeUriComponent(rawVal.replace(/\+/g, ' '))
 
     // Support bracket array notation like `tags[]=a&tags[]=b` or `tags[0]=a`
     const arrayMatch = /^([^\[]+)\[\d*\]$/.exec(key)
@@ -183,8 +200,8 @@ function parseUriString(input: string): ParsedUriParts {
 
     return {
       scheme,
-      user: parsed.username ? decodeURIComponent(parsed.username) : null,
-      password: parsed.password ? decodeURIComponent(parsed.password) : null,
+      user: parsed.username ? safeDecodeUriComponent(parsed.username) : null,
+      password: parsed.password ? safeDecodeUriComponent(parsed.password) : null,
       host: parsed.hostname || null,
       port,
       path,
@@ -294,7 +311,7 @@ export class UriQueryString {
   }
 
   decode(): string {
-    return decodeURIComponent(this.toString())
+    return safeDecodeUriComponent(this.toString())
   }
 }
 
@@ -431,7 +448,7 @@ export class Uri {
     if (UNSAFE_QUERY_KEYS.has(key))
       return new Uri({ ...this.parts, query: cloneQuery(this.parts.query) })
     const next = cloneQuery(this.parts.query)
-    const valuesToAdd = Array.isArray(value) ? value.map(cloneQueryValue) : [cloneQueryValue(value)]
+    const valuesToAdd = Array.isArray(value) ? value.map(item => cloneQueryValue(item)) : [cloneQueryValue(value)]
     const existing = Object.prototype.hasOwnProperty.call(next, key) ? next[key] : undefined
 
     if (Array.isArray(existing)) {
@@ -508,7 +525,7 @@ export class Uri {
 
   /** Return the percent-decoded URI string. */
   decode(): string {
-    return decodeURIComponent(this.toString())
+    return safeDecodeUriComponent(this.toString())
   }
 
   toJSON(): string {

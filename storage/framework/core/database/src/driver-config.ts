@@ -373,6 +373,9 @@ export function getConnectionString(driver: StacksDialect, config: DatabaseConne
  */
 export function validateDriverConfig(driver: StacksDialect, config: DatabaseConnections[keyof DatabaseConnections]): { valid: boolean, errors: string[] } {
   const errors: string[] = []
+  if (!config || typeof config !== 'object') {
+    return { valid: false, errors: [`Missing configuration object for driver: ${driver}`] }
+  }
 
   switch (driver) {
     case 'sqlite': {

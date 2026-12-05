@@ -93,12 +93,16 @@ function ensureIndexState(name: string, primaryKey = 'id'): CollectionIndexState
   return state
 }
 
+function hasOwn(obj: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key)
+}
+
 function getNestedValue(doc: Record<string, unknown>, path: string): unknown {
-  if (path in doc) return doc[path]
+  if (hasOwn(doc, path)) return doc[path]
   if (!path.includes('.')) return undefined
   let cur: unknown = doc
   for (const part of path.split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined
+    if (cur == null || typeof cur !== 'object' || !hasOwn(cur, part)) return undefined
     cur = (cur as Record<string, unknown>)[part]
   }
   return cur
@@ -106,14 +110,27 @@ function getNestedValue(doc: Record<string, unknown>, path: string): unknown {
 
 function parseScalarLiteral(raw: string): unknown {
   const trimmed = raw.trim()
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\'')))
-    return trimmed.slice(1, -1)
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2)
+    || (trimmed.startsWith('\'') && trimmed.endsWith('\'') && trimmed.length >= 2)) {
+    const quote = trimmed[0]!
+    return trimmed.slice(1, -1).replace(new RegExp(`\\\\${quote}`, 'g'), quote).replace(/\\\\/g, '\\')
+  }
   if (trimmed === 'true') return true
   if (trimmed === 'false') return false
   if (trimmed === 'null') return null
   const num = Number(trimmed)
   if (trimmed !== '' && Number.isFinite(num)) return num
   return trimmed
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const num = Number(value)
+    return Number.isFinite(num) ? num : null
+  }
+  return null
 }
 
 function matchesSimpleClause(doc: Record<string, unknown>, clause: string): boolean {
@@ -129,7 +146,7 @@ function matchesSimpleClause(doc: Record<string, unknown>, clause: string): bool
 
   // Support `field = val`, `field != val`, `field >= val`, `field <= val`, `field > val`, `field < val`, `field:=val`, `field:val`
   const opMatch = trimmed.match(/^([a-z_][\w.]*)\s*(:=|!=|<>|>=|<=|=|>|<|:)\s*(.+)$/)
-  if (!opMatch) return true
+  if (!opMatch) return false
 
   const field = opMatch[1]!
   const op = opMatch[2]!
@@ -137,39 +154,170 @@ function matchesSimpleClause(doc: Record<string, unknown>, clause: string): bool
   const lhs = getNestedValue(doc, field)
 
   if (op === '=' || op === ':=' || op === ':') {
-    if (Array.isArray(lhs)) return lhs.some(item => item === rhs || String(item) === String(rhs))
+    if (Array.isArray(lhs)) return lhs.some(item => item === rhs || (item != null && rhs != null && String(item) === String(rhs)))
     return lhs === rhs || (lhs != null && rhs != null && String(lhs) === String(rhs))
   }
   if (op === '!=' || op === '<>') {
-    if (Array.isArray(lhs)) return !lhs.some(item => item === rhs || String(item) === String(rhs))
-    return lhs !== rhs && String(lhs) !== String(rhs)
+    if (Array.isArray(lhs)) return !lhs.some(item => item === rhs || (item != null && rhs != null && String(item) === String(rhs)))
+    return !(lhs === rhs || (lhs != null && rhs != null && String(lhs) === String(rhs)))
   }
-  const lNum = Number(lhs)
-  const rNum = Number(rhs)
-  if (Number.isFinite(lNum) && Number.isFinite(rNum)) {
+  if (lhs == null || rhs == null)
+    return false
+  const lNum = toFiniteNumber(lhs)
+  const rNum = toFiniteNumber(rhs)
+  if (lNum !== null && rNum !== null) {
     if (op === '>') return lNum > rNum
     if (op === '>=') return lNum >= rNum
     if (op === '<') return lNum < rNum
     if (op === '<=') return lNum <= rNum
   }
-  const lStr = String(lhs ?? '')
-  const rStr = String(rhs ?? '')
+  const lStr = String(lhs)
+  const rStr = String(rhs)
   if (op === '>') return lStr > rStr
   if (op === '>=') return lStr >= rStr
   if (op === '<') return lStr < rStr
   if (op === '<=') return lStr <= rStr
-  return true
+  return false
+}
+
+type FilterToken =
+  | { type: 'lparen' }
+  | { type: 'rparen' }
+  | { type: 'and' }
+  | { type: 'or' }
+  | { type: 'clause', text: string }
+
+function tokenizeStringFilter(expr: string): FilterToken[] {
+  const tokens: FilterToken[] = []
+  let i = 0
+  const len = expr.length
+  let buf = ''
+
+  const flushClause = () => {
+    const trimmed = buf.trim()
+    if (trimmed) tokens.push({ type: 'clause', text: trimmed })
+    buf = ''
+  }
+
+  while (i < len) {
+    const ch = expr[i]!
+    // Quoted string literal: keep intact so embedded AND/OR/parens never split a clause
+    if (ch === '"' || ch === '\'') {
+      const quote = ch
+      buf += ch
+      i++
+      while (i < len) {
+        const cur = expr[i]!
+        buf += cur
+        i++
+        if (cur === '\\' && i < len) {
+          buf += expr[i]!
+          i++
+          continue
+        }
+        if (cur === quote) break
+      }
+      continue
+    }
+
+    if (ch === '(') {
+      flushClause()
+      tokens.push({ type: 'lparen' })
+      i++
+      continue
+    }
+
+    if (ch === ')') {
+      flushClause()
+      tokens.push({ type: 'rparen' })
+      i++
+      continue
+    }
+
+    if (ch === '&' && expr[i + 1] === '&') {
+      flushClause()
+      tokens.push({ type: 'and' })
+      i += 2
+      continue
+    }
+
+    if (ch === '|' && expr[i + 1] === '|') {
+      flushClause()
+      tokens.push({ type: 'or' })
+      i += 2
+      continue
+    }
+
+    // Word-bounded AND / OR operators outside quotes
+    if (/\s/.test(ch)) {
+      const rest = expr.slice(i)
+      const opWord = rest.match(/^\s+(AND|OR)(?=\s|\(|$)/i)
+      const prevType = tokens[tokens.length - 1]?.type
+      if (opWord && (buf.trim().length > 0 || prevType === 'rparen')) {
+        flushClause()
+        tokens.push({ type: opWord[1]!.toUpperCase() === 'AND' ? 'and' : 'or' })
+        i += opWord[0].length
+        continue
+      }
+    }
+
+    buf += ch
+    i++
+  }
+
+  flushClause()
+  return tokens
 }
 
 function matchesStringFilter(doc: Record<string, unknown>, expr: string): boolean {
   const trimmed = expr.trim()
   if (!trimmed) return true
-  // Split top-level OR first, then AND
-  const orParts = trimmed.split(/\s+OR\s+/i)
-  return orParts.some((orPart) => {
-    const andParts = orPart.split(/\s+(?:AND|&&)\s+/i)
-    return andParts.every(clause => matchesSimpleClause(doc, clause.replace(/^\(+|\)+$/g, '')))
-  })
+
+  const tokens = tokenizeStringFilter(trimmed)
+  if (tokens.length === 0) return true
+
+  let pos = 0
+
+  const parseOr = (): boolean => {
+    let left = parseAnd()
+    while (pos < tokens.length && tokens[pos]!.type === 'or') {
+      pos++
+      const right = parseAnd()
+      left = left || right
+    }
+    return left
+  }
+
+  const parseAnd = (): boolean => {
+    let left = parsePrimary()
+    while (pos < tokens.length && tokens[pos]!.type === 'and') {
+      pos++
+      const right = parsePrimary()
+      left = left && right
+    }
+    return left
+  }
+
+  const parsePrimary = (): boolean => {
+    const tok = tokens[pos]
+    if (!tok) return false
+    if (tok.type === 'lparen') {
+      pos++
+      const val = parseOr()
+      if (pos >= tokens.length || tokens[pos]!.type !== 'rparen')
+        return false
+      pos++
+      return val
+    }
+    if (tok.type === 'clause') {
+      pos++
+      return matchesSimpleClause(doc, tok.text)
+    }
+    return false
+  }
+
+  const result = parseOr()
+  return pos === tokens.length ? result : false
 }
 
 function matchesFilter(doc: Record<string, unknown>, filter: SearchFilter | undefined): boolean {
@@ -289,9 +437,9 @@ function projectDisplayed(doc: Record<string, unknown>, displayed?: string[] | n
     return { ...doc }
   const out: Record<string, unknown> = {}
   for (const key of displayed) {
-    if (key in doc) out[key] = doc[key]
+    if (hasOwn(doc, key)) out[key] = doc[key]
   }
-  if ('id' in doc && !('id' in out)) out.id = doc.id
+  if (hasOwn(doc, 'id') && !hasOwn(out, 'id')) out.id = doc.id
   return out
 }
 

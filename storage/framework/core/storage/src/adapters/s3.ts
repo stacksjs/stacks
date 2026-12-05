@@ -220,10 +220,11 @@ export class S3StorageAdapter implements StorageAdapter {
   private prefixPath(path: string): string {
     if (path.includes('\0'))
       throw new Error('[storage/s3] Path must not contain null bytes')
-    const segments = path.replace(/\\/g, '/').split('/')
+    const slashed = path.replace(/\\/g, '/')
+    const segments = slashed.split('/')
     if (segments.includes('..'))
       throw new Error(`[storage/s3] Path traversal ("..") is not permitted: ${path}`)
-    const normalized = path.replace(/^\/+/, '')
+    const normalized = slashed.replace(/^\/+/, '').replace(/\/+/g, '/')
     if (!this.prefix)
       return normalized
     return `${this.prefix}/${normalized}`.replace(/\/+/g, '/')

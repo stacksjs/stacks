@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand } from '@stacksjs/cli'
 import { HQ_SERVICE_NAMES, resolveHqServices, runHqConnect, runHqRouteSync, runHqStatus, runSupportDoctor } from '../hq'
+import { buildHqDeepLink, findInstalledDesktopApp, HQ_DESKTOP_APPS, HQ_DESKTOP_SERVICES, hqDesktopRegistryPath, isHqDesktopService, recordHqDesktopProfile, syncProjectHqProfiles } from '../hq-desktop'
 import { runSupportVerification } from '../support-verification'
 import { runSupportDocsSync, selectSupportDocuments } from '../support-documentation'
 import { runSupportImport } from '../support-import'
@@ -92,8 +93,19 @@ function deps(signal?: AbortSignal): HqCliDeps {
       const { projectPath } = await import('@stacksjs/path')
       await writeEnvEntries(entries, projectPath())
     },
-    // CommsHQ sends from the app's own domain once the domain says it may.
+    // Sync read-only credentials to the native HQ desktop apps, and configure
+    // CommsHQ's sending domain once connected.
     afterConnect: async (service, url, grant) => {
+      if (isHqDesktopService(service) && grant.readKey) {
+        const { config } = await import('@stacksjs/config')
+        recordHqDesktopProfile({
+          service,
+          name: grant.project?.name || String(config.app?.name || 'app'),
+          url,
+          readKey: grant.readKey,
+          project: grant.project?.id || undefined,
+        })
+      }
       if (service !== 'commshq' || !grant.ingestKey)
         return
       const { config } = await import('@stacksjs/config')
@@ -347,10 +359,67 @@ const importSupport = defineCommand({
   },
 })
 
+const openDesktop = defineCommand({
+  name: 'hq:open [service]',
+  description: 'Sync this app\'s HQ profiles to desktop apps and open a native HQ dashboard (or web fallback)',
+  options: {
+    '--sync': { description: 'Sync read-only profiles to ~/.config/stacks/hq-desktop.json without launching', default: false },
+    '--web': { description: 'Open the web dashboard instead of the native desktop app', default: false },
+  },
+  examples: ['buddy hq:open statushq', 'buddy hq:open loghq', 'buddy hq:open --sync'],
+  handle: async (options, serviceArg) => {
+    const flags = options as { sync?: boolean, web?: boolean }
+    const { config, app } = await hqConfig()
+    const synced = syncProjectHqProfiles(config, app)
+
+    if (flags.sync || !serviceArg) {
+      if (synced.length === 0) {
+        console.log('No connected HQ read keys found in this app. Run `buddy hq:connect` first.')
+      }
+      else {
+        console.log(`Synced ${synced.length} HQ desktop profile(s) to ${hqDesktopRegistryPath()}:`)
+        for (const p of synced)
+          console.log(`  ${HQ_DESKTOP_APPS[p.service].appName.padEnd(12)} ${p.name} (${p.url})`)
+      }
+      if (!serviceArg)
+        process.exit(0)
+    }
+
+    const requested = String(serviceArg || '').toLowerCase()
+    if (!isHqDesktopService(requested)) {
+      console.error(`Unknown desktop HQ service ${JSON.stringify(serviceArg)}. Available: ${HQ_DESKTOP_SERVICES.join(', ')}.`)
+      process.exit(1)
+    }
+
+    const profile = synced.find(p => p.service === requested)
+    const info = HQ_DESKTOP_APPS[requested]
+    const webUrl = `${profile?.url || info.defaultUrl}${info.dashboardPath}`
+
+    if (flags.web) {
+      console.log(`Opening ${info.appName} web dashboard: ${webUrl}`)
+      openBrowser(webUrl)
+      process.exit(0)
+    }
+
+    const deepLink = buildHqDeepLink(requested, profile)
+    const installedApp = findInstalledDesktopApp(requested)
+    if (installedApp && process.platform === 'darwin') {
+      console.log(`Opening ${info.appName} desktop app (${installedApp})...`)
+      Bun.spawn(['open', '-a', installedApp, deepLink], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).unref()
+      process.exit(0)
+    }
+
+    console.log(`${info.appName}.app not found in /Applications; opening web dashboard (${webUrl}).`)
+    openBrowser(webUrl)
+    process.exit(0)
+  },
+})
+
 export function hq(buddy: CLI): void {
   connect(buddy)
   sync(buddy)
   status(buddy)
+  openDesktop(buddy)
   install(buddy)
   doctor(buddy)
   verify(buddy)

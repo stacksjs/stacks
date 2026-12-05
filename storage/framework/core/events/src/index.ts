@@ -385,6 +385,18 @@ export function createEmitter<Events extends EventMap>(
     const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
     const exactHandlers = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardHandlers = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
+    const patternBuckets: Array<{ keyStr: string, handlers: WildcardHandler<any>[] }> = []
+    if (typeof type === 'string') {
+      map.forEach((patternHandlers, key) => {
+        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+        if (matchPattern(key, type, patternHandlers)) {
+          patternBuckets.push({
+            keyStr: key,
+            handlers: sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]),
+          })
+        }
+      })
+    }
 
     if (exactHandlers) {
       for (const handler of exactHandlers) {
@@ -405,23 +417,18 @@ export function createEmitter<Events extends EventMap>(
     // Pattern match: 'user:*', '*.created', etc. Skip exact + literal '*'
     // (handled separately below) so we don't double-fire. Pattern
     // handlers are also priority-sorted (#1878 E-2).
-    const typeStr = String(type)
-    map.forEach((patternHandlers, key) => {
-      const keyStr = String(key)
-      if (keyStr === typeStr || keyStr === '*' || !keyStr.includes('*')) return
-      if (matchPattern(keyStr, typeStr, patternHandlers)) {
-        for (const handler of sortByPriority(priorities, patternHandlers as WildcardHandler<any>[])) {
-          try {
-            const result = handler(type, evt)
-            if (isPromiseLike(result))
-              result.catch(err => logAsyncError(`Async pattern handler '${keyStr}' error`, type, err))
-          }
-          catch (err) {
-            logAsyncError(`Pattern handler '${keyStr}' error`, type, err)
-          }
+    for (const { keyStr, handlers: patternHandlers } of patternBuckets) {
+      for (const handler of patternHandlers) {
+        try {
+          const result = handler(type, evt)
+          if (isPromiseLike(result))
+            result.catch(err => logAsyncError(`Async pattern handler '${keyStr}' error`, type, err))
+        }
+        catch (err) {
+          logAsyncError(`Pattern handler '${keyStr}' error`, type, err)
         }
       }
-    })
+    }
 
     if (wildcardHandlers) {
       for (const handler of wildcardHandlers) {
@@ -443,9 +450,22 @@ export function createEmitter<Events extends EventMap>(
 
     const results: unknown[] = []
 
+    const exactRaw = map.get(type) as Handler<any>[] | undefined
+    const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
+    const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
+    const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
+    const patternSnapshots: WildcardHandler<any>[][] = []
+    if (typeof type === 'string') {
+      map.forEach((patternHandlers, key) => {
+        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+        if (matchPattern(key, type, patternHandlers))
+          patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
+      })
+    }
+
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
       if (!handlers) return
-      for (const handler of sortByPriority(priorities, handlers)) {
+      for (const handler of handlers) {
         try {
           const result = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
           results.push(isPromiseLike(result) ? await result : result)
@@ -457,21 +477,10 @@ export function createEmitter<Events extends EventMap>(
       }
     }
 
-    await runAll(map.get(type) as Handler<any>[] | undefined, false)
-
-    const typeStr = String(type)
-    const patternKeys: string[] = []
-    map.forEach((patternHandlers, key) => {
-      const keyStr = String(key)
-      if (keyStr === typeStr || keyStr === '*' || !keyStr.includes('*')) return
-      if (matchPattern(keyStr, typeStr, patternHandlers)) patternKeys.push(keyStr)
-    })
-    for (const key of patternKeys)
-      // `patternKeys` are matched at runtime, so they are strings rather than
-      // members of the event union - the map is keyed on the union.
-      await runAll(map.get(key as keyof Events) as WildcardHandler<any>[] | undefined, true)
-
-    await runAll(map.get('*') as WildcardHandler<any>[] | undefined, true)
+    await runAll(exactSnapshot, false)
+    for (const handlers of patternSnapshots)
+      await runAll(handlers, true)
+    await runAll(wildcardSnapshot, true)
 
     return results
   }
@@ -497,9 +506,22 @@ export function createEmitter<Events extends EventMap>(
 
     const results: Array<{ ok: true, value: unknown } | { ok: false, error: Error }> = []
 
+    const exactRaw = map.get(type) as Handler<any>[] | undefined
+    const wildcardRaw = map.get('*') as WildcardHandler<any>[] | undefined
+    const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
+    const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
+    const patternSnapshots: WildcardHandler<any>[][] = []
+    if (typeof type === 'string') {
+      map.forEach((patternHandlers, key) => {
+        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+        if (matchPattern(key, type, patternHandlers))
+          patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
+      })
+    }
+
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
       if (!handlers) return
-      for (const handler of sortByPriority(priorities, handlers)) {
+      for (const handler of handlers) {
         try {
           const result = isWildcard ? (handler as WildcardHandler<any>)(type, evt) : (handler as Handler<any>)(evt)
           const value = isPromiseLike(result) ? await result : result
@@ -512,21 +534,10 @@ export function createEmitter<Events extends EventMap>(
       }
     }
 
-    await runAll(map.get(type) as Handler<any>[] | undefined, false)
-
-    const typeStr = String(type)
-    const patternKeys: string[] = []
-    map.forEach((patternHandlers, key) => {
-      const keyStr = String(key)
-      if (keyStr === typeStr || keyStr === '*' || !keyStr.includes('*')) return
-      if (matchPattern(keyStr, typeStr, patternHandlers)) patternKeys.push(keyStr)
-    })
-    for (const key of patternKeys)
-      // `patternKeys` are matched at runtime, so they are strings rather than
-      // members of the event union - the map is keyed on the union.
-      await runAll(map.get(key as keyof Events) as WildcardHandler<any>[] | undefined, true)
-
-    await runAll(map.get('*') as WildcardHandler<any>[] | undefined, true)
+    await runAll(exactSnapshot, false)
+    for (const handlers of patternSnapshots)
+      await runAll(handlers, true)
+    await runAll(wildcardSnapshot, true)
 
     return results
   }
@@ -543,12 +554,12 @@ export function createEmitter<Events extends EventMap>(
         calls.push(isWildcard ? () => (handler as WildcardHandler<any>)(type, evt) : () => (handler as Handler<any>)(evt))
     }
     queue(map.get(type) as Handler<any>[] | undefined, false)
-    const typeStr = String(type)
-    map.forEach((patternHandlers, key) => {
-      const keyStr = String(key)
-      if (keyStr === typeStr || keyStr === '*' || !keyStr.includes('*')) return
-      if (matchPattern(keyStr, typeStr, patternHandlers)) queue(patternHandlers as WildcardHandler<any>[], true)
-    })
+    if (typeof type === 'string') {
+      map.forEach((patternHandlers, key) => {
+        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+        if (matchPattern(key, type, patternHandlers)) queue(patternHandlers as WildcardHandler<any>[], true)
+      })
+    }
     queue(map.get('*') as WildcardHandler<any>[] | undefined, true)
 
     const outcomes: HandlerOutcome[] = []

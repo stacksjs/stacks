@@ -159,17 +159,24 @@ export function buildVapidHeaders(options: {
   /** Passed in so this is testable without pretending it is a particular day. */
   nowSeconds?: number
 }): Record<string, string> {
+  const subject = options.subject?.trim() ?? ''
+  if (!/^(?:mailto:|https:\/\/)/i.test(subject))
+    throw new RangeError('VAPID subject must be a mailto: or https:// URI')
+
   const now = Math.floor(options.nowSeconds ?? Date.now() / 1000)
   // Twelve hours. The spec caps it at 24 and a shorter life is strictly better;
   // this is long enough that a queue backlog does not invalidate a signed
   // request before it is sent.
-  const exp = now + Math.min(options.expiresInSeconds ?? 12 * 60 * 60, 24 * 60 * 60)
+  const rawExpiry = options.expiresInSeconds ?? 12 * 60 * 60
+  if (!Number.isFinite(rawExpiry) || rawExpiry <= 0)
+    throw new RangeError('VAPID expiresInSeconds must be a positive finite number')
+  const exp = now + Math.min(Math.floor(rawExpiry), 24 * 60 * 60)
 
   const header = b64url(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
   const body = b64url(Buffer.from(JSON.stringify({
     aud: audienceOf(options.endpoint),
     exp,
-    sub: options.subject,
+    sub: subject,
   })))
 
   const signingInput = `${header}.${body}`
@@ -294,10 +301,21 @@ export async function sendWebPush(options: SendWebPushOptions): Promise<WebPushR
     return { success: false, status: 0, expired: true, error: 'subscription has no keys' }
 
   try {
+    const ttl = options.ttl ?? 60 * 60 * 24
+    if (typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl < 0)
+      return { success: false, status: 0, expired: false, error: 'Web Push TTL must be a non-negative finite number' }
+
+    const urgency = options.urgency ?? 'normal'
+    if (!['very-low', 'low', 'normal', 'high'].includes(urgency))
+      return { success: false, status: 0, expired: false, error: `Invalid Web Push urgency: ${String(urgency)}` }
+
+    if (options.topic !== undefined && !/^[A-Za-z0-9_-]{1,32}$/.test(options.topic))
+      return { success: false, status: 0, expired: false, error: 'Web Push topic must be 1-32 base64url characters' }
+
     const headers: Record<string, string> = {
       ...buildVapidHeaders({ endpoint: subscription.endpoint, vapid, subject }),
-      'TTL': String(options.ttl ?? 60 * 60 * 24),
-      'Urgency': options.urgency ?? 'normal',
+      'TTL': String(Math.floor(ttl)),
+      'Urgency': urgency,
     }
 
     if (options.topic)

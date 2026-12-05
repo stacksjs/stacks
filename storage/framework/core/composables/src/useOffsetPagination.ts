@@ -43,12 +43,24 @@ export function useOffsetPagination(options: UseOffsetPaginationOptions = {}): U
     ? totalOption
     : ref(typeof totalOption === 'number' ? totalOption : 0)
 
-  const pageCount = ref(Math.max(1, Math.ceil((totalItems as Ref<number>).value / currentPageSize.value)))
+  function computePageCount(): number {
+    const rawTotal = (totalItems as Ref<number>).value
+    const safeTotal = Number.isFinite(rawTotal) ? Math.max(0, rawTotal) : 0
+    const rawSize = currentPageSize.value
+    const safeSize = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 1
+    return Math.max(1, Math.ceil(safeTotal / safeSize))
+  }
+
+  const pageCount = ref(computePageCount())
   const isFirstPage = ref(currentPage.value <= 1)
   const isLastPage = ref(currentPage.value >= pageCount.value)
 
   function updateComputed(): void {
-    pageCount.value = Math.max(1, Math.ceil((totalItems as Ref<number>).value / currentPageSize.value))
+    pageCount.value = computePageCount()
+    if (currentPage.value > pageCount.value)
+      currentPage.value = pageCount.value
+    if (!Number.isFinite(currentPage.value) || currentPage.value < 1)
+      currentPage.value = 1
     isFirstPage.value = currentPage.value <= 1
     isLastPage.value = currentPage.value >= pageCount.value
   }
@@ -56,18 +68,18 @@ export function useOffsetPagination(options: UseOffsetPaginationOptions = {}): U
   watch(currentPage, () => {
     updateComputed()
     onPageChange?.({ currentPage: currentPage.value, currentPageSize: currentPageSize.value })
-  })
+  }, { flush: 'sync' })
 
   watch(currentPageSize, () => {
     // Reset to page 1 when page size changes
     currentPage.value = 1
     updateComputed()
     onPageSizeChange?.({ currentPage: currentPage.value, currentPageSize: currentPageSize.value })
-  })
+  }, { flush: 'sync' })
 
   watch(totalItems as Ref<number>, () => {
     updateComputed()
-  })
+  }, { flush: 'sync' })
 
   function prev(): void {
     if (currentPage.value > 1)

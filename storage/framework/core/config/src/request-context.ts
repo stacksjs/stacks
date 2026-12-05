@@ -157,6 +157,8 @@ export interface StacksRequestContext {
  * Was copy-pasted into both servers; identical in both, which is the mild case
  * of the same problem this module exists to fix.
  */
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function parseCookieHeader(header: string | null | undefined): Record<string, string> {
   const out: Record<string, string> = {}
   if (!header)
@@ -169,7 +171,7 @@ export function parseCookieHeader(header: string | null | undefined): Record<str
       continue
 
     const key = trimmed.slice(0, eq).trim()
-    if (!key)
+    if (!key || FORBIDDEN_KEYS.has(key))
       continue
 
     const value = trimmed.slice(eq + 1).trim()
@@ -238,7 +240,10 @@ export function createRequestContext(
   }
 
   return {
-    cookie: (name: string) => snapshot().cookies?.[name] ?? null,
+    cookie: (name: string) => {
+      const cookies = snapshot().cookies
+      return cookies && Object.hasOwn(cookies, name) ? cookies[name]! : null
+    },
     cookies: () => snapshot().cookies ?? {},
 
     // The FULL url. Production used to return the query string here, which is
@@ -256,7 +261,10 @@ export function createRequestContext(
         return out
 
       new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-        .forEach((value, key) => { out[key] = value })
+        .forEach((value, key) => {
+          if (!FORBIDDEN_KEYS.has(key))
+            out[key] = value
+        })
 
       return out
     },
@@ -273,17 +281,22 @@ export function createRequestContext(
     site: () => snapshot().site ?? null,
 
     errors: () => flash()?.errors ?? {},
-    error: (field: string) => flash()?.errors[field]?.[0] ?? '',
+    error: (field: string) => {
+      const errs = flash()?.errors
+      return errs && Object.hasOwn(errs, field) ? (errs[field]?.[0] ?? '') : ''
+    },
     hasErrors: () => Boolean(flash()?.formError) || Object.keys(flash()?.errors ?? {}).length > 0,
     formError: () => flash()?.formError ?? '',
     old: (field: string, fallback: string = '') => {
-      const value = flash()?.old[field]
+      const oldMap = flash()?.old
+      const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       if (value === undefined)
         return fallback
       return typeof value === 'string' ? value : value[0] ?? fallback
     },
     oldValues: (field: string) => {
-      const value = flash()?.old[field]
+      const oldMap = flash()?.old
+      const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       return value === undefined ? [] : typeof value === 'string' ? [value] : value
     },
     notice: () => flash()?.notice ?? '',

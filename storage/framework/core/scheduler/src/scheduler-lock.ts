@@ -181,11 +181,14 @@ export async function acquireSchedulerLock(
     let staleToken: string | undefined
     try {
       const raw = readFileSync(lockFile, 'utf8')
-      const body = JSON.parse(raw) as LockFileBody
-      const ageMs = safeLockAgeMs(body)
+      const body = JSON.parse(raw) as Partial<LockFileBody> | null
+      if (!body || typeof body !== 'object' || typeof body.acquiredAt !== 'number' || !Number.isFinite(body.acquiredAt)) {
+        throw new Error('Malformed lock file body')
+      }
+      const ageMs = safeLockAgeMs(body as LockFileBody)
       if (ageMs >= expiryMs) {
         stale = true
-        staleToken = body.token
+        staleToken = typeof body.token === 'string' ? body.token : undefined
       }
     }
     catch {

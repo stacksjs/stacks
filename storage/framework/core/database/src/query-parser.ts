@@ -1,6 +1,27 @@
 /**
  * Parse and normalize a SQL query
  */
+function stripLeadingComments(sql: string): string {
+  let pos = 0
+  while (pos < sql.length) {
+    while (pos < sql.length && /\s/.test(sql[pos]!)) pos++
+    if (sql.startsWith('--', pos)) {
+      const nl = sql.indexOf('\n', pos)
+      if (nl === -1) return ''
+      pos = nl + 1
+      continue
+    }
+    if (sql.startsWith('/*', pos)) {
+      const end = sql.indexOf('*/', pos + 2)
+      if (end === -1) return ''
+      pos = end + 2
+      continue
+    }
+    break
+  }
+  return sql.slice(pos)
+}
+
 export function parseQuery(sql: string): { normalized: string, type: string, tables: string[] } {
   const result = {
     // Default values
@@ -13,8 +34,8 @@ export function parseQuery(sql: string): { normalized: string, type: string, tab
     return result
 
   try {
-    // Convert query to uppercase for easier parsing
-    const upperQuery = sql.trim().toUpperCase()
+    // Strip leading comments and convert query to uppercase for easier parsing
+    const upperQuery = stripLeadingComments(sql).toUpperCase()
 
     // Determine query type
     if (upperQuery.startsWith('SELECT'))

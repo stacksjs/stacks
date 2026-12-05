@@ -39,7 +39,7 @@ export function pageScrollTop(host: ScrollHost | undefined = scrollHost()): numb
  * most once a frame. Returns the unsubscribe.
  */
 export function observePageScroll(callback: (offset: number) => void, host: ScrollHost | undefined = scrollHost()): () => void {
-  if (!host) return () => {}
+  if (!host || typeof host.addEventListener !== 'function') return () => {}
   let queued = false
   let stopped = false
   let pendingId: ReturnType<typeof setTimeout> | number | null = null
@@ -95,8 +95,10 @@ export interface PullToRefreshOptions {
  * like the same resistance.
  */
 export function pullDistance(scrollTop: number, fingerTravel: number): number {
-  const bounce = Math.max(0, -scrollTop)
-  const drag = scrollTop <= 0 ? Math.max(0, fingerTravel) * 0.5 : 0
+  const safeScroll = Number.isFinite(scrollTop) ? scrollTop : 0
+  const safeTravel = Number.isFinite(fingerTravel) ? fingerTravel : 0
+  const bounce = Math.max(0, -safeScroll)
+  const drag = safeScroll <= 0 ? Math.max(0, safeTravel) * 0.5 : 0
   return Math.round(Math.max(bounce, drag))
 }
 
@@ -109,7 +111,7 @@ export function pullDistance(scrollTop: number, fingerTravel: number): number {
  */
 export function observePullToRefresh(options: PullToRefreshOptions): () => void {
   const host = options.host ?? scrollHost()
-  if (!host) return () => {}
+  if (!host || typeof host.addEventListener !== 'function') return () => {}
   const threshold = options.threshold ?? 72
 
   let startY: number | null = null
@@ -231,9 +233,10 @@ export interface LargeTitleMetrics {
  * leading edge.
  */
 export function largeTitleMetrics(offset: number, height = 52): LargeTitleMetrics {
-  const span = Math.max(1, height)
-  const progress = Math.min(1, Math.max(0, offset / span))
-  const stretch = offset < 0 ? 1 + Math.min(0.1, -offset / 600) : 1
+  const safeOffset = Number.isFinite(offset) ? offset : 0
+  const span = Number.isFinite(height) ? Math.max(1, height) : 52
+  const progress = Math.min(1, Math.max(0, safeOffset / span))
+  const stretch = safeOffset < 0 ? 1 + Math.min(0.1, -safeOffset / 600) : 1
   return { progress: Math.round(progress * 1000) / 1000, stretch: Math.round(stretch * 1000) / 1000 }
 }
 
@@ -275,6 +278,11 @@ export function observeLargeTitle(element: HTMLElement, options: LargeTitleOptio
  */
 export function resolveScrollHost(selector: string | null | undefined): ScrollHost | undefined {
   if (!selector || typeof window === 'undefined') return undefined
-  const found = window.document?.querySelector(selector)
-  return found ? found as unknown as ScrollHost : undefined
+  try {
+    const found = window.document?.querySelector(selector)
+    return found ? found as unknown as ScrollHost : undefined
+  }
+  catch {
+    return undefined
+  }
 }

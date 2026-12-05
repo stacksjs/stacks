@@ -121,10 +121,9 @@ export class I18n implements I18nInstance {
    * Add translations for a locale
    */
   addTranslations: I18nInstance['addTranslations'] = (locale: string, messages: TranslationMessages): void => {
-    if (!this._messages[locale]) {
-      this._messages[locale] = {}
-    }
-    this._messages[locale] = deepMerge(this._messages[locale], messages)
+    if (UNSAFE_TRANSLATION_KEYS.has(locale)) return
+    const existing = Object.hasOwn(this._messages, locale) ? this._messages[locale] : undefined
+    this._messages[locale] = deepMerge(existing ?? {}, messages)
     this.notify()
   }
 
@@ -133,7 +132,11 @@ export class I18n implements I18nInstance {
    */
   d: I18nInstance['d'] = (value: Date | number, format?: string): string => {
     const date = typeof value === 'number' ? new Date(value) : value
-    const options = this._config.dateTimeFormats?.[this.locale]?.[format || 'short'] || {}
+    const localeFormats = this._config.dateTimeFormats && Object.hasOwn(this._config.dateTimeFormats, this.locale)
+      ? this._config.dateTimeFormats[this.locale]
+      : undefined
+    const key = format || 'short'
+    const options = localeFormats && Object.hasOwn(localeFormats, key) ? localeFormats[key] || {} : {}
     return new Intl.DateTimeFormat(this.locale, options).format(date)
   }
 
@@ -141,7 +144,11 @@ export class I18n implements I18nInstance {
    * Format a number
    */
   n: I18nInstance['n'] = (value: number, format?: string): string => {
-    const options = this._config.numberFormats?.[this.locale]?.[format || 'decimal'] || {}
+    const localeFormats = this._config.numberFormats && Object.hasOwn(this._config.numberFormats, this.locale)
+      ? this._config.numberFormats[this.locale]
+      : undefined
+    const key = format || 'decimal'
+    const options = localeFormats && Object.hasOwn(localeFormats, key) ? localeFormats[key] || {} : {}
     return new Intl.NumberFormat(this.locale, options).format(value)
   }
 
@@ -287,10 +294,9 @@ export function getAvailableLocales(): string[] {
  * Add translations for a locale
  */
 export function addTranslations(locale: string, messages: TranslationMessages): void {
-  if (!translations[locale]) {
-    translations[locale] = {}
-  }
-  translations[locale] = deepMerge(translations[locale], messages)
+  if (UNSAFE_TRANSLATION_KEYS.has(locale)) return
+  const existing = Object.hasOwn(translations, locale) ? translations[locale] : undefined
+  translations[locale] = deepMerge(existing ?? {}, messages)
 }
 
 /**
@@ -439,7 +445,12 @@ export function configure(options: Partial<I18nConfig>): void {
 function buildLocaleFallbackChain(targetLocale: string, fallback: string): string[] {
   const chain: string[] = [targetLocale]
 
-  let cursor = targetLocale
+  const normalized = targetLocale.replace(/_/g, '-')
+  if (normalized !== targetLocale && !chain.includes(normalized)) {
+    chain.push(normalized)
+  }
+
+  let cursor = normalized
   let dash = cursor.lastIndexOf('-')
   while (dash > 0) {
     cursor = cursor.slice(0, dash)

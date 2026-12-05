@@ -251,6 +251,8 @@ export class SqliteCacheStore extends EventEmitter {
    * One statement, so two writers (even in two processes) cannot both win.
    */
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
+    if (value === undefined)
+      return false
     const now = Date.now()
     return this.db.query(`INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at WHERE ${this.qualified}.expires_at IS NOT NULL AND ${this.qualified}.expires_at <= ?`)
       .run(this.k(key), JSON.stringify(value), this.expiryFor(ttl), now).changes > 0

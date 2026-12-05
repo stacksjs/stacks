@@ -62,8 +62,8 @@ export async function* sseJson(body: ReadableStream<Uint8Array>, provider: strin
   for await (const line of lines(body)) {
     if (!line.startsWith('data:'))
       continue
-    const data = line.slice(5).trimStart()
-    if (data === '[DONE]')
+    const data = line.slice(5).trim()
+    if (!data || data === '[DONE]')
       continue
     yield parseEvent(data, provider)
   }

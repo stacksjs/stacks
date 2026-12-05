@@ -372,6 +372,8 @@ export async function saveFormDraft(
   const expiresAt = nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS)
   const draftId = input.draftId ?? randomUUID()
   const existing = input.draftId ? await store.get(input.draftId, nowMs) : null
+  if (existing && existing.formUuid !== input.formUuid)
+    throw new Error('[forms] Draft belongs to a different form')
 
   const draft: StoredFormDraft = {
     draftId,

@@ -115,7 +115,7 @@ export function renderFontPreloads(fonts: FontEntry[] = []): string {
     .filter(font => font.preload !== false)
     .map((font) => {
       const fmt = font.format ?? 'woff2'
-      const type = FORMAT_MIME[fmt] ?? FORMAT_MIME.woff2
+      const type = Object.hasOwn(FORMAT_MIME, fmt) ? FORMAT_MIME[fmt] : FORMAT_MIME.woff2
       return `<link rel="preload" href="${escapeAttr(font.src)}" as="font" type="${type}" crossorigin>`
     })
     .join('\n')
@@ -132,10 +132,10 @@ export function renderFontFaceCss(fonts: FontEntry[] = []): string {
   return fonts
     .map((font) => {
       const fmt = font.format ?? 'woff2'
-      const fmtLabel = FORMAT_LABEL[fmt] ?? FORMAT_LABEL.woff2
-      const weight = escapeCssToken(font.weight ?? 'normal')
-      const style = escapeCssToken(font.style ?? 'normal')
-      const display = escapeCssToken(font.display ?? 'swap')
+      const fmtLabel = Object.hasOwn(FORMAT_LABEL, fmt) ? FORMAT_LABEL[fmt] : FORMAT_LABEL.woff2
+      const weight = escapeCssToken(font.weight ?? 'normal', 'normal')
+      const style = escapeCssToken(font.style ?? 'normal', 'normal')
+      const display = escapeCssToken(font.display ?? 'swap', 'swap')
       const ur = font.unicodeRange !== undefined ? escapeUnicodeRange(font.unicodeRange) : ''
       return `@font-face {
   font-family: '${escapeFamily(font.family)}';
@@ -166,7 +166,8 @@ export function renderFontHead(fonts: FontEntry[] = []): string {
   if (fonts.length === 0) return ''
   const preloads = renderFontPreloads(fonts)
   const faces = renderFontFaceCss(fonts)
-  return `${preloads}\n<style>\n${faces}\n</style>`
+  const styleBlock = `<style>\n${faces}\n</style>`
+  return preloads ? `${preloads}\n${styleBlock}` : styleBlock
 }
 
 /**
@@ -191,9 +192,10 @@ function escapeAttr(s: string): string {
  * are retained since they're legitimate URL chars.
  */
 function stripStyleBreakout(s: string): string {
-  return String(s)
-    .replace(/<\/style/gi, '')
-    .replace(/[\x00-\x1F\x7F]/g, '')
+  let out = String(s).replace(/[\x00-\x1F\x7F]/g, '')
+  while (/<\/style/i.test(out))
+    out = out.replace(/<\/style/gi, '')
+  return out
 }
 
 function escapeUrl(s: string): string {
@@ -215,8 +217,8 @@ function escapeFamily(s: string): string {
  * `font-display`) so untrusted values cannot inject rules or close an
  * enclosing `<style>` block.
  */
-function escapeCssToken(s: string | number): string {
-  return stripStyleBreakout(String(s)).replace(/[^A-Z0-9 .%-]/gi, '').trim() || 'normal'
+function escapeCssToken(s: string | number, fallback = 'normal'): string {
+  return stripStyleBreakout(String(s)).replace(/[^A-Z0-9 .%-]/gi, '').trim() || fallback
 }
 
 /**

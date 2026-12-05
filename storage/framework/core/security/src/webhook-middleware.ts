@@ -99,7 +99,7 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
     const expiresAt = this.seen.get(deliveryId)
     if (expiresAt === undefined)
       return false
-    if (expiresAt <= this.clock()) {
+    if (!Number.isFinite(expiresAt) || expiresAt <= this.clock()) {
       this.seen.delete(deliveryId)
       return false
     }
@@ -107,6 +107,10 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
   }
 
   set(deliveryId: string, ttlSeconds: number): void {
+    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+      this.seen.delete(deliveryId)
+      return
+    }
     const now = this.clock()
     if (!this.seen.has(deliveryId) && this.seen.size >= MAX_MEMORY_IDEMPOTENCY_ENTRIES)
       this.prune(now)

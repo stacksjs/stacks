@@ -26,9 +26,12 @@ function validate(profile: AudioProfile): void {
 }
 
 export function recommendAudioBitrate(format: AudioFormat, source: AudioProfile, content: AudioContent): number {
-  const channels = Math.min(2, Math.max(1, source.channels)); const rate = source.sampleRate <= 24000 ? .75 : source.sampleRate >= 88200 ? 1.15 : 1
+  const rawChannels = Number.isFinite(source.channels) ? source.channels : 2
+  const rawRate = Number.isFinite(source.sampleRate) ? source.sampleRate : 48000
+  const maxBitrate = source.bitrate !== undefined && Number.isFinite(source.bitrate) && source.bitrate > 0 ? source.bitrate : Infinity
+  const channels = Math.min(2, Math.max(1, rawChannels)); const rate = rawRate <= 24000 ? .75 : rawRate >= 88200 ? 1.15 : 1
   const base = content === 'speech' ? channels === 1 ? 48000 : 64000 : content === 'music' ? channels === 1 ? 96000 : 192000 : channels === 1 ? 64000 : 128000
-  return Math.max(32000, Math.min(source.bitrate ?? Infinity, Math.round(base * rate * (format === 'opus' ? .8 : format === 'mp3' ? 1.2 : 1) / 1000) * 1000))
+  return Math.max(32000, Math.min(maxBitrate, Math.round(base * rate * (format === 'opus' ? .8 : format === 'mp3' ? 1.2 : 1) / 1000) * 1000))
 }
 export class AudioBuilder {
   private inspected?: AudioProfile; private formats: AudioFormat[] = ['opus', 'aac', 'mp3']; private contentType: AudioContent = 'general'; private targetLoudness = -16; private capabilities: AudioCapabilities = { encoder: false, codecs: [] }
@@ -68,7 +71,9 @@ function q(accept: string, mime: string): number {
     const [a = '*', b = '*'] = range.split('/')
     if ((a === '*' || a === type) && (b === '*' || b === subtype)) {
       const raw = params.find(value => value.startsWith('q='))
-      best = Math.max(best, raw ? Number.parseFloat(raw.slice(2)) || 0 : 1)
+      const parsedQ = raw ? Number.parseFloat(raw.slice(2)) : 1
+      const weight = Number.isFinite(parsedQ) ? Math.max(0, Math.min(1, parsedQ)) : 0
+      best = Math.max(best, weight)
     }
   }
   return best
@@ -77,9 +82,11 @@ export function negotiateAudioOutput(outputs: readonly AudioOutput[], accept = '
   return outputs.filter(value => value.available).map((output, index) => ({ output, index, q: q(accept || '*/*', output.mimeType) })).filter(value => value.q > 0).sort((a, b) => b.q - a.q || a.index - b.index)[0]?.output
 }
 export function createWaveform(channels: readonly Float32Array[], sampleRate: number, samples = 1000, precision = 4): Waveform {
-  if (!channels.length || sampleRate <= 0) throw new TypeError('Waveform requires channels and a positive sample rate'); const frames = channels[0]!.length; if (channels.some(channel => channel.length !== frames)) throw new TypeError('Waveform channels must have equal lengths')
-  const size = Math.max(1, Math.ceil(frames / Math.max(1, Math.min(frames || 1, Math.floor(samples))))); let absolute = 0
-  const raw = channels.map((channel) => { const peaks: Array<[number, number]> = []; for (let start = 0; start < frames; start += size) { let min = 1; let max = -1; for (let index = start; index < Math.min(frames, start + size); index++) { const sample = channel[index] ?? 0; const value = Number.isFinite(sample) ? Math.max(-1, Math.min(1, sample)) : 0; min = Math.min(min, value); max = Math.max(max, value); absolute = Math.max(absolute, Math.abs(value)) } peaks.push([min, max]) } return peaks }); const divisor = absolute || 1; const round = (value: number): number => Number((value / divisor).toFixed(Math.max(0, Math.min(6, precision))))
+  if (!channels.length || !Number.isFinite(sampleRate) || sampleRate <= 0) throw new TypeError('Waveform requires channels and a positive sample rate'); const frames = channels[0]!.length; if (channels.some(channel => channel.length !== frames)) throw new TypeError('Waveform channels must have equal lengths')
+  const safeSamples = Number.isFinite(samples) && samples > 0 ? Math.floor(samples) : 1000
+  const safePrecision = Number.isFinite(precision) ? Math.max(0, Math.min(6, Math.floor(precision))) : 4
+  const size = Math.max(1, Math.ceil(frames / Math.max(1, Math.min(frames || 1, safeSamples)))); let absolute = 0
+  const raw = channels.map((channel) => { const peaks: Array<[number, number]> = []; for (let start = 0; start < frames; start += size) { let min = 1; let max = -1; for (let index = start; index < Math.min(frames, start + size); index++) { const sample = channel[index] ?? 0; const value = Number.isFinite(sample) ? Math.max(-1, Math.min(1, sample)) : 0; min = Math.min(min, value); max = Math.max(max, value); absolute = Math.max(absolute, Math.abs(value)) } peaks.push([min, max]) } return peaks }); const divisor = absolute || 1; const round = (value: number): number => Number((value / divisor).toFixed(safePrecision))
   return { version: 1, channels: channels.length, sampleRate, duration: frames / sampleRate, samplesPerPeak: size, peaks: raw.map(channel => channel.flatMap(([min, max]) => [round(min), round(max)])) }
 }
 function time(seconds: number): string {
@@ -102,7 +109,7 @@ export function normalizeTranscript(language: string, input: readonly Transcript
   return { language: language.trim().toLowerCase(), segments, vtt: lines.join('\n') }
 }
 export function audioResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
-  if (/[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || /[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
     throw new TypeError('Invalid audio response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"`, 'Vary': 'Accept' }
 }
@@ -110,7 +117,7 @@ export function signAudioAsset(path: string, expires: number, secret: string): s
   return createHmac('sha256', secret).update(`${path}\n${expires}`).digest('base64url')
 }
 export function verifyAudioAsset(path: string, expires: number, signature: string, secret: string, now: number = Date.now()): boolean {
-  if (!Number.isInteger(expires) || expires * 1000 <= now)
+  if (!Number.isSafeInteger(expires) || !Number.isFinite(now) || expires * 1000 <= now)
     return false
 
   const expected = Buffer.from(signAudioAsset(path, expires, secret))

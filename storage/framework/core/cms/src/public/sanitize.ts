@@ -57,6 +57,9 @@ function decodeEntitiesForUrl(value: string): string {
       const cp = Number(dec)
       return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
     })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, '\'')
     .replace(/&lt;/gi, '<')

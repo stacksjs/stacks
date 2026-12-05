@@ -52,19 +52,29 @@ export interface ResolvedPageArgs {
  * `page` is clamped to `>= 1` from both sources to avoid `OFFSET -X`-style
  * negatives reaching the driver.
  */
+function clampFiniteInt(value: number, min: number, max: number): number {
+  const floored = Math.floor(value)
+  if (floored < min) return min
+  if (floored > max) return max
+  return floored
+}
+
 export function resolvePageArgs(perPageArg?: number, pageArg?: number): ResolvedPageArgs {
   const request = lazyGetCurrentRequest()
   const queryPerPage = request ? readNumericQuery(request, 'per_page') : undefined
   const queryPage = request ? readNumericQuery(request, 'page') : undefined
 
   // perPage: explicit > query > default. Clamp the query-sourced value
-  // (untrusted) but trust the explicit value.
-  const perPage = perPageArg !== undefined
-    ? Math.max(1, Math.floor(perPageArg))
-    : Math.min(DEFAULT_MAX_PER_PAGE, Math.max(1, queryPerPage ?? DEFAULT_PER_PAGE))
+  // (untrusted) but trust a finite explicit value (capped at MAX_SAFE_INTEGER).
+  const perPage = perPageArg !== undefined && Number.isFinite(perPageArg)
+    ? clampFiniteInt(perPageArg, 1, Number.MAX_SAFE_INTEGER)
+    : clampFiniteInt(queryPerPage ?? DEFAULT_PER_PAGE, 1, DEFAULT_MAX_PER_PAGE)
 
-  // page: explicit > query > default. Both sources clamped >= 1.
-  const page = Math.max(1, Math.floor(pageArg ?? queryPage ?? 1))
+  // page: explicit > query > default. Both sources clamped to finite >= 1.
+  const rawPage = pageArg !== undefined && Number.isFinite(pageArg)
+    ? pageArg
+    : (queryPage ?? 1)
+  const page = clampFiniteInt(rawPage, 1, Number.MAX_SAFE_INTEGER)
 
   return { perPage, page }
 }
@@ -89,9 +99,9 @@ export function resolveCursorArgs(
   const queryCursor = request ? readStringQuery(request, 'cursor') : undefined
   const queryPerPage = request ? readNumericQuery(request, 'per_page') : undefined
 
-  const perPage = perPageArg !== undefined
-    ? Math.max(1, Math.floor(perPageArg))
-    : Math.min(DEFAULT_MAX_PER_PAGE, Math.max(1, queryPerPage ?? DEFAULT_PER_PAGE))
+  const perPage = perPageArg !== undefined && Number.isFinite(perPageArg)
+    ? clampFiniteInt(perPageArg, 1, Number.MAX_SAFE_INTEGER)
+    : clampFiniteInt(queryPerPage ?? DEFAULT_PER_PAGE, 1, DEFAULT_MAX_PER_PAGE)
 
   // Explicit > query > null. Both sources go through parseCursor so the
   // app code can pass either the wire format (string) or the native form
@@ -161,7 +171,7 @@ export function enrichPaginatorUrls(
   })()
   if (!url) return paginator
 
-  const path = url.pathname
+  const path = url.pathname.replace(/^\/{2,}/, '/')
   paginator.path = path
 
   // Cursor paginator: only prev / next URLs (no page numbers, no first / last).
@@ -210,7 +220,8 @@ function buildUrl(base: URL, overrides: Record<string, string | number>): string
   const out = new URL(base.toString())
   for (const [key, value] of Object.entries(overrides))
     out.searchParams.set(key, String(value))
-  return `${out.pathname}${out.search}`
+  const safePath = out.pathname.replace(/^\/{2,}/, '/')
+  return `${safePath}${out.search}`
 }
 
 /**
@@ -246,7 +257,7 @@ function lazyGetCurrentRequest(): { url: string, query?: Record<string, string |
 
 function readNumericQuery(request: { query?: Record<string, string | string[] | undefined> }, key: string): number | undefined {
   const raw = readStringQuery(request, key)
-  if (raw === undefined) return undefined
+  if (raw === undefined || raw.trim() === '') return undefined
   const n = Number(raw)
   return Number.isFinite(n) ? n : undefined
 }

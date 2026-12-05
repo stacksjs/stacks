@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, extname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 
@@ -100,9 +100,21 @@ function walkFiles(
 
   const results: string[] = []
   const stack: string[] = [dir]
+  const visitedDirs = new Set<string>()
 
   while (stack.length > 0) {
     const current = stack.pop()!
+    let canonicalCurrent: string
+    try {
+      canonicalCurrent = realpathSync(current)
+    }
+    catch {
+      continue
+    }
+    if (visitedDirs.has(canonicalCurrent))
+      continue
+    visitedDirs.add(canonicalCurrent)
+
     let entries: string[]
     try {
       entries = readdirSync(current)
@@ -190,13 +202,17 @@ function discoverPackages(rootDir: string): CodebasePackageInfo[] {
       if (!existsSync(pkgJsonPath))
         continue
       try {
+        if (!statSync(pkgJsonPath).isFile())
+          continue
         const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
-          name?: string
-          version?: string
-          scripts?: Record<string, string>
-        }
+          name?: unknown
+          version?: unknown
+          scripts?: Record<string, unknown>
+        } | null
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+          continue
         found.push({
-          name: parsed.name || child,
+          name: typeof parsed.name === 'string' && parsed.name.length > 0 ? parsed.name : child,
           ...(typeof parsed.version === 'string' ? { version: parsed.version } : {}),
           path: relative(rootDir, pkgDir),
           hasBuildScript: Boolean(parsed.scripts && typeof parsed.scripts.build === 'string'),
@@ -251,7 +267,7 @@ export function inspectCodebase(
     totalFiles++
     totalLines += lines
     totalBytes += bytes
-    const bucket = byExtension[ext] ?? { files: 0, lines: 0, bytes: 0 }
+    const bucket = Object.hasOwn(byExtension, ext) ? byExtension[ext]! : { files: 0, lines: 0, bytes: 0 }
     bucket.files++
     bucket.lines += lines
     bucket.bytes += bytes

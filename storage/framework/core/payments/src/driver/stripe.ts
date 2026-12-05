@@ -95,9 +95,14 @@ const STRIPE_DECIMAL_SHIFT: Readonly<Record<string, number>> = { isk: 2, ugx: 2,
  * express, such as a fraction of an ariary, rather than charging a rounded one.
  */
 export function toStripeAmount(money: Money): number {
+  assertMoney(money)
   const shift = STRIPE_DECIMAL_SHIFT[money.currency.toLowerCase()] ?? 0
-  if (shift >= 0)
-    return money.amount * 10 ** shift
+  if (shift >= 0) {
+    const scaled = money.amount * 10 ** shift
+    if (!Number.isSafeInteger(scaled))
+      throw new RangeError(`Stripe amount overflows safe integer precision: ${money.amount} ${money.currency.toUpperCase()}`)
+    return scaled
+  }
   const divisor = 10 ** -shift
   if (money.amount % divisor !== 0)
     throw new TypeError(`Stripe charges whole ${money.currency.toUpperCase()} only, and ${money.amount} minor units is ${money.amount / divisor} ${money.currency.toUpperCase()}.`)
@@ -112,10 +117,12 @@ export function fromStripeAmount(amount: number, currency: string): Money {
 }
 
 export function refundedThisTime(charge: Record<string, any>, previous?: Record<string, any> | null): number | undefined {
-  if (typeof charge.amount_refunded !== 'number')
+  if (typeof charge.amount_refunded !== 'number' || !Number.isFinite(charge.amount_refunded))
     return undefined
-  const before = typeof previous?.amount_refunded === 'number' ? previous.amount_refunded : 0
-  return charge.amount_refunded - before
+  const before = typeof previous?.amount_refunded === 'number' && Number.isFinite(previous.amount_refunded)
+    ? previous.amount_refunded
+    : 0
+  return Math.max(0, charge.amount_refunded - before)
 }
 
 function refundStatus(status: string | null): RefundStatus {

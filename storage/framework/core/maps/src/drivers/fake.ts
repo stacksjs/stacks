@@ -1,4 +1,5 @@
 import type { GeocodeOptions, GeocodingDriver, GeocodingOperation, GeocodingResult, GeocodingSuggestion, LatLng, StructuredAddress, VerifiedAddress } from '../types'
+import { assertValidLatLng } from '../http'
 
 /** A place the fake driver knows. */
 export interface FakePlace {
@@ -15,7 +16,16 @@ export interface FakeGeocodingDriver extends GeocodingDriver {
   readonly calls: Array<{ operation: GeocodingOperation, input: unknown, options: GeocodeOptions }>
 }
 
-const distance = (a: LatLng, b: LatLng) => Math.hypot(a.lat - b.lat, a.lng - b.lng)
+function distance(a: LatLng, b: LatLng): number {
+  const toRad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * toRad
+  const dLng = (b.lng - a.lng) * toRad
+  const sinLat = Math.sin(dLat / 2)
+  const sinLng = Math.sin(dLng / 2)
+  const h = sinLat * sinLat + Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * sinLng * sinLng
+  // Clamp to [0, 1] so antipodal floating-point drift never yields NaN
+  return 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))))
+}
 
 /**
  * A driver that answers from a list of places, for tests: no network, every
@@ -41,6 +51,7 @@ export function fakeGeocodingDriver(places: readonly FakePlace[] = [], options: 
       return places.find(place => place.id === id)?.result ?? null
     },
     async reverse(point: LatLng, opts: GeocodeOptions) {
+      assertValidLatLng(point)
       calls.push({ operation: 'reverse', input: point, options: opts })
       return [...places].sort((a, b) => distance(a.result.center, point) - distance(b.result.center, point)).slice(0, opts.limit ?? 1).map(place => place.result)
     },

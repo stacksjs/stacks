@@ -118,19 +118,30 @@ export function resolveRedirectRules(input: RedirectConfig = {}): RedirectRules 
 
     const target = typeof rawTarget === 'string' ? { to: rawTarget } : rawTarget
     const to = String(target?.to ?? '').trim()
-    if (!to)
+    // eslint-disable-next-line no-control-regex
+    if (!to || /[\r\n\0]/.test(to))
+      continue
+
+    // Only allow relative paths (starting with `/` and not protocol-relative `//` or `/\`)
+    // or explicit http(s) URLs. Rejects `javascript:`, `data:`, `vbscript:`, etc.
+    const isHttpUrl = /^https?:\/\//i.test(to)
+    const isSafeRelative = to.startsWith('/') && !/^\/[/\\]/.test(to)
+    if (!isHttpUrl && !isSafeRelative)
       continue
 
     // A rule that redirects a path to itself is a loop, and the browser is the
     // one that finds out. Absolute targets are left alone: an off-site URL
     // that happens to end in the same path is not a loop.
-    if (!/^https?:\/\//i.test(to) && normalizePath(to) === from)
+    if (!isHttpUrl && normalizePath(to) === from)
       continue
+
+    const rawStatus = Number(target?.status)
+    const status = [301, 302, 303, 307, 308].includes(rawStatus) ? rawStatus : DEFAULT_REDIRECT_STATUS
 
     rules.set(subtree ? `${from}/*` : from, {
       from,
       to,
-      status: Number(target?.status) || DEFAULT_REDIRECT_STATUS,
+      status,
       preserveQuery: target?.preserveQuery !== false,
       subtree,
     })

@@ -115,7 +115,12 @@ export function redactQuery(params: URLSearchParams): Record<string, string | st
     const values = isSensitiveName(name)
       ? [REDACTED]
       : params.getAll(name).map(value => looksLikeSecret(value) ? REDACTED : truncate(value, 500))
-    out[name] = values.length === 1 ? values[0]! : values
+    Object.defineProperty(out, name, {
+      value: values.length === 1 ? values[0]! : values,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   return out
 }
@@ -226,9 +231,15 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
         out['...'] = `${Object.keys(source).length - limits.maxKeys} more keys`
         break
       }
-      out[key] = isSensitiveName(key)
+      const redactedVal = isSensitiveName(key)
         ? REDACTED
         : copy(safely(() => (source as Record<string, unknown>)[key]), limits, depth + 1, seen)
+      Object.defineProperty(out, key, {
+        value: redactedVal,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
     }
     return out
   }

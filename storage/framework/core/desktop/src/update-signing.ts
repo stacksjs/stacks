@@ -72,7 +72,9 @@ export function desktopUpdatesProblems(updates: DesktopUpdatesConfig, key: strin
   const errors: string[] = []
   try {
     const url = new URL(updates.feedUrl)
-    if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) errors.push(`${key}.feedUrl must be https`)
+    const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase()
+    const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(host)
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback)) errors.push(`${key}.feedUrl must be https`)
   }
   catch {
     errors.push(`${key}.feedUrl is not a URL (got ${JSON.stringify(updates.feedUrl)})`)

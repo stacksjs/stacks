@@ -161,8 +161,11 @@ export function parsePaddleSignature(header: string): { timestamp: number, signa
       continue
     const key = part.slice(0, separator).trim()
     const value = part.slice(separator + 1).trim()
-    if (key === 'ts' && /^\d+$/.test(value))
-      timestamp = Number(value)
+    if (key === 'ts' && /^\d+$/.test(value)) {
+      const parsed = Number(value)
+      if (Number.isSafeInteger(parsed))
+        timestamp = parsed
+    }
     else if (key === 'h1' && value)
       signatures.push(value)
   }
@@ -681,7 +684,7 @@ export class PaddleDriver implements PaymentDriver {
       throw new WebhookSignatureError('paddle', 'the Paddle-Signature header is not ts=...;h1=...')
 
     const tolerance = this.config.webhookTolerance ?? 5
-    if (Math.abs(this.now() / 1000 - signature.timestamp) > tolerance)
+    if (!Number.isFinite(tolerance) || tolerance < 0 || Math.abs(this.now() / 1000 - signature.timestamp) > tolerance)
       throw new WebhookSignatureError('paddle', `the signature is more than ${tolerance} seconds from now`)
 
     const expected = Buffer.from(paddleSignature(signature.timestamp, request.payload, this.config.webhookSecret))

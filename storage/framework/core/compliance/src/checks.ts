@@ -28,14 +28,14 @@ function manual(detail: string, fix: string): ComplianceFinding {
 /** A host on this machine: loopback, or a Unix socket path. */
 function isLocalHost(host: string | undefined): boolean {
   if (!host) return false
-  if (host.startsWith('/')) return true
+  if (host.startsWith('/') && !host.startsWith('//')) return true
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
-  return bare === 'localhost' || bare === '::1' || /^127\.\d+\.\d+\.\d+$/.test(bare)
-}
-
-function hostOf(url: string): string | undefined {
-  try { return new URL(url).hostname }
-  catch { return undefined }
+  if (bare === 'localhost' || bare === '::1') return true
+  const parts = bare.split('.')
+  if (parts.length === 4 && parts[0] === '127') {
+    return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+  }
+  return false
 }
 
 /** A daily backup, with two hours for a slow dump or a late check. */
@@ -64,11 +64,14 @@ function databaseTls(database: ComplianceInputs['database']): ComplianceFinding 
     case 'turso':
     case 'dynamodb': {
       const url = database.url ?? ''
-      const scheme = url.split(':')[0]?.toLowerCase()
       const name = database.driver === 'turso' ? 'Turso' : 'DynamoDB'
       if (database.driver === 'dynamodb' && !url) return pass('DynamoDB is reached over the AWS SDK, which uses HTTPS.')
-      if (scheme === 'https' || scheme === 'wss' || scheme === 'libsql') return pass(`${name} is reached over TLS (${scheme}://).`)
-      if (isLocalHost(hostOf(url))) return pass(`${name} is on this host (${url}), so the connection does not cross the network.`)
+      let parsed: URL | undefined
+      try { parsed = new URL(url) }
+      catch { parsed = undefined }
+      const scheme = parsed?.protocol.replace(/:$/, '').toLowerCase()
+      if (parsed && parsed.hostname && (scheme === 'https' || scheme === 'wss' || scheme === 'libsql')) return pass(`${name} is reached over TLS (${scheme}://).`)
+      if (isLocalHost(parsed?.hostname)) return pass(`${name} is on this host (${url}), so the connection does not cross the network.`)
       return fail(`${name} is reached at ${url || 'an unset address'}, which is not TLS.`, `Point ${database.driver === 'turso' ? 'TURSO_DATABASE_URL' : 'the DynamoDB endpoint'} at an https:// (or libsql://) address.`)
     }
     default:
@@ -85,10 +88,10 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     hipaa: ['164.312(a)(2)(iv)'],
     run: ({ app }) => {
       const key = app.key.trim()
-      const body = key.startsWith('base64:') ? key.slice(7) : key
+      const body = /^base64:/i.test(key) ? key.slice(7).trim() : key
       // The key is never quoted: this output goes to terminals and CI logs.
       if (!key) return fail('APP_KEY is not set, so encryption, sealed secrets and signed cookies have no key.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
-      if (PLACEHOLDER_KEYS.has(key.toLowerCase()) || body.length < 32) return fail('APP_KEY is a placeholder or shorter than 32 characters.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
+      if (PLACEHOLDER_KEYS.has(key.toLowerCase()) || PLACEHOLDER_KEYS.has(body.toLowerCase()) || body.length < 32) return fail('APP_KEY is a placeholder or shorter than 32 characters.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
       return pass('APP_KEY is set and at least 32 characters long.')
     },
   },
@@ -146,7 +149,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Idle sessions sign out automatically',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iii)'],
-    run: ({ auth }) => auth.idleTimeoutMs > 0
+    run: ({ auth }) => Number.isFinite(auth.idleTimeoutMs) && auth.idleTimeoutMs > 0
       ? pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
       : fail('`auth.idleTimeout` is not set, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds: `15 * 60_000` is 15 minutes.'),
   },
@@ -220,9 +223,11 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         )
       }
       const what = `${last.file}, ${last.tables} tables and ${last.rows} rows${last.encrypted ? ', encrypted' : ''}`
-      if (last.ageHours > BACKUP_MAX_AGE_HOURS) {
+      if (!Number.isFinite(last.ageHours) || last.ageHours > BACKUP_MAX_AGE_HOURS) {
         return fail(
-          `The newest dump is ${Math.floor(last.ageHours / 24)} days and ${Math.round(last.ageHours % 24)} hours old: ${what}.`,
+          Number.isFinite(last.ageHours)
+            ? `The newest dump is ${Math.floor(last.ageHours / 24)} days and ${Math.round(last.ageHours % 24)} hours old: ${what}.`
+            : `The newest dump has an invalid age: ${what}.`,
           'Check that the scheduler runs on this server, and take one now with `buddy db:backup`.',
         )
       }
@@ -240,8 +245,13 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (!test) return manual(`No restore-test receipt is in ${backup.dir}/receipts.`, fix)
       if (!test.passed)
         return fail(`The last restore test, ${test.ageDays} days ago, failed: ${test.problems[0] ?? 'see its receipt'}`, `Read receipts/${test.file}, fix what it names, and run \`buddy db:restore-test\` again.`)
-      if (test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
-        return fail(`The last restore test passed ${test.ageDays} days ago, more than a month.`, fix)
+      if (!Number.isFinite(test.ageDays) || test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
+        return fail(
+          Number.isFinite(test.ageDays)
+            ? `The last restore test passed ${test.ageDays} days ago, more than a month.`
+            : 'The last restore test has an invalid age.',
+          fix,
+        )
       return pass(`The last restore test, ${test.ageDays} days ago, restored a backup into a scratch database and matched every table's row count.`)
     },
   },

@@ -154,9 +154,11 @@ function originalNameOf(file: FileLike): string | undefined {
 function extensionOf(file: FileLike): string | null {
   const name = originalNameOf(file)
   if (!name) return null
-  const idx = name.lastIndexOf('.')
-  if (idx <= 0 || idx === name.length - 1) return null
-  const ext = name.slice(idx + 1).toLowerCase()
+  const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
+  if (!base) return null
+  const idx = base.lastIndexOf('.')
+  if (idx <= 0 || idx === base.length - 1) return null
+  const ext = base.slice(idx + 1).toLowerCase()
   return /^[a-z0-9]+$/.test(ext) ? ext : null
 }
 

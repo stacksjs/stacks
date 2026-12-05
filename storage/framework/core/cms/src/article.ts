@@ -77,20 +77,34 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
   // JPEG: walk the markers to the first start-of-frame.
   if (bytes.length >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8) {
     let i = 2
-    while (i + 9 < bytes.length) {
+    while (i + 3 < bytes.length) {
       if (bytes[i] !== 0xFF) {
         i++
         continue
       }
+      // Skip 0xFF padding fill bytes before a marker byte.
+      while (i + 1 < bytes.length && bytes[i + 1] === 0xFF)
+        i++
+      if (i + 1 >= bytes.length)
+        break
       const marker = bytes[i + 1]!
-      if (marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+      if (marker === 0xD8 || marker === 0xD9 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
         i += 2
         continue
       }
+      if (i + 3 >= bytes.length)
+        break
       const length = view.getUint16(i + 2)
+      if (length < 2)
+        break
       // SOF0-SOF15, except DHT (C4), JPG (C8) and DAC (CC).
-      if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC)
-        return { width: view.getUint16(i + 7), height: view.getUint16(i + 5) }
+      if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+        if (i + 8 >= bytes.length)
+          break
+        const width = view.getUint16(i + 7)
+        const height = view.getUint16(i + 5)
+        return width > 0 && height > 0 ? { width, height } : null
+      }
       i += 2 + length
     }
   }
@@ -132,7 +146,10 @@ export function publicImageResolver(publicDir: string = join(process.cwd(), 'pub
     }
     if (!path.startsWith(root) || !existsSync(path))
       return null
-    const mtime = statSync(path).mtimeMs
+    const stat = statSync(path)
+    if (!stat.isFile())
+      return null
+    const mtime = stat.mtimeMs
     const cached = sizeCache.get(path)
     if (cached && cached.mtime === mtime)
       return cached.size

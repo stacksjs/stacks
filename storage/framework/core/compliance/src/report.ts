@@ -53,7 +53,7 @@ export function formatComplianceReport(report: ComplianceReport): string {
     : report.configured === report.profile
       ? `the profile in config/compliance.ts`
       : `config/compliance.ts sets ${STANDARD_NAMES[report.configured]}`
-  const width = Math.max(...report.checks.map(check => check.id.length))
+  const width = Math.max(0, ...report.checks.map(check => check.id.length))
   const lines = [`Checked against ${STANDARD_NAMES[report.profile]} (${why}).`, '']
 
   for (const check of report.checks) {

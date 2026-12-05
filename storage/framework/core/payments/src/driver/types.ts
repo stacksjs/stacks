@@ -393,7 +393,7 @@ export function headerOf(headers: WebhookRequest['headers'], name: string): stri
 
 /** Validate an amount before it reaches a provider: a positive whole number of minor units. */
 export function assertMoney(money: Money, label = 'amount'): void {
-  if (!Number.isInteger(money.amount) || money.amount < 0)
+  if (!Number.isSafeInteger(money.amount) || money.amount < 0)
     throw new TypeError(`${label} must be a whole number of minor units (cents), got ${money.amount}`)
   if (!/^[a-z]{3}$/i.test(money.currency))
     throw new TypeError(`${label} currency must be an ISO 4217 code, got "${money.currency}"`)

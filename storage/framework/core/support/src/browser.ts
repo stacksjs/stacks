@@ -76,6 +76,66 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
   }
 }
 
+export const DEFAULT_ALLOWED_LOADER_ORIGINS: readonly string[] = [
+  'https://hq.support',
+  'https://cdn.hq.support',
+]
+
+function normalizeAllowedOrigin(origin: string): string | null {
+  try {
+    const parsed = new URL(origin)
+    if (parsed.username || parsed.password)
+      return null
+    const isLocal = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+    if (parsed.protocol !== 'https:' && !isLocal)
+      return null
+    return parsed.origin
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * Validate a support loader module URL against an explicit origin allowlist
+ * before passing it to dynamic `import()`. Rejects `javascript:`, `data:`,
+ * `blob:`, credentials, query strings, fragments, and any untrusted origin.
+ */
+export function validateSupportLoaderUrl(
+  rawUrl: string,
+  allowedOrigins: readonly string[] = DEFAULT_ALLOWED_LOADER_ORIGINS,
+): string {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim())
+    throw new Error('Invalid support loader URL')
+
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  }
+  catch {
+    throw new Error('Invalid support loader URL')
+  }
+
+  if (url.username || url.password || url.hash || url.search || rawUrl.includes('?') || rawUrl.includes('#'))
+    throw new Error('Invalid support loader URL')
+
+  const isLocalHttp = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !isLocalHttp)
+    throw new Error('Untrusted support loader protocol')
+
+  const allowSet = new Set<string>()
+  for (const entry of allowedOrigins) {
+    const normalized = normalizeAllowedOrigin(entry)
+    if (normalized)
+      allowSet.add(normalized)
+  }
+
+  if (!allowSet.has(url.origin))
+    throw new Error(`Untrusted support loader origin: ${url.origin}`)
+
+  return url.toString()
+}
+
 export interface NativeSupportMount {
   refresh: () => Promise<void>
   shutdown: () => void
@@ -87,6 +147,8 @@ export interface NativeSupportMountOptions {
   getCsrfToken?: () => string | null | undefined
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
   load?: (url: string) => Promise<{ createSupport: (options: { container: HTMLElement, inline?: boolean }) => SupportBrowser }>
+  /** Explicit origin allowlist permitted for dynamic `loaderUrl` imports. Defaults to `DEFAULT_ALLOWED_LOADER_ORIGINS`. */
+  allowedLoaderOrigins?: readonly string[]
   events?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
   onError?: (code: 'unavailable') => void
 }
@@ -95,6 +157,7 @@ export interface NativeSupportMountOptions {
 export function mountNativeSupport(container: HTMLElement, options: NativeSupportMountOptions = {}): NativeSupportMount {
   const fetcher = options.fetch ?? globalThis.fetch
   const load = options.load ?? (async (url: string) => await import(/* @vite-ignore */ url))
+  const allowedLoaderOrigins = options.allowedLoaderOrigins ?? DEFAULT_ALLOWED_LOADER_ORIGINS
   const events = options.events ?? (typeof globalThis.addEventListener === 'function' ? globalThis : undefined)
   let active: SupportBrowser | undefined, epoch = 0, disposed = false, abort: AbortController | undefined, inFlight = false
   function clear() { epoch++; inFlight = false; abort?.abort(); active?.shutdown(); active = undefined }
@@ -114,10 +177,9 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
         const value = config as Record<string, unknown>
         if (value.enabled !== true) return
         if (typeof value.project !== 'string' || !value.project || value.sessionEndpoint !== '/api/support/session' || typeof value.endpoint !== 'string' || typeof value.loaderUrl !== 'string') throw new Error('Configuration unavailable')
-        for (const input of [value.endpoint, value.loaderUrl]) {
-          const url = new URL(input)
-          if (url.username || url.password || url.hash || url.search || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('Invalid support origin')
-        }
+        const endpointUrl = new URL(value.endpoint)
+        if (endpointUrl.username || endpointUrl.password || endpointUrl.hash || endpointUrl.search || (endpointUrl.protocol !== 'https:' && !(endpointUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpointUrl.hostname)))) throw new Error('Invalid support origin')
+        const validatedLoaderUrl = validateSupportLoaderUrl(value.loaderUrl, allowedLoaderOrigins)
         let csrfToken = options.getCsrfToken?.()
         if (!csrfToken) {
           const csrfResponse = await fetcher('/api/csrf-token', init)
@@ -133,7 +195,7 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
         const session = await sessionResponse.json() as { token?: unknown }
         if (typeof session.token !== 'string' || !session.token) throw new Error('Session unavailable')
         if (disposed || current !== epoch) return
-        const module = await load(value.loaderUrl)
+        const module = await load(validatedLoaderUrl)
         if (disposed || current !== epoch) return
         const next = module.createSupport({ container, inline: false })
         active = next

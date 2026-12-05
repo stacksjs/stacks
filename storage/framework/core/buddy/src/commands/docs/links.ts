@@ -161,7 +161,7 @@ export function isFileCaseExact(path: string, from: string = root): boolean {
   const relativePath = relative(from, path)
 
   // Outside the tree we walk (shouldn't happen for docs links) — fall back.
-  if (relativePath.startsWith('..'))
+  if (relativePath.split(sep)[0] === '..' || isAbsolute(relativePath))
     return existsSync(path) && statSync(path).isFile()
 
   let dir = from
@@ -213,19 +213,32 @@ export function extractLinks(content: string): Array<{ target: string, line: num
   // while preserving newlines so reported line numbers stay accurate.
   const withoutComments = content.replace(/<!--[\s\S]*?-->/g, match => match.replace(/[^\n]/g, ' '))
   const lines = withoutComments.split('\n')
-  let inFence = false
+  let fenceChar: '`' | '~' | null = null
+  let fenceLen = 0
 
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]!
-    if (/^\s*(```|~~~)/.test(raw)) {
-      inFence = !inFence
-      continue
+    const fenceMatch = raw.match(/^\s*(`{3,}|~{3,})(.*)$/)
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!
+      const ch = marker[0] as '`' | '~'
+      const trailing = fenceMatch[2]!.trim()
+      if (fenceChar === null) {
+        fenceChar = ch
+        fenceLen = marker.length
+        continue
+      }
+      if (ch === fenceChar && marker.length >= fenceLen && trailing === '') {
+        fenceChar = null
+        fenceLen = 0
+        continue
+      }
     }
-    if (inFence)
+    if (fenceChar !== null)
       continue
 
-    // Drop inline code spans so `[x](y)` inside backticks isn't treated as a link.
-    const line = raw.replace(/`[^`]*`/g, '')
+    // Drop inline code spans (including multi-backtick spans) so `[x](y)` inside backticks isn't treated as a link.
+    const line = raw.replace(/(`+)[\s\S]*?\1/g, '')
     for (const match of line.matchAll(INLINE_LINK)) {
       let target = match[1]!.trim()
       // Strip an optional link title: [text](/path "Title").
@@ -290,7 +303,7 @@ export function resolveCandidates(target: string, fileDir: string, docsRoot: str
     // non-markdown file extension inside `docsRoot`.
     if (/\.\w+$/.test(clean) && !clean.endsWith('.md')) {
       const rel = relative(docsRoot, resolved)
-      if (rel && !rel.startsWith('..') && !isAbsolute(rel) && rel !== 'public' && !rel.startsWith(`public${sep}`))
+      if (rel && rel.split(sep)[0] !== '..' && !isAbsolute(rel) && rel !== 'public' && !rel.startsWith(`public${sep}`))
         candidates.push(...candidatesUnder(join(docsRoot, 'public', rel), clean, true))
     }
 

@@ -81,9 +81,18 @@ function resolveRef(
   rootSpec: OpenApiSpecLike | undefined,
 ): Record<string, unknown> | undefined {
   if (!rootSpec || !ref.startsWith('#/')) return undefined
-  const parts = decodeURIComponent(ref.slice(2))
+  const parts = ref.slice(2)
     .split('/')
-    .map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .map((part) => {
+      let decoded = part
+      try {
+        decoded = decodeURIComponent(part)
+      }
+      catch {
+        // Invalid percent-encoding: fall back to raw segment so lookup fails cleanly.
+      }
+      return decoded.replace(/~1/g, '/').replace(/~0/g, '~')
+    })
 
   let current: unknown = rootSpec
   for (const part of parts) {
@@ -129,8 +138,9 @@ function validateInternal(
   rootSpec: OpenApiSpecLike | undefined,
   path: string,
   visitedRefs: ReadonlySet<string>,
+  depth = 0,
 ): OpenApiValidationError[] {
-  if (!rawSchema || typeof rawSchema !== 'object') return []
+  if (!rawSchema || typeof rawSchema !== 'object' || depth > 64) return []
 
   // Resolve `$ref` chains (also supports OpenAPI 3.1 sibling keywords alongside `$ref`)
   let schema = rawSchema
@@ -313,7 +323,7 @@ function validateInternal(
       }
       if (schema.items && typeof schema.items === 'object') {
         for (let i = 0; i < value.length; i++) {
-          errors.push(...validateInternal(value[i], schema.items, rootSpec, `${path}[${i}]`, nextVisited))
+          errors.push(...validateInternal(value[i], schema.items, rootSpec, `${path}[${i}]`, new Set(), depth + 1))
         }
       }
     }
@@ -338,7 +348,7 @@ function validateInternal(
       const props = schema.properties ?? {}
       for (const [propKey, propSchema] of Object.entries(props)) {
         if (Object.hasOwn(record, propKey) && record[propKey] !== undefined) {
-          errors.push(...validateInternal(record[propKey], propSchema, rootSpec, `${path}.${propKey}`, nextVisited))
+          errors.push(...validateInternal(record[propKey], propSchema, rootSpec, `${path}.${propKey}`, new Set(), depth + 1))
         }
       }
 
@@ -353,7 +363,7 @@ function validateInternal(
           }
           else if (typeof schema.additionalProperties === 'object') {
             errors.push(
-              ...validateInternal(record[key], schema.additionalProperties, rootSpec, `${path}.${key}`, nextVisited),
+              ...validateInternal(record[key], schema.additionalProperties, rootSpec, `${path}.${key}`, new Set(), depth + 1),
             )
           }
         }
@@ -364,13 +374,13 @@ function validateInternal(
   // Composition: `allOf`
   if (Array.isArray(schema.allOf)) {
     for (const sub of schema.allOf) {
-      errors.push(...validateInternal(value, sub, rootSpec, path, nextVisited))
+      errors.push(...validateInternal(value, sub, rootSpec, path, nextVisited, depth))
     }
   }
 
   // Composition: `anyOf`
   if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
-    const branchErrors = schema.anyOf.map(sub => validateInternal(value, sub, rootSpec, path, nextVisited))
+    const branchErrors = schema.anyOf.map(sub => validateInternal(value, sub, rootSpec, path, nextVisited, depth))
     const anyPassed = branchErrors.some(errs => errs.length === 0)
     if (!anyPassed) {
       errors.push({
@@ -382,7 +392,7 @@ function validateInternal(
 
   // Composition: `oneOf`
   if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    const passedCount = schema.oneOf.filter(sub => validateInternal(value, sub, rootSpec, path, nextVisited).length === 0).length
+    const passedCount = schema.oneOf.filter(sub => validateInternal(value, sub, rootSpec, path, nextVisited, depth).length === 0).length
     if (passedCount !== 1) {
       errors.push({
         path,

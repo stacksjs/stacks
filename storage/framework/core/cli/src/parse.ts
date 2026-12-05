@@ -7,15 +7,17 @@ interface ParsedArgv {
   }
 }
 
+const FORBIDDEN_OPTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function isLongOption(arg?: string): boolean {
-  if (!arg)
+  if (!arg || arg === '--')
     return false
 
   return arg.startsWith('--')
 }
 
 function isShortOption(arg: string): boolean {
-  return arg.startsWith('-') && !isLongOption(arg)
+  return arg.length > 1 && arg.startsWith('-') && !arg.startsWith('--')
 }
 
 function parseValue(value: string, coerceValues = true): string | boolean | number {
@@ -26,9 +28,12 @@ function parseValue(value: string, coerceValues = true): string | boolean | numb
   if (value === 'false')
     return false
 
-  const numberValue = Number.parseFloat(value)
-  if (!Number.isNaN(numberValue))
-    return numberValue
+  const trimmed = value.trim()
+  if (/^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+    const numberValue = Number(trimmed)
+    if (Number.isFinite(numberValue))
+      return numberValue
+  }
 
   return value.replace(/"/g, '')
 }
@@ -42,15 +47,20 @@ function parseLongOption(
 ): number {
   const [key, ...parts] = arg.slice(2).split('=')
   const value = parts.length ? parts.join('=') : undefined
+  if (!key || FORBIDDEN_OPTION_KEYS.has(key)) {
+    if (value === undefined && index + 1 < argv.length && !argv[index + 1]?.startsWith('-'))
+      return index + 1
+    return index
+  }
   if (value !== undefined) {
-    options[key as string] = parseValue(value, coerceValues)
+    options[key] = parseValue(value, coerceValues)
   }
   else if (index + 1 < argv.length && !argv[index + 1]?.startsWith('-')) {
-    options[key as string] = argv[index + 1] as string
+    options[key] = argv[index + 1] as string
     index++
   }
   else {
-    options[key as string] = true
+    options[key] = true
   }
   return index
 }
@@ -99,6 +109,10 @@ export function parseArgv(argv?: string[], config: { coerceValues?: boolean } = 
     const arg = argv[i]
     if (!arg)
       continue
+    if (arg === '--') {
+      args.push(...argv.slice(i + 1))
+      break
+    }
     if (isLongOption(arg))
       i = parseLongOption(arg, argv, i, options, config.coerceValues !== false)
     else if (isShortOption(arg))
@@ -130,12 +144,19 @@ export function parseOptions(options?: CliOptions): CliOptions {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
+    if (arg === '--')
+      break
     if (arg?.startsWith('--')) {
       const key = arg.substring(2) // remove the --
       const camelCaseKey = key.replace(
         /-([a-z])/gi,
         g => (g[1] ? g[1].toUpperCase() : ''), // convert kebab-case to camelCase
       )
+      if (!camelCaseKey || FORBIDDEN_OPTION_KEYS.has(camelCaseKey) || FORBIDDEN_OPTION_KEYS.has(key)) {
+        if (i + 1 < args.length && !args?.[i + 1]?.startsWith('--'))
+          i++
+        continue
+      }
 
       if (i + 1 < args.length && !args?.[i + 1]?.startsWith('--')) {
         // if the next arg exists and is not an option

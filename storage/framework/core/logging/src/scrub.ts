@@ -89,7 +89,13 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
   const checkCustom = (patterns: readonly ScrubPattern[]): boolean => {
     for (const pattern of patterns) {
       if (pattern instanceof RegExp) {
-        if (pattern.test(key) || pattern.test(normalized))
+        if (pattern.global || pattern.sticky)
+          pattern.lastIndex = 0
+        if (pattern.test(key))
+          return true
+        if (pattern.global || pattern.sticky)
+          pattern.lastIndex = 0
+        if (pattern.test(normalized))
           return true
       }
       else if (typeof pattern === 'string' && pattern.length > 0) {
@@ -112,27 +118,31 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
 
 function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions): Error {
   const keys = Object.keys(err)
-  if (keys.length === 0)
+  const hasCause = err.cause !== undefined
+  if (keys.length === 0 && !hasCause)
     return err
 
   const replacement = options.replacement ?? REDACTED_VALUE
-  let hasSensitive = false
-  for (const key of keys) {
-    if (isSensitiveKey(key, options.extraKeys)) {
-      hasSensitive = true
-      break
-    }
-    const val = (err as unknown as Record<string, unknown>)[key]
-    if (val && typeof val === 'object') {
-      hasSensitive = true
-      break
+  let hasSensitive = hasCause && typeof err.cause === 'object' && err.cause !== null
+  if (!hasSensitive) {
+    for (const key of keys) {
+      if (isSensitiveKey(key, options.extraKeys)) {
+        hasSensitive = true
+        break
+      }
+      const val = (err as unknown as Record<string, unknown>)[key]
+      if (val && typeof val === 'object') {
+        hasSensitive = true
+        break
+      }
     }
   }
 
   if (!hasSensitive)
     return err
 
-  const cloned = new Error(err.message, err.cause !== undefined ? { cause: err.cause } : undefined)
+  const scrubbedCause = hasCause ? scrubInner(err.cause, seen, options) : undefined
+  const cloned = new Error(err.message, hasCause ? { cause: scrubbedCause } : undefined)
   cloned.name = err.name
   if (err.stack)
     cloned.stack = err.stack

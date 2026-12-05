@@ -1,5 +1,18 @@
 import type { FieldConditions, FormFieldDefinition } from './types'
 
+function toNumericOperand(value: unknown): number | null {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? value : null
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed)
+      return null
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
 /**
  * Evaluate one field's visibility rules against the submitted values.
  * No conditions = visible. The same function runs client-side for UX and
@@ -18,8 +31,16 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
       case 'eq': return String(actual ?? '') === String(rule.value ?? '')
       case 'neq': return String(actual ?? '') !== String(rule.value ?? '')
       case 'contains': return String(actual ?? '').includes(String(rule.value ?? ''))
-      case 'gt': return actual !== undefined && actual !== null && typeof actual !== 'boolean' && (typeof actual !== 'string' || actual.trim() !== '') && Number(actual) > Number(rule.value)
-      case 'lt': return actual !== undefined && actual !== null && typeof actual !== 'boolean' && (typeof actual !== 'string' || actual.trim() !== '') && Number(actual) < Number(rule.value)
+      case 'gt': {
+        const left = toNumericOperand(actual)
+        const right = toNumericOperand(rule.value)
+        return left !== null && right !== null && left > right
+      }
+      case 'lt': {
+        const left = toNumericOperand(actual)
+        const right = toNumericOperand(rule.value)
+        return left !== null && right !== null && left < right
+      }
       case 'empty': return actual === undefined || actual === null || String(actual) === ''
       case 'not_empty': return actual !== undefined && actual !== null && String(actual) !== ''
       default: return false

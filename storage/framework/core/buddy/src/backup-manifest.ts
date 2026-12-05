@@ -113,7 +113,7 @@ function mysqlName(text: string): { name: string, bytes: number } | null {
 export class DumpRowCounter {
   private carry: Buffer[] = []
   private copying: string | null = null
-  private readonly tables: TableCounts = {}
+  private readonly tables: TableCounts = Object.create(null)
 
   constructor(private readonly engine: Exclude<BackupEngine, 'sqlite'>) {}
 
@@ -154,6 +154,8 @@ export class DumpRowCounter {
   }
 
   private line(data: Buffer, start: number, end: number): void {
+    if (end > start && data[end - 1] === 0x0D)
+      end--
     if (this.engine === 'postgres')
       this.postgresLine(data, start, end)
     else
@@ -312,8 +314,8 @@ export async function readBackupManifest(dump: string): Promise<BackupManifest |
   const counts = manifest?.tables
   if (manifest?.version !== 1
     || typeof manifest.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.sha256)
-    || typeof manifest.bytes !== 'number'
-    || !counts || typeof counts !== 'object'
+    || typeof manifest.bytes !== 'number' || !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 0
+    || !counts || typeof counts !== 'object' || Array.isArray(counts)
     || !Object.values(counts).every(count => Number.isInteger(count) && (count as number) >= 0))
     throw new Error(`${path} is not a backup manifest this version of Stacks can read.`)
   return manifest as BackupManifest
@@ -326,13 +328,13 @@ export async function readBackupManifest(dump: string): Promise<BackupManifest |
 export function compareRowCounts(expected: TableCounts, restored: TableCounts): string[] {
   const differences: string[] = []
   for (const name of Object.keys(expected).sort()) {
-    if (!(name in restored))
+    if (!Object.hasOwn(restored, name))
       differences.push(`${name}: ${expected[name]} rows in the backup, and no such table after the restore.`)
     else if (restored[name] !== expected[name])
       differences.push(`${name}: ${expected[name]} rows in the backup, ${restored[name]} after the restore.`)
   }
   for (const name of Object.keys(restored).sort()) {
-    if (!(name in expected))
+    if (!Object.hasOwn(expected, name))
       differences.push(`${name}: not in the backup, and ${restored[name]} rows after the restore.`)
   }
   return differences

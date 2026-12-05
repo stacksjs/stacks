@@ -129,6 +129,8 @@ export async function getRatesByZone(zoneId: number): Promise<ShippingRateJsonRe
  * @returns Matching shipping rate or undefined
  */
 export async function getRateByWeightAndZone(weight: number, zoneId: number): Promise<ShippingRateJsonResponse | undefined> {
+  if (!Number.isFinite(weight) || weight < 0)
+    return undefined
   try {
     const rate = await db
       .selectFrom('shipping_rates')
@@ -176,27 +178,39 @@ export interface ShippingAddress {
  * can override by replacing this function via the package facade.
  */
 export async function resolveZoneForAddress(address: ShippingAddress): Promise<number | null> {
-  if (!address?.countryCode) return null
+  const countryCode = address?.countryCode?.trim()
+  if (!countryCode || /[%_]/.test(countryCode)) return null
   try {
-    // Pull every active zone that mentions the country and pick the
-    // most-specific match in memory. The fan-out is bounded (most
-    // stores have <100 zones) so the in-memory pass is cheap.
+    // Pull every active zone that mentions the country and verify exact token
+    // match in memory (SQL LIKE alone lets 'US' match 'AUS' or '%' match all).
     const zones = await db
       .selectFrom('shipping_zones')
       .selectAll()
-      .where('countries', 'like', `%${address.countryCode}%`)
+      .where('countries', 'like', `%${countryCode}%`)
       .where('status', '=', 'active')
-      .execute() as Array<{ id: number, regions?: string | null, postal_codes?: string | null }>
+      .execute() as Array<{ id: number, countries?: string | null, regions?: string | null, postal_codes?: string | null }>
 
     if (zones.length === 0) return null
 
     // Specificity scoring: postal match > region match > country-only.
+    // A zone that declares regions or postal_codes only covers matching addresses.
     let best: { id: number, score: number } | null = null
     for (const zone of zones) {
+      if (!zone.countries || !includesToken(zone.countries, countryCode))
+        continue
+
+      const hasRegions = Boolean(zone.regions && zone.regions.trim())
+      const hasPostals = Boolean(zone.postal_codes && zone.postal_codes.trim())
+
+      if (hasRegions && (!address.region || !includesToken(zone.regions!, address.region)))
+        continue
+      if (hasPostals && (!address.postalCode || !includesToken(zone.postal_codes!, address.postalCode)))
+        continue
+
       let score = 1 // country-only baseline
-      if (address.region && zone.regions && includesToken(zone.regions, address.region))
+      if (hasRegions)
         score = 2
-      if (address.postalCode && zone.postal_codes && includesToken(zone.postal_codes, address.postalCode))
+      if (hasPostals)
         score = 3
       if (!best || score > best.score)
         best = { id: zone.id, score }

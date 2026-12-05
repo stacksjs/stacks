@@ -129,7 +129,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
   async get(sid: string): Promise<SessionData | null> {
     const stored = await this.inner.get(sid)
     if (!stored) return null
-    return this.unwrap(stored)
+    return this.unwrap(stored, sid)
   }
 
   destroy(sid: string): Promise<void> {
@@ -140,7 +140,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
     const wrapped = await this.inner.all?.() ?? {}
     const out: Record<string, SessionData> = {}
     for (const [sid, envelope] of Object.entries(wrapped)) {
-      const decrypted = await this.unwrap(envelope)
+      const decrypted = await this.unwrap(envelope, sid)
       if (decrypted) out[sid] = decrypted
     }
     return out
@@ -165,9 +165,11 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
   private async wrap(sid: string, session: SessionData): Promise<EncryptedEnvelope> {
     // Don't encrypt the `id` field — middleware reads it back without
     // decrypting (for SID-match) and the value is already in the URL/cookie.
+    // Bind the ciphertext to `sid` inside the authenticated payload so an
+    // envelope cannot be transplanted into another session's key slot.
     const { id, ...rest } = session
     const { encrypt } = await loadSecurityModule()
-    const ciphertext = await encrypt(JSON.stringify(rest), this.opts.appKey)
+    const ciphertext = await encrypt(JSON.stringify({ ...rest, __stacks_sid: sid }), this.opts.appKey)
     return {
       _enc: true,
       id: id ?? sid,
@@ -179,9 +181,10 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
    * Inverse of `wrap`. Rejects non-encrypted entries (lacking `_enc: true`)
    * as `null` by default to prevent silent downgrade attacks, unless
    * `allowPlaintextFallback: true` is explicitly configured for migration.
-   * Also returns `null` if decrypt fails (corrupted ciphertext or rotated key).
+   * Also returns `null` if decrypt fails (corrupted ciphertext, rotated key,
+   * or SID mismatch from a cross-session ciphertext swap).
    */
-  private async unwrap(stored: unknown): Promise<SessionData | null> {
+  private async unwrap(stored: unknown, expectedSid?: string): Promise<SessionData | null> {
     if (!stored || typeof stored !== 'object') return null
     const candidate = stored as Partial<EncryptedEnvelope> & SessionData
 
@@ -189,7 +192,13 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
       try {
         const { decrypt } = await loadSecurityModule()
         const decrypted = await decrypt(candidate.data, this.opts.appKey)
-        const parsed = JSON.parse(decrypted) as SessionData
+        const parsed = JSON.parse(decrypted) as SessionData & { __stacks_sid?: string }
+        if (!parsed || typeof parsed !== 'object') return null
+        if (parsed.__stacks_sid !== undefined) {
+          if (expectedSid !== undefined && parsed.__stacks_sid !== expectedSid)
+            return null
+          delete parsed.__stacks_sid
+        }
         if (candidate.id !== undefined) parsed.id = candidate.id
         return parsed
       }

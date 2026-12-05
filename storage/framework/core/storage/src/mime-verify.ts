@@ -76,8 +76,8 @@ export function detectMimeFromMagicBytes(bytes: Uint8Array | ArrayBuffer): strin
     return 'application/pdf'
 
   // ZIP / OOXML / EPUB: PK\3\4 (or PK\5\6 for empty archive)
-  if (view[0] === 0x50 && view[1] === 0x4B && (view[2] === 0x03 || view[2] === 0x05)
-    && (view[3] === 0x04 || view[3] === 0x06))
+  if (view[0] === 0x50 && view[1] === 0x4B
+    && ((view[2] === 0x03 && view[3] === 0x04) || (view[2] === 0x05 && view[3] === 0x06)))
     return 'application/zip'
 
   // ISO Base Media File Format (MP4, MOV, HEIC, AVIF) — `ftyp` brand
@@ -99,8 +99,12 @@ export function detectMimeFromMagicBytes(bytes: Uint8Array | ArrayBuffer): strin
   if (view[0] === 0x49 && view[1] === 0x44 && view[2] === 0x33)
     return 'audio/mpeg'
 
-  // MP3 without ID3 tag: sync byte FF + (E0–FF) for the next byte
-  if (view[0] === 0xFF && (view[1] ?? 0) >= 0xE0)
+  // MP3 without ID3 tag: 11-bit frame sync (FF E0–FF) with valid MPEG version (!= 01)
+  // and layer (!= 00), excluding UTF-16LE BOM (FF FE xx 00) and all-ones (FF FF).
+  const b1 = view[1] ?? 0
+  if (view[0] === 0xFF && (b1 & 0xE0) === 0xE0 && b1 !== 0xFF
+    && (b1 & 0x18) !== 0x08 && (b1 & 0x06) !== 0x00
+    && !(b1 === 0xFE && view[3] === 0x00))
     return 'audio/mpeg'
 
   return null

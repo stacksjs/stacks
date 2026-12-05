@@ -27,7 +27,7 @@ export async function loadRegisteredActionResolver(directory: string): Promise<(
     throw new Error(`Invalid actions registry: ${registryPath}`)
 
   return (name) => {
-    const specifier = actions[name]
-    return specifier ? resolveModulePath(specifier, directory) : undefined
+    const specifier = Object.hasOwn(actions, name) ? actions[name] : undefined
+    return typeof specifier === 'string' && specifier ? resolveModulePath(specifier, directory) : undefined
   }
 }

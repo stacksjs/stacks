@@ -185,6 +185,22 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
 
   const isRoot = (input.slug ?? current.slug) === '/'
   const nextParentId = input.parentId !== undefined ? input.parentId : current.parent_id
+  if (!isRoot && nextParentId != null) {
+    let cursor: number | null = nextParentId
+    const visited = new Set<number>([pageId])
+    while (cursor != null) {
+      if (visited.has(cursor))
+        throw new PageDocumentError('A page cannot be its own ancestor')
+      visited.add(cursor)
+      const ancestor = await db
+        .selectFrom('pages')
+        .where('id', '=', cursor)
+        .where('site_id', '=', siteId)
+        .select(['parent_id'])
+        .executeTakeFirst() as { parent_id: number | null } | undefined
+      cursor = ancestor?.parent_id ?? null
+    }
+  }
   const base = isRoot ? '' : await parentPath(db, siteId, nextParentId)
   const requestedSlug = input.slug || current.slug || input.title
   const { slug, path } = isRoot

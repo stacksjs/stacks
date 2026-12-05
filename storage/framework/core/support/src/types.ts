@@ -57,6 +57,21 @@ export interface SupportMessage {
   created_at: string
 }
 
+export interface MessageQuery {
+  cursor?: string
+  limit?: number
+}
+
+export interface MessagePage {
+  messages: SupportMessage[]
+  nextCursor: string | null
+}
+
+export interface CloseConversationInput {
+  idempotencyKey: string
+  reason?: string
+}
+
 export interface SupportEvent {
   externalId: string
   event: string
@@ -70,6 +85,10 @@ export interface SupportClientOptions {
   readKey?: string
   project: string
   timeoutMs?: number
+  /** Maximum response body size in bytes. Defaults to 1 MiB (1_048_576). */
+  maxResponseBytes?: number
+  /** Allow private/internal network hostnames (disabled by default to prevent SSRF). */
+  allowPrivateHosts?: boolean
   fetch?: SupportFetch
 }
 
@@ -78,7 +97,11 @@ export interface SupportClient {
   track: (event: SupportEvent) => Promise<{ id: string, accepted: true }>
   conversations: {
     create: (input: CreateConversation) => Promise<{ conversation: ConversationSummary }>
+    get: (id: string) => Promise<{ conversation: ConversationSummary }>
     reply: (id: string, input: ReplyInput) => Promise<{ message: SupportMessage }>
+    sendMessage: (id: string, input: ReplyInput) => Promise<{ message: SupportMessage }>
+    listMessages: (id: string, query?: MessageQuery) => Promise<MessagePage>
+    close: (id: string, input: CloseConversationInput) => Promise<{ conversation: ConversationSummary }>
     list: (query?: ConversationQuery) => Promise<ConversationPage>
   }
 }

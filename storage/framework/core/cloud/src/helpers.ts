@@ -304,7 +304,12 @@ export function applyPurchaseFlags(base: PurchaseOptions, flags: Record<string, 
   for (const [flag, value] of Object.entries(flags)) {
     if (value === undefined || value === null || value === '')
       continue
-    options[REGISTRANT_FLAGS[flag] ?? flag] = value
+    if (flag === '__proto__' || flag === 'constructor' || flag === 'prototype')
+      continue
+    const targetKey = Object.hasOwn(REGISTRANT_FLAGS, flag) ? REGISTRANT_FLAGS[flag]! : flag
+    if (!Object.hasOwn(base, targetKey))
+      continue
+    options[targetKey] = value
   }
 
   for (const key of ['privacy', 'autoRenew', 'privacyAdmin', 'privacyTech', 'privacyRegistrant', 'verbose'] as const) {
@@ -953,7 +958,9 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
     const subnetsToDel = Subnets.filter((subnet: unknown) => {
       const s = subnet as Record<string, unknown>
       const tags = s.Tags as Array<Record<string, unknown>> | undefined
-      return tags?.some((tag: Record<string, unknown>) => tag.Key === 'Name' && (tag.Value as string)?.startsWith(subnetNamePattern))
+      return tags?.some((tag: Record<string, unknown>) =>
+        tag.Key === 'Name' && typeof tag.Value === 'string' && tag.Value.toLowerCase().startsWith(subnetNamePattern),
+      )
     })
 
     if (subnetsToDel.length === 0) {

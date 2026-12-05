@@ -92,15 +92,19 @@ export async function addColumnSafely(
   // added and left nullable. What SQLite does allow is adding the column NOT
   // NULL in one statement, as long as a default fills the existing rows.
   if (wire === 'sqlite') {
-    if (notNull && defaultValue === undefined) {
+    if (notNull && (defaultValue === undefined || defaultValue === null)) {
       throw new Error(
-        `Cannot add NOT NULL column ${JSON.stringify(columnName)} to ${JSON.stringify(tableName)} on SQLite without a defaultValue: `
+        `Cannot add NOT NULL column ${JSON.stringify(columnName)} to ${JSON.stringify(tableName)} on SQLite without a non-null defaultValue: `
         + 'SQLite has no ALTER COLUMN, so the constraint has to be part of the ADD COLUMN, which needs a value for the existing rows.',
       )
     }
     const notNullSql = notNull ? ' NOT NULL' : ''
     await execRaw(dbAny, `ALTER TABLE ${quote(tableName)} ADD COLUMN ${quote(columnName)} ${type}${notNullSql}${defaultSql}`)
     return
+  }
+
+  if (notNull && defaultValue === null) {
+    throw new Error(`Cannot add NOT NULL column ${JSON.stringify(columnName)} to ${JSON.stringify(tableName)} with a NULL defaultValue`)
   }
 
   // 1. Add the column as nullable + with default. Default-bearing column
@@ -180,6 +184,9 @@ export async function backfillInBatches(
   value: string | number | boolean | null,
   batchSize = 1000,
 ): Promise<void> {
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1)
+    throw new RangeError(`batchSize must be a positive safe integer (got ${String(batchSize)})`)
+
   // Filling NULLs with NULL changes nothing, and it would never finish: SQLite
   // and PostgreSQL count the rows an UPDATE matches, so every pass would match
   // the same rows again.
@@ -294,7 +301,11 @@ function quote(name: string): string {
 
 function formatDefault(value: string | number | boolean | null): string {
   if (value === null) return 'NULL'
-  if (typeof value === 'number') return String(value)
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value))
+      throw new RangeError(`Default numeric value must be finite (got ${String(value)})`)
+    return String(Object.is(value, -0) ? 0 : value)
+  }
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
   return `'${String(value).replace(/'/g, '\'\'')}'`
 }

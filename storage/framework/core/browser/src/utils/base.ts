@@ -7,6 +7,8 @@ export { toString } from '@stacksjs/strings'
 
 // export function noop() {}
 
-export async function loop(times: number, callback: any): Promise<void> {
-  Array.from({ length: times }).forEach(async (_, i) => await callback(i))
+export async function loop(times: number, callback: (index: number) => unknown): Promise<void> {
+  const count = Number.isFinite(times) ? Math.max(0, Math.floor(times)) : 0
+  for (let i = 0; i < count; i++)
+    await callback(i)
 }

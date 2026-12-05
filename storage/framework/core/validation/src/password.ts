@@ -63,6 +63,8 @@ export async function checkHibpUncompromised(
   threshold = 0,
   rangeFetcher: HibpRangeFetcher = defaultHibpRangeFetcher,
 ): Promise<boolean> {
+  if (!Number.isInteger(threshold) || threshold < 0)
+    throw new RangeError('Password uncompromised threshold must be a non-negative integer')
   const fullHash = await sha1HexUpper(password)
   const prefix = fullHash.slice(0, 5)
   const suffix = fullHash.slice(5)
@@ -239,14 +241,15 @@ export class Password implements Validator<string> {
 
     const errors: Array<{ message: string, rule: string }> = []
 
-    if (this._minLength !== undefined && value.length < this._minLength) {
+    const charLength = [...value].length
+    if (this._minLength !== undefined && charLength < this._minLength) {
       errors.push({
         message: this._customMessages.min ?? `The password must be at least ${this._minLength} characters.`,
         rule: 'min',
       })
     }
 
-    if (this._maxLength !== undefined && value.length > this._maxLength) {
+    if (this._maxLength !== undefined && charLength > this._maxLength) {
       errors.push({
         message: this._customMessages.max ?? `The password must not be greater than ${this._maxLength} characters.`,
         rule: 'max',

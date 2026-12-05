@@ -23,7 +23,8 @@ export async function chatRequest(fetcher: typeof fetch, url: string, init: Requ
     throw new ChatTransportError('Provider acknowledgement unavailable', 'unknown')
   }
   if (!response.ok) {
-    const retrySeconds = Number(response.headers.get('retry-after'))
+    const retryHeader = response.headers.get('retry-after')
+    const retrySeconds = retryHeader !== null && retryHeader.trim() !== '' ? Number(retryHeader) : Number.NaN
     throw new ChatTransportError(`Provider HTTP ${response.status}`, response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', response.status,
       response.status === 429 && Number.isFinite(retrySeconds) && retrySeconds >= 0 ? Math.min(retrySeconds * 1000, 30000) : undefined)
   }

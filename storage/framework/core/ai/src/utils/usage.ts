@@ -72,7 +72,7 @@ export function clearUsageReporters(): void {
  * propagate up to the caller.
  */
 export function recordUsage(record: UsageRecord): void {
-  for (const reporter of reporters) {
+  for (const reporter of [...reporters]) {
     try {
       const result = reporter(record)
       if (result && typeof (result as Promise<void>).then === 'function') {
@@ -94,5 +94,5 @@ export function recordUsage(record: UsageRecord): void {
  * to assert behavior without exposing the internal array.
  */
 export function listUsageReporters(): readonly UsageReporter[] {
-  return reporters
+  return [...reporters]
 }

@@ -321,8 +321,9 @@ export function scaffoldException(rawName: string, options: ScaffoldExceptionOpt
 
   let status = 500
   if (options.status !== undefined && options.status !== '') {
-    const parsed = Number.parseInt(String(options.status), 10)
-    if (!Number.isFinite(parsed) || parsed < 100 || parsed > 599)
+    const rawStatus = String(options.status).trim()
+    const parsed = /^\d+$/.test(rawStatus) ? Number(rawStatus) : Number.NaN
+    if (!Number.isInteger(parsed) || parsed < 100 || parsed > 599)
       throw new Error(`Invalid HTTP status code "${options.status}": expected an integer between 100 and 599.`)
     status = parsed
   }

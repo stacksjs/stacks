@@ -35,13 +35,13 @@ export function slugify(string: string, options: SlugifyOptions = {}): string {
     trim = true,
   } = options
 
-  const localeMap = locale ? locales[locale] || {} : {}
+  const localeMap = locale && Object.hasOwn(locales, locale) ? locales[locale]! : {}
 
-  const slug = string
-    .normalize()
-    .split('')
+  const slug = Array.from(string.normalize())
     .reduce((result, ch) => {
-      let appendChar = localeMap[ch] ?? charMap[ch] ?? ch
+      let appendChar = (Object.hasOwn(localeMap, ch) ? localeMap[ch] : undefined)
+        ?? (Object.hasOwn(charMap, ch) ? charMap[ch] : undefined)
+        ?? ch
       // Any dash separates words, as in ts-slug: the em dash was removed, so
       // "Rock—Paper" slugged to "rockpaper" (stacksjs/stacks#3112).
       appendChar = appendChar === replacement || DASH.test(ch) ? ' ' : appendChar
@@ -51,7 +51,7 @@ export function slugify(string: string, options: SlugifyOptions = {}): string {
 
   const strictSlug = strict ? slug.replace(/[^A-Z0-9\s]/gi, '') : slug
   const trimmedSlug = trim ? strictSlug.trim() : strictSlug
-  const finalSlug = trimmedSlug.replace(/\s+/g, replacement)
+  const finalSlug = trimmedSlug.replace(/\s+/g, () => replacement)
 
   return lower ? finalSlug.toLowerCase() : finalSlug
 }

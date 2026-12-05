@@ -103,17 +103,19 @@ function applyWildcardTarget(toTemplate: string, captured: string): string {
 
   let replaced = toTemplate
   if (replaced.includes('*')) {
-    replaced = replaced.replace('*', captured)
+    replaced = replaced.replace('*', () => captured)
   }
   else if (replaced.includes('$1')) {
-    replaced = replaced.replace('$1', captured)
+    replaced = replaced.replace('$1', () => captured)
   }
 
   // Collapse double slashes produced when captured is empty (e.g. `/articles/` -> `/articles`),
   // while preserving external URLs like `https://example.com/...`.
   if (/^https?:\/\//i.test(replaced)) {
-    const [scheme, rest] = replaced.split('://')
-    const cleanedRest = (rest ?? '').replace(/\/+/g, '/')
+    const sepIndex = replaced.indexOf('://')
+    const scheme = replaced.slice(0, sepIndex)
+    const rest = replaced.slice(sepIndex + 3)
+    const cleanedRest = rest.replace(/\/+/g, '/')
     return `${scheme}://${cleanedRest.endsWith('/') && cleanedRest.length > 1 ? cleanedRest.slice(0, -1) : cleanedRest}`
   }
 

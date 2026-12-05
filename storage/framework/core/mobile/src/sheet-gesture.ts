@@ -28,10 +28,12 @@ export const SHEET_FLICK_VELOCITY = 0.5
  * none.
  */
 export function sheetStops(height: number, viewport: number, detents: readonly SheetDetent[]): SheetStop[] {
+  const safeHeight = Number.isFinite(height) ? Math.max(0, height) : 0
+  const safeViewport = Number.isFinite(viewport) ? Math.max(0, viewport) : 0
   const stops: SheetStop[] = []
   if (detents.includes('large') || detents.length === 0) stops.push({ name: 'large', y: 0 })
-  if (detents.includes('medium')) stops.push({ name: 'medium', y: Math.max(0, Math.round(height - viewport * 0.5)) })
-  stops.push({ name: 'dismiss', y: Math.max(1, height) })
+  if (detents.includes('medium')) stops.push({ name: 'medium', y: Math.max(0, Math.round(safeHeight - safeViewport * 0.5)) })
+  stops.push({ name: 'dismiss', y: Math.max(1, safeHeight) })
   return stops.sort((a, b) => a.y - b.y)
 }
 
@@ -46,12 +48,12 @@ export function sheetStops(height: number, viewport: number, detents: readonly S
 export function settleSheet(state: { y: number, velocity: number, stops: SheetStop[] }): SheetSettle {
   const { y, velocity, stops } = state
   const detents = stops.filter(stop => stop.name !== 'dismiss')
-  const dismiss = stops.find(stop => stop.name === 'dismiss')!
+  const dismiss = stops.find(stop => stop.name === 'dismiss')
   if (detents.length === 0) return 'dismiss'
 
   if (velocity > SHEET_FLICK_VELOCITY) {
     const below = stops.filter(stop => stop.y > y + 1)
-    return (below[0] ?? dismiss).name
+    return (below[0] ?? dismiss ?? detents[detents.length - 1]!).name
   }
   if (velocity < -SHEET_FLICK_VELOCITY) {
     const above = detents.filter(stop => stop.y < y - 1)
@@ -59,13 +61,13 @@ export function settleSheet(state: { y: number, velocity: number, stops: SheetSt
   }
 
   const lowest = detents[detents.length - 1]!
-  if (y > lowest.y + (dismiss.y - lowest.y) * 0.5) return 'dismiss'
+  if (dismiss && y > lowest.y + (dismiss.y - lowest.y) * 0.5) return 'dismiss'
   return detents.reduce((best, stop) => (Math.abs(stop.y - y) < Math.abs(best.y - y) ? stop : best)).name
 }
 
 /** iOS's resistance past the top: the further it is pulled, the less it gives. */
 export function rubberBand(overshoot: number, dimension = 400): number {
-  if (overshoot <= 0) return 0
+  if (!Number.isFinite(overshoot) || overshoot <= 0 || !Number.isFinite(dimension) || dimension <= 0) return 0
   return (overshoot * dimension * 0.55) / (dimension + overshoot * 0.55)
 }
 

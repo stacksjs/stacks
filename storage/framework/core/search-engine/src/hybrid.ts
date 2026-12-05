@@ -120,6 +120,11 @@ export function reciprocalRankFusion<T>(
     throw new RangeError(`RRF constant k must be a non-negative finite number, got ${k}`)
 
   const weights = options.weights ?? []
+  for (let i = 0; i < weights.length; i++) {
+    const w = weights[i]
+    if (w !== undefined && (!Number.isFinite(w) || w < 0))
+      throw new RangeError(`RRF weight at index ${i} must be a non-negative finite number, got ${w}`)
+  }
   const getId = options.getId ?? (defaultGetId as (item: T) => string)
 
   const byId = new Map<string, {

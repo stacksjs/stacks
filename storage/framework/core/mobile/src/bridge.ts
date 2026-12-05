@@ -89,16 +89,22 @@ export function whenBridgeReady(timeoutMs = 15_000): Promise<boolean> {
   })
 }
 
+const BLOCKED_LOOKUP_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function lookup(root: Record<string, any> | undefined, path: string): ((...args: any[]) => unknown) | null {
-  if (!root) return null
+  if (!root || !path) return null
   const parts = path.split('.')
+  if (parts.some(part => !part || BLOCKED_LOOKUP_KEYS.has(part))) return null
   let owner: any = root
   for (const part of parts.slice(0, -1)) {
     owner = owner?.[part]
     if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return null
   }
-  const fn = owner?.[parts[parts.length - 1] as string]
-  return typeof fn === 'function' ? fn.bind(owner) : null
+  const leaf = parts[parts.length - 1] as string
+  const fn = owner?.[leaf]
+  if (typeof fn !== 'function' || fn === (Object.prototype as Record<string, unknown>)[leaf])
+    return null
+  return fn.bind(owner)
 }
 
 /**

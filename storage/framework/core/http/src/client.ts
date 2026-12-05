@@ -284,6 +284,39 @@ export class StrayRequestException extends Error {
   }
 }
 
+function wildcardMatchInsensitive(pattern: string, text: string): boolean {
+  const p = pattern.toLowerCase().replace(/\*+/g, '*')
+  const t = text.toLowerCase()
+  let pi = 0
+  let ti = 0
+  let starPi = -1
+  let starTi = 0
+
+  while (ti < t.length) {
+    if (pi < p.length && p[pi] === t[ti]) {
+      pi++
+      ti++
+    }
+    else if (pi < p.length && p[pi] === '*') {
+      starPi = pi
+      starTi = ti
+      pi++
+    }
+    else if (starPi !== -1) {
+      pi = starPi + 1
+      starTi++
+      ti = starTi
+    }
+    else {
+      return false
+    }
+  }
+
+  while (pi < p.length && p[pi] === '*')
+    pi++
+  return pi === p.length
+}
+
 /**
  * Match a URL against a wildcard pattern (supports `*` anywhere, with or without scheme).
  * E.g. `'api.github.com/*'` matches `'https://api.github.com/users/chris'`.
@@ -292,22 +325,13 @@ export function matchUrlPattern(pattern: string, url: string): boolean {
   if (pattern === '*')
     return true
 
-  const buildRegex = (p: string): RegExp => {
-    const escaped = p
-      .split('*')
-      .map(segment => segment.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*')
-    return new RegExp(`^${escaped}$`, 'i')
-  }
-
-  const regex = buildRegex(pattern)
-  if (regex.test(url))
+  if (wildcardMatchInsensitive(pattern, url))
     return true
 
   // If pattern omitted scheme (e.g. 'api.github.com/*'), compare against scheme-stripped URL
   if (!/^https?:\/\//i.test(pattern)) {
     const stripped = url.replace(/^https?:\/\//i, '')
-    if (regex.test(stripped))
+    if (wildcardMatchInsensitive(pattern, stripped))
       return true
   }
 
@@ -321,6 +345,8 @@ function getByDotPath(obj: unknown, path: string): unknown {
   let current: unknown = obj
   for (const part of parts) {
     if (current === null || current === undefined || typeof current !== 'object')
+      return undefined
+    if (!Object.prototype.hasOwnProperty.call(current, part))
       return undefined
     current = (current as Record<string, unknown>)[part]
   }
@@ -406,13 +432,15 @@ export class HttpRequest {
     const result: Record<string, any> = {}
 
     try {
-      const parsed = new URL(this._url)
+      const parsed = /^[a-z][a-z\d+\-.]*:\/\//i.test(this._url)
+        ? new URL(this._url)
+        : new URL(this._url, 'http://stacks.local')
       parsed.searchParams.forEach((value, key) => {
         result[key] = value
       })
     }
     catch {
-      // Relative URL without host
+      // Unparseable URL
     }
 
     if (typeof this._body === 'string' && this._body.length > 0) {
@@ -944,9 +972,9 @@ interface RetryConfig {
 }
 
 function sleep(ms: number): Promise<void> {
-  if (ms <= 0)
+  if (!Number.isFinite(ms) || ms <= 0)
     return Promise.resolve()
-  return new Promise(resolve => setTimeout(resolve, ms))
+  return new Promise(resolve => setTimeout(resolve, Math.min(ms, 2_147_483_647)))
 }
 
 async function writeSink(filePath: string, bytes: Uint8Array): Promise<void> {
@@ -992,15 +1020,15 @@ export class PendingRequest {
   }
 
   timeout(seconds: number): this {
-    if (!Number.isFinite(seconds) || seconds <= 0)
-      throw new RangeError('timeout must be a positive finite number of seconds')
+    if (!Number.isFinite(seconds) || seconds <= 0 || seconds * 1000 > 2_147_483_647)
+      throw new RangeError('timeout must be a positive finite number of seconds within timer bounds')
     this._timeoutSeconds = seconds
     return this
   }
 
   connectTimeout(seconds: number): this {
-    if (!Number.isFinite(seconds) || seconds <= 0)
-      throw new RangeError('connectTimeout must be a positive finite number of seconds')
+    if (!Number.isFinite(seconds) || seconds <= 0 || seconds * 1000 > 2_147_483_647)
+      throw new RangeError('connectTimeout must be a positive finite number of seconds within timer bounds')
     this._connectTimeoutSeconds = seconds
     return this
   }
@@ -1110,6 +1138,8 @@ export class PendingRequest {
   ): this {
     if (!Number.isInteger(times) || times < 1)
       throw new RangeError('retry times must be a positive integer')
+    if (typeof sleepMsOrFn === 'number' && (!Number.isFinite(sleepMsOrFn) || sleepMsOrFn < 0))
+      throw new RangeError('retry sleep delay must be a non-negative finite number of milliseconds')
     this._retry = { times, sleepMsOrFn, whenFn, throwOnFail }
     return this
   }
@@ -1202,17 +1232,20 @@ export class PendingRequest {
         }
       }
       for (const att of this._attachments) {
+        const attContentType = att.headers
+          ? Object.entries(att.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
+          : undefined
         let blob: Blob
         if (att.contents instanceof Blob) {
-          blob = att.headers?.['Content-Type']
-            ? new Blob([att.contents], { type: att.headers['Content-Type'] })
+          blob = attContentType
+            ? new Blob([att.contents], { type: attContentType })
             : att.contents
         }
         else if (att.contents instanceof Uint8Array) {
-          blob = new Blob([att.contents.slice().buffer], { type: att.headers?.['Content-Type'] ?? 'application/octet-stream' })
+          blob = new Blob([att.contents.slice().buffer], { type: attContentType ?? 'application/octet-stream' })
         }
         else {
-          blob = new Blob([att.contents], { type: att.headers?.['Content-Type'] ?? 'text/plain' })
+          blob = new Blob([att.contents], { type: attContentType ?? 'text/plain' })
         }
         formData.append(att.name, blob, att.filename)
       }
@@ -1384,9 +1417,14 @@ export class PendingRequest {
             throw new Error(`Exceeded maximum redirects (${maxRedirects})`)
           }
 
-          const nextUrl = new URL(location, currentUrl).toString()
+          const nextParsed = new URL(location, currentUrl)
+          if (nextParsed.protocol !== 'http:' && nextParsed.protocol !== 'https:') {
+            await fetchRes.body?.cancel()
+            throw new Error(`Refusing redirect to unsupported scheme: ${nextParsed.protocol}`)
+          }
+          const nextUrl = nextParsed.toString()
           const prevOrigin = new URL(currentUrl).origin
-          const nextOrigin = new URL(nextUrl).origin
+          const nextOrigin = nextParsed.origin
           await fetchRes.body?.cancel()
 
           redirects++
@@ -1427,6 +1465,7 @@ export class PendingRequest {
       if (updated)
         ctx = updated
     }
+    ctx.headers = normalizeHeaders(ctx.headers)
 
     const finalUrl = appendQueryParams(ctx.url, ctx.query)
     const { serialized, data } = this.buildBody(ctx.method, ctx.body, ctx.headers)

@@ -189,7 +189,9 @@ export function remove<T>(array: T[], value: T): boolean {
   if (!array)
     return false
 
-  const index = array.indexOf(value)
+  const index = Number.isNaN(value)
+    ? array.findIndex(item => Number.isNaN(item))
+    : array.indexOf(value)
   if (index >= 0) {
     array.splice(index, 1)
     return true

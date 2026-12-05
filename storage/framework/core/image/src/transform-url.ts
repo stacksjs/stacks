@@ -231,7 +231,9 @@ function parseOptionalInt(raw: string | null, name: string, min: number, max: nu
 function parseOptionalFloat(raw: string | null, name: string, min: number, max: number): number | undefined {
   if (raw === null)
     return undefined
-  const parsed = Number.parseFloat(raw)
+  if (!/^\d+(?:\.\d+)?$/.test(raw))
+    throw new TypeError(`Invalid ${name}`)
+  const parsed = Number(raw)
   if (!Number.isFinite(parsed) || parsed <= min || parsed > max)
     throw new TypeError(`Invalid ${name}`)
   return parsed

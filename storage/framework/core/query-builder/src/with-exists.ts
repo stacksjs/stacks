@@ -15,11 +15,23 @@ interface ResolvedQbRelation {
   relatedTable: string
   foreignKey: string
   localKey: string
+  relatedKey?: string
   pivotTable?: string
   pivotFkParent?: string
   pivotFkRelated?: string
   morphTypeColumn?: string
   morphTypeValue?: string
+}
+
+function toExistsBoolean(value: unknown): boolean {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0 && !Number.isNaN(value)
+  if (typeof value === 'bigint') return value !== 0n
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase()
+    return normalized !== '' && normalized !== '0' && normalized !== 'false' && normalized !== 'f'
+  }
+  return Boolean(value)
 }
 
 function toSnakeCase(str: string): string {
@@ -154,16 +166,18 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
         if (!candidates.has(relation) && !candidates.has(normRel)) continue
         const relDef = findRelatedDef(modelName)
         const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
+        const relatedPk = relDef?.primaryKey ?? 'id'
         const p1 = singularizeSimple(table)
         const p2 = singularizeSimple(relatedTable)
-        const pivotTable = (typeof entry === 'object' && entry?.table) || [p1, p2].sort().join('_')
-        const pivotFkParent = (typeof entry === 'object' && entry?.foreignKey) || `${p1}_id`
-        const pivotFkRelated = (typeof entry === 'object' && entry?.relatedKey) || `${p2}_id`
+        const pivotTable = (typeof entry === 'object' && (entry?.table || entry?.pivotTable)) || [p1, p2].sort().join('_')
+        const pivotFkParent = (typeof entry === 'object' && (entry?.foreignKey || entry?.firstForeignKey)) || `${p1}_id`
+        const pivotFkRelated = (typeof entry === 'object' && (entry?.relatedKey || entry?.secondForeignKey)) || `${p2}_id`
         return {
           type: 'belongsToMany',
           relatedTable,
           foreignKey: pivotFkParent,
           localKey: pk,
+          relatedKey: relatedPk,
           pivotTable,
           pivotFkParent,
           pivotFkRelated,
@@ -262,8 +276,14 @@ async function applyConstrainedWithExists(
       matchCol = rel.localKey
     }
     else if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
+      const relatedPk = rel.relatedKey || 'id'
+      assertSafeIdentifier(rel.relatedTable, { context: 'withExists relatedTable' })
+      assertSafeIdentifier(relatedPk, { context: 'withExists relatedKey' })
+      assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
+      assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
+      assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
       sub = qb.selectFrom(rel.relatedTable)
-        .innerJoin(rel.pivotTable, `${rel.pivotTable}.${rel.pivotFkRelated}`, '=', `${rel.relatedTable}.id`)
+        .innerJoin(rel.pivotTable, `${rel.pivotTable}.${rel.pivotFkRelated}`, '=', `${rel.relatedTable}.${relatedPk}`)
         .whereIn(`${rel.pivotTable}.${rel.pivotFkParent}`, parentKeys)
         .select([`${rel.pivotTable}.${rel.pivotFkParent} as __exists_parent_key`])
       matchCol = '__exists_parent_key'
@@ -333,7 +353,7 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
         const rec = row as Record<string, unknown>
         for (const alias of sqlAliases) {
           if (alias in rec)
-            rec[alias] = Boolean(rec[alias])
+            rec[alias] = toExistsBoolean(rec[alias])
         }
       }
 

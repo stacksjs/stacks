@@ -209,7 +209,8 @@ export function selectPluralMessage(
   locale: string,
   separator = '|',
 ): string {
-  const segments = message.split(separator).map(s => s.trim())
+  const sep = separator || '|'
+  const segments = message.split(sep).map(s => s.trim())
   const explicitRules: ExplicitPluralRule[] = []
   const positionalSegments: string[] = []
 
@@ -232,7 +233,7 @@ export function selectPluralMessage(
 
   // Fall back to CLDR positional selection for any non-explicit segments.
   if (positionalSegments.length > 0) {
-    const forms = parsePluralForms(positionalSegments.join(separator), separator)
+    const forms = parsePluralForms(positionalSegments.join(sep), sep)
     return selectPluralForm(forms, count, locale)
   }
 

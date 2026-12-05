@@ -116,7 +116,7 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
   }
 
   // Listen for popstate to update params
-  if (win) {
+  if (win && typeof win.addEventListener === 'function') {
     const onPopState = () => {
       params.value = readParams()
     }
@@ -129,10 +129,15 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
 
     win.addEventListener('popstate', onPopState)
     win.addEventListener('hashchange', onHashChange)
-    onUnmounted(() => {
-      win.removeEventListener('popstate', onPopState)
-      win.removeEventListener('hashchange', onHashChange)
-    })
+    try {
+      onUnmounted(() => {
+        win.removeEventListener('popstate', onPopState)
+        win.removeEventListener('hashchange', onHashChange)
+      })
+    }
+    catch {
+      // Not in a component setup context
+    }
   }
 
   return {

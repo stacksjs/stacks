@@ -272,7 +272,7 @@ function parseCookieHeader(header: string): Array<{ name: string, value: string 
 
 function isCookieDeletion(value: string, attrs: string): boolean {
   if (value !== '') return false
-  return /(?:^|;\s*)(?:max-age\s*=\s*0|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(attrs)
+  return /(?:^|;\s*)(?:max-age\s*=\s*(?:0|-\d+)|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(attrs)
 }
 
 function splitSetCookie(header: string): { name: string, value: string, attributes: string } | null {

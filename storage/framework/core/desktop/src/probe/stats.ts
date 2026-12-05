@@ -16,12 +16,13 @@ export const COMMON_REFRESH_RATES: readonly number[] = [24, 30, 48, 50, 60, 72, 
  * PERCENTILE. Returns null for an empty input rather than inventing a zero.
  */
 export function percentile(values: readonly number[], p: number): number | null {
-  if (values.length === 0)
-    return null
   if (!Number.isFinite(p) || p < 0 || p > 100)
     throw new RangeError(`percentile must be between 0 and 100, got ${p}`)
+  const finite = values.filter(Number.isFinite)
+  if (finite.length === 0)
+    return null
 
-  const sorted = [...values].sort((a, b) => a - b)
+  const sorted = finite.sort((a, b) => a - b)
   const rank = (p / 100) * (sorted.length - 1)
   const lower = Math.floor(rank)
   const upper = Math.ceil(rank)
@@ -57,6 +58,12 @@ export function histogram(values: readonly number[], bucketMs = 1, buckets = 50)
   const counts = Array.from({ length: buckets }, () => 0)
   let overflow = 0
   for (const value of values) {
+    if (Number.isNaN(value))
+      continue
+    if (value === Number.POSITIVE_INFINITY) {
+      overflow++
+      continue
+    }
     const index = Math.floor(Math.max(0, value) / bucketMs)
     if (index >= buckets)
       overflow++
@@ -72,7 +79,7 @@ export function histogram(values: readonly number[], bucketMs = 1, buckets = 50)
  * Returns the unsnapped rate when nothing is close.
  */
 export function snapRefreshRate(periodMs: number, tolerance = 0.03): number {
-  if (!(periodMs > 0))
+  if (!Number.isFinite(periodMs) || periodMs <= 0)
     throw new RangeError(`period must be positive, got ${periodMs}`)
   const measured = 1000 / periodMs
   let best = measured
@@ -95,11 +102,14 @@ export function snapRefreshRate(periodMs: number, tolerance = 0.03): number {
  * frame-time graph shows as a missing bar).
  */
 export function droppedFrames(frameIntervals: readonly number[], periodMs: number): number {
-  if (!(periodMs > 0))
+  if (!Number.isFinite(periodMs) || periodMs <= 0)
     throw new RangeError(`period must be positive, got ${periodMs}`)
   let dropped = 0
-  for (const interval of frameIntervals)
+  for (const interval of frameIntervals) {
+    if (!Number.isFinite(interval))
+      continue
     dropped += Math.max(0, Math.round(interval / periodMs) - 1)
+  }
   return dropped
 }
 
@@ -134,7 +144,7 @@ export interface FramePacingStats {
 export function framePacing(timestamps: readonly number[], targetHz: number): FramePacingStats | null {
   if (timestamps.length < 3)
     return null
-  if (!(targetHz > 0))
+  if (!Number.isFinite(targetHz) || targetHz <= 0)
     throw new RangeError(`targetHz must be positive, got ${targetHz}`)
 
   const frameIntervals = intervals(timestamps)

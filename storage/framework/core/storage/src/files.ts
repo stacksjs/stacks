@@ -1,5 +1,4 @@
 import type { JsonFile, PackageJson, TextFile } from '@stacksjs/types'
-import { contains } from '@stacksjs/arrays'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
 import { dirname, join, resolve, relative, isAbsolute, parse, sep } from 'node:path'
@@ -154,9 +153,13 @@ function traversalRoot(directory: string): string {
   return root
 }
 
+function isExcludedPath(targetPath: string, exclude: string[]): boolean {
+  return exclude.some(pattern => pattern.length > 0 && targetPath.includes(pattern))
+}
+
 /** Delete files and link entries, never the contents of a symlink target. */
 export function deleteFiles(dir: string, exclude: string[] = []): void {
-  if (contains(dir, exclude)) return
+  if (isExcludedPath(dir, exclude)) return
   let root: string
   try { root = traversalRoot(dir) }
   catch (error) {
@@ -164,7 +167,7 @@ export function deleteFiles(dir: string, exclude: string[] = []): void {
     throw error
   }
   const walk = (path: string, display: string): void => {
-    if (contains(display, exclude)) return
+    if (isExcludedPath(display, exclude)) return
     let stat: ReturnType<typeof fs.lstatSync>
     try { stat = fs.lstatSync(path) }
     catch (error) {
@@ -174,7 +177,7 @@ export function deleteFiles(dir: string, exclude: string[] = []): void {
     if (!stat.isDirectory()) { fs.unlinkSync(path); return }
     for (const name of fs.readdirSync(path)) {
       const entry = join(path, name), shown = join(display, name)
-      if (contains(shown, exclude)) continue
+      if (isExcludedPath(shown, exclude)) continue
       const child = fs.lstatSync(entry)
       if (child.isDirectory() && fs.readdirSync(entry).length === 0) fs.rmdirSync(entry)
       else walk(entry, shown)
@@ -186,12 +189,12 @@ export function deleteFiles(dir: string, exclude: string[] = []): void {
 /** List ordinary files without following root or descendant symlink entries. */
 export function getFiles(dir: string, exclude: string[] = []): string[] {
   const root = traversalRoot(dir)
-  if (fs.lstatSync(root).isSymbolicLink() || contains(dir, exclude)) return []
+  if (fs.lstatSync(root).isSymbolicLink() || isExcludedPath(dir, exclude)) return []
   const results: string[] = []
   const walk = (path: string, display: string): void => {
     for (const name of fs.readdirSync(path)) {
       const file = join(path, name), shown = join(display, name)
-      if (contains(shown, exclude)) continue
+      if (isExcludedPath(shown, exclude)) continue
       const stat = fs.lstatSync(file)
       if (stat.isSymbolicLink()) continue
       if (stat.isDirectory()) walk(file, shown)

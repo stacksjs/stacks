@@ -60,7 +60,11 @@ interface Entry {
 function expiryForSeconds(seconds: number): number {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0)
     throw new RangeError('Cache TTL must be a finite non-negative number of seconds')
-  return seconds === 0 ? 0 : Date.now() + seconds * 1000
+  if (seconds === 0) return 0
+  const expiry = Date.now() + seconds * 1000
+  if (!Number.isFinite(expiry) || expiry > Number.MAX_SAFE_INTEGER)
+    throw new RangeError('Cache TTL exceeds the supported expiry range')
+  return expiry
 }
 
 /** The default size estimate: a value's JSON length, two bytes per UTF-16 unit. */
@@ -200,7 +204,7 @@ export class LruCacheStore extends EventEmitter {
     for (const key of keys) {
       const value = await this.get<T>(key)
       if (value !== undefined)
-        found[key] = value
+        Object.defineProperty(found, key, { value, enumerable: true, writable: true, configurable: true })
     }
     return found
   }

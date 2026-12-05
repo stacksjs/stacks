@@ -94,11 +94,26 @@ function normalizeError(value: unknown): Error {
   if (typeof value === 'string')
     return new Error(value)
   try {
-    return new Error(JSON.stringify(value))
+    const json = JSON.stringify(value)
+    return new Error(json ?? String(value))
   }
   catch {
     return new Error(String(value))
   }
+}
+
+function safeJsonStringify(value: unknown): string {
+  const seen = new WeakSet<object>()
+  return JSON.stringify(value, (_key, val: unknown) => {
+    if (typeof val === 'bigint')
+      return `${val}n`
+    if (val !== null && typeof val === 'object') {
+      if (seen.has(val))
+        return '[Circular]'
+      seen.add(val)
+    }
+    return val
+  })
 }
 
 function resolveHttpStatus(error: Error, override?: number): number {
@@ -226,7 +241,7 @@ export function createProblemDetailsResponse(
     ...(options.extensions ?? {}),
   }
 
-  return new Response(JSON.stringify(body), {
+  return new Response(safeJsonStringify(body), {
     status,
     headers: {
       'Content-Type': 'application/problem+json; charset=utf-8',
@@ -489,7 +504,7 @@ class ExceptionsConfigurator {
 
       const status = resolveHttpStatus(mapped)
       const errors = extractErrorsField(mapped)
-      return new Response(JSON.stringify({
+      return new Response(safeJsonStringify({
         error: statusTitle(status),
         message: mapped.message || statusTitle(status),
         ...(errors !== undefined ? { errors } : {}),

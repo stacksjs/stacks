@@ -1,5 +1,5 @@
 import type { GeocodeOptions, GeocodingDriver, GeocodingResult, GeocodingSuggestion, LatLng, PlaceType } from '../types'
-import { createTtlCache, getJson } from '../http'
+import { assertValidLatLng, createTtlCache, getJson, isValidLatLng } from '../http'
 
 /**
  * Photon (Komoot): keyless, built on OpenStreetMap, and made for
@@ -33,15 +33,16 @@ function label(p: NonNullable<PhotonFeature['properties']>): { main: string, sec
 
 function toResult(feature: PhotonFeature): GeocodingResult | null {
   const [lng, lat] = feature.geometry?.coordinates ?? []
-  if (!Number.isFinite(lat) || !Number.isFinite(lng))
+  if (lat === undefined || lng === undefined || !isValidLatLng({ lat, lng }))
     return null
   const p = feature.properties ?? {}
   const { main, secondary } = label(p)
   const precision = p.housenumber ? 'rooftop' : p.street || p.type === 'street' ? 'street' : p.type === 'postcode' ? 'postal' : p.type === 'city' ? 'locality' : 'unknown'
+  const validExtent = Array.isArray(p.extent) && p.extent.length === 4 && p.extent.every(Number.isFinite)
   return {
     text: secondary ? `${main}, ${secondary}` : main,
-    center: { lat: lat!, lng: lng! },
-    ...(p.extent ? { bbox: [p.extent[0], p.extent[3], p.extent[2], p.extent[1]] as [number, number, number, number] } : {}),
+    center: { lat, lng },
+    ...(validExtent ? { bbox: [p.extent![0], p.extent![3], p.extent![2], p.extent![1]] as [number, number, number, number] } : {}),
     placeType: TYPES[String(p.type)] ?? 'poi',
     properties: { ...p, precision },
   }
@@ -64,6 +65,7 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
     if (opts.language)
       url.searchParams.set('lang', opts.language)
     if (opts.proximity) {
+      assertValidLatLng(opts.proximity)
       url.searchParams.set('lat', String(opts.proximity.lat))
       url.searchParams.set('lon', String(opts.proximity.lng))
     }
@@ -102,6 +104,7 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
       })
     },
     async reverse(point: LatLng, opts: GeocodeOptions) {
+      assertValidLatLng(point)
       const url = new URL(`${base}/reverse`)
       url.searchParams.set('lat', String(point.lat))
       url.searchParams.set('lon', String(point.lng))

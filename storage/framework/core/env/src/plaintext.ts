@@ -163,7 +163,7 @@ export function trackedEnvFiles(gitLsFilesOutput: string): string[] {
     .filter(Boolean)
     // `.env.example` is documentation of the shape; its values are placeholders
     // by definition and it is the reference the placeholder rule reads from.
-    .filter(file => file !== '.env.example')
+    .filter(file => file !== '.env.example' && !file.endsWith('/.env.example'))
     .filter(file => /(?:^|\/)\.env(?:\.|$)/.test(file))
     // `.env.keys` holds the private halves and is gitignored; if one is ever
     // tracked that is its own, louder problem than a plaintext value.

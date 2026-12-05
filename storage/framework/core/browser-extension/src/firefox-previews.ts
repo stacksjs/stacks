@@ -59,24 +59,47 @@ export function imageSize(bytes: Uint8Array): { width: number, height: number } 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
   // PNG: an 8-byte signature, then IHDR carrying width and height.
-  if (bytes.length > 24 && view.getUint32(0) === 0x89504E47)
+  if (bytes.length >= 24 && view.getUint32(0) === 0x89504E47)
     return { width: view.getUint32(16), height: view.getUint32(20) }
 
   // JPEG: walk the segments to the frame header, which is the only one that
   // states the size. Segment lengths include their own two bytes.
   if (bytes.length > 4 && view.getUint16(0) === 0xFFD8) {
     let offset = 2
-    while (offset + 9 < bytes.length) {
+    while (offset + 1 < bytes.length) {
       if (view.getUint8(offset) !== 0xFF) {
         offset++
         continue
       }
 
       const marker = view.getUint8(offset + 1)
-      if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC)
-        return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) }
+      // Skip 0xFF fill bytes before the marker byte.
+      if (marker === 0xFF) {
+        offset++
+        continue
+      }
+      // Standalone markers (TEM, RST0..RST7, SOI) carry no length field.
+      if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
+        offset += 2
+        continue
+      }
+      // EOI or SOS (start of entropy-coded scan): no frame header follows.
+      if (marker === 0xD9 || marker === 0xDA)
+        return undefined
 
-      offset += 2 + view.getUint16(offset + 2)
+      if (offset + 3 >= bytes.length)
+        return undefined
+      const segmentLength = view.getUint16(offset + 2)
+      if (segmentLength < 2)
+        return undefined
+
+      if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+        if (offset + 8 >= bytes.length)
+          return undefined
+        return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) }
+      }
+
+      offset += 2 + segmentLength
     }
   }
 

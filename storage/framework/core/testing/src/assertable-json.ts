@@ -223,12 +223,12 @@ function matchesJsonType(value: unknown, expected: JsonValueType): boolean {
     case 'string':
       return typeof value === 'string'
     case 'number':
-      return typeof value === 'number' && !Number.isNaN(value)
+      return typeof value === 'number' && Number.isFinite(value)
     case 'integer':
       return typeof value === 'number' && Number.isInteger(value)
     case 'double':
     case 'float':
-      return typeof value === 'number' && !Number.isNaN(value)
+      return typeof value === 'number' && Number.isFinite(value)
     case 'boolean':
       return typeof value === 'boolean'
     case 'array':

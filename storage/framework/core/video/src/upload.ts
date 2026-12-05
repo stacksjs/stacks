@@ -25,13 +25,15 @@ export function isFaststart(bytes: Uint8Array): boolean {
       return true
     if (type === 'mdat')
       return false
+    let headerSize = 8
     if (size === 1) {
       if (offset + 16 > bytes.byteLength)
         return false
       size = Number(view.getBigUint64(offset + 8))
+      headerSize = 16
     }
-    // Size 0 runs to the end of the file, and anything smaller than a header is not a box.
-    if (size < 8)
+    // Size 0 runs to the end of the file, and anything smaller than its header is not a box.
+    if (!Number.isSafeInteger(size) || size < headerSize)
       return false
     offset += size
   }
@@ -54,11 +56,13 @@ export interface WebReadyLimits {
 export function webReadyProblems(video: Pick<VideoInspection, 'format' | 'videoCodec' | 'audioCodec' | 'hasAudio' | 'width' | 'height'>, faststart: boolean, limits: WebReadyLimits = {}): string[] {
   const long = Math.max(video.width || 0, video.height || 0)
   const short = Math.min(video.width || 0, video.height || 0)
+  const maxLong = limits.maxLongEdge !== undefined && Number.isFinite(limits.maxLongEdge) && limits.maxLongEdge > 0 ? limits.maxLongEdge : 1280
+  const maxShort = limits.maxShortEdge !== undefined && Number.isFinite(limits.maxShortEdge) && limits.maxShortEdge > 0 ? limits.maxShortEdge : 720
   return [
     video.format !== 'mp4' && `container ${video.format}`,
     video.videoCodec !== 'h264' && `video ${video.videoCodec}`,
     video.hasAudio && video.audioCodec !== 'aac' && `audio ${video.audioCodec}`,
-    (short <= 0 || long > (limits.maxLongEdge ?? 1280) || short > (limits.maxShortEdge ?? 720)) && `size ${video.width}x${video.height}`,
+    (!Number.isFinite(video.width) || !Number.isFinite(video.height) || short <= 0 || long > maxLong || short > maxShort) && `size ${video.width}x${video.height}`,
     !faststart && 'not faststart',
   ].filter((problem): problem is string => typeof problem === 'string')
 }
@@ -104,7 +108,7 @@ function readBoxHeader(bytes: Uint8Array, offset: number): { type: string, size:
     size = Number(view.getBigUint64(offset + 8))
     headerSize = 16
   }
-  if (size < headerSize)
+  if (!Number.isSafeInteger(size) || size < headerSize)
     return null
   return { type, size, headerSize }
 }

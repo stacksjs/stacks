@@ -74,7 +74,9 @@ export function inboundAttachmentName(filename: string | null | undefined, index
     .trim()
     .slice(0, 220)
 
-  return normalized || `attachment-${index + 1}`
+  if (!normalized || normalized === '.' || normalized === '..')
+    return `attachment-${index + 1}`
+  return normalized
 }
 
 export function inboundAttachmentStorageName(filename: string, index: number): string {

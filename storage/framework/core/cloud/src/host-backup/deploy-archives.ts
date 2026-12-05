@@ -123,8 +123,17 @@ type BackupPlan = ReturnType<typeof deploymentBackups>
 export function alreadyArchived(plan: BackupPlan, manifest: string): boolean {
   if (plan.removals.length || !lstatSync(manifest, { throwIfNoEntry: false })?.isFile())
     return false
-  const recorded = readJson<Record<string, unknown>>(manifest)
-  return Object.keys(recorded).length === plan.uploads.length && plan.uploads.every(file => recorded[file.path] === file.fingerprint)
+  let recorded: unknown
+  try {
+    recorded = readJson<unknown>(manifest)
+  }
+  catch {
+    return false
+  }
+  if (!recorded || typeof recorded !== 'object' || Array.isArray(recorded))
+    return false
+  const map = recorded as Record<string, unknown>
+  return Object.keys(map).length === plan.uploads.length && plan.uploads.every(file => Object.hasOwn(map, file.path) && map[file.path] === file.fingerprint)
 }
 
 export async function archiveDeploymentBackups(directory: string, project: string, plan: BackupPlan, archives: Record<string, DeployArchive>, receipts: string): Promise<void> {

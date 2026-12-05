@@ -31,6 +31,14 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
       validateCalendar(y, m - 1, d)
       return dateFromParts(y, m - 1, d)
     }
+    const isoDatePrefix = /^(\d{4})-(\d{2})-(\d{2})[T ]/.exec(dateStr)
+    if (isoDatePrefix) {
+      validateCalendar(
+        Number(isoDatePrefix[1]),
+        Number(isoDatePrefix[2]) - 1,
+        Number(isoDatePrefix[3]),
+      )
+    }
     const d = new Date(dateStr)
     if (Number.isNaN(d.getTime())) throw new Error(`Unable to parse date: ${dateStr}`)
     return d

@@ -216,7 +216,7 @@ export function voiceResponse(steps: readonly VoiceStep[]): string {
     if (step.type === 'record') return recordTwiml(step)
     if (step.type === 'stream') {
       const url = secureUrl(step.url, 'wss:')
-      if (new URL(url).search) invalid('Media Stream URLs cannot contain query parameters.')
+      if (new URL(url).search || url.includes('?')) invalid('Media Stream URLs cannot contain query parameters.')
       const parameters = Object.entries(step.parameters ?? {})
       if (parameters.length > 20) invalid('Too many Media Stream custom parameters.')
       const children = parameters.map(([name, value]) => {

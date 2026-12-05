@@ -36,7 +36,9 @@ function warnUndecryptable(key: string): void {
 }
 
 const handler: ProxyHandler<StacksEnv> = {
-  get: (target: StacksEnv, key: string) => {
+  get: (target: StacksEnv, key: string | symbol) => {
+    if (typeof key !== 'string')
+      return Reflect.get(target, key, target)
     /*
      * The proxy is handed whatever key was read, so it indexes dynamically -
      * which `StacksEnv` no longer allows, because the catch-all index signature
@@ -112,6 +114,8 @@ export const env: StacksEnv = new Proxy(process(), handler)
 
 // eslint-disable-next-line pickier/no-unused-vars
 export function writeEnv(key: EnvKey, value: string, options?: { path: string }): void {
+  if (!key || /[\r\n=\0]/.test(String(key)))
+    throw new TypeError(`Invalid environment variable name: ${JSON.stringify(key)}`)
   const envPath = options?.path || projectPath('.env')
   const env = fs.readFileSync(envPath, 'utf-8')
 
@@ -171,7 +175,7 @@ export function requireEnv(keys: ReadonlyArray<string>, envProxy: StacksEnv = en
   const bag = envProxy as unknown as Record<string, string | number | boolean | undefined>
   for (const key of keys) {
     const value = bag[key]
-    if (value === undefined || value === '' || value === null) missing.push(key)
+    if (value === undefined || value === '' || value === null || typeof value === 'function') missing.push(key)
   }
   if (missing.length > 0) {
     throw new Error(`[env] Missing required environment variable(s): ${missing.join(', ')}. Set them in .env or your process environment before booting.`)

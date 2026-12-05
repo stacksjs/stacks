@@ -1,5 +1,5 @@
 import type { AddressConfidence, GeocodeOptions, GeocodingDriver, GeocodingResult, LatLng, PlaceType, StructuredAddress, VerifiedAddress } from '../types'
-import { createTtlCache, getJson, serialized } from '../http'
+import { assertValidLatLng, createTtlCache, getJson, isValidLatLng, serialized } from '../http'
 
 /**
  * OpenStreetMap Nominatim: no account needed, which is why it is the default.
@@ -53,7 +53,7 @@ const RELEVANCE: Record<NominatimPrecision, number> = { rooftop: 1, street: 0.8,
 function toResult(entry: Record<string, unknown>): GeocodingResult | null {
   const lat = Number(entry.lat)
   const lng = Number(entry.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng))
+  if (!isValidLatLng({ lat, lng }))
     return null
   const precision = nominatimPrecision(entry)
   const box = Array.isArray(entry.boundingbox) ? (entry.boundingbox as unknown[]).map(Number) : []
@@ -168,6 +168,7 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
       url.searchParams.set('bounded', '1')
     }
     else if (opts.proximity) {
+      assertValidLatLng(opts.proximity)
       // Unbounded viewbox biases Nominatim ranking toward the proximity area
       url.searchParams.set('viewbox', proximityViewbox(opts.proximity))
     }
@@ -180,6 +181,7 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
     attribution: 'Data © OpenStreetMap contributors, ODbL 1.0',
     search,
     async reverse(point: LatLng, opts: GeocodeOptions) {
+      assertValidLatLng(point)
       const url = new URL(`${base}/reverse`)
       url.searchParams.set('lat', String(point.lat))
       url.searchParams.set('lon', String(point.lng))

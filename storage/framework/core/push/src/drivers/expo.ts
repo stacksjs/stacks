@@ -257,9 +257,10 @@ export async function getReceipts(ticketIds: string[]): Promise<Record<string, E
  */
 export async function sendBatch(messages: ExpoPushMessage[], chunkSize = 100): Promise<PushResult[]> {
   const results: PushResult[] = []
+  const step = Number.isFinite(chunkSize) && chunkSize >= 1 ? Math.floor(chunkSize) : 100
 
-  for (let i = 0; i < messages.length; i += chunkSize) {
-    const chunk = messages.slice(i, i + chunkSize)
+  for (let i = 0; i < messages.length; i += step) {
+    const chunk = messages.slice(i, i + step)
     const chunkResults = await Promise.all(chunk.map(msg => send(msg)))
     results.push(...chunkResults)
   }

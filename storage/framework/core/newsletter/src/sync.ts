@@ -78,7 +78,7 @@ export function syncDecision(email: string, state: SyncContactState): SyncDecisi
   if (state.listStatus === 'unsubscribed')
     return 'skip-unsubscribed'
 
-  if (state.listStatus === 'bounced')
+  if (state.listStatus === 'bounced' || state.listStatus === 'complained')
     return 'skip-suppressed'
 
   if (state.listStatus === 'subscribed' || state.listStatus === 'pending')
@@ -153,10 +153,16 @@ export async function syncListSubscribers(
       upsert: true,
     })
 
-    if (outcome.created)
+    if (outcome.suppressed) {
+      result.suppressed++
+      result.skipped.suppressed.push(email)
+    }
+    else if (outcome.created) {
       result.added++
-    else
+    }
+    else {
       result.existing++
+    }
   }
 
   return result

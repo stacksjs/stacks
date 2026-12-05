@@ -38,9 +38,11 @@ function runtimeTarget(target: ExportTarget | undefined): string | null | undefi
   }
 }
 
+const EXPORT_CONDITIONS = new Set(['bun', 'node', 'import', 'require', 'default', 'types', 'development', 'production', 'browser'])
+
 /** Match published dist entries to their authored source, without consulting dist. */
 function sourceTarget(pkg: WorkspacePackage, target: string, core: string): string | undefined {
-  if (!target.startsWith('./') || target.split('/').includes('..')) throw new Error(`Invalid workspace export: ${pkg.manifest.name} -> ${target}`)
+  if (!target.startsWith('./') || target.includes('\0') || target.split(/[\\/]/).includes('..')) throw new Error(`Invalid workspace export: ${pkg.manifest.name} -> ${target}`)
   const base = pkg.manifest.name === '@stacksjs/defaults' && target !== './package.json' ? join(dirname(core), 'defaults') : pkg.directory
   const path = resolve(base, target.replace(/^\.\/dist\//, './src/'))
   if (path.includes('*')) {
@@ -64,11 +66,23 @@ function sourceTarget(pkg: WorkspacePackage, target: string, core: string): stri
   return source
 }
 
+function normalizeExports(manifest: WorkspaceManifest): Record<string, ExportTarget> {
+  const raw = manifest.exports as ExportTarget | Record<string, ExportTarget> | undefined
+  if (raw === undefined)
+    return { '.': `./${(manifest.main ?? 'src/index.ts').replace(/^\.\//, '')}` }
+  if (typeof raw === 'string' || raw === null)
+    return { '.': raw }
+  const keys = Object.keys(raw)
+  if (keys.length > 0 && keys.every(key => EXPORT_CONDITIONS.has(key)))
+    return { '.': raw }
+  return raw as Record<string, ExportTarget>
+}
+
 /** Only manifest-declared package and umbrella entrypoints become source aliases. */
 export function workspaceSourceAliases(core: string): Record<string, string> {
   const packages = workspacePackages(core), aliases: Record<string, string> = {}
   for (const [name, pkg] of packages) {
-    const exports = pkg.manifest.exports ?? { '.': `./${(pkg.manifest.main ?? 'src/index.ts').replace(/^\.\//, '')}` }
+    const exports = normalizeExports(pkg.manifest)
     for (const [subpath, value] of Object.entries(exports)) {
       const target = runtimeTarget(value)
       if (!target) continue

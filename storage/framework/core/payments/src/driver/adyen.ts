@@ -145,6 +145,8 @@ export function adyenSigningPayload(item: NotificationItem): string {
 
 /** HMAC-SHA256 of the signing payload under the hex key, base64. */
 export function adyenSignature(item: NotificationItem, hmacKey: string): string {
+  if (!hmacKey || hmacKey.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hmacKey))
+    throw new Error('Adyen HMAC key must be a non-empty even-length hexadecimal string.')
   return createHmac('sha256', Buffer.from(hmacKey, 'hex')).update(adyenSigningPayload(item), 'utf8').digest('base64')
 }
 

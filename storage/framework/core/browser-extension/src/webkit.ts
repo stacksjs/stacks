@@ -295,10 +295,13 @@ export function isWebKitRegex(pattern: string): boolean {
   if (/[^\x00-\x7F]/.test(pattern))
     return false
   let inClass = false
+  let parenDepth = 0
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index]
     if (char === '\\') {
-      const next = pattern[index + 1] ?? ''
+      const next = pattern[index + 1]
+      if (!next)
+        return false
       // Only escaped literals: no \d, \w, \b, back-references and the like.
       if (/[0-9a-zA-Z]/.test(next))
         return false
@@ -316,10 +319,18 @@ export function isWebKitRegex(pattern: string): boolean {
     }
     if (char === '|' || char === '{' || char === '}')
       return false
-    if (char === '(' && pattern[index + 1] === '?')
-      return false
+    if (char === '(') {
+      if (pattern[index + 1] === '?')
+        return false
+      parenDepth++
+    }
+    else if (char === ')') {
+      parenDepth--
+      if (parenDepth < 0)
+        return false
+    }
   }
-  return !inClass
+  return !inClass && parenDepth === 0
 }
 
 /*
@@ -434,7 +445,9 @@ function parseAtom(cursor: RegexCursor): Atom {
     return { options: [parseClass(cursor)], quantifiable: true }
 
   if (char === '\\') {
-    const next = cursor.source[cursor.index + 1] ?? ''
+    const next = cursor.source[cursor.index + 1]
+    if (!next)
+      throw new WebKitUnsupportedError('regexFilter has a trailing backslash')
     cursor.index += 2
     if (next === 'd')
       return { options: ['[0-9]'], quantifiable: true }
@@ -800,7 +813,7 @@ export function convertDnrRule(rule: DnrRule): DnrRuleConversion {
 }
 
 /** Selectors WebKit's CSS engine would reject, or that only adblock engines understand. */
-const PROCEDURAL_PSEUDO = /:(?:-abp-|has-text|contains|matches-css|matches-attr|matches-path|xpath|upward|remove|style|min-text-length|watch-attr|others|if|if-not)\b/
+const PROCEDURAL_PSEUDO = /:(?:-abp-|has-text|contains|matches-css|matches-attr|matches-path|xpath|upward|remove|style|min-text-length|watch-attr|others|if|if-not)\b/i
 
 /** Why a cosmetic selector cannot ship, or null when it can. */
 export function cosmeticSelectorProblem(selector: string): string | null {
@@ -811,24 +824,35 @@ export function cosmeticSelectorProblem(selector: string): string | null {
     return 'a selector containing CSS declarations'
   if (PROCEDURAL_PSEUDO.test(text))
     return 'a procedural (adblock-only) pseudo-class'
-  let depth = 0
+  const stack: string[] = []
   let quote = ''
-  for (const char of text) {
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index] as string
     if (quote) {
+      if (char === '\\') {
+        index++
+        continue
+      }
       if (char === quote)
         quote = ''
       continue
     }
-    if (char === '"' || char === '\'')
+    if (char === '\\') {
+      index++
+      continue
+    }
+    if (char === '"' || char === '\'') {
       quote = char
-    else if (char === '(' || char === '[')
-      depth++
-    else if (char === ')' || char === ']')
-      depth--
-    if (depth < 0)
-      return 'a selector with unbalanced brackets'
+    }
+    else if (char === '(' || char === '[') {
+      stack.push(char === '(' ? ')' : ']')
+    }
+    else if (char === ')' || char === ']') {
+      if (stack.pop() !== char)
+        return 'a selector with unbalanced brackets'
+    }
   }
-  if (depth !== 0 || quote)
+  if (stack.length !== 0 || quote)
     return 'a selector with unbalanced brackets or quotes'
   return null
 }
@@ -892,6 +916,8 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
   if (!Number.isInteger(max) || max < 1 || max > WEBKIT_MAX_RULES_PER_LIST)
     throw new Error(`[browser-extension] maxRulesPerList must be an integer from 1 to ${WEBKIT_MAX_RULES_PER_LIST}`)
   const perRule = options.selectorsPerRule ?? 100
+  if (!Number.isInteger(perRule) || perRule < 1)
+    throw new Error('[browser-extension] selectorsPerRule must be a positive integer')
 
   const unsupported = new Issues()
   const approximated = new Issues()

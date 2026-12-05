@@ -191,7 +191,7 @@ export function resolveViewPatterns(
     // A leading slash or a `..` segment would escape the defaults tree and
     // register something the app never asked for.
     const cleaned = String(name).replace(/^[/\\]+/, '')
-    if (!cleaned || cleaned.split(/[/\\]/).includes('..'))
+    if (!cleaned || cleaned.includes('\0') || cleaned.split(/[/\\]/).includes('..'))
       continue
 
     const candidate = join(defaultViewsPath, cleaned)

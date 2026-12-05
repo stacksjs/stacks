@@ -107,7 +107,8 @@ export function parseOAuthAuthorizationRequest(
 
 /** Whether a registered callback is safe for exact redirect matching. */
 export function isValidOAuthRedirectUri(value: string): boolean {
-  if (value.length > 2048 || value.includes('*'))
+  // eslint-disable-next-line no-control-regex
+  if (value.length > 2048 || value.includes('*') || /[\x00-\x1F\x7F]/.test(value))
     return false
 
   let url: URL

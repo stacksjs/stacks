@@ -107,11 +107,20 @@ export function setReplayBuffer(cfg: ReplayBufferConfig | null): void {
     registry = null
     return
   }
+  const maxPerChannel = typeof cfg.maxPerChannel === 'number' && Number.isFinite(cfg.maxPerChannel)
+    ? Math.max(1, Math.floor(cfg.maxPerChannel))
+    : 100
+  const ttlMs = typeof cfg.ttlMs === 'number' && Number.isFinite(cfg.ttlMs) && cfg.ttlMs > 0
+    ? cfg.ttlMs
+    : 5 * 60_000
+  const maxChannels = typeof cfg.maxChannels === 'number' && Number.isFinite(cfg.maxChannels)
+    ? Math.max(1, Math.floor(cfg.maxChannels))
+    : 10_000
   registry = {
     channels: cfg.channels ?? [],
-    maxPerChannel: cfg.maxPerChannel ?? 100,
-    ttlMs: cfg.ttlMs ?? 5 * 60_000,
-    maxChannels: Math.max(1, cfg.maxChannels ?? 10_000),
+    maxPerChannel,
+    ttlMs,
+    maxChannels,
     state: new Map(),
   }
 }

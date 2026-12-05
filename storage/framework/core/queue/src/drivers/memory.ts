@@ -87,7 +87,9 @@ export class MemoryQueue {
     }
 
     const now = Date.now()
-    const delayMs = options.delay && options.delay > 0 ? options.delay * 1000 : 0
+    const delayMs = typeof options.delay === 'number' && Number.isFinite(options.delay) && options.delay > 0
+      ? options.delay * 1000
+      : 0
     const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload)
 
     const item: MemoryQueueItem = {
@@ -142,12 +144,19 @@ export class MemoryQueue {
    */
   peek(queue?: string, now: number = Date.now()): MemoryQueueItem | null {
     const target = queue || this.defaultQueue
+    let candidate: MemoryQueueItem | null = null
+    let candidateAvailable = Number.POSITIVE_INFINITY
+
     for (const item of this.store.items) {
-      if (item.queue === target && item.reservedAt === null && item.availableAt <= now) {
-        return { ...item }
+      if (item.queue !== target) continue
+      if (item.reservedAt !== null) continue
+      if (item.availableAt > now) continue
+      if (item.availableAt < candidateAvailable) {
+        candidateAvailable = item.availableAt
+        candidate = item
       }
     }
-    return null
+    return candidate ? { ...candidate } : null
   }
 
   /**
@@ -250,6 +259,8 @@ export class MemoryQueue {
    * Returns the number of pruned failed jobs.
    */
   pruneFailed(hours = 24, now: number = Date.now()): number {
+    if (!Number.isFinite(hours))
+      return 0
     if (hours <= 0) {
       const count = this.store.failed.length
       this.store.failed = []

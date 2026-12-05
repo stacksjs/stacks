@@ -23,6 +23,9 @@ function validate(profile: VideoProfile): void {
 
 export function deriveVideoLadder(profile: VideoProfile, maximum?: number): VideoRendition[] {
   validate(profile)
+  if (maximum !== undefined && (!Number.isFinite(maximum) || maximum <= 0))
+    throw new TypeError('Video ladder height must be positive')
+  const maxBitrate = profile.videoBitrate !== undefined && Number.isFinite(profile.videoBitrate) && profile.videoBitrate > 0 ? profile.videoBitrate : Infinity
   const short = Math.min(profile.width, profile.height); const limit = Math.min(short, maximum ?? short)
   const targets = edges.filter(edge => edge <= limit); if (!targets.includes(limit)) targets.push(limit)
   return [...new Set(targets)].sort((a, b) => a - b).map((edge) => {
@@ -30,7 +33,7 @@ export function deriveVideoLadder(profile: VideoProfile, maximum?: number): Vide
     const width = even(profile.width * scale)
     const height = even(profile.height * scale)
     const rate = Math.round(width * height * Math.min(60, profile.frameRate) * 0.075 * (profile.frameRate > 30 ? Math.min(2, profile.frameRate / 30) : 1) * (profile.hdr ? 1.25 : 1) / 1000) * 1000
-    return { name: `${edge}p`, width, height, frameRate: profile.frameRate, videoBitrate: Math.max(250_000, Math.min(profile.videoBitrate ?? Infinity, rate)), audioBitrate: profile.hasAudio === false ? 0 : width >= 1280 ? 192_000 : 128_000 }
+    return { name: `${edge}p`, width, height, frameRate: profile.frameRate, videoBitrate: Math.max(250_000, Math.min(maxBitrate, rate)), audioBitrate: profile.hasAudio === false ? 0 : width >= 1280 ? 192_000 : 128_000 }
   }).filter((item, index, all) => item.width <= profile.width && item.height <= profile.height && all.findIndex(value => value.width === item.width && value.height === item.height) === index)
 }
 
@@ -84,9 +87,14 @@ export function createHlsMaster(plan: VideoPlan, uri: (rendition: VideoRendition
   const videoCodec = output?.videoCodec ?? plan.profile.videoCodec
   const audioCodec = plan.profile.hasAudio === false ? undefined : (output?.audioCodec ?? plan.profile.audioCodec)
   const codecs = rfc6381CodecString(videoCodec, audioCodec)
+  if (/[\r\n"]/.test(codecs))
+    throw new TypeError('Invalid HLS codec string')
   for (const item of plan.renditions) {
+    const targetUri = uri(item)
+    if (/[\r\n]/.test(targetUri))
+      throw new TypeError(`Invalid HLS rendition URI for ${item.name}`)
     lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${item.videoBitrate + item.audioBitrate},AVERAGE-BANDWIDTH=${Math.round((item.videoBitrate + item.audioBitrate) * 0.9)},RESOLUTION=${item.width}x${item.height},FRAME-RATE=${item.frameRate.toFixed(3)},CODECS="${codecs}"`)
-    lines.push(uri(item))
+    lines.push(targetUri)
   }
   return `${lines.join('\n')}\n`
 }
@@ -103,13 +111,17 @@ export function createPreviewVtt(cues: readonly PreviewCue[]): string {
     if (/[\r\n]/.test(cue.uri))
       throw new TypeError(`Invalid preview cue URI at ${index}`)
     const sprite = [cue.x, cue.y, cue.width, cue.height].every(value => value !== undefined)
+    if (sprite) {
+      if (!Number.isFinite(cue.x!) || cue.x! < 0 || !Number.isFinite(cue.y!) || cue.y! < 0 || !Number.isFinite(cue.width!) || cue.width! <= 0 || !Number.isFinite(cue.height!) || cue.height! <= 0)
+        throw new TypeError(`Invalid preview cue sprite bounds at ${index}`)
+    }
     lines.push(`${time(cue.startTime)} --> ${time(cue.endTime)}`, sprite ? `${cue.uri}#xywh=${cue.x},${cue.y},${cue.width},${cue.height}` : cue.uri, '')
     end = cue.endTime
   })
   return lines.join('\n')
 }
 export function videoResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
-  if (/[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || /[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
     throw new TypeError('Invalid video response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"` }
 }
@@ -117,7 +129,7 @@ export function signVideoAsset(path: string, expires: number, secret: string): s
   return createHmac('sha256', secret).update(`${path}\n${expires}`).digest('base64url')
 }
 export function verifyVideoAsset(path: string, expires: number, signature: string, secret: string, now: number = Date.now()): boolean {
-  if (!Number.isInteger(expires) || expires * 1000 <= now)
+  if (!Number.isSafeInteger(expires) || !Number.isFinite(now) || expires * 1000 <= now)
     return false
 
   const expected = Buffer.from(signVideoAsset(path, expires, secret))
@@ -161,6 +173,10 @@ export async function createProtectedVideoPlaylist(segments: VideoSegment[], pro
  * refuses to play. `cacheControl` replaces the computed value.
  */
 export function videoAssetHeaders(path: string, bytes?: number, etag?: string, protectedMedia = false, cacheControl?: string): Record<string, string> {
+  if ((etag && /[\r\n"]/.test(etag)) || (cacheControl && /[\r\n]/.test(cacheControl)))
+    throw new TypeError('Invalid video asset header value')
+  if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 0))
+    throw new TypeError('Invalid video asset byte length')
   const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')

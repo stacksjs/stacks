@@ -30,8 +30,19 @@
 import type { StacksModelDefinition, StacksModelStatic } from './define-model'
 import { defineModel, MODEL_DEFINITION } from './define-model'
 
-/** Relation keys, which merge as a set rather than being replaced. */
-const RELATION_KEYS = ['belongsTo', 'hasOne', 'hasMany', 'belongsToMany', 'morphMany', 'morphOne'] as const
+/** Relation keys, which merge as a set (or key-wise for record-form maps) rather than being replaced. */
+const RELATION_KEYS = [
+  'belongsTo',
+  'hasOne',
+  'hasMany',
+  'belongsToMany',
+  'hasOneThrough',
+  'hasManyThrough',
+  'morphMany',
+  'morphOne',
+  'morphToMany',
+  'morphedByMany',
+] as const
 
 /** Keys whose objects merge one level deep rather than being replaced. */
 const SHALLOW_MERGE_KEYS = ['traits', 'dashboard'] as const
@@ -57,10 +68,20 @@ function baseDefinitionOf(model: unknown): StacksModelDefinition {
   )
 }
 
-/** Union, keeping the base's order and dropping repeats. */
-function mergeRelations(base: unknown, patch: unknown): string[] | undefined {
-  const first = Array.isArray(base) ? base as string[] : []
-  const second = Array.isArray(patch) ? patch as string[] : []
+/** Union arrays (keeping base order and dropping repeats), or shallow-merge record-form relation maps. */
+function mergeRelations(base: unknown, patch: unknown): unknown {
+  const isBaseRecord = Boolean(base && typeof base === 'object' && !Array.isArray(base))
+  const isPatchRecord = Boolean(patch && typeof patch === 'object' && !Array.isArray(patch))
+
+  if (isBaseRecord && isPatchRecord)
+    return { ...(base as Record<string, unknown>), ...(patch as Record<string, unknown>) }
+  if (isBaseRecord && patch === undefined)
+    return { ...(base as Record<string, unknown>) }
+  if (base === undefined && isPatchRecord)
+    return { ...(patch as Record<string, unknown>) }
+
+  const first = Array.isArray(base) ? base as unknown[] : []
+  const second = Array.isArray(patch) ? patch as unknown[] : []
 
   if (!first.length && !second.length)
     return undefined
@@ -105,7 +126,7 @@ export function mergeModelDefinition(base: StacksModelDefinition, extension: Mod
     let nextOrder = highestOrder(baseAttributes)
 
     const added = Object.fromEntries(Object.entries(patchAttributes).map(([name, attribute]) => {
-      const isNew = !(name in baseAttributes)
+      const isNew = !Object.hasOwn(baseAttributes, name)
       const hasOrder = Number.isFinite(Number((attribute as { order?: unknown })?.order))
 
       if (isNew && !hasOrder)

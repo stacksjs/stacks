@@ -92,7 +92,8 @@ export async function fetchWorkflowRuns(
   name: string,
   options: FetchRunsOptions = {},
 ): Promise<WorkflowRun[]> {
-  const limit = Math.max(1, Math.min(options.limit ?? 20, 100))
+  const rawLimit = options.limit ?? 20
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.floor(rawLimit), 100)) : 20
   const params = new URLSearchParams()
   params.set('per_page', String(limit))
   if (options.branch) params.set('branch', options.branch)

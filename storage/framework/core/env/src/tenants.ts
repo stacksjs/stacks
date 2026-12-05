@@ -68,14 +68,15 @@ export function partitionTenantEnv(
   values: Record<string, string>,
   options: TenantEnvOptions = {},
 ): TenantEnvPartition {
-  const selfPrefix = options.self ? tenantEnvPrefix(options.self) : undefined
+  const rawSelfPrefix = options.self ? tenantEnvPrefix(options.self) : undefined
+  const selfPrefix = rawSelfPrefix && rawSelfPrefix.length > 1 ? rawSelfPrefix : undefined
 
   // Longest prefix first, so `analyticshq` wins over a hypothetical `analytics`
   // for a key both could claim.
   const tenants = (options.tenants ?? [])
-    .filter(slug => typeof slug === 'string' && slug.trim().length > 0)
+    .filter(slug => typeof slug === 'string' && slug.trim().length > 0 && slug !== '__proto__' && slug !== 'constructor' && slug !== 'prototype')
     .map(slug => ({ slug, prefix: tenantEnvPrefix(slug) }))
-    .filter(({ prefix }) => prefix !== selfPrefix)
+    .filter(({ prefix }) => prefix.length > 1 && prefix !== selfPrefix)
     .sort((a, b) => b.prefix.length - a.prefix.length)
 
   const shared = new Set(options.shared ?? [])
@@ -86,7 +87,8 @@ export function partitionTenantEnv(
     const match = shared.has(key) ? undefined : tenants.find(({ prefix }) => key.startsWith(prefix))
 
     if (match) {
-      ;(foreign[match.slug] ??= {})[key] = value
+      const bucket = Object.hasOwn(foreign, match.slug) ? foreign[match.slug]! : (foreign[match.slug] = {})
+      bucket[key] = value
       continue
     }
 

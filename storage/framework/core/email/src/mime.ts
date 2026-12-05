@@ -17,6 +17,7 @@
 
 import type { EmailAttachment } from '@stacksjs/types'
 import { Buffer } from 'node:buffer'
+import { randomBytes } from 'node:crypto'
 import { assertHeaderValue, isHeaderName } from './validation'
 
 /**
@@ -110,6 +111,8 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     if (value !== undefined)
       assertHeaderValue(value, role)
   }
+  if (messageIdDomain !== undefined && /[\s<>@]/.test(messageIdDomain))
+    throw new Error('Email messageIdDomain contains forbidden characters')
   for (const [name, value] of Object.entries(customHeaders ?? {})) {
     if (!isHeaderName(name))
       throw new Error('Email custom header name contains forbidden characters')
@@ -123,7 +126,7 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   const regularAttachments = allAttachments.filter(att => !att.cid && att.disposition !== 'inline')
   const hasInline = inlineAttachments.length > 0
   const hasRegular = regularAttachments.length > 0
-  const boundary = `----=_Part_${Date.now()}_${Math.random().toString(36).substring(2)}`
+  const boundary = `----=_Part_${Date.now()}_${randomBytes(16).toString('hex')}`
 
   lines.push(`From: ${from}`)
   lines.push(`To: ${to}`)
@@ -132,7 +135,7 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   lines.push(`Subject: ${encodeRfc2047IfNeeded(subject)}`)
   lines.push('MIME-Version: 1.0')
   lines.push(`Date: ${new Date().toUTCString()}`)
-  lines.push(`Message-ID: <${Date.now()}.${Math.random().toString(36).substring(2)}@${messageIdDomain || 'localhost'}>`)
+  lines.push(`Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${messageIdDomain || 'localhost'}>`)
   if (customHeaders) {
     for (const [k, v] of Object.entries(customHeaders)) {
       lines.push(`${k}: ${v}`)
@@ -224,7 +227,7 @@ function encodeQuotedPrintable(content: string): string {
 
 function encodeBodyPart(content: string): { encoding: '7bit' | 'quoted-printable', body: string } {
   if (!needsQuotedPrintable(content))
-    return { encoding: '7bit', body: content }
+    return { encoding: '7bit', body: content.replace(/\r\n|\r|\n/g, '\r\n') }
   return { encoding: 'quoted-printable', body: encodeQuotedPrintable(content) }
 }
 
@@ -345,6 +348,8 @@ function pushInlinePart(lines: string[], attachment: MimeAttachment): void {
     assertHeaderValue(attachment.contentType, 'inline attachment content type')
   const rawCid = (attachment.cid || attachment.filename).replace(/^cid:/i, '').replace(/^<|>$/g, '')
   assertHeaderValue(rawCid, 'inline attachment content-id')
+  if (/[\s<>]/.test(rawCid))
+    throw new Error('Email inline attachment content-id contains forbidden characters')
 
   const contentType = attachment.contentType || 'application/octet-stream'
   const encoded = encodeRfc2047IfNeeded(attachment.filename)

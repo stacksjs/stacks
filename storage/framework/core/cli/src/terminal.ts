@@ -178,7 +178,8 @@ export function formatTable(
   )
 
   const border = options.border ?? 'unicode'
-  const padding = Math.max(0, options.padding ?? 1)
+  const rawPadding = options.padding ?? 1
+  const padding = Number.isFinite(rawPadding) ? Math.max(0, Math.floor(rawPadding)) : 1
   const padStr = ' '.repeat(padding)
   const alignments = options.align ?? []
 
@@ -246,7 +247,7 @@ export function table(
     return ''
 
   const cell = (row: Record<string, unknown>, column: TableColumn): string => {
-    const value = row[column.key]
+    const value = Object.hasOwn(row, column.key) ? row[column.key] : undefined
     return value === undefined || value === null ? '' : String(value)
   }
 
@@ -332,7 +333,10 @@ export function progress(options: ProgressOptions): ProgressBar {
     ? '{label} |{bar}| {percentage}% ({value}/{total})'
     : '|{bar}| {percentage}% | {value}/{total}'
   const format = options.format ?? defaultFormat
-  const width = options.width ?? Math.max(10, Math.floor(getTerminalSize().columns / 3))
+  const rawWidth = options.width
+  const width = typeof rawWidth === 'number' && Number.isFinite(rawWidth) && rawWidth > 0
+    ? Math.floor(rawWidth)
+    : Math.max(10, Math.floor(getTerminalSize().columns / 3))
   const interactive = isInteractive()
 
   let current = 0
@@ -354,7 +358,7 @@ export function progress(options: ProgressOptions): ProgressBar {
             label: currentLabel,
             ...tokens,
           }
-          return format.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match))
+          return format.replace(/\{(\w+)\}/g, (match, key: string) => (Object.hasOwn(values, key) ? String(values[key]) : match))
         })()
 
     if (interactive) {
@@ -399,6 +403,8 @@ export function progress(options: ProgressOptions): ProgressBar {
       }
     },
     update(value, tokens = {}) {
+      if (Number.isNaN(value))
+        return
       current = Math.max(0, Math.min(total, value))
       renderLine(tokens)
     },

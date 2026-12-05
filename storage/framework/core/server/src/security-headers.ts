@@ -144,19 +144,35 @@ const PAGE_CSP_DEFAULTS: Record<string, readonly string[]> = {
  * directives over them, with `nonce` added to `script-src`. An embeddable
  * path has no `frame-ancestors`, the CSP twin of its missing X-Frame-Options.
  */
+function sanitizeCspToken(value: string): string {
+  // Strip CR/LF, NUL, and `;` so no source or report-uri can inject new CSP directives or headers.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\r\n\0;]/g, '').trim()
+}
+
+function sanitizeCspNonce(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\r\n\0;'\s]/g, '')
+}
+
 export function pageContentSecurityPolicy(directives: CspDirectives, nonce: string, embeddable: boolean, reportUri?: string): string {
   const merged: Record<string, readonly string[] | false> = { ...PAGE_CSP_DEFAULTS, ...directives }
   if (embeddable && !directives['frame-ancestors'])
     merged['frame-ancestors'] = false
+  const safeNonce = sanitizeCspNonce(nonce)
   const parts: string[] = []
-  for (const [name, sources] of Object.entries(merged)) {
+  for (const [rawName, sources] of Object.entries(merged)) {
     if (sources === false) continue
-    const skipNonce = name === 'script-src' && sources.some(s => s.trim().toLowerCase() === "'none'")
-    const list = name === 'script-src' && !skipNonce ? [...sources, `'nonce-${nonce}'`] : sources
+    const name = sanitizeCspToken(rawName)
+    if (!name || !/^[a-z0-9-]+$/i.test(name)) continue
+    const cleanSources = sources.map(sanitizeCspToken).filter(Boolean)
+    const skipNonce = name === 'script-src' && cleanSources.some(s => s.toLowerCase() === "'none'")
+    const list = name === 'script-src' && !skipNonce && safeNonce ? [...cleanSources, `'nonce-${safeNonce}'`] : cleanSources
     parts.push(list.length > 0 ? `${name} ${list.join(' ')}` : name)
   }
-  if (reportUri)
-    parts.push(`report-uri ${reportUri}`)
+  const safeReportUri = reportUri ? sanitizeCspToken(reportUri) : ''
+  if (safeReportUri)
+    parts.push(`report-uri ${safeReportUri}`)
   return parts.join('; ')
 }
 

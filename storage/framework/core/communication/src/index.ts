@@ -172,7 +172,11 @@ async function mapWithConcurrency<T, R>(
   concurrency: number,
   worker: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
-  const limit = Math.max(1, Math.floor(concurrency))
+  const limit = Number.isFinite(concurrency)
+    ? Math.max(1, Math.floor(concurrency))
+    : concurrency === Number.POSITIVE_INFINITY
+      ? Math.max(1, items.length)
+      : 1
   const results: R[] = Array.from({ length: items.length })
   let cursor = 0
 
@@ -198,7 +202,12 @@ export class SmsSDK {
   private readonly sender: typeof sendSmsDriver
 
   constructor(options?: { region?: string, appId?: string, concurrency?: number, sender?: typeof sendSmsDriver }) {
-    this.defaultConcurrency = Math.max(1, Math.floor(options?.concurrency ?? 10))
+    const rawConcurrency = options?.concurrency ?? 10
+    this.defaultConcurrency = Number.isFinite(rawConcurrency)
+      ? Math.max(1, Math.floor(rawConcurrency))
+      : rawConcurrency === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : 10
     this.sender = options?.sender ?? sendSmsDriver
   }
 
@@ -262,13 +271,14 @@ export class SmsSDK {
   }
 
   private renderTemplate(template: string, data: Record<string, any>): string {
-    let result = template
-    for (const [key, value] of Object.entries(data)) {
-      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const replacement = String(value)
-      result = result.replace(new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g'), () => replacement)
-    }
-    return result
+    return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, rawKey: string) => {
+      if (Object.hasOwn(data, rawKey))
+        return String(data[rawKey])
+      const trimmedKey = rawKey.trim()
+      if (Object.hasOwn(data, trimmedKey))
+        return String(data[trimmedKey])
+      return match
+    })
   }
 }
 
@@ -490,7 +500,10 @@ export class Communication {
 
     if (user.email)
       channels.push('email')
-    if (user.pushToken || user.pushTokens?.length)
+    const hasPushToken = Array.isArray(user.pushToken)
+      ? user.pushToken.length > 0
+      : Boolean(user.pushToken)
+    if (hasPushToken || user.pushTokens?.length)
       channels.push('push')
     if (user.phone)
       channels.push('sms')

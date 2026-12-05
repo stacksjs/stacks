@@ -97,7 +97,7 @@ export function stripSqlNoise(sql: string): string {
 
     // Block comment. Unterminated blocks blank to end of input.
     if (rest.startsWith('/*')) {
-      const end = rest.indexOf('*/')
+      const end = rest.indexOf('*/', 2)
       const chunk = end === -1 ? rest : rest.slice(0, end + 2)
       out += blank(chunk)
       i += chunk.length

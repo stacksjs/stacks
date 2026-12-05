@@ -117,8 +117,10 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
     mapping[name.toLowerCase()] = schemes === null ? null : Array.isArray(schemes) ? schemes : [schemes]
 
   // Each authenticating middleware is one requirement; its schemes are the
-  // ways to meet it. Two of them must both be met.
+  // ways to meet it. Two distinct requirements must both be met; duplicate
+  // references to the same middleware name are deduplicated.
   const requirements: string[][] = []
+  const seenRequirementKeys = new Set<string>()
   const scopes: string[] = []
   let authorized = false
   let throttled = false
@@ -127,8 +129,14 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
     if (!parsed)
       continue
     const schemes = mapping[parsed.name]
-    if (schemes && schemes.length > 0)
-      requirements.push(schemes)
+    if (schemes && schemes.length > 0) {
+      const dedupedSchemes = [...new Set(schemes)]
+      const key = dedupedSchemes.join('|')
+      if (!seenRequirementKeys.has(key)) {
+        seenRequirementKeys.add(key)
+        requirements.push(dedupedSchemes)
+      }
+    }
     if (AUTHORIZING.has(parsed.name))
       authorized = true
     // `abilities:a,b` (token abilities) and `api:a,b` (API key scopes).

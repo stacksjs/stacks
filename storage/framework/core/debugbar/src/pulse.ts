@@ -627,7 +627,10 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordException(input: PulseExceptionInput): void {
       if (!enabled)
         return
-      const increment = Math.max(1, Math.floor(input.count ?? 1))
+      const rawCount = input.count
+      const increment = typeof rawCount === 'number' && Number.isFinite(rawCount)
+        ? Math.max(1, Math.floor(rawCount))
+        : 1
       totalExceptions += increment
       const name = String(input.name || 'Error').slice(0, 120)
       const message = sanitizePulseText(String(input.message || ''), 400)

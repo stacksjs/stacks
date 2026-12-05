@@ -38,8 +38,15 @@ function list(value: string | undefined): string[] {
 function expiry(value: string | undefined, now: Date): Date | null {
   if (!value)
     return null
-  if (/^\d+$/.test(value))
-    return new Date(now.getTime() + Number(value) * 86_400_000)
+  if (/^\d+$/.test(value)) {
+    const days = Number(value)
+    if (days <= 0)
+      throw new Error(`--expires ${value} must be at least 1 day in the future.`)
+    const date = new Date(now.getTime() + days * 86_400_000)
+    if (Number.isNaN(date.getTime()))
+      throw new Error(`--expires ${value} is too far in the future.`)
+    return date
+  }
   const date = new Date(value)
   if (Number.isNaN(date.getTime()))
     throw new Error(`--expires takes a number of days or a date, not "${value}".`)

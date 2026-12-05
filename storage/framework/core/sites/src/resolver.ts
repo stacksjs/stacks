@@ -14,14 +14,21 @@ export function normalizeHost(raw: string | null | undefined): string {
   if (!raw)
     return ''
 
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F/\\@?#]/.test(raw))
+    return ''
+
   let host = raw.trim().toLowerCase()
+  if (!host || /\s/.test(host))
+    return ''
 
   // IPv6 literal like [::1]:3000 - the bracket form has no site semantics,
   // but strip the port off cleanly rather than mangling on the wrong colon.
   if (host.startsWith('[')) {
     const close = host.indexOf(']')
-    if (close !== -1)
-      host = host.slice(0, close + 1)
+    if (close === -1)
+      return ''
+    host = host.slice(0, close + 1)
   }
   else {
     const colon = host.indexOf(':')
@@ -29,7 +36,7 @@ export function normalizeHost(raw: string | null | undefined): string {
       host = host.slice(0, colon)
   }
 
-  return host.endsWith('.') ? host.slice(0, -1) : host
+  return host.replace(/\.+$/, '')
 }
 
 /** `config.sites` with every field resolved to a concrete value. */
@@ -145,7 +152,8 @@ export function requestHost(
     if (forwarded) {
       const hops = forwarded.split(',').map(part => part.trim()).filter(Boolean)
       if (hops.length > 0) {
-        const trustedHops = Math.max(1, Math.floor(options.trustedProxyHops ?? 1))
+        const rawHops = options.trustedProxyHops ?? 1
+        const trustedHops = Number.isFinite(rawHops) ? Math.max(1, Math.floor(rawHops)) : 1
         const index = Math.max(0, hops.length - trustedHops)
         const picked = normalizeHost(hops[index])
         if (picked)
@@ -286,14 +294,16 @@ function setPositiveCache(cacheKey: string, site: SiteContext, ttlSeconds: numbe
   const now = Date.now()
   negativeCache.delete(cacheKey)
   evictIfNeeded(positiveCache, MAX_POSITIVE_CACHE_ENTRIES, now)
-  positiveCache.set(cacheKey, { site, expiresAt: now + Math.max(1, ttlSeconds) * 1000 })
+  const safeTtl = Number.isFinite(ttlSeconds) ? Math.max(1, ttlSeconds) : 60
+  positiveCache.set(cacheKey, { site, expiresAt: now + safeTtl * 1000 })
 }
 
 function setNegativeCache(cacheKey: string, ttlSeconds: number): void {
   const now = Date.now()
   positiveCache.delete(cacheKey)
   evictIfNeeded(negativeCache, MAX_NEGATIVE_CACHE_ENTRIES, now)
-  const effectiveTtl = Math.min(Math.max(1, ttlSeconds), MAX_NEGATIVE_TTL_SECONDS)
+  const safeTtl = Number.isFinite(ttlSeconds) ? Math.max(1, ttlSeconds) : 60
+  const effectiveTtl = Math.min(safeTtl, MAX_NEGATIVE_TTL_SECONDS)
   negativeCache.set(cacheKey, { expiresAt: now + effectiveTtl * 1000 })
 }
 

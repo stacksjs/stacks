@@ -159,7 +159,7 @@ export function detectNewlyFailedRuns(
 }
 
 function isWithinCooldown(lastNotifiedAt: string, cooldownMs: number, now: number): boolean {
-  if (cooldownMs === 0) return false
+  if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) return false
   const ts = Date.parse(lastNotifiedAt)
   if (Number.isNaN(ts)) return false
   return (now - ts) < cooldownMs

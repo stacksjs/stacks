@@ -12,7 +12,7 @@ export function parseAudioByteRange(header: string | null | undefined, size: num
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(header ?? '').trim())
   if (!match || (!match[1] && !match[2]))
     return null
-  if (size <= 0)
+  if (!Number.isSafeInteger(size) || size <= 0)
     return 'unsatisfiable'
   if (!match[1]) {
     const length = Math.min(Number(match[2]), size)
@@ -53,6 +53,8 @@ export function audioAssetHeaders(
   protectedMedia = false,
   cacheControl?: string,
 ): Record<string, string> {
+  if ((etag && /[\r\n]/.test(etag)) || (cacheControl && /[\r\n]/.test(cacheControl)))
+    throw new TypeError('Invalid audio asset header value')
   const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')
