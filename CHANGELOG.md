@@ -1,5 +1,17 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.796...v0.75.797)
+
+## 🐛 Bug Fixes
+
+- **docs**: escape screen descriptions and keep signed-in label in gallery captions ([f5ee4d0](https://github.com/stacksjs/stacks/commit/f5ee4d0)) _(by Chris Breuer)_
+- **database**: record models in cache/models atomically ([ec269d8](https://github.com/stacksjs/stacks/commit/ec269d8)) _(by Chris Breuer)_
+- **testing**: set the test Stripe key before @stacksjs/config is evaluated ([9ce640b](https://github.com/stacksjs/stacks/commit/9ce640b)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.795...v0.75.796)
 
 ## ✨ Features
