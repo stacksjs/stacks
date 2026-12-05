@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createFrameReader, encodeFrame, FRAME_MARKER } from '../src/protocol'
+import { createFrameReader, encodeFrame, FRAME_MARKER, PROTOCOL_VERSION } from '../src/protocol'
 import { relationsOf, serialize, TinkerPreview } from '../src/serialize'
 import { compileSnippet } from '../src/session'
 
@@ -127,7 +127,7 @@ process.exit(ok ? 0 : 1)
     expect(code).toBe(0)
     expect(frames[0].type).toBe('ready')
     expect(frames[0].session.booted).toBe(false)
-    expect(frames[0].protocol).toBe(2)
+    expect(frames[0].protocol).toBe(PROTOCOL_VERSION)
     expect(frames.filter(f => f.type === 'stdout' && f.id === 'a').map(f => f.text)).toEqual(['hi\n'])
     expect(frames.find(f => f.type === 'result' && f.id === 'b').value).toEqual({ t: 'number', v: 42 })
     expect(frames.filter(f => f.type === 'done').map(f => [f.id, f.ok])).toEqual([['a', true], ['b', true]])

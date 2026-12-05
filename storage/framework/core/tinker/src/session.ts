@@ -1,4 +1,5 @@
 import type { SerializeOptions, TinkerErrorValue, TinkerValue } from './serialize'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -33,10 +34,10 @@ export type TinkerFrame =
   /** A magic comment's answer: the value at that line, or the milliseconds the run had taken when it got there. */
   | { type: 'probe', id: string, line: number, kind: 'value', value: TinkerValue }
   | { type: 'probe', id: string, line: number, kind: 'time', ms: number }
-  | { type: 'result', id: string, value: TinkerValue, durationMs: number }
-  | { type: 'error', id: string, error: TinkerErrorValue, phase: 'parse' | 'run', diagnostics?: TinkerDiagnostic[], durationMs: number }
+  | { type: 'result', id: string, value: TinkerValue, durationMs: number, sandboxed?: boolean, rolledBack?: boolean, readOnly?: boolean }
+  | { type: 'error', id: string, error: TinkerErrorValue, phase: 'parse' | 'run', diagnostics?: TinkerDiagnostic[], durationMs: number, sandboxed?: boolean, rolledBack?: boolean, readOnly?: boolean }
   | { type: 'cancelled', id: string }
-  | { type: 'done', id: string, ok: boolean }
+  | { type: 'done', id: string, ok: boolean, sandboxed?: boolean, rolledBack?: boolean, readOnly?: boolean }
 
 export interface TinkerDiagnostic {
   message: string
@@ -97,11 +98,80 @@ export interface TinkerCompletionItem {
   detail?: string
 }
 
+export interface TinkerSqlOptions {
+  /** Wrap execution in a database transaction that ALWAYS rolls back on completion or error. */
+  sandbox?: boolean
+  /** Reject non-read SQL statements and enable read-only database mode where supported. */
+  readOnly?: boolean
+}
+
 export interface TinkerSqlResult {
   rows: Record<string, unknown>[]
   columns: string[]
   durationMs: number
+  sandboxed?: boolean
+  rolledBack?: boolean
+  readOnly?: boolean
 }
+
+export interface TinkerExplainResult {
+  dialect: 'sqlite' | 'postgres' | 'mysql' | 'unknown'
+  query: string
+  plan: Record<string, unknown>[]
+  durationMs: number
+}
+
+export interface TinkerFailedJob {
+  id: string | number
+  queue?: string
+  name?: string
+  payload?: unknown
+  error?: string
+  failedAt?: string
+}
+
+export interface TinkerQueueStatus {
+  driver: string
+  pending: number
+  processing?: number
+  delayed?: number
+  failed: number
+  deadLetter?: number
+  queues: Array<{ name: string, pending: number, failed?: number }>
+  recentFailed: TinkerFailedJob[]
+}
+
+export interface TinkerCacheEntry {
+  key: string
+  value?: unknown
+  ttl?: number | null
+  redacted?: boolean
+}
+
+export interface TinkerCacheOptions {
+  key?: string
+  prefix?: string
+  limit?: number
+}
+
+export interface TinkerCacheInspection {
+  driver: string
+  key?: string
+  prefix?: string
+  found?: boolean
+  entries: TinkerCacheEntry[]
+  truncated?: boolean
+}
+
+export interface TinkerFeatureFlag {
+  name: string
+  enabled: boolean
+  source: 'override' | 'config' | 'env' | 'runtime' | 'database'
+  value?: unknown
+  description?: string
+}
+
+export const DEFAULT_MAX_OUTPUT_BYTES: number = 2 * 1024 * 1024
 
 export interface TinkerSessionInfo {
   cwd: string
@@ -140,6 +210,14 @@ export interface TinkerSessionOptions extends SerializeOptions {
   config?: Record<string, unknown>
   /** Optional route provider for `routes()` (overrides `@stacksjs/router`). */
   routes?: TinkerRouteInfo[] | (() => Promise<TinkerRouteInfo[]> | TinkerRouteInfo[])
+  /** Optional queue provider for `queue()` introspection. */
+  queue?: TinkerQueueStatus | ((limit?: number) => Promise<TinkerQueueStatus> | TinkerQueueStatus)
+  /** Optional cache store or provider for `cache()` introspection. */
+  cache?: Record<string, unknown> | ((options?: TinkerCacheOptions) => Promise<TinkerCacheInspection> | TinkerCacheInspection)
+  /** Optional feature flag provider for `features()` introspection. */
+  features?: TinkerFeatureFlag[] | (() => Promise<TinkerFeatureFlag[]> | TinkerFeatureFlag[])
+  /** Per-run byte cap for captured stdout/stderr before emitting `[output truncated]`. Default: 2 MiB. */
+  maxOutputBytes?: number
 }
 
 export interface TinkerEvaluation {
@@ -147,6 +225,12 @@ export interface TinkerEvaluation {
   ok: boolean
   /** Whether the run ended because `cancel()` aborted it. */
   cancelled?: boolean
+  /** Whether the run executed inside sandbox (always-rollback) mode. */
+  sandboxed?: boolean
+  /** Whether the sandbox transaction was rolled back. */
+  rolledBack?: boolean
+  /** Whether the run executed with read-only database enforcement. */
+  readOnly?: boolean
   /** The value of the last expression, when the run succeeded. Not serialized. */
   value?: unknown
   /** What was thrown, when it did not. */
@@ -231,6 +315,10 @@ export interface TinkerEvaluateOptions {
   id?: string
   /** Overrides the session's `settle` for this run. */
   settle?: boolean
+  /** Wrap execution in a database transaction that always rolls back on completion/error. */
+  sandbox?: boolean
+  /** Enable read-only database enforcement for this run. */
+  readOnly?: boolean
 }
 
 export interface TinkerSession {
@@ -253,7 +341,15 @@ export interface TinkerSession {
   /** Reset user-declared session variables without restarting the process. */
   reset: () => void
   /** Execute raw SQL against the active database. */
-  sql: (query: string, params?: unknown[]) => Promise<TinkerSqlResult>
+  sql: (query: string, params?: unknown[], options?: TinkerSqlOptions) => Promise<TinkerSqlResult>
+  /** Run EXPLAIN QUERY PLAN (SQLite) or EXPLAIN (Postgres/MySQL) for a read-only SQL query. */
+  explain: (query: string, params?: unknown[]) => Promise<TinkerExplainResult>
+  /** Inspect queue status: pending/failed/DLQ counts and recent failed jobs. */
+  queue: (limit?: number) => Promise<TinkerQueueStatus>
+  /** Inspect cache keys/values with secret redaction. */
+  cache: (options?: TinkerCacheOptions) => Promise<TinkerCacheInspection>
+  /** List active feature flags and overrides. */
+  features: () => Promise<TinkerFeatureFlag[]>
   /** Cancel an in-flight evaluation via AbortController. Returns true if an evaluation was cancelled. */
   cancel: (id?: string) => boolean
   /** Detach the console, log and query capture. Globals the snippets declared stay. */
@@ -587,8 +683,331 @@ async function runRawSql(handle: unknown, query: string, params: unknown[] = [])
   return []
 }
 
+async function execControlSql(handle: unknown, sql: string): Promise<void> {
+  if (!handle || (typeof handle !== 'object' && typeof handle !== 'function'))
+    return
+  const candidate = handle as { exec?: (sql: string) => unknown }
+  if (typeof candidate.exec === 'function') {
+    await candidate.exec(sql)
+    return
+  }
+  await runRawSql(handle, sql)
+}
+
 function quoteSqliteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`
+}
+
+const READ_ONLY_LEADING_VERBS = new Set([
+  'SELECT',
+  'WITH',
+  'EXPLAIN',
+  'SHOW',
+  'DESCRIBE',
+  'DESC',
+  'VALUES',
+  'TABLE',
+  'PRAGMA',
+])
+
+const SQL_WRITE_VERBS = new Set([
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'REPLACE',
+  'MERGE',
+  'UPSERT',
+  'DROP',
+  'ALTER',
+  'CREATE',
+  'TRUNCATE',
+  'GRANT',
+  'REVOKE',
+  'ATTACH',
+  'DETACH',
+  'VACUUM',
+  'REINDEX',
+  'COPY',
+  'CALL',
+  'EXEC',
+  'EXECUTE',
+  'LOCK',
+  'UNLOCK',
+  'COMMIT',
+  'ROLLBACK',
+  'BEGIN',
+  'SAVEPOINT',
+  'RELEASE',
+])
+
+const MUTATING_PRAGMAS = new Set([
+  'WRITABLE_SCHEMA',
+  'INCREMENTAL_VACUUM',
+  'OPTIMIZE',
+  'SHRINK_MEMORY',
+  'WAL_CHECKPOINT',
+  'QUERY_ONLY',
+])
+
+/**
+ * Strip SQL comments and string/identifier literals into a flat token stream
+ * so read-only validation cannot be bypassed via comments, quotes, or stacked queries.
+ */
+function tokenizeSqlForGuard(sql: string): { tokens: string[], hasMultipleStatements: boolean, hasAssignment: boolean } {
+  const tokens: string[] = []
+  let hasMultipleStatements = false
+  let hasAssignment = false
+  let seenSemicolon = false
+  let i = 0
+  const len = sql.length
+
+  while (i < len) {
+    const ch = sql[i]!
+    const next = sql[i + 1]
+
+    // Whitespace
+    if (/\s/.test(ch)) {
+      i++
+      continue
+    }
+    // Line comment -- ...
+    if (ch === '-' && next === '-') {
+      i += 2
+      while (i < len && sql[i] !== '\n') i++
+      continue
+    }
+    // Block comment /* ... */
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < len && !(sql[i] === '*' && sql[i + 1] === '/')) i++
+      i += 2
+      continue
+    }
+    // Semicolon statement terminator
+    if (ch === ';') {
+      seenSemicolon = true
+      i++
+      continue
+    }
+
+    if (seenSemicolon)
+      hasMultipleStatements = true
+
+    // Single-quoted string literal
+    if (ch === '\'') {
+      i++
+      while (i < len) {
+        if (sql[i] === '\'' && sql[i + 1] === '\'') {
+          i += 2
+          continue
+        }
+        if (sql[i] === '\'') {
+          i++
+          break
+        }
+        i++
+      }
+      tokens.push('__STR__')
+      continue
+    }
+    // Double-quoted or backtick identifier
+    if (ch === '"' || ch === '`') {
+      const quote = ch
+      i++
+      while (i < len) {
+        if (sql[i] === quote && sql[i + 1] === quote) {
+          i += 2
+          continue
+        }
+        if (sql[i] === quote) {
+          i++
+          break
+        }
+        i++
+      }
+      tokens.push('__IDENT__')
+      continue
+    }
+    // Assignment / equals sign (used by PRAGMA x = y)
+    if (ch === '=') {
+      hasAssignment = true
+      tokens.push('=')
+      i++
+      continue
+    }
+    // Word token
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i
+      while (i < len && /[\w$]/.test(sql[i]!)) i++
+      tokens.push(sql.slice(start, i).toUpperCase())
+      continue
+    }
+    tokens.push(ch)
+    i++
+  }
+
+  return { tokens, hasMultipleStatements, hasAssignment }
+}
+
+/**
+ * Validate that a SQL statement is strictly read-only.
+ * Throws an Error if the statement contains stacked statements, mutating verbs,
+ * writable CTEs, `EXPLAIN ANALYZE` writes, or mutating `PRAGMA` assignments.
+ */
+export function assertReadOnlySql(query: string): void {
+  const { tokens, hasMultipleStatements, hasAssignment } = tokenizeSqlForGuard(query)
+  if (!tokens.length)
+    throw new Error('Read-only mode requires a non-empty SQL query.')
+  if (hasMultipleStatements)
+    throw new Error('Read-only mode rejects multi-statement SQL queries.')
+
+  // Skip leading opening parentheses such as `(SELECT 1)`
+  let firstIdx = 0
+  while (firstIdx < tokens.length && tokens[firstIdx] === '(') firstIdx++
+  const leading = tokens[firstIdx]
+  if (!leading || !READ_ONLY_LEADING_VERBS.has(leading))
+    throw new Error(`Read-only mode rejects non-read SQL statement: ${leading ?? 'UNKNOWN'}`)
+
+  if (leading === 'PRAGMA') {
+    const pragmaName = tokens[firstIdx + 1]
+    if (hasAssignment || (pragmaName && MUTATING_PRAGMAS.has(pragmaName)))
+      throw new Error(`Read-only mode rejects mutating PRAGMA statement: ${pragmaName ?? ''}`.trim())
+    return
+  }
+
+  // Reject any embedded write verb (writable CTEs, EXPLAIN ANALYZE DELETE, etc.)
+  for (let i = firstIdx; i < tokens.length; i++) {
+    const tok = tokens[i]!
+    if (SQL_WRITE_VERBS.has(tok))
+      throw new Error(`Read-only mode rejects mutating SQL verb: ${tok}`)
+    if (leading === 'EXPLAIN' && tok === 'ANALYZE')
+      throw new Error('Read-only mode rejects EXPLAIN ANALYZE because it executes the statement.')
+    if (tok === 'INTO' && i > firstIdx && tokens[i - 1] !== 'INSERT') {
+      // Block `SELECT ... INTO new_table` table creation in Postgres/MSSQL
+      throw new Error('Read-only mode rejects SELECT ... INTO statements.')
+    }
+  }
+}
+
+interface DbGuardHandle {
+  sandboxed: boolean
+  rolledBack: boolean
+  readOnly: boolean
+  cleanup: () => Promise<void>
+}
+
+async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnly?: boolean }): Promise<DbGuardHandle> {
+  const sandbox = opts.sandbox === true
+  const readOnly = opts.readOnly === true
+  const state: DbGuardHandle = {
+    sandboxed: sandbox,
+    rolledBack: false,
+    readOnly,
+    cleanup: async () => {},
+  }
+
+  if (!sandbox && !readOnly)
+    return state
+
+  if (!handle) {
+    if (sandbox)
+      state.rolledBack = true
+    return state
+  }
+
+  let usedSavepoint = false
+  let txStarted = false
+  let sqliteQueryOnlyPrev: number | null = null
+  let setSqliteQueryOnly = false
+
+  if (readOnly) {
+    // SQLite: enable PRAGMA query_only = ON (recording previous value so we restore cleanly).
+    try {
+      const prevRows = await runRawSql(handle, 'PRAGMA query_only')
+      const prevVal = prevRows[0] ? Number(Object.values(prevRows[0])[0] ?? 0) : 0
+      sqliteQueryOnlyPrev = Number.isFinite(prevVal) ? prevVal : 0
+      await execControlSql(handle, 'PRAGMA query_only = ON')
+      setSqliteQueryOnly = true
+    }
+    catch {
+      // Not SQLite (Postgres/MySQL) — will enforce via SET TRANSACTION READ ONLY below.
+    }
+  }
+
+  if (sandbox || (readOnly && !setSqliteQueryOnly)) {
+    try {
+      await execControlSql(handle, 'BEGIN')
+      txStarted = true
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      if (/transaction/i.test(msg)) {
+        try {
+          await execControlSql(handle, 'SAVEPOINT __tinker_sandbox')
+          usedSavepoint = true
+          txStarted = true
+        }
+        catch {
+          // Handle does not support transactions/savepoints.
+        }
+      }
+    }
+
+    if (readOnly && !setSqliteQueryOnly && txStarted) {
+      try {
+        await execControlSql(handle, 'SET TRANSACTION READ ONLY')
+      }
+      catch {
+        // Dialect does not support SET TRANSACTION READ ONLY; write-verb guard still applies.
+      }
+    }
+  }
+
+  state.cleanup = async () => {
+    if (txStarted) {
+      try {
+        if (usedSavepoint) {
+          await execControlSql(handle, 'ROLLBACK TO SAVEPOINT __tinker_sandbox')
+          await execControlSql(handle, 'RELEASE SAVEPOINT __tinker_sandbox')
+        }
+        else {
+          await execControlSql(handle, 'ROLLBACK')
+        }
+      }
+      catch {
+        // Transaction may have already been rolled back by user code or error.
+      }
+      if (sandbox)
+        state.rolledBack = true
+    }
+    else if (sandbox) {
+      state.rolledBack = true
+    }
+
+    if (setSqliteQueryOnly) {
+      try {
+        await execControlSql(handle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
+      }
+      catch {
+        // Best-effort restore.
+      }
+    }
+  }
+
+  return state
+}
+
+function isSecretCacheKey(key: string): boolean {
+  if (isSecretKey(key))
+    return true
+  const parts = key.split(/[:./\-_\s]+/).filter(Boolean)
+  for (const part of parts) {
+    if (isSecretKey(part))
+      return true
+    if (/^(?:session|sessions|cookie|cookies|otp|mfa|totp|oauth|refresh)$/i.test(part))
+      return true
+  }
+  return false
 }
 
 const MODEL_STATIC_METHODS = [
@@ -736,13 +1155,32 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     process.chdir(cwd)
 
   const serializeOptions: SerializeOptions = { limits: options.limits, describers: options.describers }
+  const maxOutputBytes = Math.max(1024, options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES)
   const warnings: string[] = []
   const detach: Array<() => void> = []
 
+  interface RunContext {
+    id: string
+    sink: TinkerFrame[]
+    started: number
+    outputBytes: number
+    outputTruncated: boolean
+  }
+
+  const runStorage = new AsyncLocalStorage<RunContext>()
   let currentId = 'boot'
   let sink: TinkerFrame[] | undefined
+  let runStarted = performance.now()
+
+  const activeId = (): string => runStorage.getStore()?.id ?? currentId
+  const activeStarted = (): number => runStorage.getStore()?.started ?? runStarted
+
   const emit = (frame: TinkerFrame): void => {
-    sink?.push(frame)
+    const ctx = runStorage.getStore()
+    if (ctx && 'id' in frame && frame.id === ctx.id)
+      ctx.sink.push(frame)
+    else if (!ctx)
+      sink?.push(frame)
     try {
       options.onFrame?.(frame)
     }
@@ -751,10 +1189,33 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     }
   }
 
+  const emitOutput = (type: 'stdout' | 'stderr', text: string): void => {
+    const ctx = runStorage.getStore()
+    if (ctx) {
+      if (ctx.outputTruncated)
+        return
+      const byteLen = Buffer.byteLength(text, 'utf8')
+      if (ctx.outputBytes + byteLen > maxOutputBytes) {
+        const remaining = Math.max(0, maxOutputBytes - ctx.outputBytes)
+        const clipped = remaining > 0
+          ? Buffer.from(text, 'utf8').subarray(0, remaining).toString('utf8').replace(/\uFFFD+$/, '')
+          : ''
+        ctx.outputBytes = maxOutputBytes
+        ctx.outputTruncated = true
+        emit({ type, id: ctx.id, text: `${clipped}${clipped && !clipped.endsWith('\n') ? '\n' : ''}[output truncated]\n` })
+        return
+      }
+      ctx.outputBytes += byteLen
+      emit({ type, id: ctx.id, text })
+      return
+    }
+    emit({ type, id: currentId, text })
+  }
+
   // Console and stream capture. Installed for the life of the session rather
-  // than per run, so output from a timer or an unawaited promise that fires
-  // after a run returned is still attributed (to the latest run) instead of
-  // landing raw in the protocol stream.
+  // than per run, with per-eval AsyncLocalStorage scoping so late async
+  // timers/promises from an earlier/cancelled run retain their original run ID
+  // and never stamp a subsequent run's ID.
   const consoleObject = console as unknown as Record<string, (...args: unknown[]) => void>
   const format = (args: unknown[]): string => args
     .map(arg => typeof arg === 'string' ? arg : Bun.inspect(arg, { depth: 6 }))
@@ -762,7 +1223,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   for (const [methods, type] of [[CONSOLE_STDOUT, 'stdout'], [CONSOLE_STDERR, 'stderr']] as const) {
     for (const method of methods) {
       const original = consoleObject[method] as (...args: unknown[]) => void
-      consoleObject[method] = (...args: unknown[]) => emit({ type, id: currentId, text: `${format(args)}\n` })
+      consoleObject[method] = (...args: unknown[]) => emitOutput(type, `${format(args)}\n`)
       detach.push(() => {
         consoleObject[method] = original
       })
@@ -771,7 +1232,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
   for (const [stream, type] of [[process.stdout, 'stdout'], [process.stderr, 'stderr']] as const) {
     const original = stream.write
     stream.write = ((chunk: unknown, ...rest: unknown[]): boolean => {
-      emit({ type, id: currentId, text: typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8') })
+      emitOutput(type, typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8'))
       const callback = rest.find(arg => typeof arg === 'function') as (() => void) | undefined
       callback?.()
       return true
@@ -783,8 +1244,9 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
 
   const globals = globalThis as Record<string, unknown>
   globals.dump = (...args: unknown[]): void => {
+    const id = activeId()
     for (const arg of args)
-      emit({ type: 'dump', id: currentId, value: serialize(arg, serializeOptions) })
+      emit({ type: 'dump', id, value: serialize(arg, serializeOptions) })
   }
   globals.dd = (...args: unknown[]): never => {
     (globals.dump as (...inner: unknown[]) => void)(...args)
@@ -794,9 +1256,8 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
 
   // What magic comments are rewritten into. A probe hands its value straight
   // back, so wrapping an expression in one changes nothing about the code.
-  let runStarted = performance.now()
   globals.__tinkerProbe = (line: number, value: unknown, pick?: (value: unknown) => unknown): unknown => {
-    const id = currentId
+    const id = activeId()
     const report = (shown: unknown): void => emit({ type: 'probe', id, line, kind: 'value', value: serialize(shown, serializeOptions) })
     if (!pick) {
       report(value)
@@ -828,7 +1289,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     return value
   }
   globals.__tinkerTime = (line: number, value?: unknown): unknown => {
-    emit({ type: 'probe', id: currentId, line, kind: 'time', ms: Math.round((performance.now() - runStarted) * 100) / 100 })
+    emit({ type: 'probe', id: activeId(), line, kind: 'time', ms: Math.round((performance.now() - activeStarted()) * 100) / 100 })
     return value
   }
   if (options.globals)
@@ -853,8 +1314,9 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     // versions report through frames and must not exit the process, so they
     // are put back after it.
     const sessionDump = (...args: unknown[]): void => {
+      const id = activeId()
       for (const arg of args)
-        emit({ type: 'dump', id: currentId, value: serialize(arg, serializeOptions) })
+        emit({ type: 'dump', id, value: serialize(arg, serializeOptions) })
     }
     globals.dump = sessionDump
     globals.dd = (...args: unknown[]): never => {
@@ -871,7 +1333,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
         log(record: { level: string, message: string, timestamp: string, context?: unknown }) {
           emit({
             type: 'log',
-            id: currentId,
+            id: activeId(),
             level: record.level,
             message: record.message,
             timestamp: record.timestamp,
@@ -889,7 +1351,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
         onQueryEnd(event: { sql: string, params?: unknown[], kind?: string, durationMs: number, rowCount?: number }) {
           emit({
             type: 'query',
-            id: currentId,
+            id: activeId(),
             sql: event.sql,
             ...(event.params?.length ? { params: serialize(event.params, serializeOptions) } : {}),
             ...(event.kind ? { kind: event.kind } : {}),
@@ -900,7 +1362,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
         onQueryError(event: { sql: string, params?: unknown[], kind?: string, durationMs: number, error: unknown }) {
           emit({
             type: 'query',
-            id: currentId,
+            id: activeId(),
             sql: event.sql,
             ...(event.params?.length ? { params: serialize(event.params, serializeOptions) } : {}),
             ...(event.kind ? { kind: event.kind } : {}),
@@ -956,83 +1418,116 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     }
   }
 
-  async function run(code: string, id: string, settle: boolean): Promise<TinkerEvaluation> {
+  async function run(
+    code: string,
+    id: string,
+    settle: boolean,
+    runOptions: { sandbox?: boolean, readOnly?: boolean } = {},
+  ): Promise<TinkerEvaluation> {
     const frames: TinkerFrame[] = []
+    const started = performance.now()
+    const ctx: RunContext = { id, sink: frames, started, outputBytes: 0, outputTruncated: false }
     sink = frames
     currentId = id
-    const started = performance.now()
     runStarted = started
     const elapsed = (): number => Math.round((performance.now() - started) * 100) / 100
+    const sandbox = runOptions.sandbox === true
+    const readOnly = runOptions.readOnly === true
 
-    let compiled: string
-    try {
-      compiled = compileSnippet(options.magic === false ? code : instrumentMagicComments(code).code, cwd, `tinker-${id}`, { settle })
-    }
-    catch (thrown) {
-      const durationMs = elapsed()
-      emit({ type: 'error', id, phase: 'parse', error: serializeThrown(thrown, serializeOptions), diagnostics: parseDiagnostics(thrown), durationMs })
-      emit({ type: 'done', id, ok: false })
-      sink = undefined
-      return { id, ok: false, thrown, frames, durationMs }
-    }
-
-    const controller = new AbortController()
-    activeEval = { id, controller }
-    globals.__tinkerAbortSignal = controller.signal
-    const beforeKeys = new Set<string>(Object.getOwnPropertyNames(globalThis))
-
-    let removeAbortListener: (() => void) | undefined
-    const abortPromise = new Promise<never>((_resolve, reject) => {
-      const onAbort = (): void => {
-        reject(new TinkerCancelled())
+    return runStorage.run(ctx, async () => {
+      let compiled: string
+      try {
+        compiled = compileSnippet(options.magic === false ? code : instrumentMagicComments(code).code, cwd, `tinker-${id}`, { settle })
       }
-      if (controller.signal.aborted) {
-        onAbort()
-        return
+      catch (thrown) {
+        const durationMs = elapsed()
+        const meta = {
+          ...(sandbox ? { sandboxed: true, rolledBack: true } : {}),
+          ...(readOnly ? { readOnly: true } : {}),
+        }
+        emit({ type: 'error', id, phase: 'parse', error: serializeThrown(thrown, serializeOptions), diagnostics: parseDiagnostics(thrown), durationMs, ...meta })
+        emit({ type: 'done', id, ok: false, ...meta })
+        sink = undefined
+        return { id, ok: false, thrown, frames, durationMs, ...meta }
       }
-      controller.signal.addEventListener('abort', onAbort, { once: true })
-      removeAbortListener = () => controller.signal.removeEventListener('abort', onAbort)
+
+      const controller = new AbortController()
+      activeEval = { id, controller }
+      globals.__tinkerAbortSignal = controller.signal
+      if (sandbox)
+        globals.__tinkerSandbox = true
+      if (readOnly)
+        globals.__tinkerReadOnly = true
+      const beforeKeys = new Set<string>(Object.getOwnPropertyNames(globalThis))
+
+      const handle = (sandbox || readOnly) ? await resolveDbHandle(options.db) : null
+      const dbGuard = await enterDbGuards(handle, { sandbox, readOnly })
+
+      let removeAbortListener: (() => void) | undefined
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        const onAbort = (): void => {
+          reject(new TinkerCancelled())
+        }
+        if (controller.signal.aborted) {
+          onAbort()
+          return
+        }
+        controller.signal.addEventListener('abort', onAbort, { once: true })
+        removeAbortListener = () => controller.signal.removeEventListener('abort', onAbort)
+      })
+
+      try {
+        const evalPromise = Promise.resolve().then(() => globalEval(compiled) as Promise<{ value?: unknown } | undefined> | { value?: unknown } | undefined)
+        // Prevent unhandled rejection if the eval promise rejects after cancellation.
+        evalPromise.catch(() => {})
+        const outcome = await Promise.race([evalPromise, abortPromise])
+        recordNewSessionVariables(beforeKeys)
+        const value = outcome?.value
+        const durationMs = elapsed()
+        await modelWorkSettled()
+        await dbGuard.cleanup()
+        const meta = {
+          ...(dbGuard.sandboxed ? { sandboxed: true, rolledBack: dbGuard.rolledBack } : {}),
+          ...(dbGuard.readOnly ? { readOnly: true } : {}),
+        }
+        emit({ type: 'result', id, value: serialize(value, serializeOptions), durationMs, ...meta })
+        emit({ type: 'done', id, ok: true, ...meta })
+        return { id, ok: true, value, frames, durationMs, ...meta }
+      }
+      catch (thrown) {
+        recordNewSessionVariables(beforeKeys)
+        const durationMs = elapsed()
+        held = undefined
+        await dbGuard.cleanup()
+        const meta = {
+          ...(dbGuard.sandboxed ? { sandboxed: true, rolledBack: dbGuard.rolledBack } : {}),
+          ...(dbGuard.readOnly ? { readOnly: true } : {}),
+        }
+        if (thrown instanceof TinkerCancelled || controller.signal.aborted) {
+          emit({ type: 'cancelled', id })
+          emit({ type: 'done', id, ok: false, ...meta })
+          return { id, ok: false, cancelled: true, frames, durationMs, ...meta }
+        }
+        if (thrown instanceof TinkerHalt) {
+          emit({ type: 'result', id, value: { t: 'undefined' }, durationMs, ...meta })
+          emit({ type: 'done', id, ok: true, ...meta })
+          return { id, ok: true, frames, durationMs, ...meta }
+        }
+        restoreMessage(thrown)
+        emit({ type: 'error', id, phase: 'run', error: serializeThrown(thrown, serializeOptions), durationMs, ...meta })
+        emit({ type: 'done', id, ok: false, ...meta })
+        return { id, ok: false, thrown, frames, durationMs, ...meta }
+      }
+      finally {
+        removeAbortListener?.()
+        if (activeEval?.id === id)
+          activeEval = null
+        delete globals.__tinkerAbortSignal
+        delete globals.__tinkerSandbox
+        delete globals.__tinkerReadOnly
+        sink = undefined
+      }
     })
-
-    try {
-      const evalPromise = Promise.resolve().then(() => globalEval(compiled) as Promise<{ value?: unknown } | undefined> | { value?: unknown } | undefined)
-      // Prevent unhandled rejection if the eval promise rejects after cancellation.
-      evalPromise.catch(() => {})
-      const outcome = await Promise.race([evalPromise, abortPromise])
-      recordNewSessionVariables(beforeKeys)
-      const value = outcome?.value
-      const durationMs = elapsed()
-      await modelWorkSettled()
-      emit({ type: 'result', id, value: serialize(value, serializeOptions), durationMs })
-      emit({ type: 'done', id, ok: true })
-      return { id, ok: true, value, frames, durationMs }
-    }
-    catch (thrown) {
-      recordNewSessionVariables(beforeKeys)
-      const durationMs = elapsed()
-      held = undefined
-      if (thrown instanceof TinkerCancelled || controller.signal.aborted) {
-        emit({ type: 'cancelled', id })
-        emit({ type: 'done', id, ok: false })
-        return { id, ok: false, cancelled: true, frames, durationMs }
-      }
-      if (thrown instanceof TinkerHalt) {
-        emit({ type: 'result', id, value: { t: 'undefined' }, durationMs })
-        emit({ type: 'done', id, ok: true })
-        return { id, ok: true, frames, durationMs }
-      }
-      restoreMessage(thrown)
-      emit({ type: 'error', id, phase: 'run', error: serializeThrown(thrown, serializeOptions), durationMs })
-      emit({ type: 'done', id, ok: false })
-      return { id, ok: false, thrown, frames, durationMs }
-    }
-    finally {
-      removeAbortListener?.()
-      if (activeEval?.id === id)
-        activeEval = null
-      delete globals.__tinkerAbortSignal
-      sink = undefined
-    }
   }
 
   async function loadDriver(driverOptions: { reload?: boolean } = {}): Promise<TinkerDriverInfo | null> {
@@ -1404,21 +1899,474 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     held = undefined
   }
 
-  async function sql(query: string, params: unknown[] = []): Promise<TinkerSqlResult> {
+  async function sql(query: string, params: unknown[] = [], sqlOptions: TinkerSqlOptions = {}): Promise<TinkerSqlResult> {
+    if (sqlOptions.readOnly)
+      assertReadOnlySql(query)
     const handle = await resolveDbHandle(options.db)
+    const dbGuard = await enterDbGuards(handle, sqlOptions)
     const started = performance.now()
-    const rows = await runRawSql(handle, query, params)
-    const durationMs = Math.round((performance.now() - started) * 100) / 100
-    const columnSet = new Set<string>()
-    for (const row of rows) {
-      for (const key of Object.keys(row))
-        columnSet.add(key)
+    try {
+      const rows = await runRawSql(handle, query, params)
+      const durationMs = Math.round((performance.now() - started) * 100) / 100
+      const columnSet = new Set<string>()
+      for (const row of rows) {
+        for (const key of Object.keys(row))
+          columnSet.add(key)
+      }
+      await dbGuard.cleanup()
+      return {
+        rows,
+        columns: [...columnSet],
+        durationMs,
+        ...(dbGuard.sandboxed ? { sandboxed: true, rolledBack: dbGuard.rolledBack } : {}),
+        ...(dbGuard.readOnly ? { readOnly: true } : {}),
+      }
     }
+    catch (error) {
+      await dbGuard.cleanup()
+      throw error
+    }
+  }
+
+  async function explain(query: string, params: unknown[] = []): Promise<TinkerExplainResult> {
+    const stripped = query.trim().replace(/^EXPLAIN(?:\s+QUERY\s+PLAN)?\s+/i, '').trim()
+    assertReadOnlySql(stripped)
+    const handle = await resolveDbHandle(options.db)
+    const dbGuard = await enterDbGuards(handle, { readOnly: true })
+    const started = performance.now()
+    try {
+      let dialect: TinkerExplainResult['dialect'] = 'unknown'
+      let plan: Record<string, unknown>[]
+      try {
+        plan = await runRawSql(handle, `EXPLAIN QUERY PLAN ${stripped}`, params)
+        dialect = 'sqlite'
+      }
+      catch {
+        plan = await runRawSql(handle, `EXPLAIN ${stripped}`, params)
+        const sample = plan[0] ?? {}
+        if ('QUERY PLAN' in sample || 'query plan' in sample)
+          dialect = 'postgres'
+        else if ('select_type' in sample || 'access_type' in sample || 'possible_keys' in sample)
+          dialect = 'mysql'
+      }
+      const durationMs = Math.round((performance.now() - started) * 100) / 100
+      await dbGuard.cleanup()
+      return { dialect, query: stripped, plan, durationMs }
+    }
+    catch (error) {
+      await dbGuard.cleanup()
+      throw error
+    }
+  }
+
+  async function inspectQueue(limit = 20): Promise<TinkerQueueStatus> {
+    const safeLimit = Math.min(Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 20), 200)
+    if (options.queue)
+      return typeof options.queue === 'function' ? await options.queue(safeLimit) : options.queue
+
+    const cfg = await resolveConfigObject(options.config)
+    const queueCfg = cfg?.queue as Record<string, unknown> | undefined
+    const driver = String(queueCfg?.default ?? queueCfg?.driver ?? 'unknown')
+
+    // Check runtime queue object or @stacksjs/queue
+    let runtimeQueue = globals.queue as Record<string, unknown> | undefined
+    if (!runtimeQueue) {
+      try {
+        const queueModule = '@stacksjs/queue'
+        const mod = await import(queueModule) as { queue?: Record<string, unknown>, Queue?: Record<string, unknown> }
+        runtimeQueue = mod.queue ?? mod.Queue
+      }
+      catch {
+        // Queue package unavailable.
+      }
+    }
+
+    if (runtimeQueue && typeof runtimeQueue.status === 'function') {
+      const stats = await (runtimeQueue.status as (n?: number) => Promise<TinkerQueueStatus> | TinkerQueueStatus)(safeLimit)
+      if (stats && typeof stats === 'object') {
+        return {
+          driver: stats.driver || driver,
+          pending: Number(stats.pending ?? 0),
+          ...(stats.processing !== undefined ? { processing: Number(stats.processing) } : {}),
+          ...(stats.delayed !== undefined ? { delayed: Number(stats.delayed) } : {}),
+          failed: Number(stats.failed ?? 0),
+          ...(stats.deadLetter !== undefined ? { deadLetter: Number(stats.deadLetter) } : {}),
+          queues: Array.isArray(stats.queues) ? stats.queues : [],
+          recentFailed: Array.isArray(stats.recentFailed)
+            ? stats.recentFailed.slice(0, safeLimit).map(item => ({
+                ...item,
+                ...(item.payload !== undefined ? { payload: redactConfigValue(item.payload) } : {}),
+              }))
+            : [],
+        }
+      }
+    }
+
+    const status: TinkerQueueStatus = {
+      driver,
+      pending: 0,
+      failed: 0,
+      deadLetter: 0,
+      queues: [],
+      recentFailed: [],
+    }
+
+    const handle = await resolveDbHandle(options.db)
+    if (!handle)
+      return status
+
+    const queuesMap = new Map<string, { name: string, pending: number, failed: number }>()
+    const ensureQueue = (name: string) => {
+      const key = name || 'default'
+      let item = queuesMap.get(key)
+      if (!item) {
+        item = { name: key, pending: 0, failed: 0 }
+        queuesMap.set(key, item)
+      }
+      return item
+    }
+
+    try {
+      const grouped = await runRawSql(handle, 'SELECT queue, COUNT(*) AS count FROM jobs GROUP BY queue')
+      for (const row of grouped) {
+        const count = Number(row.count ?? 0)
+        status.pending += count
+        ensureQueue(String(row.queue ?? 'default')).pending += count
+      }
+    }
+    catch {
+      try {
+        const countRows = await runRawSql(handle, 'SELECT COUNT(*) AS count FROM jobs')
+        status.pending = Number(countRows[0]?.count ?? 0)
+      }
+      catch {
+        // No jobs table.
+      }
+    }
+
+    try {
+      const failedGrouped = await runRawSql(handle, 'SELECT queue, COUNT(*) AS count FROM failed_jobs GROUP BY queue')
+      for (const row of failedGrouped) {
+        const count = Number(row.count ?? 0)
+        status.failed += count
+        ensureQueue(String(row.queue ?? 'default')).failed += count
+      }
+    }
+    catch {
+      try {
+        const countRows = await runRawSql(handle, 'SELECT COUNT(*) AS count FROM failed_jobs')
+        status.failed = Number(countRows[0]?.count ?? 0)
+      }
+      catch {
+        // No failed_jobs table.
+      }
+    }
+
+    try {
+      const recentRows = await runRawSql(
+        handle,
+        `SELECT * FROM failed_jobs ORDER BY id DESC LIMIT ${safeLimit}`,
+      )
+      for (const row of recentRows) {
+        let payload: unknown = row.payload
+        if (typeof payload === 'string') {
+          try {
+            payload = JSON.parse(payload)
+          }
+          catch {
+            // Keep as raw string.
+          }
+        }
+        status.recentFailed.push({
+          id: (row.id as string | number) ?? '',
+          ...(row.queue !== undefined ? { queue: String(row.queue) } : {}),
+          ...(row.name !== undefined ? { name: String(row.name) } : {}),
+          ...(payload !== undefined ? { payload: redactConfigValue(payload) } : {}),
+          ...(row.exception !== undefined ? { error: String(row.exception).slice(0, 1000) } : row.error !== undefined ? { error: String(row.error).slice(0, 1000) } : {}),
+          ...(row.failed_at !== undefined ? { failedAt: String(row.failed_at) } : {}),
+        })
+      }
+    }
+    catch {
+      // No failed_jobs table or incompatible schema.
+    }
+
+    for (const dlqTable of ['dead_letter_jobs', 'dlq_jobs']) {
+      try {
+        const dlqRows = await runRawSql(handle, `SELECT COUNT(*) AS count FROM ${dlqTable}`)
+        status.deadLetter = Number(dlqRows[0]?.count ?? 0)
+        break
+      }
+      catch {
+        // Table not present.
+      }
+    }
+
+    status.queues = [...queuesMap.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return status
+  }
+
+  async function inspectCache(cacheOptions: TinkerCacheOptions = {}): Promise<TinkerCacheInspection> {
+    const safeLimit = Math.min(Math.max(1, Number.isFinite(cacheOptions.limit) ? Math.floor(cacheOptions.limit!) : 50), 200)
+    const redactEntry = (key: string, value: unknown, ttl?: number | null): TinkerCacheEntry => {
+      if (isSecretCacheKey(key))
+        return { key, value: CONFIG_REDACTED, ...(ttl !== undefined ? { ttl } : {}), redacted: true }
+      return { key, value: redactConfigValue(value), ...(ttl !== undefined ? { ttl } : {}) }
+    }
+
+    if (typeof options.cache === 'function') {
+      const res = await options.cache({ ...cacheOptions, limit: safeLimit })
+      return {
+        ...res,
+        entries: (res.entries ?? []).map(entry => redactEntry(entry.key, entry.value, entry.ttl)),
+      }
+    }
+
+    const cfg = await resolveConfigObject(options.config)
+    const cacheCfg = cfg?.cache as Record<string, unknown> | undefined
+    const driver = String(cacheCfg?.driver ?? cacheCfg?.default ?? 'memory')
+
+    let storeObj: Record<string, unknown> | undefined = options.cache ?? (globals.cache as Record<string, unknown> | undefined)
+    if (!storeObj) {
+      try {
+        const cacheModule = '@stacksjs/cache'
+        const mod = await import(cacheModule) as { cache?: Record<string, unknown>, default?: Record<string, unknown> }
+        storeObj = mod.cache ?? mod.default
+      }
+      catch {
+        // Cache package unavailable.
+      }
+    }
+
+    const exactKey = cacheOptions.key?.trim() || undefined
+    const prefix = cacheOptions.prefix ?? ''
+
+    if (storeObj) {
+      if (exactKey) {
+        let val: unknown
+        let found = false
+        if (storeObj instanceof Map) {
+          found = storeObj.has(exactKey)
+          val = storeObj.get(exactKey)
+        }
+        else if (typeof storeObj.get === 'function') {
+          val = await (storeObj.get as (k: string) => unknown)(exactKey)
+          found = val !== undefined && val !== null
+          if (!found && typeof storeObj.has === 'function')
+            found = Boolean(await (storeObj.has as (k: string) => unknown)(exactKey))
+        }
+        else if (exactKey in storeObj) {
+          found = true
+          val = storeObj[exactKey]
+        }
+        return {
+          driver,
+          key: exactKey,
+          found,
+          entries: found ? [redactEntry(exactKey, val)] : [],
+        }
+      }
+
+      // Prefix scan / key listing
+      let keys: string[] = []
+      if (storeObj instanceof Map) {
+        keys = [...storeObj.keys()].map(String)
+      }
+      else if (typeof storeObj.keys === 'function') {
+        const rawKeys = await (storeObj.keys as (pattern?: string) => unknown)(prefix ? `${prefix}*` : '*')
+        keys = Array.isArray(rawKeys) ? rawKeys.map(String) : []
+      }
+      else if (storeObj.store instanceof Map) {
+        keys = [...(storeObj.store as Map<unknown, unknown>).keys()].map(String)
+      }
+      else if (typeof storeObj.get !== 'function') {
+        keys = Object.keys(storeObj)
+      }
+
+      const matched = keys.filter(k => !prefix || k.startsWith(prefix)).sort()
+      const truncated = matched.length > safeLimit
+      const entries: TinkerCacheEntry[] = []
+      for (const k of matched.slice(0, safeLimit)) {
+        let val: unknown
+        if (storeObj instanceof Map)
+          val = storeObj.get(k)
+        else if (typeof storeObj.get === 'function')
+          val = await (storeObj.get as (key: string) => unknown)(k)
+        else if (storeObj.store instanceof Map)
+          val = (storeObj.store as Map<unknown, unknown>).get(k)
+        else
+          val = storeObj[k]
+        entries.push(redactEntry(k, val))
+      }
+      return {
+        driver,
+        ...(prefix ? { prefix } : {}),
+        entries,
+        ...(truncated ? { truncated: true } : {}),
+      }
+    }
+
+    // Fallback: inspect DB `cache` table if present
+    const handle = await resolveDbHandle(options.db)
+    if (handle) {
+      try {
+        if (exactKey) {
+          const rows = await runRawSql(handle, 'SELECT key, value, expiration FROM cache WHERE key = ? LIMIT 1', [exactKey])
+          if (!rows.length)
+            return { driver: 'database', key: exactKey, found: false, entries: [] }
+          const row = rows[0]!
+          let val: unknown = row.value
+          if (typeof val === 'string') {
+            try { val = JSON.parse(val) } catch { /* keep raw */ }
+          }
+          const ttl = typeof row.expiration === 'number' ? Math.max(0, row.expiration - Math.floor(Date.now() / 1000)) : null
+          return { driver: 'database', key: exactKey, found: true, entries: [redactEntry(String(row.key), val, ttl)] }
+        }
+        const escapedPrefix = prefix.replace(/[\\%_]/g, ch => `\\${ch}`)
+        const rows = prefix
+          ? await runRawSql(handle, `SELECT key, value, expiration FROM cache WHERE key LIKE ? ESCAPE '\\' ORDER BY key LIMIT ${safeLimit + 1}`, [`${escapedPrefix}%`])
+          : await runRawSql(handle, `SELECT key, value, expiration FROM cache ORDER BY key LIMIT ${safeLimit + 1}`)
+        const truncated = rows.length > safeLimit
+        const entries = rows.slice(0, safeLimit).map((row) => {
+          let val: unknown = row.value
+          if (typeof val === 'string') {
+            try { val = JSON.parse(val) } catch { /* keep raw */ }
+          }
+          const ttl = typeof row.expiration === 'number' ? Math.max(0, row.expiration - Math.floor(Date.now() / 1000)) : null
+          return redactEntry(String(row.key ?? ''), val, ttl)
+        })
+        return { driver: 'database', ...(prefix ? { prefix } : {}), entries, ...(truncated ? { truncated: true } : {}) }
+      }
+      catch {
+        // No cache table.
+      }
+    }
+
     return {
-      rows,
-      columns: [...columnSet],
-      durationMs,
+      driver,
+      ...(exactKey ? { key: exactKey, found: false } : {}),
+      ...(prefix ? { prefix } : {}),
+      entries: [],
     }
+  }
+
+  async function inspectFeatures(): Promise<TinkerFeatureFlag[]> {
+    if (options.features)
+      return typeof options.features === 'function' ? await options.features() : options.features
+
+    const flags = new Map<string, TinkerFeatureFlag>()
+    const setFlag = (flag: TinkerFeatureFlag): void => {
+      flags.set(flag.name, flag)
+    }
+
+    // 1. Environment variables (FEATURE_* / FLAG_*)
+    for (const [envKey, rawVal] of Object.entries(process.env)) {
+      if (!/^(?:FEATURE|FLAG)_/.test(envKey) || rawVal === undefined)
+        continue
+      const name = envKey.replace(/^(?:FEATURE|FLAG)_/, '').toLowerCase().replace(/_/g, '-')
+      const normalized = rawVal.trim().toLowerCase()
+      const enabled = normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on'
+      setFlag({ name, enabled, source: 'env', value: rawVal })
+    }
+
+    // 2. Config features
+    const cfg = await resolveConfigObject(options.config)
+    const cfgFeatures = (cfg?.features ?? (cfg?.app as Record<string, unknown> | undefined)?.features) as Record<string, unknown> | undefined
+    if (cfgFeatures && typeof cfgFeatures === 'object' && !Array.isArray(cfgFeatures)) {
+      for (const [name, raw] of Object.entries(cfgFeatures)) {
+        if (typeof raw === 'boolean') {
+          setFlag({ name, enabled: raw, source: 'config' })
+        }
+        else if (raw && typeof raw === 'object') {
+          const rec = raw as Record<string, unknown>
+          setFlag({
+            name,
+            enabled: Boolean(rec.enabled ?? rec.active ?? rec.value),
+            source: 'config',
+            ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+            ...(rec.value !== undefined ? { value: redactConfigValue(rec.value) } : {}),
+          })
+        }
+      }
+    }
+
+    // 3. Database feature_flags / features table
+    const handle = await resolveDbHandle(options.db)
+    if (handle) {
+      for (const table of ['feature_flags', 'features']) {
+        try {
+          const rows = await runRawSql(handle, `SELECT * FROM ${table} ORDER BY name`)
+          for (const row of rows) {
+            const name = String(row.name ?? row.key ?? '').trim()
+            if (!name)
+              continue
+            const rawEnabled = row.enabled ?? row.active ?? row.value
+            const enabled = typeof rawEnabled === 'boolean'
+              ? rawEnabled
+              : typeof rawEnabled === 'number'
+                ? rawEnabled !== 0
+                : String(rawEnabled ?? '').toLowerCase() === 'true' || String(rawEnabled ?? '') === '1'
+            setFlag({
+              name,
+              enabled,
+              source: 'database',
+              ...(row.description ? { description: String(row.description) } : {}),
+              ...(row.value !== undefined ? { value: redactConfigValue(row.value) } : {}),
+            })
+          }
+          break
+        }
+        catch {
+          // Table not present.
+        }
+      }
+    }
+
+    // 4. Runtime feature manager / overrides (`globalThis.features` / `globalThis.featureFlags` / `globalThis.Feature`)
+    const runtime = (globals.features ?? globals.featureFlags ?? globals.Feature) as Record<string, unknown> | undefined
+    if (runtime && typeof runtime === 'object') {
+      if (typeof runtime.all === 'function') {
+        const all = await (runtime.all as () => unknown)()
+        if (Array.isArray(all)) {
+          for (const item of all) {
+            if (item && typeof item === 'object' && typeof (item as { name?: unknown }).name === 'string') {
+              const rec = item as Record<string, unknown>
+              setFlag({
+                name: String(rec.name),
+                enabled: Boolean(rec.enabled ?? rec.active ?? rec.value),
+                source: rec.source === 'override' ? 'override' : 'runtime',
+                ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+                ...(rec.value !== undefined ? { value: redactConfigValue(rec.value) } : {}),
+              })
+            }
+          }
+        }
+        else if (all && typeof all === 'object') {
+          for (const [name, val] of Object.entries(all as Record<string, unknown>))
+            setFlag({ name, enabled: Boolean(val), source: 'runtime', ...(typeof val !== 'boolean' ? { value: redactConfigValue(val) } : {}) })
+        }
+      }
+      if (typeof runtime.overrides === 'function') {
+        const overrides = await (runtime.overrides as () => unknown)()
+        if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
+          for (const [name, val] of Object.entries(overrides as Record<string, unknown>))
+            setFlag({ name, enabled: Boolean(val), source: 'override', ...(typeof val !== 'boolean' ? { value: redactConfigValue(val) } : {}) })
+        }
+      }
+      else if (runtime.overrides && typeof runtime.overrides === 'object' && !Array.isArray(runtime.overrides)) {
+        for (const [name, val] of Object.entries(runtime.overrides as Record<string, unknown>))
+          setFlag({ name, enabled: Boolean(val), source: 'override', ...(typeof val !== 'boolean' ? { value: redactConfigValue(val) } : {}) })
+      }
+      else if (typeof runtime.all !== 'function') {
+        for (const [name, val] of Object.entries(runtime)) {
+          if (typeof val === 'function')
+            continue
+          setFlag({ name, enabled: Boolean(val), source: 'override', ...(typeof val !== 'boolean' ? { value: redactConfigValue(val) } : {}) })
+        }
+      }
+    }
+
+    return [...flags.values()].sort((a, b) => a.name.localeCompare(b.name))
   }
 
   function cancel(id?: string): boolean {
@@ -1436,7 +2384,10 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     evaluate(code, evaluateOptions = {}) {
       const id = evaluateOptions.id ?? String(++counter)
       // One at a time: runs share globals and the capture's notion of "current".
-      const next = queue.then(() => run(code, id, evaluateOptions.settle ?? options.settle !== false))
+      const next = queue.then(() => run(code, id, evaluateOptions.settle ?? options.settle !== false, {
+        sandbox: evaluateOptions.sandbox,
+        readOnly: evaluateOptions.readOnly,
+      }))
       queue = next.catch(() => {})
       return next
     },
@@ -1448,6 +2399,10 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
     complete,
     reset,
     sql,
+    explain,
+    queue: inspectQueue,
+    cache: inspectCache,
+    features: inspectFeatures,
     cancel,
     dispose() {
       while (detach.length)

@@ -1,9 +1,13 @@
 import type {
+  TinkerCacheInspection,
   TinkerCompletionItem,
   TinkerDriverInfo,
+  TinkerExplainResult,
+  TinkerFeatureFlag,
   TinkerFrame,
   TinkerModelSummary,
   TinkerPanel,
+  TinkerQueueStatus,
   TinkerRouteInfo,
   TinkerSession,
   TinkerSessionInfo,
@@ -31,7 +35,7 @@ import { createTinkerSession } from './session'
 export const FRAME_MARKER = '\x1E'
 
 export type TinkerRequest =
-  | { op: 'eval', id?: string, code: string, settle?: boolean }
+  | { op: 'eval', id?: string, code: string, settle?: boolean, sandbox?: boolean, readOnly?: boolean }
   | { op: 'ping', id?: string }
   | { op: 'models', id?: string }
   | { op: 'driver', id?: string, reload?: boolean }
@@ -41,9 +45,13 @@ export type TinkerRequest =
   | { op: 'config', id?: string, section?: string }
   | { op: 'complete', id?: string, code: string, cursor?: number }
   | { op: 'reset', id?: string }
-  | { op: 'sql', id?: string, query: string, params?: unknown[] }
+  | { op: 'sql', id?: string, query: string, params?: unknown[], sandbox?: boolean, readOnly?: boolean }
+  | { op: 'explain', id?: string, query: string, params?: unknown[] }
+  | { op: 'queue', id?: string, limit?: number }
+  | { op: 'cache', id?: string, key?: string, prefix?: string, limit?: number }
+  | { op: 'features', id?: string }
   | { op: 'cancel', id?: string }
-  | { op: 'exit' }
+  | { op: 'exit', force?: boolean }
 
 export type TinkerWireFrame =
   | TinkerFrame
@@ -57,12 +65,16 @@ export type TinkerWireFrame =
   | { type: 'config', id?: string, config: unknown }
   | { type: 'completions', id?: string, items: TinkerCompletionItem[] }
   | { type: 'reset', id?: string, ok: true }
-  | { type: 'sql', id?: string, rows: Record<string, unknown>[], columns: string[], durationMs: number }
+  | { type: 'sql', id?: string, rows: Record<string, unknown>[], columns: string[], durationMs: number, sandboxed?: boolean, rolledBack?: boolean, readOnly?: boolean }
+  | ({ type: 'explain', id?: string } & TinkerExplainResult)
+  | { type: 'queue', id?: string, status: TinkerQueueStatus }
+  | { type: 'cache', id?: string, result: TinkerCacheInspection }
+  | { type: 'features', id?: string, features: TinkerFeatureFlag[] }
   | { type: 'cancelled', id?: string }
   | { type: 'protocol-error', id?: string, message: string }
 
 /** Bumped when a frame changes shape in a way an older reader would misread. */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 export function encodeFrame(frame: TinkerWireFrame): string {
   return `${FRAME_MARKER}${JSON.stringify(frame)}\n`
@@ -76,7 +88,7 @@ export function encodeFrame(frame: TinkerWireFrame): string {
  */
 export function createFrameReader(): {
   push: (chunk: string) => Array<{ frame: TinkerWireFrame } | { stray: string }>
-  flush: () => Array<{ stray: string }>
+  flush: () => Array<{ frame: TinkerWireFrame } | { stray: string }>
 } {
   let pending = ''
   const read = (line: string): { frame: TinkerWireFrame } | { stray: string } => {
@@ -104,7 +116,7 @@ export function createFrameReader(): {
         return []
       const rest = pending
       pending = ''
-      return [{ stray: rest }]
+      return [read(rest)]
     },
   }
 }
@@ -175,7 +187,35 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     }
 
     if (request.op === 'exit') {
-      await drainPending()
+      if (request.force) {
+        session.cancel()
+        await drainPending()
+        return false
+      }
+      // Allow brief grace window for fast pipelined evals sent right before `exit`,
+      // then abort any hanging evaluation so shutdown never blocks indefinitely.
+      if (pendingEvals.size > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          drainPending(),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 150)
+            timer.unref?.()
+          }),
+        ])
+        if (timer)
+          clearTimeout(timer)
+        while (pendingEvals.size > 0) {
+          session.cancel()
+          await Promise.race([
+            drainPending(),
+            new Promise<void>((resolve) => {
+              const t = setTimeout(resolve, 25)
+              t.unref?.()
+            }),
+          ])
+        }
+      }
       return false
     }
 
@@ -195,6 +235,8 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       const evalPromise = session.evaluate(request.code, {
         id: request.id,
         ...(typeof request.settle === 'boolean' ? { settle: request.settle } : {}),
+        ...(request.sandbox === true ? { sandbox: true } : {}),
+        ...(request.readOnly === true ? { readOnly: true } : {}),
       }).then((evaluation) => {
         if (!evaluation.ok)
           ok = false
@@ -283,8 +325,59 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
 
     if (request.op === 'sql' && typeof request.query === 'string') {
       try {
-        const result = await session.sql(request.query, request.params)
+        const result = await session.sql(request.query, request.params, {
+          ...(request.sandbox === true ? { sandbox: true } : {}),
+          ...(request.readOnly === true ? { readOnly: true } : {}),
+        })
         send({ type: 'sql', ...withId(request.id), ...result })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'explain' && typeof request.query === 'string') {
+      try {
+        const result = await session.explain(request.query, request.params)
+        send({ type: 'explain', ...withId(request.id), ...result })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'queue') {
+      try {
+        const status = await session.queue(request.limit)
+        send({ type: 'queue', ...withId(request.id), status })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'cache') {
+      try {
+        const result = await session.cache({
+          ...(typeof request.key === 'string' ? { key: request.key } : {}),
+          ...(typeof request.prefix === 'string' ? { prefix: request.prefix } : {}),
+          ...(typeof request.limit === 'number' ? { limit: request.limit } : {}),
+        })
+        send({ type: 'cache', ...withId(request.id), result })
+      }
+      catch (error) {
+        send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
+      }
+      return true
+    }
+
+    if (request.op === 'features') {
+      try {
+        const features = await session.features()
+        send({ type: 'features', ...withId(request.id), features })
       }
       catch (error) {
         send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
