@@ -449,7 +449,7 @@
       "name": "@stacksjs/build",
       "version": "0.75.793",
       "dependencies": {
-        "@dtsx/bun": "^0.11.56",
+        "@dtsx/bun": "^0.11.57",
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*"
@@ -1567,7 +1567,7 @@
         "very-happy-dom": "^0.4.2"
       },
       "devDependencies": {
-        "@dtsx/dtsx": "^0.11.56",
+        "@dtsx/dtsx": "^0.11.57",
         "better-dx": "^0.2.42"
       }
     },
