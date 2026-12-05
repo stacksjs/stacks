@@ -88,6 +88,22 @@ function containsTemplates(dir: string): boolean {
 }
 
 /**
+ * Fast liveness endpoint for Docker/Fly/Railway/Kubernetes healthchecks on the
+ * production web server (port 3000) without loading routes or maintenance state.
+ */
+export function handleProductionLiveness(req: Request): Response | null {
+  const method = req.method.toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD')
+    return null
+  const pathname = new URL(req.url).pathname
+  if (pathname !== '/up')
+    return null
+  if (method === 'HEAD')
+    return new Response(null, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  return Response.json({ ok: true, status: 'up' }, { status: 200, headers: { 'cache-control': 'no-store' } })
+}
+
+/**
  * Read `partialsDir` off the app's stx config. Failure is non-fatal: without
  * it {@link resolveUserPartialsPath} falls back to the conventions.
  */
@@ -514,6 +530,10 @@ export async function startProductionServer(options?: { port?: string | number, 
             && new URL(req.url).pathname === serveReadyPath)
             return new Response(null, { status: 204, headers: { [serveReadyHeader]: readinessToken } })
 
+          const liveness = handleProductionLiveness(req)
+          if (liveness)
+            return liveness
+
           const warmupProbe = prewarm?.acceptProbe(req, server)
           if (warmupProbe)
             return warmupProbe
@@ -702,7 +722,8 @@ export async function startProductionServer(options?: { port?: string | number, 
           let finished: Response | undefined
           try {
             const { seedCsrfCookieIfMissing } = await import(resolveCsrfMiddlewarePath())
-            finished = (await seedCsrfCookieIfMissing(req, secured ?? response)) ?? secured
+            const minted = (req as { _stxContext?: { csrf?: string } })._stxContext?.csrf
+            finished = (await seedCsrfCookieIfMissing(req, secured ?? response, minted)) ?? secured
           }
           catch (error) {
             // Never fail a page render over a cookie — the CSRF middleware

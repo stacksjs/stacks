@@ -87,6 +87,8 @@ ENV APP_ENV=production
 ENV PORT=${port}
 
 COPY --from=builder --chown=bun:bun /app/package.json ./package.json
+COPY --from=builder --chown=bun:bun /app/buddy ./buddy
+COPY --from=builder --chown=bun:bun /app/bunfig.toml ./bunfig.toml
 COPY --from=builder --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=builder --chown=bun:bun /app/app ./app
 COPY --from=builder --chown=bun:bun /app/config ./config
@@ -103,7 +105,7 @@ EXPOSE ${port}
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\
   CMD bun -e "fetch('http://127.0.0.1:${port}${healthPath}').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["bun", "run", "start"]
+CMD ["./buddy", "serve"]
 `
 }
 

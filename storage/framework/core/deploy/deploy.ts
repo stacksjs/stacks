@@ -8,10 +8,112 @@
 import { S3Client, AWSCloudFrontClient as CloudFrontClient } from '@stacksjs/ts-cloud'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import type { CloudConfig } from '@stacksjs/ts-cloud'
 
-// Import tsCloud config from Stacks config system
-import { tsCloud as config } from '~/config/cloud'
+async function loadCloudConfig(projectRoot = process.cwd()): Promise<CloudConfig> {
+  // Prefer the project's config/cloud.ts when present, then fall back to @stacksjs/config.
+  const localCloudPath = join(projectRoot, 'config', 'cloud.ts')
+  if (existsSync(localCloudPath)) {
+    const mod = await import(localCloudPath) as { tsCloud?: CloudConfig, default?: CloudConfig }
+    if (mod.tsCloud)
+      return mod.tsCloud
+    if (mod.default)
+      return mod.default
+  }
+
+  try {
+    const cfgMod = await import('@stacksjs/config') as unknown as {
+      cloud?: CloudConfig
+      config?: { cloud?: CloudConfig }
+      overridesReady?: Promise<unknown>
+    }
+    await cfgMod.overridesReady?.catch(() => {})
+    const resolved = cfgMod.cloud ?? cfgMod.config?.cloud
+    if (resolved)
+      return resolved
+  }
+  catch {
+    // Fall through to error below
+  }
+
+  throw new Error(`Unable to load cloud config from ${localCloudPath} or @stacksjs/config`)
+}
+
+/**
+ * Parse a command string into an argv array, respecting single quotes,
+ * double quotes, and backslash escapes.
+ */
+export function parseCommandArgs(command: string): string[] {
+  const args: string[] = []
+  let current = ''
+  let quote: '\'' | '"' | null = null
+  let tokenStarted = false
+
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!
+
+    if (quote === '\'') {
+      if (ch === '\'')
+        quote = null
+      else
+        current += ch
+      continue
+    }
+
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null
+      }
+      else if (ch === '\\' && i + 1 < command.length) {
+        const next = command[i + 1]!
+        if (next === '"' || next === '\\' || next === '$' || next === '`') {
+          current += next
+          i++
+        }
+        else {
+          current += ch
+        }
+      }
+      else {
+        current += ch
+      }
+      continue
+    }
+
+    if (/\s/.test(ch)) {
+      if (tokenStarted) {
+        args.push(current)
+        current = ''
+        tokenStarted = false
+      }
+      continue
+    }
+
+    if (ch === '\'' || ch === '"') {
+      quote = ch
+      tokenStarted = true
+      continue
+    }
+
+    if (ch === '\\' && i + 1 < command.length) {
+      current += command[++i]!
+      tokenStarted = true
+      continue
+    }
+
+    current += ch
+    tokenStarted = true
+  }
+
+  if (quote !== null)
+    throw new Error(`Unterminated ${quote === '\'' ? 'single' : 'double'} quote in command: ${command}`)
+
+  if (tokenStarted)
+    args.push(current)
+
+  return args
+}
 
 export interface DeployOptions {
   environment: string
@@ -35,8 +137,8 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
 
   console.log('📦 Loading configuration...')
 
-  // Use bunfig-loaded config
-  const cloudConfig = config as CloudConfig
+  const projectRoot = process.cwd()
+  const cloudConfig = await loadCloudConfig(projectRoot)
   const envConfig = cloudConfig.environments?.[environment]
 
   if (!envConfig) {
@@ -44,7 +146,6 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
   }
 
   // Determine build directory
-  const projectRoot = process.cwd()
   const buildPath = join(projectRoot, buildDir)
 
   if (!existsSync(buildPath)) {
@@ -153,7 +254,11 @@ export async function buildFrontend(buildCommand: string = 'bun run build'): Pro
   console.log('🔨 Building frontend...')
   console.log(`   Command: ${buildCommand}\n`)
 
-  const proc = Bun.spawn(buildCommand.split(' '), {
+  const argv = parseCommandArgs(buildCommand)
+  if (argv.length === 0)
+    throw new Error('Build command must not be empty')
+
+  const proc = Bun.spawn(argv, {
     stdout: 'inherit',
     stderr: 'inherit',
   })

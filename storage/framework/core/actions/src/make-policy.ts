@@ -1,6 +1,9 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
-import { doesExist, get, writeFile } from '@stacksjs/storage'
+import { get, writeFile } from '@stacksjs/storage'
+import { parseScaffoldName, renderStubTemplate, resolveScaffoldPath } from './scaffold-utils'
 
 export interface MakePolicyOptions {
   name?: string
@@ -22,24 +25,32 @@ export async function makePolicy(options: MakePolicyOptions): Promise<boolean> {
     return false
   }
 
-  // Ensure name ends with Policy
-  const policyName = name.endsWith('Policy') ? name : `${name}Policy`
-  const modelName = options.model || policyName.replace('Policy', '')
+  // Validate and ensure name ends with Policy
+  const parsed = parseScaffoldName(name, { suffix: 'Policy' })
+  const policyName = parsed.className
+  const modelName = options.model
+    ? parseScaffoldName(options.model).className
+    : policyName.replace(/Policy$/, '')
+
+  // Honor published custom stub (`stubs/policy.stub`) when present
+  const customStub = renderStubTemplate('policy', {
+    Name: policyName,
+    name: policyName,
+    Model: modelName,
+    model: modelName.toLowerCase(),
+  })
 
   // Generate policy content
-  const content = generatePolicyContent(policyName, modelName)
+  const content = customStub
+    ? customStub.content
+    : generatePolicyContent(policyName, modelName)
 
-  // Write the file
-  const filePath = p.appPath(`Policies/${policyName}.ts`)
+  // Write the file within app/Policies
+  const policiesDir = p.appPath('Policies')
+  const filePath = resolveScaffoldPath(policiesDir, `${parsed.relativeStem}.ts`)
 
   try {
-    // Create Policies directory if it doesn't exist
-    const policiesDir = p.appPath('Policies')
-    if (!doesExist(policiesDir)) {
-      const { mkdirSync } = await import('@stacksjs/storage')
-      mkdirSync(policiesDir, { recursive: true })
-    }
-
+    mkdirSync(dirname(filePath), { recursive: true })
     await writeFile(filePath, content)
     log.success(`Created policy: ${filePath}`)
 
@@ -152,36 +163,70 @@ export default class ${policyName} extends BasePolicy<${modelName}> {
 }
 
 /**
+ * Insert a policy entry into a Gates.ts file (pure helper, testable without disk).
+ * Supports both modern `defineGates({ ..., policies: { ... } })` and legacy
+ * `export const policies = { ... }` shapes.
+ */
+export function registerPolicyInGatesContent(
+  content: string,
+  modelName: string,
+  policyName: string,
+): { updated: string, status: 'added' | 'exists' | 'unmatched' } {
+  const alreadyRegistered = (body: string): boolean => {
+    const escaped = modelName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const keyRegex = new RegExp(`(^|\\n)\\s*(?:['"]${escaped}['"]|${escaped})\\s*:`)
+    return keyRegex.test(body)
+  }
+
+  // 1) Modern `defineGates({ ..., policies: { ... } })` shape
+  const defineGatesPoliciesRegex = /(policies\s*:\s*\{)([^}]*)(\})/
+  if (content.includes('defineGates') && defineGatesPoliciesRegex.test(content)) {
+    const match = content.match(defineGatesPoliciesRegex)
+    const existingBody = match?.[2] ?? ''
+    if (alreadyRegistered(existingBody))
+      return { updated: content, status: 'exists' }
+
+    const entry = `    '${modelName}': '${policyName}',\n`
+    const trimmedBody = existingBody.trimEnd()
+    const nextBody = trimmedBody ? `${trimmedBody}\n${entry}  ` : `\n${entry}  `
+    const updated = content.replace(defineGatesPoliciesRegex, `$1${nextBody}$3`)
+    return { updated, status: 'added' }
+  }
+
+  // 2) Legacy `export const policies ... = { ... }` shape
+  const legacyRegex = /(export const policies[^{]*\{)([^}]*)(\})/
+  if (legacyRegex.test(content)) {
+    const match = content.match(legacyRegex)
+    const existingBody = match?.[2] ?? ''
+    if (alreadyRegistered(existingBody))
+      return { updated: content, status: 'exists' }
+
+    const entry = `  '${modelName}': '${policyName}',\n`
+    const nextBody = `${existingBody.trimEnd()}\n${entry}`
+    const updated = content.replace(legacyRegex, `$1${nextBody}$3`)
+    return { updated, status: 'added' }
+  }
+
+  return { updated: content, status: 'unmatched' }
+}
+
+/**
  * Register the policy in app/Gates.ts
  */
 async function registerPolicy(modelName: string, policyName: string): Promise<void> {
   const gatesPath = p.appPath('Gates.ts')
 
   try {
-    let content = await get(gatesPath)
+    const content = await get(gatesPath)
+    const result = registerPolicyInGatesContent(content, modelName, policyName)
 
-    // Find the policies object and add the new policy
-    const policiesMatch = content.match(/export const policies[^{]*\{([^}]*)\}/)
+    if (result.status === 'exists') {
+      log.info(`Policy for '${modelName}' already registered in Gates.ts`)
+      return
+    }
 
-    if (policiesMatch) {
-      const existingPolicies = policiesMatch[1] ?? ''
-
-      // Check if policy already exists
-      if (existingPolicies.includes(`'${modelName}'`)) {
-        log.info(`Policy for '${modelName}' already registered in Gates.ts`)
-        return
-      }
-
-      // Add the new policy
-      const newPolicy = `  '${modelName}': '${policyName}',\n`
-      const updatedPolicies = `${existingPolicies.trimEnd()}\n${newPolicy}`
-
-      content = content.replace(
-        /export const policies[^{]*\{([^}]*)\}/,
-        `export const policies: Record<string, string | { policy: string, model?: string }> = {${updatedPolicies}}`,
-      )
-
-      await writeFile(gatesPath, content)
+    if (result.status === 'added') {
+      await writeFile(gatesPath, result.updated)
       log.success(`Registered policy '${policyName}' for '${modelName}' in Gates.ts`)
     }
   }

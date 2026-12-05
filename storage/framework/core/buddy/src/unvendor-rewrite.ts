@@ -295,6 +295,12 @@ async function* projectFiles(cwd: string): AsyncGenerator<string> {
   }
 
   yield* walk(cwd)
+
+  // `storage/` is skipped above, but `storage/framework/Dockerfile` ships in
+  // the project root layout and can reference `storage/framework/core/buddy/src/cli.ts`.
+  const frameworkDockerfile = join(cwd, 'storage', 'framework', 'Dockerfile')
+  if (existsSync(frameworkDockerfile))
+    yield frameworkDockerfile
 }
 
 /**
@@ -343,6 +349,7 @@ const CORE_ACTION_COMMANDS: Record<string, string> = {
  * `./buddy` is not a substitute for it. Those surface in the straggler report.
  */
 const CORE_COMMAND_PATH = /\bbunx?\s+(?:-{1,2}[\w=.-]+\s+)*(?:\.\/)?storage\/framework\/core\/([\w/.-]+?)\.ts\b/g
+const CORE_DOCKER_EXEC_CLI = /\[\s*"bun"\s*,\s*"(?:\.\/)?storage\/framework\/core\/buddy\/src\/cli\.ts"\s*(,\s*[^\]]+)?\]/g
 
 export async function rewriteCoreCommandPaths(cwd: string): Promise<string[]> {
   const touched: string[] = []
@@ -352,7 +359,7 @@ export async function rewriteCoreCommandPaths(cwd: string): Promise<string[]> {
     if (!raw.includes('storage/framework/core/'))
       continue
 
-    const next = raw.replace(CORE_COMMAND_PATH, (match, entry: string) => {
+    let next = raw.replace(CORE_COMMAND_PATH, (match, entry: string) => {
       // The CLI itself: the subcommand already follows on the line.
       if (entry === 'buddy/src/cli')
         return './buddy'
@@ -360,6 +367,9 @@ export async function rewriteCoreCommandPaths(cwd: string): Promise<string[]> {
       const command = CORE_ACTION_COMMANDS[entry]
       return command ? `./buddy ${command}` : match
     })
+
+    next = next.replace(CORE_DOCKER_EXEC_CLI, (_match, rest: string | undefined) =>
+      rest ? `["./buddy"${rest}]` : `["./buddy"]`)
 
     if (next !== raw) {
       await fs.promises.writeFile(file, next)

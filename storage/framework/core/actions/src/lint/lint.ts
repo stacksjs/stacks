@@ -39,7 +39,7 @@ export function lintableFiles(cwd: string): string[] {
   })
 
   if (listed.status === 0)
-    return listed.stdout.split('\0').filter(isLintablePath)
+    return listed.stdout.split('\0').filter(file => isLintablePath(file) && existsSync(resolve(cwd, file)))
 
   const notInstalled = (listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
   const stderr = (listed.stderr ?? '').trim()

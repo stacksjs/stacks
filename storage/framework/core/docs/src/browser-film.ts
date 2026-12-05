@@ -48,7 +48,54 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
     const pathname = new URL(request.url).pathname
     const file = Object.hasOwn(files, pathname) ? files[pathname] : undefined
-    if (file) return new Response(Bun.file(file), { headers: { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' } })
+    if (file) {
+      const blob = Bun.file(file)
+      const size = blob.size
+      const rangeHeader = request.headers.get('range')
+      if (rangeHeader) {
+        const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
+        if (!match || size === 0) {
+          return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
+        }
+        const [, startText, endText] = match
+        let start: number
+        let end: number
+        if (startText === '' && endText === '') {
+          return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
+        }
+        else if (startText === '') {
+          const suffix = Number.parseInt(endText!, 10)
+          if (!Number.isFinite(suffix) || suffix <= 0) {
+            return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
+          }
+          start = Math.max(0, size - suffix)
+          end = size - 1
+        }
+        else {
+          start = Number.parseInt(startText!, 10)
+          end = endText === '' ? size - 1 : Math.min(size - 1, Number.parseInt(endText!, 10))
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || start > end) {
+          return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
+        }
+        return new Response(blob.slice(start, end + 1), {
+          status: 206,
+          headers: {
+            'Content-Type': 'video/mp4',
+            'Accept-Ranges': 'bytes',
+            'Content-Range': `bytes ${start}-${end}/${size}`,
+            'Content-Length': String(end - start + 1),
+          },
+        })
+      }
+      return new Response(blob, {
+        headers: {
+          'Content-Type': 'video/mp4',
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(size),
+        },
+      })
+    }
     return new Response('<!doctype html><meta charset="utf-8"><title>Film</title>', { headers: { 'Content-Type': 'text/html' } })
   } })
   return { url: `http://127.0.0.1:${server.port}/`, stop: () => { void server.stop(true) } }
@@ -60,7 +107,11 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
 const profiles = ['6400', '4d00', '42e0']
 
 const studio = (options: BrowserFilmOptions): string => `(() => {
-  if (window.__stacksFilm) return true
+  if (window.__stacksFilm) {
+    try { if (window.__stacksFilm.encoder && window.__stacksFilm.encoder.state !== 'closed') window.__stacksFilm.encoder.close() } catch {}
+    try { window.__stacksFilm.video?.remove() } catch {}
+    delete window.__stacksFilm
+  }
   const b64 = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(text) }
   const film = window.__stacksFilm = { chunks: [], description: null, error: null, frame: 0, encoder: null, canvas: null, context: null, width: 0, height: 0 }
   film.start = async (width, height) => {

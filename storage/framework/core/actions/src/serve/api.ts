@@ -118,7 +118,7 @@ reportStripeAvailability()
 // Safe to call unconditionally. It is idempotent, it collects failures and
 // warns rather than throwing, and it puts a per-package timeout on every import
 // so one slow module cannot hold up a boot.
-const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
+const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, registerServerPulseQueryBridge, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
 
 // Rebuild the barrels when the installed package set moved since they were
 // written (stacksjs/stacks#2445).
@@ -200,6 +200,9 @@ catch (error) {
 // routing itself keeps it (#2314).
 disableViewRouting(route.bunRouter)
 
+// Bridge database queries into Pulse query recording when Pulse is enabled.
+await registerServerPulseQueryBridge()
+
 // Start server. `reusePort` (SO_REUSEPORT, Linux) lets a new release's
 // instance bind the same port while the old one still serves — the
 // overlap ts-cloud's zero-downtime cutover relies on. Enabled for every
@@ -222,30 +225,27 @@ const server = await route.serve({
 // in-flight requests finish and run the shutdown hooks (`route.stopping`);
 // hard-exit after a grace window so a stuck keep-alive can't ride into
 // systemd's SIGKILL mid-request.
-let draining = false
-function drain(): void {
-  if (draining)
-    return
-  draining = true
-  void shutDownApiServer(server, {
-    graceMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
-    exit: code => process.exit(code),
-  })
+let drainPromise: Promise<void> | null = null
+function drain(): Promise<void> {
+  if (!drainPromise) {
+    drainPromise = shutDownApiServer(server, {
+      graceMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
+      exit: code => process.exit(code),
+    })
+  }
+  return drainPromise
 }
-process.on('SIGTERM', drain)
 installProcessLifecycle({
   name: 'api',
   shutdownTimeoutMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
-  onShutdown: () => {
-    drain()
-  },
+  onShutdown: () => drain(),
   exit: (code) => {
-    if (code !== 0 || !draining)
+    if (code !== 0 || !drainPromise)
       process.exit(code)
   },
 })
 if (relayPort)
-  registerPeerSource(installServeRelayWorker(drain).wrap(server))
+  registerPeerSource(installServeRelayWorker(() => { void drain() }).wrap(server))
 
 reportApiReady(server, false)
 log.info(`[Stacks API] Server running at http://${hostname}:${port}`)

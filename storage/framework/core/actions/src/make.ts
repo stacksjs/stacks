@@ -1,7 +1,8 @@
 import type { MakeOptions } from '@stacksjs/types'
 import type { TemplateKey } from './templates'
 import process from 'node:process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { italic, runCommand } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 import { localUrl } from '@stacksjs/config'
@@ -12,6 +13,13 @@ import { path as p, resolve } from '@stacksjs/path'
 import { createFolder, doesFolderExist, writeTextFile } from '@stacksjs/storage'
 import { camelCase, kebabCase, pascalCase, template } from '@stacksjs/strings'
 import { runAction } from './helpers'
+import {
+  modelTableName,
+  parseScaffoldName,
+  renderStubTemplate,
+  resolveScaffoldPath,
+  validateDomainName,
+} from './scaffold-utils'
 import { CODE_TEMPLATES } from './templates'
 
 /**
@@ -57,6 +65,7 @@ async function writeOrPreview(path: string, data: string): Promise<void> {
     process.stdout.write(`${preview}${truncated}\n\n`)
     return
   }
+  mkdirSync(dirname(path), { recursive: true })
   await writeTextFile({ path, data })
 }
 
@@ -147,7 +156,20 @@ export async function makeComponent(options: MakeOptions): Promise<void> {
 }
 
 export async function createAction(options: MakeOptions): Promise<void> {
-  const name = requireName(options, 'action')
+  const rawName = requireName(options, 'action')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userActionsPath(), `${parsed.relativeStem}.ts`)
+
+  // Honor published custom stub (`stubs/action.stub`) when present
+  const customStub = renderStubTemplate('action', {
+    Name: parsed.className,
+    name: parsed.fileStem,
+  })
+  if (customStub) {
+    await writeOrPreview(targetPath, customStub.content)
+    return
+  }
+
   // Pick the variant based on opt-in flags. Falls back to the bare
   // action stub when neither is set so the existing `buddy make:action
   // Foo` behavior is unchanged.
@@ -167,7 +189,7 @@ export async function createAction(options: MakeOptions): Promise<void> {
   // `resolveActionFile` cannot find, since it looks for `${action}.ts` or
   // `.js`. `buddy make:action Foo` therefore reported success and produced an
   // action nothing could run.
-  await createFileWithTemplate(p.userActionsPath(`${name}.ts`), templateKey, name)
+  await createFileWithTemplate(targetPath, templateKey, parsed.fileStem)
 }
 
 /**
@@ -176,8 +198,10 @@ export async function createAction(options: MakeOptions): Promise<void> {
  * name (the dashboard's "new component" button) could not call this at all.
  */
 export async function createComponent(options: Pick<MakeOptions, 'name'>): Promise<void> {
-  const name = requireName(options, 'component')
-  await createFileWithTemplate(p.userComponentsPath(componentFileName(name)), 'component', name)
+  const rawName = requireName(options, 'component')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userComponentsPath(), componentFileName(parsed.relativeStem))
+  await createFileWithTemplate(targetPath, 'component', parsed.fileStem)
 }
 
 export function componentFileName(name: string): string {
@@ -218,7 +242,7 @@ export function createDatabase(options: MakeOptions): void {
 
 export async function factory(options: MakeOptions): Promise<void> {
   try {
-    const name = requireName(options, 'component')
+    const name = requireName(options, 'factory')
     log.info(`Creating your ${italic(name)} factory...`)
     await createFactory(options)
   }
@@ -229,13 +253,14 @@ export async function factory(options: MakeOptions): Promise<void> {
 }
 
 export async function createFactory(options: MakeOptions): Promise<void> {
-  const name = options.name || 'MyFactory'
-  const factoryName = name.endsWith('Factory') ? name : `${name}Factory`
+  const rawName = options.name || 'MyFactory'
+  const parsed = parseScaffoldName(rawName, { suffix: 'Factory' })
+  const factoryName = parsed.className
 
   try {
-    const { path: p } = await import('@stacksjs/path')
-    const factoryDir = p.userDatabasePath('factories')
-    const factoryPath = `${factoryDir}/${factoryName}.ts`
+    const { path: pathHelper } = await import('@stacksjs/path')
+    const factoryDir = pathHelper.userDatabasePath('factories')
+    const factoryPath = resolveScaffoldPath(factoryDir, `${parsed.relativeStem}.ts`)
 
     // Check if factory already exists
     const file = Bun.file(factoryPath)
@@ -244,7 +269,7 @@ export async function createFactory(options: MakeOptions): Promise<void> {
       return
     }
 
-    const modelName = name.replace(/Factory$/, '')
+    const modelName = factoryName.replace(/Factory$/, '')
     const content = `import type { ${modelName}Model } from '@stacksjs/orm'
 
 export function ${factoryName}(): Partial<${modelName}Model> {
@@ -301,11 +326,14 @@ export async function createMail(options: MakeOptions & { force?: boolean }): Pr
     log.error('A mail name is required (e.g. `buddy make:mail OrderShipped`).')
     return false
   }
-  const className = pascalCase(rawName)
-  const kebabName = kebabCase(rawName)
+  const parsed = parseScaffoldName(rawName)
+  const className = pascalCase(parsed.fileStem)
+  const kebabName = kebabCase(parsed.fileStem)
 
-  const mailPath = p.userMailPath(`${className}.ts`)
-  const templatePath = p.userEmailsPath(`${kebabName}.stx`)
+  const mailRel = parsed.relDir ? `${parsed.relDir}/${className}.ts` : `${className}.ts`
+  const templateRel = parsed.relDir ? `${parsed.relDir}/${kebabName}.stx` : `${kebabName}.stx`
+  const mailPath = resolveScaffoldPath(p.userMailPath(), mailRel)
+  const templatePath = resolveScaffoldPath(p.userEmailsPath(), templateRel)
 
   // Bail BEFORE writing either file so a partial scaffold can't leave
   // an orphaned class without its template (or vice versa) when the
@@ -369,8 +397,10 @@ export async function makePage(options: MakeOptions): Promise<void> {
 }
 
 export async function createPage(options: MakeOptions): Promise<void> {
-  const name = requireName(options, 'page')
-  await createFileWithTemplate(p.userViewsPath(pageFileName(name)), 'page', name)
+  const rawName = requireName(options, 'page')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userViewsPath(), pageFileName(parsed.relativeStem))
+  await createFileWithTemplate(targetPath, 'page', parsed.relativeStem)
 }
 
 export function pageFileName(name: string): string {
@@ -392,11 +422,13 @@ export async function makeFunction(options: MakeOptions): Promise<void> {
 
 /** As `createComponent`: the name is the only option this reads. */
 export async function createFunction(options: Pick<MakeOptions, 'name'>): Promise<void> {
-  const name = requireName(options, 'function')
+  const rawName = requireName(options, 'function')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userFunctionsPath(), `${parsed.relativeStem}.ts`)
   // The template interpolates the name as a JS identifier, so a kebab-case
   // name like `hello-world` would produce invalid code (`const hello-world`).
   // The file keeps the kebab name; the identifier is camelCased.
-  await createFileWithTemplate(p.userFunctionsPath(`${name}.ts`), 'function', camelCase(name))
+  await createFileWithTemplate(targetPath, 'function', camelCase(parsed.fileStem))
 }
 
 export async function makeLanguage(options: MakeOptions): Promise<void> {
@@ -413,15 +445,19 @@ export async function makeLanguage(options: MakeOptions): Promise<void> {
 }
 
 export async function createLanguage(options: MakeOptions): Promise<void> {
-  const name = requireName(options, 'language')
-  await createFileWithTemplate(p.resourcesPath(`lang/${name}.yml`), 'language', name)
+  const rawName = requireName(options, 'language')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.resourcesPath('lang'), `${parsed.relativeStem}.yml`)
+  await createFileWithTemplate(targetPath, 'language', parsed.fileStem)
 }
 
 export async function makeStack(options: MakeOptions): Promise<void> {
   try {
-    const name = requireName(options, 'stack')
+    const rawName = requireName(options, 'stack')
+    const parsed = parseScaffoldName(rawName, { preserveCase: true, allowScopedPackage: true })
+    const name = parsed.relativeStem
     log.info(`Creating your ${name} stack...`)
-    const stackDir = resolve(process.cwd(), name)
+    const stackDir = resolveScaffoldPath(process.cwd(), name)
 
     if (doesFolderExist(stackDir)) {
       await log.error(`Directory "${name}" already exists`)
@@ -457,20 +493,19 @@ export async function makeStack(options: MakeOptions): Promise<void> {
 }
 
 export async function createNotification(options: MakeOptions): Promise<boolean> {
-  const name = requireName(options, 'stack')
+  const rawName = requireName(options, 'notification')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userNotificationsPath(), `${parsed.relativeStem}.ts`)
   try {
     let importOption = 'EmailOptions'
-
-    if (!doesFolderExist('notifications'))
-      await createFolder('./notifications')
 
     if (options.chat)
       importOption = 'ChatOptions'
 
     if (options.sms)
-      importOption = 'SMSOptions'
+      importOption = 'SmsOptions'
 
-    await createFileWithTemplate(p.userNotificationsPath(`${name}.ts`), 'notification', importOption)
+    await createFileWithTemplate(targetPath, 'notification', importOption)
 
     return true
   }
@@ -489,12 +524,9 @@ export async function createMigration(options: MakeOptions): Promise<void> {
   if (!optionName)
     throw new Error('options.name is required and cannot be empty')
 
-  // Follow the scaffold-crud convention: a timestamped, kebab-cased file in
-  // the project's own database/migrations directory (stacksjs/stacks#2001).
-  // The previous version wrote into the framework's storage directory, which
-  // made `buddy make:migration` look like a no-op from the user's project.
+  parseScaffoldName(optionName, { preserveCase: true })
   const fileName = `${Date.now()}-${kebabCase(optionName)}.sql`
-  const path = p.userMigrationsPath(fileName)
+  const path = resolveScaffoldPath(p.userMigrationsPath(), fileName)
 
   // Derive the stub table from `create_<table>_table` style names. Anything
   // else gets a placeholder the user edits before running `buddy migrate`.
@@ -530,17 +562,18 @@ export async function makeQueueTable(): Promise<void> {
 }
 
 export async function makeCertificate(): Promise<void> {
-  const domain = await localUrl()
+  const rawDomain = await localUrl()
+  const domain = validateDomainName(rawDomain)
 
   log.info(`Creating SSL certificate...`)
-  await runCommand(`tlsx ${domain}`, {
+  await runCommand(['tlsx', domain], {
     cwd: p.storagePath('keys'),
   })
 
   log.success('Certificate created')
 
   log.info(`Installing SSL certificate...`)
-  await runCommand(`tlsx -install`, {
+  await runCommand(['tlsx', '-install'], {
     cwd: p.storagePath('keys'),
   })
 
@@ -556,16 +589,23 @@ export async function createModel(options: MakeOptions): Promise<void> {
   if (!optionName)
     throw new Error('options.name is required and cannot be empty')
 
-  // `charAt` rather than `[0]`, which is `string | undefined` under
-  // noUncheckedIndexedAccess even with the guard above.
-  const name = optionName.charAt(0).toUpperCase() + optionName.slice(1)
-  const tableName = name.replace(/([A-Z])/g, '_$1').toLowerCase().replace(/^_/, '').replace(/([^s])$/, '$1s')
-  const path = p.userModelsPath(`${name}.ts`)
+  const parsed = parseScaffoldName(optionName)
+  const name = parsed.className
+  const tableName = modelTableName(name)
+  const path = resolveScaffoldPath(p.userModelsPath(), `${parsed.relativeStem}.ts`)
 
   try {
-    await createFileWithTemplate(path, 'model', name, tableName)
+    const customStub = renderStubTemplate('model', {
+      Name: name,
+      name,
+      table: tableName,
+    })
+    if (customStub)
+      await writeOrPreview(path, customStub.content)
+    else
+      await createFileWithTemplate(path, 'model', name, tableName)
 
-    log.success(`Model created: ${italic(`app/Models/${name}.ts`)}`)
+    log.success(`Model created: ${italic(`app/Models/${parsed.relativeStem}.ts`)}`)
   }
   catch (error: any) {
     log.error(error)
@@ -573,6 +613,8 @@ export async function createModel(options: MakeOptions): Promise<void> {
 }
 
 export async function createMiddleware(options: MakeOptions): Promise<void> {
-  const name = requireName(options, 'certificate')
-  await createFileWithTemplate(p.userMiddlewarePath(`${name}.ts`), 'middleware', name)
+  const rawName = requireName(options, 'middleware')
+  const parsed = parseScaffoldName(rawName, { preserveCase: true })
+  const targetPath = resolveScaffoldPath(p.userMiddlewarePath(), `${parsed.relativeStem}.ts`)
+  await createFileWithTemplate(targetPath, 'middleware', parsed.fileStem)
 }

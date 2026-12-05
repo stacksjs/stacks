@@ -45,6 +45,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'prod': { path: './commands/build.ts', load: () => import('./commands/build.ts'), exportName: 'build' },
   'cache:clear': { path: './commands/cache.ts', load: () => import('./commands/cache.ts'), exportName: 'cacheCommands' },
   'cache:forget': { path: './commands/cache.ts', load: () => import('./commands/cache.ts'), exportName: 'cacheCommands' },
+  'cache:prune': { path: './commands/cache.ts', load: () => import('./commands/cache.ts'), exportName: 'cacheCommands' },
   'images:generate': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
   'generate:routes': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
   'generate:docker': { path: './commands/generate.ts', load: () => import('./commands/generate.ts'), exportName: 'generate' },
@@ -90,6 +91,9 @@ const commandRegistry: Record<string, CommandLoader> = {
   'extension:status': { path: './commands/extension.ts', load: () => import('./commands/extension.ts'), exportName: 'extension' },
   'extension:previews': { path: './commands/extension.ts', load: () => import('./commands/extension.ts'), exportName: 'extension' },
   'extension:safari': { path: './commands/extension.ts', load: () => import('./commands/extension.ts'), exportName: 'extension' },
+  // Feature flag kill-switch commands
+  'feature:kill': { path: './commands/feature-flags.ts', load: () => import('./commands/feature-flags.ts'), exportName: 'featureFlagCommands' },
+  'feature:unkill': { path: './commands/feature-flags.ts', load: () => import('./commands/feature-flags.ts'), exportName: 'featureFlagCommands' },
   // Feature install / uninstall — single file registers all pairs.
   'features': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
   'forms:install': { path: './commands/features.ts', load: () => import('./commands/features.ts'), exportName: 'features' },
@@ -252,6 +256,8 @@ const commandRegistry: Record<string, CommandLoader> = {
   'queue:prune-failed': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
   'queue:restart': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
   'queue:prune-batches': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
+  'queue:batches': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
+  'queue:batch-cancel': { path: './commands/queue.ts', load: () => import('./commands/queue.ts'), exportName: 'queue' },
   'release': { path: './commands/release.ts', load: () => import('./commands/release.ts'), exportName: 'release' },
   'route': { path: './commands/route.ts', load: () => import('./commands/route.ts'), exportName: 'route' },
   'route:cache': { path: './commands/route.ts', load: () => import('./commands/route.ts'), exportName: 'route' },

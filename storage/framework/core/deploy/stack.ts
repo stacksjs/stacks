@@ -26,7 +26,7 @@ async function withRetry<T>(
       return await fn()
     }
     catch (error: unknown) {
-      lastError = error
+      lastError = error instanceof Error ? error : new Error(getErrorMessage(error))
       // Don't retry on non-transient errors. We expanded this list because
       // the previous shape silently retried 3× on errors that physically
       // cannot succeed without the user changing config (insufficient
@@ -34,7 +34,8 @@ async function withRetry<T>(
       // turned a 1s "fix your IAM policy" hint into a 30s wait + the
       // same hint, on every deploy.
       const message = getErrorMessage(error)
-      const code = error.code || error.name || ''
+      const errObj = error && typeof error === 'object' ? error as { code?: unknown, name?: unknown } : undefined
+      const code = String(errObj?.code || errObj?.name || '')
       const NON_TRANSIENT = [
         'ValidationError',
         'AccessDenied',
@@ -165,7 +166,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
       await waitForStackComplete(cfn, finalStackName, waitType)
       // Re-check after operation completes
       const refreshed = await cfn.describeStacks({ stackName: finalStackName })
-      if (!refreshed.Stacks?.length || refreshed.Stacks[0].StackStatus === 'DELETE_COMPLETE') {
+      if (!refreshed.Stacks?.length || refreshed.Stacks[0]?.StackStatus === 'DELETE_COMPLETE') {
         stackExists = false
       }
     }
@@ -205,11 +206,11 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
         stackName: finalStackName,
         templateBody: template,
         capabilities: ['CAPABILITY_IAM', 'CAPABILITY_NAMED_IAM'],
-        tags: {
-          Environment: environment,
-          Project: cloudConfig.project.name,
-          ManagedBy: 'stacks',
-        },
+        tags: [
+          { Key: 'Environment', Value: environment },
+          { Key: 'Project', Value: cloudConfig.project.name },
+          { Key: 'ManagedBy', Value: 'stacks' },
+        ],
       })
 
       console.log(`   ✅ Stack update initiated`)
@@ -232,11 +233,11 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
       stackName: finalStackName,
       templateBody: template,
       capabilities: ['CAPABILITY_IAM', 'CAPABILITY_NAMED_IAM'],
-      tags: {
-        Environment: environment,
-        Project: cloudConfig.project.name,
-        ManagedBy: 'stacks',
-      },
+      tags: [
+        { Key: 'Environment', Value: environment },
+        { Key: 'Project', Value: cloudConfig.project.name },
+        { Key: 'ManagedBy', Value: 'stacks' },
+      ],
       onFailure: 'ROLLBACK',
     })
 

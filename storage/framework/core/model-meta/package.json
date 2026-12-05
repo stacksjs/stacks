@@ -32,6 +32,7 @@
       "import": "./dist/index.js"
     },
     "./*": {
+      "types": "./dist/*.d.ts",
       "import": "./dist/*"
     }
   },

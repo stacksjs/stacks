@@ -3,13 +3,15 @@ import process from 'node:process'
 import { intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 
-const VALID_CACHE_STORES = new Set(['memory', 'redis', 'singlestore', 'sqlite', 'lru', 'failover'])
+const VALID_CACHE_STORES = new Set(['memory', 'redis', 'database', 'singlestore', 'sqlite', 'lru', 'failover'])
 
 export interface CacheStoreLike {
   clear: () => Promise<void>
   forget?: (key: string) => Promise<boolean>
   delete?: (key: string) => Promise<boolean>
   del?: (keys: string | string[]) => Promise<number>
+  prune?: () => Promise<number>
+  pruneExpired?: () => Promise<number>
 }
 
 export interface CacheClearResult {
@@ -20,6 +22,12 @@ export interface CacheClearResult {
 export interface CacheForgetResult {
   key: string
   forgotten: boolean
+  store: string
+}
+
+export interface CachePruneResult {
+  pruned: number
+  supported: boolean
   store: string
 }
 
@@ -48,7 +56,7 @@ export async function resolveCacheTarget(storeName?: string): Promise<{ store: C
 
   const instance = cacheFromConfig({
     ...(cacheCfg as Record<string, unknown> | undefined),
-    driver: normalized as 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'failover',
+    driver: normalized as 'memory' | 'redis' | 'database' | 'singlestore' | 'sqlite' | 'lru' | 'failover',
   })
   return { store: instance, name: normalized }
 }
@@ -99,6 +107,29 @@ export async function runCacheForget(
     forgotten,
     store: resolved.name,
   }
+}
+
+/**
+ * Remove expired entries from the selected cache store (sqlite/database/singlestore).
+ */
+export async function runCachePrune(
+  options: { store?: string, target?: CacheStoreLike } = {},
+): Promise<CachePruneResult> {
+  const resolved = options.target
+    ? { store: options.target, name: options.store?.trim() || 'custom' }
+    : await resolveCacheTarget(options.store)
+
+  if (typeof resolved.store.prune === 'function') {
+    const pruned = await resolved.store.prune()
+    return { pruned, supported: true, store: resolved.name }
+  }
+
+  if (typeof resolved.store.pruneExpired === 'function') {
+    const pruned = await resolved.store.pruneExpired()
+    return { pruned, supported: true, store: resolved.name }
+  }
+
+  return { pruned: 0, supported: false, store: resolved.name }
 }
 
 export function cacheCommands(buddy: CLI): void {
@@ -156,6 +187,38 @@ export function cacheCommands(buddy: CLI): void {
       }
       catch (error) {
         await log.error(`Failed to forget cache key "${key}":`, error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('cache:prune', 'Prune expired entries from the application cache (sqlite, database, singlestore)')
+    .option('--store <name>', 'Target a specific cache store driver (memory, sqlite, database, lru, redis, singlestore, failover)')
+    .option('--json', 'Output prune result as JSON', { default: false })
+    .example('buddy cache:prune')
+    .example('buddy cache:prune --store sqlite')
+    .example('buddy cache:prune --store database --json')
+    .action(async (options: { store?: string, json?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy cache:prune')
+
+      try {
+        const result = await runCachePrune({ store: options.store })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        if (result.supported)
+          log.success(`Pruned ${result.pruned} expired cache entr${result.pruned === 1 ? 'y' : 'ies'} (store: ${result.store}).`)
+        else
+          log.info(`Cache store "${result.store}" does not require manual pruning.`)
+
+        await outro('Cache prune complete', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to prune cache:', error)
         process.exit(ExitCode.FatalError)
       }
     })

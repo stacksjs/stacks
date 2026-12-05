@@ -32,15 +32,34 @@ let registered: ActionRunner | null = null
 /**
  * Supply the runner. Called by `@stacksjs/actions` on import; an application
  * embedding any of these packages on its own can call it with a runner of its
- * own.
+ * own, or pass `null` to clear it.
  */
-export function setActionRunner(runner: ActionRunner): void {
+export function setActionRunner(runner: ActionRunner | null): void {
   registered = runner
+}
+
+/** Clear any registered or cached action runner. */
+export function resetActionRunner(): void {
+  registered = null
 }
 
 /** The registered runner, if the action layer has been loaded. */
 export function getActionRunner(): ActionRunner | null {
   return registered
+}
+
+function isModuleNotFoundError(error: unknown, specifier: string): boolean {
+  if (!error || typeof error !== 'object')
+    return false
+  const err = error as { code?: unknown, message?: unknown, specifier?: unknown }
+  const code = typeof err.code === 'string' ? err.code : ''
+  const message = typeof err.message === 'string' ? err.message : ''
+  const missingCode = code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND' || code === 'ResolveMessage'
+  if (!missingCode && !/Cannot find (?:module|package)\b/i.test(message))
+    return false
+  if (typeof err.specifier === 'string')
+    return err.specifier === specifier
+  return message.includes(specifier) || message.includes('@stacksjs/actions')
 }
 
 /**
@@ -60,7 +79,19 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
     return await registered(action, options)
 
   const actionsPackage = '@stacksjs/actions/run-action'
-  const loaded = await import(actionsPackage).catch(() => null) as { runAction?: ActionRunner } | null
+  let loaded: { runAction?: ActionRunner } | null = null
+  try {
+    loaded = await import(actionsPackage) as { runAction?: ActionRunner }
+  }
+  catch (cause) {
+    if (!isModuleNotFoundError(cause, actionsPackage)) {
+      throw new Error(
+        `Failed to load ${actionsPackage} while running action "${action}": `
+        + `${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause },
+      )
+    }
+  }
 
   if (loaded?.runAction) {
     // Cache it, so a caller pays the resolution once rather than per call.

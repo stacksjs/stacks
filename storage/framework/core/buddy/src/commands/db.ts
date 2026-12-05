@@ -19,10 +19,13 @@ import {
   DEFAULT_DUMP_TIMEOUT_SECONDS,
   DEFAULT_RETAIN,
   describeCommand,
+  downloadOffsiteBackup,
   dumpCommand,
   dumpSqlite,
   isBackupFileName,
+  listOffsiteBackups,
   prunableBackups,
+  pruneOffsiteBackups,
   resolveBackupDestination,
   resolveBackupTarget,
   parseBackupDestination,
@@ -325,6 +328,10 @@ export function db(buddy: CLI): void {
           // The manifest second, so one offsite always has its dump beside it.
           await uploadBackup(offsite, manifestFile, basename(manifestFile))
           log.success(`Copied to ${uploaded}, with its manifest`)
+
+          const prunedOffsite = await pruneOffsiteBackups(offsite, retain)
+          if (prunedOffsite.length)
+            log.info(`Pruned ${prunedOffsite.length} older offsite dump(s), keeping ${retain}.`)
         }
         else {
           // Said on every dump rather than once in the docs: a file on the same
@@ -358,8 +365,39 @@ export function db(buddy: CLI): void {
   buddy
     .command('db:backups', 'List the database dumps that have been taken')
     .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
+    .option('--destination [uri]', 'List backups stored at an offsite destination (s3://bucket/prefix or disk://name/prefix)')
     .example('buddy db:backups')
-    .action(async (options: { out?: string }) => {
+    .example('buddy db:backups --destination disk://backups/daily')
+    .action(async (options: { out?: string, destination?: string | boolean }) => {
+      if (options.destination !== undefined && options.destination !== false) {
+        try {
+          const override = typeof options.destination === 'string' ? options.destination : undefined
+          const dest = await backupDestination(override)
+          if (!dest) {
+            await log.error('No offsite backup destination configured. Pass --destination <uri> or set DB_BACKUP_DESTINATION.')
+            process.exit(ExitCode.FatalError)
+          }
+          const remote = await listOffsiteBackups(dest)
+          const label = `${dest.kind}://${dest.target}${dest.prefix ? `/${dest.prefix}` : ''}`
+          if (!remote.length) {
+            log.info(`No dumps at ${label}.`)
+            await log.flush()
+            process.exit(ExitCode.Success)
+          }
+          log.info(`${remote.length} dump(s) at ${label}, oldest first:`)
+          for (const entry of remote) {
+            const sizeStr = entry.size !== undefined ? `  ${(entry.size / 1024).toFixed(1)} KB` : ''
+            log.info(`  ${entry.name}${sizeStr}`)
+          }
+          await log.flush()
+          process.exit(ExitCode.Success)
+        }
+        catch (error) {
+          await log.error('Failed to list offsite backups:', error)
+          process.exit(ExitCode.FatalError)
+        }
+      }
+
       const dir = await backupDir(options.out)
       const backups = existingBackups(dir)
 
@@ -382,13 +420,16 @@ export function db(buddy: CLI): void {
   buddy
     .command('db:restore [file]', 'Restore the application database from a dump')
     .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
+    .option('--from [uri]', 'Stream and restore a dump from offsite storage (s3://bucket/prefix or disk://name/prefix, supports .../latest)')
     .option('--force', 'Skip the confirmation prompt', { default: false })
     .option('--verbose', 'Enable verbose output', { default: false })
     .example('buddy db:restore')
     .example('buddy db:restore 2026-08-13T09-00-00-000.sqlite.sqlite --force')
-    .action(async (file: string | undefined, options: { out?: string, force?: boolean, verbose?: boolean }) => {
+    .example('buddy db:restore --from disk://backups/daily/latest --force')
+    .action(async (file: string | undefined, options: { out?: string, from?: string, force?: boolean, verbose?: boolean }) => {
       const perf = await intro('buddy db:restore')
 
+      let stagedOffsite: Awaited<ReturnType<typeof downloadOffsiteBackup>> | null = null
       try {
         const { assertDestructiveCommandAllowed } = await import('@stacksjs/database/runtime')
         assertDestructiveCommandAllowed('db:restore')
@@ -398,21 +439,33 @@ export function db(buddy: CLI): void {
           process.exit(ExitCode.FatalError)
         }
 
-        const dir = await backupDir(options.out)
-        const backups = existingBackups(dir)
+        let name: string
+        let source: string
 
-        // No argument means the newest, which is what someone typing this in a
-        // hurry almost always wants.
-        const name = file ?? backups[backups.length - 1]
-        if (!name) {
-          await log.error(`No dumps found in ${dir}.`)
-          process.exit(ExitCode.FatalError)
+        if (options.from) {
+          stagedOffsite = await downloadOffsiteBackup(options.from)
+          name = stagedOffsite.name
+          source = stagedOffsite.file
+          if (stagedOffsite.manifest)
+            log.info(`Verified offsite backup ${name} (sha256=${stagedOffsite.manifest.sha256.slice(0, 12)}…)`)
         }
+        else {
+          const dir = await backupDir(options.out)
+          const backups = existingBackups(dir)
 
-        const source = isAbsolute(name) ? name : join(dir, name)
-        if (!existsSync(source)) {
-          await log.error(`No such dump: ${source}`)
-          process.exit(ExitCode.FatalError)
+          // No argument means the newest, which is what someone typing this in a
+          // hurry almost always wants.
+          const selected = file ?? backups[backups.length - 1]
+          if (!selected) {
+            await log.error(`No dumps found in ${dir}.`)
+            process.exit(ExitCode.FatalError)
+          }
+          name = selected
+          source = isAbsolute(name) ? name : join(dir, name)
+          if (!existsSync(source)) {
+            await log.error(`No such dump: ${source}`)
+            process.exit(ExitCode.FatalError)
+          }
         }
 
         if (!options.force) {
@@ -453,6 +506,9 @@ export function db(buddy: CLI): void {
         await log.error('Database restore failed:', error)
         process.exit(ExitCode.FatalError)
       }
+      finally {
+        stagedOffsite?.cleanup()
+      }
 
       process.exit(ExitCode.Success)
     })
@@ -460,23 +516,35 @@ export function db(buddy: CLI): void {
   buddy
     .command('db:restore-test', 'Restore the newest dump into a scratch database and check its row counts')
     .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
+    .option('--from [uri]', 'Stream and verify a dump from offsite storage (s3://bucket/prefix or disk://name/prefix, supports .../latest)')
     .option('--json', 'Print the receipt as JSON', { default: false })
     .example('buddy db:restore-test')
-    .action(async (options: { out?: string, json?: boolean }) => {
+    .example('buddy db:restore-test --from disk://backups/daily/latest')
+    .action(async (options: { out?: string, from?: string, json?: boolean }) => {
       let passed = false
+      let stagedOffsite: Awaited<ReturnType<typeof downloadOffsiteBackup>> | null = null
       try {
         const target = await backupTarget()
         if (!target)
           throw new Error('No restorable database is configured.')
 
         const dir = await backupDir(options.out)
-        const found = await newestTestableDump(dir, existingBackups(dir))
-        if (!found)
-          throw new Error(`No dump in ${dir} has a manifest yet. Take one with \`buddy db:backup\`.`)
+        let found: { file: string, manifest: BackupManifest } | null = null
+
+        if (options.from) {
+          stagedOffsite = await downloadOffsiteBackup(options.from, { requireManifest: true })
+          found = { file: stagedOffsite.file, manifest: stagedOffsite.manifest! }
+        }
+        else {
+          found = await newestTestableDump(dir, existingBackups(dir))
+          if (!found)
+            throw new Error(`No dump in ${dir} has a manifest yet. Take one with \`buddy db:backup\`.`)
+        }
 
         const key = isEncryptedBackup(found.file) ? await backupKey() : null
         const configured = (await loadedDatabaseConfig() as { backups?: { restoreTestDatabase?: unknown } } | null)?.backups?.restoreTestDatabase
         const receipt = await runRestoreTest({ target, file: found.file, manifest: found.manifest, key, scratch: scratchDatabaseName(target, configured) })
+        mkdirSync(dir, { recursive: true })
         const written = await writeReceipt(dir, receipt)
 
         // Evidence that is only on the box goes with the box, so the receipt
@@ -495,6 +563,9 @@ export function db(buddy: CLI): void {
       }
       catch (error) {
         await log.error('The restore test could not run:', error)
+      }
+      finally {
+        stagedOffsite?.cleanup()
       }
       await log.flush()
       process.exit(passed ? ExitCode.Success : ExitCode.FatalError)

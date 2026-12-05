@@ -717,3 +717,111 @@ export async function verifyCutoverHealthWithRollback(
     }
   }
 }
+
+export interface ExecuteFleetRollingDeployOptions {
+  /** Deploy a single host target in the current batch. */
+  deployTarget: (target: FleetDeployBatchTarget, batch: FleetDeployBatch) => Promise<void>
+  /** Check post-cutover health for a serving host (`web` / `app` or any host with `healthCheckUrl`). */
+  checkHealth?: (target: FleetDeployBatchTarget, attempt: number) => Promise<boolean | CutoverHealthCheckResult>
+  /** Roll back a host whose post-cutover health check failed. */
+  rollbackTarget?: (target: FleetDeployBatchTarget, reason: string) => Promise<void>
+  /** Optional logger hooks for progress visibility. */
+  onBatchStart?: (batch: FleetDeployBatch, totalBatches: number) => void
+  onTargetHealthy?: (target: FleetDeployBatchTarget, attempts: number) => void
+  retries?: number
+  intervalMs?: number
+  sleep?: (ms: number) => Promise<void>
+}
+
+export interface FleetTargetDeployOutcome {
+  target: FleetDeployBatchTarget
+  batchIndex: number
+  health?: CutoverHealthRollbackResult
+}
+
+export interface ExecuteFleetRollingDeployResult {
+  completedBatches: number
+  outcomes: FleetTargetDeployOutcome[]
+}
+
+/**
+ * Execute a multi-host rolling deploy plan batch by batch, respecting
+ * `plan.maxConcurrency` and role ordering (`web-app` before `background`).
+ *
+ * After deploying each batch, every target with a `healthCheckUrl` is verified
+ * via {@link verifyCutoverHealthWithRollback}. If any host fails health checks,
+ * its rollback callback runs and rolling deployment halts before later batches
+ * are touched.
+ */
+export async function executeFleetRollingDeploy(
+  plan: FleetRollingDeployPlan,
+  options: ExecuteFleetRollingDeployOptions,
+): Promise<ExecuteFleetRollingDeployResult> {
+  const outcomes: FleetTargetDeployOutcome[] = []
+  let completedBatches = 0
+
+  const defaultCheckHealth = async (target: FleetDeployBatchTarget): Promise<CutoverHealthCheckResult> => {
+    const url = target.healthCheckUrl
+    if (!url)
+      return { ok: true }
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    return {
+      ok: response.ok,
+      status: response.status,
+      message: response.ok ? undefined : response.statusText,
+    }
+  }
+
+  for (const batch of plan.batches) {
+    options.onBatchStart?.(batch, plan.batches.length)
+
+    // Process each batch with concurrency bounded by plan.maxConcurrency.
+    const batchSize = Math.max(1, plan.maxConcurrency)
+    for (let offset = 0; offset < batch.targets.length; offset += batchSize) {
+      const slice = batch.targets.slice(offset, offset + batchSize)
+      const sliceOutcomes = await Promise.all(
+        slice.map(async (target): Promise<FleetTargetDeployOutcome> => {
+          await options.deployTarget(target, batch)
+
+          if (!target.healthCheckUrl)
+            return { target, batchIndex: batch.index }
+
+          const health = await verifyCutoverHealthWithRollback({
+            retries: options.retries ?? 3,
+            intervalMs: options.intervalMs ?? 1000,
+            sleep: options.sleep,
+            checkHealth: attempt => (options.checkHealth ? options.checkHealth(target, attempt) : defaultCheckHealth(target)),
+            rollback: async (reason) => {
+              if (options.rollbackTarget)
+                await options.rollbackTarget(target, reason)
+            },
+          })
+
+          if (health.healthy)
+            options.onTargetHealthy?.(target, health.attempts)
+
+          return { target, batchIndex: batch.index, health }
+        }),
+      )
+
+      outcomes.push(...sliceOutcomes)
+
+      const failed = sliceOutcomes.find(entry => entry.health && !entry.health.healthy)
+      if (failed && failed.health) {
+        const label = failed.target.name ? `${failed.target.name} (${failed.target.host})` : failed.target.host
+        const rollbackNote = failed.health.rolledBack
+          ? 'automatic rollback completed'
+          : failed.health.rollbackError
+            ? `automatic rollback failed: ${failed.health.rollbackError}`
+            : 'rollback was not completed'
+        throw new Error(
+          `Post-cutover health check failed for ${label} after ${failed.health.attempts} attempt(s) (${failed.health.reason ?? 'unhealthy'}); ${rollbackNote}. Halting remaining fleet batches.`,
+        )
+      }
+    }
+
+    completedBatches++
+  }
+
+  return { completedBatches, outcomes }
+}

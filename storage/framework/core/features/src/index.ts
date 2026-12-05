@@ -280,12 +280,12 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
  * forms read the table from the segment immediately after the verb.
  */
 export function migrationTable(filename: string): string | null {
-  const inMatch = filename.match(/-in-([a-z0-9_]+)\.sql$/i)
-  if (inMatch) return inMatch[1] ?? null
+  const inMatch = filename.match(/[-_]index-in-([a-z0-9_]+)\.sql$/i)
+  if (inMatch) return inMatch[1]?.toLowerCase() ?? null
   const createMatch = filename.match(/-create-([a-z0-9_]+)-table\.sql$/i)
-  if (createMatch) return createMatch[1] ?? null
-  const alterMatch = filename.match(/-alter-([a-z0-9_]+)-/i)
-  if (alterMatch) return alterMatch[1] ?? null
+  if (createMatch) return createMatch[1]?.toLowerCase() ?? null
+  const alterMatch = filename.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
+  if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
   return null
 }
 
@@ -346,5 +346,10 @@ export function appModelClaimsTable(table: string, root: string = projectPath(),
   if (!table) return false
   const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const declaration = new RegExp(`\\btable\\s*:\\s*['"]${escaped}['"]`)
-  return appModelFiles(root, templateRoot).some(file => declaration.test(readFileSync(file, 'utf8')))
+  return appModelFiles(root, templateRoot).some((file) => {
+    const stripped = readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|\s)\/\/.*$/gm, '$1')
+    return declaration.test(stripped)
+  })
 }

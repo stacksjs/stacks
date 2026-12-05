@@ -18,7 +18,7 @@ log.info('Cleaning project...')
 await cleanProject()
 
 log.info('Installing dependencies...')
-const command = usePantry ? [pantryExecutable(cwd), 'install'] : ['bun', 'install']
+const command = usePantry ? [pantryExecutable(cwd), 'install', '--linker', 'hoisted'] : ['bun', 'install']
 const result = await runCommand(command, { cwd })
 
 if (result.isErr) {

@@ -1,3 +1,6 @@
+[install]
+linker = "hoisted"
+
 # Preload the package test harness so the env pin (sqlite + temp DB file)
 # lands before any test file's imports evaluate.
 #

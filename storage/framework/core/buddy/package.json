@@ -126,6 +126,7 @@
     "@stacksjs/env": "0.75.792",
     "@stacksjs/error-handling": "0.75.792",
     "@stacksjs/events": "0.75.792",
+    "@stacksjs/feature-flags": "workspace:*",
     "@stacksjs/features": "0.75.792",
     "@stacksjs/git": "0.75.792",
     "@stacksjs/github": "0.75.792",

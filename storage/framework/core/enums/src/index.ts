@@ -22,7 +22,7 @@ export enum NpmScript {
   TestUnit = 'bun test ./tests/unit/**',
   TestFeature = 'bun test ./tests/feature/**',
   TestUi = 'bun test ./tests/Browser/**',
-  TestTypes = 'bun x --bun tsc --noEmit -p tsconfig.json --pretty false',
+  TestTypes = 'bunx --bun tsc --noEmit -p tsconfig.json --pretty false',
   Generate = 'generate',
   GenerateTypes = 'generate:types',
   GenerateEntries = 'generate:entries',
@@ -38,7 +38,7 @@ export enum NpmScript {
   TypesGenerate = 'types:generate',
   Preinstall = 'preinstall',
   Prepublish = 'prepublish',
-  UpgradeBun = './storage/framework/scripts/setup.sh +bun.sh',
+  UpgradeBun = 'bun upgrade',
   UpgradeDependencies = 'pantry --update && bun install',
 }
 
@@ -208,7 +208,9 @@ export enum Action {
   QueueSchedule = 'queue/schedule',
   /** [`queue/schedule-list`](../../actions/src/queue/schedule-list.ts) */
   QueueScheduleList = 'queue/schedule-list',
+  /** [`release`](../../actions/src/release.ts) */
   Release = 'release', // ✅
+  /** [`route/list`](../../actions/src/route/list.ts) */
   RouteList = 'route/list', // ✅
   /** [`saas/setup`](../../actions/src/saas/setup.ts) */
   StripeSetup = 'saas/setup',
@@ -236,6 +238,7 @@ export enum Action {
   Typecheck = 'typecheck',
   /** [`upgrade/index`](../../actions/src/upgrade/index.ts) */
   Upgrade = 'upgrade/index',
+  /** [`upgrade/binary`](../../actions/src/upgrade/binary.ts) */
   UpgradeBinary = 'upgrade/binary', // the `stacks` binary
   /** [`upgrade/bun`](../../actions/src/upgrade/bun.ts) */
   UpgradeBun = 'upgrade/bun',

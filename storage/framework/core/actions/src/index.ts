@@ -103,13 +103,24 @@ export {
 } from './make'
 
 export { discoverPackages, ensureDiscoveredPackages } from './discover-packages'
-export { parseFields, scaffoldCrud } from './scaffold-crud'
-export type { CrudField } from './scaffold-crud'
+export { parseFields, scaffoldCrud, buildCrudMigrationSql } from './scaffold-crud'
+export type { CrudField, CrudSqlDialect } from './scaffold-crud'
+export {
+  modelTableName,
+  parseScaffoldName,
+  pluralizeWord,
+  renderStubTemplate,
+  resolveScaffoldPath,
+  validateDomainName,
+} from './scaffold-utils'
+export type { ParsedScaffoldName, ParseScaffoldNameOptions } from './scaffold-utils'
+export { generateProjectKeys } from './key-generate'
+export type { GenerateProjectKeysOptions, GenerateProjectKeysResult } from './key-generate'
 export { installStack, uninstallStack, listStacks } from './stacks'
 export type { DiscoveredPackagesManifest, PackageStacksMeta } from './discover-packages'
 export { makeJob } from './make-job'
 export { makeCommand } from './make-command'
-export { makePolicy } from './make-policy'
+export { makePolicy, registerPolicyInGatesContent } from './make-policy'
 export { makeResource } from './make-resource'
 export { resolveStxSource } from './stx-source'
 export type { ResolveStxSourceOptions, StxSource } from './stx-source'

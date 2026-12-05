@@ -33,6 +33,9 @@ VOLUME ["/usr/src/storage"]
 
 USER bun
 
+ENV APP_ENV=production
+ENV NODE_ENV=production
+
 # Expose port and set entrypoint
 EXPOSE 3000/tcp
 ENTRYPOINT ["bun", "run", "dist/index.js"]

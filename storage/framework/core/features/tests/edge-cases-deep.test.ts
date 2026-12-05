@@ -34,7 +34,7 @@ describe('features manifest & migration gating deep edge cases', () => {
     expect(migrationTable('0000000085-alter-posts-author_id.sql')).toBe('posts')
     expect(migrationTable('0000000090-create-posts_slug_unique-index-in-posts.sql')).toBe('posts')
     expect(migrationTable('0000000091-create-order_items_sku_index-in-order_items.sql')).toBe('order_items')
-    expect(migrationTable('0000000099-CREATE-BOARDS-TABLE.SQL')).toBe('BOARDS')
+    expect(migrationTable('0000000099-CREATE-BOARDS-TABLE.SQL')).toBe('boards')
     expect(migrationTable('0000000001-seed-initial-data.sql')).toBeNull()
     expect(migrationTable('README.md')).toBeNull()
 

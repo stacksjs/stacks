@@ -62,14 +62,16 @@ describe('stopping the production API server', () => {
     expect(exits).toEqual([0])
   })
 
-  it('is what the production entry runs on SIGTERM', () => {
+  it('is what the production entry runs on SIGTERM via installProcessLifecycle', () => {
     // Comments stripped, so prose about SIGTERM cannot satisfy this.
     const source = new Bun.Transpiler({ loader: 'ts' }).transformSync(
       readFileSync(fileURLToPath(new URL('../src/serve/api.ts', import.meta.url)), 'utf8'),
     )
     const drain = /^function drain\(\) \{([\s\S]*?)^\}/m.exec(source)?.[1]
 
-    expect(source).toContain('process.on("SIGTERM", drain)')
+    expect(source).toContain('installProcessLifecycle')
+    expect(source).toContain('onShutdown: () => drain()')
+    expect(source).not.toContain('process.on("SIGTERM", drain)')
     expect(drain).toContain('shutDownApiServer(server')
   })
 })

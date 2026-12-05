@@ -1109,3 +1109,297 @@ export function backupPolicyProblems(
   }
   return problems
 }
+
+/** Minimal storage adapter surface needed for streaming offsite backup operations. */
+export interface OffsiteDiskLike {
+  list: (path: string, options?: { deep?: boolean }) => AsyncIterable<{ path: string, type?: string, size?: number, fileSize?: number }>
+  getStream?: (path: string) => Promise<ReadableStream<Uint8Array>>
+  putStream?: (path: string, stream: ReadableStream<Uint8Array>) => Promise<unknown>
+  deleteFile?: (path: string) => Promise<unknown>
+  delete?: (path: string) => Promise<unknown>
+  fileExists?: (path: string) => Promise<boolean>
+  fileSize?: (path: string) => Promise<number>
+}
+
+export interface OffsiteBackupEntry {
+  name: string
+  key: string
+  uri: string
+  size?: number
+}
+
+export interface ParsedOffsiteBackupSource {
+  destination: BackupDestination
+  /** Specific dump filename, or `'latest'` to select the newest dump under `destination.prefix`. */
+  fileName: string
+}
+
+export interface StagedOffsiteBackup {
+  file: string
+  name: string
+  key: string
+  manifest: import('./backup-manifest').BackupManifest | null
+  cleanup: () => void
+}
+
+function formatOffsiteUri(destination: BackupDestination, key: string): string {
+  const normalizedKey = key.replace(/^\/+/, '')
+  return destination.kind === 'disk'
+    ? `disk://${destination.target}/${normalizedKey}`
+    : `s3://${destination.target}/${normalizedKey}`
+}
+
+async function resolveOffsiteDisk(
+  destination: BackupDestination,
+  diskOverride?: OffsiteDiskLike,
+): Promise<OffsiteDiskLike> {
+  if (diskOverride)
+    return diskOverride
+  const { Storage } = await import('@stacksjs/storage')
+  const diskName = destination.kind === 'disk' ? destination.target : 's3'
+  return Storage.disk(diskName) as unknown as OffsiteDiskLike
+}
+
+/**
+ * Parse an offsite restore source URI such as:
+ *   - `s3://bucket/backups/latest`
+ *   - `disk://backups/daily/2026-08-13T09-00-00-000.postgres.sql.gz`
+ *   - `disk://backups/daily` (implies `latest`)
+ */
+export function parseOffsiteBackupSource(uri: string): ParsedOffsiteBackupSource {
+  const parsed = parseBackupDestination(uri)
+  if (!parsed.prefix)
+    return { destination: parsed, fileName: 'latest' }
+
+  const segments = parsed.prefix.split('/').filter(Boolean)
+  const last = segments[segments.length - 1] ?? ''
+  if (last === 'latest' || isBackupFileName(last)) {
+    return {
+      destination: {
+        ...parsed,
+        prefix: segments.slice(0, -1).join('/'),
+      },
+      fileName: last,
+    }
+  }
+
+  return { destination: parsed, fileName: 'latest' }
+}
+
+/**
+ * List database dumps stored at an offsite destination, sorted oldest first.
+ */
+export async function listOffsiteBackups(
+  destination: BackupDestination,
+  options: { disk?: OffsiteDiskLike } = {},
+): Promise<OffsiteBackupEntry[]> {
+  const { basename } = await import('node:path')
+  const disk = await resolveOffsiteDisk(destination, options.disk)
+  const prefix = destination.prefix ? `${destination.prefix}/` : ''
+  const entries: OffsiteBackupEntry[] = []
+
+  for await (const entry of disk.list(destination.prefix, { deep: false })) {
+    if (entry.type === 'directory')
+      continue
+
+    const normalizedPath = entry.path.replace(/^\/+/, '')
+    if (prefix && !normalizedPath.startsWith(prefix))
+      continue
+
+    const relative = prefix ? normalizedPath.slice(prefix.length) : normalizedPath
+    if (relative.includes('/'))
+      continue
+
+    const name = basename(relative)
+    if (!isBackupFileName(name))
+      continue
+
+    const key = backupObjectKey(destination, name)
+    let size = entry.size ?? entry.fileSize
+    if (size === undefined && typeof disk.fileSize === 'function') {
+      try {
+        size = await disk.fileSize(key)
+      }
+      catch {
+        // Optional metadata
+      }
+    }
+
+    entries.push({
+      name,
+      key,
+      uri: formatOffsiteUri(destination, key),
+      ...(size !== undefined ? { size } : {}),
+    })
+  }
+
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  return entries
+}
+
+/**
+ * Prune older offsite dumps (and their sibling `.json` manifests) so at most
+ * `retain` dumps remain at `destination`. Returns removed dump filenames.
+ */
+export async function pruneOffsiteBackups(
+  destination: BackupDestination,
+  retain: number,
+  options: { disk?: OffsiteDiskLike } = {},
+): Promise<string[]> {
+  if (!Number.isFinite(retain) || retain < 1)
+    return []
+
+  const disk = await resolveOffsiteDisk(destination, options.disk)
+  const existing = await listOffsiteBackups(destination, { disk })
+  const toRemove = prunableBackups(existing.map(item => item.name), retain)
+  if (!toRemove.length)
+    return []
+
+  const deleteObject = async (key: string): Promise<void> => {
+    if (typeof disk.deleteFile === 'function')
+      await disk.deleteFile(key)
+    else if (typeof disk.delete === 'function')
+      await disk.delete(key)
+    else
+      throw new TypeError(`Offsite backup disk "${destination.target}" does not support deleting objects.`)
+  }
+
+  for (const name of toRemove) {
+    const dumpKey = backupObjectKey(destination, name)
+    await deleteObject(dumpKey)
+    try {
+      await deleteObject(backupObjectKey(destination, `${name}.json`))
+    }
+    catch {
+      // Manifest may not exist for older dumps
+    }
+  }
+
+  return toRemove
+}
+
+async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: string): Promise<void> {
+  const { closeSync, openSync, writeSync } = await import('node:fs')
+  const fd = openSync(targetPath, 'w', 0o600)
+  const reader = stream.getReader()
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      if (!value || value.length === 0)
+        continue
+      for (let offset = 0; offset < value.length;)
+        offset += writeSync(fd, value, offset)
+    }
+  }
+  finally {
+    reader.releaseLock()
+    closeSync(fd)
+  }
+}
+
+/**
+ * Stream a dump (and its manifest, when present) from an offsite URI to a
+ * temporary staging directory and verify the downloaded file's SHA-256 and
+ * byte size against its manifest before handing it to restore/restore-test.
+ */
+export async function downloadOffsiteBackup(
+  fromUri: string,
+  options: { disk?: OffsiteDiskLike, tempDir?: string, requireManifest?: boolean } = {},
+): Promise<StagedOffsiteBackup> {
+  const { mkdtempSync, rmSync, statSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { fileSha256, manifestPath, readBackupManifest } = await import('./backup-manifest')
+
+  const { destination, fileName } = parseOffsiteBackupSource(fromUri)
+  const disk = await resolveOffsiteDisk(destination, options.disk)
+
+  if (typeof disk.getStream !== 'function') {
+    throw new TypeError(
+      `The '${destination.kind === 'disk' ? destination.target : 's3'}' disk cannot stream downloads, so an offsite backup cannot be restored from it.`,
+    )
+  }
+
+  let resolvedName = fileName
+  if (resolvedName === 'latest') {
+    const listed = await listOffsiteBackups(destination, { disk })
+    const newest = listed[listed.length - 1]
+    if (!newest) {
+      throw new Error(`No backups found at ${formatOffsiteUri(destination, destination.prefix)}.`)
+    }
+    resolvedName = newest.name
+  }
+
+  const dumpKey = backupObjectKey(destination, resolvedName)
+  const manifestKey = backupObjectKey(destination, `${resolvedName}.json`)
+
+  const stageDir = mkdtempSync(join(options.tempDir ?? tmpdir(), 'stacks-restore-'))
+  const cleanup = (): void => {
+    try {
+      rmSync(stageDir, { recursive: true, force: true })
+    }
+    catch {
+      // Best-effort cleanup
+    }
+  }
+
+  try {
+    const localFile = join(stageDir, resolvedName)
+    const dumpStream = await disk.getStream(dumpKey)
+    await streamToFile(dumpStream, localFile)
+
+    let hasManifest = false
+    if (typeof disk.fileExists === 'function') {
+      hasManifest = await disk.fileExists(manifestKey).catch(() => false)
+    }
+    else {
+      hasManifest = true
+    }
+
+    let manifest: import('./backup-manifest').BackupManifest | null = null
+    if (hasManifest) {
+      try {
+        const mStream = await disk.getStream(manifestKey)
+        await streamToFile(mStream, manifestPath(localFile))
+        manifest = await readBackupManifest(localFile)
+      }
+      catch (err) {
+        if (options.requireManifest)
+          throw new Error(`Failed to fetch or parse offsite manifest ${manifestKey}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+
+    if (options.requireManifest && !manifest) {
+      throw new Error(`No manifest found beside offsite backup ${formatOffsiteUri(destination, dumpKey)}.`)
+    }
+
+    if (manifest) {
+      const actualBytes = statSync(localFile).size
+      if (actualBytes !== manifest.bytes) {
+        throw new Error(
+          `Offsite backup integrity check failed for ${resolvedName}: expected ${manifest.bytes} bytes per manifest, got ${actualBytes} bytes.`,
+        )
+      }
+      const actualSha = await fileSha256(localFile)
+      if (actualSha !== manifest.sha256) {
+        throw new Error(
+          `Offsite backup checksum mismatch for ${resolvedName}: expected sha256=${manifest.sha256}, got ${actualSha}.`,
+        )
+      }
+    }
+
+    return {
+      file: localFile,
+      name: resolvedName,
+      key: dumpKey,
+      manifest,
+      cleanup,
+    }
+  }
+  catch (error) {
+    cleanup()
+    throw error
+  }
+}

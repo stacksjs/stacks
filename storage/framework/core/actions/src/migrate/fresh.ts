@@ -1,5 +1,24 @@
 import process from 'node:process'
-import { ensureUtcDatetimeColumns, generateMigrations, migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables, resetDatabase, runDatabaseMigration } from '@stacksjs/database'
+import {
+  alignSchema,
+  ensureDatabaseConfigLoaded,
+  ensureUsersAuthColumns,
+  ensureUtcDatetimeColumns,
+  ensureUtcTimestampDefaults,
+  ensureUuidColumns,
+  ENUM_ALIGN_KINDS,
+  generateMigrations,
+  migrateAuditChains,
+  migrateAuthTables,
+  migrateFrameworkFeatureTables,
+  migrateNotificationTables,
+  migrateRbacTables,
+  migrateTraitTables,
+  resetDatabase,
+  resolvedDatabaseConfig,
+  runDatabaseMigration,
+  sqlHelpers,
+} from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 
 // The parent carries --no-auth across the action subprocess explicitly.
@@ -36,31 +55,13 @@ if (authResult && !authResult.success)
 // it, and does it corpus-aware: it reads the committed migrations and
 // pre-creates only the notification tables the corpus does not declare itself,
 // so a model-owned CREATE stays authoritative over its own shape.
-//
-// This step used to pre-create `notifications` and `notification_deliveries`
-// unconditionally, a few lines before that. In an app that overrides
-// `NotificationDelivery` to add columns, the framework's narrower table was
-// therefore already standing when the corpus reached its own
-// `CREATE TABLE IF NOT EXISTS`, which then succeeded as a silent no-op, and the
-// first index on an app-only column failed with "column does not exist"
-// (stacksjs/stacks#2894). Nothing reported the shape: the guarantee's own check
-// compares against the framework's REQUIRED_COLUMNS, which the narrow table
-// satisfies, so an app whose extra columns are not indexed got a quietly wrong
-// table instead of an error.
-//
-// Deleting it strands nothing. Where the corpus has no CREATE for these tables
-// - this framework checkout included, where migrations 133 and 134 update and
-// rebuild `notification_deliveries` without ever creating it - the corpus-aware
-// pass pre-creates them anyway, and it covers all three tables rather than two.
 
 // Then migrate the model-owned database schema.
 const migrateResult = await runDatabaseMigration()
 
-// Notification and RBAC guarantees must run after model migrations. An app
-// may own one of these tables (notably `notification_preferences`); creating
-// the framework fallback first makes CREATE TABLE IF NOT EXISTS suppress the
-// model-defined constraints. Still attempt the guarantees before surfacing a
-// model migration failure so partial/legacy databases remain repairable.
+// Notification, RBAC, feature, impersonation, and polymorphic-trait guarantees
+// run after model migrations so an app model with the same table name remains
+// authoritative.
 const notifResult = includeAuth ? await migrateNotificationTables() : undefined
 if (notifResult && !notifResult.success)
   log.error(`Failed to migrate notification tables: ${notifResult.error}`)
@@ -68,6 +69,22 @@ if (notifResult && !notifResult.success)
 const rbacResult = includeAuth ? await migrateRbacTables() : undefined
 if (rbacResult && !rbacResult.success)
   log.error(`Failed to migrate RBAC tables: ${rbacResult.error}`)
+
+const featureResult = await migrateFrameworkFeatureTables()
+if (!featureResult.success)
+  log.error(`Failed to migrate framework feature tables: ${featureResult.error}`)
+
+let impersonationError: string | undefined
+if (includeAuth) {
+  try {
+    const { migrateEnabledImpersonationTables } = await import('@stacksjs/auth/impersonation-store')
+    await migrateEnabledImpersonationTables()
+  }
+  catch (error) {
+    impersonationError = error instanceof Error ? error.message : String(error)
+    log.error(`Failed to migrate impersonation tables: ${impersonationError}`)
+  }
+}
 
 const traitResult = includeAuth ? await migrateTraitTables() : undefined
 if (traitResult && !traitResult.success)
@@ -82,6 +99,37 @@ const datetimeResult = await ensureUtcDatetimeColumns()
 if (!datetimeResult.success)
   log.error(`Failed to convert TIMESTAMP columns to DATETIME: ${datetimeResult.error}`)
 
+const timestampDefaultsResult = await ensureUtcTimestampDefaults()
+if (!timestampDefaultsResult.success)
+  log.error(`Failed to pin timestamp defaults to UTC: ${timestampDefaultsResult.error}`)
+
+const driver = process.env.DB_CONNECTION || 'sqlite'
+if (includeAuth) {
+  try {
+    await ensureUsersAuthColumns(sqlHelpers(driver))
+  }
+  catch (error) {
+    log.error('Failed to ensure users auth columns post-migration:', error)
+  }
+}
+
+try {
+  await ensureUuidColumns(sqlHelpers(driver))
+}
+catch (error) {
+  log.error('Failed to ensure uuid columns post-migration:', error)
+}
+
+try {
+  await ensureDatabaseConfigLoaded()
+  if (resolvedDatabaseConfig().driver === 'postgres') {
+    await alignSchema({ apply: true, only: ENUM_ALIGN_KINDS })
+  }
+}
+catch (error) {
+  log.warn(`Could not check enum labels against the models: ${error instanceof Error ? error.message : String(error)}`)
+}
+
 if ((migrateResult).isErr) {
   await log.error('runDatabaseMigration failed')
   await log.error((migrateResult).error)
@@ -93,9 +141,12 @@ if (
   (authResult && !authResult.success)
   || (notifResult && !notifResult.success)
   || (rbacResult && !rbacResult.success)
+  || !featureResult.success
+  || Boolean(impersonationError)
   || (traitResult && !traitResult.success)
   || (chainResult && !chainResult.success)
   || !datetimeResult.success
+  || !timestampDefaultsResult.success
 ) {
   await log.flush()
   process.exit(1)

@@ -1,7 +1,10 @@
 import type { MakeOptions } from '@stacksjs/types'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 import { writeFile } from '@stacksjs/storage'
+import { parseScaffoldName, renderStubTemplate, resolveScaffoldPath } from './scaffold-utils'
 
 interface MakeJobOptions extends MakeOptions {
   class?: boolean
@@ -22,21 +25,34 @@ export async function makeJob(options: MakeOptions): Promise<boolean> {
     return false
   }
 
-  // Ensure name ends with Job
-  const jobName = name.endsWith('Job') ? name : `${name}Job`
+  // Validate and ensure name ends with Job
+  const parsed = parseScaffoldName(name, { suffix: 'Job' })
+  const jobName = parsed.className
 
   // Determine job type
   const isClassBased = jobOptions.class ?? false
 
-  // Generate job content
-  const content = isClassBased
-    ? generateClassBasedJob(jobName, jobOptions)
-    : generateFunctionBasedJob(jobName, jobOptions)
+  // Honor published custom stub (`stubs/job.stub`) when present
+  const customStub = renderStubTemplate('job', {
+    Name: jobName,
+    name: jobName,
+    queue: String(jobOptions.queue ?? 'default'),
+    tries: String(jobOptions.tries ?? 3),
+    backoff: String(jobOptions.backoff ?? 3),
+  })
 
-  // Write the file
-  const filePath = p.userJobsPath(`${jobName}.ts`)
+  // Generate job content
+  const content = customStub
+    ? customStub.content
+    : isClassBased
+      ? generateClassBasedJob(jobName, jobOptions)
+      : generateFunctionBasedJob(jobName, jobOptions)
+
+  // Write the file within app/Jobs
+  const filePath = resolveScaffoldPath(p.userJobsPath(), `${parsed.relativeStem}.ts`)
 
   try {
+    mkdirSync(dirname(filePath), { recursive: true })
     await writeFile(filePath, content)
     log.success(`Created job: ${filePath}`)
     return true

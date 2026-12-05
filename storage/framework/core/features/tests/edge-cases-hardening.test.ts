@@ -19,10 +19,10 @@ afterEach(() => {
 
 describe('features hardening — case-insensitive migration gating & manifest invariants', () => {
   it('matches uppercase/mixed-case migration filenames in migrationFeature consistently with migrationTable', () => {
-    expect(migrationTable('0000000099-CREATE-BOARDS-TABLE.SQL')).toBe('BOARDS')
+    expect(migrationTable('0000000099-CREATE-BOARDS-TABLE.SQL')).toBe('boards')
     expect(migrationFeature('0000000099-CREATE-BOARDS-TABLE.SQL')).toBe('dashboard')
     expect(migrationFeature('0000000045-ALTER-POSTS-Add-Index.sql')).toBe('cms')
-    expect(migrationFeature('0000000091-create-idx-in-ORDER_ITEMS.SQL')).toBe('commerce')
+    expect(migrationFeature('0000000091-create-idx-index-in-ORDER_ITEMS.SQL')).toBe('commerce')
     expect(migrationFeature('database/migrations/0000000001-create-failed_jobs-table.sql')).toBe('queue')
     expect(migrationFeature('')).toBeNull()
     expect(migrationTable('')).toBeNull()

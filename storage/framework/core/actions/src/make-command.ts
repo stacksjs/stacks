@@ -1,7 +1,10 @@
 import type { MakeOptions } from '@stacksjs/types'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 import { get, writeFile } from '@stacksjs/storage'
+import { parseScaffoldName, resolveScaffoldPath } from './scaffold-utils'
 
 export interface MakeCommandOptions extends MakeOptions {
   /**
@@ -29,17 +32,19 @@ export async function makeCommand(options: MakeCommandOptions): Promise<boolean>
     return false
   }
 
-  // Pascal case the name
-  const commandName = toPascalCase(name)
+  // Validate and PascalCase the name, blocking path traversal
+  const parsed = parseScaffoldName(name)
+  const commandName = parsed.className
 
   // Generate command content
   const content = generateCommandContent(commandName, options)
 
-  // Write the file
-  const filePath = p.commandsPath(`${commandName}.ts`)
-  const signature = options.signature || toKebabCase(name)
+  // Write the file within app/Commands
+  const filePath = resolveScaffoldPath(p.commandsPath(), `${parsed.relativeStem}.ts`)
+  const signature = options.signature || toKebabCase(commandName)
 
   try {
+    mkdirSync(dirname(filePath), { recursive: true })
     await writeFile(filePath, content)
     log.success(`Created command: ${filePath}`)
 

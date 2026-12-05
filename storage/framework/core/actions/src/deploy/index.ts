@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import process from 'node:process'
 import { runCommand, spinner } from '@stacksjs/cli'
@@ -38,6 +39,13 @@ const log = {
 
 // Check if verbose mode is enabled via CLI args
 const isVerbose = process.argv.includes('--verbose') || process.argv.includes('-v')
+const allowPartial = process.argv.includes('--allow-partial')
+const deployStepFailures: string[] = []
+
+function cloudFrontCallerReference(prefix = ''): string {
+  const suffix = randomUUID().slice(0, 8)
+  return prefix ? `${prefix}-${Date.now()}-${suffix}` : `${Date.now()}-${suffix}`
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -173,21 +181,7 @@ if (storage.hasFiles(docsDir)) {
 
 // Build blog static site
 const blogDistExists = storage.hasFiles(p.projectPath('dist/blog'))
-const blogFontAssetsExist = [
-  'CampmateScript-Regular.woff2',
-  'SequoiaSans-Regular.woff2',
-  'Switchback-Regular.woff2',
-].every(file => existsSync(p.projectPath(`dist/blog/assets/fonts/nps/${file}`)))
-const blogImageAssetsExist = [
-  'topography.svg',
-  'park-ridge.svg',
-].every(file => existsSync(p.projectPath(`dist/blog/assets/images/${file}`)))
 const blogIndexPath = p.projectPath('dist/blog/index.html')
-const blogIndexHtml = existsSync(blogIndexPath) ? readFileSync(blogIndexPath, 'utf8') : ''
-const blogHtmlUsesCurrentFontFormat = blogIndexHtml.length > 0 && !blogIndexHtml.includes('woff2-variations')
-const blogHtmlUsesCurrentParkTheme = blogIndexHtml.includes('--on-primary') && blogIndexHtml.includes('--newsletter-bg')
-const blogHtmlUsesCurrentParkImages = blogIndexHtml.includes('topography.svg') && blogIndexHtml.includes('park-ridge.svg')
-const blogHtmlOmitsRetiredDecorations = !blogIndexHtml.includes('stamp-trail') && !blogIndexHtml.includes('blog-sign-tree.svg')
 const blogBuilderPath = p.frameworkPath('core/cms/src/build.ts')
 const blogConfigPath = p.projectPath('config/blog.ts')
 const blogHtmlIsFresh = existsSync(blogIndexPath)
@@ -195,7 +189,7 @@ const blogHtmlIsFresh = existsSync(blogIndexPath)
     .filter(path => existsSync(path))
     .every(path => statSync(blogIndexPath).mtimeMs >= statSync(path).mtimeMs)
 
-if (!blogDistExists || !blogFontAssetsExist || !blogImageAssetsExist || !blogHtmlUsesCurrentFontFormat || !blogHtmlUsesCurrentParkTheme || !blogHtmlUsesCurrentParkImages || !blogHtmlOmitsRetiredDecorations || !blogHtmlIsFresh) {
+if (!blogDistExists || !blogHtmlIsFresh) {
   const blogBuildSpinner = spinner('Building blog...')
   blogBuildSpinner.start()
   try {
@@ -259,6 +253,8 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
     p.projectPath('.env'),
   ]
 
+  const { decryptEnvValue } = await import('@stacksjs/env')
+
   for (const envPath of envFiles) {
     if (existsSync(envPath)) {
       const content = readFileSync(envPath, 'utf-8')
@@ -271,6 +267,15 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
         // Strip surrounding quotes
         if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
           value = value.slice(1, -1)
+        }
+        // Decrypt dotenvx-encrypted values or skip if undecryptable (never leak raw `encrypted:` ciphertext into AWS creds)
+        if (value.startsWith('encrypted:') || value.startsWith('enc:')) {
+          const decrypted = decryptEnvValue(value, { env: environment, cwd: p.projectPath() })
+          if (decrypted === undefined) {
+            if (isVerbose) log.debug(`Skipping undecryptable encrypted value for ${key} in ${envPath}`)
+            continue
+          }
+          value = decrypted
         }
         if (key === 'AWS_ACCESS_KEY_ID' && value) process.env.AWS_ACCESS_KEY_ID = value
         else if (key === 'AWS_SECRET_ACCESS_KEY' && value) process.env.AWS_SECRET_ACCESS_KEY = value
@@ -530,10 +535,9 @@ try {
 
     migrateSpinner.succeed('Database migrations completed')
   } catch (migrationError: any) {
-    // Don't fail the entire deployment if migrations fail
-    // The database might not be accessible from the deploy machine
     migrateSpinner.stop()
     console.log(`⚠ Database migrations skipped: ${migrationError.message}`)
+    deployStepFailures.push(`Database migrations failed: ${migrationError.message}`)
     if (isVerbose) log.debug(`Migration error: ${migrationError.stack}`)
   }
 
@@ -575,14 +579,14 @@ try {
     if (failures.length > 0) {
       frameworkTablesSpinner.stop()
       console.log(`⚠ Some framework tables could not be migrated: ${failures.join('; ')}`)
+      deployStepFailures.push(`Framework table migrations failed: ${failures.join('; ')}`)
     } else {
       frameworkTablesSpinner.succeed('Framework tables ensured (auth, notifications, RBAC, traits)')
     }
   } catch (frameworkTablesError: any) {
-    // Same policy as the model migrations above — the database might not
-    // be accessible from the deploy machine, so don't fail the deployment
     frameworkTablesSpinner.stop()
     console.log(`⚠ Framework table migrations skipped: ${frameworkTablesError.message}`)
+    deployStepFailures.push(`Framework table migrations failed: ${frameworkTablesError.message}`)
     if (isVerbose) log.debug(`Framework table migration error: ${frameworkTablesError.stack}`)
   }
 
@@ -657,7 +661,7 @@ try {
           },
           body: `<?xml version="1.0" encoding="UTF-8"?>
 <InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/">
-  <CallerReference>${Date.now()}</CallerReference>
+  <CallerReference>${cloudFrontCallerReference()}</CallerReference>
   <Paths>
     <Quantity>1</Quantity>
     <Items>
@@ -672,6 +676,7 @@ try {
     }
   } catch (frontendError: any) {
     frontendSpinner.fail(`Frontend deployment failed: ${frontendError.message}`)
+    deployStepFailures.push(`Frontend S3 deployment failed: ${frontendError.message}`)
     if (isVerbose) log.debug(`Frontend error: ${frontendError.stack}`)
   }
 
@@ -734,7 +739,7 @@ try {
             },
             body: `<?xml version="1.0" encoding="UTF-8"?>
 <InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/">
-  <CallerReference>docs-${Date.now()}</CallerReference>
+  <CallerReference>${cloudFrontCallerReference('docs')}</CallerReference>
   <Paths>
     <Quantity>${docsInvalidationPaths.length}</Quantity>
     <Items>
@@ -749,6 +754,7 @@ try {
       }
     } catch (docsDeployError: any) {
       docsDeploySpinner.fail(`Documentation deployment failed: ${docsDeployError.message}`)
+      deployStepFailures.push(`Documentation S3 deployment failed: ${docsDeployError.message}`)
       if (isVerbose) log.debug(`Docs deploy error: ${docsDeployError.stack}`)
     }
   } else {
@@ -806,7 +812,7 @@ try {
             },
             body: `<?xml version="1.0" encoding="UTF-8"?>
 <InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/">
-  <CallerReference>blog-${Date.now()}</CallerReference>
+  <CallerReference>${cloudFrontCallerReference('blog')}</CallerReference>
   <Paths>
     <Quantity>${blogInvalidationPaths.length}</Quantity>
     <Items>
@@ -821,6 +827,7 @@ try {
       }
     } catch (blogDeployError: any) {
       blogDeploySpinner.fail(`Blog deployment failed: ${blogDeployError.message}`)
+      deployStepFailures.push(`Blog S3 deployment failed: ${blogDeployError.message}`)
       if (isVerbose) log.debug(`Blog deploy error: ${blogDeployError.stack}`)
     }
   } else {
@@ -1177,6 +1184,15 @@ try {
     dnsSpinner.stop()
     console.log(`⚠ DNS reconciliation skipped: ${dnsError.message}`)
     if (isVerbose) log.debug(`DNS error: ${dnsError.stack}`)
+  }
+
+  if (deployStepFailures.length > 0 && !allowPartial) {
+    console.log('')
+    log.error(`Deployment finished with ${deployStepFailures.length} failure(s) (pass --allow-partial to ignore):`)
+    for (const failure of deployStepFailures) {
+      log.error(`  • ${failure}`)
+    }
+    process.exit(ExitCode.FatalError)
   }
 
   console.log('')

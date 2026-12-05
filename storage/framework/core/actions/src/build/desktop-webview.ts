@@ -230,6 +230,12 @@ if (existsSync(viewsDir)) {
     writeFileSync(script, renderViewsBuildScript({ appName: config.appName, root, viewsDir, outDir: builtViews, components: config.agent.components }))
     const built = Bun.spawnSync(['bun', script], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] })
     if (built.exitCode !== 0) throw new Error(`Building the views in ${config.agent.views} failed`)
+    // Trim unrelated website assets and synthetic 404.html that buildStaticSite
+    // copies from resources/assets/ so compiled desktop bundles stay lean.
+    if (!existsSync(join(viewsDir, 'assets')))
+      rmSync(join(builtViews, 'assets'), { recursive: true, force: true })
+    if (!existsSync(join(viewsDir, '404.stx')))
+      rmSync(join(builtViews, '404.html'), { force: true })
   }
 }
 const viewFiles = collectViewFiles(builtViews)

@@ -2,7 +2,7 @@ import type { Action as ActionType } from '@stacksjs/actions'
 import type { Result } from '@stacksjs/error-handling'
 import type { ActionOptions, CliOptions, CommandError, Subprocess } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { buddyOptionArgs, runCommand } from '@stacksjs/cli'
 import { app } from '@stacksjs/config'
@@ -50,7 +50,35 @@ export type RunnableActionName = keyof RunnableActions extends never
 // eslint-disable-next-line ts/ban-types -- `string & {}` keeps literal completions alive
 type Action = RunnableActionName | (string & {})
 
+/**
+ * Validate an action specifier before turning it into filesystem candidate paths.
+ * Rejects NUL bytes, backslashes, leading slashes, and `.`/`..` path segments.
+ */
+export function isValidActionName(action: string): boolean {
+  if (typeof action !== 'string')
+    return false
+  const trimmed = action.trim()
+  if (!trimmed || trimmed !== action)
+    return false
+  if (action.includes('\0') || action.includes('\\') || action.startsWith('/'))
+    return false
+  const segments = action.split('/')
+  if (segments.some(seg => !seg || seg === '.' || seg === '..'))
+    return false
+  return true
+}
+
+function resolveWithinBase(base: string, rel: string): string | null {
+  const normalizedBase = resolve(base)
+  const candidate = resolve(normalizedBase, rel)
+  const prefix = normalizedBase.endsWith(sep) ? normalizedBase : `${normalizedBase}${sep}`
+  return candidate.startsWith(prefix) ? candidate : null
+}
+
 export function publishedActionCandidates(action: string, packageRoot?: string): string[] {
+  if (!isValidActionName(action))
+    return []
+
   let root = packageRoot
 
   if (!root) {
@@ -70,10 +98,10 @@ export function publishedActionCandidates(action: string, packageRoot?: string):
     return []
 
   return [
-    `${root}/dist/${action}.js`,
-    `${root}/dist/src/${action}.js`,
-    `${root}/src/${action}.ts`,
-  ]
+    resolveWithinBase(root, `dist/${action}.js`),
+    resolveWithinBase(root, `dist/src/${action}.js`),
+    resolveWithinBase(root, `src/${action}.ts`),
+  ].filter((candidate): candidate is string => candidate !== null)
 }
 
 export function developmentConditionForProject(projectRoot: string): string {
@@ -132,18 +160,26 @@ export function actionNodePath(projectRoot: string, existingNodePath?: string): 
  * field shape.
  */
 export async function resolveActionFile(action: string, projectRoot?: string): Promise<string | null> {
+  if (!isValidActionName(action))
+    return null
+
   const candidates: string[] = []
+  const addCandidate = (base: string, rel: string): void => {
+    const resolved = resolveWithinBase(base, rel)
+    if (resolved)
+      candidates.push(resolved)
+  }
 
   // 1) User override path (legacy framework directory). `projectRoot` is set
   //    when the action runs in a different project than this process booted
   //    from (see `userActionsBase` in runAction) so its vendored core wins
   //    over the host project's.
   if (projectRoot) {
-    candidates.push(join(projectRoot, `storage/framework/core/actions/src/${action}.ts`))
+    addCandidate(join(projectRoot, 'storage/framework/core/actions/src'), `${action}.ts`)
     candidates.push(...publishedActionCandidates(action, join(projectRoot, 'node_modules/@stacksjs/actions')))
   }
 
-  candidates.push(p.actionsPath(`src/${action}.ts`))
+  addCandidate(p.actionsPath('src'), `${action}.ts`)
 
   // 2/3) Find the @stacksjs/actions package root, then look for a built
   //      action JS alongside its TS source. Wrapped in try/catch because
@@ -168,6 +204,9 @@ export async function resolveActionFile(action: string, projectRoot?: string): P
  */
 export async function runAction(action: Action, options?: ActionOptions): Promise<Result<Subprocess, CommandError>> {
   log.debug(`[action] Running: ${action}`)
+
+  if (!isValidActionName(action))
+    return err(new Error(`Invalid action name: "${action}"`))
 
   // Special case: hand off to the canonical views entry (STX i18n, /locale proxy, etc.)
   if (action === 'dev/views') {
@@ -230,20 +269,27 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
 
     // First pass: only check filenames, don't import anything
     const matchingFiles: string[] = []
-    const basePath = userActionsBase
+    const basePath = resolve(userActionsBase)
+    const basePrefix = basePath.endsWith(sep) ? basePath : `${basePath}${sep}`
 
     for await (const file of glob.scan(scanOptions)) {
+      const resolvedFile = resolve(file)
+      if (!resolvedFile.startsWith(basePrefix))
+        continue
+
       // Normalize the file path relative to basePath to match the action name
       // e.g., /path/to/app/Actions/SomeAction.ts -> SomeAction
-      const relativePath = file.replace(`${basePath}/`, '').replace(/\.(ts|js)$/, '')
+      const relativePath = resolvedFile.slice(basePrefix.length).replace(/\\/g, '/').replace(/\.(ts|js)$/, '')
 
-      if (relativePath === action || file.endsWith(`${action}.ts`) || file.endsWith(`${action}.js`)) {
+      if (relativePath === action || relativePath.endsWith(`/${action}`)) {
         // Direct filename match - import and execute immediately
-        log.debug(`[action] Resolved: ${action} → ${file}`)
-        return await ((await import(file)).default as ActionType).handle(undefined as unknown as Parameters<ActionType['handle']>[0]) as unknown as Result<Subprocess, CommandError>
+        log.debug(`[action] Resolved: ${action} → ${resolvedFile}`)
+        const imported = await import(resolvedFile)
+        const mod = (imported?.default ?? imported) as ActionType
+        return await mod.handle(undefined as unknown as Parameters<ActionType['handle']>[0]) as unknown as Result<Subprocess, CommandError>
       }
       // Collect all files for potential name matching (only if direct match fails)
-      matchingFiles.push(file)
+      matchingFiles.push(resolvedFile)
     }
 
     // Built-in names already have a core entry. Importing every application
@@ -253,9 +299,10 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
     for (const file of coreActionNames.has(action) ? [] : matchingFiles) {
       try {
         const a = await import(file)
-        if (a.name === action) {
+        const mod = a?.default ?? a
+        if (mod?.name === action && typeof mod.handle === 'function') {
           log.debug(`[action] Resolved: ${action} → ${file}`)
-          return await a.handle() as Result<Subprocess, CommandError>
+          return await mod.handle(undefined as unknown as Parameters<ActionType['handle']>[0]) as unknown as Result<Subprocess, CommandError>
         }
       }
       // eslint-disable-next-line unused-imports/no-unused-vars
@@ -396,10 +443,15 @@ export async function runActionSequence(
 
 // looks in most common locations
 export function hasAction(action: Action): boolean {
+  if (!isValidActionName(action))
+    return false
+
   // Use direct fs existence checks instead of globSync — node:fs.globSync
   // does NOT match literal absolute paths even when the file exists
   // (only patterns containing wildcards return matches), which silently
   // made every `runActions` chain in `release.ts` no-op for years.
+  const userBase = p.userActionsPath()
+  const actionsBase = p.actionsPath()
   const userActionPatterns = [
     `${action}.ts`,
     `${action}`,
@@ -411,10 +463,10 @@ export function hasAction(action: Action): boolean {
   const actionPatterns = [`src/${action}.ts`, `src/${action}`, `${action}.ts`, `${action}`]
 
   const candidates = [
-    ...userActionPatterns.map(pattern => p.userActionsPath(pattern)),
-    ...actionPatterns.map(pattern => p.actionsPath(pattern)),
+    ...userActionPatterns.map(pattern => resolveWithinBase(userBase, pattern)),
+    ...actionPatterns.map(pattern => resolveWithinBase(actionsBase, pattern)),
     ...publishedActionCandidates(action),
-  ]
+  ].filter((candidate): candidate is string => candidate !== null)
 
   return candidates.some(candidate => existsSync(candidate))
 }

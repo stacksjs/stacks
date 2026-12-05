@@ -39,7 +39,8 @@ function actionMembers(): Member[] {
       pendingLink = link[1]!
       continue
     }
-    const member = /^\s+(\w+) = '([^']+)',?$/.exec(line)
+    const stripped = line.replace(/\s*\/\/.*$/, '')
+    const member = /^\s+(\w+) = '([^']+)',?$/.exec(stripped)
     if (member) {
       members.push({ name: member[1]!, value: member[2]!, link: pendingLink })
       pendingLink = null

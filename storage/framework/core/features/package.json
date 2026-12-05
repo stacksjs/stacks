@@ -36,6 +36,7 @@
       "import": "./dist/names.js"
     },
     "./*": {
+      "types": "./dist/*.d.ts",
       "import": "./dist/*"
     }
   },

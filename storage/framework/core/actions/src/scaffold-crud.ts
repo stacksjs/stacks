@@ -1,9 +1,13 @@
 import type { MakeOptions } from '@stacksjs/types'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import process from 'node:process'
 import { italic } from '@stacksjs/cli'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
 import { writeTextFile } from '@stacksjs/storage'
 import { isDryRunActive } from './make'
+import { parseScaffoldName, pluralizeWord, resolveScaffoldPath } from './scaffold-utils'
 
 /**
  * Field declaration for CRUD scaffolding. Examples:
@@ -40,7 +44,7 @@ export function parseFields(input: string | undefined): CrudField[] {
   for (const part of parts) {
     const [rawName, rawType = 'string'] = part.split(':')
     const name = rawName?.trim()
-    if (!name) continue
+    if (!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue
     const type = TYPE_ALIASES[rawType.trim().toLowerCase()] ?? 'string'
     out.push({ name, type })
   }
@@ -48,13 +52,7 @@ export function parseFields(input: string | undefined): CrudField[] {
 }
 
 function pluralize(word: string): string {
-  if (!word) return word
-  const lower = word.toLowerCase()
-  if (lower.endsWith('s') || lower.endsWith('x') || lower.endsWith('z') || lower.endsWith('ch') || lower.endsWith('sh'))
-    return `${word}es`
-  if (lower.endsWith('y') && !/[aeiou]y$/.test(lower))
-    return `${word.slice(0, -1)}ies`
-  return `${word}s`
+  return pluralizeWord(word)
 }
 
 function pascalCase(name: string): string {
@@ -90,20 +88,83 @@ function attributeBlock(fields: CrudField[]): string {
     .join('\n')
 }
 
-function migrationColumns(fields: CrudField[]): string {
-  if (fields.length === 0) return `    .addColumn('title', 'varchar(255)', col => col.notNull())`
-  return fields
-    .map((f) => {
-      switch (f.type) {
-        case 'number': return `    .addColumn('${f.name}', 'integer')`
-        case 'boolean': return `    .addColumn('${f.name}', 'boolean', col => col.defaultTo(false))`
-        case 'text': return `    .addColumn('${f.name}', 'text')`
-        case 'date': return `    .addColumn('${f.name}', 'timestamp')`
-        case 'json': return `    .addColumn('${f.name}', 'text')`
-        default: return `    .addColumn('${f.name}', 'varchar(255)')`
-      }
-    })
-    .join('\n')
+export type CrudSqlDialect = 'sqlite' | 'postgres' | 'mysql'
+
+function resolveSqlDialect(driver?: string): CrudSqlDialect {
+  const normalized = (driver ?? process.env.DB_CONNECTION ?? 'sqlite').trim().toLowerCase()
+  if (normalized === 'postgres' || normalized === 'postgresql')
+    return 'postgres'
+  if (normalized === 'mysql' || normalized === 'singlestore' || normalized === 'mariadb')
+    return 'mysql'
+  return 'sqlite'
+}
+
+function quoteIdent(name: string, dialect: CrudSqlDialect): string {
+  return dialect === 'mysql' ? `\`${name}\`` : `"${name}"`
+}
+
+function sqlColumnDef(field: CrudField, dialect: CrudSqlDialect): string {
+  const col = quoteIdent(field.name, dialect)
+  switch (field.type) {
+    case 'number':
+      return `  ${col} INTEGER`
+    case 'boolean':
+      return dialect === 'sqlite'
+        ? `  ${col} INTEGER NOT NULL DEFAULT 0`
+        : `  ${col} BOOLEAN NOT NULL DEFAULT FALSE`
+    case 'text':
+      return `  ${col} TEXT`
+    case 'date':
+      return dialect === 'mysql'
+        ? `  ${col} DATETIME`
+        : dialect === 'postgres'
+          ? `  ${col} TIMESTAMP`
+          : `  ${col} TEXT`
+    case 'json':
+      return dialect === 'postgres'
+        ? `  ${col} JSONB`
+        : dialect === 'mysql'
+          ? `  ${col} JSON`
+          : `  ${col} TEXT`
+    default:
+      return dialect === 'sqlite'
+        ? `  ${col} TEXT`
+        : `  ${col} VARCHAR(255)`
+  }
+}
+
+export function buildCrudMigrationSql(name: string, fields: CrudField[], driver?: string): string {
+  const dialect = resolveSqlDialect(driver)
+  const table = pluralize(snakeCase(name))
+  const tableIdent = quoteIdent(table, dialect)
+  const effectiveFields: CrudField[] = fields.length > 0 ? fields : [{ name: 'title', type: 'string' }]
+
+  const pkDef = dialect === 'postgres'
+    ? '  "id" BIGSERIAL PRIMARY KEY'
+    : dialect === 'mysql'
+      ? '  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'
+      : '  "id" INTEGER PRIMARY KEY AUTOINCREMENT'
+
+  const colDefs = effectiveFields.map(field =>
+    fields.length === 0 && field.name === 'title'
+      ? `${sqlColumnDef(field, dialect)} NOT NULL`
+      : sqlColumnDef(field, dialect),
+  )
+
+  const createdAt = dialect === 'mysql'
+    ? '  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP'
+    : dialect === 'postgres'
+      ? '  "created_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP'
+      : '  "created_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)'
+
+  const updatedAt = dialect === 'mysql'
+    ? '  `updated_at` DATETIME'
+    : dialect === 'postgres'
+      ? '  "updated_at" TIMESTAMP'
+      : '  "updated_at" TEXT'
+
+  const columns = [pkDef, ...colDefs, createdAt, updatedAt].join(',\n')
+  return `CREATE TABLE IF NOT EXISTS ${tableIdent} (\n${columns}\n);\n`
 }
 
 function actionStub(name: string, kind: 'Index' | 'Show' | 'Store' | 'Update' | 'Destroy', fields: CrudField[]): string {
@@ -203,20 +264,7 @@ ${attributeBlock(fields)}
 }
 
 function migrationStub(name: string, fields: CrudField[]): string {
-  const table = pluralize(snakeCase(name))
-  return `import type { Database } from '@stacksjs/database'
-import { sql } from '@stacksjs/database'
-
-export async function up(db: Database<any>) {
-  await db.schema
-    .createTable('${table}')
-    .addColumn('id', 'serial', col => col.primaryKey())
-${migrationColumns(fields)}
-    .addColumn('created_at', 'timestamp', col => col.notNull().defaultTo(sql.raw('CURRENT_TIMESTAMP')))
-    .addColumn('updated_at', 'timestamp')
-    .execute()
-}
-`
+  return buildCrudMigrationSql(name, fields)
 }
 
 async function writeFile(path: string, contents: string): Promise<void> {
@@ -226,13 +274,14 @@ async function writeFile(path: string, contents: string): Promise<void> {
     process.stdout.write(`${lines.slice(0, 60).map(l => `  ${l}`).join('\n')}\n\n`)
     return
   }
+  mkdirSync(dirname(path), { recursive: true })
   await writeTextFile({ path, data: contents })
 }
 
 /**
  * Generate a complete CRUD stack for a resource:
  *   - app/Models/<Model>.ts        (defineModel definition)
- *   - database/migrations/<ts>-create-<table>-table.ts
+ *   - database/migrations/<ts>-create-<table>-table.sql
  *   - app/Actions/<Model>{Index,Show,Store,Update,Destroy}Action.ts
  *
  * Honors `--dry-run` via the shared `isDryRunActive()` flag, so users
@@ -242,24 +291,28 @@ async function writeFile(path: string, contents: string): Promise<void> {
  *   buddy scaffold:crud Post --fields=title:string,body:text,published:boolean
  */
 export async function scaffoldCrud(name: string, options: MakeOptions & { fields?: string }): Promise<void> {
-  const Model = pascalCase(name)
+  const parsed = parseScaffoldName(name)
+  const Model = parsed.className
   if (!Model) {
     throw new Error('scaffold:crud requires a non-empty resource name')
   }
   const fields = parseFields(options.fields)
   log.info(`Scaffolding CRUD for ${italic(Model)} (${fields.length || 'no'} fields)`)
 
+  const modelRel = parsed.relDir ? `${parsed.relDir}/${Model}.ts` : `${Model}.ts`
   // Model
-  await writeFile(p.userModelsPath(`${Model}.ts`), modelStub(Model, fields))
+  await writeFile(resolveScaffoldPath(p.userModelsPath(), modelRel), modelStub(Model, fields))
 
-  // Migration with timestamp prefix so it sorts correctly
+  // Dialect-aware `.sql` migration with timestamp prefix so `buddy migrate` executes it
   const ts = Date.now().toString()
-  const migrationName = `${ts}-create-${pluralize(snakeCase(name))}-table.ts`
-  await writeFile(p.userMigrationsPath(migrationName), migrationStub(name, fields))
+  const tableSlug = pluralize(snakeCase(Model)).replace(/_/g, '-')
+  const migrationName = `${ts}-create-${tableSlug}-table.sql`
+  await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), migrationStub(Model, fields))
 
   // Actions (5 standard CRUD endpoints)
   for (const kind of ['Index', 'Show', 'Store', 'Update', 'Destroy'] as const) {
-    await writeFile(p.userActionsPath(`${Model}${kind}Action.ts`), actionStub(name, kind, fields))
+    const actionRel = parsed.relDir ? `${parsed.relDir}/${Model}${kind}Action.ts` : `${Model}${kind}Action.ts`
+    await writeFile(resolveScaffoldPath(p.userActionsPath(), actionRel), actionStub(Model, kind, fields))
   }
 
   log.success(`CRUD scaffold complete: model + migration + 5 actions for ${Model}`)
@@ -268,5 +321,5 @@ export async function scaffoldCrud(name: string, options: MakeOptions & { fields
   // the union is regenerated, the call below is a compile error about a file
   // that is sitting right there.
   log.info('Next: run `buddy generate:types`, then register '
-    + `\`route.resource('${pluralize(snakeCase(name))}', '${Model}')\` in routes/api.ts`)
+    + `\`route.resource('${pluralize(snakeCase(Model))}', '${Model}')\` in routes/api.ts`)
 }

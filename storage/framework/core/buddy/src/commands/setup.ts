@@ -339,7 +339,7 @@ export async function attemptPantryDependencies(cwd: string, pantryBin?: string)
 
   log.info('Installing project dependencies with Pantry...')
 
-  const result = await runCommand([bin, 'install'], {
+  const result = await runCommand([bin, 'install', '--linker', 'hoisted'], {
     cwd,
     timeoutMs: PANTRY_DEPENDENCIES_TIMEOUT_MS,
   })
@@ -590,6 +590,37 @@ function detectDbPackage(cwd: string): DatabasePackage | undefined {
   return pantryDatabasePackage(value)
 }
 
+const YAML_RESERVED_SCALARS = new Set(['true', 'false', 'yes', 'no', 'on', 'off', 'null', '~'])
+
+/**
+ * Format a scalar value for `deps.yaml` safely. Simple version ranges (e.g.
+ * `^1.4.0`, `1.4.4`) stay unquoted, while values containing YAML syntax
+ * characters (`:`, `#`, quotes, newlines, brackets, block-scalar indicators)
+ * or reserved keywords are double-quoted via `JSON.stringify`.
+ */
+export function formatYamlScalar(value: unknown): string {
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value)
+
+  const str = String(value)
+  if (!str || /^\s|\s$/.test(str))
+    return JSON.stringify(str)
+
+  if (YAML_RESERVED_SCALARS.has(str.toLowerCase()))
+    return JSON.stringify(str)
+
+  if (/^[-?:,[\]{}#&*!|>'"%@`]/.test(str) || /[:#[\]{},\r\n\t"'\\]/.test(str))
+    return JSON.stringify(str)
+
+  return str
+}
+
+export function formatYamlKey(key: string): string {
+  if (!key || /^\s|\s$/.test(key) || /[:#[\]{},\r\n\t"'\\]/.test(key) || /^[-?:,[\]{}#&*!|>'"%@`]/.test(key))
+    return JSON.stringify(key)
+  return key
+}
+
 /**
  * Reads config/deps.ts dependencies and merges in environment-detected
  * dependencies (e.g. DB_CONNECTION), then writes deps.yaml so pantry install
@@ -686,7 +717,7 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
   ]
 
   for (const [pkg, version] of Object.entries(configDeps)) {
-    lines.push(`  ${pkg}: ${version}`)
+    lines.push(`  ${formatYamlKey(pkg)}: ${formatYamlScalar(version)}`)
   }
 
   const defined = Object.entries(configDefined)
@@ -698,18 +729,9 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
       lines.push('  autoStart:')
 
       for (const service of autoStart)
-        lines.push(`    - ${service}`)
+        lines.push(`    - ${formatYamlScalar(service)}`)
     }
 
-    /*
-     * The project's own services, in the shape pantry reads them.
-     *
-     * `command` is the only required key; `port`, `health` and `cwd` are
-     * optional, and anything else is passed through so a pantry that learns a
-     * new key does not need this generator changed to use it. Values are
-     * emitted unquoted because a command line is the common case and quoting
-     * it would put the quotes in the argv.
-     */
     if (defined.length > 0) {
       lines.push('  define:')
 
@@ -717,13 +739,13 @@ export async function optimizePantryDeps(cwd: string = p.projectPath(), options?
         if (!definition || typeof definition !== 'object')
           continue
 
-        lines.push(`    ${name}:`)
+        lines.push(`    ${formatYamlKey(name)}:`)
 
         for (const [key, value] of Object.entries(definition)) {
           if (value === undefined || value === null)
             continue
 
-          lines.push(`      ${key}: ${String(value)}`)
+          lines.push(`      ${formatYamlKey(key)}: ${formatYamlScalar(value)}`)
         }
       }
     }

@@ -37,7 +37,8 @@ export async function seedCsrfPageResponse(
 
   try {
     const { seedCsrfCookieIfMissing } = await import(resolveCsrfMiddlewarePath())
-    return seedCsrfCookieIfMissing(request, response)
+    const minted = (request as { _stxContext?: { csrf?: string } })._stxContext?.csrf
+    return seedCsrfCookieIfMissing(request, response, minted)
   }
   catch {
     // Keep the page available while the API remains fail-closed.

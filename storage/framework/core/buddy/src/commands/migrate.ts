@@ -1053,7 +1053,7 @@ export function migrate(buddy: CLI): void {
       let traitMigrationError: string | undefined
       if (options.auth !== false) {
         try {
-          const { ensureUtcDatetimeColumns, ensureUtcTimestampDefaults, migrateAuditChains, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
+          const { ensureUtcDatetimeColumns, ensureUtcTimestampDefaults, migrateAuditChains, migrateFrameworkFeatureTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
           const notifResult = await migrateNotificationTables({ verbose: options.verbose })
           if (!notifResult.success) {
             log.error(`Failed to migrate notification tables: ${notifResult.error}`)
@@ -1062,6 +1062,11 @@ export function migrate(buddy: CLI): void {
           const rbacResult = await migrateRbacTables({ verbose: options.verbose })
           if (!rbacResult.success) {
             log.error(`Failed to migrate RBAC tables: ${rbacResult.error}`)
+          }
+
+          const featureTablesResult = await migrateFrameworkFeatureTables({ verbose: options.verbose })
+          if (!featureTablesResult.success) {
+            log.error(`Failed to migrate framework feature tables: ${featureTablesResult.error}`)
           }
 
           const { migrateEnabledImpersonationTables } = await import('@stacksjs/auth/impersonation-store')

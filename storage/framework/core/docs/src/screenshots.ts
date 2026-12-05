@@ -411,12 +411,33 @@ export async function captureScreenshots(options: ScreenshotOptions = {}): Promi
       let worker: ReturnType<typeof spawnOwnedProcess> | undefined
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        const running = worker = spawnOwnedProcess([runtime, '--no-env-file', `--config=${join(temporary, 'bunfig.toml')}`, entry, '--worker', configFile, profile, JSON.stringify({ ...options, root, staging: temporary }), resultFile], { ownerRuntime: runtime, cwd: root, env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', ipc: (message) => {
+        let stderrTail = ''
+        const running = worker = spawnOwnedProcess([runtime, '--no-env-file', `--config=${join(temporary, 'bunfig.toml')}`, entry, '--worker', configFile, profile, JSON.stringify({ ...options, root, staging: temporary }), resultFile], { ownerRuntime: runtime, cwd: root, env, stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', ipc: (message) => {
           const progress = message as { type?: string, result?: ScreenshotResult }
           if (progress?.type === 'screenshot-result' && progress.result) options.onProgress?.(progress.result)
         } })
+        const stderrDone = running.stderr
+          ? (async () => {
+              const reader = running.stderr!.getReader()
+              const decoder = new TextDecoder()
+              try {
+                while (true) {
+                  const { done, value } = await reader.read()
+                  if (done) break
+                  stderrTail = (stderrTail + decoder.decode(value, { stream: true })).slice(-4096)
+                }
+                stderrTail = (stderrTail + decoder.decode()).slice(-4096)
+              }
+              catch { /* Worker stream closed during shutdown. */ }
+              finally { reader.releaseLock() }
+            })()
+          : Promise.resolve()
         const code = await Promise.race([running.exited, new Promise<never>((_, reject) => { timer = setTimeout(() => { void running.stop(); reject(new Error(`Screenshot worker timed out for ${profile}`)) }, count * ((config.timeoutMs ?? 30_000) + 2000) * (1 + (config.retries ?? 1)) + 30_000) })])
-        if (code.code !== 0) throw new Error(`Screenshot worker failed for ${profile}`)
+        await stderrDone
+        if (code.code !== 0) {
+          const diagnostic = stderrTail.trim()
+          throw new Error(diagnostic ? `Screenshot worker failed for ${profile}: ${diagnostic}` : `Screenshot worker failed for ${profile}`)
+        }
         report.results.push(...JSON.parse(await readFile(resultFile, 'utf8')) as ScreenshotResult[])
       }
       catch (error) {
@@ -523,5 +544,9 @@ if (import.meta.main && process.argv[2] === '--worker') {
     const results = await captureProfile(process.argv[3]!, process.argv[4]!, JSON.parse(process.argv[5]!))
     await Bun.write(process.argv[6]!, JSON.stringify(results))
   }
-  catch { process.exitCode = 1 }
+  catch (error) {
+    // eslint-disable-next-line no-console
+    console.error(error instanceof Error ? (error.stack || error.message) : String(error))
+    process.exitCode = 1
+  }
 }

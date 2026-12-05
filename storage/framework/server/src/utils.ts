@@ -1,3 +1,5 @@
+import { cpSync, existsSync, rmSync } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { log, runCommand } from '@stacksjs/cli'
 import { app } from '@stacksjs/config'
@@ -6,16 +8,46 @@ import { hasFiles } from '@stacksjs/storage'
 import { slug } from '@stacksjs/strings'
 import { $ } from 'bun'
 
-export async function cleanCopy(sourcePath: string, targetPath: string) {
+export async function cleanCopy(sourcePath: string, targetPath: string, options: { excludePaths?: string[] } = {}) {
   try {
     log.debug(`Deleting ${targetPath} ...`)
-    await runCommand(['rm', '-rf', targetPath])
+    rmSync(targetPath, { recursive: true, force: true })
+    if (!existsSync(sourcePath))
+      return
+
+    const excluded = (options.excludePaths ?? []).map(p => resolve(p))
+    const isExcluded = (src: string): boolean => {
+      const normalized = resolve(src)
+      return excluded.some(ex => normalized === ex || normalized.startsWith(`${ex}${sep}`))
+    }
+
     log.debug(`Copying ${sourcePath} to ${targetPath} ...`)
-    await runCommand(['cp', '-r', sourcePath, targetPath])
+    cpSync(sourcePath, targetPath, {
+      recursive: true,
+      filter: src => !isExcluded(src),
+    })
     log.debug(`Done copying ${sourcePath} to ${targetPath}`)
-  } catch (error) {
+  }
+  catch (error) {
     log.error(`Error copying ${sourcePath} to ${targetPath}: ${error}`)
   }
+}
+
+/**
+ * Remove every file matching `pattern` under `rootDir` using `Bun.Glob` +
+ * `rmSync` (avoiding literal `**` argv strings that `rm` does not expand).
+ */
+export function removeMatchingFiles(rootDir: string, pattern: string): number {
+  if (!existsSync(rootDir))
+    return 0
+
+  let removed = 0
+  const glob = new Bun.Glob(pattern)
+  for (const rel of glob.scanSync({ cwd: rootDir, dot: true, onlyFiles: true })) {
+    rmSync(join(rootDir, rel), { force: true })
+    removed++
+  }
+  return removed
 }
 
 export async function useCustomOrDefaultServerConfig() {
@@ -37,28 +69,28 @@ export async function buildDockerImage() {
   // delete old CDK relating files, to always build fresh
   log.info('Deleting old CDK files...')
   log.info('Deleting old cdk.out ...')
-  await runCommand(['rm', '-rf', frameworkCloudPath('cdk.out/')])
+  rmSync(frameworkCloudPath('cdk.out/'), { recursive: true, force: true })
   log.success('Deleted old cdk.out')
 
   log.info('Deleting old CDK context file...')
-  await runCommand(['rm', '-rf', frameworkCloudPath('cdk.context.json')])
+  rmSync(frameworkCloudPath('cdk.context.json'), { force: true })
   log.success('Deleted old cdk.context.json')
 
   log.info('Deleting old dist.zip file...')
-  await runCommand(['rm', '-rf', cloudPath('dist.zip')])
+  rmSync(cloudPath('dist.zip'), { force: true })
   log.success('Deleted old dist.zip')
 
   log.info('Deleting .DS_Store files...')
-  await runCommand(['rm', '-rf', frameworkPath('**/.DS_Store')])
+  removeMatchingFiles(frameworkPath(), '**/.DS_Store')
   log.success('Deleted .DS_Store files')
 
   log.info('Deleting sourcemaps...')
-  await runCommand(['rm', '-rf', frameworkPath('**/*.map')])
+  removeMatchingFiles(frameworkPath(), '**/*.map')
   log.success('Deleted sourcemaps')
 
   log.info('Deleting cache files...')
-  await runCommand(['rm', '-rf', frameworkPath('cache/dashboard')])
-  await runCommand(['rm', '-rf', frameworkPath('cache/docs')])
+  rmSync(frameworkPath('cache/dashboard'), { recursive: true, force: true })
+  rmSync(frameworkPath('cache/docs'), { recursive: true, force: true })
   log.success('Deleted cache files')
 
   log.info('Copying project files...')
@@ -70,28 +102,32 @@ export async function buildDockerImage() {
   await cleanCopy(projectPath('docs'), frameworkPath('server/docs'))
   log.success('Copied docs files')
 
+  // Exclude `storage/framework/server` itself so staging `storage/` never
+  // recursively copies the server build directory into itself.
   log.info('Copying storage files...')
-  await cleanCopy(projectPath('storage'), frameworkPath('server/storage'))
+  await cleanCopy(projectPath('storage'), frameworkPath('server/storage'), {
+    excludePaths: [frameworkPath('server')],
+  })
   log.success('Copied storage files')
 
-  log.info('Copying .env file...')
-  await cleanCopy(projectPath('.env'), frameworkPath('server/.env'))
-  log.success('Copied .env file')
+  // Never copy plaintext `.env` into the Docker build context — runtime secrets
+  // must be supplied via container environment / secret manager.
 
-  Bun.$.cwd(userServerPath())
-  await Bun.$`rm -rf ./storage/framework/**/dist/*.js.map`.nothrow()
-  await Bun.$`rm -rf ./storage/**/*.lockb`.nothrow()
+  const stagedServer = userServerPath()
+  removeMatchingFiles(join(stagedServer, 'storage/framework'), '**/dist/*.js.map')
+  removeMatchingFiles(join(stagedServer, 'storage'), '**/*.lockb')
+  removeMatchingFiles(stagedServer, '**/.DS_Store')
+  removeMatchingFiles(stagedServer, '**/README.md')
+  removeMatchingFiles(stagedServer, '**/browser-auto-imports.json')
+  removeMatchingFiles(stagedServer, '**/server-auto-imports.json')
+
+  Bun.$.cwd(stagedServer)
   await Bun.$`rm -rf ./storage/framework/core/**/tests`.nothrow()
   await Bun.$`rm -rf ./storage/framework/**/src`.nothrow()
   await Bun.$`rm -rf ./storage/framework/docs`.nothrow()
   await Bun.$`rm -rf ./storage/framework/types`.nothrow()
   await Bun.$`rm -rf ./storage/framework/cloud/cdk_out`.nothrow()
   await Bun.$`rm -rf ./storage/**/node_modules`.nothrow()
-  await Bun.$`rm -rf .DS_Store`.nothrow()
-  await Bun.$`rm -rf **/README.md`.nothrow()
-  await Bun.$`rm -rf **/.DS_Store`.nothrow()
-  await Bun.$`rm -rf **/browser-auto-imports.json`.nothrow()
-  await Bun.$`rm -rf **/server-auto-imports.json`.nothrow()
 
   log.success('Optimized Docker Image size')
   log.success('Server ready to be built')
@@ -101,9 +137,7 @@ export async function buildDockerImage() {
     process.exit(1)
   }
 
-  // this currently does not need to be enabled because our CDK deployment handles the docker build process
-  await runCommand(`docker build --pull -t ${slug(app.name)} .`, { cwd: frameworkPath('server') })
-  // await $`docker build --pull -t ${slug(app.name)} .`.text()
+  await runCommand(['docker', 'build', '--pull', '-t', slug(app.name), '.'], { cwd: frameworkPath('server') })
 
   log.debug('Server built')
 }

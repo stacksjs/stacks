@@ -25,9 +25,9 @@ else # Local environment
 fi
 
 docker run -p 3000:3000 \
-  -v "$APP_DIR:/usr/src/app/app" \
-  -v "$CONFIG_DIR:/usr/src/app/config" \
-  -v "$DOCS_DIR:/usr/src/app/docs" \
-  -v "$ROUTES_DIR:/usr/src/app/routes" \
-  -v "$STORAGE_DIR:/usr/src/app/storage" \
+  -v "$APP_DIR:/usr/src/app" \
+  -v "$CONFIG_DIR:/usr/src/config" \
+  -v "$DOCS_DIR:/usr/src/docs" \
+  -v "$ROUTES_DIR:/usr/src/routes" \
+  -v "$STORAGE_DIR:/usr/src/storage" \
   stacks

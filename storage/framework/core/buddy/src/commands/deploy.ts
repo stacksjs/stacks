@@ -37,10 +37,10 @@ import { applySecurityWaf } from '../waf-config'
 import { applyDeploymentDomainOverride, createDeploymentPreview, deploymentPreviewJsonPrefix, formatDeploymentPreview, resolveDeploymentEnvironment } from './deploy-preview'
 import { rpxCertificateRenewalScript } from './deploy-cert-renewal'
 import { buildPreviewTeardownScript, derivePreviewConfig, previewDomain, previewPort, previewTarget } from './preview-deploy'
-import type { SshTarget } from './deploy-ssh-target'
-import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, planFleetRollingDeploy, remoteExecOptions, resolveSshFleetTargets, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget, verifyCutoverHealthWithRollback } from './deploy-ssh-target'
+import type { FleetRollingDeployPlan, SshFleetTarget, SshTarget } from './deploy-ssh-target'
+import { deployTargetLabel, dnsHeld, dnsPublishingAllowed, executeFleetRollingDeploy, hetznerTarget, isSshPipelineProvider, lanUrls, mergeSshStatePin, planFleetRollingDeploy, remoteExecOptions, resolveSshFleetTargets, resolveSshTarget, sshCliArgs, sshStatePin, toSshTarget, verifyCutoverHealthWithRollback } from './deploy-ssh-target'
 
-export { planFleetRollingDeploy, resolveSshFleetTargets, verifyCutoverHealthWithRollback }
+export { executeFleetRollingDeploy, planFleetRollingDeploy, resolveSshFleetTargets, verifyCutoverHealthWithRollback }
 import type { BoxRemote } from './deploy-box-pipeline'
 import { awsBoxDeployProblem, awsCredentialSource, awsSameBoxMailMessage, driverBoxRemote, resolveDeploymentMode, resolveDeployPipeline, sshBoxRemote, usesBoxPipeline } from './deploy-box-pipeline'
 
@@ -2272,6 +2272,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
 
   const persistedAttachBox = resolvePersistedAttachTargetBox(tsCloudConfig, environment)
   let sshTarget: SshTarget | undefined
+  let fleetPlan: FleetRollingDeployPlan | undefined
 
   if (provider === 'ssh') {
     // Nothing is provisioned for this provider, so the host has to be named.
@@ -2288,8 +2289,11 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
 
     const fleet = resolveSshFleetTargets(tsCloudConfig)
     if (fleet.all.length > 1) {
-      const plan = planFleetRollingDeploy(fleet)
-      log.info(`SSH fleet resolved: ${fleet.all.length} host(s) across ${plan.batches.length} rolling batch(es) (app:${fleet.byRole.app.length}, web:${fleet.byRole.web.length}, worker:${fleet.byRole.worker.length}, cron:${fleet.byRole.cron.length}).`)
+      fleetPlan = planFleetRollingDeploy(fleet, {
+        maxConcurrency: tsCloudConfig.ssh?.maxConcurrency ?? tsCloudConfig.ssh?.rollingConcurrency ?? 1,
+        healthCheckUrl: tsCloudConfig.ssh?.healthCheckUrl,
+      })
+      log.info(`SSH fleet resolved: ${fleet.all.length} host(s) across ${fleetPlan.batches.length} rolling batch(es) (app:${fleet.byRole.app.length}, web:${fleet.byRole.web.length}, worker:${fleet.byRole.worker.length}, cron:${fleet.byRole.cron.length}).`)
       for (const hostTarget of fleet.all) {
         if (hostTarget.identityFile && !existsSync(hostTarget.identityFile)) {
           log.error(`SSH private key not found for ${hostTarget.host} (${hostTarget.role}) at ${hostTarget.identityFile}.`)
@@ -2365,24 +2369,115 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
     log.warn(`[deploy] ${unbackedDataMessage(unbacked)}`)
 
   try {
-    await runSshDeploy({
-      tsCloudConfig,
-      environment,
-      verbose,
-      docker: (options).docker === true,
-      createCloudDriver,
-      deployAllComputeSites,
-      ensureManagementDashboard,
-      resolveSiteKind,
-      shipsARelease,
-      holdPublicTls,
-      renewRpxCertificates: supportsPublicTlsHold ? cloudApi.renewRpxCertificates : undefined,
-      onlySite: (options).site || undefined,
-      persistedAttachBox,
-      provider,
-      sshTarget,
-      envFile,
+    const scopeConfigForHost = (hostTarget: SshFleetTarget) => ({
+      ...tsCloudConfig,
+      ssh: {
+        ...(tsCloudConfig.ssh ?? {}),
+        hosts: [{
+          host: hostTarget.host,
+          user: hostTarget.user,
+          port: hostTarget.port,
+          ...(hostTarget.identityFile ? { privateKeyPath: hostTarget.identityFile } : {}),
+          role: hostTarget.role,
+          profile: hostTarget.profile,
+          hostKey: hostTarget.hostKey,
+          ...(hostTarget.name ? { name: hostTarget.name } : {}),
+        }],
+      },
     })
+
+    const rollbackHost = async (hostTarget: SshFleetTarget, reason: string) => {
+      log.error(`Post-cutover health check failed on ${hostTarget.host} (${hostTarget.role}): ${reason}. Triggering automatic rollback...`)
+      const rollbackCommand = [process.execPath, resolveTsCloudCliPath(), 'deploy:rollback', '--env', environment]
+      const proc = Bun.spawnSync(rollbackCommand, {
+        cwd: p.projectPath(),
+        env: {
+          ...process.env,
+          TS_CLOUD_SSH_HOST: hostTarget.host,
+          TS_CLOUD_SSH_USER: hostTarget.user,
+          TS_CLOUD_SSH_PORT: String(hostTarget.port),
+          ...(hostTarget.identityFile ? { TS_CLOUD_SSH_KEY: hostTarget.identityFile } : {}),
+        },
+        stdout: 'inherit',
+        stderr: 'inherit',
+      })
+      if (proc.exitCode !== 0)
+        throw new Error(`Rollback command exited with code ${proc.exitCode}`)
+    }
+
+    if (fleetPlan && fleetPlan.totalTargets > 1) {
+      await executeFleetRollingDeploy(fleetPlan, {
+        retries: tsCloudConfig.ssh?.healthCheckRetries ?? 3,
+        intervalMs: tsCloudConfig.ssh?.healthCheckIntervalMs ?? 2000,
+        onBatchStart: (batch, total) => {
+          const names = batch.targets.map(t => `${t.host} [${t.role}]`).join(', ')
+          log.info(`Fleet rolling batch ${batch.index + 1}/${total} (${batch.roleGroup}): ${names}`)
+        },
+        onTargetHealthy: (target, attempts) => {
+          log.success(`Post-cutover health check passed on ${target.host} (${target.role}) in ${attempts} attempt(s).`)
+        },
+        deployTarget: async (target) => {
+          await runSshDeploy({
+            tsCloudConfig: scopeConfigForHost(target),
+            environment,
+            verbose,
+            docker: (options).docker === true,
+            createCloudDriver,
+            deployAllComputeSites,
+            ensureManagementDashboard,
+            resolveSiteKind,
+            shipsARelease,
+            holdPublicTls,
+            renewRpxCertificates: supportsPublicTlsHold ? cloudApi.renewRpxCertificates : undefined,
+            onlySite: (options).site || undefined,
+            persistedAttachBox,
+            provider,
+            sshTarget: target,
+            envFile,
+          })
+        },
+        rollbackTarget: rollbackHost,
+      })
+    }
+    else {
+      await runSshDeploy({
+        tsCloudConfig,
+        environment,
+        verbose,
+        docker: (options).docker === true,
+        createCloudDriver,
+        deployAllComputeSites,
+        ensureManagementDashboard,
+        resolveSiteKind,
+        shipsARelease,
+        holdPublicTls,
+        renewRpxCertificates: supportsPublicTlsHold ? cloudApi.renewRpxCertificates : undefined,
+        onlySite: (options).site || undefined,
+        persistedAttachBox,
+        provider,
+        sshTarget,
+        envFile,
+      })
+
+      if (provider === 'ssh' && sshTarget && typeof tsCloudConfig.ssh?.healthCheckUrl === 'string' && tsCloudConfig.ssh.healthCheckUrl.trim()) {
+        const healthUrl = tsCloudConfig.ssh.healthCheckUrl.trim()
+        const singleTarget: SshFleetTarget = { ...sshTarget, role: 'app' }
+        const health = await verifyCutoverHealthWithRollback({
+          retries: tsCloudConfig.ssh?.healthCheckRetries ?? 3,
+          intervalMs: tsCloudConfig.ssh?.healthCheckIntervalMs ?? 2000,
+          checkHealth: async () => {
+            const response = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) })
+            return { ok: response.ok, status: response.status, message: response.statusText }
+          },
+          rollback: reason => rollbackHost(singleTarget, reason),
+        })
+        if (!health.healthy) {
+          throw new Error(
+            `Post-cutover health check failed for ${sshTarget.host} (${health.reason ?? 'unhealthy'}); ${health.rolledBack ? 'automatic rollback completed' : `rollback failed: ${health.rollbackError ?? 'unknown'}`}.`,
+          )
+        }
+      }
+    }
   }
   catch (err) {
     log.error(`${deployTargetLabel(provider, sshTarget?.profile)} deploy failed:`)

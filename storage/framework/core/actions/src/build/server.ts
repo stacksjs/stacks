@@ -4,6 +4,6 @@ import { frameworkPath } from '@stacksjs/path'
 
 log.info('Building Server...')
 
-$.cwd(frameworkPath('cloud'))
+$.cwd(frameworkPath('server'))
 
 await $`bun build.ts`

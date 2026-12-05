@@ -600,7 +600,7 @@ export function configPath(path?: string): string {
  * Modern Stacks applications keep every application config under `config/`.
  * The root-level fallback preserves compatibility with older projects.
  */
-export function siteConfigPath(root = projectPath()): string {
+export function siteConfigPath(root: string = projectPath()): string {
   const configured = join(root, 'config/site.ts')
   return existsSync(configured) ? configured : join(root, 'site.config.ts')
 }

@@ -46,6 +46,13 @@
     "dev:local": "./dev local",
     "build": "bun build.ts"
   },
+  "dependencies": {
+    "@stacksjs/build": "workspace:*",
+    "@stacksjs/cli": "workspace:*",
+    "@stacksjs/config": "workspace:*",
+    "@stacksjs/server": "workspace:*",
+    "@stacksjs/strings": "workspace:*"
+  },
   "devDependencies": {
     "better-dx": "^0.2.39",
     "@stacksjs/logging": "workspace:*",

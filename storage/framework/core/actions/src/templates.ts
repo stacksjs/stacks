@@ -31,7 +31,7 @@ export default new Action({
   async handle(request) {
     // Replace these rules with whatever this action expects. The
     // returned object is typed to the rule shape; type-narrow further
-    // by passing a generic to validate&lt;Payload&gt;().
+    // by passing a generic to validate<Payload>().
     const data = await validate(request, {
       // example: title: schema.string().required().min(1),
     })
@@ -109,14 +109,14 @@ const heading = 'Hello World page created'
 
   notification: `import type { {0} } from '@stacksjs/types'
 
-function content(): string {
+export function content(): string {
   return 'example'
 }
 
-function send(): {0} {
+export function send(): {0} {
   return {
     content: content(),
-  }
+  } as {0}
 }`,
 
   // {0} = PascalCase class name, {1} = kebab-case template name.
@@ -240,7 +240,6 @@ export default new Middleware({
 })`,
 
   model: `import { defineModel } from '@stacksjs/orm'
-import { schema } from '@stacksjs/validation/runtime'
 
 export default defineModel({
   name: '{0}',
@@ -277,7 +276,7 @@ export default defineModel({
 }`,
 
   // Add more templates as needed
-  job: `import { Job } from '@stacksjs/jobs'
+  job: `import { Job } from '@stacksjs/queue'
 
 export default new Job({
   name: '{0}',
@@ -289,39 +288,49 @@ export default new Job({
   },
 })`,
 
-  event: `import { Event } from '@stacksjs/events'
+  event: `import { dispatch } from '@stacksjs/events'
 
-export default new Event({
+export interface {0}Payload {
+  [key: string]: unknown
+}
+
+export class {0} {
+  static readonly eventName = '{0}'
+
+  constructor(public readonly payload: {0}Payload) {}
+
+  dispatch(): void {
+    dispatch({0}.eventName as never, this.payload as never)
+  }
+
+  static dispatch(payload: {0}Payload): void {
+    new {0}(payload).dispatch()
+  }
+}
+
+export default {0}`,
+
+  listener: `import { defineListener } from '@stacksjs/events'
+
+export default defineListener({
   name: '{0}',
-  description: '{0} event',
+  listensTo: 'app:event' as never,
 
-  async handle(data: any) {
-    // Your event handler logic here
-    console.log('Event handled:', data)
-  },
-})`,
-
-  listener: `import { Listener } from '@stacksjs/events'
-
-export default new Listener({
-  name: '{0}',
-  description: '{0} listener',
-
-  async handle(data: any) {
+  async handle(payload: unknown) {
     // Your listener logic here
-    console.log('Listener triggered:', data)
+    void payload
   },
 })`,
 
-  command: `import { Command } from '@stacksjs/cli'
+  command: `import { defineCommand, log } from '@stacksjs/cli'
 
-export default new Command({
+export default defineCommand({
   name: '{0}',
   description: '{0} command',
 
   async handle() {
     // Your command logic here
-    console.log('Command executed')
+    log.info('{0} executed')
   },
 })`,
 } as const

@@ -17,4 +17,4 @@ ENV NODE_ENV=production
 ENV PORT=3000
 
 EXPOSE 3000/tcp
-CMD ["bun","storage/framework/core/buddy/src/cli.ts","serve"]
+CMD ["./buddy", "serve"]

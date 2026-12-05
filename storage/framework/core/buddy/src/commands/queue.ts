@@ -1,10 +1,140 @@
 import type { CLI, CliQueueOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { lazyRunAction as runAction } from '../lazy-action'
-import { intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
+import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, outro, red, yellow } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
+
+export interface QueueBatchSummary {
+  id: string
+  name: string
+  status: string
+  totalJobs: number
+  completedJobs: number
+  pendingJobs: number
+  failedJobs: number
+  progress: number
+  cancelled: boolean
+  finished: boolean
+  createdAt: string | null
+  finishedAt: string | null
+  cancelledAt: string | null
+}
+
+export interface BatchLike {
+  id: string
+  fresh: () => Promise<{
+    id: string
+    name: string
+    total_jobs: number
+    pending_jobs: number
+    failed_jobs: number
+    cancelled_at: string | null
+    created_at: string
+    finished_at: string | null
+  } | null>
+  cancel: () => Promise<void>
+}
+
+export interface BatchFacadeLike {
+  all: () => Promise<BatchLike[]>
+  find: (id: string) => Promise<BatchLike | null>
+}
+
+function summarizeBatchRecord(record: {
+  id: string
+  name: string
+  total_jobs: number
+  pending_jobs: number
+  failed_jobs: number
+  cancelled_at: string | null
+  created_at: string
+  finished_at: string | null
+}): QueueBatchSummary {
+  const totalJobs = Number(record.total_jobs) || 0
+  const pendingJobs = Number(record.pending_jobs) || 0
+  const failedJobs = Number(record.failed_jobs) || 0
+  const completedJobs = Math.max(0, totalJobs - pendingJobs)
+  const progress = totalJobs > 0 ? Math.round((completedJobs / totalJobs) * 100) : 0
+  const cancelled = record.cancelled_at !== null && record.cancelled_at !== undefined
+  const finished = record.finished_at !== null && record.finished_at !== undefined
+  const status = cancelled
+    ? 'cancelled'
+    : finished
+      ? (failedJobs > 0 ? 'failed' : 'completed')
+      : (completedJobs > 0 ? 'processing' : 'pending')
+
+  return {
+    id: record.id,
+    name: record.name || '-',
+    status,
+    totalJobs,
+    completedJobs,
+    pendingJobs,
+    failedJobs,
+    progress,
+    cancelled,
+    finished,
+    createdAt: record.created_at ?? null,
+    finishedAt: record.finished_at ?? null,
+    cancelledAt: record.cancelled_at ?? null,
+  }
+}
+
+export async function runQueueBatches(options: {
+  status?: string
+  limit?: number
+  batchApi?: BatchFacadeLike
+} = {}): Promise<QueueBatchSummary[]> {
+  const api = options.batchApi ?? (await import('@stacksjs/queue')).Batch
+  const batches = await api.all()
+  const summaries: QueueBatchSummary[] = []
+
+  for (const batch of batches) {
+    const record = await batch.fresh()
+    if (!record)
+      continue
+    summaries.push(summarizeBatchRecord(record))
+  }
+
+  const normalizedStatus = options.status?.trim().toLowerCase()
+  const filtered = normalizedStatus
+    ? summaries.filter(item => item.status === normalizedStatus)
+    : summaries
+
+  const limit = options.limit && Number.isFinite(options.limit) && options.limit > 0
+    ? Math.floor(options.limit)
+    : undefined
+
+  return limit ? filtered.slice(0, limit) : filtered
+}
+
+export async function runQueueBatchCancel(
+  id: string,
+  options: { batchApi?: BatchFacadeLike } = {},
+): Promise<{ id: string, found: boolean, cancelled: boolean, alreadyCancelled: boolean }> {
+  const trimmedId = id.trim()
+  if (!trimmedId)
+    throw new Error('Batch ID must be a non-empty string.')
+
+  const api = options.batchApi ?? (await import('@stacksjs/queue')).Batch
+  const batch = await api.find(trimmedId)
+  if (!batch)
+    return { id: trimmedId, found: false, cancelled: false, alreadyCancelled: false }
+
+  const before = await batch.fresh()
+  const alreadyCancelled = Boolean(before?.cancelled_at)
+  if (!alreadyCancelled)
+    await batch.cancel()
+
+  return {
+    id: trimmedId,
+    found: true,
+    cancelled: true,
+    alreadyCancelled,
+  }
+}
 
 export function queue(buddy: CLI): void {
   const descriptions = {
@@ -622,6 +752,104 @@ export function queue(buddy: CLI): void {
       }
       catch (error) {
         await log.error('Failed to prune job batches:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('queue:batches', 'List job batches with progress and status')
+    .option('--status <status>', 'Filter by status (pending | processing | completed | failed | cancelled)')
+    .option('--limit <n>', 'Maximum number of batches to display')
+    .option('--json', 'Output batch list as JSON', { default: false })
+    .example('buddy queue:batches')
+    .example('buddy queue:batches --status processing --json')
+    .action(async (options: { status?: string, limit?: string | number, json?: boolean }) => {
+      log.debug('Running `buddy queue:batches` ...', options)
+      const perf = options.json ? undefined : await intro('buddy queue:batches')
+
+      try {
+        const parsedLimit = options.limit !== undefined ? Number(options.limit) : undefined
+        if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
+          await log.error(`Invalid --limit value "${options.limit}": expected a positive integer.`)
+          process.exit(ExitCode.InvalidArgument)
+        }
+
+        const batches = await runQueueBatches({
+          status: options.status,
+          limit: parsedLimit,
+        })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ batches, count: batches.length }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        if (batches.length === 0) {
+          process.stdout.write(`${dim('No job batches found.')}\n`)
+        }
+        else {
+          const colorStatus = (status: string): string => {
+            if (status === 'completed') return green(status)
+            if (status === 'failed' || status === 'cancelled') return red(status)
+            return yellow(status)
+          }
+          const rows = batches.map(b => [
+            cyan(b.id),
+            b.name,
+            colorStatus(b.status),
+            `${b.completedJobs}/${b.totalJobs} (${b.progress}%)`,
+            String(b.failedJobs),
+            b.createdAt ?? '-',
+          ])
+          process.stdout.write(`${bold('Job Batches')} ${dim(`(${batches.length})`)}\n`)
+          process.stdout.write(`${formatTable(['ID', 'Name', 'Status', 'Progress', 'Failed', 'Created'], rows)}\n`)
+        }
+
+        await outro(`Listed ${batches.length} job batch(es)`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to list job batches:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('queue:batch-cancel <id>', 'Cancel a running or pending job batch by ID')
+    .option('--json', 'Output cancellation result as JSON', { default: false })
+    .example('buddy queue:batch-cancel 550e8400-e29b-41d4-a716-446655440000')
+    .action(async (id: string, options: { json?: boolean }) => {
+      log.debug('Running `buddy queue:batch-cancel` ...', { id })
+      const perf = options.json ? undefined : await intro('buddy queue:batch-cancel')
+
+      try {
+        const result = await runQueueBatchCancel(id)
+
+        if (!result.found) {
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          }
+          else {
+            await log.error(`No job batch found with ID "${id}".`)
+          }
+          process.exit(ExitCode.FatalError)
+        }
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        if (result.alreadyCancelled)
+          log.info(`Batch "${result.id}" was already cancelled.`)
+        else
+          log.success(`Cancelled job batch "${result.id}".`)
+
+        await outro(`Batch ${result.id} cancelled`, { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(`Failed to cancel job batch "${id}":`, error)
         process.exit(ExitCode.FatalError)
       }
     })

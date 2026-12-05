@@ -1,4 +1,4 @@
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, rm, stat } from 'node:fs/promises'
 import { bold, dim, green, italic, log } from '@stacksjs/cli'
 import { path as p } from '@stacksjs/path'
 import { glob } from '@stacksjs/storage'
@@ -46,32 +46,65 @@ export async function validateDeclarations(dir: string): Promise<void> {
  * for that reason. Syntax and link errors are fatal. Runtime requirements
  * such as a browser DOM are left alone deliberately.
  */
+function collectExportedJsEntries(value: unknown, out: Set<string>): void {
+  if (typeof value === 'string') {
+    if (value.endsWith('.js') && !value.includes('*'))
+      out.add(value)
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const nested of Object.values(value as Record<string, unknown>))
+      collectExportedJsEntries(nested, out)
+  }
+}
+
 export async function validateRuntimeExports(dir: string): Promise<void> {
-  const entry = p.resolve(dir, 'dist', 'index.js')
-  if (!(await Bun.file(entry).exists()))
-    return
+  const candidates = new Set<string>()
+  const pkgPath = p.resolve(dir, 'package.json')
+  if (await Bun.file(pkgPath).exists()) {
+    try {
+      const pkg = JSON.parse(await Bun.file(pkgPath).text()) as { exports?: unknown }
+      if (pkg.exports)
+        collectExportedJsEntries(pkg.exports, candidates)
+    }
+    catch {}
+  }
 
-  const proc = Bun.spawnSync({
-    // Handle the import rejection explicitly. An application's unhandled
-    // rejection listener can otherwise log a broken module and still exit 0.
-    cmd: [process.execPath, '-e', `try { await import(${JSON.stringify(entry)}) } catch (error) { console.error(error); process.exit(1) }`],
-    stdout: 'ignore',
-    stderr: 'pipe',
-    env: { ...process.env, NODE_ENV: 'test' },
-  })
+  const entries = new Set<string>()
+  for (const rel of candidates) {
+    const resolved = p.resolve(dir, rel)
+    if (await Bun.file(resolved).exists())
+      entries.add(resolved)
+  }
 
-  if (proc.exitCode === 0)
-    return
+  const defaultEntry = p.resolve(dir, 'dist', 'index.js')
+  if (await Bun.file(defaultEntry).exists())
+    entries.add(defaultEntry)
 
-  const stderr = new TextDecoder().decode(proc.stderr ?? new Uint8Array())
   const invalidModule = /SyntaxError|needs to refer to a top-level declared variable|is not declared in this file|does not provide an export named|Export named .* not found/i
 
-  if (invalidModule.test(stderr)) {
-    const diagnostic = stderr.split('\n').find(line => invalidModule.test(line)) ?? stderr.trim().split('\n')[0]
-    throw new Error(
-      `Built package at ${entry} cannot be imported: ${diagnostic}\n`
-      + 'Fix the generated module at its source before publishing.',
-    )
+  for (const entry of entries) {
+    const proc = Bun.spawnSync({
+      // Handle the import rejection explicitly. An application's unhandled
+      // rejection listener can otherwise log a broken module and still exit 0.
+      cmd: [process.execPath, '-e', `try { await import(${JSON.stringify(entry)}) } catch (error) { console.error(error); process.exit(1) }`],
+      stdout: 'ignore',
+      stderr: 'pipe',
+      env: { ...process.env, NODE_ENV: 'test' },
+    })
+
+    if (proc.exitCode === 0)
+      continue
+
+    const stderr = new TextDecoder().decode(proc.stderr ?? new Uint8Array())
+
+    if (invalidModule.test(stderr)) {
+      const diagnostic = stderr.split('\n').find(line => invalidModule.test(line)) ?? stderr.trim().split('\n')[0]
+      throw new Error(
+        `Built package at ${entry} cannot be imported: ${diagnostic}\n`
+        + 'Fix the generated module at its source before publishing.',
+      )
+    }
   }
 }
 
@@ -211,9 +244,11 @@ export async function transpilePackage(options: {
    * itself built weeks earlier — which is exactly how `actions` came to have a
    * phantom failure nobody could reproduce by editing the file it named.
    */
-  const srcFiles = (await Array.fromAsync(new Bun.Glob('**/*.ts').scan({ cwd: srcDir })))
+  await rm(distDir, { recursive: true, force: true })
+
+  const srcFiles = (await Array.fromAsync(new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: srcDir })))
     .filter(f => !f.endsWith('.d.ts'))
-    .filter(f => !f.endsWith('.test.ts') && !f.endsWith('.spec.ts'))
+    .filter(f => !f.endsWith('.test.ts') && !f.endsWith('.spec.ts') && !f.endsWith('.test.tsx') && !f.endsWith('.spec.tsx'))
     .filter(f => !f.split(/[\\/]/).some(part => part === 'tests' || part === '__tests__'))
 
   // 1. Emit .d.ts (the accompanying .js output is overwritten in step 2).
@@ -239,7 +274,7 @@ export async function transpilePackage(options: {
   // exists to protect. Whitespace-only minification leaves every import,
   // export, and exported name byte-identical while still shipping compact
   // output, so a published package carries no formatting it does not need.
-  const transpiler = new Bun.Transpiler({
+  const tsTranspiler = new Bun.Transpiler({
     loader: 'ts',
     // Syntax-only output: keep literal require calls discoverable by a later
     // bundler, and preserve Bun's import.meta.main entrypoint semantics.
@@ -251,7 +286,14 @@ export async function transpilePackage(options: {
     // Env-file selection and other runtime branches belong to the consumer.
     define: { 'process.env.NODE_ENV': 'process.env.NODE_ENV' },
   })
+  const tsxTranspiler = new Bun.Transpiler({
+    loader: 'tsx',
+    target: 'browser',
+    minifyWhitespace: true,
+    define: { 'process.env.NODE_ENV': 'process.env.NODE_ENV' },
+  })
   for (const f of srcFiles) {
+    const transpiler = f.endsWith('.tsx') ? tsxTranspiler : tsTranspiler
     let js = transpiler.transformSync(await Bun.file(p.resolve(srcDir, f)).text())
     // The transpiler leaves import specifiers verbatim, so an explicit
     // `./x.ts` extension survives into the .js output and fails to resolve
@@ -261,7 +303,7 @@ export async function transpilePackage(options: {
     // `{ path: './commands/deploy.ts' }` → `import(cmd.path)`), which is why
     // we match any `./`-or-`../`-rooted quoted string, not just import forms.
     js = rewriteRelativeTsSpecifiers(js)
-    const out = p.resolve(distDir, f.replace(/\.ts$/, '.js'))
+    const out = p.resolve(distDir, f.replace(/\.tsx?$/, '.js'))
     await mkdir(p.dirname(out), { recursive: true })
     await Bun.write(out, js)
   }

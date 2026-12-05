@@ -111,52 +111,90 @@ export function make(buddy: CLI): void {
       setDryRun(Boolean(options.dryRun || options['dry-run']))
 
       if (make) {
-        options.name = buddy.args[1] ?? make
+        const subcommandsWithoutName = new Set(['certificate', 'queue-table'])
+        const explicitName = buddy.args[1] ?? (typeof options.name === 'string' && options.name.trim() ? options.name.trim() : undefined)
+        const isDryRun = Boolean(options.dryRun || options['dry-run'])
+
+        const reportScaffold = (kind: string, result: ReturnType<typeof scaffoldEvent>): void => {
+          const rel = relativeScaffoldPath(result.path)
+          if (!result.written) {
+            log.info(`[dry-run] Would create ${kind}: ${rel}`)
+            process.stdout.write(`${result.content}\n`)
+          }
+          else {
+            log.success(`Created ${kind}: ${rel}${result.usedCustomStub ? ' (custom stub)' : ''}`)
+          }
+        }
+
+        const requireSubcommandName = (): string => {
+          if (!explicitName) {
+            console.error(`A name is required for \`buddy make ${make} <Name>\`.`)
+            process.exit(ExitCode.InvalidArgument)
+          }
+          return explicitName
+        }
+
+        if (!subcommandsWithoutName.has(make))
+          options.name = explicitName
 
         switch (make) {
           case 'action':
+            requireSubcommandName()
             await makeAction(options)
             break
           case 'certificate':
             await makeCertificate()
             break
           case 'command':
+            requireSubcommandName()
             await makeCommand(options)
             break
           case 'component':
+            requireSubcommandName()
             await makeComponent(options)
             break
           case 'database':
+            requireSubcommandName()
             makeDatabase(options)
             break
           case 'function':
+            requireSubcommandName()
             await makeFunction(options)
             break
           case 'job':
+            requireSubcommandName()
             await makeJob(options)
             break
           case 'language':
+            requireSubcommandName()
             await makeLanguage(options)
             break
           case 'mail':
+            requireSubcommandName()
             await makeMail(options)
             break
           case 'migration':
+            requireSubcommandName()
             await createMigration(options)
             break
           case 'middleware':
+            requireSubcommandName()
             await createMiddleware(options)
             break
           case 'model':
+            requireSubcommandName()
             await createModel(options)
             break
           case 'page':
+            requireSubcommandName()
             await createPage(options)
             break
           case 'notification':
+            requireSubcommandName()
             await createNotification(options)
             break
           case 'policy':
+            requireSubcommandName()
             // Shaped explicitly rather than passing the whole options bag.
             // `model` is a BOOLEAN flag on MakeOptions (`buddy make --model`,
             // "also make a model") and a STRING on these two (`--model Post`,
@@ -169,6 +207,7 @@ export function make(buddy: CLI): void {
             })
             break
           case 'resource':
+            requireSubcommandName()
             await makeResource({
               name: options.name,
               model: typeof options.model === 'string' ? options.model : undefined,
@@ -178,46 +217,48 @@ export function make(buddy: CLI): void {
             await makeQueueTable()
             break
           case 'stack':
+            requireSubcommandName()
             await makeStack(options)
             break
           case 'factory':
+            requireSubcommandName()
             await createFactory(options)
             break
           case 'event':
-            scaffoldEvent(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('event', scaffoldEvent(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'listener':
-            scaffoldListener(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('listener', scaffoldListener(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'seeder':
-            scaffoldSeeder(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('seeder', scaffoldSeeder(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'test':
-            scaffoldTest(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('test', scaffoldTest(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'controller':
-            scaffoldController(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('controller', scaffoldController(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'observer':
-            scaffoldObserver(options.name, {
+            reportScaffold('observer', scaffoldObserver(requireSubcommandName(), {
               model: typeof options.model === 'string' ? options.model : undefined,
-              dryRun: Boolean(options.dryRun || options['dry-run']),
-            })
+              dryRun: isDryRun,
+            }))
             break
           case 'rule':
-            scaffoldRule(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('rule', scaffoldRule(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'channel':
-            scaffoldChannel(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('channel', scaffoldChannel(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'exception':
-            scaffoldException(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('exception', scaffoldException(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'enum':
-            scaffoldEnum(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('enum', scaffoldEnum(requireSubcommandName(), { dryRun: isDryRun }))
             break
           case 'cast':
-            scaffoldCast(options.name, { dryRun: Boolean(options.dryRun || options['dry-run']) })
+            reportScaffold('cast', scaffoldCast(requireSubcommandName(), { dryRun: isDryRun }))
             break
           default: {
             // console.error (sync) rather than log.error (async-buffered):
@@ -227,6 +268,10 @@ export function make(buddy: CLI): void {
             process.exit(ExitCode.InvalidArgument)
           }
         }
+
+        setDryRun(false)
+        await log.flush()
+        process.exit(ExitCode.Success)
       }
 
       // TODO: uncomment this when prompt is ready
