@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **443 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **444 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -48,7 +48,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `gdpr` | 4 |
 | `general` | 59 |
 | `generate` | 22 |
-| `hq` | 3 |
+| `hq` | 4 |
 | `inspire` | 1 |
 | `integrations` | 1 |
 | `key` | 1 |
@@ -3624,6 +3624,28 @@ buddy hq:connect
 buddy hq:connect loghq
 buddy hq:connect bughq loghq --no-open
 buddy hq:connect mapshq
+```
+
+### `hq:open`
+
+Sync this app's HQ profiles to desktop apps and open a native HQ dashboard (or web fallback)
+
+- Usage: `$ buddy hq:open [service]`
+- Namespace: `hq`
+- Aliases: none
+- Arguments: `[service]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--sync` | Sync read-only profiles to ~/.config/stacks/hq-desktop.json without launching | boolean, optional | `false` |
+| `--web` | Open the web dashboard instead of the native desktop app | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy hq:open statushq
+buddy hq:open loghq
+buddy hq:open --sync
 ```
 
 ### `hq:status`

@@ -543,7 +543,7 @@ export default {
 
 Here is a complete documentation page:
 
-```markdown
+````markdown
 ---
 title: Actions Guide
 description: Learn how to create and use actions in your Stacks application
@@ -638,7 +638,7 @@ await Action.run('SendWelcomeEmail', { email: 'user@example.com' })
 - [Routing Guide](/basics/routing) - Connect actions to routes
 - [Testing Actions](/guide/testing-actions) - Write tests for your actions
 
-```
+````
 
 ## Next Steps
 
