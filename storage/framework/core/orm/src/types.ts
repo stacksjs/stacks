@@ -25,6 +25,9 @@ export interface SelectedQuery<TTable, TJson, K extends string> {
   whereNull(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   whereNotNull(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   whereLike(column: keyof TTable, value: string): SelectedQuery<TTable, TJson, K>
+  whereAny<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
+  whereAll<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
+  whereNone<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
   orderBy(column: keyof TTable, order: 'asc' | 'desc'): SelectedQuery<TTable, TJson, K>
   orderByAsc(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   orderByDesc(column: keyof TTable): SelectedQuery<TTable, TJson, K>

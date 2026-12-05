@@ -24,8 +24,8 @@ describe('parseCursor', () => {
     expect(parseCursor(['2024-01-01', 42])).toEqual(['2024-01-01', 42])
   })
 
-  test('JSON-array string → parsed array (wire format round-trip)', () => {
-    expect(parseCursor('["2024-01-01",42]')).toEqual(['2024-01-01', 42])
+  test('raw bracket-prefixed string is preserved as a string (not misparsed as JSON array)', () => {
+    expect(parseCursor('["2024-01-01",42]')).toBe('["2024-01-01",42]')
   })
 
   test('plain string → string (single-column cursor)', () => {
@@ -40,36 +40,36 @@ describe('parseCursor', () => {
     expect(parseCursor('[not valid json')).toBe('[not valid json')
   })
 
-  test('JSON object string is NOT auto-parsed (must start with [ for composite)', () => {
-    // Cursors are never objects — only arrays or primitives — so we
-    // only auto-parse the `[`-prefixed form.
+  test('JSON object string is NOT auto-parsed', () => {
     expect(parseCursor('{"x":1}')).toBe('{"x":1}')
   })
 })
 
 describe('cursor round-trip - single column', () => {
-  test('serialize then parse a numeric cursor stays equivalent', () => {
-    // What the adapter would emit:
+  test('serialize then parse a numeric cursor round-trips through opaque base64url envelope', () => {
+    // What the adapter emits (opaque base64url cursor):
     const result = toCursorPaginator({
       data: [{ id: 1 }],
       meta: { perPage: 10, nextCursor: 42, prevCursor: null },
     })
-    expect(result.next_cursor).toBe('42')
+    expect(typeof result.next_cursor).toBe('string')
+    expect(result.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
 
-    // What the next request reads from ?cursor=42:
+    // What the next request reads from ?cursor=...:
     const parsed = parseCursor(result.next_cursor)
-    expect(parsed).toBe('42')
+    expect(parsed).toBe(42)
   })
 })
 
 describe('cursor round-trip - composite cursor', () => {
   test('serialize composite, parse back to array (bqb-ready)', () => {
-    // First-page result emits a composite next_cursor:
+    // First-page result emits an opaque base64url composite next_cursor:
     const firstPage = toCursorPaginator({
       data: [{ id: 1 }],
       meta: { perPage: 1, nextCursor: ['2024-01-01T00:00:00Z', 99], prevCursor: null },
     })
-    expect(firstPage.next_cursor).toBe('["2024-01-01T00:00:00Z",99]')
+    expect(typeof firstPage.next_cursor).toBe('string')
+    expect(firstPage.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
 
     // Frontend uses that string in ?cursor=... and the next request
     // arrives. resolveCursorArgs must produce an array for bqb.
@@ -103,12 +103,13 @@ describe('cursor round-trip - null cursor on the prev side', () => {
     expect(result.prev_cursor).toBeNull()
   })
 
-  test('prev_cursor present on a later page (parse-safe round trip)', () => {
+  test('prev_cursor present on a later page (opaque base64url round trip)', () => {
     const result = toCursorPaginator({
       data: [{ id: 5 }],
       meta: { perPage: 1, nextCursor: 6, prevCursor: 5 },
     })
-    expect(result.prev_cursor).toBe('5')
-    expect(parseCursor(result.prev_cursor)).toBe('5')
+    expect(typeof result.prev_cursor).toBe('string')
+    expect(result.prev_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(parseCursor(result.prev_cursor)).toBe(5)
   })
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { isCursorPaginator, isPaginator, isSimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '../src'
+import { deserializeCursor, isCursorPaginator, isPaginator, isSimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '../src'
 
 const full = toPaginator({ data: [], meta: { page: 99, perPage: 10, total: 0, lastPage: 0 } })
 const simple = toSimplePaginator({ data: [], meta: { page: 1, perPage: 10, hasMore: false } })
@@ -27,15 +27,16 @@ test('full and cursor guards reject malformed metadata without validating row ty
   expect(isPaginator({ ...full, to: 0 })).toBe(false)
   expect(isPaginator({ ...full, first_page_url: null })).toBe(false)
   expect(isCursorPaginator({ ...cursor, prev_cursor: 12 })).toBe(false)
-  expect(isPaginator({ ...full, data: [null, 1, {}] })).toBe(true)
+  expect(isPaginator({ ...full, data: [null, 1, {}], from: 1, to: 3 })).toBe(true)
+  expect(isPaginator({ ...full, data: [null, 1, {}] })).toBe(false)
   expect(isSimplePaginator(full)).toBe(false)
 })
 
 test('BIGINT cursors preserve exact digits for scalar and composite keys', () => {
   const id = 9007199254740993n
   const result = toCursorPaginator({ data: [], meta: { perPage: 1, nextCursor: id, prevCursor: ['a', id] } })
-  expect(result.next_cursor).toBe('9007199254740993')
-  expect(JSON.parse(result.prev_cursor!)).toEqual(['a', '9007199254740993'])
+  expect(deserializeCursor(result.next_cursor)).toBe(id)
+  expect(deserializeCursor(result.prev_cursor)).toEqual(['a', id])
   expect(isCursorPaginator(result)).toBe(true)
   expect(JSON.parse(JSON.stringify(result))).toEqual(result)
   for (const nextCursor of [NaN, Infinity, () => 1])

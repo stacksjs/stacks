@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  deserializeCursor,
   isCursorPaginator,
   isPaginator,
   isSimplePaginator,
@@ -110,34 +111,35 @@ describe('toSimplePaginator', () => {
 })
 
 describe('toCursorPaginator', () => {
-  test('converts bqb output to canonical CursorPaginator', () => {
+  test('converts bqb output to canonical CursorPaginator with opaque base64url cursor', () => {
     const result = toCursorPaginator({
       data: [{ id: 1 }, { id: 2 }],
       meta: { perPage: 2, nextCursor: 'abc123', prevCursor: null },
     })
     expect(result.data).toEqual([{ id: 1 }, { id: 2 }])
     expect(result.per_page).toBe(2)
-    expect(result.next_cursor).toBe('abc123')
+    expect(typeof result.next_cursor).toBe('string')
+    expect(deserializeCursor(result.next_cursor)).toBe('abc123')
     expect(result.prev_cursor).toBeNull()
     expect(result.has_more_pages).toBe(true)
   })
 
-  test('serializes composite (array) cursors as JSON for stable wire format', () => {
+  test('serializes composite (array) cursors as opaque base64url envelopes for stable wire format', () => {
     const result = toCursorPaginator({
       data: [{ id: 1 }],
       meta: { perPage: 1, nextCursor: ['2024-01-01', 42], prevCursor: ['2023-01-01', 1] },
     })
-    expect(result.next_cursor).toBe(JSON.stringify(['2024-01-01', 42]))
-    expect(result.prev_cursor).toBe(JSON.stringify(['2023-01-01', 1]))
+    expect(deserializeCursor(result.next_cursor)).toEqual(['2024-01-01', 42])
+    expect(deserializeCursor(result.prev_cursor)).toEqual(['2023-01-01', 1])
   })
 
-  test('numeric cursors stringify cleanly', () => {
+  test('numeric cursors preserve numeric type across serialize/deserialize', () => {
     const result = toCursorPaginator({
       data: [{ id: 1 }],
       meta: { perPage: 1, nextCursor: 42, prevCursor: 1 },
     })
-    expect(result.next_cursor).toBe('42')
-    expect(result.prev_cursor).toBe('1')
+    expect(deserializeCursor(result.next_cursor)).toBe(42)
+    expect(deserializeCursor(result.prev_cursor)).toBe(1)
   })
 
   test('null cursors stay null (no over-serialization)', () => {

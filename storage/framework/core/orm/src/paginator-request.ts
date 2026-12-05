@@ -13,11 +13,12 @@
  * helpers return safe defaults when no request is active.
  */
 
-import type {
-  CursorPaginator,
-  Paginator,
-  SimplePaginator,
-} from './paginator'
+import {
+  deserializeCursor,
+  type CursorPaginator,
+  type Paginator,
+  type SimplePaginator,
+} from '@stacksjs/pagination'
 
 /**
  * Cap `per_page` to this value when the user supplies a larger one via
@@ -116,30 +117,15 @@ export function resolveCursorArgs(
  * Parse a cursor value into the shape bqb's `cursorPaginate` expects.
  *
  *   - `null` / `undefined` → `null` (first page, no WHERE clause)
- *   - Already an array → returned as-is (composite cursor, native form)
- *   - String starting with `[` → JSON-parsed back into an array
- *     (composite cursor that was serialized for the wire format)
- *   - All other strings / primitives → returned as-is (single-column
- *     cursor)
- *
- * This is the missing piece in the wire-format round-trip:
- * {@link toCursorPaginator} encodes composite cursors with
- * `JSON.stringify` so they survive a URL query param round-trip, and
- * this function decodes them on the way back in.
+ *   - Opaque base64url versioned cursor produced by `@stacksjs/pagination` →
+ *     decoded with exact original types (`string`, `number`, `bigint`, `Date`,
+ *     composite tuples, etc.), so legitimate string values starting with `[`
+ *     are never misparsed as arrays
+ *   - Already an array or non-string primitive → returned as-is
+ *   - Legacy raw string cursor → returned as-is for backwards compatibility
  */
 export function parseCursor(value: string | number | unknown[] | null | undefined): unknown {
-  if (value === null || value === undefined) return null
-  if (Array.isArray(value)) return value
-  if (typeof value === 'string' && value.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(value)
-      if (Array.isArray(parsed)) return parsed
-    }
-    catch {
-      // Not valid JSON — fall through and treat as a plain string cursor.
-    }
-  }
-  return value
+  return deserializeCursor(value)
 }
 
 /**

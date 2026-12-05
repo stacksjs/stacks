@@ -142,6 +142,7 @@ export function isPaginator<T = unknown>(value: unknown): value is Paginator<T> 
     && typeof v.total === 'number' && Number.isSafeInteger(v.total) && v.total >= 0
     && nullableOffset(v.from) && nullableOffset(v.to)
     && (v.from === null) === (v.to === null)
+    && (v.data.length === 0) === (v.from === null)
     && (v.from === null || (v.from as number) <= (v.to as number))
     && typeof v.has_more_pages === 'boolean'
     && pageLinks(v)
@@ -213,8 +214,9 @@ export function toSimplePaginator<T>(
 }
 
 /** Convert bqb's `cursorPaginate()` output to the canonical
- *  {@link CursorPaginator} shape. Cursors are serialized to strings
- *  via JSON — composite cursors (arrays) survive the round-trip. */
+ *  {@link CursorPaginator} shape. Cursors are serialized into opaque
+ *  base64url versioned JSON envelopes so scalar and composite cursors
+ *  preserve their exact types across URL/JSON round-trips. */
 export function toCursorPaginator<T>(
   result: { data: T[], meta: { perPage: number, nextCursor: unknown, prevCursor: unknown } },
 ): CursorPaginator<T> {
@@ -228,24 +230,306 @@ export function toCursorPaginator<T>(
   }
 }
 
-function serializeCursor(cursor: unknown): string | null {
-  if (cursor === null || cursor === undefined) return null
-  if (typeof cursor === 'string') return cursor
-  if (typeof cursor === 'bigint') return cursor.toString()
-  // Composite cursor (array of column values) or numeric — JSON-stringify
-  // so the wire format is stable across drivers and the value survives a
-  // round-trip through `?cursor=...` without any consumer-side parsing.
-  // SQL BIGINT identifiers must retain all digits through JSON and URL parsing.
-  // Decimal strings are accepted by SQL bindings, for scalar and tuple cursors.
-  const encoded = JSON.stringify(cursor, function (key, value) {
-    const raw = (this as Record<string, unknown>)[key]
-    if (raw instanceof Date && Number.isNaN(raw.getTime()))
-      throw new TypeError('Cursor dates must be valid')
-    if (typeof value === 'number' && !Number.isFinite(value))
+const CURSOR_ENVELOPE_VERSION = 1
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
+
+function base64UrlEncode(input: string): string {
+  if (typeof Buffer !== 'undefined')
+    return Buffer.from(input, 'utf8').toString('base64url')
+  const bytes = new TextEncoder().encode(input)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+function base64UrlDecode(input: string): string | null {
+  if (!input || !BASE64URL_RE.test(input))
+    return null
+  try {
+    if (typeof Buffer !== 'undefined')
+      return Buffer.from(input, 'base64url').toString('utf8')
+    const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
+    const binary = atob(padded)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return new TextDecoder().decode(bytes)
+  }
+  catch {
+    return null
+  }
+}
+
+function encodeCursorValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null) return null
+  if (typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value))
       throw new TypeError('Cursor numbers must be finite')
-    return typeof value === 'bigint' ? value.toString() : value
-  })
-  if (encoded === undefined)
+    return Object.is(value, -0) ? 0 : value
+  }
+  if (typeof value === 'bigint') {
+    return { $t: 'bi', v: value.toString() }
+  }
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime()))
+      throw new TypeError('Cursor dates must be valid')
+    return { $t: 'dt', v: value.toISOString() }
+  }
+  if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol') {
     throw new TypeError('Cursor must be JSON serializable')
-  return encoded
+  }
+  if (typeof value === 'object') {
+    if (seen.has(value))
+      throw new TypeError('Cursor must not contain circular references')
+    seen.add(value)
+    try {
+      if (Array.isArray(value)) {
+        const out: unknown[] = []
+        for (let i = 0; i < value.length; i++) {
+          if (!(i in value) || value[i] === undefined)
+            throw new TypeError('Cursor tuples must not contain undefined values')
+          out.push(encodeCursorValue(value[i], seen))
+        }
+        return out
+      }
+      const keys = Object.keys(value)
+      const needsEscape = keys.includes('$t') || keys.includes('__proto__')
+      if (needsEscape) {
+        const entries: Array<[string, unknown]> = []
+        for (const key of keys) {
+          const propVal = (value as Record<string, unknown>)[key]
+          entries.push([key, encodeCursorValue(propVal, seen)])
+        }
+        return { $t: 'obj', v: entries }
+      }
+      const out: Record<string, unknown> = {}
+      for (const key of keys) {
+        const propVal = (value as Record<string, unknown>)[key]
+        out[key] = encodeCursorValue(propVal, seen)
+      }
+      return out
+    }
+    finally {
+      seen.delete(value)
+    }
+  }
+  throw new TypeError('Cursor must be JSON serializable')
+}
+
+function decodeCursorValue(value: unknown): unknown {
+  if (value === null || typeof value !== 'object')
+    return value
+  if (Array.isArray(value))
+    return value.map(item => decodeCursorValue(item))
+
+  const rec = value as Record<string, unknown>
+  const keys = Object.keys(rec)
+  if (keys.length === 2 && Object.hasOwn(rec, '$t') && Object.hasOwn(rec, 'v')) {
+    if (rec.$t === 'bi' && typeof rec.v === 'string' && /^-?\d+$/.test(rec.v))
+      return BigInt(rec.v)
+    if (rec.$t === 'dt' && typeof rec.v === 'string') {
+      const parsed = new Date(rec.v)
+      if (!Number.isNaN(parsed.getTime()))
+        return parsed
+    }
+    if (rec.$t === 'obj' && Array.isArray(rec.v)) {
+      const out: Record<string, unknown> = {}
+      for (const entry of rec.v) {
+        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string')
+          continue
+        Object.defineProperty(out, entry[0], {
+          value: decodeCursorValue(entry[1]),
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        })
+      }
+      return out
+    }
+  }
+
+  const out: Record<string, unknown> = {}
+  for (const key of keys) {
+    Object.defineProperty(out, key, {
+      value: decodeCursorValue(rec[key]),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  }
+  return out
+}
+
+/**
+ * Serialize a cursor value (scalar, `bigint`, `Date`, composite tuple, or plain
+ * object) into an opaque base64url versioned JSON envelope (`{ v: 1, c: ... }`).
+ * Returns `null` for `null` / `undefined`.
+ */
+export function serializeCursor(cursor: unknown): string | null {
+  if (cursor === null || cursor === undefined) return null
+  const encodedValue = encodeCursorValue(cursor, new WeakSet<object>())
+  const envelope = JSON.stringify({ v: CURSOR_ENVELOPE_VERSION, c: encodedValue })
+  return base64UrlEncode(envelope)
+}
+
+/**
+ * Decode an opaque base64url cursor produced by {@link serializeCursor}.
+ * Gracefully falls back to returning legacy raw cursors untouched when `raw`
+ * is not a valid versioned envelope.
+ */
+export function deserializeCursor(raw: unknown): unknown {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'string') return raw
+
+  const decoded = base64UrlDecode(raw)
+  if (decoded !== null && decoded.startsWith('{') && decoded.endsWith('}')) {
+    try {
+      const parsed: unknown = JSON.parse(decoded)
+      if (
+        parsed !== null
+        && typeof parsed === 'object'
+        && !Array.isArray(parsed)
+        && Object.hasOwn(parsed, 'v')
+        && Object.hasOwn(parsed, 'c')
+        && Object.keys(parsed).length === 2
+        && (parsed as Record<string, unknown>).v === CURSOR_ENVELOPE_VERSION
+      ) {
+        return decodeCursorValue((parsed as Record<string, unknown>).c)
+      }
+    }
+    catch {
+      // Not a valid cursor envelope — fall back to legacy raw cursor.
+    }
+  }
+
+  return raw
+}
+
+export interface PaginationUrlOptions {
+  /** Base path or full URL (e.g. `'/users'` or `'https://example.com/users?status=active'`). */
+  baseUrl: string
+  /** Optional extra query parameters to preserve alongside the pagination parameter. */
+  query?: Record<string, string | number | boolean | null | undefined>
+  /** Query parameter name for offset pagination (default `'page'`). */
+  pageParam?: string
+  /** Query parameter name for cursor pagination (default `'cursor'`). */
+  cursorParam?: string
+}
+
+export interface PaginationLinks {
+  path: string
+  first_page_url?: string
+  last_page_url?: string
+  prev_page_url: string | null
+  next_page_url: string | null
+}
+
+function parseBaseUrl(rawBase: string): { origin: string | null, pathname: string, searchParams: URLSearchParams } {
+  const hasOrigin = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawBase)
+  if (hasOrigin) {
+    const parsed = new URL(rawBase)
+    return {
+      origin: parsed.origin,
+      pathname: parsed.pathname,
+      searchParams: new URLSearchParams(parsed.search),
+    }
+  }
+  const normalized = rawBase.startsWith('/') ? rawBase.replace(/^\/{2,}/, '/') : `/${rawBase}`
+  const parsed = new URL(normalized, 'http://stacks.local')
+  return {
+    origin: null,
+    pathname: parsed.pathname.replace(/^\/{2,}/, '/'),
+    searchParams: new URLSearchParams(parsed.search),
+  }
+}
+
+function formatLink(
+  origin: string | null,
+  pathname: string,
+  baseParams: URLSearchParams,
+  extraQuery: Record<string, string | number | boolean | null | undefined> | undefined,
+  paramName: string,
+  paramValue: string | number,
+): string {
+  const params = new URLSearchParams(baseParams.toString())
+  if (extraQuery) {
+    for (const [k, v] of Object.entries(extraQuery)) {
+      if (v === undefined || v === null)
+        params.delete(k)
+      else
+        params.set(k, String(v))
+    }
+  }
+  params.set(paramName, String(paramValue))
+  const qs = params.toString()
+  const basePath = origin ? `${origin}${pathname}` : pathname
+  return qs ? `${basePath}?${qs}` : basePath
+}
+
+/**
+ * Build pagination URL metadata (`path`, `prev_page_url`, `next_page_url`,
+ * and `first_page_url` / `last_page_url` for full {@link Paginator} instances)
+ * without mutating the input paginator.
+ */
+export function buildPaginationLinks<T>(
+  paginator: Paginator<T> | SimplePaginator<T> | CursorPaginator<T>,
+  options: string | PaginationUrlOptions,
+): PaginationLinks {
+  const resolved: PaginationUrlOptions = typeof options === 'string' ? { baseUrl: options } : options
+  const pageParam = resolved.pageParam || 'page'
+  const cursorParam = resolved.cursorParam || 'cursor'
+  const { origin, pathname, searchParams } = parseBaseUrl(resolved.baseUrl)
+  const path = origin ? `${origin}${pathname}` : pathname
+
+  if ('next_cursor' in paginator) {
+    return {
+      path,
+      prev_page_url: paginator.prev_cursor !== null
+        ? formatLink(origin, pathname, searchParams, resolved.query, cursorParam, paginator.prev_cursor)
+        : null,
+      next_page_url: paginator.next_cursor !== null
+        ? formatLink(origin, pathname, searchParams, resolved.query, cursorParam, paginator.next_cursor)
+        : null,
+    }
+  }
+
+  const currentPage = paginator.current_page
+  const prevUrl = currentPage > 1
+    ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage - 1)
+    : null
+
+  if ('total' in paginator) {
+    const lastPage = paginator.last_page
+    return {
+      path,
+      first_page_url: formatLink(origin, pathname, searchParams, resolved.query, pageParam, 1),
+      last_page_url: formatLink(origin, pathname, searchParams, resolved.query, pageParam, lastPage),
+      prev_page_url: prevUrl,
+      next_page_url: currentPage < lastPage
+        ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage + 1)
+        : null,
+    }
+  }
+
+  return {
+    path,
+    prev_page_url: prevUrl,
+    next_page_url: paginator.has_more_pages
+      ? formatLink(origin, pathname, searchParams, resolved.query, pageParam, currentPage + 1)
+      : null,
+  }
+}
+
+/**
+ * Return a copy of `paginator` with its URL link fields populated from `options`.
+ */
+export function withPaginationUrls<T>(paginator: Paginator<T>, options: string | PaginationUrlOptions): Paginator<T>
+export function withPaginationUrls<T>(paginator: SimplePaginator<T>, options: string | PaginationUrlOptions): SimplePaginator<T>
+export function withPaginationUrls<T>(paginator: CursorPaginator<T>, options: string | PaginationUrlOptions): CursorPaginator<T>
+export function withPaginationUrls<T>(
+  paginator: Paginator<T> | SimplePaginator<T> | CursorPaginator<T>,
+  options: string | PaginationUrlOptions,
+): Paginator<T> | SimplePaginator<T> | CursorPaginator<T> {
+  const links = buildPaginationLinks(paginator, options)
+  return { ...paginator, ...links }
 }

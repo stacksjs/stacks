@@ -27,13 +27,43 @@ import { snakeCase } from '@stacksjs/strings'
 // =============================================================================
 
 const MORPH_MAP_KEY = Symbol.for('stacks.orm.morphMap')
+const MORPH_MAP_ENFORCED_KEY = Symbol.for('stacks.orm.morphMapEnforced')
+
+/**
+ * Thrown when `enforceMorphMap()` is active and a polymorphic read or write
+ * encounters a model name or type string with no registered morph-map alias.
+ */
+export class MorphMapViolationError extends Error {
+  readonly modelOrType: string
+  readonly operation: 'read' | 'write' | 'resolve'
+
+  constructor(modelOrType: string, operation: 'read' | 'write' | 'resolve' = 'resolve') {
+    super(
+      `[ORM] No morph map alias registered for '${modelOrType}' while strict morph map enforcement is active (${operation}). Register an explicit alias via enforceMorphMap() or registerMorphMap().`,
+    )
+    this.name = 'MorphMapViolationError'
+    this.modelOrType = modelOrType
+    this.operation = operation
+  }
+}
 
 function morphMapStore(): Map<string, string> {
   const host = globalThis as unknown as Record<symbol, Map<string, string> | undefined>
   return host[MORPH_MAP_KEY] ??= new Map<string, string>()
 }
 
-/** Register short aliases for polymorphic `*_type` columns (e.g. `{ post: 'Post', video: 'Video' }`). */
+/** Whether strict morph map enforcement is currently enabled. */
+export function isMorphMapEnforced(): boolean {
+  const host = globalThis as unknown as Record<symbol, boolean | undefined>
+  return host[MORPH_MAP_ENFORCED_KEY] === true
+}
+
+function setMorphMapEnforced(enforced: boolean): void {
+  const host = globalThis as unknown as Record<symbol, boolean | undefined>
+  host[MORPH_MAP_ENFORCED_KEY] = enforced
+}
+
+/** Register short aliases for polymorphic `*_type` columns (e.g. `{ post: 'Post', video: 'Video' }`). Non-enforcing for backwards compatibility. */
 export function registerMorphMap(map: Record<string, string>): void {
   const store = morphMapStore()
   for (const [alias, modelName] of Object.entries(map)) {
@@ -41,14 +71,120 @@ export function registerMorphMap(map: Record<string, string>): void {
   }
 }
 
+/**
+ * Enable strict morph map enforcement and register `map` aliases.
+ * Once enforced, any polymorphic read or write involving an unmapped model name
+ * or unmapped `*_type` value throws {@link MorphMapViolationError} instead of
+ * silently leaking internal class/table names.
+ */
+export function enforceMorphMap(map?: Record<string, string>): void {
+  if (map)
+    registerMorphMap(map)
+  setMorphMapEnforced(true)
+}
+
 /** Return the current morph map as a plain object. */
 export function getMorphMap(): Record<string, string> {
   return Object.fromEntries(morphMapStore().entries())
 }
 
-/** Clear all registered morph-map aliases. */
+/** Clear all registered morph-map aliases and disable strict enforcement. */
 export function clearMorphMap(): void {
   morphMapStore().clear()
+  setMorphMapEnforced(false)
+}
+
+/** Test helper alias for {@link clearMorphMap}. */
+export function resetMorphMap(): void {
+  clearMorphMap()
+}
+
+function findAliasesForModel(
+  modelName: string,
+  tableName?: string,
+  snakeName?: string,
+  localMorphMap?: Record<string, string>,
+): string[] {
+  const candidates = new Set(
+    [modelName, tableName, snakeName]
+      .filter((v): v is string => Boolean(v))
+      .map(v => v.toLowerCase()),
+  )
+  const aliases: string[] = []
+  const scan = (entries: Iterable<[string, string]>) => {
+    for (const [alias, mappedModel] of entries) {
+      if (
+        mappedModel === modelName
+        || candidates.has(mappedModel.toLowerCase())
+        || candidates.has(snakeCase(mappedModel).toLowerCase())
+      ) {
+        if (!aliases.includes(alias))
+          aliases.push(alias)
+      }
+    }
+  }
+  if (localMorphMap)
+    scan(Object.entries(localMorphMap))
+  scan(morphMapStore().entries())
+  return aliases
+}
+
+/**
+ * Resolve the persisted `*_type` alias to write for a model.
+ * Throws {@link MorphMapViolationError} when strict enforcement is active
+ * and no alias exists for `modelName`.
+ */
+export function resolveMorphAlias(
+  modelName: string,
+  localMorphMap?: Record<string, string>,
+): string {
+  const aliases = findAliasesForModel(modelName, undefined, snakeCase(modelName), localMorphMap)
+  if (aliases.length > 0)
+    return aliases[0]!
+  if (isMorphMapEnforced())
+    throw new MorphMapViolationError(modelName, 'write')
+  return modelName
+}
+
+function resolveMorphTypeValues(
+  modelName: string,
+  tableName?: string,
+  snakeName?: string,
+  explicitType?: string,
+  localMorphMap?: Record<string, string>,
+): string[] {
+  if (explicitType) {
+    if (isMorphMapEnforced()) {
+      const knownInLocal = Boolean(localMorphMap && Object.hasOwn(localMorphMap, explicitType))
+      const knownInGlobal = morphMapStore().has(explicitType)
+      if (!knownInLocal && !knownInGlobal)
+        throw new MorphMapViolationError(explicitType, 'read')
+    }
+    return [explicitType]
+  }
+
+  const aliases = findAliasesForModel(modelName, tableName, snakeName, localMorphMap)
+  if (isMorphMapEnforced()) {
+    if (aliases.length === 0)
+      throw new MorphMapViolationError(modelName || tableName || 'unknown', 'read')
+    return aliases
+  }
+
+  return [...new Set([...aliases, modelName, tableName, snakeName].filter((v): v is string => Boolean(v)))]
+}
+
+function resolveMorphTargetModel(
+  typeVal: string,
+  localMorphMap?: Record<string, string>,
+  operation: 'read' | 'write' = 'read',
+): any | undefined {
+  if (!typeVal) return undefined
+  const localMapped = localMorphMap && Object.hasOwn(localMorphMap, typeVal) ? localMorphMap[typeVal] : undefined
+  const globalMapped = morphMapStore().get(typeVal)
+  const mapped = localMapped ?? globalMapped
+  if (isMorphMapEnforced() && !mapped)
+    throw new MorphMapViolationError(typeVal, operation)
+  return resolveRegisteredModel(mapped ?? typeVal, localMorphMap)
 }
 
 // =============================================================================
@@ -491,9 +627,7 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${morphName}_id`
       const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${relatedSnake}_id`
       const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = explicitType
-        ? [explicitType]
-        : [...new Set([definition.name, definition.table, parentSnake].filter(Boolean))]
+      const morphTypeValues = resolveMorphTypeValues(definition.name, definition.table, parentSnake, explicitType)
       return {
         name: key,
         type: 'morphToMany',
@@ -537,9 +671,7 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${parentSnake}_id`
       const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${morphName}_id`
       const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = explicitType
-        ? [explicitType]
-        : [...new Set([modelName, relDef?.name, relatedTable, relatedSnake].filter(Boolean))]
+      const morphTypeValues = resolveMorphTypeValues(relDef?.name ?? modelName, relatedTable, relatedSnake, explicitType)
       return {
         name: key,
         type: 'morphedByMany',
@@ -581,9 +713,7 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
       const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${morphName}_id`
       const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = explicitType
-        ? [explicitType]
-        : [...new Set([definition.name, definition.table, parentSnake].filter(Boolean))]
+      const morphTypeValues = resolveMorphTypeValues(definition.name, definition.table, parentSnake, explicitType)
       return {
         name: key,
         type: kind,
@@ -1062,7 +1192,7 @@ async function loadSingleNode(
       }
 
       for (const [typeKey, group] of byType.entries()) {
-        const targetModel = resolveRegisteredModel(typeKey, rel.morphMap)
+        const targetModel = resolveMorphTargetModel(typeKey, rel.morphMap, 'read')
         if (!targetModel) {
           for (const inst of group.instances) setInstanceRelation(inst, node.name, null)
           continue
@@ -1851,7 +1981,7 @@ export async function touchParents(
       const typeVal = getRawAttr(rowOrInstance, rel.morphTypeColumn!)
       const idVal = getRawAttr(rowOrInstance, rel.morphIdColumn!)
       if (typeVal == null || idVal == null) continue
-      const parentModel = resolveRegisteredModel(String(typeVal), rel.morphMap)
+      const parentModel = resolveMorphTargetModel(String(typeVal), rel.morphMap, 'write')
       const parentDef = getDefinitionOf(parentModel)
       if (!parentDef?.table) continue
       const parentPk = parentDef.primaryKey || 'id'

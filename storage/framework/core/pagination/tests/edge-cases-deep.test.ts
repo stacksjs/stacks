@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  deserializeCursor,
   isCursorPaginator,
   isPaginator,
   isSimplePaginator,
@@ -134,14 +135,16 @@ describe('@stacksjs/pagination deep edge cases', () => {
   })
 
   describe('toCursorPaginator serialization & adversarial inputs', () => {
-    test('preserves raw string cursors verbatim including empty string, unicode, quotes, and JSON-like strings', () => {
+    test('round-trips string cursors through opaque base64url envelopes including empty string, unicode, quotes, and JSON-like strings', () => {
       const unicodeCursor = 'cursor:日本語:🚀:"quoted",\\slash'
       const p = toCursorPaginator({
         data: [{ id: 1 }],
         meta: { perPage: 10, nextCursor: unicodeCursor, prevCursor: '' },
       })
-      expect(p.next_cursor).toBe(unicodeCursor)
-      expect(p.prev_cursor).toBe('')
+      expect(typeof p.next_cursor).toBe('string')
+      expect(p.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
+      expect(deserializeCursor(p.next_cursor)).toBe(unicodeCursor)
+      expect(deserializeCursor(p.prev_cursor)).toBe('')
       expect(p.has_more_pages).toBe(true)
       expect(isCursorPaginator(p)).toBe(true)
 
@@ -149,19 +152,19 @@ describe('@stacksjs/pagination deep edge cases', () => {
         data: [],
         meta: { perPage: 10, nextCursor: '', prevCursor: null },
       })
-      expect(emptyNext.next_cursor).toBe('')
+      expect(deserializeCursor(emptyNext.next_cursor)).toBe('')
       expect(emptyNext.has_more_pages).toBe(true)
     })
 
-    test('serializes scalar numbers, booleans, Dates, negative/zero/huge bigints, and nested composite tuples', () => {
+    test('serializes scalar numbers, booleans, Dates, negative/zero/huge bigints, and nested composite tuples with type preservation', () => {
       const negBig = -9007199254740999123456789n
       const zeroBig = 0n
       const p1 = toCursorPaginator({
         data: [],
         meta: { perPage: 5, nextCursor: negBig, prevCursor: zeroBig },
       })
-      expect(p1.next_cursor).toBe('-9007199254740999123456789')
-      expect(p1.prev_cursor).toBe('0')
+      expect(deserializeCursor(p1.next_cursor)).toBe(negBig)
+      expect(deserializeCursor(p1.prev_cursor)).toBe(zeroBig)
       expect(p1.has_more_pages).toBe(true)
 
       const dt = new Date('2026-06-15T12:34:56.789Z')
@@ -173,22 +176,24 @@ describe('@stacksjs/pagination deep edge cases', () => {
           prevCursor: 0,
         },
       })
-      expect(JSON.parse(p2.next_cursor!)).toEqual([
-        '2026-06-15T12:34:56.789Z',
+      const decodedTuple = deserializeCursor(p2.next_cursor) as unknown[]
+      expect(decodedTuple[0]).toBeInstanceOf(Date)
+      expect((decodedTuple[0] as Date).toISOString()).toBe('2026-06-15T12:34:56.789Z')
+      expect(decodedTuple.slice(1)).toEqual([
         42,
         false,
         null,
-        { id: '9007199254740995' },
+        { id: 9007199254740995n },
       ])
-      expect(p2.prev_cursor).toBe('0')
+      expect(deserializeCursor(p2.prev_cursor)).toBe(0)
       expect(isCursorPaginator(p2)).toBe(true)
 
       const pBool = toCursorPaginator({
         data: [],
         meta: { perPage: 1, nextCursor: false, prevCursor: true },
       })
-      expect(pBool.next_cursor).toBe('false')
-      expect(pBool.prev_cursor).toBe('true')
+      expect(deserializeCursor(pBool.next_cursor)).toBe(false)
+      expect(deserializeCursor(pBool.prev_cursor)).toBe(true)
       expect(pBool.has_more_pages).toBe(true)
     })
 

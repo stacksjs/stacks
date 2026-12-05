@@ -20,7 +20,6 @@ const optionalPeerProbe = await Bun.build({
   entrypoints: ['./dist/index.js'],
   format: 'esm',
   target: 'bun',
-  write: false,
   external: frameworkExternal(),
   plugins: [{
     name: 'optional-peer-probe',

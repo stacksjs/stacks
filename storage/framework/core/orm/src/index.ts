@@ -23,12 +23,17 @@ export * from './optimistic-lock'
 export * from './tenancy'
 export {
   clearMorphMap,
+  enforceMorphMap,
   getMorphMap,
+  isMorphMapEnforced,
   loadMissingRelations,
   loadRelations,
+  MorphMapViolationError,
   qualifySqlWhereColumns,
   quoteSqlIdent,
   registerMorphMap,
+  resetMorphMap,
+  resolveMorphAlias,
 } from './relations-runtime'
 export type {
   AggregateKind,
@@ -140,14 +145,18 @@ export { buildDatabaseSchema, renderDatabaseTypeFile } from './generate-database
 export type { GenerateSchemaOptions, GenerateSchemaResult } from './generate-database-schema'
 // Canonical paginator shapes + adapters (stacksjs/stacks#1905 P1).
 export {
+  buildPaginationLinks,
+  deserializeCursor,
   isCursorPaginator,
   isPaginator,
   isSimplePaginator,
+  serializeCursor,
   toCursorPaginator,
   toPaginator,
   toSimplePaginator,
+  withPaginationUrls,
 } from '@stacksjs/pagination'
-export type { CursorPaginator, Paginator, SimplePaginator } from '@stacksjs/pagination'
+export type { CursorPaginator, PaginationLinks, PaginationUrlOptions, Paginator, SimplePaginator } from '@stacksjs/pagination'
 // Request-aware pagination helpers (stacksjs/stacks#1906 P2 + #1907 P3).
 export {
   enrichPaginatorUrls,

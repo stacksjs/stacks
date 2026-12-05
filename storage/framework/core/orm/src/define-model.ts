@@ -1,4 +1,4 @@
-import { createModel, assertSafeIdentifier, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
+import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
@@ -1290,7 +1290,7 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
           runAfterWrite(`Search index restore for ${def?.name ?? 'Model'}`, async () => {
             if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
               const id = target._attributes?.[def?.primaryKey || 'id'] ?? target.id
-              if (id != null) await removeInline(indexName, Number(id), String(def?.name ?? 'Model'))
+              if (id != null) await removeInline(indexName, normalizeSearchDocumentId(id), String(def?.name ?? 'Model'))
               return
             }
             const doc = await projectDocumentFromTrait(recv, searchCfg)
@@ -1380,6 +1380,42 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
   },
   deleteQuietly: ({ recv }) => function () {
     return withoutEvents(() => (recv as WrappedModelInstance).delete())
+  },
+  replicate: ({ target, casts }) => function (except?: readonly string[]) {
+    const def = target._definition as BQBModelDefinition | undefined
+    const pk = def?.primaryKey || 'id'
+    const strip = new Set<string>([pk, 'id', 'created_at', 'updated_at', 'deleted_at', 'uuid'])
+    if (Array.isArray(except)) {
+      for (const col of except) {
+        strip.add(col)
+        strip.add(toColumnName(col))
+      }
+    }
+
+    let cloned: any
+    if (typeof (target as any).replicate === 'function') {
+      cloned = (target as any).replicate()
+    }
+    else {
+      cloned = Object.assign(Object.create(Object.getPrototypeOf(target)), target, {
+        _attributes: { ...(target._attributes ?? {}) },
+      })
+    }
+
+    if (cloned && typeof cloned === 'object') {
+      cloned._exists = false
+      cloned._hasSaved = false
+      cloned._original = null
+      cloned._relations = {}
+      if (cloned._attributes && typeof cloned._attributes === 'object') {
+        for (const key of Object.keys(cloned._attributes)) {
+          if (strip.has(key) || strip.has(toColumnName(key)))
+            delete cloned._attributes[key]
+        }
+      }
+    }
+
+    return wrapModelInstance(cloned, casts)
   },
   toSearchableObject: ({ target }) => function toSearchableObject() {
     const def = target._definition as (BQBModelDefinition & { traits?: { useSearch?: boolean | SearchOptions } }) | undefined
@@ -2259,6 +2295,53 @@ function wrapQueryBuilder(
         }
       }
 
+      // Multi-column predicates (`whereAny`, `whereAll`, `whereNone`)
+      if (propName === 'whereAny' || propName === 'whereAll' || propName === 'whereNone') {
+        return function (columns: readonly string[], operatorOrValue: unknown, ...rest: unknown[]) {
+          if (!Array.isArray(columns))
+            throw new TypeError(`[ORM] ${propName}() expects an array of column names`)
+          const hasOperator = rest.length > 0
+          const operator = hasOperator ? String(operatorOrValue) : '='
+          const value = hasOperator ? rest[0] : operatorOrValue
+          assertSafeOperator(operator, `${propName} operator`)
+
+          if (columns.length === 0) {
+            if (propName === 'whereAny')
+              target.whereRaw('1 = 0', [])
+            return recv
+          }
+
+          const dialect = getDatabaseDialect()
+          const params: unknown[] = []
+          const clauses: string[] = []
+          for (const rawCol of columns) {
+            const rawStr = String(rawCol)
+            assertSafeIdentifier(rawStr, { context: `${propName} column` })
+            const col = toColumnName(rawStr)
+            assertSafeIdentifier(col, { context: `${propName} column` })
+            const quoted = quoteSqlIdent(col, dialect)
+            if (value === null && (operator === '=' || operator.toLowerCase() === 'is')) {
+              clauses.push(`${quoted} IS NULL`)
+            }
+            else if (value === null && (operator === '!=' || operator === '<>' || operator.toLowerCase() === 'is not')) {
+              clauses.push(`${quoted} IS NOT NULL`)
+            }
+            else {
+              clauses.push(`${quoted} ${operator.toUpperCase()} ?`)
+              params.push(value)
+            }
+          }
+
+          const sql = propName === 'whereAll'
+            ? `(${clauses.join(' AND ')})`
+            : propName === 'whereNone'
+              ? `NOT (${clauses.join(' OR ')})`
+              : `(${clauses.join(' OR ')})`
+          target.whereRaw(sql, params)
+          return recv
+        }
+      }
+
       // Chunking by ID (keyset pagination)
       if (propName === 'chunkById') {
         return async function (
@@ -2301,6 +2384,54 @@ function wrapQueryBuilder(
           }
 
           return true
+        }
+      }
+
+      // Per-item keyset iteration (`eachById`)
+      if (propName === 'eachById') {
+        return async function (
+          count: number,
+          callback: (item: any, index: number) => void | boolean | Promise<void | boolean>,
+          column?: string,
+        ): Promise<boolean> {
+          if (!Number.isSafeInteger(count) || count < 1)
+            throw new RangeError('[ORM] eachById() count must be a positive integer')
+          let index = 0
+          return await recv.chunkById(count, async (items: any[]) => {
+            for (const item of items) {
+              const keepGoing = await callback(item, index++)
+              if (keepGoing === false) return false
+            }
+            return true
+          }, column)
+        }
+      }
+
+      // Chunked mapping (`chunkMap`)
+      if (propName === 'chunkMap') {
+        return async function <TResult = any>(
+          count: number,
+          callback: (item: any, index: number) => TResult | Promise<TResult>,
+          column?: string,
+        ): Promise<TResult[]> {
+          if (!Number.isSafeInteger(count) || count < 1)
+            throw new RangeError('[ORM] chunkMap() count must be a positive integer')
+          const results: TResult[] = []
+          let index = 0
+          const built = typeof target.toSql === 'function' ? target.toSql() as { sql: string } : { sql: '' }
+          const hasExplicitOrder = !column && extractSqlOrderClause(built.sql).length > 0
+          if (hasExplicitOrder) {
+            for await (const item of recv.lazy(count)) {
+              results.push(await callback(item, index++))
+            }
+            return results
+          }
+          await recv.chunkById(count, async (items: any[]) => {
+            for (const item of items) {
+              results.push(await callback(item, index++))
+            }
+          }, column)
+          return results
         }
       }
 
@@ -3023,12 +3154,12 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const idxName = updateSearchCfg.index ?? definition.table ?? snakeCase(`${definition.name}s`)
           runAfterWrite(`Search index update for ${definition.name}`, async () => {
             if (typeof updateSearchCfg.shouldBeSearchable === 'function' && !(await updateSearchCfg.shouldBeSearchable(updated))) {
-              await removeInline(idxName, Number(id), definition.name)
+              await removeInline(idxName, normalizeSearchDocumentId(id), definition.name)
               return
             }
             const doc = await projectDocumentFromTrait(updated, updateSearchCfg)
             if (!doc) {
-              await removeInline(idxName, Number(id), definition.name)
+              await removeInline(idxName, normalizeSearchDocumentId(id), definition.name)
               return
             }
             await indexInline(idxName, doc, definition.name, updateSearchCfg)
@@ -4850,8 +4981,14 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TD
   whereDoesntHave: (relation: string, callback?: WithConstraint) => any
   orWhereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => any
   orWhereDoesntHave: (relation: string, callback?: WithConstraint) => any
+  // Multi-column predicates
+  whereAny: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
+  whereAll: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
+  whereNone: (columns: readonly string[], operatorOrValue: unknown, value?: unknown) => any
   // Chunking, lazy iteration & upsert
   chunkById: (size: number, callback: (items: any[]) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
+  eachById: (count: number, callback: (item: any, index: number) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
+  chunkMap: <TResult = any>(count: number, callback: (item: any, index: number) => TResult | Promise<TResult>, column?: string) => Promise<TResult[]>
   lazy: (chunkSize?: number) => AsyncIterable<any>
   lazyById: (chunkSize?: number, column?: string) => AsyncIterable<any>
   upsert: (rows: Record<string, unknown>[], uniqueBy: string | readonly string[], updateColumns?: readonly string[]) => Promise<number>
@@ -5194,7 +5331,8 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   for (const queryDelegate of [
     'withCount', 'withSum', 'withAvg', 'withMin', 'withMax', 'withExists',
     'has', 'doesntHave', 'whereHas', 'whereDoesntHave', 'orWhereHas', 'orWhereDoesntHave',
-    'chunkById', 'lazy', 'lazyById',
+    'whereAny', 'whereAll', 'whereNone',
+    'chunkById', 'eachById', 'chunkMap', 'lazy', 'lazyById',
     'onWriteConnection', 'useReadReplica',
     'lockForUpdate', 'sharedLock',
     'when', 'unless', 'tap',
@@ -5767,21 +5905,23 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
 
   const removeDocument = async (model: any) => {
     if (eventsAreSuppressed() || searchSyncIsSuppressed()) return
-    const id = model?.id ?? model?._attributes?.id
-    if (id == null) return
+    const pk = definition.primaryKey || 'id'
+    const rawId = model?.[pk] ?? model?._attributes?.[pk] ?? model?.id ?? model?._attributes?.id
+    if (rawId == null) return
+    const docId = normalizeSearchDocumentId(rawId)
 
     if (config.queueable) {
       try {
         const { Jobs } = await import('@stacksjs/queue')
-        await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'delete', id: Number(id) })
+        await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'delete', id: docId })
       }
       catch (err) {
-        log.warn(`[orm/search] queue dispatch failed for ${definition.name}#${id}; falling back to inline: ${(err as Error).message}`)
-        await removeInline(indexName, Number(id), definition.name)
+        log.warn(`[orm/search] queue dispatch failed for ${definition.name}#${docId}; falling back to inline: ${(err as Error).message}`)
+        await removeInline(indexName, docId, definition.name)
       }
       return
     }
-    await removeInline(indexName, Number(id), definition.name)
+    await removeInline(indexName, docId, definition.name)
   }
 
   const handleDelete = async (model: any) => {
@@ -5873,10 +6013,26 @@ async function indexInline(indexName: string, doc: Record<string, unknown>, mode
   }
 }
 
-async function removeInline(indexName: string, id: number, modelName: string): Promise<void> {
+/**
+ * Preserve non-numeric string / UUID primary keys for search index operations
+ * instead of coercing them via `Number(id)` into `NaN`.
+ */
+export function normalizeSearchDocumentId(id: unknown): string | number {
+  if (typeof id === 'number') return id
+  if (typeof id === 'bigint') return id.toString()
+  const raw = String(id)
+  if (/^\d+$/.test(raw)) {
+    const asNum = Number(raw)
+    if (Number.isSafeInteger(asNum))
+      return asNum
+  }
+  return raw
+}
+
+async function removeInline(indexName: string, id: string | number, modelName: string): Promise<void> {
   try {
     const { useSearchEngine } = await import('@stacksjs/search-engine')
-    await useSearchEngine().deleteDocument(indexName, id)
+    await useSearchEngine().deleteDocument(indexName, id as number)
   }
   catch (err) {
     warnSearchFailure(`remove:${modelName}`, `Failed to remove ${modelName}#${id}: ${(err as Error).message}`)
@@ -6024,18 +6180,18 @@ function applySoftDeletes(
     if (!searchConfig || !searchIndexName || eventsAreSuppressed() || searchSyncIsSuppressed()) return
     runAfterWrite(`Search index ${mode} for ${definition.name}#${id}`, async () => {
       if (mode === 'delete') {
-        await removeInline(searchIndexName, Number(id), definition.name)
+        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
         return
       }
       const row = await (baseModel.query as () => any)().withTrashed().where(pk, id).first()
       if (!row) return
       if (typeof searchConfig.shouldBeSearchable === 'function' && !(await searchConfig.shouldBeSearchable(row))) {
-        await removeInline(searchIndexName, Number(id), definition.name)
+        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
         return
       }
       const doc = await projectDocumentFromTrait(row, searchConfig)
       if (!doc) {
-        await removeInline(searchIndexName, Number(id), definition.name)
+        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
         return
       }
       await indexInline(searchIndexName, doc, definition.name, searchConfig)

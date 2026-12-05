@@ -115,10 +115,10 @@ describe('@stacksjs/orm round-2 hardening edge cases', () => {
         },
       )
 
-      // parseCursor edge cases: malformed JSON starting with '[', arrays, null/undefined, raw strings
+      // parseCursor edge cases: raw strings starting with '[' are NOT misparsed as arrays; native arrays and legacy raw strings pass through
       expect(parseCursor(null)).toBeNull()
       expect(parseCursor(undefined)).toBeNull()
-      expect(parseCursor('[1,"a"]')).toEqual([1, 'a'])
+      expect(parseCursor('[1,"a"]')).toBe('[1,"a"]')
       expect(parseCursor('[not-json')).toBe('[not-json')
       expect(parseCursor('{"a":1}')).toBe('{"a":1}')
       expect(parseCursor(['x', 2])).toEqual(['x', 2])

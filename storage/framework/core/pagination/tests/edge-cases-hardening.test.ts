@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  deserializeCursor,
   isCursorPaginator,
   isPaginator,
   isSimplePaginator,
@@ -142,7 +143,10 @@ describe('@stacksjs/pagination round-2 hardening edge cases', () => {
       expect(isPaginator({ ...base, from: null, to: 2 })).toBe(false)
       expect(isPaginator({ ...base, from: 5, to: 2 })).toBe(false)
       expect(isPaginator({ ...base, from: 5, to: 5 })).toBe(true)
-      expect(isPaginator({ ...base, from: null, to: null })).toBe(true)
+      // Non-empty data cannot have null from/to; empty data must have null from/to.
+      expect(isPaginator({ ...base, from: null, to: null })).toBe(false)
+      expect(isPaginator({ ...base, data: [], from: null, to: null })).toBe(true)
+      expect(isPaginator({ ...base, data: [], from: 1, to: 1 })).toBe(false)
     })
 
     test('guards reject URL fields with non-string types while accepting XSS/encoded strings as opaque URLs', () => {
@@ -194,17 +198,22 @@ describe('@stacksjs/pagination round-2 hardening edge cases', () => {
       })).toThrow(TypeError)
     })
 
-    test('serializes -0 as "0" and preserves prototype-key object cursors safely', () => {
+    test('serializes -0 as 0 and preserves prototype-key object cursors safely', () => {
+      const protoCursor = Object.assign(Object.create(null), { constructor: 'ok', id: 42n })
+      Object.defineProperty(protoCursor, '__proto__', { value: 'safe', enumerable: true, configurable: true, writable: true })
       const p = toCursorPaginator({
         data: [{ id: 1 }],
         meta: {
           perPage: 5,
           nextCursor: -0,
-          prevCursor: Object.assign(Object.create(null), { __proto__: 'safe', constructor: 'ok', id: 42n }),
+          prevCursor: protoCursor,
         },
       })
-      expect(p.next_cursor).toBe('0')
-      expect(JSON.parse(p.prev_cursor!)).toEqual({ constructor: 'ok', id: '42', __proto__: 'safe' })
+      expect(Object.is(deserializeCursor(p.next_cursor), 0)).toBe(true)
+      const decoded = deserializeCursor(p.prev_cursor) as Record<string, unknown>
+      expect(Object.getOwnPropertyDescriptor(decoded, '__proto__')?.value).toBe('safe')
+      expect(decoded.constructor).toBe('ok')
+      expect(decoded.id).toBe(42n)
       expect(isCursorPaginator(p)).toBe(true)
     })
   })
