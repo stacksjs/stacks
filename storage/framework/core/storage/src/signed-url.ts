@@ -268,6 +268,14 @@ export function verifySignedStorageToken(token: string, requestedPath: string): 
   if (providedSig.length !== expectedSig.length || !timingSafeEqual(providedSig, expectedSig)) {
     return { valid: false, reason: 'bad_signature' }
   }
+  // One token, one spelling. The last character of a 32-byte signature in
+  // base64url carries two unused bits, so up to four strings decode to the same
+  // bytes; and the decoder skips characters outside the alphabet. Anything
+  // keyed on the token string (a cache, a log, a replay list) would otherwise
+  // see one token as several.
+  if (base64UrlEncode(providedSig) !== sigPart) {
+    return { valid: false, reason: 'bad_signature' }
+  }
   // Revocation check runs AFTER signature verify so unauthenticated
   // probing of revoked tokens still hits the bad_signature path
   // (no information leak about what's in the revocation set).

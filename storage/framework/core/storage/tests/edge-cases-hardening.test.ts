@@ -157,9 +157,18 @@ describe('@stacksjs/storage hardening edge cases', () => {
     // Path mismatch
     expect(verifySignedStorageToken(token, 'docs/other.pdf')).toEqual({ valid: false, reason: 'path_mismatch' })
 
-    // Tampered signature
-    const badSig = `${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`
-    expect(verifySignedStorageToken(badSig, 'docs/report.pdf')).toEqual({ valid: false, reason: 'bad_signature' })
+    // Tampered signature. Every spelling of the last character is tried: it
+    // carries two unused bits, so some of them decode to the very same bytes
+    // and only refusing non-canonical encodings rejects those.
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+    for (const last of alphabet) {
+      if (token.endsWith(last)) continue
+      expect(verifySignedStorageToken(`${token.slice(0, -1)}${last}`, 'docs/report.pdf')).toEqual({ valid: false, reason: 'bad_signature' })
+    }
+    // Characters outside the alphabet are skipped by the decoder; they must not
+    // yield a second valid spelling either.
+    const [h, p, sig] = token.split('.')
+    expect(verifySignedStorageToken(`${h}.${p}.${sig!.slice(0, 10)}!${sig!.slice(10)}`, 'docs/report.pdf')).toEqual({ valid: false, reason: 'bad_signature' })
 
     // Revocation
     const sigPart = token.split('.')[2]!
