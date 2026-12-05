@@ -35,6 +35,47 @@ export interface OpenApiOperationObject {
   security?: Array<Record<string, string[]>>
   /** Token abilities the operation requires (`abilities:` middleware). */
   'x-required-scopes'?: string[]
+  /** OpenAPI 3.1 operation deprecation flag (emitted when route/group called `.deprecate()`). */
+  deprecated?: boolean
+  /** RFC 8594 Sunset HTTP-date or ISO timestamp when the deprecated endpoint will be removed. */
+  'x-sunset'?: string
+  /** Optional successor path/URL from `.deprecate({ successor })`. */
+  'x-successor-version'?: string
+}
+
+export interface RouteDeprecationMetadata {
+  deprecated?: boolean
+  since?: string
+  sunset?: string
+  sunsetHttpDate?: string
+  successor?: string
+  docsUrl?: string
+  message?: string
+}
+
+/**
+ * Apply route/action deprecation metadata onto an OpenAPI operation object,
+ * emitting `deprecated: true`, `x-sunset`, and optional `x-successor-version`.
+ */
+export function applyOperationDeprecation(
+  op: OpenApiOperationObject,
+  deprecation?: RouteDeprecationMetadata | boolean | null,
+): OpenApiOperationObject {
+  if (!deprecation)
+    return op
+  if (deprecation === true) {
+    op.deprecated = true
+    return op
+  }
+  if (deprecation.deprecated === false)
+    return op
+  op.deprecated = true
+  const sunset = deprecation.sunsetHttpDate ?? deprecation.sunset
+  if (sunset)
+    op['x-sunset'] = sunset
+  if (deprecation.successor)
+    op['x-successor-version'] = deprecation.successor
+  return op
 }
 
 export interface OpenApiPathItem {
@@ -926,6 +967,12 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     for (const tag of opTags) usedTags.add(tag)
 
     op.responses = describedResponses(action, op.responses)
+
+    const routeDeprecation = (r as { deprecation?: RouteDeprecationMetadata }).deprecation
+      ?? (action?.deprecation as RouteDeprecationMetadata | undefined)
+      ?? (action?.deprecated === true ? true : undefined)
+    if (routeDeprecation)
+      applyOperationDeprecation(op, routeDeprecation)
 
     // Who may call it, from the middleware on the route (stacksjs/stacks#3576).
     // A route with none authenticating is marked public explicitly, so a

@@ -5,6 +5,7 @@ export type { OpenApiPathItem } from './generate-openapi'
 export * from './openapi-security'
 export * from './generate-types'
 export * from './resource'
+export * from './query-builder'
 export * from './operation'
 export * from './scalar-docs'
 

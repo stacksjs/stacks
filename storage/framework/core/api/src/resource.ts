@@ -116,6 +116,205 @@ export interface PaginatedData<T> {
   links: PaginationLinks
 }
 
+export interface CursorPaginationMeta {
+  per_page: number
+  next_cursor: string | null
+  prev_cursor: string | null
+  has_more_pages: boolean
+  path?: string
+}
+
+export interface CursorPaginationLinks {
+  prev: string | null
+  next: string | null
+}
+
+export interface CursorPaginatedData<T> {
+  data: T[]
+  meta: CursorPaginationMeta
+  links: CursorPaginationLinks
+}
+
+export interface SimplePaginationMeta {
+  current_page: number
+  per_page: number
+  from: number | null
+  to: number | null
+  has_more_pages: boolean
+}
+
+export interface SimplePaginationLinks {
+  prev: string | null
+  next: string | null
+}
+
+export interface SimplePaginatedData<T> {
+  data: T[]
+  meta: SimplePaginationMeta
+  links: SimplePaginationLinks
+}
+
+/** Loose input shapes accepted by `JsonResource.collection()` / `JsonResource.paginate()`. */
+export type PaginatorLike<T = unknown> =
+  | PaginatedData<T>
+  | CursorPaginatedData<T>
+  | SimplePaginatedData<T>
+  | {
+    data: T[]
+    meta?: Record<string, unknown>
+    links?: Record<string, unknown>
+    next_cursor?: string | null
+    nextCursor?: string | null
+    prev_cursor?: string | null
+    prevCursor?: string | null
+    per_page?: number
+    perPage?: number
+    current_page?: number
+    currentPage?: number
+    page?: number
+    last_page?: number
+    lastPage?: number
+    total?: number
+    from?: number | null
+    to?: number | null
+    has_more_pages?: boolean
+    hasMorePages?: boolean
+    hasMore?: boolean
+    path?: string
+  }
+
+function isCursorPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    return false
+  const rec = input as Record<string, unknown>
+  if (!Array.isArray(rec.data))
+    return false
+  const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  return 'next_cursor' in meta || 'nextCursor' in meta || 'prev_cursor' in meta || 'prevCursor' in meta
+}
+
+function isOffsetPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    return false
+  const rec = input as Record<string, unknown>
+  if (!Array.isArray(rec.data))
+    return false
+  const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  return typeof meta.total === 'number' || typeof meta.last_page === 'number' || typeof meta.lastPage === 'number'
+}
+
+function isSimplePaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    return false
+  const rec = input as Record<string, unknown>
+  if (!Array.isArray(rec.data))
+    return false
+  if (isCursorPaginatorLike(input) || isOffsetPaginatorLike(input))
+    return false
+  const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  return (
+    typeof meta.has_more_pages === 'boolean'
+    || typeof meta.hasMorePages === 'boolean'
+    || typeof meta.hasMore === 'boolean'
+  ) && (
+    typeof meta.current_page === 'number'
+    || typeof meta.currentPage === 'number'
+    || typeof meta.page === 'number'
+    || typeof meta.per_page === 'number'
+    || typeof meta.perPage === 'number'
+  )
+}
+
+function toCursorPaginatedData<T>(input: PaginatorLike<T>, baseUrl = '', cursorParam = 'cursor'): CursorPaginatedData<T> {
+  const rec = input as Record<string, unknown>
+  const metaSrc = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  const linksSrc = (rec.links && typeof rec.links === 'object' ? rec.links : undefined) as Record<string, unknown> | undefined
+  const data = rec.data as T[]
+  const perPage = Number(metaSrc.per_page ?? metaSrc.perPage ?? (data.length || 15))
+  const nextCursor = (metaSrc.next_cursor ?? metaSrc.nextCursor ?? null) as string | null
+  const prevCursor = (metaSrc.prev_cursor ?? metaSrc.prevCursor ?? null) as string | null
+  const hasMore = Boolean(metaSrc.has_more_pages ?? metaSrc.hasMorePages ?? metaSrc.hasMore ?? (nextCursor !== null))
+  const path = typeof metaSrc.path === 'string' ? metaSrc.path : baseUrl
+  const buildLink = (cursor: string | null) => cursor ? withQuery(path, { [cursorParam]: cursor }, true) : null
+
+  return {
+    data,
+    meta: {
+      per_page: Number.isFinite(perPage) && perPage > 0 ? Math.floor(perPage) : 15,
+      next_cursor: nextCursor,
+      prev_cursor: prevCursor,
+      has_more_pages: hasMore,
+      ...(typeof metaSrc.path === 'string' ? { path: metaSrc.path } : {}),
+    },
+    links: {
+      prev: linksSrc && 'prev' in linksSrc ? (linksSrc.prev as string | null) : buildLink(prevCursor),
+      next: linksSrc && 'next' in linksSrc ? (linksSrc.next as string | null) : buildLink(nextCursor),
+    },
+  }
+}
+
+function toSimplePaginatedData<T>(input: PaginatorLike<T>, baseUrl = ''): SimplePaginatedData<T> {
+  const rec = input as Record<string, unknown>
+  const metaSrc = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  const linksSrc = (rec.links && typeof rec.links === 'object' ? rec.links : undefined) as Record<string, unknown> | undefined
+  const data = rec.data as T[]
+  const currentPage = Math.max(1, Math.floor(Number(metaSrc.current_page ?? metaSrc.currentPage ?? metaSrc.page ?? 1)))
+  const perPage = Math.max(1, Math.floor(Number(metaSrc.per_page ?? metaSrc.perPage ?? (data.length || 15))))
+  const hasMore = Boolean(metaSrc.has_more_pages ?? metaSrc.hasMorePages ?? metaSrc.hasMore ?? false)
+  const from = metaSrc.from !== undefined ? (metaSrc.from as number | null) : (data.length > 0 ? (currentPage - 1) * perPage + 1 : null)
+  const to = metaSrc.to !== undefined ? (metaSrc.to as number | null) : (data.length > 0 ? (currentPage - 1) * perPage + data.length : null)
+  const path = typeof metaSrc.path === 'string' ? metaSrc.path : baseUrl
+  const pageLink = (p: number) => withQuery(path, { page: p }, true)
+
+  return {
+    data,
+    meta: {
+      current_page: currentPage,
+      per_page: perPage,
+      from,
+      to,
+      has_more_pages: hasMore,
+    },
+    links: {
+      prev: linksSrc && 'prev' in linksSrc ? (linksSrc.prev as string | null) : (currentPage > 1 ? pageLink(currentPage - 1) : null),
+      next: linksSrc && 'next' in linksSrc ? (linksSrc.next as string | null) : (hasMore ? pageLink(currentPage + 1) : null),
+    },
+  }
+}
+
+function toOffsetPaginatedData<T>(input: PaginatorLike<T>, baseUrl = ''): PaginatedData<T> {
+  const rec = input as Record<string, unknown>
+  const metaSrc = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
+  const linksSrc = (rec.links && typeof rec.links === 'object' ? rec.links : undefined) as Record<string, unknown> | undefined
+  const data = rec.data as T[]
+  const currentPage = Math.max(1, Math.floor(Number(metaSrc.current_page ?? metaSrc.currentPage ?? metaSrc.page ?? 1)))
+  const perPage = Math.max(1, Math.floor(Number(metaSrc.per_page ?? metaSrc.perPage ?? (data.length || 15))))
+  const total = Math.max(0, Math.floor(Number(metaSrc.total ?? data.length)))
+  const lastPage = Math.max(1, Math.floor(Number(metaSrc.last_page ?? metaSrc.lastPage ?? Math.ceil(total / perPage))))
+  const from = metaSrc.from !== undefined ? (metaSrc.from as number | null) : (data.length > 0 ? (currentPage - 1) * perPage + 1 : null)
+  const to = metaSrc.to !== undefined ? (metaSrc.to as number | null) : (data.length > 0 ? (currentPage - 1) * perPage + data.length : null)
+  const path = typeof metaSrc.path === 'string' ? metaSrc.path : baseUrl
+  const pageLink = (p: number) => withQuery(path, { page: p }, true)
+
+  return {
+    data,
+    meta: {
+      current_page: currentPage,
+      from,
+      last_page: lastPage,
+      per_page: perPage,
+      to,
+      total,
+    },
+    links: {
+      first: linksSrc && 'first' in linksSrc ? (linksSrc.first as string | null) : pageLink(1),
+      last: linksSrc && 'last' in linksSrc ? (linksSrc.last as string | null) : pageLink(lastPage),
+      prev: linksSrc && 'prev' in linksSrc ? (linksSrc.prev as string | null) : (currentPage > 1 ? pageLink(currentPage - 1) : null),
+      next: linksSrc && 'next' in linksSrc ? (linksSrc.next as string | null) : (currentPage < lastPage ? pageLink(currentPage + 1) : null),
+    },
+  }
+}
+
 interface ResolutionContext { depth: number, ancestors: WeakSet<object> }
 const mergePayloads = new WeakMap<object, Record<string, unknown>>()
 const MAX_RESOLVE_DEPTH = 20
@@ -288,13 +487,54 @@ export abstract class JsonResource<T = unknown> {
   }
 
   /**
-   * Create a resource collection
+   * Create a resource collection. Auto-detects cursor, simple, and offset
+   * paginator objects so `UserResource.collection(paginator)` formats pagination
+   * `meta` and `links` automatically.
    */
   static collection<T, R extends JsonResource<T>>(
     this: new (resource: T) => R,
-    resources: T[] | Record<string, T>,
+    resources: CursorPaginatedData<T>,
+  ): CursorPaginatedResourceCollection<T, R>
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    resources: SimplePaginatedData<T>,
+  ): SimplePaginatedResourceCollection<T, R>
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    resources: PaginatedData<T>,
+  ): PaginatedResourceCollection<T, R>
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    resources: T[] | Record<string, T> | PaginatorLike<T>,
+  ): ResourceCollection<T, R>
+  static collection<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    resources: T[] | Record<string, T> | PaginatorLike<T>,
   ): ResourceCollection<T, R> {
-    return new ResourceCollection(resources, this)
+    if (isCursorPaginatorLike<T>(resources))
+      return new CursorPaginatedResourceCollection(toCursorPaginatedData(resources), this)
+    if (isOffsetPaginatorLike<T>(resources))
+      return new PaginatedResourceCollection(toOffsetPaginatedData(resources), this)
+    if (isSimplePaginatorLike<T>(resources))
+      return new SimplePaginatedResourceCollection(toSimplePaginatedData(resources), this)
+    return new ResourceCollection(resources as T[] | Record<string, T>, this)
+  }
+
+  /**
+   * Wrap an offset, cursor, or simple paginator result into the matching
+   * paginated resource collection with formatted `meta` and `links`.
+   */
+  static paginate<T, R extends JsonResource<T>>(
+    this: new (resource: T) => R,
+    paginator: PaginatorLike<T>,
+    options: { baseUrl?: string, cursorParam?: string } = {},
+  ): PaginatedResourceCollection<T, R> | CursorPaginatedResourceCollection<T, R> | SimplePaginatedResourceCollection<T, R> {
+    const baseUrl = options.baseUrl ?? ''
+    if (isCursorPaginatorLike<T>(paginator))
+      return new CursorPaginatedResourceCollection(toCursorPaginatedData(paginator, baseUrl, options.cursorParam), this)
+    if (isSimplePaginatorLike<T>(paginator))
+      return new SimplePaginatedResourceCollection(toSimplePaginatedData(paginator, baseUrl), this)
+    return new PaginatedResourceCollection(toOffsetPaginatedData(paginator, baseUrl), this)
   }
 
   /**
@@ -761,6 +1001,148 @@ export class PaginatedResourceCollection<T = unknown, R extends JsonResource<T> 
   toResponse(request?: Request): Record<string, any> {
     const data = this.resolve(request)
 
+    return {
+      data,
+      meta: this.meta,
+      links: this.links,
+      ...this.additional,
+    }
+  }
+}
+
+/**
+ * Cursor-Paginated Resource Collection
+ *
+ * Formats cursor paginators as `{ data, meta: { per_page, next_cursor, prev_cursor, has_more_pages }, links: { prev, next } }`.
+ */
+export class CursorPaginatedResourceCollection<T = unknown, R extends JsonResource<T> = JsonResource<T>> extends ResourceCollection<T, R> {
+  public meta: CursorPaginationMeta
+  public links: CursorPaginationLinks
+
+  constructor(
+    paginatedData: CursorPaginatedData<T>,
+    ResourceClass: new (resource: T) => R,
+  ) {
+    super(paginatedData.data, ResourceClass)
+    this.meta = paginatedData.meta
+    this.links = paginatedData.links
+  }
+
+  /** Create from cursor pagination result values. */
+  static fromCursorPagination<T, R extends JsonResource<T>>(
+    data: T[],
+    ResourceClass: new (resource: T) => R,
+    options: {
+      perPage: number
+      nextCursor?: string | null
+      prevCursor?: string | null
+      hasMorePages?: boolean
+      baseUrl?: string
+      cursorParam?: string
+    },
+  ): CursorPaginatedResourceCollection<T, R> {
+    const {
+      perPage,
+      nextCursor = null,
+      prevCursor = null,
+      hasMorePages = nextCursor !== null,
+      baseUrl = '',
+      cursorParam = 'cursor',
+    } = options
+    if (!Number.isSafeInteger(perPage) || perPage < 1)
+      throw new RangeError('perPage must be a safe integer greater than zero')
+
+    const link = (cursor: string | null) => cursor ? withQuery(baseUrl, { [cursorParam]: cursor }, true) : null
+    return new CursorPaginatedResourceCollection(
+      {
+        data,
+        meta: {
+          per_page: perPage,
+          next_cursor: nextCursor,
+          prev_cursor: prevCursor,
+          has_more_pages: hasMorePages,
+        },
+        links: {
+          prev: link(prevCursor),
+          next: link(nextCursor),
+        },
+      },
+      ResourceClass,
+    )
+  }
+
+  toResponse(request?: Request): Record<string, any> {
+    const data = this.resolve(request)
+    return {
+      data,
+      meta: this.meta,
+      links: this.links,
+      ...this.additional,
+    }
+  }
+}
+
+/**
+ * Simple-Paginated Resource Collection (prev/next without COUNT(*) total)
+ *
+ * Formats simple paginators as `{ data, meta: { current_page, per_page, from, to, has_more_pages }, links: { prev, next } }`.
+ */
+export class SimplePaginatedResourceCollection<T = unknown, R extends JsonResource<T> = JsonResource<T>> extends ResourceCollection<T, R> {
+  public meta: SimplePaginationMeta
+  public links: SimplePaginationLinks
+
+  constructor(
+    paginatedData: SimplePaginatedData<T>,
+    ResourceClass: new (resource: T) => R,
+  ) {
+    super(paginatedData.data, ResourceClass)
+    this.meta = paginatedData.meta
+    this.links = paginatedData.links
+  }
+
+  /** Create from simple pagination result values. */
+  static fromSimplePagination<T, R extends JsonResource<T>>(
+    data: T[],
+    ResourceClass: new (resource: T) => R,
+    options: {
+      currentPage: number
+      perPage: number
+      hasMorePages: boolean
+      baseUrl?: string
+    },
+  ): SimplePaginatedResourceCollection<T, R> {
+    const { currentPage, perPage, hasMorePages, baseUrl = '' } = options
+    if (!Number.isSafeInteger(currentPage) || currentPage < 1)
+      throw new RangeError('currentPage must be a safe integer greater than zero')
+    if (!Number.isSafeInteger(perPage) || perPage < 1)
+      throw new RangeError('perPage must be a safe integer greater than zero')
+
+    const offset = (currentPage - 1) * perPage
+    const from = data.length > 0 ? offset + 1 : null
+    const to = data.length > 0 ? offset + data.length : null
+    const link = (page: number) => withQuery(baseUrl, { page }, true)
+
+    return new SimplePaginatedResourceCollection(
+      {
+        data,
+        meta: {
+          current_page: currentPage,
+          per_page: perPage,
+          from,
+          to,
+          has_more_pages: hasMorePages,
+        },
+        links: {
+          prev: currentPage > 1 ? link(currentPage - 1) : null,
+          next: hasMorePages ? link(currentPage + 1) : null,
+        },
+      },
+      ResourceClass,
+    )
+  }
+
+  toResponse(request?: Request): Record<string, any> {
+    const data = this.resolve(request)
     return {
       data,
       meta: this.meta,
