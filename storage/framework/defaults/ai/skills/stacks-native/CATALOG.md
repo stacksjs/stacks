@@ -1032,7 +1032,7 @@ Evidence directory: [8 retained tests](https://github.com/stacksjs/stacks/blob/m
 
 Guidance: [`stacks-security`](../stacks-security/SKILL.md). Source: [storage/framework/core/waf/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/index.ts).
 
-Declared runtime exports: `Waf`, `findWafLibrary`, `libraryFileName`, `renderWafRules`.
+Declared runtime exports: `Waf`, `escapeSecLang`, `findWafLibrary`, `libraryFileName`, `normalizeBypassPath`, `renderWafRules`.
 
 Local source modules: [src/ffi.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/ffi.ts), [src/library.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/library.ts), [src/rules.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/waf/src/rules.ts).
 
