@@ -75,8 +75,8 @@ for (const post of Post.where('published', true).get()) titles.push(post.title)
 - **Inside `db.transaction()`, `Model` calls join the active transaction on
   SQLite, PostgreSQL, and MySQL** (via AsyncLocalStorage, `#3269`), so model
   reads observe uncommitted `tx` writes and roll back together. For raw query-
-  builder writes — and on experimental Turso/libSQL where model transaction
-  binding is unmeasured — write through `tx`.
+  builder writes - and on experimental Turso/libSQL where model transaction
+  binding is unmeasured - write through `tx`.
 - **The one model call that is a promise.** While a transaction with an
   `async` callback is open in the process, a model call that needs a lock it
   holds answers with a promise instead of waiting on the thread the commit

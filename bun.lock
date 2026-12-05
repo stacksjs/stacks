@@ -208,6 +208,8 @@
       "dependencies": {
         "@stacksjs/cli": "workspace:*",
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/database": "workspace:*",
+        "@stacksjs/debugbar": "workspace:*",
         "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/router": "workspace:*",
@@ -420,6 +422,7 @@
         "@stacksjs/orm": "0.75.792",
         "@stacksjs/path": "0.75.792",
         "@stacksjs/payments": "0.75.792",
+        "@stacksjs/queue": "0.75.792",
         "@stacksjs/realtime": "0.75.792",
         "@stacksjs/router": "0.75.792",
         "@stacksjs/rpx": "^0.11.54",
@@ -885,6 +888,16 @@
       "devDependencies": {
         "better-dx": "^0.2.42",
       },
+      "peerDependencies": {
+        "@stacksjs/database": "workspace:*",
+        "@stacksjs/queue": "workspace:*",
+        "@stacksjs/utils": "workspace:*",
+      },
+      "optionalPeers": [
+        "@stacksjs/database",
+        "@stacksjs/queue",
+        "@stacksjs/utils",
+      ],
     },
     "storage/framework/core/faker": {
       "name": "@stacksjs/faker",
@@ -953,6 +966,10 @@
     "storage/framework/core/health": {
       "name": "@stacksjs/health",
       "version": "0.75.792",
+      "dependencies": {
+        "@stacksjs/cache": "workspace:*",
+        "@stacksjs/database": "workspace:*",
+      },
       "devDependencies": {
         "@stacksjs/notifications": "workspace:*",
         "better-dx": "^0.2.42",
@@ -1253,6 +1270,8 @@
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/security": "workspace:*",
+        "@stacksjs/utils": "workspace:*",
       },
       "devDependencies": {
         "better-dx": "^0.2.42",
@@ -1343,6 +1362,7 @@
         "@stacksjs/config": "workspace:*",
         "@stacksjs/cron": "workspace:*",
         "@stacksjs/database": "workspace:*",
+        "@stacksjs/email": "workspace:*",
         "@stacksjs/env": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/logging": "workspace:*",
@@ -1366,6 +1386,7 @@
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/orm": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/query-builder": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
       },
@@ -1400,8 +1421,10 @@
       "dependencies": {
         "@stacksjs/auth": "workspace:*",
         "@stacksjs/bun-router": "^0.1.25",
+        "@stacksjs/cache": "workspace:*",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/events": "workspace:*",
+        "@stacksjs/feature-flags": "workspace:*",
         "@stacksjs/i18n": "workspace:*",
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/orm": "workspace:*",
@@ -1410,6 +1433,7 @@
         "@stacksjs/router": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/stx": "^0.2.983",
+        "@stacksjs/utils": "workspace:*",
         "bun-plugin-auto-imports": "^0.4.6",
       },
       "devDependencies": {
@@ -1576,7 +1600,10 @@
         "@stacksjs/email": "workspace:*",
         "@stacksjs/events": "workspace:*",
         "@stacksjs/hq": "workspace:*",
+        "@stacksjs/http": "workspace:*",
+        "@stacksjs/notifications": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/queue": "workspace:*",
         "@stacksjs/router": "workspace:*",
         "@stacksjs/server": "workspace:*",
         "@stacksjs/storage": "workspace:*",

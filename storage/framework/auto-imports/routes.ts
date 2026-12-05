@@ -15,6 +15,7 @@ export const routeNames = {
   'email.unsubscribe.oneclick': '/api/email/unsubscribe',
   'email.verify': '/verify-email/{id}/{token}',
   'feedback.store': '/api/feedback/{token}',
+  'newsletter.webhooks': '/api/newsletter/webhooks/{provider}',
 } as const
 
 // Every `route.redirect()` and `route.permanentRedirect()` on a page path. The

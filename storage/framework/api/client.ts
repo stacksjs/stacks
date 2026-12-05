@@ -172,10 +172,24 @@ export function createClient(config: ClientConfig) {
   return {
     config,
   /**
+   * GET /.well-known/jwks.json
+   */
+  getWellKnownJwksJson(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/.well-known/jwks.json", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /.well-known/oauth-authorization-server
    */
   getWellKnownOauthAuthorizationServer(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/.well-known/oauth-authorization-server", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /.well-known/openid-configuration
+   */
+  getWellKnownOpenidConfiguration(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/.well-known/openid-configuration", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -309,6 +323,20 @@ export function createClient(config: ClientConfig) {
    */
   getAnalyticsWeb(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/analytics/web", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/auth/impersonation/status
+   */
+  getAuthImpersonationStatus(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/auth/impersonation/status", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/auth/impersonation/stop
+   */
+  postAuthImpersonationStop(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/auth/impersonation/stop", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -3063,6 +3091,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/models/{slug}/export
+   */
+  getDashboardModelsSlugExport(input: { "slug": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/models/{slug}/export", input ?? {}, [{"name":"slug","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/models/{slug}/options
    */
   getDashboardModelsSlugOptions(input: { "slug": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3200,6 +3235,13 @@ export function createClient(config: ClientConfig) {
    */
   getDashboardOperationsAudit(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/dashboard/operations/audit", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/operations/audit/application
+   */
+  getDashboardOperationsAuditApplication(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/operations/audit/application", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -3875,6 +3917,27 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/forms/{uuid}/drafts
+   */
+  postFormsUuidDrafts(input: { "uuid": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/forms/{uuid}/drafts", input ?? {}, [{"name":"uuid","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/forms/{uuid}/drafts/resume
+   */
+  postFormsUuidDraftsResume(input: { "uuid": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/forms/{uuid}/drafts/resume", input ?? {}, [{"name":"uuid","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/forms/{uuid}/drafts/{token}
+   */
+  getFormsUuidDraftsToken(input: { "uuid": string; "token": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/forms/{uuid}/drafts/{token}", input ?? {}, [{"name":"uuid","in":"path","required":true},{"name":"token","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/forms/{uuid}/submissions
    */
   postFormsUuidSubmissions(input: { "uuid": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3977,6 +4040,13 @@ export function createClient(config: ClientConfig) {
    */
   getMonitoringErrorsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/monitoring/errors/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * newsletter.webhooks
+   */
+  newsletterWebhooks(input: { "provider": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/newsletter/webhooks/{provider}", input ?? {}, [{"name":"provider","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**

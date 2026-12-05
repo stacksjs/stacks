@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **409 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **443 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -18,6 +18,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `audit-log` | 3 |
 | `auth` | 4 |
 | `build` | 17 |
+| `cache` | 2 |
 | `cdn` | 1 |
 | `cloud` | 14 |
 | `cms` | 2 |
@@ -25,12 +26,12 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `comments` | 4 |
 | `commerce` | 3 |
 | `compliance` | 1 |
-| `config` | 1 |
+| `config` | 4 |
 | `configure` | 1 |
 | `core` | 1 |
 | `daemon` | 5 |
 | `dashboard` | 2 |
-| `db` | 8 |
+| `db` | 9 |
 | `deploy` | 2 |
 | `desktop` | 3 |
 | `dev` | 11 |
@@ -38,14 +39,15 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `docs` | 11 |
 | `domains` | 3 |
 | `email` | 7 |
-| `env` | 7 |
+| `env` | 8 |
+| `event` | 1 |
 | `extension` | 7 |
 | `feedback` | 3 |
 | `format` | 1 |
 | `forms` | 2 |
 | `gdpr` | 4 |
-| `general` | 57 |
-| `generate` | 20 |
+| `general` | 59 |
+| `generate` | 22 |
 | `hq` | 3 |
 | `inspire` | 1 |
 | `integrations` | 1 |
@@ -55,22 +57,24 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `link` | 1 |
 | `lint` | 1 |
 | `mail` | 13 |
-| `make` | 23 |
+| `make` | 34 |
 | `marketing` | 2 |
-| `migrate` | 6 |
+| `migrate` | 9 |
 | `model` | 2 |
 | `monitoring` | 2 |
+| `optimize` | 1 |
 | `package` | 1 |
 | `phone` | 4 |
 | `ports` | 2 |
 | `projects` | 5 |
 | `publish` | 8 |
-| `queue` | 21 |
+| `queue` | 23 |
 | `realtime` | 2 |
 | `release` | 12 |
 | `route` | 3 |
 | `scaffold` | 1 |
-| `schedule` | 8 |
+| `schedule` | 9 |
+| `schema` | 1 |
 | `search` | 5 |
 | `search-engine` | 2 |
 | `security` | 2 |
@@ -82,9 +86,11 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `sms` | 6 |
 | `socials` | 2 |
 | `stack` | 3 |
-| `storage` | 3 |
+| `storage` | 4 |
 | `stripe` | 1 |
+| `stub` | 1 |
 | `support` | 5 |
+| `telemetry` | 1 |
 | `test` | 5 |
 | `types` | 2 |
 | `unlink` | 1 |
@@ -348,6 +354,32 @@ Create a personal access client token
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `bench`
+
+Run a concurrent HTTP load and latency benchmark against a URL
+
+- Usage: `$ buddy bench <url>`
+- Namespace: none
+- Aliases: none
+- Arguments: `<url>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--requests` | Total number of requests to execute | value, required | `100` |
+| `--concurrency` | Number of concurrent workers | value, required | `10` |
+| `--method` | HTTP method (GET, POST, HEAD, etc.) | value, required | `"GET"` |
+| `--header` | Request header in "Name: Value" format (repeatable) | value, required | - |
+| `--timeout` | Per-request timeout in milliseconds | value, required | `10000` |
+| `--json` | Output benchmark results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy bench http://localhost:3000/up
+buddy bench http://localhost:3000/api/health --requests 200 --concurrency 20
+buddy bench http://localhost:3000/api/users --header "Authorization: Bearer tok" --json
+```
 
 ### `build`
 
@@ -645,6 +677,48 @@ Build Web Component library for npm/CDN distribution
 | `-w`, `--web-components` | Build your framework-agnostic web component library | boolean, optional | `true` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `cache:clear`
+
+Flush the application cache
+
+- Usage: `$ buddy cache:clear`
+- Namespace: `cache`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--store` | Target a specific cache store driver (memory, sqlite, lru, redis, singlestore, failover) | value, required | - |
+| `--json` | Output clear result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy cache:clear
+buddy cache:clear --store sqlite
+```
+
+### `cache:forget`
+
+Remove a specific item from the application cache
+
+- Usage: `$ buddy cache:forget <key>`
+- Namespace: `cache`
+- Aliases: none
+- Arguments: `<key>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--store` | Target a specific cache store driver (memory, sqlite, lru, redis, singlestore, failover) | value, required | - |
+| `--json` | Output forget result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy cache:forget homepage:hero
+buddy cache:forget user:42 --store redis
+```
 
 ### `cd`
 
@@ -1206,6 +1280,47 @@ buddy compliance:check --profile hipaa
 NODE_ENV=production buddy compliance:check --json
 ```
 
+### `config:cache`
+
+Create a compiled configuration cache file for faster loading
+
+- Usage: `$ buddy config:cache`
+- Namespace: `config`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--output` | Custom path to write the compiled configuration cache | value, required | - |
+| `--json` | Output cache result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy config:cache
+buddy config:cache --output storage/framework/cache/config.json
+```
+
+### `config:clear`
+
+Remove the compiled configuration cache file
+
+- Usage: `$ buddy config:clear`
+- Namespace: `config`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--path` | Custom path of the configuration cache file to remove | value, required | - |
+| `--json` | Output clear result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy config:clear
+```
+
 ### `config:migrate`
 
 Apply config-shape codemods for the latest Stacks version
@@ -1219,6 +1334,27 @@ Apply config-shape codemods for the latest Stacks version
 | --- | --- | --- | --- |
 | `--dry-run` | Preview changes without writing | boolean, optional | `false` |
 | `--only` | Run a single codemod by id | value, optional | `""` |
+
+### `config:show`
+
+Display live or cached application configuration (with secrets redacted)
+
+- Usage: `$ buddy config:show [section]`
+- Namespace: `config`
+- Aliases: none
+- Arguments: `[section]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output configuration as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy config:show
+buddy config:show app
+buddy config:show database.default --json
+```
 
 ### `configure`
 
@@ -1552,6 +1688,27 @@ Examples:
 ```bash
 buddy db:table users
 buddy db:table orders --json
+```
+
+### `db:wipe`
+
+Drop all tables (and optionally views) from the active database
+
+- Usage: `$ buddy db:wipe`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--drop-views` | Also drop database views | boolean, optional | `false` |
+| `--json` | Output wipe result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:wipe
+buddy db:wipe --drop-views --json
 ```
 
 ### `deploy`
@@ -2514,6 +2671,29 @@ buddy env:decrypt --file .env.production
 buddy env:decrypt "SECRET_*"
 ```
 
+### `env:diff`
+
+Compare .env against .env.example (key names and status only; never prints secret values)
+
+- Usage: `$ buddy env:diff`
+- Namespace: `env`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--example` | Path to the example env template | value, required | `".env.example"` |
+| `--env` | Path to the env file to compare | value, required | `".env"` |
+| `--json` | Output diff summary as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy env:diff
+buddy env:diff --example .env.example --env .env.staging
+buddy env:diff --json
+```
+
 ### `env:encrypt`
 
 Encrypt a value
@@ -2641,6 +2821,28 @@ buddy env:set SECRET value
 buddy env:set SECRET value --file .env.production
 buddy env:set SECRET value --plain
 buddy env:set SECRET --stdin --file .env.production
+```
+
+### `event:list`
+
+List all application events and their registered listeners
+
+- Usage: `$ buddy event:list`
+- Namespace: `event`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--event` | Filter listeners by event name | value, required | - |
+| `--json` | Output event listeners as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy event:list
+buddy event:list --event user:registered
+buddy event:list --json
 ```
 
 ### `extension:build`
@@ -3138,6 +3340,30 @@ Refresh database/types.d.ts for db.selectFrom autocomplete
 | `--framework` | Write the framework's own FrameworkSchema instead of the app's DatabaseSchema | boolean, optional | `false` |
 | `--dialect` | Raw column dialect: sqlite, mysql, or postgres | value, required | - |
 
+### `generate:docker`
+
+Generate production Dockerfile, docker-compose.yml, fly.toml, and railway.toml manifests
+
+- Usage: `$ buddy generate:docker`
+- Namespace: `generate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--target` | Target manifest(s): all, docker, compose, fly, or railway | value, required | `"all"` |
+| `--output` | Output directory for generated container files (default: project root) | value, required | - |
+| `--force` | Overwrite existing container manifest files | boolean, optional | `false` |
+| `--json` | Output generation summary as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy generate:docker
+buddy generate:docker --target fly --output ./deploy
+buddy generate:docker --force --json
+```
+
 ### `generate:entries`
 
 Generate your function & Component Library Entry Points
@@ -3274,6 +3500,27 @@ Review Buddy's generated changes and approve a local commit
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+
+### `generate:routes`
+
+Generate strongly-typed Wayfinder URL and form helpers from registered routes
+
+- Usage: `$ buddy generate:routes`
+- Namespace: `generate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--output` | Output file path for generated TypeScript route helpers (default: resources/functions/routes.ts) | value, required | - |
+| `--json` | Output generation summary as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy generate:routes
+buddy generate:routes --output resources/functions/routes.ts --json
+```
 
 ### `generate:types`
 
@@ -4012,6 +4259,26 @@ buddy make:auth
 buddy make:auth --api  // actions only, no pages
 ```
 
+### `make:cast`
+
+Create a new CastsAttributes value-object caster in app/Casts/
+
+- Usage: `$ buddy make:cast <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing cast file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:cast MoneyCast
+```
+
 ### `make:certificate`
 
 Create a new SSL Certificate
@@ -4025,6 +4292,26 @@ Examples:
 
 ```bash
 buddy make:certificate
+```
+
+### `make:channel`
+
+Create a new broadcasting channel authorizer in app/Broadcasting/
+
+- Usage: `$ buddy make:channel <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing channel file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:channel OrderChannel
 ```
 
 ### `make:command`
@@ -4067,6 +4354,28 @@ Create a new component
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `make:controller`
+
+Create a new controller class in app/Controllers/
+
+- Usage: `$ buddy make:controller <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--resource` | Generate full CRUD resource methods (index, create, store, show, edit, update, destroy) | boolean, optional | `false` |
+| `--api` | Generate API resource methods (index, store, show, update, destroy) | boolean, optional | `false` |
+| `--force` | Overwrite an existing controller file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:controller OrderController --api
+```
+
 ### `make:database`
 
 Create a new database
@@ -4081,6 +4390,69 @@ Create a new database
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `make:enum`
+
+Create a new backed TypeScript enum in app/Enums/
+
+- Usage: `$ buddy make:enum <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--backed` | Backing primitive type: string (default), int, or number | value, required | `"string"` |
+| `--force` | Overwrite an existing enum file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:enum OrderStatus
+buddy make:enum Priority --backed int
+```
+
+### `make:event`
+
+Create a new typed application event class in app/Events/
+
+- Usage: `$ buddy make:event <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing event file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:event OrderShipped
+```
+
+### `make:exception`
+
+Create a new custom HttpError exception class in app/Exceptions/
+
+- Usage: `$ buddy make:exception <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--status` | Default HTTP status code for this exception (default: 500) | value, required | `"500"` |
+| `--force` | Overwrite an existing exception file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:exception PaymentRequiredException --status 402
+```
 
 ### `make:factory`
 
@@ -4167,6 +4539,28 @@ Create a new language
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `make:listener`
+
+Create a new event listener in app/Listeners/
+
+- Usage: `$ buddy make:listener <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--event` | Event name this listener subscribes to | value, required | - |
+| `--queued` | Mark the listener with shouldQueue: true so it executes via @stacksjs/queue | boolean, optional | `false` |
+| `--force` | Overwrite an existing listener file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:listener SendOrderReceipt --event order:paid --queued
+```
 
 ### `make:mail`
 
@@ -4255,6 +4649,27 @@ Create a new notification
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `make:observer`
+
+Create a new model lifecycle observer in app/Observers/
+
+- Usage: `$ buddy make:observer <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--model` | Model name observed by this observer | value, required | - |
+| `--force` | Overwrite an existing observer file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:observer UserObserver --model User
+```
+
 ### `make:page`
 
 Create a new page
@@ -4332,6 +4747,46 @@ buddy make:resource PostResource --model=Post
 buddy make:resource PostCollection --collection
 ```
 
+### `make:rule`
+
+Create a new custom validation rule in app/Rules/
+
+- Usage: `$ buddy make:rule <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing rule file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:rule ValidSlug
+```
+
+### `make:seeder`
+
+Create a new database seeder class in database/seeders/
+
+- Usage: `$ buddy make:seeder <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--force` | Overwrite an existing seeder file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:seeder UserSeeder
+```
+
 ### `make:stack`
 
 Create a new stack
@@ -4346,6 +4801,28 @@ Create a new stack
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `make:test`
+
+Create a new Bun test file in tests/feature/ (or tests/unit/ with --unit)
+
+- Usage: `$ buddy make:test <name>`
+- Namespace: `make`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--unit` | Generate a unit test under tests/unit/ | boolean, optional | `false` |
+| `--force` | Overwrite an existing test file | boolean, optional | `false` |
+| `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:test CheckoutFlow
+buddy make:test PriceCalculator --unit
+```
 
 ### `make:view`
 
@@ -4494,6 +4971,28 @@ Port an existing project (Laravel, Rails) into a Stacks project
 | `--dry-run` | Show what would be translated without writing files | boolean, optional | `false` |
 | `--verbose` | Print the per-entry table after the summary | boolean, optional | `false` |
 
+### `migrate:refresh`
+
+Rollback and re-run migrations (optionally re-seeding)
+
+- Usage: `$ buddy migrate:refresh`
+- Namespace: `migrate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--step` | Number of migrations to rollback before re-running | value, required | - |
+| `--seed` | Run database seeders after refreshing migrations | boolean, optional | `false` |
+| `--json` | Output refresh results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy migrate:refresh
+buddy migrate:refresh --step 2 --seed
+```
+
 ### `migrate:regenerate`
 
 Rebuild database/migrations from your models for a given dialect
@@ -4509,6 +5008,49 @@ Rebuild database/migrations from your models for a given dialect
 | `-f`, `--force` | Regenerate even though the database already has migrations recorded | boolean, optional | `false` |
 | `--replace-unmarked` | Also delete migrations carrying no @generated marker (pre-marker corpora only) | boolean, optional | `false` |
 | `--only-existing-tables` | Rebuild exactly the tables already in the corpus, for changing dialect without adopting the framework schema | boolean, optional | `false` |
+
+### `migrate:reset`
+
+Rollback and reset all database migrations
+
+- Usage: `$ buddy migrate:reset`
+- Namespace: `migrate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output reset result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy migrate:reset
+```
+
+### `migrate:rollback`
+
+Rollback the last database migration batch (or N steps)
+
+- Usage: `$ buddy migrate:rollback`
+- Namespace: `migrate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--step` | Number of migrations to rollback | value, required | - |
+| `--batch` | Specific migration batch number to rollback | value, required | - |
+| `--pretend` | Dump the SQL queries that would be run without executing them | boolean, optional | `false` |
+| `--json` | Output rollback results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy migrate:rollback
+buddy migrate:rollback --step 2
+buddy migrate:rollback --batch 3 --pretend
+```
 
 ### `migrate:status`
 
@@ -4634,6 +5176,46 @@ Create a new Stacks project
 | `--ref` | Scaffold from an explicit Stacks tag, branch or commit | value, required | - |
 | `--provider` | Cloud provider for the scaffolded config/cloud.ts: hetzner, aws, ssh. Asked interactively when omitted; hetzner in a non-interactive shell | value, required | - |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `optimize`
+
+Cache configuration and routes for faster production boot
+
+- Usage: `$ buddy optimize`
+- Namespace: none
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output optimization results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy optimize
+buddy optimize --json
+```
+
+### `optimize:clear`
+
+Remove cached configuration, route, and compiled view files
+
+- Usage: `$ buddy optimize:clear`
+- Namespace: `optimize`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output cache-clear results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy optimize:clear
+buddy optimize:clear --json
+```
 
 ### `outdated`
 
@@ -5185,6 +5767,27 @@ Manually pause a queue (circuit-breaker)
 | `--for` | Pause duration in seconds (default 300) | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `queue:prune-batches`
+
+Prune stale entries from the job batches table
+
+- Usage: `$ buddy queue:prune-batches`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--hours` | Number of hours to retain finished batches (default: 24) | value, required | `"24"` |
+| `--json` | Output prune result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy queue:prune-batches
+buddy queue:prune-batches --hours 48 --json
+```
+
 ### `queue:prune-failed`
 
 Prune stale entries from the failed jobs table
@@ -5219,6 +5822,26 @@ List quarantined jobs (or --add a manual quarantine)
 | --- | --- | --- | --- |
 | `--add` | Manually quarantine a job class | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `queue:restart`
+
+Signal all running queue workers to gracefully restart after their current job
+
+- Usage: `$ buddy queue:restart`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output restart signal metadata as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy queue:restart
+buddy queue:restart --json
+```
 
 ### `queue:resume`
 
@@ -5743,6 +6366,26 @@ buddy schedule:github status nightly
 buddy schedule:github alerts nightly --expires-on 2027-01-01 --from alerts@example.com --to ops@example.com
 ```
 
+### `schedule:interrupt`
+
+Signal a running scheduler daemon to stop gracefully after in-flight tasks finish
+
+- Usage: `$ buddy schedule:interrupt`
+- Namespace: `schedule`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output interrupt signal metadata as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy schedule:interrupt
+buddy schedule:interrupt --json
+```
+
 ### `schedule:list`
 
 List all registered scheduled tasks with their next run time
@@ -5816,6 +6459,28 @@ Examples:
 buddy schedule:test
 buddy schedule:test nightly-cleanup
 buddy schedule:test nightly-cleanup --json
+```
+
+### `schema:dump`
+
+Dump the active database schema to a deterministic SQL file
+
+- Usage: `$ buddy schema:dump`
+- Namespace: `schema`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--output` | Custom output path for the schema SQL dump | value, required | - |
+| `--prune` | Delete recorded migration files after dumping the schema | boolean, optional | `false` |
+| `--json` | Output schema dump metadata as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy schema:dump
+buddy schema:dump --output database/schema/sqlite-schema.sql --prune
 ```
 
 ### `screenshot`
@@ -6019,6 +6684,7 @@ Seed your database
 | `--only` | Comma-separated list of models to seed | value, optional | `""` |
 | `--except` | Comma-separated list of models to skip | value, optional | `""` |
 | `--only-seeders` | Comma-separated list of application seeder classes to run | value, optional | `""` |
+| `--class` | Alias for --only-seeders: comma-separated list of application seeder classes to run | value, optional | `""` |
 | `--tag` | Comma-separated list of seeder tags to run (e.g. deploy) | value, optional | `""` |
 | `--except-seeders` | Comma-separated list of application seeder classes to skip | value, optional | `""` |
 | `--skip-models` | Skip model-factory seeding | boolean, optional | `false` |
@@ -6502,6 +7168,30 @@ List the storage archives that have been taken
 | --- | --- | --- | --- |
 | `--out` | Where the archives are (default: storage/backups/storage) | value, optional | - |
 
+### `storage:link`
+
+Create a symbolic link from public/storage to storage/app/public
+
+- Usage: `$ buddy storage:link`
+- Namespace: `storage`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--target` | Target directory to link to (default: storage/app/public) | value, required | - |
+| `--link` | Symbolic link location (default: public/storage) | value, required | - |
+| `--force` | Replace an existing link or path | boolean, optional | `false` |
+| `--json` | Output link result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy storage:link
+buddy storage:link --force
+buddy storage:link --target storage/uploads --link public/uploads
+```
+
 ### `storage:restore`
 
 Restore a storage disk from an archive
@@ -6536,6 +7226,29 @@ Set up Stripe products in the dashboard
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--dry-run` | Report the products that would be created or updated, and write nothing to Stripe | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `stub:publish`
+
+Publish customizable code-generator stub templates into stubs/
+
+- Usage: `$ buddy stub:publish`
+- Namespace: `stub`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--output` | Directory to publish stub templates into (default: stubs) | value, required | - |
+| `--force` | Overwrite any existing stub files | boolean, optional | `false` |
+| `--json` | Output publish result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy stub:publish
+buddy stub:publish --force
+buddy stub:publish --output resources/stubs
+```
 
 ### `support:doctor`
 
@@ -6654,6 +7367,7 @@ Manage telemetry settings
 | `--enable` | Enable telemetry | boolean, optional | - |
 | `--disable` | Disable telemetry | boolean, optional | - |
 | `--status` | Show telemetry status | boolean, optional | - |
+| `--json` | Output telemetry status as JSON | boolean, optional | `false` |
 
 Examples:
 
@@ -6661,6 +7375,26 @@ Examples:
 buddy telemetry --status
 buddy telemetry --enable
 buddy telemetry --disable
+```
+
+### `telemetry:status`
+
+Show persisted telemetry preference and privacy status
+
+- Usage: `$ buddy telemetry:status`
+- Namespace: `telemetry`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output telemetry status as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy telemetry:status
+buddy telemetry:status --json
 ```
 
 ### `test`

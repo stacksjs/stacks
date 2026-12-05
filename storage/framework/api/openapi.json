@@ -1,10 +1,231 @@
 {
-  "openapi": "3.0.0",
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
   "info": {
     "title": "Stacks API",
     "version": "1.0.0"
   },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current server"
+    }
+  ],
+  "tags": [
+    {
+      "name": " Stacks"
+    },
+    {
+      "name": ".Well Known"
+    },
+    {
+      "name": "Ai"
+    },
+    {
+      "name": "Analytics"
+    },
+    {
+      "name": "Auth"
+    },
+    {
+      "name": "Cart"
+    },
+    {
+      "name": "Checkout"
+    },
+    {
+      "name": "Cms"
+    },
+    {
+      "name": "Commerce"
+    },
+    {
+      "name": "Contact"
+    },
+    {
+      "name": "Dashboard"
+    },
+    {
+      "name": "Data"
+    },
+    {
+      "name": "Delivery"
+    },
+    {
+      "name": "Deployments"
+    },
+    {
+      "name": "Disable Two Factor"
+    },
+    {
+      "name": "Email"
+    },
+    {
+      "name": "Enable Two Factor"
+    },
+    {
+      "name": "Feedback"
+    },
+    {
+      "name": "Forms"
+    },
+    {
+      "name": "Generate Authentication Options"
+    },
+    {
+      "name": "Generate Registration Options"
+    },
+    {
+      "name": "Generate Two Factor Secret"
+    },
+    {
+      "name": "Hello"
+    },
+    {
+      "name": "Infrastructure"
+    },
+    {
+      "name": "Jobs"
+    },
+    {
+      "name": "Library"
+    },
+    {
+      "name": "Locale"
+    },
+    {
+      "name": "Login"
+    },
+    {
+      "name": "Logout"
+    },
+    {
+      "name": "Logout All"
+    },
+    {
+      "name": "Marketing"
+    },
+    {
+      "name": "Me"
+    },
+    {
+      "name": "Models"
+    },
+    {
+      "name": "Monitoring"
+    },
+    {
+      "name": "Newsletter"
+    },
+    {
+      "name": "Notifications"
+    },
+    {
+      "name": "Oauth"
+    },
+    {
+      "name": "Orders"
+    },
+    {
+      "name": "Password"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "Queries"
+    },
+    {
+      "name": "Queue"
+    },
+    {
+      "name": "Queues"
+    },
+    {
+      "name": "Realtime"
+    },
+    {
+      "name": "Referrals"
+    },
+    {
+      "name": "Register"
+    },
+    {
+      "name": "Releases"
+    },
+    {
+      "name": "Reviews"
+    },
+    {
+      "name": "Robots.Txt"
+    },
+    {
+      "name": "Serverless"
+    },
+    {
+      "name": "Settings"
+    },
+    {
+      "name": "Sitemap.Xml"
+    },
+    {
+      "name": "Team Invitation Links"
+    },
+    {
+      "name": "Team Invitations"
+    },
+    {
+      "name": "Teams"
+    },
+    {
+      "name": "Two Factor"
+    },
+    {
+      "name": "Verify Authentication"
+    },
+    {
+      "name": "Verify Email"
+    },
+    {
+      "name": "Verify Registration"
+    },
+    {
+      "name": "Verify Two Factor Login"
+    },
+    {
+      "name": "Webhooks"
+    }
+  ],
   "paths": {
+    "/.well-known/jwks.json": {
+      "get": {
+        "summary": "/.well-known/jwks.json",
+        "operationId": "get___well_known_jwks_json",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          ".Well Known"
+        ],
+        "security": []
+      }
+    },
     "/.well-known/oauth-authorization-server": {
       "get": {
         "summary": "/.well-known/oauth-authorization-server",
@@ -28,6 +249,38 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          ".Well Known"
+        ],
+        "security": []
+      }
+    },
+    "/.well-known/openid-configuration": {
+      "get": {
+        "summary": "/.well-known/openid-configuration",
+        "operationId": "get___well_known_openid_configuration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          ".Well Known"
+        ],
         "security": []
       }
     },
@@ -63,6 +316,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          " Stacks"
+        ],
         "security": []
       },
       "post": {
@@ -96,6 +352,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          " Stacks"
+        ],
         "security": []
       }
     },
@@ -122,6 +381,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          " Stacks"
+        ],
         "security": []
       }
     },
@@ -157,6 +419,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          " Stacks"
+        ],
         "security": []
       }
     },
@@ -192,6 +457,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          " Stacks"
+        ],
         "security": []
       }
     },
@@ -221,6 +489,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Ai"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -245,6 +516,9 @@
                 "required": [
                   "question"
                 ]
+              },
+              "example": {
+                "question": "example"
               }
             }
           }
@@ -277,6 +551,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Ai"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -313,6 +590,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Ai"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -337,6 +617,9 @@
                 "required": [
                   "text"
                 ]
+              },
+              "example": {
+                "text": "example"
               }
             }
           }
@@ -369,6 +652,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -405,6 +691,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -441,6 +730,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -477,6 +769,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -513,6 +808,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -549,6 +847,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -585,6 +886,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -621,6 +925,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -657,6 +964,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -693,6 +1003,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -729,6 +1042,87 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/impersonation/status": {
+      "get": {
+        "summary": "/api/auth/impersonation/status",
+        "operationId": "get__api_auth_impersonation_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/impersonation/stop": {
+      "post": {
+        "summary": "/api/auth/impersonation/stop",
+        "operationId": "post__api_auth_impersonation_stop",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -762,6 +1156,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cart"
+        ],
         "security": []
       }
     },
@@ -788,6 +1185,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cart"
+        ],
         "security": []
       }
     },
@@ -814,6 +1214,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cart"
+        ],
         "security": []
       }
     },
@@ -840,6 +1243,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cart"
+        ],
         "security": []
       }
     },
@@ -866,6 +1272,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Checkout"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -882,6 +1291,9 @@
                 "required": [
                   "email"
                 ]
+              },
+              "example": {
+                "email": "user@example.com"
               }
             }
           }
@@ -911,6 +1323,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Checkout"
+        ],
         "security": []
       }
     },
@@ -937,6 +1352,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Checkout"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -946,19 +1364,24 @@
                 "type": "object",
                 "properties": {
                   "shipping_name": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   },
                   "shipping_address": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   },
                   "shipping_city": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   },
                   "shipping_state": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   },
                   "shipping_zip": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   }
                 },
                 "required": [
@@ -968,6 +1391,13 @@
                   "shipping_state",
                   "shipping_zip"
                 ]
+              },
+              "example": {
+                "shipping_name": "example",
+                "shipping_address": "example",
+                "shipping_city": "example",
+                "shipping_state": "example",
+                "shipping_zip": "example"
               }
             }
           }
@@ -1000,6 +1430,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1034,6 +1467,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1079,6 +1515,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1122,6 +1561,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1165,6 +1607,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1201,6 +1646,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1235,6 +1683,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1280,6 +1731,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1323,6 +1777,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1366,6 +1823,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1402,6 +1862,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1436,6 +1899,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1481,6 +1947,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1524,6 +1993,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1567,6 +2039,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1603,6 +2078,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1639,6 +2117,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1673,6 +2154,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1718,6 +2202,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1761,6 +2248,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1804,6 +2294,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1840,6 +2333,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1874,6 +2370,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1919,6 +2418,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -1962,6 +2464,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2005,6 +2510,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2041,6 +2549,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2075,6 +2586,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2111,6 +2625,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2156,6 +2673,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2199,6 +2719,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2242,6 +2765,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2287,6 +2813,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2323,6 +2852,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2357,6 +2889,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2402,6 +2937,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2445,6 +2983,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2488,6 +3029,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2524,6 +3068,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2558,6 +3105,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2594,6 +3144,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2639,6 +3192,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2682,6 +3238,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2725,6 +3284,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2761,6 +3323,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2797,6 +3362,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2833,6 +3401,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2867,6 +3438,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2912,6 +3486,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2955,6 +3532,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -2998,6 +3578,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3034,6 +3617,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3070,6 +3656,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3104,6 +3693,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3149,6 +3741,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3192,6 +3787,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3235,6 +3833,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3271,6 +3872,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3305,6 +3909,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3341,6 +3948,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3375,6 +3985,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3420,6 +4033,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3463,6 +4079,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3506,6 +4125,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3542,6 +4164,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3576,6 +4201,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3612,6 +4240,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3646,6 +4277,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3691,6 +4325,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3734,6 +4371,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3777,6 +4417,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3813,6 +4456,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3847,6 +4493,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3892,6 +4541,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3935,6 +4587,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -3978,6 +4633,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4014,6 +4672,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4048,6 +4709,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4093,6 +4757,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4136,6 +4803,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4179,6 +4849,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4224,6 +4897,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4267,6 +4943,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4310,6 +4989,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4355,6 +5037,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4391,6 +5076,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4425,6 +5113,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4470,6 +5161,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4513,6 +5207,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4556,6 +5253,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4592,6 +5292,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4626,6 +5329,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4671,6 +5377,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4714,6 +5423,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4757,6 +5469,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4793,6 +5508,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4827,6 +5545,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4872,6 +5593,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4915,6 +5639,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4958,6 +5685,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4994,6 +5724,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5028,6 +5761,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5073,6 +5809,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5116,6 +5855,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5159,6 +5901,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5195,6 +5940,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5229,6 +5977,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5274,6 +6025,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5317,6 +6071,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5360,6 +6117,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5396,6 +6156,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5430,6 +6193,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5466,6 +6232,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5502,6 +6271,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5538,6 +6310,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5574,6 +6349,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5619,6 +6397,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5662,6 +6443,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5705,6 +6489,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5741,6 +6528,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5775,6 +6565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5811,6 +6604,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5856,6 +6652,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5899,6 +6698,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5942,6 +6744,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Commerce"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -5975,6 +6780,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Contact"
+        ],
         "security": []
       }
     },
@@ -6007,6 +6815,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6046,6 +6857,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6085,6 +6899,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6124,6 +6941,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6157,6 +6977,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": []
       }
     },
@@ -6189,6 +7012,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6226,6 +7052,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6274,6 +7103,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6320,6 +7152,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6359,6 +7194,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6398,6 +7236,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6435,6 +7276,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6483,6 +7327,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6529,6 +7376,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6575,6 +7425,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6614,6 +7467,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6651,6 +7507,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6690,6 +7549,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6729,6 +7591,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6766,6 +7631,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6814,6 +7682,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6870,6 +7741,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6934,6 +7808,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -6973,6 +7850,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7012,6 +7892,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7051,6 +7934,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7090,6 +7976,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7138,6 +8027,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7184,6 +8076,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7223,6 +8118,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7260,6 +8158,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7308,6 +8209,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7354,6 +8258,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7393,6 +8300,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7430,6 +8340,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7469,6 +8382,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7517,6 +8433,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7563,6 +8482,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7602,6 +8524,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7639,6 +8564,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7687,6 +8615,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7733,6 +8664,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7779,6 +8713,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7818,6 +8755,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7857,6 +8797,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7894,6 +8837,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7933,6 +8879,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -7981,6 +8930,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8027,6 +8979,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8066,6 +9021,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8105,6 +9063,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8142,6 +9103,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8190,6 +9154,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8236,6 +9203,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8282,6 +9252,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8321,6 +9294,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8358,6 +9334,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8406,6 +9385,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8452,6 +9434,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8498,6 +9483,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8537,6 +9525,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8574,6 +9565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8622,6 +9616,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8668,6 +9665,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8707,6 +9707,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8744,6 +9747,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8783,6 +9789,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8831,6 +9840,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8877,6 +9889,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8916,6 +9931,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8955,6 +9973,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -8992,6 +10013,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9040,6 +10064,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9086,6 +10113,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9132,6 +10162,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9171,6 +10204,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9208,6 +10244,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9256,6 +10295,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9302,6 +10344,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9341,6 +10386,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9378,6 +10426,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9417,6 +10468,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9456,6 +10510,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9504,6 +10561,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9550,6 +10610,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9589,6 +10652,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9628,6 +10694,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9676,6 +10745,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9715,6 +10787,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9754,6 +10829,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9793,6 +10871,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9832,6 +10913,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9869,6 +10953,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9917,6 +11004,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -9963,6 +11053,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10002,6 +11095,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10041,6 +11137,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10089,6 +11188,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10128,6 +11230,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10167,6 +11272,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10204,6 +11312,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10243,6 +11354,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10291,6 +11405,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10337,6 +11454,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10383,6 +11503,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10422,6 +11545,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10470,6 +11596,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10516,6 +11645,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10555,6 +11687,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10592,6 +11727,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10640,6 +11778,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10686,6 +11827,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10732,6 +11876,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10771,6 +11918,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10808,6 +11958,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10856,6 +12009,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10902,6 +12058,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10948,6 +12107,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -10987,6 +12149,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11024,6 +12189,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11072,6 +12240,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11118,6 +12289,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11164,6 +12338,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11203,6 +12380,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11242,6 +12422,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11279,6 +12462,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11327,6 +12513,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11373,6 +12562,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11421,6 +12613,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11460,6 +12655,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11497,6 +12695,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11545,6 +12746,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11591,6 +12795,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11639,6 +12846,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11678,6 +12888,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11715,6 +12928,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11763,6 +12979,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11809,6 +13028,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11855,6 +13077,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11894,6 +13119,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11931,6 +13159,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -11979,6 +13210,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12025,6 +13259,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12064,6 +13301,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12101,6 +13341,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12149,6 +13392,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12195,6 +13441,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12234,6 +13483,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12271,6 +13523,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12319,6 +13574,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12365,6 +13623,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12404,6 +13665,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12443,6 +13707,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12482,6 +13749,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12521,6 +13791,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12560,6 +13833,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12599,6 +13875,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12636,6 +13915,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12675,6 +13957,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12714,6 +13999,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12753,6 +14041,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12792,6 +14083,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12831,6 +14125,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12870,6 +14167,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12909,6 +14209,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12946,6 +14249,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -12985,6 +14291,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13033,6 +14342,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13072,6 +14384,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13111,6 +14426,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13150,6 +14468,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13198,6 +14519,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13237,6 +14561,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13285,6 +14612,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13331,6 +14661,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13387,6 +14720,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13426,6 +14762,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13463,6 +14802,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13502,6 +14844,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13541,6 +14886,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13575,6 +14923,11 @@
                   "subject",
                   "body"
                 ]
+              },
+              "example": {
+                "to": "user@example.com",
+                "subject": "example",
+                "body": "example"
               }
             }
           }
@@ -13610,6 +14963,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13649,6 +15005,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13688,6 +15047,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13725,6 +15087,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13764,6 +15129,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13801,6 +15169,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13840,6 +15211,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13877,6 +15251,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13914,6 +15291,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13953,6 +15333,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -13992,6 +15375,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14031,6 +15417,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14070,6 +15459,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14109,6 +15501,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14148,6 +15543,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14187,6 +15585,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14226,6 +15627,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14265,6 +15669,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14304,6 +15711,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14343,6 +15753,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14382,6 +15795,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14421,6 +15837,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14469,6 +15888,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14517,6 +15939,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14556,6 +15981,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14593,6 +16021,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14632,6 +16063,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14680,6 +16114,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14726,6 +16163,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14772,6 +16212,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14811,6 +16254,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14850,6 +16296,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14898,6 +16347,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14944,6 +16396,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -14990,6 +16445,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15038,6 +16496,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15086,6 +16547,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15134,6 +16598,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15173,6 +16640,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15212,6 +16682,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15260,6 +16733,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15306,6 +16782,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15354,6 +16833,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15400,6 +16882,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15439,6 +16924,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15487,6 +16975,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15533,6 +17024,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15572,6 +17066,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15611,6 +17108,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15648,6 +17148,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15687,6 +17190,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15726,6 +17232,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15763,6 +17272,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15802,6 +17314,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15841,6 +17356,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15880,6 +17398,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15917,6 +17438,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15956,6 +17480,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -15995,6 +17522,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16034,6 +17564,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16073,6 +17606,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16112,6 +17648,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16149,6 +17688,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16197,6 +17739,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16243,6 +17788,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16291,6 +17839,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16339,6 +17890,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16387,6 +17941,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16426,6 +17983,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16463,6 +18023,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16511,6 +18074,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16557,6 +18123,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16596,6 +18165,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16633,6 +18205,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16681,6 +18256,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16727,6 +18305,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16766,6 +18347,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16830,6 +18414,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16878,6 +18465,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16924,6 +18514,60 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/dashboard/models/{slug}/export": {
+      "get": {
+        "summary": "/api/dashboard/models/{slug}/export",
+        "operationId": "get__api_dashboard_models__slug__export",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "403": {
+            "description": "Forbidden: the credentials are valid but do not allow this."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -16972,6 +18616,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17020,6 +18667,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17076,6 +18726,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17130,6 +18783,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17186,6 +18842,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17242,6 +18901,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17281,6 +18943,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17318,6 +18983,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17357,6 +19025,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17396,6 +19067,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17435,6 +19109,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17474,6 +19151,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17513,6 +19193,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17552,6 +19235,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17600,6 +19286,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17639,6 +19328,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17678,6 +19370,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17717,6 +19412,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17765,6 +19463,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17804,6 +19505,51 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/dashboard/operations/audit/application": {
+      "get": {
+        "summary": "/api/dashboard/operations/audit/application",
+        "operationId": "get__api_dashboard_operations_audit_application",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "403": {
+            "description": "Forbidden: the credentials are valid but do not allow this."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17843,6 +19589,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17891,6 +19640,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17930,6 +19682,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -17978,6 +19733,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18017,6 +19775,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18056,6 +19817,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18095,6 +19859,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18134,6 +19901,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18173,6 +19943,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18221,6 +19994,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18269,6 +20045,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18317,6 +20096,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18365,6 +20147,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18404,6 +20189,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18452,6 +20240,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18491,6 +20282,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18530,6 +20324,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18578,6 +20375,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18626,6 +20426,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18665,6 +20468,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18702,6 +20508,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18750,6 +20559,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18796,6 +20608,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18835,6 +20650,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18872,6 +20690,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18920,6 +20741,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -18966,6 +20790,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19012,6 +20839,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19051,6 +20881,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19099,6 +20932,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19138,6 +20974,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19177,6 +21016,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19216,6 +21058,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19255,6 +21100,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19292,6 +21140,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19340,6 +21191,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19379,6 +21233,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19416,6 +21273,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19464,6 +21324,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19512,6 +21375,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19558,6 +21424,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19597,6 +21466,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19645,6 +21517,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19691,6 +21566,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19730,6 +21608,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19769,6 +21650,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19808,6 +21692,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19847,6 +21734,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19886,6 +21776,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19934,6 +21827,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -19982,6 +21878,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20030,6 +21929,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20078,6 +21980,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20117,6 +22022,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20156,6 +22064,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20195,6 +22106,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20234,6 +22148,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20282,6 +22199,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20330,6 +22250,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20369,6 +22292,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20408,6 +22334,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20456,6 +22385,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20499,6 +22431,9 @@
             "description": "The local preference file could not be read."
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20543,6 +22478,9 @@
             "description": "The local preference file could not be written."
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20559,7 +22497,8 @@
                 "type": "object",
                 "properties": {
                   "order": {
-                    "type": "object"
+                    "type": "object",
+                    "properties": {}
                   },
                   "scope": {
                     "type": "string",
@@ -20571,6 +22510,10 @@
                   "order",
                   "scope"
                 ]
+              },
+              "example": {
+                "order": {},
+                "scope": "examplexxxxxxxxxxxxxxxxxxxxxxxxx"
               }
             }
           }
@@ -20606,6 +22549,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20645,6 +22591,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20684,6 +22633,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20723,6 +22675,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20762,6 +22717,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20799,6 +22757,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20847,6 +22808,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20895,6 +22859,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -20951,6 +22918,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21007,6 +22977,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21063,6 +23036,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21117,6 +23093,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21165,6 +23144,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21204,6 +23186,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21252,6 +23237,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21291,6 +23279,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21328,6 +23319,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21376,6 +23370,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21424,6 +23421,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21472,6 +23472,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21520,6 +23523,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21559,6 +23565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21595,6 +23604,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Data"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21631,6 +23643,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Data"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21667,6 +23682,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Data"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21703,6 +23721,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Data"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -21736,6 +23757,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Email"
+        ],
         "security": []
       }
     },
@@ -21762,6 +23786,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Email"
+        ],
         "security": []
       }
     },
@@ -21788,6 +23815,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Email"
+        ],
         "security": []
       },
       "post": {
@@ -21812,6 +23842,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Email"
+        ],
         "security": []
       }
     },
@@ -21847,6 +23880,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Feedback"
+        ],
         "security": []
       }
     },
@@ -21882,6 +23918,131 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Forms"
+        ],
+        "security": []
+      }
+    },
+    "/api/forms/{uuid}/drafts": {
+      "post": {
+        "summary": "/api/forms/{uuid}/drafts",
+        "operationId": "post__api_forms__uuid__drafts",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Forms"
+        ],
+        "security": []
+      }
+    },
+    "/api/forms/{uuid}/drafts/resume": {
+      "post": {
+        "summary": "/api/forms/{uuid}/drafts/resume",
+        "operationId": "post__api_forms__uuid__drafts_resume",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Forms"
+        ],
+        "security": []
+      }
+    },
+    "/api/forms/{uuid}/drafts/{token}": {
+      "get": {
+        "summary": "/api/forms/{uuid}/drafts/{token}",
+        "operationId": "get__api_forms__uuid__drafts__token_",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Forms"
+        ],
         "security": []
       }
     },
@@ -21917,6 +24078,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Forms"
+        ],
         "security": []
       }
     },
@@ -21952,6 +24116,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Forms"
+        ],
         "security": []
       }
     },
@@ -21978,6 +24145,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Hello"
+        ],
         "security": []
       }
     },
@@ -22007,6 +24177,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Marketing"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22043,6 +24216,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Marketing"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22079,6 +24255,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Marketing"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22115,6 +24294,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22149,6 +24331,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22185,6 +24370,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22221,6 +24409,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22257,6 +24448,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22293,6 +24487,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22329,6 +24526,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22365,6 +24565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22410,6 +24613,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Monitoring"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22418,6 +24624,44 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/api/newsletter/webhooks/{provider}": {
+      "post": {
+        "summary": "newsletter.webhooks",
+        "operationId": "newsletter.webhooks",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Newsletter"
+        ],
+        "security": []
       }
     },
     "/api/notifications/dashboard": {
@@ -22446,6 +24690,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Notifications"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22482,6 +24729,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Notifications"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22518,6 +24768,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Notifications"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22554,6 +24807,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Notifications"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22587,6 +24843,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Orders"
+        ],
         "security": []
       }
     },
@@ -22613,6 +24872,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Orders"
+        ],
         "security": []
       }
     },
@@ -22642,6 +24904,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22678,6 +24943,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22714,6 +24982,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22750,6 +25021,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22786,6 +25060,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22822,6 +25099,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22858,6 +25138,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22903,6 +25186,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queries"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -22936,6 +25222,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Reviews"
+        ],
         "security": []
       }
     },
@@ -22965,6 +25254,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Serverless"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23001,6 +25293,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Settings"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23035,6 +25330,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Settings"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23077,6 +25375,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Team Invitation Links"
+        ],
         "security": []
       }
     },
@@ -23115,6 +25416,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Team Invitations"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23160,6 +25464,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23213,6 +25520,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23266,6 +25576,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23311,6 +25624,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23364,6 +25680,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23415,6 +25734,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23460,6 +25782,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23505,6 +25830,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23550,6 +25878,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Teams"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23586,6 +25917,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23619,6 +25953,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -23635,6 +25972,9 @@
                 "required": [
                   "email"
                 ]
+              },
+              "example": {
+                "email": "user@example.com"
               }
             }
           }
@@ -23664,6 +26004,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -23681,6 +26024,9 @@
                 "required": [
                   "token"
                 ]
+              },
+              "example": {
+                "token": "examplexxxxxxxxx"
               }
             }
           }
@@ -23713,6 +26059,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23747,6 +26096,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23792,6 +26144,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23837,6 +26192,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23882,6 +26240,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23918,6 +26279,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23963,6 +26327,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -23999,6 +26366,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24032,6 +26402,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": []
       }
     },
@@ -24058,6 +26431,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": []
       }
     },
@@ -24087,6 +26463,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24123,6 +26502,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24159,6 +26541,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24204,6 +26589,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24247,6 +26635,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24280,6 +26671,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": []
       }
     },
@@ -24309,6 +26703,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24345,6 +26742,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24390,6 +26790,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Auth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24426,6 +26829,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24460,6 +26866,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24505,6 +26914,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24548,6 +26960,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24591,6 +27006,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24627,6 +27045,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24661,6 +27082,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24706,6 +27130,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24749,6 +27176,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24792,6 +27222,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24828,6 +27261,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24862,6 +27298,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24907,6 +27346,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24950,6 +27392,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -24993,6 +27438,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25029,6 +27477,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25065,6 +27516,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25101,6 +27555,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25135,6 +27592,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25180,6 +27640,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25223,6 +27686,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25259,6 +27725,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25293,6 +27762,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25338,6 +27810,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25381,6 +27856,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25424,6 +27902,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25469,6 +27950,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25505,6 +27989,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25539,6 +28026,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25584,6 +28074,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25627,6 +28120,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25670,6 +28166,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Cms"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25706,6 +28205,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25742,6 +28244,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25778,6 +28283,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25814,6 +28322,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25850,6 +28361,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25886,6 +28400,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25922,6 +28439,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25958,6 +28478,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -25994,6 +28517,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26030,6 +28556,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26066,6 +28595,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26102,6 +28634,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26138,6 +28673,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26174,6 +28712,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26210,6 +28751,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26246,6 +28790,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26282,6 +28829,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26318,6 +28868,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26354,6 +28907,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26390,6 +28946,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26426,6 +28985,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26462,6 +29024,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26498,6 +29063,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26534,6 +29102,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Dashboard"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26570,6 +29141,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Delivery"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26615,6 +29189,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Delivery"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26660,6 +29237,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Delivery"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26705,6 +29285,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Delivery"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26750,6 +29333,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Delivery"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26786,6 +29372,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26820,6 +29409,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26856,6 +29448,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26892,6 +29487,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26928,6 +29526,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -26964,6 +29565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27000,6 +29604,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27034,6 +29641,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27070,6 +29680,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Deployments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27106,6 +29719,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Disable Two Factor"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27129,6 +29745,9 @@
                 "required": [
                   "password"
                 ]
+              },
+              "example": {
+                "password": "example"
               }
             }
           }
@@ -27161,6 +29780,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Email"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27197,6 +29819,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Enable Two Factor"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27221,6 +29846,9 @@
                 "required": [
                   "code"
                 ]
+              },
+              "example": {
+                "code": "exampl"
               }
             }
           }
@@ -27250,6 +29878,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Generate Authentication Options"
+        ],
         "security": []
       }
     },
@@ -27279,6 +29910,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Generate Registration Options"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27315,6 +29949,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Generate Two Factor Secret"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27351,6 +29988,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27387,6 +30027,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27423,6 +30066,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27459,6 +30105,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27495,6 +30144,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27531,6 +30183,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27567,6 +30222,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27603,6 +30261,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Infrastructure"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27639,6 +30300,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Jobs"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27675,6 +30339,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Jobs"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27720,6 +30387,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Jobs"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27756,6 +30426,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27790,6 +30463,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27826,6 +30502,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27862,6 +30541,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27898,6 +30580,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27934,6 +30619,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -27968,6 +30656,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28004,6 +30695,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28040,6 +30734,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28076,6 +30773,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28112,6 +30812,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28148,6 +30851,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Library"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28190,6 +30896,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Locale"
+        ],
         "security": []
       }
     },
@@ -28216,6 +30925,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Login"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -28238,6 +30950,10 @@
                   "email",
                   "password"
                 ]
+              },
+              "example": {
+                "email": "user@example.com",
+                "password": "example"
               }
             }
           }
@@ -28270,6 +30986,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Logout"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28306,6 +31025,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Logout All"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28342,6 +31064,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Me"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28378,6 +31103,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Me"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28414,6 +31142,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Models"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28450,6 +31181,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Models"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28486,6 +31220,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Models"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28519,6 +31256,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Oauth"
+        ],
         "security": []
       },
       "post": {
@@ -28546,6 +31286,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Oauth"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28579,6 +31322,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Oauth"
+        ],
         "security": []
       }
     },
@@ -28605,6 +31351,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Oauth"
+        ],
         "security": []
       }
     },
@@ -28631,6 +31380,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Oauth"
+        ],
         "security": []
       }
     },
@@ -28657,6 +31409,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Password"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -28673,6 +31428,9 @@
                 "required": [
                   "email"
                 ]
+              },
+              "example": {
+                "email": "user@example.com"
               }
             }
           }
@@ -28702,6 +31460,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Password"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -28729,6 +31490,11 @@
                   "token",
                   "password"
                 ]
+              },
+              "example": {
+                "email": "user@example.com",
+                "token": "example",
+                "password": "examplex"
               }
             }
           }
@@ -28758,6 +31524,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Password"
+        ],
         "security": []
       }
     },
@@ -28796,6 +31565,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28841,6 +31613,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28886,6 +31661,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28931,6 +31709,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -28976,6 +31757,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29021,6 +31805,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29066,6 +31853,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29111,6 +31901,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29156,6 +31949,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29201,6 +31997,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29246,6 +32045,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29291,6 +32093,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29336,6 +32141,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29381,6 +32189,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29426,6 +32237,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29471,6 +32285,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29516,6 +32333,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29561,6 +32381,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29606,6 +32429,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29651,6 +32477,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29696,6 +32525,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Payments"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29732,6 +32564,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queue"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29768,6 +32603,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queue"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29804,6 +32642,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queue"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29840,6 +32681,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Queues"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29876,6 +32720,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Realtime"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29912,6 +32759,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Realtime"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29948,6 +32798,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Referrals"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -29984,6 +32837,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Referrals"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30017,6 +32873,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Register"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -30045,6 +32904,11 @@
                   "password",
                   "name"
                 ]
+              },
+              "example": {
+                "email": "user@example.com",
+                "password": "examplex",
+                "name": "example"
               }
             }
           }
@@ -30077,6 +32941,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Releases"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30113,6 +32980,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Releases"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30146,6 +33016,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Robots.Txt"
+        ],
         "security": []
       }
     },
@@ -30172,6 +33045,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Sitemap.Xml"
+        ],
         "security": []
       }
     },
@@ -30201,6 +33077,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Two Factor"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30237,6 +33116,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Two Factor"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30261,6 +33143,9 @@
                 "required": [
                   "code"
                 ]
+              },
+              "example": {
+                "code": "example"
               }
             }
           }
@@ -30290,6 +33175,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Verify Authentication"
+        ],
         "security": []
       }
     },
@@ -30333,6 +33221,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Verify Email"
+        ],
         "security": []
       }
     },
@@ -30362,6 +33253,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Verify Registration"
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -30395,6 +33289,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Verify Two Factor Login"
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -30417,6 +33314,10 @@
                   "challenge_token",
                   "code"
                 ]
+              },
+              "example": {
+                "challenge_token": "example",
+                "code": "example"
               }
             }
           }
@@ -30446,6 +33347,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Webhooks"
+        ],
         "security": []
       }
     },
@@ -30472,6 +33376,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Webhooks"
+        ],
         "security": []
       }
     },
@@ -30498,6 +33405,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Webhooks"
+        ],
         "security": []
       }
     },
@@ -30524,6 +33434,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Webhooks"
+        ],
         "security": []
       }
     },
@@ -30550,6 +33463,9 @@
             "description": "Server error"
           }
         },
+        "tags": [
+          "Webhooks"
+        ],
         "security": []
       }
     }

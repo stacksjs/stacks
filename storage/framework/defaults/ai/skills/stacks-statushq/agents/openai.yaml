@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks StatusHQ"
+  short_description: "StatusHQ uptime monitoring, route sync, cron heartbeats, and usage APIs."
+policy:
+  allow_implicit_invocation: false

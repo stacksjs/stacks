@@ -65,8 +65,8 @@ is a driver you cannot select.
 | `sync` | **supported** | inline | - | `jobs.test.ts` |
 | `database` | **supported** | worker-and-embedded-sqlite | - | `integration.test.ts`<br>`failure-path-correctness.test.ts` |
 | `redis` | **supported** | worker-and-redis | redis 8.8.0 | `redis-contract.test.ts` |
-| `sqs` | **unsupported** | managed-service | - | none retained |
-| `memory` | **unsupported** | in-process | - | none retained |
+| `sqs` | **partial** | managed-service | - | `laravel-parity.test.ts` |
+| `memory` | **supported** | in-process | - | `laravel-parity.test.ts` |
 | `beanstalkd` | **unsupported** | client-server | - | none retained |
 
 **Limitations**
@@ -74,8 +74,8 @@ is a driver you cannot select.
 - **`sync`** - Not durable.
 - **`database`** - Other SQL providers require their own provider evidence.
 - **`redis`** - The retained contract covers queue persistence operations; horizontal scaling and distributed-lock extensions require separate evidence.
-- **`sqs`** - Configuration shape is reserved; dispatch fails loudly.
-- **`memory`** - Reserved driver name; dispatch fails loudly.
+- **`sqs`** - CI validates AWS SigV4 signing and SQS JSON 1.0 requests against an injectable transport without a live AWS SQS queue.
+- **`memory`** - Not persistent and not shared across processes.
 - **`beanstalkd`** - Reserved driver name; dispatch fails loudly.
 
 ### Cache
@@ -87,6 +87,7 @@ is a driver you cannot select.
 | `sqlite` | **supported** | embedded | - | `sqlite-cache.test.ts`<br>`sqlite-concurrent-open.test.ts`<br>`tag-index-processes.test.ts` |
 | `redis` | **supported** | client-server | redis 8.8.0 | `redis-contract.test.ts`<br>`redis-config-connection.test.ts`<br>`redis-namespaces.test.ts` |
 | `singlestore` | **experimental** | client-server | - | none retained |
+| `failover` | **supported** | in-process | - | `flexible-memo-failover.test.ts` |
 
 **Limitations**
 
@@ -95,6 +96,7 @@ is a driver you cannot select.
 - **`sqlite`** - Values must be JSON-serializable. Retain the SQLite file across deploys. Stampede protection is process-local; this is not a distributed cache.
 - **`redis`** - The retained contract covers core cache and TTL operations, a connection built from host and port, and namespace isolation from the queue and realtime; TLS/authenticated deployments require separate provider evidence.
 - **`singlestore`** - No dedicated CI service matrix.
+- **`failover`** - Durability and cross-process sharing depend on the underlying configured stores.
 
 ### Storage
 
@@ -105,6 +107,8 @@ is a driver you cannot select.
 | `s3` | **partial** | managed-object-storage | - | `s3-presigned-post.test.ts`<br>`s3-roundtrip.test.ts` |
 | `bun` | **partial** | local-filesystem | - | `bunAdapter.test.ts` |
 | `azure` | **partial** | managed-object-storage | - | `azure-adapter.test.ts`<br>`azure-signing.test.ts` |
+| `gcs` | **partial** | managed-object-storage | - | `storage-features.test.ts` |
+| `sftp` | **partial** | client-server | - | `storage-features.test.ts` |
 
 **Limitations**
 
@@ -114,6 +118,8 @@ is a driver you cannot select.
 - **`azure`** - CI covers Shared Key and service-SAS signing plus request construction, not a live container round trip.
 - **`azure`** - Visibility is a container property on Azure, so changeVisibility() refuses rather than silently doing nothing; a per-object grant is signedUrl().
 - **`azure`** - ensureConfiguredBuckets provisions S3 buckets only, so the container must exist before the disk is used.
+- **`gcs`** - CI covers OAuth2/V4 signing and REST request construction against an injectable fetch transport, not a live GCS bucket.
+- **`sftp`** - CI validates the adapter contract against an injectable transport without a live SSH/SFTP server round trip.
 
 ### Mail
 
@@ -128,6 +134,8 @@ is a driver you cannot select.
 | `mailtrap` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `commshq` | **partial** | managed-service | - | `commshq-driver.test.ts` |
 | `stacks-mail` | **experimental** | managed-service | - | none retained |
+| `failover` | **supported** | in-process | - | `email-features.test.ts` |
+| `round-robin` | **supported** | in-process | - | `email-features.test.ts` |
 
 **Limitations**
 
@@ -141,6 +149,8 @@ is a driver you cannot select.
 - **`commshq`** - CI validates the request against a stand-in for CommsHQ without a live delivery assertion.
 - **`commshq`** - Attachments are refused: use the smtp driver for a message that carries one.
 - **`stacks-mail`** - CI does not yet run a live Stacks Mail delivery assertion.
+- **`failover`** - Delivery semantics depend on the underlying configured mail drivers.
+- **`round-robin`** - Rotation state is per-process and delivery semantics depend on the underlying configured mail drivers.
 
 ### Realtime
 

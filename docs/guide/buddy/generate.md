@@ -408,12 +408,12 @@ Ensure routes are properly annotated:
 
 ```typescript
 // Annotate your API routes
-/**
- * @openapi
- * /api/users:
- *   get:
- *     summary: List users
- */
+/*
+@openapi
+/api/users:
+  get:
+    summary: List users
+*/
 ```
 
 ## Best Practices

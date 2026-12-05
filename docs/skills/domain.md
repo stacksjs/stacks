@@ -9,7 +9,7 @@ Commerce, payments, CMS, dashboard and i18n.
 Whole product surfaces the framework ships ready to use, each with its own
 models, actions, routes and dashboard views.
 
-14 skills.
+16 skills.
 
 | Skill | What it is for |
 |---|---|
@@ -26,6 +26,7 @@ models, actions, routes and dashboard views.
 | [BugHQ](/skills/domain/bughq) | configuring, connecting, or querying BugHQ error monitoring, issue triage, and production telemetry. |
 | [CommsHQ](/skills/domain/commshq) | configuring, connecting, or sending transactional and audience emails through CommsHQ or the self-hosted Stacks Mail Server. |
 | [LogHQ](/skills/domain/loghq) | configuring, connecting, or querying LogHQ structured log aggregation and dashboard log views. |
+| [StatusHQ](/skills/domain/statushq) | configuring, connecting, or syncing StatusHQ uptime monitoring, route health checks, and cron heartbeats. |
 | [Licensing](/skills/domain/licensing) | selling software licenses: issuing a key from a payment webhook, device activations, team seats, refund revocation, the signed offline token, and the desktop license client. |
 | [Support](/skills/domain/support) | connecting an application to HQ.support, issuing customer sessions, creating support conversations, forwarding customer events, or controlling its stx messenger. |
 

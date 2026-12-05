@@ -1,6 +1,6 @@
 ---
 name: stacks-actions
-description: Use for Stacks server actions - app/Actions/, useApi CRUD, 810 default framework actions, and registration. Covers @stacksjs/actions.
+description: Use for Stacks server actions - app/Actions/, useApi CRUD, 823 default framework actions, and registration. Covers @stacksjs/actions.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
