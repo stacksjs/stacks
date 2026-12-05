@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.794...v0.75.795)
+
+## 🐛 Bug Fixes
+
+- **storage**: accept only the canonical spelling of a signed token's signature ([e2ffca6](https://github.com/stacksjs/stacks/commit/e2ffca6)) _(by Chris Breuer)_
+- **database**: migrate:fresh drops every table, not only the models' ([4819779](https://github.com/stacksjs/stacks/commit/4819779)) _(by Chris Breuer)_
+- **testing**: send an isolated test run's queries to its throwaway database ([4b332eb](https://github.com/stacksjs/stacks/commit/4b332eb)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: count the database package's drop-all test in the native catalog ([6ee5d93](https://github.com/stacksjs/stacks/commit/6ee5d93)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.793...v0.75.794)
 
 ## 🐛 Bug Fixes
