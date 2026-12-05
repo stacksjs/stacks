@@ -2,21 +2,27 @@
 ;(globalThis as { __STACKS_BINARY_MODE__?: boolean }).__STACKS_BINARY_MODE__ = true
 
 // IMPORTANT: Import router package first to ensure it's initialized before routes
-import { reportStripeAvailability } from '@stacksjs/payments'
 import { appRouteRegistry, assertRouteMiddlewareResolvable, loadRoutes, serve } from '@stacksjs/router'
+import { reportStripeAvailability } from '@stacksjs/payments'
+import { log, report } from '@stacksjs/logging/runtime'
 import config from './config-production'
-import { injectGlobalAutoImports } from './imports'
-import { installProcessLifecycle, resolveServerTimeouts, type StoppableServer } from './lifecycle'
-import { serverRequestBodyOptions } from './request-body'
 
-let activeServer: StoppableServer | undefined
+// Process-level safety net (stacksjs/stacks#1933). Without these, an
+// async throw that escapes a request try/catch — a floating promise in
+// middleware, a timer callback — would crash the HTTP server with
+// nothing in storage/logs/. The queue worker already had these; the
+// HTTP entry did not. Route both through the shared report() chokepoint.
+process.on('unhandledRejection', (reason) => {
+  // Log and keep serving — a single rejected promise shouldn't take the
+  // whole API down (Laravel-equivalent behavior).
+  report(reason, { label: '[server] unhandledRejection' })
+})
 
-// Unified process-level safety net and graceful shutdown (SIGTERM, SIGINT,
-// unhandledRejection, uncaughtException). Drains in-flight requests, deferred
-// callbacks, router shutdown hooks, and logs before exit.
-installProcessLifecycle({
-  server: () => activeServer,
-  name: 'server',
+process.on('uncaughtException', (error) => {
+  // An uncaught exception leaves the runtime in an undefined state — log
+  // it, flush, then exit so a supervisor can restart cleanly.
+  report(error, { label: '[server] uncaughtException' })
+  void log.flush().finally(() => process.exit(1))
 })
 
 console.log('[START] Application starting...')
@@ -46,15 +52,8 @@ console.log('[START] Config loaded:', {
  * the route files the registry names are imported through `projectPath()` at
  * runtime regardless.
  */
-console.log('[START] Injecting global auto-imports...')
-injectGlobalAutoImports()
-  .catch((error) => {
-    console.warn('[START] Global auto-imports warning:', error instanceof Error ? error.message : String(error))
-  })
-  .then(() => {
-    console.log('[START] Loading routes from registry...')
-    return appRouteRegistry()
-  })
+console.log('[START] Loading routes from registry...')
+appRouteRegistry()
   .then(loadRoutes)
   .then(async () => {
     console.log('[START] Routes loaded successfully')
@@ -79,8 +78,7 @@ injectGlobalAutoImports()
         await import('../../orm/routes')
       }
       console.log('[START] ORM routes loaded successfully')
-    }
-    catch (ormError) {
+    } catch (ormError) {
       console.warn('[START] ORM routes skipped:', ormError instanceof Error ? ormError.message : String(ormError))
     }
 
@@ -92,8 +90,7 @@ injectGlobalAutoImports()
     try {
       await assertRouteMiddlewareResolvable()
       console.log('[START] Route middleware validated')
-    }
-    catch (middlewareError) {
+    } catch (middlewareError) {
       console.error('[START] FATAL: unresolvable route middleware - refusing to serve unprotected routes:', middlewareError instanceof Error ? middlewareError.message : String(middlewareError))
       process.exit(1)
     }
@@ -108,28 +105,32 @@ injectGlobalAutoImports()
 
     console.log('[START] Calling serve()...')
     try {
-      const serverCfg = config.server as {
-        port: number
-        host: string
-        maxRequestBodySize?: unknown
-        idleTimeout?: number
-        requestTimeout?: number
-        proxyTimeoutMs?: number
-      }
-      const timeouts = resolveServerTimeouts(serverCfg)
-      activeServer = await serve({
-        ...serverRequestBodyOptions(serverCfg.maxRequestBodySize),
-        idleTimeout: timeouts.idleTimeout,
+      const server = await serve({
         port: config.server.port,
         // `hostname`, which is what Bun's serve options declare. This passed
         // `host`, a key nothing reads, so `config.server.host` was discarded
         // and the server always bound to the default interface - and the cast
         // on the options object is what kept that quiet.
         hostname: config.server.host,
-      } as Parameters<typeof serve>[0]) as unknown as StoppableServer
-      console.log('[START] serve() called successfully')
-    }
-    catch (error) {
+      })
+      console.log('[START] serve() started successfully')
+
+      let shuttingDown = false
+      const shutdown = (signal: string) => {
+        if (shuttingDown)
+          return
+        shuttingDown = true
+        console.log(`[START] Received ${signal}, shutting down gracefully...`)
+        try {
+          if (server && typeof (server as { stop?: () => void }).stop === 'function')
+            (server as { stop: () => void }).stop()
+        }
+        catch {}
+        process.exit(0)
+      }
+      process.on('SIGTERM', () => shutdown('SIGTERM'))
+      process.on('SIGINT', () => shutdown('SIGINT'))
+    } catch (error) {
       console.error('[START] ERROR calling serve():', error)
       process.exit(1)
     }

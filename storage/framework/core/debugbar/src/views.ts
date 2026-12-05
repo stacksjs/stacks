@@ -1,6 +1,6 @@
 /**
  * The views process's half: collect each page render, put the bar on the
- * document, and serve `/__debugbar/`, `/__telescope`, and `/__pulse`.
+ * document, and serve `/__debugbar/`.
  *
  * Shaped as the two hooks `bun-plugin-stx/serve` offers, so both the dev
  * views server and `buddy serve` wire it the same way.

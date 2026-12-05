@@ -26,7 +26,7 @@ import { Buffer } from 'node:buffer'
 import { existsSync, lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
 import { log, report } from '@stacksjs/logging/runtime'
-import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
+import { runDeferredCallbacksFromScope, runWithDeferredScope } from './defer'
 import type { BindableModelLike, RouteModelContext, RouteModelResolution, RouteModelResolver } from './route-model-binding'
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
 import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
@@ -713,18 +713,9 @@ export interface StacksRouterConfig {
   requestContext?: boolean
 }
 
-export type ControllerClass = new (...args: any[]) => Record<string, any>
-export type ControllerReference = string | ControllerClass | Record<string, any>
-
 interface GroupOptions {
   prefix?: string
   middleware?: MiddlewareReference | MiddlewareReference[]
-  /** Domain pattern (e.g. `'{tenant}.example.com'` or `'api.example.com'`). */
-  domain?: string
-  /** Route name prefix applied to `.name(...)` inside the group (e.g. `'admin.'`). */
-  as?: string
-  /** Shared controller class, instance, or action prefix for routes in the group. */
-  controller?: ControllerReference
   /**
    * When `true`, every route registered inside the group forces a JSON
    * response regardless of content negotiation — `formatResult()` skips
@@ -741,18 +732,6 @@ interface GroupOptions {
    * `validationResponse` wins over both. See {@link ValidationResponder}.
    */
   validationResponse?: ValidationResponder
-}
-
-export type SingletonAction = 'show' | 'edit' | 'update' | 'create' | 'store' | 'destroy'
-
-export interface SingletonRouteOptions {
-  /** Also register `create` (for non-API) and `store` (`POST /<name>`). */
-  creatable?: boolean
-  /** Also register `destroy` (`DELETE /<name>`). */
-  destroyable?: boolean
-  only?: readonly SingletonAction[]
-  except?: readonly SingletonAction[]
-  middleware?: MiddlewareReference | MiddlewareReference[]
 }
 
 /**
@@ -945,26 +924,6 @@ export interface ChainableRoute {
    * Include soft-deleted models during route model binding resolution.
    */
   withTrashed: (enabled?: boolean) => ChainableRoute
-  /**
-   * Constrain one or more route parameters by regex (returns 404 on mismatch).
-   */
-  where: (param: string | Record<string, string | RegExp>, regex?: string | RegExp) => ChainableRoute
-  /** Constrain parameter(s) to digits (`^\d+$`). */
-  whereNumber: (param: string | string[]) => ChainableRoute
-  /** Constrain parameter(s) to ASCII letters (`^[A-Za-z]+$`). */
-  whereAlpha: (param: string | string[]) => ChainableRoute
-  /** Constrain parameter(s) to ASCII letters and digits (`^[A-Za-z0-9]+$`). */
-  whereAlphaNumeric: (param: string | string[]) => ChainableRoute
-  /** Constrain parameter(s) to standard UUID format. */
-  whereUuid: (param: string | string[]) => ChainableRoute
-  /** Constrain parameter(s) to Crockford Base32 ULID format. */
-  whereUlid: (param: string | string[]) => ChainableRoute
-  /** Constrain a parameter to an explicit allowlist of values. */
-  whereIn: (param: string, values: readonly (string | number)[]) => ChainableRoute
-  /** Per-route maximum request body size in bytes (returns 413 when exceeded). */
-  maxBodySize: (bytes: number) => ChainableRoute
-  /** Per-route handler execution deadline in milliseconds (returns 504 on timeout). */
-  timeout: (ms: number) => ChainableRoute
 }
 
 /** A route's own say in how it is monitored. `false` leaves it alone. */
@@ -1021,18 +980,6 @@ interface RouteRuntimeState {
   handlerKey?: string
   /** True when the route handler is an inline closure function. */
   isClosure?: boolean
-  /** Parameter regex constraints attached via `.where*()`. */
-  paramConstraints?: Record<string, RegExp>
-  /** Per-route max request body size in bytes (`.maxBodySize()`). */
-  maxBodySize?: number
-  /** Per-route handler timeout in milliseconds (`.timeout()`). */
-  timeoutMs?: number
-  /** Domain pattern (e.g. `{tenant}.example.com`) when registered via `route.domain()`. */
-  domain?: string
-  /** Precompiled domain regex for host matching. */
-  domainRegex?: RegExp
-  /** Domain parameter names in capture order. */
-  domainParams?: string[]
 }
 
 export interface RouterCacheIntrospection {

@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **397 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **409 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -30,7 +30,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `core` | 1 |
 | `daemon` | 5 |
 | `dashboard` | 2 |
-| `db` | 5 |
+| `db` | 8 |
 | `deploy` | 2 |
 | `desktop` | 3 |
 | `dev` | 11 |
@@ -44,7 +44,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `format` | 1 |
 | `forms` | 2 |
 | `gdpr` | 4 |
-| `general` | 55 |
+| `general` | 57 |
 | `generate` | 20 |
 | `hq` | 3 |
 | `inspire` | 1 |
@@ -58,18 +58,19 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `make` | 23 |
 | `marketing` | 2 |
 | `migrate` | 6 |
+| `model` | 2 |
 | `monitoring` | 2 |
 | `package` | 1 |
 | `phone` | 4 |
 | `ports` | 2 |
 | `projects` | 5 |
 | `publish` | 8 |
-| `queue` | 19 |
+| `queue` | 21 |
 | `realtime` | 2 |
 | `release` | 12 |
-| `route` | 1 |
+| `route` | 3 |
 | `scaffold` | 1 |
-| `schedule` | 7 |
+| `schedule` | 8 |
 | `search` | 5 |
 | `search-engine` | 2 |
 | `security` | 2 |
@@ -97,12 +98,25 @@ This reference is generated from Buddy's runtime command registry and currently 
 
 ### `about`
 
-Display diagnostic information about Stacks
+Display diagnostic information about your Stacks application
 
 - Usage: `$ buddy about`
 - Namespace: none
 - Aliases: none
 - Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--only` | Filter displayed sections (comma-separated: environment,drivers,cache) | value, optional | - |
+| `--json` | Output diagnostic information as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy about
+buddy about --only environment,drivers
+buddy about --json
+```
 
 ### `access:review`
 
@@ -1432,6 +1446,28 @@ Examples:
 buddy db:backups
 ```
 
+### `db:monitor`
+
+Monitor database connection status and active connection counts
+
+- Usage: `$ buddy db:monitor`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--databases` | Comma-separated database connection names to monitor | value, optional | - |
+| `--max` | Maximum allowed open connections before warning | value, optional | `"100"` |
+| `--json` | Output monitor report as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:monitor
+buddy db:monitor --databases sqlite,postgres --max 50
+```
+
 ### `db:restore`
 
 Restore the application database from a dump
@@ -1472,6 +1508,50 @@ Examples:
 
 ```bash
 buddy db:restore-test
+```
+
+### `db:show`
+
+Display information about the active database, version, connections, and tables
+
+- Usage: `$ buddy db:show`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--counts` | Include exact row counts for each table | boolean, optional | `false` |
+| `--connection` | Inspect a specific database connection | value, optional | - |
+| `--json` | Output database information as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:show
+buddy db:show --counts
+buddy db:show --json
+```
+
+### `db:table`
+
+Display detailed schema information (columns, indexes, foreign keys, row count) for a table
+
+- Usage: `$ buddy db:table <table>`
+- Namespace: `db`
+- Aliases: none
+- Arguments: `<table>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--connection` | Inspect a specific database connection | value, optional | - |
+| `--json` | Output table information as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:table users
+buddy db:table orders --json
 ```
 
 ### `deploy`
@@ -3250,6 +3330,29 @@ Generate web-types.json for IDEs
 | --- | --- | --- | --- |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `health`
+
+Run application health checks
+
+- Usage: `$ buddy health`
+- Namespace: none
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output health check report as JSON | boolean, optional | `false` |
+| `--only` | Comma-separated list of check names to run | value, optional | - |
+| `--timeout` | Per-check timeout in milliseconds | value, optional | - |
+
+Examples:
+
+```bash
+buddy health
+buddy health --json
+buddy health --only database,cache,memory
+```
+
 ### `hq:connect`
 
 Connect this app to HQ services (BugHQ and LogHQ by default) and write their keys to .env
@@ -4289,6 +4392,28 @@ Deactivate the marketing feature bundle
 | `--force` | Delete the marketing scaffolding even where you have edited it. Without this, changed files are kept. | boolean, optional | - |
 | `--dry-run` | Say what marketing:uninstall would change, and change nothing. | boolean, optional | `false` |
 
+### `mcp`
+
+Start the local Stacks development MCP server over stdio
+
+- Usage: `$ buddy mcp`
+- Namespace: none
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--list-tools` | Print all registered introspection tools and exit | boolean, optional | `false` |
+| `--json` | Output tool listing as JSON (with --list-tools) | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy mcp
+buddy mcp --list-tools
+buddy mcp --list-tools --json
+```
+
 ### `migrate`
 
 Migrates your database
@@ -4411,6 +4536,51 @@ Pre-flight check + plan for switching DB_CONNECTION between sqlite / mysql / vit
 - Namespace: `migrate`
 - Aliases: none
 - Arguments: `<driver>`
+
+### `model:prune`
+
+Prune expired records from prunable models
+
+- Usage: `$ buddy model:prune`
+- Namespace: `model`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--model` | Comma-separated model names to prune | value, optional | - |
+| `--pretend` | Display the number of prunable records without deleting them | boolean, optional | `false` |
+| `--mass` | Use mass deletion instead of per-record pruning | boolean, optional | `false` |
+| `--chunk` | Number of records to process per chunk | value, optional | - |
+| `--json` | Output pruning results as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy model:prune
+buddy model:prune --model User,Session --pretend
+buddy model:prune --mass --chunk 500
+```
+
+### `model:show`
+
+Display detailed schema, attributes, casts, relationships, traits, scopes, and hooks for a model
+
+- Usage: `$ buddy model:show <model>`
+- Namespace: `model`
+- Aliases: none
+- Arguments: `<model>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output model information as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy model:show User
+buddy model:show Post --json
+```
 
 ### `monitoring:install`
 
@@ -4921,6 +5091,22 @@ Delete all failed jobs
 | `--force` | Force the operation without confirmation | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `queue:forget`
+
+Delete a failed queue job by ID or UUID
+
+- Usage: `$ buddy queue:forget <id>`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: `<id>`
+
+Examples:
+
+```bash
+buddy queue:forget 42
+buddy queue:forget 550e8400-e29b-41d4-a716-446655440000
+```
+
 ### `queue:inspect`
 
 Inspect a specific job
@@ -4998,6 +5184,27 @@ Manually pause a queue (circuit-breaker)
 | `-q`, `--queue` | Queue name to pause | value, optional | `false` |
 | `--for` | Pause duration in seconds (default 300) | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `queue:prune-failed`
+
+Prune stale entries from the failed jobs table
+
+- Usage: `$ buddy queue:prune-failed`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--hours` | Number of hours to retain failed jobs (0 prunes all) | value, optional | `"24"` |
+
+Examples:
+
+```bash
+buddy queue:prune-failed
+buddy queue:prune-failed --hours 48
+buddy queue:prune-failed --hours 0
+```
 
 ### `queue:quarantine`
 
@@ -5410,6 +5617,46 @@ Verify exact source gates, published archives and installed consumer checks
 | --- | --- | --- | --- |
 | `--output` | Save the successful verification receipt as JSON | value, required | - |
 
+### `route:cache`
+
+Compile and write the route manifest cache to disk
+
+- Usage: `$ buddy route:cache`
+- Namespace: `route`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--strict` | Fail if any route uses an unserializable inline closure handler | boolean, optional | `false` |
+| `--output` | Custom path to write the compiled route manifest | value, optional | - |
+
+Examples:
+
+```bash
+buddy route:cache
+buddy route:cache --strict
+```
+
+### `route:clear`
+
+Remove the compiled route cache file
+
+- Usage: `$ buddy route:clear`
+- Namespace: `route`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--path` | Custom path of the route cache file to clear | value, optional | - |
+
+Examples:
+
+```bash
+buddy route:clear
+```
+
 ### `route:list`
 
 List registered application routes
@@ -5548,6 +5795,28 @@ Show currently-held overlap locks (this-process only)
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--json` | Print machine-readable scheduler status | boolean, optional | `false` |
+
+### `schedule:test`
+
+Select and run a scheduled task immediately, displaying status, duration, and output
+
+- Usage: `$ buddy schedule:test [name]`
+- Namespace: `schedule`
+- Aliases: none
+- Arguments: `[name]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--in-process` | Run a background task in this process instead of spawning it (how the scheduler starts one) | boolean, optional | `false` |
+| `--json` | Output task execution result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy schedule:test
+buddy schedule:test nightly-cleanup
+buddy schedule:test nightly-cleanup --json
+```
 
 ### `screenshot`
 
@@ -6408,6 +6677,8 @@ Run your test suite
 | `-f`, `--feature` | Run your feature tests | boolean, optional | `false` |
 | `-u`, `--unit` | Run your unit tests | boolean, optional | `false` |
 | `--coverage` | Generate a test coverage report | boolean, optional | `false` |
+| `--parallel` | Run test files in parallel across worker processes with isolated databases | boolean, optional | `false` |
+| `--processes` | Number of parallel worker processes (with --parallel) | value, optional | - |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `true` |
 
@@ -6417,6 +6688,7 @@ Examples:
 buddy test
 buddy test tests/unit/auth.test.ts
 buddy test --coverage
+buddy test --parallel --processes 4
 buddy test storage/framework/core/scheduler/tests
 ```
 

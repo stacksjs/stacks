@@ -4,17 +4,15 @@
  *
  * - Runs each scheduled task inside isolated `Context.scope`,
  *   `runWithCacheMemoScope` (`@stacksjs/cache`), and `runWithFeatureCache`
- *   (`@stacksjs/feature-flags`) AsyncLocalStorage scopes synchronously so task
- *   bodies begin executing without introducing an extra microtask yield.
+ *   (`@stacksjs/feature-flags`) AsyncLocalStorage scopes.
  * - Emits live heartbeats via `recordScheduleHeartbeat` (`@stacksjs/health`)
  *   so `ScheduleCheck` observes active ticks and completions automatically.
  * - Records task executions into `Pulse.recordJob` (always, production-safe)
  *   and Telescope `recordScheduledTask` (when debugbar is active or enabled).
  *
- * All peer integrations are resolved lazily and guarded so environments
+ * All peer integrations are dynamically resolved and guarded so environments
  * without optional peers continue working cleanly.
  */
-import { createRequire } from 'node:module'
 
 type ScopeRunner = <T>(fn: () => T) => T
 
@@ -78,32 +76,41 @@ export interface ScheduledTaskObservabilityInput {
 }
 
 const passthroughScope: ScopeRunner = fn => fn()
-const localRequire = createRequire(import.meta.url)
 
-function tryRequireSync<T>(pkg: string): T | null {
-  try {
-    return localRequire(pkg) as T
-  }
-  catch {
-    return null
-  }
-}
-
-let resolvedScopes = false
-let contextModSync: ContextModule | null = null
-let cacheModSync: CacheModule | null = null
-let featureModSync: FeatureFlagsModule | null = null
-
+let contextPromise: Promise<ContextModule | null> | null = null
+let cachePromise: Promise<CacheModule | null> | null = null
+let featureFlagsPromise: Promise<FeatureFlagsModule | null> | null = null
 let healthPromise: Promise<HealthModule | null> | null = null
 let debugbarPromise: Promise<DebugbarModule | null> | null = null
 
-function ensureScopeModulesSync(): void {
-  if (resolvedScopes)
-    return
-  resolvedScopes = true
-  contextModSync = tryRequireSync<ContextModule>('@stacksjs/utils')
-  cacheModSync = tryRequireSync<CacheModule>('@stacksjs/cache')
-  featureModSync = tryRequireSync<FeatureFlagsModule>('@stacksjs/feature-flags')
+async function loadContext(): Promise<ContextModule | null> {
+  if (!contextPromise) {
+    const pkg = '@stacksjs/utils'
+    contextPromise = import(pkg)
+      .then(mod => mod as ContextModule)
+      .catch(() => null)
+  }
+  return contextPromise
+}
+
+async function loadCache(): Promise<CacheModule | null> {
+  if (!cachePromise) {
+    const pkg = '@stacksjs/cache'
+    cachePromise = import(pkg)
+      .then(mod => mod as CacheModule)
+      .catch(() => null)
+  }
+  return cachePromise
+}
+
+async function loadFeatureFlags(): Promise<FeatureFlagsModule | null> {
+  if (!featureFlagsPromise) {
+    const pkg = '@stacksjs/feature-flags'
+    featureFlagsPromise = import(pkg)
+      .then(mod => mod as FeatureFlagsModule)
+      .catch(() => null)
+  }
+  return featureFlagsPromise
 }
 
 async function loadHealth(): Promise<HealthModule | null> {
@@ -129,33 +136,36 @@ async function loadDebugbar(): Promise<DebugbarModule | null> {
 /**
  * Execute a scheduled task inside isolated `Context.scope`, cache-memo, and
  * feature-flag AsyncLocalStorage scopes so state never leaks between tasks or
- * concurrent runs. Executes synchronously without adding an extra microtask
- * before `fn()` begins.
+ * concurrent runs.
  */
-export function runInScheduledTaskScopes<T>(
+export async function runInScheduledTaskScopes<T>(
   meta: ScheduledTaskScopeMeta,
-  fn: () => T,
-): T {
-  ensureScopeModulesSync()
+  fn: () => Promise<T>,
+): Promise<T> {
+  const [contextMod, cacheMod, featureMod] = await Promise.all([
+    loadContext(),
+    loadCache(),
+    loadFeatureFlags(),
+  ])
 
-  const runMemo: ScopeRunner = typeof cacheModSync?.runWithCacheMemoScope === 'function'
-    ? cacheModSync.runWithCacheMemoScope
+  const runMemo: ScopeRunner = typeof cacheMod?.runWithCacheMemoScope === 'function'
+    ? cacheMod.runWithCacheMemoScope
     : passthroughScope
-  const runFeature: ScopeRunner = typeof featureModSync?.runWithFeatureCache === 'function'
-    ? featureModSync.runWithFeatureCache
+  const runFeature: ScopeRunner = typeof featureMod?.runWithFeatureCache === 'function'
+    ? featureMod.runWithFeatureCache
     : passthroughScope
 
-  const runInner = () => runMemo(() => runFeature(fn))
+  const runInner = () => runMemo(() => runFeature(() => fn()))
 
-  if (typeof contextModSync?.Context?.scope === 'function') {
+  if (typeof contextMod?.Context?.scope === 'function') {
     const initialData: Record<string, unknown> = {
       scheduler_task: meta.taskName,
       ...(meta.expression ? { scheduler_expression: meta.expression } : {}),
     }
-    return contextModSync.Context.scope(runInner, { data: initialData })
+    return await contextMod.Context.scope(runInner, { data: initialData })
   }
 
-  return runInner()
+  return await runInner()
 }
 
 /**

@@ -13,12 +13,10 @@ export {
 } from './client'
 export type {
   BeforeSendingHook,
-  CircuitBreakerLike,
   FakeCallback,
   FakeStubs,
   FakeStubValue,
   HttpAttachment,
-  HttpCircuitBreakerOptions,
   HttpInterceptor,
   MutableRequestContext,
   RecordedPredicate,

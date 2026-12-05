@@ -311,7 +311,9 @@ describe('buddy about', () => {
     })
 
     expect(info.environment.appName).toBe('AcmeApp')
-    expect(info.environment.stacksVersion).toBe('1.2.3')
+    // The fixture package.json is the app's; Stacks Version is the framework's own.
+    expect(info.environment.appVersion).toBe('1.2.3')
+    expect(info.environment.stacksVersion).not.toBe('unknown')
     expect(info.environment.debugMode).toBe(true)
     expect(info.drivers).toEqual({
       database: 'postgres',

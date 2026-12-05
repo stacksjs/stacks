@@ -73,115 +73,6 @@ export type FakeStubs = FakeCallback | Record<string, FakeStubValue>
 
 export type RecordedPredicate = (request: HttpRequest, response: HttpResponse) => boolean
 
-export interface CircuitBreakerLike {
-  execute: <T>(
-    fn: () => T | Promise<T>,
-    fallback?: (error: unknown) => T | Promise<T>,
-  ) => Promise<T>
-  state: () => string
-}
-
-export interface HttpCircuitBreakerOptions {
-  /** Named circuit breaker key in `CircuitBreaker.for(name, opts)` (omit for an isolated breaker). */
-  name?: string
-  /** Number of consecutive (or sliding-window) failures to open the circuit (default: 5). */
-  failureThreshold?: number
-  /** Duration in ms to keep the circuit open before probing in half-open state (default: 30_000). */
-  resetTimeoutMs?: number
-  /** Max probe calls (and required consecutive successes) in half-open state (default: 1). */
-  halfOpenMaxCalls?: number
-  /** Optional sliding time window in ms for counting failures in closed state. */
-  slidingWindowMs?: number
-  /** Jitter ratio in `[0, 1]` applied to `resetTimeoutMs`. */
-  jitterRatio?: number
-  /** Decide whether an HTTP response counts as a circuit failure (default: 5xx server errors). */
-  isFailureResponse?: (response: HttpResponse) => boolean
-  /** Decide whether a thrown error counts as a circuit failure (default: all non-StrayRequestException errors). */
-  isFailure?: (error: unknown) => boolean
-  /** Optional fallback producing a response when the circuit is open or a request fails. */
-  fallback?: (error: unknown, request: HttpRequest) => HttpResponse | Promise<HttpResponse>
-  /** Callback invoked on circuit state transitions. */
-  onStateChange?: (event: { name: string, from: string, to: string, reason: string, timestamp: number }) => void
-  /** Optional clock provider for deterministic tests. */
-  now?: () => number
-}
-
-interface UtilsCircuitBreakerModule {
-  CircuitBreaker: {
-    for: (name: string, options?: Record<string, unknown>) => CircuitBreakerLike
-  }
-  createCircuitBreaker: (options?: Record<string, unknown>) => CircuitBreakerLike
-  CircuitOpenError: new (breakerName: string, retryAfterMs: number, state?: string) => Error
-}
-
-interface PulseOutboundRecorder {
-  recordOutboundHttp: (input: { method: string, url: string, status: number, durationMs: number }) => void
-}
-
-let cachedCircuitUtilsPromise: Promise<UtilsCircuitBreakerModule | null> | undefined
-let cachedPulsePromise: Promise<PulseOutboundRecorder | null> | undefined
-
-function loadCircuitUtils(): Promise<UtilsCircuitBreakerModule | null> {
-  if (!cachedCircuitUtilsPromise) {
-    const spec = '@stacksjs/utils'
-    cachedCircuitUtilsPromise = import(spec)
-      .then((mod: Record<string, unknown>) => {
-        if (mod && typeof mod.createCircuitBreaker === 'function' && mod.CircuitBreaker)
-          return mod as unknown as UtilsCircuitBreakerModule
-        return null
-      })
-      .catch(() => null)
-  }
-  return cachedCircuitUtilsPromise
-}
-
-function loadPulseRecorder(): Promise<PulseOutboundRecorder | null> {
-  if (!cachedPulsePromise) {
-    const spec = '@stacksjs/debugbar'
-    cachedPulsePromise = import(spec)
-      .then((mod: Record<string, unknown>) => {
-        const pulse = mod?.Pulse as PulseOutboundRecorder | undefined
-        if (pulse && typeof pulse.recordOutboundHttp === 'function')
-          return pulse
-        return null
-      })
-      .catch(() => null)
-  }
-  return cachedPulsePromise
-}
-
-async function recordOutboundHttpTelemetry(
-  method: string,
-  url: string,
-  status: number,
-  durationMs: number,
-): Promise<void> {
-  try {
-    const pulse = await loadPulseRecorder()
-    pulse?.recordOutboundHttp({ method, url, status, durationMs })
-  }
-  catch {
-    // Telemetry must never break outbound HTTP calls.
-  }
-}
-
-class CircuitResponseFailure extends Error {
-  readonly response: HttpResponse
-
-  constructor(response: HttpResponse) {
-    super(`HTTP ${response.status()}`)
-    this.name = 'CircuitResponseFailure'
-    this.response = response
-  }
-}
-
-function isCircuitBreakerInstance(value: unknown): value is CircuitBreakerLike {
-  return value !== null
-    && typeof value === 'object'
-    && typeof (value as CircuitBreakerLike).execute === 'function'
-    && typeof (value as CircuitBreakerLike).state === 'function'
-}
-
 /**
  * Thrown by `response.throw()`, `response.throwIf()`, `response.throwUnless()`,
  * or after exhausting retries with `throwOnFail = true`.
@@ -901,10 +792,6 @@ export class PendingRequest {
   private _maxRedirects?: number
   private _sinkPath?: string
   private _retry?: RetryConfig
-  private _circuitBreaker?: {
-    instance?: CircuitBreakerLike
-    options: HttpCircuitBreakerOptions
-  }
   private _requestMiddleware: RequestMiddleware[] = []
   private _responseMiddleware: ResponseMiddleware[] = []
   private _beforeSending: BeforeSendingHook[] = []
@@ -1037,29 +924,6 @@ export class PendingRequest {
 
   beforeSending(fn: BeforeSendingHook): this {
     this._beforeSending.push(fn)
-    return this
-  }
-
-  withCircuitBreaker(
-    nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike,
-    options?: Omit<HttpCircuitBreakerOptions, 'name'>,
-  ): this {
-    if (isCircuitBreakerInstance(nameOrOptions)) {
-      this._circuitBreaker = {
-        instance: nameOrOptions,
-        options: options ?? {},
-      }
-      return this
-    }
-    if (typeof nameOrOptions === 'string') {
-      this._circuitBreaker = {
-        options: { ...options, name: nameOrOptions },
-      }
-      return this
-    }
-    this._circuitBreaker = {
-      options: { ...nameOrOptions },
-    }
     return this
   }
 
@@ -1312,148 +1176,69 @@ export class PendingRequest {
       attachments: this._attachments,
     })
 
-    const runAttempts = async (): Promise<HttpResponse> => {
-      const startedAt = performance.now()
-      const maxAttempts = this._retry ? this._retry.times : 1
-      let lastError: unknown
-      let lastResponse: HttpResponse | undefined
+    const maxAttempts = this._retry ? this._retry.times : 1
+    let lastError: unknown
+    let lastResponse: HttpResponse | undefined
 
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        lastError = undefined
-        lastResponse = undefined
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      lastError = undefined
+      lastResponse = undefined
 
-        try {
-          let response = await this.performSingleAttempt(httpRequest, serialized)
+      try {
+        let response = await this.performSingleAttempt(httpRequest, serialized)
 
-          for (const mw of this._responseMiddleware) {
-            const updated = await mw(response, httpRequest)
-            if (updated)
-              response = updated
-          }
-
-          lastResponse = response
-
-          if (!this._retry || attempt >= maxAttempts) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
-            if (this._retry && this._retry.throwOnFail && response.failed())
-              response.throw()
-            return response
-          }
-
-          const shouldRetry = this._retry.whenFn
-            ? await this._retry.whenFn(undefined, response, attempt)
-            : (response.serverError() || response.tooManyRequests())
-
-          if (!shouldRetry) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
-            if (this._retry.throwOnFail && response.failed())
-              response.throw()
-            return response
-          }
-
-          const delayMs = this.computeRetryDelay(attempt, undefined, response)
-          await sleep(delayMs)
+        for (const mw of this._responseMiddleware) {
+          const updated = await mw(response, httpRequest)
+          if (updated)
+            response = updated
         }
-        catch (error) {
-          // Never retry StrayRequestException
-          if (error instanceof StrayRequestException)
-            throw error
 
-          lastError = error
+        lastResponse = response
 
-          if (!this._retry || attempt >= maxAttempts) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
-            throw error
-          }
-
-          const shouldRetry = this._retry.whenFn
-            ? await this._retry.whenFn(error, undefined, attempt)
-            : true
-
-          if (!shouldRetry) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
-            throw error
-          }
-
-          const delayMs = this.computeRetryDelay(attempt, error, undefined)
-          await sleep(delayMs)
+        if (!this._retry || attempt >= maxAttempts) {
+          if (this._retry && this._retry.throwOnFail && response.failed())
+            response.throw()
+          return response
         }
-      }
 
-      if (lastError !== undefined)
-        throw lastError
-      return lastResponse!
-    }
+        const shouldRetry = this._retry.whenFn
+          ? await this._retry.whenFn(undefined, response, attempt)
+          : (response.serverError() || response.tooManyRequests())
 
-    if (!this._circuitBreaker)
-      return await runAttempts()
-
-    return await this.executeWithCircuitBreaker(httpRequest, runAttempts)
-  }
-
-  private async executeWithCircuitBreaker(
-    httpRequest: HttpRequest,
-    runAttempts: () => Promise<HttpResponse>,
-  ): Promise<HttpResponse> {
-    const cfg = this._circuitBreaker!
-    const opts = cfg.options
-    const isFailureResponse = opts.isFailureResponse ?? ((res: HttpResponse) => res.serverError())
-
-    let breaker = cfg.instance
-    if (!breaker) {
-      const utils = await loadCircuitUtils()
-      if (!utils)
-        throw new Error('Circuit breaker support requires `@stacksjs/utils`.')
-
-      const userIsFailure = opts.isFailure
-      const breakerOptions: Record<string, unknown> = {
-        failureThreshold: opts.failureThreshold,
-        resetTimeoutMs: opts.resetTimeoutMs,
-        halfOpenMaxCalls: opts.halfOpenMaxCalls,
-        slidingWindowMs: opts.slidingWindowMs,
-        jitterRatio: opts.jitterRatio,
-        onStateChange: opts.onStateChange,
-        now: opts.now,
-        isFailure: (error: unknown): boolean => {
-          if (error instanceof StrayRequestException)
-            return false
-          if (error instanceof CircuitResponseFailure)
-            return true
-          return userIsFailure ? userIsFailure(error) : true
-        },
-      }
-
-      if (opts.name) {
-        breaker = utils.CircuitBreaker.for(opts.name, breakerOptions)
-      }
-      else {
-        breaker = utils.createCircuitBreaker(breakerOptions)
-        cfg.instance = breaker
-      }
-    }
-
-    const fallback = opts.fallback
-      ? (error: unknown): HttpResponse | Promise<HttpResponse> => {
-          const normalizedError = error instanceof CircuitResponseFailure
-            ? new HttpRequestException(error.response)
-            : error
-          return opts.fallback!(normalizedError, httpRequest)
+        if (!shouldRetry) {
+          if (this._retry.throwOnFail && response.failed())
+            response.throw()
+          return response
         }
-      : undefined
 
-    try {
-      return await breaker.execute(async () => {
-        const response = await runAttempts()
-        if (isFailureResponse(response))
-          throw new CircuitResponseFailure(response)
-        return response
-      }, fallback)
+        const delayMs = this.computeRetryDelay(attempt, undefined, response)
+        await sleep(delayMs)
+      }
+      catch (error) {
+        // Never retry StrayRequestException
+        if (error instanceof StrayRequestException)
+          throw error
+
+        lastError = error
+
+        if (!this._retry || attempt >= maxAttempts)
+          throw error
+
+        const shouldRetry = this._retry.whenFn
+          ? await this._retry.whenFn(error, undefined, attempt)
+          : true
+
+        if (!shouldRetry)
+          throw error
+
+        const delayMs = this.computeRetryDelay(attempt, error, undefined)
+        await sleep(delayMs)
+      }
     }
-    catch (error) {
-      if (error instanceof CircuitResponseFailure)
-        return error.response
-      throw error
-    }
+
+    if (lastError !== undefined)
+      throw lastError
+    return lastResponse!
   }
 
   private computeRetryDelay(attempt: number, error: unknown, response?: HttpResponse): number {
@@ -1497,9 +1282,6 @@ export class Pool {
   acceptJson(): PendingRequest { return this.unnamed().acceptJson() }
   asJson(): PendingRequest { return this.unnamed().asJson() }
   asForm(): PendingRequest { return this.unnamed().asForm() }
-  withCircuitBreaker(nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike, options?: Omit<HttpCircuitBreakerOptions, 'name'>): PendingRequest {
-    return this.unnamed().withCircuitBreaker(nameOrOptions, options)
-  }
   get(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return this.unnamed().get(url, query) }
   head(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return this.unnamed().head(url, query) }
   post(url: string, data?: unknown): Promise<HttpResponse> { return this.unnamed().post(url, data) }
@@ -1560,12 +1342,6 @@ export class Http {
   static withRequestMiddleware(fn: RequestMiddleware): PendingRequest { return new PendingRequest().withRequestMiddleware(fn) }
   static withResponseMiddleware(fn: ResponseMiddleware): PendingRequest { return new PendingRequest().withResponseMiddleware(fn) }
   static beforeSending(fn: BeforeSendingHook): PendingRequest { return new PendingRequest().beforeSending(fn) }
-  static withCircuitBreaker(
-    nameOrOptions: string | HttpCircuitBreakerOptions | CircuitBreakerLike,
-    options?: Omit<HttpCircuitBreakerOptions, 'name'>,
-  ): PendingRequest {
-    return new PendingRequest().withCircuitBreaker(nameOrOptions, options)
-  }
 
   // --- Direct verbs ---
   static get(url: string, query?: Record<string, unknown>): Promise<HttpResponse> { return new PendingRequest().get(url, query) }

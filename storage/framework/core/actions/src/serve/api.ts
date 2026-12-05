@@ -118,7 +118,7 @@ reportStripeAvailability()
 // Safe to call unconditionally. It is idempotent, it collects failures and
 // warns rather than throwing, and it puts a per-package timeout on every import
 // so one slow module cannot hold up a boot.
-const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
+const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
 
 // Rebuild the barrels when the installed package set moved since they were
 // written (stacksjs/stacks#2445).
@@ -208,10 +208,8 @@ disableViewRouting(route.bunRouter)
 // opt in for Software Update restarts.
 const isDeployed = ['production', 'staging', 'development'].includes((process.env.APP_ENV || '').toLowerCase())
 const isManaged = process.env.STACKS_SERVE_WORKER === '1' && typeof process.send === 'function'
-const timeouts = resolveServerTimeouts(config.server)
 const server = await route.serve({
   ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
-  idleTimeout: timeouts.idleTimeout,
   port,
   hostname,
   reusePort: !relayPort && (isDeployed || isManaged),
@@ -233,17 +231,6 @@ function drain(): void {
   })
 }
 process.on('SIGTERM', drain)
-installProcessLifecycle({
-  name: 'api',
-  shutdownTimeoutMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
-  onShutdown: () => {
-    drain()
-  },
-  exit: (code) => {
-    if (code !== 0 || !draining)
-      process.exit(code)
-  },
-})
 if (relayPort)
   registerPeerSource(installServeRelayWorker(drain).wrap(server))
 

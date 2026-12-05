@@ -68,11 +68,6 @@ export type {
 export type { FrameworkSchema } from './framework-schema'
 export * from './utils'
 export * from './destructive-commands'
-export * from './pretend'
-export * from './slow-query'
-export * from './outbox'
-export * from './rollback'
-export * from './schema-dump'
 export * from './row-lock'
 export * from './named-connections'
 

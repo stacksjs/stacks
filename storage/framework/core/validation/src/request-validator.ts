@@ -206,69 +206,6 @@ export async function validate<T = Record<string, unknown>>(
     throw new HttpError(422, 'Validation failed', detail)
   }
 
-  // Run nested async validation rules (such as FileValidator.mime() / .clean())
-  // on nested object shapes and array elements that require inspecting bytes or
-  // calling scanners asynchronously.
-  const arrayElementSymbol = Symbol.for('stacks.validation.arrayElement')
-  const asyncErrors: Record<string, { message: string }[]> = Object.create(null)
-  const runAsyncRule = async (fieldPath: string, rule: unknown, value: unknown, isTopLevel: boolean): Promise<void> => {
-    if (value === undefined || value === null || !rule || typeof rule !== 'object')
-      return
-
-    if (!isTopLevel) {
-      const validateAsync = (rule as { validateAsync?: (val: unknown) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }).validateAsync
-      if (typeof validateAsync === 'function') {
-        const asyncResult = await validateAsync.call(rule, value)
-        if (!asyncResult.valid) {
-          asyncErrors[fieldPath] = asyncResult.errors ?? [{ message: 'is invalid' }]
-        }
-        return
-      }
-    }
-
-    const getShape = (rule as { getShape?: () => Record<string, unknown> }).getShape
-    if (typeof getShape === 'function' && typeof value === 'object' && !Array.isArray(value)) {
-      const shape = getShape.call(rule)
-      if (shape && typeof shape === 'object') {
-        for (const [childKey, childRule] of Object.entries(shape)) {
-          await runAsyncRule(`${fieldPath}.${childKey}`, childRule, (value as Record<string, unknown>)[childKey], false)
-        }
-      }
-      return
-    }
-
-    const elementRule = (rule as Record<symbol, unknown>)[arrayElementSymbol]
-    if (elementRule && Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        await runAsyncRule(`${fieldPath}.${i}`, elementRule, value[i], false)
-      }
-    }
-  }
-
-  for (const [field, rule] of Object.entries(ruleObject)) {
-    const value = (result.value as Record<string, unknown> | undefined)?.[field] ?? input[field]
-    await runAsyncRule(field, rule, value, true)
-  }
-
-  if (Object.keys(asyncErrors).length > 0) {
-    const { expandedRules, expandedMessages } = expandWildcardMessages(asyncErrors, ruleObject, messages)
-    applyFieldMessages(asyncErrors, expandedRules, expandedMessages, input)
-    applyAttributeLabels(asyncErrors, options.attributes)
-
-    const reported = Object.entries(asyncErrors).flatMap(([field, entries]) =>
-      entries.map(error => ({ field, message: error.message, value: valueAtPath(input, field) })),
-    )
-    reportError(reported, bagName)
-
-    const flatErrors = Object.fromEntries(
-      Object.entries(asyncErrors).map(([field, entries]) => [field, entries.map(error => error.message)]),
-    )
-    const detail: Record<string, unknown> = bagName !== 'default'
-      ? { errors: flatErrors, errorBag: bagName }
-      : { errors: flatErrors }
-    throw new HttpError(422, 'Validation failed', detail)
-  }
-
   return result.value as T
 }
 

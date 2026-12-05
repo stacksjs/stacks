@@ -3,10 +3,8 @@ import {
   getDatabaseDialect,
   hasReadReplicas,
   isInTransaction,
-  isPretending,
   markContextWrote,
   mutationCount,
-  recordPretendedQuery,
   shouldRouteCurrentReadToReplica,
   sqlDateTime,
 } from '@stacksjs/database/runtime'
@@ -67,11 +65,6 @@ export async function executeOrmSql(
   params: unknown[] = [],
   options: { readMode?: OrmReadMode } = {},
 ): Promise<Record<string, unknown>[]> {
-  if (isPretending()) {
-    recordPretendedQuery(sql, params)
-    return []
-  }
-
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
   const readMode = options.readMode ?? 'auto'
 
@@ -102,11 +95,6 @@ export async function executeOrmSql(
 }
 
 export async function executeOrmWrite(sql: string, params: unknown[] = []): Promise<number> {
-  if (isPretending()) {
-    recordPretendedQuery(sql, params)
-    return 0
-  }
-
   markContextWrote()
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
 
@@ -243,8 +231,6 @@ export interface ResolvedOrmRelation {
   ofManyAggregate?: 'max' | 'min'
   ofManyColumn?: string
   ofManyWhere?: (q: any) => any
-  // withDefault option on belongsTo / hasOne
-  withDefault?: boolean | Record<string, unknown> | ((related: any, parent: any) => any)
 }
 
 function relationNameMatches(declaredKey: string, modelName: string | undefined, requested: string): boolean {
@@ -487,7 +473,6 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       }
       const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || inferredFk || `${parentSnake}_id`
       const localKey = (typeof entry === 'object' && entry?.localKey) || pk
-      const withDefault = kind === 'hasOne' && typeof entry === 'object' ? entry?.withDefault : undefined
       return {
         name: key,
         type: kind,
@@ -496,7 +481,6 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
         relatedPrimaryKey: relatedPk,
         foreignKey,
         localKey,
-        ...(withDefault !== undefined ? { withDefault } : {}),
       }
     }
   }
@@ -522,7 +506,6 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       const relatedPk = relDef?.primaryKey ?? 'id'
       const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${snakeCase(modelName || key)}_id`
       const ownerKey = (typeof entry === 'object' && entry?.ownerKey) || relatedPk
-      const withDefault = typeof entry === 'object' ? entry?.withDefault : undefined
       return {
         name: key,
         type: 'belongsTo',
@@ -531,7 +514,6 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
         relatedPrimaryKey: relatedPk,
         foreignKey,
         localKey: ownerKey,
-        ...(withDefault !== undefined ? { withDefault } : {}),
       }
     }
   }
@@ -773,44 +755,6 @@ function hasLoadedRelation(instance: any, name: string): boolean {
 function getLoadedRelation(instance: any, name: string): any {
   const rels = instance?._relations
   return rels ? rels[name] : undefined
-}
-
-function buildDefaultRelation(
-  rel: ResolvedOrmRelation,
-  targetModel: any,
-  parent: any,
-): any {
-  const spec = rel.withDefault
-  if (!spec) return null
-
-  const makeInstance = (attrs: Record<string, unknown> = {}) => {
-    if (targetModel && typeof targetModel.make === 'function') {
-      const inst = targetModel.make(attrs)
-      if (inst && typeof inst === 'object') {
-        ;(inst as any)._exists = false
-      }
-      return inst
-    }
-    return { ...attrs }
-  }
-
-  if (typeof spec === 'function') {
-    const base = makeInstance({})
-    const result = spec(base, parent)
-    if (result !== undefined && result !== null && result !== base) {
-      if (typeof result === 'object' && !('_attributes' in result) && targetModel && typeof targetModel.make === 'function') {
-        return makeInstance(result as Record<string, unknown>)
-      }
-      return result
-    }
-    return base
-  }
-
-  if (typeof spec === 'object') {
-    return makeInstance({ ...spec })
-  }
-
-  return makeInstance({})
 }
 
 function hydrateWithModel(relatedModel: any, rows: Record<string, unknown>[]): any[] {
@@ -1160,7 +1104,7 @@ async function loadSingleNode(
       const targetDef = getDefinitionOf(targetModel)!
       const fkIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.foreignKey)).filter(v => v != null))]
       if (fkIds.length === 0) {
-        for (const inst of toLoad) setInstanceRelation(inst, node.name, buildDefaultRelation(rel, targetModel, inst))
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, null)
       }
       else {
         const relatedRows = await runModelQuery(targetModel, (q) => {
@@ -1172,8 +1116,7 @@ async function loadSingleNode(
         for (const r of relatedRows) byId.set(String(getRawAttr(r, rel.localKey)), r)
         for (const inst of toLoad) {
           const fk = getRawAttr(inst, rel.foreignKey)
-          const matched = fk != null ? (byId.get(String(fk)) ?? null) : null
-          setInstanceRelation(inst, node.name, matched ?? buildDefaultRelation(rel, targetModel, inst))
+          setInstanceRelation(inst, node.name, fk != null ? (byId.get(String(fk)) ?? null) : null)
         }
         collectForRecursion(targetDef, relatedRows)
       }
@@ -1187,9 +1130,7 @@ async function loadSingleNode(
       const isSingle = rel.type === 'hasOne' || rel.type === 'morphOne'
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
       if (parentIds.length === 0) {
-        for (const inst of toLoad) {
-          setInstanceRelation(inst, node.name, isSingle ? buildDefaultRelation(rel, targetModel, inst) : [])
-        }
+        for (const inst of toLoad) setInstanceRelation(inst, node.name, isSingle ? null : [])
       }
       else {
         const relatedRows = await runModelQuery(targetModel, (q) => {
@@ -1215,11 +1156,7 @@ async function loadSingleNode(
         for (const inst of toLoad) {
           const pId = getRawAttr(inst, rel.localKey)
           const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
-          setInstanceRelation(
-            inst,
-            node.name,
-            isSingle ? (list[0] ?? buildDefaultRelation(rel, targetModel, inst)) : list,
-          )
+          setInstanceRelation(inst, node.name, isSingle ? (list[0] ?? null) : list)
         }
         collectForRecursion(targetDef, relatedRows)
       }

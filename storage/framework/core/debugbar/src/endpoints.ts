@@ -6,20 +6,16 @@
  * the debugbar must be running, and the client must be local.
  */
 import type { DebugbarUser } from '@stacksjs/types'
-import type { PulseSnapshot } from './pulse'
 import type { DebugbarRuntime } from './runtime'
 import type { DebugbarEntryStatus, DebugbarEntryType, SignInAsListing } from './types'
 import { clientBundle } from './assets'
 import { isRecordId, withoutCollection } from './context'
 import { isLocalRequest, isSameOriginRequest, tokensMatch } from './guard'
-import { Pulse, renderPulseDashboardHtml } from './pulse'
 import { debugbarToken } from './runtime'
 import { pruneDebugbarEntries, queryDebugbarEntries, renderTelescopeDashboardHtml } from './telescope'
 import { describeUser, forgetResolvedUsers, resolveRequestUser } from './user'
 
 export const DEBUGBAR_PREFIX = '/__debugbar/'
-export const TELESCOPE_PREFIX = '/__telescope'
-export const PULSE_PREFIX = '/__pulse'
 export const DEBUGBAR_TOKEN_HEADER = 'x-debugbar-token'
 
 /** The three things "Sign in as" needs from `@stacksjs/auth`. */
@@ -34,8 +30,6 @@ export interface EndpointContext {
   peer?: string | null
   /** Stands in for `@stacksjs/auth`. For tests. */
   auth?: () => Promise<SignInAuth>
-  /** Optional Pulse recorder stand-in for tests or isolated instances. */
-  pulse?: { snapshot: () => PulseSnapshot }
 }
 
 function loadAuth(context: EndpointContext): Promise<SignInAuth> {
@@ -63,10 +57,6 @@ function refused(status: number, message: string): Response {
 
 export function isDebugbarPath(path: string): boolean {
   return path.startsWith(DEBUGBAR_PREFIX)
-    || path === TELESCOPE_PREFIX
-    || path.startsWith(`${TELESCOPE_PREFIX}/`)
-    || path === PULSE_PREFIX
-    || path.startsWith(`${PULSE_PREFIX}/`)
 }
 
 async function defaultUsers(): Promise<DebugbarUser[]> {
@@ -206,7 +196,7 @@ async function asset(request: Request): Promise<Response> {
 }
 
 /**
- * Answer a request under `/__debugbar/`, `/__telescope`, or `/__pulse`.
+ * Answer a request under `/__debugbar/`.
  *
  * `runtime` is what `bootDebugbar` returned. Without one there is no
  * debugbar, and every path answers 404 exactly as an unknown path would.
@@ -218,105 +208,10 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
     return refused(403, 'The debugbar only answers requests from this machine. Set debugbar.allowRemote to change that.')
 
   const url = new URL(request.url)
-  const pathname = url.pathname
+  const path = url.pathname.slice(DEBUGBAR_PREFIX.length).replace(/\/+$/, '')
   const method = request.method.toUpperCase()
 
   try {
-    // Telescope dashboard & API (`/__telescope`, `/__telescope/entries`, `/__telescope/prune`)
-    if (pathname === TELESCOPE_PREFIX || pathname.startsWith(`${TELESCOPE_PREFIX}/`)) {
-      const subPath = pathname.slice(TELESCOPE_PREFIX.length).replace(/^\/+|\/+$/g, '')
-
-      if (subPath === '' || subPath === 'history') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        const typeParam = url.searchParams.get('type')
-        const statusParam = url.searchParams.get('status')
-        const tagParam = url.searchParams.get('tag') ?? undefined
-        const searchParam = url.searchParams.get('search') ?? undefined
-        const { entries } = await queryDebugbarEntries({
-          storageDir: runtime.store.directory,
-          limit: Number(url.searchParams.get('limit')) || 200,
-        })
-        const html = renderTelescopeDashboardHtml(entries, {
-          type: (typeParam && ['all', 'request', 'job', 'schedule', 'command', 'exceptions'].includes(typeParam) ? typeParam : 'all') as 'all' | 'exceptions' | DebugbarEntryType,
-          status: (statusParam && ['all', 'ok', 'error', 'failed'].includes(statusParam) ? statusParam : 'all') as 'all' | DebugbarEntryStatus,
-          tag: tagParam,
-          search: searchParam,
-          baseUrl: TELESCOPE_PREFIX,
-        })
-        return new Response(html, {
-          status: 200,
-          headers: { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' },
-        })
-      }
-
-      if (subPath === 'entries') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        const typeParam = url.searchParams.get('type') as DebugbarEntryType | null
-        const statusParam = url.searchParams.get('status') as DebugbarEntryStatus | null
-        const tagParam = url.searchParams.get('tag') ?? undefined
-        const searchParam = url.searchParams.get('search') ?? undefined
-        const limitParam = url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined
-        const offsetParam = url.searchParams.get('offset') ? Number(url.searchParams.get('offset')) : undefined
-        const result = await queryDebugbarEntries({
-          storageDir: runtime.store.directory,
-          ...(typeParam && ['request', 'job', 'schedule', 'command'].includes(typeParam) ? { type: typeParam } : {}),
-          ...(statusParam && ['ok', 'error', 'failed'].includes(statusParam) ? { status: statusParam } : {}),
-          ...(tagParam ? { tag: tagParam } : {}),
-          ...(searchParam ? { search: searchParam } : {}),
-          ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
-          ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),
-        })
-        return json(result)
-      }
-
-      if (subPath === 'prune') {
-        if (method !== 'POST')
-          return refused(405, 'Method not allowed.')
-        const denied = authorizeMutation(request, runtime)
-        if (denied)
-          return denied
-        const body = await request.json().catch(() => ({})) as { maxAgeHours?: number, keepLatest?: number }
-        const result = await pruneDebugbarEntries({
-          storageDir: runtime.store.directory,
-          ...(typeof body?.maxAgeHours === 'number' ? { maxAgeHours: body.maxAgeHours } : {}),
-          ...(typeof body?.keepLatest === 'number' ? { keepLatest: body.keepLatest } : {}),
-        })
-        return json(result)
-      }
-
-      return refused(404, 'Not found.')
-    }
-
-    // Pulse APM dashboard & snapshot (`/__pulse`, `/__pulse/snapshot`)
-    if (pathname === PULSE_PREFIX || pathname.startsWith(`${PULSE_PREFIX}/`)) {
-      const subPath = pathname.slice(PULSE_PREFIX.length).replace(/^\/+|\/+$/g, '')
-      const recorder = context.pulse ?? Pulse
-
-      if (subPath === '') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        const html = renderPulseDashboardHtml(recorder.snapshot())
-        return new Response(html, {
-          status: 200,
-          headers: { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' },
-        })
-      }
-
-      if (subPath === 'snapshot') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        return json(recorder.snapshot())
-      }
-
-      return refused(404, 'Not found.')
-    }
-
-    if (!pathname.startsWith(DEBUGBAR_PREFIX))
-      return refused(404, 'Not found.')
-
-    const path = pathname.slice(DEBUGBAR_PREFIX.length).replace(/\/+$/, '')
     if (path === 'assets/debugbar.js' && (method === 'GET' || method === 'HEAD'))
       return await asset(request)
 

@@ -65,31 +65,27 @@ export async function pretend(callback: () => unknown | Promise<unknown>): Promi
 /**
  * Extract `{ sql, bindings }` from a bun-query-builder fluent chain or raw handle.
  */
-export function extractBuilderSql(builder: unknown, fallbackBindings: unknown[] = []): { sql: string, bindings: unknown[] } {
+export function extractBuilderSql(builder: unknown): { sql: string, bindings: unknown[] } {
   if (!builder || typeof builder !== 'object')
-    return { sql: '', bindings: [...fallbackBindings] }
+    return { sql: '', bindings: [] }
 
   const obj = builder as Record<string, unknown>
-  const builderParams = typeof obj.toParams === 'function' ? (obj.toParams as () => unknown[])() : undefined
-  const resolvedFallback = Array.isArray(builderParams) && builderParams.length > 0
-    ? builderParams
-    : fallbackBindings
 
   if (typeof obj.toSQL === 'function') {
     const rawSql = (obj.toSQL as () => unknown)()
     if (typeof rawSql === 'string') {
-      return { sql: rawSql, bindings: [...resolvedFallback] }
+      const bindings = typeof obj.toParams === 'function' ? (obj.toParams as () => unknown[])() : []
+      return { sql: rawSql, bindings: Array.isArray(bindings) ? bindings : [] }
     }
     if (rawSql && typeof rawSql === 'object') {
       const record = rawSql as { sql?: unknown, params?: unknown[], bindings?: unknown[] }
-      const bindings = Array.isArray(record.bindings)
-        ? record.bindings
-        : Array.isArray(record.params)
-          ? record.params
-          : resolvedFallback
       return {
         sql: String(record.sql ?? ''),
-        bindings: [...bindings],
+        bindings: Array.isArray(record.bindings)
+          ? record.bindings
+          : Array.isArray(record.params)
+            ? record.params
+            : [],
       }
     }
   }
@@ -97,26 +93,27 @@ export function extractBuilderSql(builder: unknown, fallbackBindings: unknown[] 
   if (typeof obj.toSql === 'function') {
     const raw = (obj.toSql as () => unknown)()
     if (typeof raw === 'string') {
-      return { sql: raw, bindings: [...resolvedFallback] }
+      const bindings = typeof obj.toParams === 'function' ? (obj.toParams as () => unknown[])() : []
+      return { sql: raw, bindings: Array.isArray(bindings) ? bindings : [] }
     }
     if (raw && typeof raw === 'object') {
       const record = raw as { sql?: unknown, params?: unknown[], bindings?: unknown[] }
-      const bindings = Array.isArray(record.bindings)
-        ? record.bindings
-        : Array.isArray(record.params)
-          ? record.params
-          : resolvedFallback
       return {
         sql: String(record.sql ?? ''),
-        bindings: [...bindings],
+        bindings: Array.isArray(record.bindings)
+          ? record.bindings
+          : Array.isArray(record.params)
+            ? record.params
+            : [],
       }
     }
   }
 
   if (typeof obj.toText === 'function') {
     const sql = String((obj.toText as () => unknown)() ?? '')
-    return { sql, bindings: [...resolvedFallback] }
+    const bindings = typeof obj.toParams === 'function' ? (obj.toParams as () => unknown[])() : []
+    return { sql, bindings: Array.isArray(bindings) ? bindings : [] }
   }
 
-  return { sql: '', bindings: [...resolvedFallback] }
+  return { sql: '', bindings: [] }
 }

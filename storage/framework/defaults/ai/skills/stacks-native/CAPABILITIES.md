@@ -190,23 +190,35 @@ Retained evidence:
 
 ## queue: sqs
 
-Status: **unsupported**. Topology: managed-service.
+Status: **partial**. Topology: managed-service.
+
+Implementation: [storage/framework/core/queue/src/drivers/sqs.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/drivers/sqs.ts).
 
 Prerequisites:
 
-- AWS SQS
+- AWS SQS credentials and queue URL/prefix
 
 Limitations:
 
-- Configuration shape is reserved; dispatch fails loudly.
+- CI validates AWS SigV4 signing and SQS JSON 1.0 requests against an injectable transport without a live AWS SQS queue.
+
+Retained evidence:
+
+- [storage/framework/core/queue/tests/laravel-parity.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/tests/laravel-parity.test.ts)
 
 ## queue: memory
 
-Status: **unsupported**. Topology: in-process.
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/queue/src/drivers/memory.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/src/drivers/memory.ts).
 
 Limitations:
 
-- Reserved driver name; dispatch fails loudly.
+- Not persistent and not shared across processes.
+
+Retained evidence:
+
+- [storage/framework/core/queue/tests/laravel-parity.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/queue/tests/laravel-parity.test.ts)
 
 ## queue: beanstalkd
 
@@ -303,6 +315,20 @@ Limitations:
 
 - No dedicated CI service matrix.
 
+## cache: failover
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/cache/src/drivers/failover.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/drivers/failover.ts).
+
+Limitations:
+
+- Durability and cross-process sharing depend on the underlying configured stores.
+
+Retained evidence:
+
+- [storage/framework/core/cache/tests/flexible-memo-failover.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/flexible-memo-failover.test.ts)
+
 ## storage: local
 
 Status: **supported**. Topology: local-filesystem.
@@ -385,6 +411,42 @@ Retained evidence:
 
 - [storage/framework/core/storage/tests/azure-adapter.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/azure-adapter.test.ts)
 - [storage/framework/core/storage/tests/azure-signing.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/azure-signing.test.ts)
+
+## storage: gcs
+
+Status: **partial**. Topology: managed-object-storage.
+
+Implementation: [storage/framework/core/storage/src/adapters/gcs.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/adapters/gcs.ts).
+
+Prerequisites:
+
+- A Google Cloud Storage bucket and service account credentials or OAuth2 access token
+
+Limitations:
+
+- CI covers OAuth2/V4 signing and REST request construction against an injectable fetch transport, not a live GCS bucket.
+
+Retained evidence:
+
+- [storage/framework/core/storage/tests/storage-features.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/storage-features.test.ts)
+
+## storage: sftp
+
+Status: **partial**. Topology: client-server.
+
+Implementation: [storage/framework/core/storage/src/adapters/sftp.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/src/adapters/sftp.ts).
+
+Prerequisites:
+
+- An SFTP/SSH server and SSH credentials or custom SftpClientTransport
+
+Limitations:
+
+- CI validates the adapter contract against an injectable transport without a live SSH/SFTP server round trip.
+
+Retained evidence:
+
+- [storage/framework/core/storage/tests/storage-features.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/storage/tests/storage-features.test.ts)
 
 ## mail: log
 
@@ -537,6 +599,34 @@ Prerequisites:
 Limitations:
 
 - CI does not yet run a live Stacks Mail delivery assertion.
+
+## mail: failover
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/email/src/drivers/failover.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/drivers/failover.ts).
+
+Limitations:
+
+- Delivery semantics depend on the underlying configured mail drivers.
+
+Retained evidence:
+
+- [storage/framework/core/email/tests/email-features.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/email-features.test.ts)
+
+## mail: round-robin
+
+Status: **supported**. Topology: in-process.
+
+Implementation: [storage/framework/core/email/src/drivers/round-robin.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/drivers/round-robin.ts).
+
+Limitations:
+
+- Rotation state is per-process and delivery semantics depend on the underlying configured mail drivers.
+
+Retained evidence:
+
+- [storage/framework/core/email/tests/email-features.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/email-features.test.ts)
 
 ## realtime: websocket
 
