@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.793...v0.75.794)
+
+## 🐛 Bug Fixes
+
+- **deploy**: keep deploy-only credentials out of the server's .env ([9f24890](https://github.com/stacksjs/stacks/commit/9f24890)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: record the dtsx 0.11.57 ranges in pantry.lock ([6771e12](https://github.com/stacksjs/stacks/commit/6771e12)) _(by Chris Breuer)_
+- **deps**: require dtsx 0.11.57 for correct abstract and readonly literal declarations ([1396602](https://github.com/stacksjs/stacks/commit/1396602)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.792...v0.75.793)
 
 ## ✨ Features
