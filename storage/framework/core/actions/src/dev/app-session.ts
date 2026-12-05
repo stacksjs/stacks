@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { createServeRelay, reserveRelayWorkerPort, retireRelayWorker } from '@stacksjs/cli/serve-relay'
 import { Action } from '@stacksjs/enums'
+import { isCompiledBinary } from '@stacksjs/path'
 import { resolveApiHost, resolveApiPort } from '../helpers/api-host'
 import { actionNodePath, developmentConditionForProject, resolveActionFile } from '../helpers/utils'
 import { serveAppRestart } from './app-session-control'
@@ -48,7 +49,11 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     services.push({ name: 'Frontend', action: Action.Dev, port: frontendPort ?? (Number(process.env.PORT) || 3000) })
   if (target !== 'frontend')
     services.push({ name: 'API', action: Action.DevApi, port: apiPort })
-  const runtime = Bun.which('bun', { cwd: root })
+  // On Windows PATH can resolve Bun to the package manager's command shim.
+  // IPC workers need the actual Bun executable used to start this session.
+  const runtime = process.platform === 'win32' && !isCompiledBinary()
+    ? process.execPath
+    : Bun.which('bun', { cwd: root })
   if (!runtime)
     throw new Error('Could not find Bun to start the app services.')
   const bun: string = runtime

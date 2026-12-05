@@ -13,7 +13,9 @@ on:
       - 'storage/framework/core/actions/src/dev/dashboard*.ts'
       - 'storage/framework/core/actions/tests/dashboard-hmr.test.ts'
       - 'storage/framework/core/actions/tests/dashboard-software-updates.test.ts'
+      - 'storage/framework/core/actions/tests/helpers-utils.test.ts'
       - 'storage/framework/core/actions/tests/fixtures/dashboard-restart-worker.ts'
+      - 'storage/framework/core/actions/src/helpers/utils.ts'
       - 'storage/framework/core/actions/src/helpers/serve-relay-worker.ts'
       - 'storage/framework/core/actions/src/serve/api.ts'
       - 'storage/framework/core/buddy/src/commands/dev.ts'
@@ -25,6 +27,8 @@ on:
       - 'storage/framework/core/buddy/tests/serve-restart.test.ts'
       - 'storage/framework/core/cli/src/owned-process.ts'
       - 'storage/framework/core/cli/src/serve-relay.ts'
+      - 'storage/framework/core/server/src/imports.ts'
+      - 'storage/framework/core/server/tests/name-registries.test.ts'
   pull_request:
     branches: [main]
     paths: *restart_paths
@@ -43,6 +47,10 @@ jobs:
           bun-version: '1.4.4'
       - run: bun install --frozen-lockfile
       - run: bun .github/scripts/source-release-evidence.ts build
+      - name: Verify native action paths and generated registries
+        env:
+          APP_ENV: test
+        run: bun --conditions=development test ./storage/framework/core/actions/tests/helpers-utils.test.ts ./storage/framework/core/server/tests/name-registries.test.ts
       - name: Exercise rolling web and API restarts with live traffic
         env:
           APP_ENV: test

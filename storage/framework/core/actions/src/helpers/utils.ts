@@ -2,8 +2,9 @@ import type { Action as ActionType } from '@stacksjs/actions'
 import type { Result } from '@stacksjs/error-handling'
 import type { ActionOptions, CliOptions, CommandError, Subprocess } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
-import { delimiter, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { buddyOptionArgs, runCommand } from '@stacksjs/cli'
 import { app } from '@stacksjs/config'
 import { Action as ActionEnum } from '@stacksjs/enums'
@@ -84,10 +85,8 @@ export function publishedActionCandidates(action: string, packageRoot?: string):
   if (!root) {
     try {
       const pkgUrl = import.meta.resolve('@stacksjs/actions/package.json')
-      if (pkgUrl) {
-        const pkgPath = new URL(pkgUrl).pathname
-        root = pkgPath.slice(0, pkgPath.lastIndexOf('/'))
-      }
+      if (pkgUrl)
+        root = dirname(fileURLToPath(pkgUrl))
     }
     catch {
       return []

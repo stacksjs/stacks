@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'bun:test'
 import type { Action } from '@stacksjs/enums'
 import { actionNodePath, developmentConditionForProject, developmentWatchFlag, publishedActionCandidates, runActionSequence } from '../src/helpers/utils'
@@ -68,11 +69,17 @@ describe('developmentWatchFlag', () => {
 
 describe('publishedActionCandidates', () => {
   it('resolves flat, legacy nested, and source package layouts', () => {
-    expect(publishedActionCandidates('bump', '/app/node_modules/@stacksjs/actions')).toEqual([
-      '/app/node_modules/@stacksjs/actions/dist/bump.js',
-      '/app/node_modules/@stacksjs/actions/dist/src/bump.js',
-      '/app/node_modules/@stacksjs/actions/src/bump.ts',
+    const root = join(projectRoot(), 'app with spaces', 'node_modules', '@stacksjs', 'actions')
+    expect(publishedActionCandidates('bump', root)).toEqual([
+      join(root, 'dist/bump.js'),
+      join(root, 'dist/src/bump.js'),
+      join(root, 'src/bump.ts'),
     ])
+  })
+
+  it('uses the native path of the resolved package manifest', () => {
+    const root = dirname(fileURLToPath(import.meta.resolve('@stacksjs/actions/package.json')))
+    expect(publishedActionCandidates('dev/api')).toContain(join(root, 'dist/dev/api.js'))
   })
 })
 

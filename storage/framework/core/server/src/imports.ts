@@ -1,7 +1,7 @@
 import type { GenerationFileGuard } from '@stacksjs/path'
 import type { AutoImportsOptions } from 'bun-plugin-auto-imports'
 import { existsSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve as resolvePath } from 'node:path'
+import { basename, dirname, isAbsolute, relative, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { plugin } from 'bun'
 import { log } from '@stacksjs/logging/runtime'
@@ -308,10 +308,10 @@ function scanDefineModelExports(dir: string, opts: { recursive?: boolean } = {})
   const seen = new Set<string>()
 
   for (const file of files) {
-    const basename = file.split('/').pop()?.replace('.ts', '') || ''
-    if (basename && !seen.has(basename)) {
-      seen.add(basename)
-      exports.push({ name: basename, file, isDefault: true })
+    const name = basename(file, '.ts')
+    if (name && !seen.has(name)) {
+      seen.add(name)
+      exports.push({ name, file, isDefault: true })
     }
   }
 
@@ -382,18 +382,18 @@ async function generateDefineModelIndex(entries: ScanEntry[], outputPath: string
     }
 
     for (const file of files) {
-      const basename = file.split('/').pop()?.replace('.ts', '') || ''
-      if (!basename || seen.has(basename))
+      const name = basename(file, '.ts')
+      if (!name || seen.has(name))
         continue
-      seen.add(basename)
+      seen.add(name)
       const relativePath = moduleSpecifier(file, outputPath)
         ?? relative(dirname(outputPath), file).replace(/\\/g, '/').replace(/\.ts$/, '')
-      if (GLOBAL_SHADOW_BLOCKLIST.has(basename)) {
-        lines.push(`// Skipped '${basename}' - would shadow a built-in global. Import directly if needed.`)
-        lines.push(`// export { default as ${basename} } from '${relativePath}'`)
+      if (GLOBAL_SHADOW_BLOCKLIST.has(name)) {
+        lines.push(`// Skipped '${name}' - would shadow a built-in global. Import directly if needed.`)
+        lines.push(`// export { default as ${name} } from '${relativePath}'`)
         continue
       }
-      lines.push(`export { default as ${basename} } from '${relativePath}'`)
+      lines.push(`export { default as ${name} } from '${relativePath}'`)
     }
   }
 
@@ -483,8 +483,8 @@ async function generatePathIndex(
      * entries for the same reason.
      */
     for (const file of files) {
-      const basename = file.split('/').pop() ?? ''
-      if (basename.endsWith('.d.ts') || basename.endsWith('.test.ts') || basename.endsWith('.spec.ts') || basename === 'index.ts')
+      const name = basename(file)
+      if (name.endsWith('.d.ts') || name.endsWith('.test.ts') || name.endsWith('.spec.ts') || name === 'index.ts')
         continue
 
       const extension = extensions.find(candidate => file.endsWith(candidate)) ?? ''
