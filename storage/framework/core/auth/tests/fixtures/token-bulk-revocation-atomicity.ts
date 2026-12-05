@@ -54,7 +54,7 @@ try {
         const differentOwner = await createToken(42, 'author', ['read'], { tokenableType: 'authors' })
         const revoke = () => runWithRequest(enhanceRequest(new Request('https://example.invalid/logout', {
           headers: { authorization: `Bearer ${current.plainTextToken}` },
-        })), () => {
+        }) as any), () => {
           if (mode === 'raw-all') return revokeAllTokens(42)
           if (mode === 'auth-all') return Auth.revokeAllTokens(42)
           if (mode === 'raw-other') return revokeOtherTokens(42)

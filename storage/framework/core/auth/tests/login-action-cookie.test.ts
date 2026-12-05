@@ -233,7 +233,7 @@ describe('POST /login sets the auth cookie (#2306)', () => {
     const res = await LoginAction.handle(loginRequest(EMAIL, PASSWORD)) as Response
     const body = await res.json() as Record<string, unknown>
 
-    expect(cookieValue(authCookieFrom(res))).toBe(body.access_token)
+    expect(cookieValue(authCookieFrom(res))).toBe(String(body.access_token))
   })
 
   test('the cookie is httpOnly, so a page script cannot read the session out', async () => {

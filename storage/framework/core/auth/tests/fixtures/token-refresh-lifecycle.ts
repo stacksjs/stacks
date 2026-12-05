@@ -55,7 +55,7 @@ try {
         if (mode === 'validate') assert.equal(await Auth.validateToken(pair.plainTextToken), false)
         if (mode === 'user') assert.equal(await Auth.getUserFromToken(pair.plainTextToken), undefined)
         if (mode === 'request') {
-          const request = enhanceRequest(new Request('http://localhost/account', { headers: { authorization: `Bearer ${pair.plainTextToken}` } }))
+          const request = enhanceRequest(new Request('http://localhost/account', { headers: { authorization: `Bearer ${pair.plainTextToken}` } }) as any)
           await runWithRequest(request, async () => { assert.equal(await Auth.user(), undefined) })
         }
         if (mode === 'cookie') {

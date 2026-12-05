@@ -12,7 +12,7 @@ import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, cr
  * in use can link WebKit at all.
  */
 
-const browser = { appName: 'Browser', bundleId: 'com.stacksjs.browser', nativeScreens: ['Main'], agent: true } as const
+const browser = { appName: 'Browser', bundleId: 'com.stacksjs.browser', nativeScreens: ['Main'], agent: true }
 
 describe('craftSupportsWebkit', () => {
   test('recognises the option in source and once minified', () => {

@@ -27,7 +27,7 @@ function configureRouting(enabled = false) {
   initializeDbConfig({ app: { env: 'test' }, database: {
     default: dialect,
     connections: dialect === 'sqlite' ? { sqlite: { database: process.env.DB_DATABASE_PATH } } : {
-      [dialect]: { name: process.env.DB_DATABASE, host: process.env.DB_HOST, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME, password: process.env.DB_PASSWORD,
+      [dialect!]: { name: process.env.DB_DATABASE, host: process.env.DB_HOST, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME, password: process.env.DB_PASSWORD,
       replicas: enabled ? [{ host: '127.0.0.1', port: replica!.port }] : [], pool: { acquireTimeoutMs: 1000 } },
     }, reads: { autoRoute: true }, queryLogging: { enabled: false },
   } })

@@ -79,7 +79,7 @@ async function verifyClients(): Promise<void> {
     } })
     try {
       initializeDbConfig({ app: { env: 'test' }, database: {
-        default: dialect, connections: { [dialect]: {
+        default: dialect, connections: { [dialect!]: {
           name: process.env.DB_DATABASE, host: process.env.DB_HOST, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME,
           password: process.env.DB_PASSWORD, replicas: [{ host: '127.0.0.1', port: replica.port }], pool: { acquireTimeoutMs: 1000 },
         } }, reads: { autoRoute: true }, queryLogging: { enabled: false },

@@ -17,7 +17,7 @@ describe('configured AI client', () => {
         choices: [{ message: { content: '{"answer":"fixed"}' }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
       }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const client = createAIClient({
       default: 'openai',
@@ -57,7 +57,7 @@ describe('configured AI client', () => {
         choices: [{ message: { content }, finish_reason: 'stop' }],
         usage: {},
       }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const client = createAIClient({ default: 'openai', drivers: { openai: { apiKey: 'test' } } })
     const { data } = await client.generateObject<{ answer: string }>([{ role: 'user', content: 'Fix it' }], {

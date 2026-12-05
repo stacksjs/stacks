@@ -102,7 +102,7 @@ export default new Action({
       transcript += decoder.decode()
       return transcript
     })()
-    const errors = new Response(child.stderr).text()
+    const errors = new Response(child.stderr as ReadableStream<Uint8Array>).text()
     const origin = `http://127.0.0.1:${port}`
     let ready = false
     for (let attempt = 0; attempt < 200; attempt++) {

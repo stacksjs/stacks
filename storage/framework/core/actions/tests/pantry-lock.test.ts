@@ -36,7 +36,17 @@ const sound = {
 
 const lockOf = (value: unknown) => JSON.stringify(value)
 const committed = lockOf(sound)
-const clone = () => JSON.parse(committed) as typeof sound
+interface PantryLockFixture {
+  version: string
+  lockfileVersion: number
+  workspaces: {
+    '': { name: string, dependencies: Record<string, string>, system?: Record<string, string> }
+    'storage/framework/core/mobile': { name: string, dependencies: Record<string, string> }
+  }
+  packages: Record<string, { name: string, version: string }>
+}
+
+const clone = () => JSON.parse(committed) as PantryLockFixture
 
 describe('pantryLockViolations', () => {
   it('rejects a self-consistent lock that still records the previous release declarations', () => {

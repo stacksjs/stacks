@@ -57,9 +57,9 @@ try {
         if (mode === 'idle')
           await db.updateTable('oauth_access_tokens').set({ updated_at: sqlDateTime(new Date(now.getTime() - 60_001)) }).where('id', '=', pair.accessToken.id).execute()
 
-        const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: transport === 'bearer'
+        const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: (transport === 'bearer'
           ? { authorization: `Bearer ${pair.plainTextToken}` }
-          : { cookie: authCookie(pair.plainTextToken).split(';')[0]! } }))
+          : { cookie: authCookie(pair.plainTextToken).split(';')[0]! }) as HeadersInit }) as any)
         const valid = ['live', 'wildcard', 'non-expiring'].includes(mode)
         const before = await db.selectFrom('oauth_access_tokens').where('id', '=', pair.accessToken.id).selectAll().executeTakeFirst()
         try {
@@ -106,7 +106,7 @@ try {
     .execute()
   const idleRequest = enhanceRequest(new Request('https://abilities.invalid/account', {
     headers: { authorization: `Bearer ${idleStandalone.plainTextToken}` },
-  }))
+  }) as any)
   await runWithRequest(idleRequest, async () => {
     assert.equal(await currentAccessToken(), null, 'standalone current token rejects idle credentials')
   })
@@ -118,7 +118,7 @@ try {
   try {
     const req = enhanceRequest(new Request('https://abilities.invalid/account', {
       headers: { authorization: `Bearer ${orphaned.plainTextToken}` },
-    }))
+    }) as any)
     await runWithRequest(req, async () => {
       assert.equal(await Auth.validateToken(orphaned.plainTextToken), false)
       assert.equal(await Auth.currentAccessToken(), undefined)
@@ -135,7 +135,7 @@ try {
   const active = await createToken(1, 'active-session', ['posts:read'], { withRefreshToken: false })
   for (const elapsed of [45_000, 90_000]) {
     setSystemTime(new Date(now.getTime() + elapsed))
-    const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: { authorization: `Bearer ${active.plainTextToken}` } }))
+    const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: { authorization: `Bearer ${active.plainTextToken}` } }) as any)
     await runWithRequest(req, async () => {
       assert(await Auth.getUserFromToken(active.plainTextToken), 'Active sessions refresh their idle deadline')
       const token = await Auth.currentAccessToken()
@@ -151,9 +151,9 @@ try {
         const name = `cached-expiry/${facade}/${transport}/userFirst=${userFirst}`
         setSystemTime(now)
         const pair = await createToken(1, name, ['posts:read'], { withRefreshToken: false, expiresAt: new Date(now.getTime() + 1000) })
-        const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: transport === 'bearer'
+        const req = enhanceRequest(new Request('https://abilities.invalid/account', { headers: (transport === 'bearer'
           ? { authorization: `Bearer ${pair.plainTextToken}` }
-          : { cookie: authCookie(pair.plainTextToken).split(';')[0]! } }))
+          : { cookie: authCookie(pair.plainTextToken).split(';')[0]! }) as HeadersInit }) as any)
         const api = facade === 'auth' ? Auth : { currentAccessToken, tokenCan, tokenCanAll, tokenCanAny }
         try {
           await runWithRequest(req, async () => {

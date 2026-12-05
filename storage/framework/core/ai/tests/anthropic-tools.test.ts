@@ -10,7 +10,7 @@ const ORIGINAL_FETCH = globalThis.fetch
 let lastRequest: { url: string, body: Record<string, unknown> } | null = null
 
 function mockFetch(responseBody: unknown): void {
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     lastRequest = {
       url: typeof input === 'string' ? input : input.toString(),
       body: JSON.parse((init?.body as string) || '{}'),
@@ -19,7 +19,7 @@ function mockFetch(responseBody: unknown): void {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })
-  }
+  }) as unknown as typeof fetch
 }
 
 beforeEach(() => {

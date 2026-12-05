@@ -12,6 +12,12 @@ describe('@stacksjs/tunnel', () => {
       expect(typeof mod.createLocalTunnel).toBe('function')
     })
 
+    it('should export createLocalTunnelHandle and closeLocalTunnel functions', async () => {
+      const mod = await import('../src/index')
+      expect(typeof mod.createLocalTunnelHandle).toBe('function')
+      expect(typeof mod.closeLocalTunnel).toBe('function')
+    })
+
     it('should export deployTunnelServer function', async () => {
       const mod = await import('../src/index')
       expect(typeof mod.deployTunnelServer).toBe('function')
@@ -62,8 +68,71 @@ describe('@stacksjs/tunnel', () => {
       })
 
       // Should not throw
-      tunnel.close()
+      await tunnel.close()
+      // Idempotent close
+      await tunnel.close()
       server.stop()
+    })
+
+    it('should preserve port 0 instead of falling back to 3000', async () => {
+      const { TunnelServer } = await import('localtunnels')
+      const server = new TunnelServer({ port: 0, verbose: false })
+      await server.start()
+      const serverPort = (server as any).server?.port
+
+      const { localTunnel, resolveTunnelPort } = await import('../src/index')
+      expect(resolveTunnelPort({ port: 0 })).toBe(0)
+      expect(resolveTunnelPort()).toBe(3000)
+
+      const tunnel = await localTunnel({
+        port: 0,
+        server: `ws://localhost:${serverPort}`,
+        subdomain: 'ephemeral-port-test',
+      })
+
+      try {
+        const clientAny = tunnel.client as any
+        const configuredPort = clientAny.options?.localPort ?? clientAny.localPort ?? clientAny.options?.port ?? clientAny.port
+        expect(configuredPort).not.toBe(3000)
+      }
+      finally {
+        await tunnel.close()
+        server.stop()
+      }
+    })
+
+    it('createLocalTunnelHandle returns a closeable handle and createLocalTunnel can be closed via closeLocalTunnel', async () => {
+      const { TunnelServer } = await import('localtunnels')
+      const server = new TunnelServer({ port: 0, verbose: false })
+      await server.start()
+      const serverPort = (server as any).server?.port
+
+      const { createLocalTunnel, createLocalTunnelHandle, closeLocalTunnel } = await import('../src/index')
+      try {
+        const handle = await createLocalTunnelHandle({
+          port: 8080,
+          server: `ws://localhost:${serverPort}`,
+          subdomain: 'handle-test',
+        })
+        expect(typeof handle.url).toBe('string')
+        expect(typeof handle.close).toBe('function')
+        expect(typeof handle[Symbol.asyncDispose]).toBe('function')
+        await handle.close()
+
+        const url = await createLocalTunnel({
+          port: 8081,
+          server: `ws://localhost:${serverPort}`,
+          subdomain: 'compat-test',
+        })
+        expect(typeof url).toBe('string')
+        await closeLocalTunnel(url)
+        // Calling closeLocalTunnel again is a safe no-op
+        await closeLocalTunnel()
+      }
+      finally {
+        await closeLocalTunnel()
+        server.stop()
+      }
     })
   })
 

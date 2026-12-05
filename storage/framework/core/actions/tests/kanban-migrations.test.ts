@@ -239,7 +239,7 @@ describe('Card reorder SQL pattern (CardsReorderAction)', () => {
     // Reverse the column: card2 first, card1 second.
     const newOrder = [card2, card1]
     for (let i = 0; i < newOrder.length; i++) {
-      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col1, i, newOrder[i]])
+      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col1, i, newOrder[i]!])
     }
 
     const rows = db.query(`SELECT id, position FROM cards WHERE column_id = ? ORDER BY position ASC`).all(col1) as Array<{ id: number, position: number }>
@@ -259,9 +259,9 @@ describe('Card reorder SQL pattern (CardsReorderAction)', () => {
     const col1Order = [card2]
     const col2Order = [card3, card1]
     for (let i = 0; i < col1Order.length; i++)
-      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col1, i, col1Order[i]])
+      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col1, i, col1Order[i]!])
     for (let i = 0; i < col2Order.length; i++)
-      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col2, i, col2Order[i]])
+      db.run(`UPDATE cards SET column_id = ?, position = ? WHERE id = ?`, [col2, i, col2Order[i]!])
 
     const c1 = db.query(`SELECT id FROM cards WHERE column_id = ? ORDER BY position ASC`).all(col1) as Array<{ id: number }>
     const c2 = db.query(`SELECT id FROM cards WHERE column_id = ? ORDER BY position ASC`).all(col2) as Array<{ id: number }>
@@ -603,7 +603,7 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
       ('org-b', 1, 2, 20, '2026-05-20T12:00:00Z')`)
     const rows = db.query(`SELECT org, queued FROM ci_runner_samples ORDER BY org`).all() as Array<{ org: string, queued: number }>
     expect(rows.length).toBe(2)
-    expect(rows[0].queued).toBe(12)
+    expect(rows[0]!.queued).toBe(12)
     db.close()
   })
 
@@ -615,7 +615,7 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
       ('org-a', 12, '2026-05-20T11:30:00Z'),
       ('org-a', 12, '2026-05-20T12:00:00Z')`)
     // Cutoff: 24h before 12:00 → keep anything >= 2026-05-19T12:00:00Z.
-    db.run(`DELETE FROM ci_runner_samples WHERE sampled_at < ?`, '2026-05-19T12:00:00Z')
+    db.run(`DELETE FROM ci_runner_samples WHERE sampled_at < ?`, ['2026-05-19T12:00:00Z'])
     const remaining = db.query(`SELECT COUNT(*) AS c FROM ci_runner_samples`).get() as { c: number }
     expect(remaining.c).toBe(2)
     db.close()
@@ -634,8 +634,8 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
       `SELECT org, queued, sampled_at FROM ci_runner_samples WHERE sampled_at >= ? ORDER BY sampled_at ASC`,
     ).all('2026-05-20T11:50:00Z') as Array<{ org: string, queued: number, sampled_at: string }>
     expect(rows.length).toBe(3) // both org-a in window + org-b
-    expect(rows[0].queued).toBe(10) // oldest first
-    expect(rows[2].queued).toBe(2)  // newest last (org-b)
+    expect(rows[0]!.queued).toBe(10) // oldest first
+    expect(rows[2]!.queued).toBe(2) // newest last (org-b)
     db.close()
   })
 
@@ -648,8 +648,7 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
     expect(before).toBeNull()
     db.run(
       `INSERT INTO ci_runner_alert_states (org, alerting, last_alerted_at, updated_at) VALUES ('org-a', 1, ?, ?)`,
-      '2026-05-20T12:00:00Z',
-      '2026-05-20T12:00:00Z',
+      ['2026-05-20T12:00:00Z', '2026-05-20T12:00:00Z'],
     )
 
     // Clear: UPDATE the existing row.
@@ -657,9 +656,7 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
     expect(after?.org).toBe('org-a')
     db.run(
       `UPDATE ci_runner_alert_states SET alerting = 0, last_cleared_at = ?, updated_at = ? WHERE org = ?`,
-      '2026-05-20T12:15:00Z',
-      '2026-05-20T12:15:00Z',
-      'org-a',
+      ['2026-05-20T12:15:00Z', '2026-05-20T12:15:00Z', 'org-a'],
     )
 
     const final = db.query(`SELECT alerting, last_alerted_at, last_cleared_at FROM ci_runner_alert_states WHERE org = ?`).get('org-a') as { alerting: number, last_alerted_at: string, last_cleared_at: string }
@@ -674,7 +671,7 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
     applyCiPressureMigrations(db)
     for (let i = 0; i < 30; i++) {
       const t = new Date(Date.parse('2026-05-20T10:00:00Z') + i * 60_000).toISOString()
-      db.run(`INSERT INTO ci_runner_samples (org, queued, sampled_at) VALUES (?, ?, ?)`, 'org-a', i, t)
+      db.run(`INSERT INTO ci_runner_samples (org, queued, sampled_at) VALUES (?, ?, ?)`, ['org-a', i, t])
     }
     // Sparkline reads `LIMIT N ORDER BY DESC` then reverses client-
     // side to get ASC oldest-first.
@@ -682,8 +679,8 @@ describe('Runner-pressure persistence patterns (runner-pressure-monitor.ts)', ()
       `SELECT queued FROM ci_runner_samples WHERE org = ? ORDER BY sampled_at DESC LIMIT 10`,
     ).all('org-a') as Array<{ queued: number }>
     expect(rows.length).toBe(10)
-    expect(rows[0].queued).toBe(29) // newest first
-    expect(rows[9].queued).toBe(20) // 10 newest
+    expect(rows[0]!.queued).toBe(29) // newest first
+    expect(rows[9]!.queued).toBe(20) // 10 newest
     db.close()
   })
 })

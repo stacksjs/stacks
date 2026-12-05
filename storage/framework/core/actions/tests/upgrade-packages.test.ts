@@ -274,7 +274,7 @@ describe('frontend versions paired with a published framework', () => {
     expect(await resolvePublishedRuntimePins({ '@stacksjs/stx': '^0.2.100' }, (async () => {
       requests++
       throw new Error('Unexpected request')
-    }) as typeof fetch)).toEqual({})
+    }) as unknown as typeof fetch)).toEqual({})
     expect(requests).toBe(0)
   })
 

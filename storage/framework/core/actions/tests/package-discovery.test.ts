@@ -247,7 +247,7 @@ describe('package discovery', () => {
 describe('discovery at boot', () => {
   const coreRoot = resolve(import.meta.dir, '../..')
 
-  function source(rel) {
+  function source(rel: string) {
     return readFileSync(resolve(coreRoot, rel), 'utf8')
   }
 
@@ -339,7 +339,7 @@ describe('discovery at boot', () => {
     for (const [label, rel] of [
       ['api', 'actions/src/serve/api.ts'],
       ['views', 'buddy/src/production-server.ts'],
-    ]) {
+    ] as const) {
       const text = source(rel)
 
       expect(text).toContain('autoImportsAreStale()')

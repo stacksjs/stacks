@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import os from 'node:os'
 import {
   actionsPath,
   appPath,
@@ -13,11 +14,13 @@ import {
   extname,
   featureFlagsPath,
   frameworkPath,
+  homeDir,
   join,
   libsPath,
   projectPath,
   resolve,
   resourcesPath,
+  runtimePath,
   siteConfigPath,
   storagePath,
   userActionsPath,
@@ -254,5 +257,27 @@ describe('re-exported node:path functions', () => {
 
   it('extname should return empty string for no extension', () => {
     expect(extname('/foo/bar/baz')).toBe('')
+  })
+})
+
+describe('homeDir', () => {
+  it('returns os.homedir() without appending a literal tilde', () => {
+    const home = homeDir()
+    expect(home).toBe(os.homedir())
+    expect(home.endsWith('~')).toBe(false)
+  })
+
+  it('joins relative paths onto os.homedir()', () => {
+    expect(homeDir('.stacks/bin/stacks')).toBe(join(os.homedir(), '.stacks/bin/stacks'))
+    expect(homeDir('/.stacks/config')).toBe(join(os.homedir(), '.stacks/config'))
+    expect(homeDir('')).toBe(os.homedir())
+  })
+})
+
+describe('runtimePath', () => {
+  it('points to storage/framework/runtime rather than buddy', () => {
+    expect(runtimePath()).toContain('storage/framework/runtime')
+    expect(runtimePath()).not.toContain('storage/framework/buddy')
+    expect(runtimePath('migrations.lock')).toContain('storage/framework/runtime/migrations.lock')
   })
 })

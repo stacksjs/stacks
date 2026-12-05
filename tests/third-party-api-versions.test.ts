@@ -62,6 +62,7 @@ const URL_PINS: UrlPin[] = [
   { host: 'api.sendgrid.com', versions: ['v3'], kind: 'api', why: 'current' },
   { host: 'api.twilio.com', versions: ['2010-04-01'], kind: 'api', why: "Twilio's stable version, not a stale date" },
   { host: 'cdn.paddle.com', versions: ['paddle/v2'], kind: 'asset', why: 'Paddle Billing JS SDK' },
+  { host: 'challenges.cloudflare.com', versions: ['turnstile/v0'], kind: 'api', why: 'Cloudflare Turnstile siteverify v0' },
   { host: 'content.twilio.com', versions: ['v1'], kind: 'api', why: 'Twilio Content approval requests use /v1/Content/{ContentSid}/ApprovalRequests' },
   { host: 'discord.com', versions: ['api/v10', 'api/v9'], kind: 'api', why: 'deliberate and overridable: v10 for bot accounts, v9 for the user-account surface' },
   { host: 'exp.host', versions: ['--/api/v2'], kind: 'api', why: 'current Expo push API' },

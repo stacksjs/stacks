@@ -154,7 +154,7 @@ test.each(localPublishers)('the actual $publisher publisher sends the retained a
   let uploads = 0
   let pendingReads = 0
   let publisherExit: number | undefined
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request): Promise<Response> {
     if (request.method === 'PUT') {
       uploads++
       authorization = request.headers.get('authorization') ?? ''
@@ -167,7 +167,7 @@ test.each(localPublishers)('the actual $publisher publisher sends the retained a
       pendingReads++
       return new Response('', { status: 404 })
     }
-    if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(uploaded)
+    if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(new Uint8Array(uploaded))
     const pkg = candidate.packages[0]!
     if (new URL(request.url).pathname.endsWith(`/${pkg.version}`)) return Response.json({ name: pkg.name, version: pkg.version, dist: { integrity: pkg.archive.integrity, tarball: `${server.url.origin}/math.tgz` } })
     return Response.json({ 'dist-tags': { alpha: pkg.version } })

@@ -153,7 +153,7 @@ try {
         : transport === 'cookie'
           ? { cookie: authCookie(current.plainTextToken).split(';')[0]! }
           : { authorization: `Bearer ${current.plainTextToken}`, cookie: authCookie(different.plainTextToken).split(';')[0]! }
-      const request = enhanceRequest(new Request('https://revocation.test/', { headers }))
+      const request = enhanceRequest(new Request('https://revocation.test/', { headers: headers as HeadersInit }) as any)
       await runWithRequest(request, async () => {
         const active = await currentAccessToken()
         assert.equal(active?.id, current.accessToken.id)
@@ -177,7 +177,7 @@ try {
           : transport === 'cookie'
             ? { cookie: authCookie(current.plainTextToken).split(';')[0]! }
             : { authorization: `Bearer ${current.plainTextToken}`, cookie: authCookie(other.plainTextToken).split(';')[0]! }
-        const request = enhanceRequest(new Request('https://revocation.test/', { headers }))
+        const request = enhanceRequest(new Request('https://revocation.test/', { headers: headers as HeadersInit }) as any)
         await runWithRequest(request, () => revokeOtherTokens(42, tokenableType))
         await assertPairLive(other, false)
         await assertPairLive(current, true)
@@ -190,7 +190,7 @@ try {
     const valid = await createToken(42, 'cookie', ['*'])
     const request = enhanceRequest(new Request('https://revocation.test/', {
       headers: { authorization: 'Bearer not-issued', cookie: authCookie(valid.plainTextToken).split(';')[0]! },
-    }))
+    }) as any)
     await runWithRequest(request, async () => {
       assert.equal(await currentAccessToken(), null)
       assert.equal(await tokenCan('posts:read'), false)
@@ -203,7 +203,7 @@ try {
     const other = await createToken(42, 'other', ['*'])
     const unrelated = await createToken(43, 'different-id', ['*'])
     const otherOwner = await createToken(42, 'different-type', ['*'], { tokenableType: 'authors' })
-    const request = enhanceRequest(new Request('https://revocation.test/', { headers: { authorization: `Bearer ${current.plainTextToken}` } }))
+    const request = enhanceRequest(new Request('https://revocation.test/', { headers: { authorization: `Bearer ${current.plainTextToken}` } }) as any)
     await runWithRequest(request, () => Auth.revokeOtherTokens(42))
     await assertPairLive(other, false)
     await assertPairLive(current, true)
@@ -256,7 +256,7 @@ try {
       const blocker = await observer.reserve()
       let held = false
       let rotating: Promise<PromiseSettledResult<Awaited<ReturnType<typeof refreshToken>>>> | undefined
-      let revoking: Promise<PromiseSettledResult<void>> | undefined
+      let revoking: Promise<PromiseSettledResult<unknown>> | undefined
       const settled = <T>(promise: Promise<T>) => promise.then(
         value => ({ status: 'fulfilled' as const, value }),
         reason => ({ status: 'rejected' as const, reason }),
@@ -276,13 +276,13 @@ try {
         await blocker.unsafe('UPDATE oauth_refresh_tokens SET revoked = revoked WHERE access_token_id = $1', [other.accessToken.id])
         rotating = settled(refreshToken(other.refreshToken!))
         await waitForBlocked(1)
-        const request = enhanceRequest(new Request('https://revocation.test/', { headers: { authorization: `Bearer ${current.plainTextToken}` } }))
+        const request = enhanceRequest(new Request('https://revocation.test/', { headers: { authorization: `Bearer ${current.plainTextToken}` } }) as any)
         revoking = settled(runWithRequest(request, () => Auth.revokeOtherTokens(42)))
         await waitForBlocked(2)
         await blocker.unsafe('COMMIT')
         held = false
         const [rotation, revocation] = await Promise.all([rotating, revoking])
-        assert.equal(revocation.status, 'fulfilled', 'Sign-out must complete after any lock retry')
+        assert.equal(revocation!.status, 'fulfilled', 'Sign-out must complete after any lock retry')
         if (rotation.status === 'fulfilled')
           await assertPairLive(rotation.value, false)
         await assertPairLive(other, false)
@@ -309,10 +309,10 @@ try {
       else if (method === 'rotate' || method === 'rotate-legacy')
         assert.equal(await Auth.rotateToken(`${author.plainTextToken}${method === 'rotate-legacy' ? ':legacy-suffix' : ''}`), null)
       else {
-        const headers = method === 'abilities-bearer'
+        const headers: Record<string, string> = method === 'abilities-bearer'
           ? { authorization: `Bearer ${author.plainTextToken}` }
           : { cookie: authCookie(author.plainTextToken).split(';')[0]! }
-        const request = enhanceRequest(new Request('https://revocation.test/', { headers }))
+        const request = enhanceRequest(new Request('https://revocation.test/', { headers }) as any)
         await runWithRequest(request, async () => {
           assert.equal(await Auth.currentAccessToken(), undefined)
           assert.equal(await Auth.tokenCan('read'), false)

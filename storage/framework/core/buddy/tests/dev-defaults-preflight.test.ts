@@ -61,12 +61,12 @@ test('every dev command checks defaults before starting its actions or watchers'
   const commands = [...source.matchAll(/^\s*\.command\('(dev[^']*)'[\s\S]*?\.action\(async[^=]*=>\s*\{([\s\S]*?)(?=\n  buddy|\n  \/\/ buddy|\n  onUnknownSubcommand)/gm)]
   expect(commands.map(match => match[1])).toEqual([
     'dev [server]', 'dev:components', 'dev:docs', 'dev:native', 'dev:desktop',
-    'dev:api', 'dev:frontend', 'dev:dashboard', 'dev:system-tray',
+    'dev:api', 'dev:frontend', 'dev:dashboard', 'dev:tray', 'dev:ios', 'dev:android', 'dev:mobile',
   ])
   for (const [, name, body] of commands) {
     const check = body!.indexOf('await checkFrameworkDefaults()')
     expect(check, name).toBeGreaterThanOrEqual(0)
-    const work = body!.search(/await (?:intro\(|actions\(|runCommand\(|\(await actions\(\)\)|startDevelopmentServer\(|startStandaloneDevelopmentServer\()/)
+    const work = body!.search(/await (?:intro\(|actions\(|runCommand\(|\(await actions\(\)\)|startDevelopmentServer\(|startStandaloneDevelopmentServer\(|runIosDev\(|runAndroidDev\(|runMobileDev\()/)
     expect(work, name).toBeGreaterThan(check)
   }
 })

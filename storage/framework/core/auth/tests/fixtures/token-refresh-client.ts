@@ -75,10 +75,10 @@ try {
       const pair = await createToken(42, 'waiting exchange', ['read'])
       assert.equal(Number(pair.accessToken.clientId), Number(racingClient.client.id))
       const beforeRace = await credentialSnapshot()
-      const observer = new SQL({ adapter: dialect, hostname: process.env.DB_HOST,
+      const observer: SQL = new SQL({ adapter: dialect, hostname: process.env.DB_HOST,
         port: Number(process.env.DB_PORT), database: process.env.DB_DATABASE,
         username: process.env.DB_USERNAME, password: process.env.DB_PASSWORD,
-        tls: process.env.DB_SSL === 'true' ? 'require' : 'disable' })
+        tls: process.env.DB_SSL === 'true' } as any)
       const blocker = await observer.reserve()
       let held = false
       let done = false
@@ -91,10 +91,10 @@ try {
         let waiting = false
         const deadline = performance.now() + 5000
         while (!done && !waiting && performance.now() < deadline) {
-          const rows = await observer.unsafe(dialect === 'postgres'
+          const rows: Array<{ count: unknown }> = await observer.unsafe(dialect === 'postgres'
             ? "SELECT COUNT(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid != pg_backend_pid()"
             : "SELECT COUNT(*) AS count FROM performance_schema.data_locks WHERE OBJECT_SCHEMA = DATABASE() AND LOCK_STATUS = 'WAITING'")
-          waiting = Number(rows[0].count) > 0
+          waiting = Number(rows[0]?.count ?? 0) > 0
           if (!waiting) await Bun.sleep(10)
         }
         assert(waiting && !done, 'refresh must have entered its locking statement before client revocation')

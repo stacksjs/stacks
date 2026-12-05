@@ -14,10 +14,12 @@ const actions = await import('@stacksjs/actions')
 const dns = await import('@stacksjs/dns')
 Bun.plugin({
   setup(build) {
-    build.module('@stacksjs/actions', () => ({
-      exports: { ...actions, runAction: async (action: string, options: Record<string, unknown>) => record('runAction', { action, options }) },
-      loader: 'object',
-    }))
+    for (const entry of ['@stacksjs/actions', '@stacksjs/actions/run-action']) {
+      build.module(entry, () => ({
+        exports: { ...actions, runAction: async (action: string, options: Record<string, unknown>) => record('runAction', { action, options }) },
+        loader: 'object',
+      }))
+    }
     build.module('@stacksjs/dns', () => ({
       exports: { ...dns, addDomain: async (options: Record<string, unknown>) => record('addDomain', { options }) },
       loader: 'object',

@@ -26,6 +26,6 @@ describe('model OpenAPI schemas', () => {
 
   it('describes soft-delete timestamps as nullable', () => {
     const result = modelDefinitionToSchema({ traits: { useSoftDeletes: true }, attributes: {} })
-    expect(result.properties?.deleted_at).toEqual({ type: 'string', format: 'date-time', nullable: true })
+    expect(result.properties?.deleted_at).toEqual({ type: ['string', 'null'], format: 'date-time' })
   })
 })

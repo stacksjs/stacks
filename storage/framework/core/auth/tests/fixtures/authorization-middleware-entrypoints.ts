@@ -40,7 +40,7 @@ defineRouteModelBinding('document', value => ({ id: Number(value), ownerId: 1 })
 
 async function check(name: string, user: Record<string, unknown> | undefined, params: Record<string, string> = {}, status?: number) {
   const req = enhanceRequest(new Request('https://example.test/protected') as EnhancedRequest)
-  req._authenticatedUser = user
+  req._authenticatedUser = user as any
   req._middlewareParams = params
   req.params = { document: '17' }
   await runWithRequest(req, async () => {
@@ -75,7 +75,7 @@ finally {
 await check('EnsureEmailIsVerified', undefined, {}, 401)
 await check('EnsureEmailIsVerified', { id: 1 }, {}, 403)
 await check('EnsureEmailIsVerified', { id: 1, email_verified_at: '2026-09-08 00:00:00' })
-for (const [name, key, value] of [['Role', 'role', 'admin'], ['Permission', 'permission', 'edit']]) {
+for (const [name, key, value] of [['Role', 'role', 'admin'], ['Permission', 'permission', 'edit']] as const) {
   await check(name, undefined, {}, 500)
   await check(name, undefined, { [key]: value }, 401)
   await check(name, { id: 1 }, { [key]: value })

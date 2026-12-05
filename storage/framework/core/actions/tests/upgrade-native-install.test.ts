@@ -112,11 +112,11 @@ throw new Error('The framework script returned instead of terminating at its pac
       }
       for (const [version, bytes] of archives) {
         if (url.pathname === `/stacks/-/stacks-${version}.tgz`)
-          return new Response(bytes)
+          return new Response(new Uint8Array(bytes))
       }
       for (const [version, bytes] of actionArchives) {
         if (url.pathname === `/actions-${version}.tgz`)
-          return new Response(bytes)
+          return new Response(new Uint8Array(bytes))
       }
       return new Response('Unknown fixture request', { status: 404 })
     },
@@ -236,7 +236,7 @@ describe('native package upgrade release selection', () => {
     expect(result.code, `${label}: ${result.stderr}\n${JSON.stringify(result.actions)}`).toBe(0)
     expect(result.installed).toBe(target)
     expect(result.declared.dependencies).toEqual({ stacks: `${'prefix' in options ? options.prefix : '^'}${target}` })
-    expect(result.lock.packages.stacks[0]).toBe(`stacks@${target}`)
+    expect((result.lock as { packages: Record<string, unknown[]> }).packages.stacks?.[0]).toBe(`stacks@${target}`)
     expect(result.stdout).toContain(`Upgraded to stacks@${target}`)
     expect(result.stdout.match(/PACKAGE_UPGRADE_RETURNED/g)).toHaveLength(1)
     expect(result.requests).toContain(`/stacks/-/stacks-${target}.tgz`)

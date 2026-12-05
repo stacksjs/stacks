@@ -63,7 +63,7 @@ test('combines all GitHub issue pages from the current and registered local proj
   })
   const paths: string[] = []
   const secondPage = Promise.withResolvers<void>()
-  const fetcher: typeof fetch = async (input, options) => {
+  const fetcher = (async (input: URL | RequestInfo, options?: RequestInit) => {
     const url = new URL(String(input))
     expect(url.origin).toBe('https://api.github.com')
     expect(url.searchParams.get('state')).toBe('all')
@@ -83,7 +83,7 @@ test('combines all GitHub issue pages from the current and registered local proj
       default:
         return Response.json({}, { status: 404 })
     }
-  }
+  }) as unknown as typeof fetch
   const handler = dashboardGitHubIssuesRoutes({ root, port: 3900, url: () => 'https://dashboard.shop.localhost', fetch: fetcher, resolveToken: () => 'fixture-token' })['/__buddy/github-issues']
   const response = await handler(new Request(endpoint))
   expect(response.status).toBe(200)
@@ -114,11 +114,11 @@ test('combines all GitHub issue pages from the current and registered local proj
 test('keeps issue data on the local dashboard origin and reads public repositories without a token', async () => {
   const root = project('shop', ['origin', 'https://github.com/stacksjs/shop'])
   let requests = 0
-  const fetcher: typeof fetch = async (_input, options) => {
+  const fetcher = (async (_input: URL | RequestInfo, options?: RequestInit) => {
     requests++
     expect(new Headers(options?.headers).get('authorization')).toBeNull()
     return Response.json([])
-  }
+  }) as unknown as typeof fetch
   const handler = dashboardGitHubIssuesRoutes({ root, port: 3900, url: () => 'https://dashboard.shop.localhost', fetch: fetcher, resolveToken: () => null })['/__buddy/github-issues']
 
   expect((await handler(new Request(endpoint, { headers: { origin: 'https://example.com' } }))).status).toBe(403)

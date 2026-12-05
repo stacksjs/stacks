@@ -29,7 +29,7 @@ await overridesReady
 overrides.app = { ...overrides.app, key: 'synthetic-reset-send-key' }
 overrides.auth = {
   ...overrides.auth,
-  passwordReset: { ...overrides.auth.passwordReset, throttle: 0 },
+  passwordReset: { expire: 60, ...overrides.auth?.passwordReset, throttle: 0 },
 }
 const { db, initializeDbConfig, ensureDatabaseConfigLoaded, closeDatabaseConnection, sqlDateTime } = await import('@stacksjs/database/runtime')
 await ensureDatabaseConfigLoaded()

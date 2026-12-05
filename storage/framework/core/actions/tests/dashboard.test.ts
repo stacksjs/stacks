@@ -34,7 +34,7 @@ describe('dashboard-utils', () => {
   describe('isPortAvailable', () => {
     it('fully releases a successful probe before returning', async () => {
       const seed = Bun.serve({ port: 0, fetch: () => new Response('seed') })
-      const port = seed.port
+      const port = seed.port!
       await seed.stop(true)
 
       expect(await isPortAvailable(port)).toBe(true)
@@ -176,7 +176,7 @@ describe('dashboard-utils', () => {
       await scanModelsDir(testDir, new Set(), models)
 
       expect(models.length).toBe(1)
-      expect(models[0].name).toBe('User')
+      expect(models[0]!.name).toBe('User')
     })
 
     it('should skip excluded models', async () => {
@@ -189,7 +189,7 @@ describe('dashboard-utils', () => {
       await scanModelsDir(testDir, new Set(), models)
 
       expect(models.length).toBe(1)
-      expect(models[0].name).toBe('User')
+      expect(models[0]!.name).toBe('User')
     })
 
     it('should deduplicate by lowercase name', async () => {
@@ -219,9 +219,9 @@ describe('dashboard-utils', () => {
       await scanModelsDir(testDir, new Set(), models)
 
       expect(models.length).toBe(1)
-      expect(models[0].name).toBe('Product')
-      expect(models[0].icon).toBe('cube.box.fill')
-      expect(models[0].id).toBe('product')
+      expect(models[0]!.name).toBe('Product')
+      expect(models[0]!.icon).toBe('cube.box.fill')
+      expect(models[0]!.id).toBe('product')
     })
 
     it('should assign correct icons and IDs', async () => {
@@ -231,9 +231,9 @@ describe('dashboard-utils', () => {
       const models: Array<{ name: string, icon: string, id: string }> = []
       await scanModelsDir(testDir, new Set(), models)
 
-      expect(models[0].name).toBe('PaymentMethod')
-      expect(models[0].icon).toBe('creditcard.and.123')
-      expect(models[0].id).toBe('payment-method')
+      expect(models[0]!.name).toBe('PaymentMethod')
+      expect(models[0]!.icon).toBe('creditcard.and.123')
+      expect(models[0]!.id).toBe('payment-method')
     })
 
     // ─── Per-model dashboard config loading (stacksjs/stacks#1843) ──────
@@ -259,12 +259,12 @@ describe('dashboard-utils', () => {
       await scanModelsDir(testDir, new Set(), models)
 
       expect(models.length).toBe(1)
-      expect(models[0].dashboard).toBeDefined()
-      expect(models[0].dashboard.label).toBe('Audit Trail')
-      expect(models[0].dashboard.section).toBe('management')
-      expect(models[0].dashboard.roles).toEqual(['admin'])
+      expect(models[0]!.dashboard).toBeDefined()
+      expect(models[0]!.dashboard.label).toBe('Audit Trail')
+      expect(models[0]!.dashboard.section).toBe('management')
+      expect(models[0]!.dashboard.roles).toEqual(['admin'])
       // dashboard.icon should win over the auto-derived icon
-      expect(models[0].icon).toBe('shield.fill')
+      expect(models[0]!.icon).toBe('shield.fill')
     })
 
     it('reports a model file that fails to import', async () => {
@@ -288,7 +288,7 @@ describe('dashboard-utils', () => {
       const models: Array<{ name: string, icon: string, id: string, dashboard?: any }> = []
       await scanModelsDir(testDir, new Set(), models)
 
-      expect(models[0].dashboard).toBeUndefined()
+      expect(models[0]!.dashboard).toBeUndefined()
     })
   })
 
@@ -304,8 +304,8 @@ describe('dashboard-utils', () => {
       const models = await discoverModels(dir1, dir2)
 
       expect(models.length).toBe(2)
-      expect(models[0].name).toBe('Apple')
-      expect(models[1].name).toBe('Zebra')
+      expect(models[0]!.name).toBe('Apple')
+      expect(models[1]!.name).toBe('Zebra')
     })
 
     it('should deduplicate across directories with user metadata winning', async () => {
@@ -365,17 +365,17 @@ describe('dashboard-utils', () => {
 
       const manifest = buildManifest(models)
 
-      expect(manifest[0].hasDedicatedPage).toBe(true)
-      expect(manifest[1].hasDedicatedPage).toBe(false)
+      expect(manifest[0]!.hasDedicatedPage).toBe(true)
+      expect(manifest[1]!.hasDedicatedPage).toBe(false)
     })
 
     it('should preserve model fields', () => {
       const models = [{ name: 'Post', icon: 'doc.text.fill', id: 'post' }]
       const manifest = buildManifest(models)
 
-      expect(manifest[0].id).toBe('post')
-      expect(manifest[0].name).toBe('Post')
-      expect(manifest[0].icon).toBe('doc.text.fill')
+      expect(manifest[0]!.id).toBe('post')
+      expect(manifest[0]!.name).toBe('Post')
+      expect(manifest[0]!.icon).toBe('doc.text.fill')
     })
 
     it('should handle empty input', () => {
@@ -470,8 +470,8 @@ describe('dashboard-utils', () => {
       const config = buildSidebarConfig('http://localhost:3456/pages', [])
       const dataSection = config.sections.find(s => s.id === 'data')!
 
-      expect(dataSection.items[0].id).toBe('data-dashboard')
-      expect(dataSection.items[1].id).toBe('activity')
+      expect(dataSection.items[0]!.id).toBe('data-dashboard')
+      expect(dataSection.items[1]!.id).toBe('activity')
     })
 
     it('should set min/max width', () => {
@@ -484,8 +484,8 @@ describe('dashboard-utils', () => {
       const config = buildSidebarConfig('http://localhost:3456/pages', [])
       const homeSection = config.sections.find(s => s.id === 'home')!
 
-      expect(homeSection.items[0].id).toBe('home')
-      expect(homeSection.items[0].icon).toBe('house.fill')
+      expect(homeSection.items[0]!.id).toBe('home')
+      expect(homeSection.items[0]!.icon).toBe('house.fill')
     })
 
     it('omits the CI row by default (stacksjs/stacks#1844 - opt-in)', () => {
@@ -592,7 +592,7 @@ describe('dashboard-utils', () => {
       })
 
       try {
-        const result = await waitForServer(server.port, 1000)
+        const result = await waitForServer(server.port!, 1000)
         expect(result).toBe(true)
       }
       finally {
@@ -609,7 +609,7 @@ describe('dashboard-utils', () => {
       })
 
       try {
-        const result = await waitForServer(server.port, 1000)
+        const result = await waitForServer(server.port!, 1000)
         expect(result).toBe(true)
       }
       finally {
@@ -641,7 +641,7 @@ describe('dashboard-utils', () => {
 
       try {
         const start = Date.now()
-        const result = await waitForServer(server.port, 300)
+        const result = await waitForServer(server.port!, 300)
         const elapsed = Date.now() - start
 
         expect(result).toBe(true)
@@ -665,7 +665,7 @@ describe('dashboard-utils', () => {
       })
 
       try {
-        expect(await waitForServer(server.port, 1000)).toBe(true)
+        expect(await waitForServer(server.port!, 1000)).toBe(true)
         expect(handled).toBe(0)
       }
       finally {
@@ -680,7 +680,7 @@ describe('dashboard-utils', () => {
       const source = await Bun.file(new URL('../src/dev/dashboard.ts', import.meta.url)).text()
       const match = source.match(/waitForServer\s*\(\s*listenerPort\s*,\s*([\d_]+)\s*\)/)
       expect(match).not.toBeNull()
-      const budgetMs = Number(match![1].replace(/_/g, ''))
+      const budgetMs = Number(match![1]!.replace(/_/g, ''))
       expect(budgetMs).toBeGreaterThanOrEqual(10_000)
     })
   })

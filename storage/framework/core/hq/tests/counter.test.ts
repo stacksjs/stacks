@@ -209,7 +209,7 @@ describe('usage_counters schema and SQL store', () => {
     expect(seen[2]).toContain('SELECT used FROM usage_counters WHERE owner = ? AND meter = ? AND period = ?')
   })
 
-  test('with dialect auto, asks the database once which dialect it speaks', async () => {
+  test('with dialect auto, asks the database once which dialect it speaks using authoritative probes', async () => {
     // A real SQLite database answers the probe as SQLite.
     const client = sqlite()
     expect(await detectSqlDialect(client)).toBe('sqlite')
@@ -217,16 +217,49 @@ describe('usage_counters schema and SQL store', () => {
     const store = sqlCounterStore(client, { dialect: 'auto' })
     expect(await store.add({ owner: '1', meter: 'm', period: '2026-01', delta: 3 })).toBe(3)
 
-    // Clients answering as PostgreSQL and MySQL would.
-    for (const [answer, spoken] of [[{ loose: true, ci: false }, 'postgres'], [{ loose: 1, ci: 1 }, 'mysql']] as const) {
+    // Explicit driver metadata is honored without probing.
+    const metaClient: SqlClient & { dialect: string } = {
+      dialect: 'mysql2',
+      unsafe: async () => { throw new Error('should not probe when metadata is present') },
+    }
+    expect(await detectSqlDialect(metaClient)).toBe('mysql')
+
+    // Clients answering as PostgreSQL, MySQL (including case-sensitive collation with bare version), and MariaDB.
+    const cases: Array<{ name: string, spoken: 'postgres' | 'mysql', handle: (sql: string) => Record<string, unknown>[] }> = [
+      {
+        name: 'postgres',
+        spoken: 'postgres',
+        handle: sql => sql.includes('version()') ? [{ version: 'PostgreSQL 16.4 on x86_64-pc-linux-gnu' }] : [{ used: 1 }],
+      },
+      {
+        name: 'mysql-case-sensitive-bare-version',
+        spoken: 'mysql',
+        handle: (sql) => {
+          if (sql.includes('@@version_comment'))
+            return [{ comment: 'MySQL Community Server - GPL' }]
+          if (sql.includes('version()'))
+            return [{ version: '8.0.36' }]
+          return [{ used: 1 }]
+        },
+      },
+      {
+        name: 'mariadb',
+        spoken: 'mysql',
+        handle: sql => sql.includes('version()') ? [{ version: '11.4.2-MariaDB' }] : [{ used: 1 }],
+      },
+    ]
+
+    for (const { spoken, handle } of cases) {
       const seen: string[] = []
-      const fake: SqlClient = { unsafe: async (sql) => { seen.push(sql); return sql.startsWith('SELECT (1') ? [answer] : [{ used: 1 }] } }
+      const fake: SqlClient = { unsafe: async (sql) => { seen.push(sql); return handle(sql) } }
       expect(await detectSqlDialect(fake)).toBe(spoken)
+      // Must never rely on collation-dependent ('a' = 'A') probe.
+      expect(seen.some(sql => sql.includes('\'a\' = \'A\''))).toBe(false)
       seen.length = 0
       const auto = sqlCounterStore(fake, { dialect: 'auto' })
       await auto.add({ owner: '1', meter: 'm', period: '2026-01', delta: 1 })
       await auto.read({ owner: '1', meter: 'm', period: '2026-01' })
-      expect(seen.filter(sql => sql.startsWith('SELECT (1'))).toHaveLength(1)
+      expect(seen.filter(sql => sql.includes('version()'))).toHaveLength(1)
       expect(seen.some(sql => sql.includes(spoken === 'postgres' ? 'ON CONFLICT' : 'ON DUPLICATE KEY'))).toBe(true)
     }
   })
@@ -237,7 +270,11 @@ describe('usage_counters schema and SQL store', () => {
       unsafe: async (sql) => {
         if (!up)
           throw new Error('connection refused')
-        return sql.startsWith('SELECT (1') ? [{ loose: 0, ci: 0 }] : [{ used: 2 }]
+        if (sql.includes('sqlite_version()'))
+          return [{ version: '3.47.2' }]
+        if (sql.includes('version()') || sql.includes('@@version') || sql.includes('current_setting'))
+          throw new Error('no such function')
+        return [{ used: 2 }]
       },
     }
     const store = sqlCounterStore(flaky, { dialect: 'auto' })

@@ -134,6 +134,7 @@ try {
       resource: 'bughq',
       audience: 'https://api.example.test/issues',
       workspaceId: null,
+      isSubjectEligible: async () => true,
     })
     assert.equal(revokedDescendant.ok, false, 'refresh replay must revoke the persisted family')
     console.log('PASS OAuth restart persistence')

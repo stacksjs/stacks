@@ -335,7 +335,7 @@ test('configured native assets retain their nested paths, browser URLs and archi
     pack()
     const plans = await planLibraryPublish(config)
     const candidateDir = resolve(consumer, 'candidate')
-    const candidate = await retainLibraryRelease({ directory: candidateDir, source, packages: [{ ...plans[0]!, archivePath: archive, hosted: hostedLibraryRetentionInput(first) }] })
+    const candidate = await retainLibraryRelease({ directory: candidateDir, source, tag: 'latest', packages: [{ ...plans[0]!, archivePath: archive, hosted: hostedLibraryRetentionInput(first) }] })
     expect((await inspectLibraryRelease(candidateDir, source)).packages).toEqual(candidate.packages)
     await Bun.write(resolve(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { 'hosted-assets': 'file:assets.tgz' } }))
     for (const cmd of [
@@ -366,7 +366,7 @@ test('configured native assets retain their nested paths, browser URLs and archi
     // A newly packed package cannot silently disagree with the hosted revision.
     await Bun.write(resolve(packageDir, 'dist/payload.json'), '{"revision":999}')
     pack()
-    await expect(retainLibraryRelease({ directory: resolve(consumer, 'wrong-archive'), source, packages: [{ ...plans[0]!, archivePath: archive, hosted: hostedLibraryRetentionInput(first) }] })).rejects.toThrow(/hosted|Hosted/)
+    await expect(retainLibraryRelease({ directory: resolve(consumer, 'wrong-archive'), source, tag: 'latest', packages: [{ ...plans[0]!, archivePath: archive, hosted: hostedLibraryRetentionInput(first) }] })).rejects.toThrow(/hosted|Hosted/)
     await Bun.write(resolve(inputs, 'payload.json'), '{"revision":2}')
     const second = (await buildLibraryPackages({ config }))[0]!.hosted!
     expect(second.revision).not.toBe(first.revision)

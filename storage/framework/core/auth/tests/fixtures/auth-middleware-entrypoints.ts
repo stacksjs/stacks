@@ -35,7 +35,7 @@ try {
     [{ cookie: `${cookieName}=valid-cookie; session_id=valid-session` }, cookieUser, true],
     [{ cookie: 'session_id=valid-session' }, sessionUser, false],
   ] as const) {
-    const req = enhanceRequest(new Request('https://example.test/protected', { headers }) as EnhancedRequest)
+    const req = enhanceRequest(new Request('https://example.test/protected', { headers: headers as HeadersInit }) as EnhancedRequest)
     await runWithRequest(req, async () => {
       await middleware.handle(req)
       assert.equal(req._authenticatedUser, expected)
@@ -52,7 +52,7 @@ try {
     { cookie: `${cookieName}=invalid; session_id=valid-session` },
     { cookie: 'session_id=invalid' },
   ]) {
-    const req = enhanceRequest(new Request('https://example.test/protected', { headers }) as EnhancedRequest)
+    const req = enhanceRequest(new Request('https://example.test/protected', { headers: headers as HeadersInit }) as EnhancedRequest)
     await runWithRequest(req, async () => {
       await assert.rejects(async () => middleware.handle(req), (error: { status?: number }) => error.status === 401)
       assert.equal(req._authenticatedUser, undefined)

@@ -48,7 +48,7 @@ describe('dashboard global search', () => {
     expect(component).toContain('navigate(item.href)')
     expect(component).toContain('unavailable().length')
     expect(component).toContain('<Modal')
-    expect(component).toContain('ariaLabel="Search dashboard"')
+    expect(component).toContain('ariaLabel="Spotlight command palette"')
     expect(component).toContain('position="top"')
     expect(component).toContain(':showCloseButton="false"')
     expect(component).toContain('@close="close()"')

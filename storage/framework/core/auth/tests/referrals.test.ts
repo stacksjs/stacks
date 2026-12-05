@@ -28,7 +28,7 @@ describe('native referrals', () => {
   test('allocates one code per user under concurrent requests', async () => {
     const codes = await Promise.all(Array.from({ length: 8 }, () => createReferralCode(1, db)))
     expect(new Set(codes).size).toBe(1)
-    expect(normalizeReferralCode(codes[0])).toBe(codes[0])
+    expect(normalizeReferralCode(codes[0]!)).toBe(codes[0]!)
     expect(await createReferralCode(2, db)).not.toBe(codes[0])
   })
 

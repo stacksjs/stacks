@@ -230,17 +230,18 @@ describe('Helper Functions - Real Data', () => {
 
 describe('Contains Functions - Real Data', () => {
   test('contains checks substring inclusion', () => {
-    expect(contains('foobar', ['foo'])).toBe(true)
+    expect(contains('foo', ['foobar'])).toBe(true)
+    expect(contains('foobar', ['foo'])).toBe(false)
     expect(contains('hello', ['world'])).toBe(false)
   })
 
   test('containsAll requires all needles present', () => {
-    expect(containsAll(['foobar', 'bazqux'], ['foo', 'baz'])).toBe(true)
-    expect(containsAll(['foobar', 'hello'], ['foo', 'xyz'])).toBe(false)
+    expect(containsAll(['foo', 'baz'], ['foobar', 'bazqux'])).toBe(true)
+    expect(containsAll(['foo', 'xyz'], ['foobar', 'hello'])).toBe(false)
   })
 
   test('containsAny requires at least one match', () => {
-    expect(containsAny(['foobar', 'hello'], ['foo', 'xyz'])).toBe(true)
+    expect(containsAny(['foo', 'xyz'], ['foobar', 'hello'])).toBe(true)
     expect(containsAny(['hello', 'world'], ['xyz', 'abc'])).toBe(false)
   })
 
@@ -258,7 +259,8 @@ describe('Contains Functions - Real Data', () => {
 
   test('doesNotContain is the inverse of contains', () => {
     expect(doesNotContain('hello', ['world'])).toBe(true)
-    expect(doesNotContain('foobar', ['foo'])).toBe(false)
+    expect(doesNotContain('foo', ['foobar'])).toBe(false)
+    expect(doesNotContain('foobar', ['foo'])).toBe(true)
   })
 })
 
@@ -290,7 +292,8 @@ describe('Arr Facade - Real Data', () => {
   })
 
   test('Arr.contains delegates correctly', () => {
-    expect(Arr.contains('foobar', ['foo'])).toBe(true)
+    expect(Arr.contains('foo', ['foobar'])).toBe(true)
+    expect(Arr.contains('foobar', ['foo'])).toBe(false)
   })
 
   test('Arr.unique removes duplicates', () => {

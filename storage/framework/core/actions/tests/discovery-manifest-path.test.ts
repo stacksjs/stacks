@@ -23,7 +23,7 @@ const coreRoot = resolve(import.meta.dir, '../..')
 /** Every `storagePath('framework/…json')` literal a source file names. */
 function manifestPathsIn(relative: string): string[] {
   const source = readFileSync(resolve(coreRoot, relative), 'utf8')
-  return [...source.matchAll(/storagePath\(\s*'(framework\/[^']*\.json)'\s*\)/g)].map(m => m[1])
+  return [...source.matchAll(/storagePath\(\s*'(framework\/[^']*\.json)'\s*\)/g)].map(m => m[1]!)
 }
 
 describe('the discovery manifest path', () => {
@@ -40,7 +40,8 @@ describe('the discovery manifest path', () => {
     // `imports.ts` legitimately names several manifests - the server and
     // browser auto-import ones - so this asks that the discovery manifest is
     // among them, not that it is the only one.
-    expect(manifestPathsIn('server/src/imports.ts')).toContain(written)
+    expect(written).toBeDefined()
+    expect(manifestPathsIn('server/src/imports.ts')).toContain(written!)
   })
 
   test('is read by the staleness check itself, not merely mentioned in the file', () => {

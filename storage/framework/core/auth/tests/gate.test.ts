@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import type { GateUser } from '../src/gate'
 import {
   AuthorizationException,
   AuthorizationResponse,
@@ -8,7 +9,7 @@ import {
 // Gate callbacks receive a `GateUser | null` and only forward it to the
 // test callbacks here, so plain objects stand in for the user.
 
-type TestUser = Record<string, any> | null
+type TestUser = GateUser | null
 
 afterEach(() => {
   Gate.flush()
@@ -334,8 +335,8 @@ describe('Gate.inspectFor', () => {
   it('resolves the policy by model name, with a plain row as the subject', async () => {
     Gate.policy('Order', OrderPolicy as any)
 
-    const mine = await Gate.inspectFor('Order', 'view', { id: 7 }, { id: 1, ownerId: 7 })
-    const theirs = await Gate.inspectFor('Order', 'view', { id: 7 }, { id: 2, ownerId: 9 })
+    const mine = await Gate.inspectFor('Order', 'view', { id: 7 } as TestUser, { id: 1, ownerId: 7 })
+    const theirs = await Gate.inspectFor('Order', 'view', { id: 7 } as TestUser, { id: 2, ownerId: 9 })
 
     expect(mine?.isAllowed).toBe(true)
     expect(theirs?.isAllowed).toBe(false)
@@ -344,13 +345,13 @@ describe('Gate.inspectFor', () => {
   it('takes an ability that needs no subject', async () => {
     Gate.policy('Order', OrderPolicy as any)
 
-    expect((await Gate.inspectFor('Order', 'viewAny', { id: 7 }))?.isAllowed).toBe(true)
+    expect((await Gate.inspectFor('Order', 'viewAny', { id: 7 } as TestUser))?.isAllowed).toBe(true)
   })
 
   it('denies when the policy says so', async () => {
     Gate.policy('Order', OrderPolicy as any)
 
-    expect((await Gate.inspectFor('Order', 'delete', { id: 7 }, { id: 1 }))?.isAllowed).toBe(false)
+    expect((await Gate.inspectFor('Order', 'delete', { id: 7 } as TestUser, { id: 1 }))?.isAllowed).toBe(false)
   })
 
   it('denies an ability the policy does not implement, rather than allowing it', async () => {
@@ -359,7 +360,7 @@ describe('Gate.inspectFor', () => {
     // ability a hole.
     Gate.policy('Order', OrderPolicy as any)
 
-    expect((await Gate.inspectFor('Order', 'restore', { id: 7 }, { id: 1 }))?.isAllowed).toBe(false)
+    expect((await Gate.inspectFor('Order', 'restore', { id: 7 } as TestUser, { id: 1 }))?.isAllowed).toBe(false)
   })
 
   it('never resolves an inherited helper as an ability', async () => {
@@ -368,13 +369,13 @@ describe('Gate.inspectFor', () => {
     Gate.policy('Order', OrderPolicy as any)
 
     for (const reserved of ['allow', 'allowIf', 'before', 'constructor'])
-      expect((await Gate.inspectFor('Order', reserved, { id: 7 }, { id: 1 }))?.isAllowed, reserved).toBe(false)
+      expect((await Gate.inspectFor('Order', reserved, { id: 7 } as TestUser, { id: 1 }))?.isAllowed, reserved).toBe(false)
   })
 
   it('honours the policy before hook', async () => {
     class Bypass {
       async before(user: TestUser) {
-        return user?.admin === true ? true : null
+        return (user as { admin?: boolean } | null)?.admin === true ? true : null
       }
 
       async delete() {
@@ -383,15 +384,15 @@ describe('Gate.inspectFor', () => {
     }
     Gate.policy('Order', Bypass as any)
 
-    expect((await Gate.inspectFor('Order', 'delete', { admin: true }))?.isAllowed).toBe(true)
-    expect((await Gate.inspectFor('Order', 'delete', { admin: false }))?.isAllowed).toBe(false)
+    expect((await Gate.inspectFor('Order', 'delete', { admin: true } as unknown as TestUser))?.isAllowed).toBe(true)
+    expect((await Gate.inspectFor('Order', 'delete', { admin: false } as unknown as TestUser))?.isAllowed).toBe(false)
   })
 
   it('runs the global before and after callbacks, so a lockdown still applies', async () => {
     Gate.policy('Order', OrderPolicy as any)
     Gate.after(() => false)
 
-    expect((await Gate.inspectFor('Order', 'viewAny', { id: 7 }))?.isAllowed).toBe(false)
+    expect((await Gate.inspectFor('Order', 'viewAny', { id: 7 } as TestUser))?.isAllowed).toBe(false)
   })
 
   it('does not run them when no policy is registered, because no check happened', async () => {
@@ -404,7 +405,7 @@ describe('Gate.inspectFor', () => {
       return undefined as any
     })
 
-    expect(await Gate.inspectFor('Order', 'viewAny', { id: 7 })).toBeNull()
+    expect(await Gate.inspectFor('Order', 'viewAny', { id: 7 } as TestUser)).toBeNull()
     expect(ran).toBe(false)
   })
 })
@@ -430,7 +431,7 @@ describe('Gate.allowsFor', () => {
   it('follows the policy once there is one', async () => {
     Gate.policy('Order', ReadOnly as any)
 
-    expect(await Gate.allowsFor('Order', 'viewAny', { id: 7 })).toBe(true)
-    expect(await Gate.allowsFor('Order', 'delete', { id: 7 }, { id: 1 })).toBe(false)
+    expect(await Gate.allowsFor('Order', 'viewAny', { id: 7 } as TestUser)).toBe(true)
+    expect(await Gate.allowsFor('Order', 'delete', { id: 7 } as TestUser, { id: 1 })).toBe(false)
   })
 })

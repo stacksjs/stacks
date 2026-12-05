@@ -242,3 +242,116 @@ describe('detectRunnerPressure - edge cases', () => {
     expect(result[0].action).toBe('fire')
   })
 })
+
+describe('detectRunnerPressure - polling intervals > 1s (5s / 15s / 30s)', () => {
+  for (const pollSec of [5, 15, 30]) {
+    const intervalMs = pollSec * 1000
+
+    test(`fires and clears reliably on ${pollSec}s polling with pre-cutoff history and mid-interval now`, () => {
+      // Poller has been running for 12 minutes; `now` is halfway between polls.
+      const lastSampleAt = NOW - Math.floor(intervalMs / 2)
+      const count = Math.ceil((12 * 60_000) / intervalMs) + 1
+      const highSamples = seriesFor('org-a', count, intervalMs, () => 12, lastSampleAt)
+
+      const fireResult = detectRunnerPressure(highSamples, new Map(), {
+        queuedThreshold: 8,
+        windowMinutes: 10,
+        now: NOW,
+      })
+      expect(fireResult.length).toBe(1)
+      expect(fireResult[0].action).toBe('fire')
+      expect(fireResult[0].sustainedMs).toBeGreaterThanOrEqual(10 * 60_000 - intervalMs)
+
+      // Now queue drains for 12 minutes -> must clear alerting state.
+      const lowSamples = seriesFor('org-a', count, intervalMs, () => 1, lastSampleAt)
+      const alerting = new Map<string, RunnerAlertState>([
+        ['org-a', { org: 'org-a', alerting: true, lastAlertedAt: new Date(NOW - 20 * 60_000).toISOString(), lastClearedAt: null }],
+      ])
+      const clearResult = detectRunnerPressure(lowSamples, alerting, {
+        queuedThreshold: 8,
+        windowMinutes: 10,
+        now: NOW,
+      })
+      expect(clearResult.length).toBe(1)
+      expect(clearResult[0].action).toBe('clear')
+    })
+
+    test(`fires and clears reliably on ${pollSec}s polling when samples are clipped to [cutoff, now]`, () => {
+      // Simulate DB query `WHERE sampled_at >= now - windowMs` where the last
+      // sample happened slightly before `now` and the first in-window sample is
+      // slightly after `cutoffMs`.
+      const offsetMs = Math.max(2000, Math.floor(intervalMs / 3))
+      const lastSampleAt = NOW - offsetMs
+      const cutoffMs = NOW - 10 * 60_000
+      const samples: RunnerSample[] = []
+      for (let t = lastSampleAt; t >= cutoffMs; t -= intervalMs) {
+        samples.push({ org: 'org-a', running: 10, queued: 12, cap: 20, sampledAt: new Date(t).toISOString() })
+      }
+      samples.reverse()
+
+      const fireResult = detectRunnerPressure(samples, new Map(), {
+        queuedThreshold: 8,
+        windowMinutes: 10,
+        now: NOW,
+      })
+      expect(fireResult.length).toBe(1)
+      expect(fireResult[0].action).toBe('fire')
+
+      // Clear path on clipped window
+      const lowSamples = samples.map(s => ({ ...s, queued: 2 }))
+      const alerting = new Map<string, RunnerAlertState>([
+        ['org-a', { org: 'org-a', alerting: true, lastAlertedAt: new Date(NOW - 20 * 60_000).toISOString(), lastClearedAt: null }],
+      ])
+      const clearResult = detectRunnerPressure(lowSamples, alerting, {
+        queuedThreshold: 8,
+        windowMinutes: 10,
+        now: NOW,
+      })
+      expect(clearResult.length).toBe(1)
+      expect(clearResult[0].action).toBe('clear')
+    })
+  }
+
+  test('does NOT fire prematurely on 30s polling when boundary anchor sample was below threshold', () => {
+    // 30s polls; at 11:49:45 (15s before cutoff 11:50:00) queue was still calm (2).
+    // All samples from 11:50:15 to 11:59:45 are high (10) -> only 9m 45s sustained.
+    const samples: RunnerSample[] = [
+      { org: 'org-a', running: 4, queued: 2, cap: 20, sampledAt: new Date(NOW - 10 * 60_000 - 15_000).toISOString() },
+    ]
+    for (let t = NOW - 10 * 60_000 + 15_000; t <= NOW - 15_000; t += 30_000) {
+      samples.push({ org: 'org-a', running: 10, queued: 10, cap: 20, sampledAt: new Date(t).toISOString() })
+    }
+
+    const beforeFullWindow = detectRunnerPressure(samples, new Map(), {
+      queuedThreshold: 8,
+      windowMinutes: 10,
+      now: NOW,
+    })
+    expect(beforeFullWindow.length).toBe(0)
+
+    // 30s later, one more high sample arrives at NOW + 15s and we evaluate at NOW + 30s:
+    // cutoff is now 11:50:30, so the boundary anchor is 11:50:15 (queued=10) -> full 10m sustained!
+    samples.push({ org: 'org-a', running: 10, queued: 10, cap: 20, sampledAt: new Date(NOW + 15_000).toISOString() })
+    const afterFullWindow = detectRunnerPressure(samples, new Map(), {
+      queuedThreshold: 8,
+      windowMinutes: 10,
+      now: NOW + 30_000,
+    })
+    expect(afterFullWindow.length).toBe(1)
+    expect(afterFullWindow[0].action).toBe('fire')
+  })
+
+  test('does NOT bridge across a large telemetry outage gap before cutoff', () => {
+    // One old sample 15m ago, silence for 13m, then 2 minutes of 30s polls.
+    const samples: RunnerSample[] = [
+      { org: 'org-a', running: 10, queued: 10, cap: 20, sampledAt: new Date(NOW - 15 * 60_000).toISOString() },
+      ...seriesFor('org-a', 5, 30_000, () => 10, NOW),
+    ]
+    const result = detectRunnerPressure(samples, new Map(), {
+      queuedThreshold: 8,
+      windowMinutes: 10,
+      now: NOW,
+    })
+    expect(result.length).toBe(0)
+  })
+})

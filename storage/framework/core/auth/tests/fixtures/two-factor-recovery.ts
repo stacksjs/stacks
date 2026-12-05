@@ -243,7 +243,7 @@ try {
         child = Bun.spawn([process.execPath, `--config=${configPath}`, '--no-env-file', import.meta.path], {
           env: { ...process.env, STACKS_TWOFACTOR_RECOVERY_WORKER: 'reset' }, stdout: 'pipe', stderr: 'pipe',
         })
-        completed = Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+        completed = Promise.all([child.exited, new Response(child.stdout as ReadableStream).text(), new Response(child.stderr as ReadableStream).text()])
           .then(([exit, stdout, stderr]) => { finished = true; return { exit, stdout, stderr } })
         const timeout = performance.now() + 10_000
         while (performance.now() < timeout) {

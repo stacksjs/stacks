@@ -258,3 +258,81 @@ describe('skills types', () => {
     expect(mod).toBeDefined()
   })
 })
+
+describe('security, CRLF frontmatter, and broken symlink handling', () => {
+  test('prevents path traversal, absolute paths, and null bytes in resolveSkillPath and getSkill', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { getSkill, resolveSkillPath, validateSkill } = await import('../src/index')
+
+    const root = mkdtempSync(join(tmpdir(), 'stacks-skills-sec-'))
+    const sourceDir = join(root, 'skills')
+    const outsideSkill = join(root, 'outside-skill')
+    mkdirSync(sourceDir, { recursive: true })
+    mkdirSync(outsideSkill, { recursive: true })
+    writeFileSync(join(outsideSkill, 'SKILL.md'), '---\nname: outside-skill\ndescription: Outside\n---\nSecret\n')
+
+    try {
+      expect(resolveSkillPath('../outside-skill', [sourceDir])).toBeNull()
+      expect(resolveSkillPath('../../outside-skill', [sourceDir])).toBeNull()
+      expect(resolveSkillPath(outsideSkill, [sourceDir])).toBeNull()
+      expect(resolveSkillPath('valid\0name', [sourceDir])).toBeNull()
+      expect(resolveSkillPath('.', [sourceDir])).toBeNull()
+      expect(resolveSkillPath('..', [sourceDir])).toBeNull()
+      expect(resolveSkillPath('sub/nested', [sourceDir])).toBeNull()
+      expect(resolveSkillPath('..\\outside-skill', [sourceDir])).toBeNull()
+      expect(getSkill('../outside-skill', [sourceDir])).toBeNull()
+      expect(validateSkill('../outside-skill', [sourceDir]).valid).toBe(false)
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('normalizes CRLF line endings before parsing frontmatter', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { getSkill, loadSkillMetadata, validateSkill } = await import('../src/index')
+
+    const root = mkdtempSync(join(tmpdir(), 'stacks-skills-crlf-'))
+    const skillDir = join(root, 'crlf-skill')
+    mkdirSync(skillDir, { recursive: true })
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '---\r\nname: crlf-skill\r\ndescription: Skill with Windows CRLF frontmatter\r\n---\r\n# Instructions\r\nLine two\r\n',
+    )
+
+    try {
+      const skill = getSkill('crlf-skill', [root])
+      expect(skill).not.toBeNull()
+      expect(skill!.metadata.name).toBe('crlf-skill')
+      expect(skill!.metadata.description).toBe('Skill with Windows CRLF frontmatter')
+      expect(skill!.instructions).toBe('# Instructions\nLine two\n')
+      expect(loadSkillMetadata('crlf-skill', [root])?.name).toBe('crlf-skill')
+      expect(validateSkill('crlf-skill', [root])).toEqual({ valid: true, errors: [] })
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('listSkills skips broken symlinks instead of throwing ENOENT', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { listSkills } = await import('../src/index')
+
+    const root = mkdtempSync(join(tmpdir(), 'stacks-skills-symlink-'))
+    const goodSkill = join(root, 'good-skill')
+    mkdirSync(goodSkill, { recursive: true })
+    writeFileSync(join(goodSkill, 'SKILL.md'), '---\nname: good-skill\ndescription: Valid\n---\nBody\n')
+    symlinkSync(join(root, 'does-not-exist-target'), join(root, 'broken-skill'))
+
+    try {
+      const skills = listSkills([root])
+      expect(skills).toEqual(['good-skill'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

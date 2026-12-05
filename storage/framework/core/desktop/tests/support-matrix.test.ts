@@ -130,7 +130,7 @@ describe('the published page agrees with the source', () => {
   test('does not present desktop as stable in its prose', () => {
     // #2059's last acceptance criterion, and the one a generated table cannot
     // enforce on its own: the words around it must not say otherwise.
-    expect(published).toContain('Every desktop target is experimental')
+    expect(published).toContain('Every target in the legacy framework desktop driver matrix below is experimental')
   })
 
   test('documents the permission, storage and protocol-handler boundaries', () => {

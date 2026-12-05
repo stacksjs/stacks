@@ -159,7 +159,7 @@ function _inlineHandlerTypeSmoke(): void {
   // { params: ExtractRouteParams<TPath> }` — the `TypedRouteHandler`
   // contract bun-router already exports.
   type Handler<P extends string> = (
-    req: EnhancedRequest & { params: ExtractRouteParams<P> },
+    req: Omit<EnhancedRequest, 'params'> & { params: ExtractRouteParams<P> },
   ) => Response | Promise<Response>
 
   // Single-param.

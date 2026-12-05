@@ -37,12 +37,12 @@ describe('textToSpeech', () => {
     const speech = await textToSpeech('Hello there', { config: openaiConfig })
 
     expect(calls).toHaveLength(1)
-    expect(calls[0].url).toBe('https://api.openai.com/v1/audio/speech')
-    expect(calls[0].init.method).toBe('POST')
-    const headers = calls[0].init.headers as Record<string, string>
+    expect(calls[0]!.url).toBe('https://api.openai.com/v1/audio/speech')
+    expect(calls[0]!.init.method).toBe('POST')
+    const headers = calls[0]!.init.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer sk-test')
     expect(headers['Content-Type']).toBe('application/json')
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
       model: 'gpt-4o-mini-tts',
       input: 'Hello there',
       voice: 'alloy',
@@ -66,8 +66,8 @@ describe('textToSpeech', () => {
       instructions: 'Speak warmly.',
     })
 
-    expect(calls[0].url).toBe('https://proxy.example/v1/audio/speech')
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+    expect(calls[0]!.url).toBe('https://proxy.example/v1/audio/speech')
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
       model: 'gpt-4o-mini-tts',
       input: 'Hi',
       voice: 'nova',
@@ -85,7 +85,7 @@ describe('textToSpeech', () => {
 
     await textToSpeech('Hi', { driver: 'openai', config: { default: 'anthropic' } })
 
-    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer sk-env')
+    expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer sk-env')
   })
 
   test('a configured OpenAI model id as default selects the OpenAI driver', async () => {
@@ -106,8 +106,9 @@ describe('textToSpeech', () => {
     mockFetch(() => new Response('x'.repeat(2000), { status: 500 }))
 
     const error = await textToSpeech('Hi', { config: openaiConfig, retry: { maxRetries: 0 } }).catch(e => e as Error)
-    expect(error.message).toStartWith('OpenAI text-to-speech failed with HTTP 500: xxx')
-    expect(error.message.length).toBeLessThan(600)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toStartWith('OpenAI text-to-speech failed with HTTP 500: xxx')
+    expect((error as Error).message.length).toBeLessThan(600)
   })
 
   test('drivers without speech support fail naming the driver and the supported ones', async () => {
@@ -205,8 +206,8 @@ describe('speechToText', () => {
     })
 
     expect(result).toEqual({ text: 'hello world', driver: 'openai', model: 'whisper-1' })
-    expect(calls[0].url).toBe('https://api.openai.com/v1/audio/transcriptions')
-    const form = calls[0].init.body as FormData
+    expect(calls[0]!.url).toBe('https://api.openai.com/v1/audio/transcriptions')
+    const form = calls[0]!.init.body as FormData
     expect(form.get('model')).toBe('whisper-1')
     expect(form.get('response_format')).toBe('json')
     expect(form.get('language')).toBe('en')
@@ -217,7 +218,7 @@ describe('speechToText', () => {
   test('uses the given filename for raw bytes', async () => {
     const calls = mockFetch(() => Response.json({ text: 'ok' }))
     await speechToText(audioBytes, { config: openaiConfig, filename: 'memo.m4a', model: 'gpt-4o-mini-transcribe' })
-    const form = calls[0].init.body as FormData
+    const form = calls[0]!.init.body as FormData
     expect((form.get('file') as File).name).toBe('memo.m4a')
     expect(form.get('model')).toBe('gpt-4o-mini-transcribe')
   })

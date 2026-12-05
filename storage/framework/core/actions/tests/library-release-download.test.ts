@@ -29,7 +29,7 @@ test('downloads only the accepted artifact, verifies provider digest and writes 
   const requests: Array<{ url: string, auth: string | undefined }> = []
   await downloadLibraryReleaseSource(receipt(zip), join(root, 'accepted'), { token: 'read-only-fixture', fetch: async (url, init) => {
     requests.push({ url, auth: (init?.headers as Record<string, string>)?.Authorization })
-    return url.startsWith('https://api.github.com/') ? new Response(null, { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/signed-artifact' } }) : new Response(zip)
+    return url.startsWith('https://api.github.com/') ? new Response(null, { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/signed-artifact' } }) : new Response(new Uint8Array(zip))
   } })
   expect(requests).toEqual([
     { url: 'https://api.github.com/repos/fixture/libraries/actions/artifacts/321/zip', auth: 'Bearer read-only-fixture' },
@@ -47,7 +47,7 @@ test('rejects missing or mismatched provider digest and unauthorized redirects b
     if (mode === 'origin') accepted.artifact.downloadUrl = 'https://untrusted.invalid/zip'
     const directory = join(root, mode)
     await expect(downloadLibraryReleaseSource(accepted, directory, { token: 'read-only-fixture', fetch: async url => url.startsWith('https://api.github.com/')
-      ? new Response(null, { status: 302, headers: { location: mode === 'redirect' ? 'https://untrusted.invalid/zip' : 'https://fixture.blob.core.windows.net/zip' } }) : new Response(zip) })).rejects.toThrow()
+      ? new Response(null, { status: 302, headers: { location: mode === 'redirect' ? 'https://untrusted.invalid/zip' : 'https://fixture.blob.core.windows.net/zip' } }) : new Response(new Uint8Array(zip)) })).rejects.toThrow()
     expect(await Bun.file(join(directory, 'candidate.json')).exists()).toBe(false)
   }
 }))

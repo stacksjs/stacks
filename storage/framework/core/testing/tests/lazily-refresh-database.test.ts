@@ -2,6 +2,7 @@ import { existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, it } from 'bun:test'
 
 const DB_PATH = join(tmpdir(), `stacks-testing-lazy-refresh-${process.pid}.sqlite`)
@@ -78,7 +79,15 @@ describe('lazilyRefreshDatabase (per-test refresh mode)', () => {
   })
 
   it('triggers refresh once when assertDatabase* touches the DB', async () => {
-    await db.insertInto('items').values({ title: 'stale-row' }).execute()
+    // Seed a leftover row directly via SQLite (outside the ORM/db hook) to
+    // simulate stale state from an earlier test without triggering lazy refresh.
+    const raw = new Database(DB_PATH)
+    try {
+      raw.run('INSERT INTO items (title) VALUES (?)', ['stale-row'])
+    }
+    finally {
+      raw.close()
+    }
     expect(refreshes).toBe(0)
 
     // First DB assertion triggers the deferred refresh, clearing stale-row

@@ -40,7 +40,7 @@ describe('Pantry pins in the app workflow templates', () => {
   })
 
   it('pins an exact version on every Pantry step, satisfying the declared ts-pantry range', () => {
-    const bad = steps.filter(s => !/^\d+\.\d+\.\d+$/.test(s.version) || !Bun.semver.satisfies(s.version, declared))
+    const bad = steps.filter(s => !/^\d+\.\d+\.\d+$/.test(s.version) || !Bun.semver.satisfies(s.version, declared!))
     expect(bad.map(s => `${s.file} (${s.job}): ${s.version || 'missing version'}`)).toEqual([])
   })
 

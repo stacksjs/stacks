@@ -123,7 +123,7 @@ describe('OAuth token request parsing', () => {
     expect(introspectionError('token=' + 'a'.repeat(80)).error).toBe('invalid_client')
   })
 
-  it.each([
+  it.each<[string, string | undefined, string]>([
     ['grant_type=authorization_code&grant_type=refresh_token&client_id=42&code=x&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcallback&code_verifier=v', undefined, 'invalid_request'],
     ['grant_type=authorization_code&client_id=42&client_secret=secret&code=x&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcallback&code_verifier=v', undefined, 'invalid_request'],
     ['grant_type=authorization_code&client_id=42&client_secret=&code=x&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcallback&code_verifier=v', undefined, 'invalid_request'],
@@ -134,7 +134,7 @@ describe('OAuth token request parsing', () => {
     ['grant_type=refresh_token&client_id=42', undefined, 'invalid_request'],
     ['grant_type=refresh_token&client_id=42&refresh_token=token&scope=issues%3Aread+issues%3Aread', undefined, 'invalid_request'],
   ])('rejects ambiguous or unsupported token request %#', (body, authorization, expected) => {
-    expect(requestError(body, authorization).error).toBe(expected)
+    expect(requestError(body, authorization).error).toBe(expected as any)
   })
 })
 
@@ -155,13 +155,13 @@ describe('OAuth revocation request parsing', () => {
     })
   })
 
-  it.each([
+  it.each<[string, string | undefined, string]>([
     ['client_id=42&token=a&token=b', undefined, 'invalid_request'],
     ['client_id=42&client_secret=secret&token=a', undefined, 'invalid_request'],
     ['client_id=42&token=a', basic('42', 'secret'), 'invalid_request'],
     ['client_id=42&token=a&token_type_hint=id_token', undefined, 'unsupported_token_type'],
     ['client_id=42', undefined, 'invalid_request'],
   ])('rejects ambiguous or unsupported revocation request %#', (body, authorization, expected) => {
-    expect(revocationError(body, authorization).error).toBe(expected)
+    expect(revocationError(body, authorization).error).toBe(expected as any)
   })
 })

@@ -71,7 +71,7 @@ async function storedName(email: string): Promise<unknown> {
 }
 
 /** The status a call to the action ends in, thrown or returned. */
-async function statusOf(run: () => Promise<unknown>): Promise<{ status: number, message: string }> {
+async function statusOf(run: () => unknown): Promise<{ status: number, message: string }> {
   try {
     const res = await run() as Response
     return { status: res.status, message: '' }

@@ -271,6 +271,7 @@ try {
         token: machineExchange.value.accessToken,
       },
     })
+    assert(machineIntrospection.active)
     assert.deepEqual(machineIntrospection, {
       active: true,
       clientId: String(machineRegistration.client.id),
@@ -1888,6 +1889,7 @@ try {
       .where('access_token_id', '=', tokenRow.id as number)
       .selectAll()
       .executeTakeFirstOrThrow() as Record<string, unknown>
+    assert(exchanged.value.refreshToken)
     assert.equal(refreshRow.token, createHash('sha256').update(exchanged.value.refreshToken).digest('hex'))
     assert.notEqual(refreshRow.token, exchanged.value.refreshToken)
     assert.match(String(refreshRow.family_id), /^[a-f0-9]{32}$/)
@@ -1940,11 +1942,6 @@ try {
   const replayCode = await issueAuthorizationCode({
     ...base,
     grantId: replayGrant.id,
-    clientId: replayGrant.clientId,
-    scopes: replayGrant.scopes,
-    resources: replayGrant.resources,
-    audiences: replayGrant.audiences,
-    workspaceId: replayGrant.workspaceId,
   })
   const replayInput = {
     code: replayCode,
@@ -2003,14 +2000,7 @@ try {
   })
   const activePruneCode = await issueAuthorizationCode({
     grantId: activePruneGrant.id,
-    clientId: activePruneGrant.clientId,
-    subjectType: activePruneGrant.subjectType,
-    subjectId: activePruneGrant.subjectId,
     redirectUri: 'https://prune.example.com/callback',
-    scopes: activePruneGrant.scopes,
-    resources: activePruneGrant.resources,
-    audiences: activePruneGrant.audiences,
-    workspaceId: activePruneGrant.workspaceId,
     codeChallenge,
     lifetimeMs: 60_000,
   })

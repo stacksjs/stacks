@@ -121,7 +121,7 @@ describe('Calendar Link Generation', () => {
       expect(url).toContain('dates=')
     })
 
-    it('should include DURATION in ICS for all-day events', () => {
+    it('should include exclusive VALUE=DATE DTEND in ICS for all-day events', () => {
       const ics = exportCalendarIcs(createEvent({
         allDay: true,
         from: new Date('2025-06-15T00:00:00Z'),
@@ -129,7 +129,8 @@ describe('Calendar Link Generation', () => {
       }))
       const base64Part = ics.replace('data:text/calendar;charset=utf8;base64,', '')
       const decoded = atob(base64Part)
-      expect(decoded).toContain('DURATION:P')
+      expect(decoded).toContain('DTSTART;VALUE=DATE:20250615')
+      expect(decoded).toContain('DTEND;VALUE=DATE:20250617')
     })
   })
 })

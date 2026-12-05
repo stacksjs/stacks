@@ -221,7 +221,7 @@ try {
         child = Bun.spawn([process.execPath, `--config=${configPath}`, '--no-env-file', import.meta.path], {
           env: { ...process.env, STACKS_MAGIC_OWNER_WORKER: 'recover' }, stdout: 'pipe', stderr: 'pipe',
         })
-        completed = Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+        completed = Promise.all([child.exited, new Response(child.stdout as ReadableStream).text(), new Response(child.stderr as ReadableStream).text()])
           .then(([code, stdout, stderr]) => { done = true; return { code, stdout, stderr } })
         const deadline = performance.now() + 10_000
         let waited = false
@@ -267,10 +267,10 @@ try {
           void pending.catch(() => {})
           const deadline = performance.now() + 5000
           while (!done && performance.now() < deadline) {
-            const rows = await observer.unsafe(dialect === 'postgres'
+            const rows: Array<{ count: unknown }> = await observer.unsafe(dialect === 'postgres'
               ? "SELECT COUNT(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
               : "SELECT COUNT(*) AS count FROM performance_schema.data_locks WHERE OBJECT_SCHEMA = DATABASE() AND LOCK_STATUS = 'WAITING'")
-            assert.equal(Number(rows[0].count), 0, 'an unusable link must not request its owner lock')
+            assert.equal(Number(rows[0]?.count ?? 0), 0, 'an unusable link must not request its owner lock')
             await Bun.sleep(10)
           }
           assert(done)

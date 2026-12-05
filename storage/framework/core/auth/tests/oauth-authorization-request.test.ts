@@ -184,7 +184,7 @@ describe('OAuth authorization request validation', () => {
       captureError({ scope: 'issues:read  profile:read' }),
     ]) {
       expect(error.redirectUri).toBe(validRequest.redirectUri)
-      expect(error.state).toBe(validRequest.state)
+      expect(error.state ?? null).toBe(validRequest.state ?? null)
     }
   })
 

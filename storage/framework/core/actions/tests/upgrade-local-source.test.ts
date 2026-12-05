@@ -56,7 +56,7 @@ async function checkout(name: string, message = 'local'): Promise<string> {
 async function app(name: string, ignoreRuntime = true): Promise<string> {
   const root = join(scratch, name)
   mkdirSync(root, { recursive: true })
-  writeFileSync(join(root, 'bunfig.toml'), `[install]\nregistry = "http://127.0.0.1:${registry.port}/"\ncache = { dir = "${join(scratch, `cache-${name}`)}" }\n`)
+  writeFileSync(join(root, 'bunfig.toml'), `[install]\nregistry = "http://127.0.0.1:${registry.port}/"\ncache = { dir = "${join(scratch, `cache-${name}`)}" }\n\n[install.scopes]\n"@stacksjs" = "http://127.0.0.1:${registry.port}/"\n`)
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({ name, private: true, dependencies: { stacks: '^1.0.0' }, overrides: { 'left-pad': '1.3.0' } }, null, 2)}\n`)
   writeFileSync(join(root, '.gitignore'), ignoreRuntime ? 'node_modules\nstorage/framework/runtime/\n' : 'node_modules\n')
   expect((await exec(['git', 'init', '-q'], root)).code).toBe(0)
@@ -90,7 +90,7 @@ beforeAll(async () => {
       const path = decodeURIComponent(new URL(request.url).pathname.slice(1))
       if (path.startsWith('tarballs/')) {
         const entry = published[path.slice('tarballs/'.length)]
-        return entry ? new Response(entry.bytes) : new Response('not found', { status: 404 })
+        return entry ? new Response(new Uint8Array(entry.bytes)) : new Response('not found', { status: 404 })
       }
       const entry = published[path]
       if (!entry) return new Response('not found', { status: 404 })

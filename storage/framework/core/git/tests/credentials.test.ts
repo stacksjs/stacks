@@ -36,7 +36,7 @@ describe('repository-scoped child Git credentials', () => {
     const [exitCode, stdout] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
     expect(exitCode).toBe(0)
     expect(stdout).toBe('/controlled/repository\n')
-    expect(credentials.GIT_CONFIG_COUNT).toBe('6')
+    expect(credentials.GIT_CONFIG_COUNT).toBe('7')
     expect(credentials.GIT_CONFIG_KEY_2).toBe('credential.helper')
     expect(credentials.GIT_CONFIG_VALUE_2).toBe('')
   })
@@ -150,5 +150,64 @@ describe('repository-scoped child Git credentials', () => {
 
   test.each(['', 'secret\nusername=intruder', 'secret\rvalue', 'secret\0value'])('rejects an invalid credential field', (password) => {
     expect(() => gitCredentialEnvironment({ url: 'https://forge.invalid/repo.git', username: 'user', password })).toThrow('single-line')
+  })
+
+  test('normalizes optional .git suffix in both directions', async () => {
+    const withGit = gitCredentialEnvironment({ url: 'https://forge.invalid/team/repo.git', username: 'user', password: 'controlled-secret' })
+    const withoutGit = gitCredentialEnvironment({ url: 'https://forge.invalid/team/repo', username: 'user', password: 'controlled-secret' })
+
+    const resA = await fill('https://forge.invalid/team/repo', withGit)
+    expect(resA.exitCode).toBe(0)
+    expect(resA.stdout).toContain('password=controlled-secret\n')
+
+    const resB = await fill('https://forge.invalid/team/repo.git', withoutGit)
+    expect(resB.exitCode).toBe(0)
+    expect(resB.stdout).toContain('password=controlled-secret\n')
+  })
+
+  test('normalizes percent-encoded paths sent directly via credential stdin', async () => {
+    const credentials = gitCredentialEnvironment({ url: 'https://forge.invalid/team/repo%20space.git', username: 'user', password: 'controlled-secret' })
+    const child = Bun.spawn(['git', 'credential', 'fill'], {
+      env: { ...isolatedEnvironment(), ...credentials },
+      stdin: new TextEncoder().encode('protocol=https\nhost=forge.invalid\npath=team/repo%20space.git\n\n'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 5000,
+    })
+    const [exitCode, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()])
+    expect(exitCode).toBe(0)
+    expect(stdout).toContain('password=controlled-secret\n')
+
+    // Reject control-char percent encoding like %0A
+    const childCtrl = Bun.spawn(['git', 'credential', 'fill'], {
+      env: { ...isolatedEnvironment(), ...credentials },
+      stdin: new TextEncoder().encode('protocol=https\nhost=forge.invalid\npath=team/repo%20space%0A\n\n'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 5000,
+    })
+    const [ctrlExit, ctrlStdout] = await Promise.all([childCtrl.exited, new Response(childCtrl.stdout).text()])
+    expect(ctrlExit).not.toBe(0)
+    expect(ctrlStdout).not.toContain('controlled-secret')
+  })
+
+  test('scopes http.followRedirects across .git, non-.git, and trailing slashes without affecting sibling repos', async () => {
+    const credentials = gitCredentialEnvironment({ url: 'https://forge.invalid/team/repo.git//', username: 'user', password: 'controlled-secret' })
+    const env = { ...isolatedEnvironment(), ...credentials }
+
+    async function getFollowRedirects(targetUrl: string) {
+      const child = Bun.spawn(['git', 'config', '--get-urlmatch', 'http.followRedirects', targetUrl], {
+        env,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        timeout: 5000,
+      })
+      const [exitCode, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()])
+      return { exitCode, stdout: stdout.trim() }
+    }
+
+    expect(await getFollowRedirects('https://forge.invalid/team/repo/info/refs')).toEqual({ exitCode: 0, stdout: 'false' })
+    expect(await getFollowRedirects('https://forge.invalid/team/repo.git/info/refs')).toEqual({ exitCode: 0, stdout: 'false' })
+    expect((await getFollowRedirects('https://forge.invalid/team/other.git/info/refs')).exitCode).not.toBe(0)
   })
 })

@@ -4,16 +4,18 @@ import process from 'node:process'
 const actions = await import('@stacksjs/actions')
 Bun.plugin({
   setup(build) {
-    build.module('@stacksjs/actions', () => ({
-      exports: {
-        ...actions,
-        runAction: async (action: string, options: Record<string, unknown>) => {
-          console.log(JSON.stringify({ call: 'runAction', action, options }))
-          process.exit(0)
+    for (const entry of ['@stacksjs/actions', '@stacksjs/actions/run-action']) {
+      build.module(entry, () => ({
+        exports: {
+          ...actions,
+          runAction: async (action: string, options: Record<string, unknown>) => {
+            console.log(JSON.stringify({ call: 'runAction', action, options }))
+            process.exit(0)
+          },
         },
-      },
-      loader: 'object',
-    }))
+        loader: 'object',
+      }))
+    }
   },
 })
 

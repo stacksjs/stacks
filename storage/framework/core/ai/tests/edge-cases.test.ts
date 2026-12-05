@@ -64,9 +64,11 @@ describe('@stacksjs/ai token estimation, prompt sanitization & usage edge cases'
     expect(() => recordUsage({
       provider: 'openai',
       model: 'gpt-4o',
-      inputTokens: 10,
-      outputTokens: 5,
+      promptTokens: 10,
+      completionTokens: 5,
       totalTokens: 15,
+      durationMs: 10,
+      timestamp: Date.now(),
     })).not.toThrow()
     expect(seen).toEqual([15])
 

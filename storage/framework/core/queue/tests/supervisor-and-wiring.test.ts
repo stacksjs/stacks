@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { cache, createMemoizedCache } from '@stacksjs/cache'
 import { bootDebugbar, Pulse, queryDebugbarEntries, shutdownDebugbar } from '@stacksjs/debugbar'
-import { Feature } from '@stacksjs/feature-flags'
+import { Feature, MemoryFeatureFlagDriver } from '@stacksjs/feature-flags'
 import {
   Batch,
   clearInlineJobs,
@@ -541,6 +541,7 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
     resetMemoryQueues()
     clearInlineJobs()
     Pulse.reset()
+    Feature.use(new MemoryFeatureFlagDriver())
     Feature.flush()
     Feature.purge()
     debugbarDir = mkdtempSync(join(tmpdir(), 'stacks-queue-telescope-'))
@@ -551,6 +552,7 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
     resetMemoryQueues()
     clearInlineJobs()
     Pulse.reset()
+    Feature.use(new MemoryFeatureFlagDriver())
     Feature.flush()
     Feature.purge()
     rmSync(debugbarDir, { recursive: true, force: true })
@@ -561,35 +563,55 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
   })
 
   it('isolates cache.memo() and Feature cache per job execution', async () => {
-    const memo = createMemoizedCache(cache)
-    let memoBackingReads = 0
-    let featureResolverCalls = 0
+    let backingReads = 0
+    let featureDriverReads = 0
+    let featureBackingValue = true
 
-    // Seed cache key and define a counting feature flag
-    await cache.set('job-memo-test-key', 'v1')
-    Feature.define('job-scoped-flag', () => {
-      featureResolverCalls++
-      return featureResolverCalls === 1
+    // Backing cache store that counts every underlying get() call
+    const backingStore = {
+      get: async () => {
+        backingReads++
+        return `backing-val-${backingReads}`
+      },
+      set: async () => true,
+      del: async () => 1,
+      has: async () => true,
+      clear: async () => {},
+      mget: async () => ({}),
+      mset: async () => true,
+      keys: async () => [],
+      getStats: async () => ({ hits: 0, misses: 0, keys: 0, ksize: 0, vsize: 0 }),
+    } as unknown as typeof cache
+
+    // Backing feature driver that counts reads and reflects external flag flips between jobs
+    Feature.use({
+      get: async () => {
+        featureDriverReads++
+        return featureBackingValue
+      },
+      getAll: async () => ({}),
+      set: async () => {},
+      setForAllScopes: async () => {},
+      delete: async () => {},
+      purge: async () => {},
+      stored: async () => ['job-scoped-flag'],
     })
 
+    const observedMemoValues: Array<[unknown, unknown]> = []
     const observedFlags: boolean[][] = []
 
     const makeJob = (label: string) => new Job({
       name: `ScopedJob-${label}`,
       queue: 'scopes',
       handle: async () => {
-        // Two memo reads inside the same job should share the per-job memo scope
-        const a = await memo.remember('job-memo-test-key', 60, () => {
-          memoBackingReads++
-          return `val-${memoBackingReads}`
-        })
-        const b = await memo.remember('job-memo-test-key', 60, () => {
-          memoBackingReads++
-          return `val-${memoBackingReads}`
-        })
-        expect(a).toBe(b)
+        // Two separate createMemoizedCache() instances inside ONE job must share the
+        // job's `runWithCacheMemoScope` AsyncLocalStorage map -> only 1 backing read!
+        const a = await createMemoizedCache(backingStore).get('job-memo-test-key')
+        const b = await createMemoizedCache(backingStore).get('job-memo-test-key')
+        observedMemoValues.push([a, b])
 
-        // Two Feature.active calls inside the same job should hit the per-job feature cache
+        // Two Feature.active calls inside ONE job hit the per-job `runWithFeatureCache`
+        // map -> only 1 driver read!
         const f1 = await Feature.active('job-scoped-flag')
         const f2 = await Feature.active('job-scoped-flag')
         observedFlags.push([f1, f2])
@@ -599,16 +621,19 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
     await makeJob('1').dispatch()
     await makeJob('2').dispatch()
 
-    // Ensure key is missing from backing store so remember() invokes factory once per job
-    await cache.delete('job-memo-test-key')
     expect(await processNextMemoryJob('scopes')).toBe(true)
-    await cache.delete('job-memo-test-key')
+    // Flip backing flag externally between job 1 and job 2 (without calling flushCache)
+    featureBackingValue = false
     expect(await processNextMemoryJob('scopes')).toBe(true)
 
-    // Each job called the memo factory ONCE (memoized within job, isolated across jobs)
-    expect(memoBackingReads).toBe(2)
-    // Each job called the Feature resolver ONCE (cached within job, fresh on next job)
-    expect(featureResolverCalls).toBe(2)
+    // Each job performed exactly ONE cache backing read (shared within job, isolated across jobs)
+    expect(backingReads).toBe(2)
+    expect(observedMemoValues).toEqual([
+      ['backing-val-1', 'backing-val-1'],
+      ['backing-val-2', 'backing-val-2'],
+    ])
+    // Each job performed exactly ONE feature driver read and observed the fresh value
+    expect(featureDriverReads).toBe(2)
     expect(observedFlags).toEqual([[true, true], [false, false]])
   })
 
@@ -643,10 +668,9 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
 
     // Verify Pulse recorded both processed and failed jobs
     const snap = Pulse.snapshot()
-    const billingQueue = snap.queues.find(q => q.queue === 'billing')
-    expect(billingQueue).toBeDefined()
-    expect(billingQueue!.processed).toBe(1)
-    expect(billingQueue!.failed).toBe(1)
+    expect(snap.queueStats.processed).toBe(1)
+    expect(snap.queueStats.failed).toBe(1)
+    expect(snap.queueStats.total).toBe(2)
 
     // Verify Telescope recorded both job entries
     const telescope = await queryDebugbarEntries({
@@ -658,10 +682,10 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
     expect(names).toEqual(['FailingWebhookJob', 'InvoiceSendJob'])
 
     const failedEntry = telescope.entries.find(e => e.name === 'FailingWebhookJob')
-    expect(failedEntry?.entryStatus).toBe('failed')
+    expect(failedEntry?.status).toBe('failed')
     expect(failedEntry?.error).toContain('webhook endpoint 503')
 
     const okEntry = telescope.entries.find(e => e.name === 'InvoiceSendJob')
-    expect(okEntry?.entryStatus).toBe('ok')
+    expect(okEntry?.status).toBe('ok')
   })
 })

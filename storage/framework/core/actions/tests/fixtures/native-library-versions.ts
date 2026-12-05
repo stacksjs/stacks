@@ -33,7 +33,7 @@ else {
   const run = { id: 123, run_attempt: 1, head_sha: source.commit, head_branch: 'main', event: 'push', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', repository: { id: 5, full_name: source.repository }, head_repository: { id: 5, full_name: source.repository } }
   const artifact = { id: 321, name: 'stacks-library-candidate', expired: false, size_in_bytes: zip.length, expires_at: '2099-01-01T00:00:00Z', digest: `sha256:${librarySha256(zip)}`, workflow_run: { id: 123, repository_id: 5, head_repository_id: 5, head_sha: source.commit } }
   let gets = 0, writes = 0
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     if (request.method !== 'GET') { writes++; return new Response('Writes forbidden', { status: 405 }) }
     gets++
     const path = decodeURIComponent(new URL(request.url).pathname)

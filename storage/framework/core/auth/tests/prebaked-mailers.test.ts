@@ -219,7 +219,7 @@ describe('password reset anti-enumeration (#1944)', () => {
 
     expect(await resetRowCount(KNOWN_EMAIL)).toBe(1)
     expect(sent.length).toBe(1)
-    expect(sent[0].to).toBe(KNOWN_EMAIL)
+    expect(sent[0]!.to).toBe(KNOWN_EMAIL)
 
     // The plaintext token mailed (embedded in resetUrl) must verify against
     // the stored bcrypt hash.
@@ -233,7 +233,7 @@ describe('password reset anti-enumeration (#1944)', () => {
   test('repeat send rotates the token but keeps exactly one row', async () => {
     ;(overrides as any).auth = {
       ...realAuthCaptured,
-      passwordReset: { ...realAuthCaptured.passwordReset, throttle: 0 },
+      passwordReset: { ...(realAuthCaptured.passwordReset ?? {}), throttle: 0 },
     }
     await passwordResets(KNOWN_EMAIL).sendEmail()
     const first = String(lastTemplateVars?.resetUrl)
@@ -247,7 +247,7 @@ describe('password reset anti-enumeration (#1944)', () => {
   test('configured throttle preserves the outstanding token and suppresses repeat delivery', async () => {
     ;(overrides as any).auth = {
       ...realAuthCaptured,
-      passwordReset: { ...realAuthCaptured.passwordReset, throttle: 60 },
+      passwordReset: { ...(realAuthCaptured.passwordReset ?? {}), throttle: 60 },
     }
 
     await passwordResets(KNOWN_EMAIL).sendEmail()
@@ -347,18 +347,18 @@ describe('password reset plain-text fallback (#1944)', () => {
     templateMode = 'throw'
     await expect(passwordResets(KNOWN_EMAIL).sendEmail()).resolves.toBe(true)
     expect(sent.length).toBe(1)
-    expect(sent[0].html).toBeUndefined()
-    expect(sent[0].text).toContain('https://example.test/password/reset/')
-    expect(sent[0].text).toContain('expires in 60 minutes')
+    expect(sent[0]!.html).toBeUndefined()
+    expect(sent[0]!.text).toContain('https://example.test/password/reset/')
+    expect(sent[0]!.text).toContain('expires in 60 minutes')
   })
 
   test('missing template (empty render) → plain-text fallback (regression for the fix)', async () => {
     templateMode = 'empty'
     await expect(passwordResets(KNOWN_EMAIL).sendEmail()).resolves.toBe(true)
     expect(sent.length).toBe(1)
-    expect(sent[0].html).toBeUndefined()
-    expect(sent[0].text).toContain('https://example.test/password/reset/')
-    expect(sent[0].text).toContain('expires in 60 minutes')
+    expect(sent[0]!.html).toBeUndefined()
+    expect(sent[0]!.text).toContain('https://example.test/password/reset/')
+    expect(sent[0]!.text).toContain('expires in 60 minutes')
   })
 
   test('hard mail-driver failure still throws', async () => {
@@ -391,7 +391,7 @@ describe('email verification URL template + fallback (#1944)', () => {
     expect(url).toMatch(new RegExp(`^https://example\\.test/verify-email/${verifyId}/[0-9a-f]{64}$`))
     expect(await verifyRowCount()).toBe(1)
     expect(sent.length).toBe(1)
-    expect(sent[0].to).toBe(VERIFY_EMAIL)
+    expect(sent[0]!.to).toBe(VERIFY_EMAIL)
   })
 
   test('the greeting is a first name, and never a name that carries a link', async () => {
@@ -438,8 +438,8 @@ describe('email verification URL template + fallback (#1944)', () => {
     templateMode = 'empty'
     await sendVerificationEmail({ id: verifyId, email: VERIFY_EMAIL })
     expect(sent.length).toBe(1)
-    expect(sent[0].html).toBeUndefined()
-    expect(sent[0].text).toContain(`https://example.test/verify-email/${verifyId}/`)
+    expect(sent[0]!.html).toBeUndefined()
+    expect(sent[0]!.text).toContain(`https://example.test/verify-email/${verifyId}/`)
   })
 
   test('structured verification delivery failure still throws', async () => {

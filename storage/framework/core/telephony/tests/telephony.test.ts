@@ -126,17 +126,25 @@ test('journal failures prevent a fresh request and never leak storage-driver det
   expect(requests).toBe(1)
 })
 
-test('a full memory journal rejects a new operation while preserving previous idempotency', async () => {
+test('a full memory journal evicts oldest settled entries instead of deadlocking, while preserving pending/uncertain entries', async () => {
   let requests = 0
   const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(1), fetch: async () => { requests++; return Response.json(number) } })
   const input = { phoneNumber: '+14155550100', voiceUrl: 'https://app.example/voice' }
   await provider.provisionNumber(input, { operationKey: 'first' })
-  await expect(provider.provisionNumber(input, { operationKey: 'second' })).rejects.toMatchObject({ code: 'capacity' })
+  // Replay of 'first' while still in journal hits cache
   expect((await provider.provisionNumber(input, { operationKey: 'first' })).sid).toBe(numberSid)
   expect(requests).toBe(1)
+  // A new key evicts the settled 'first' entry rather than deadlocking permanently
+  expect((await provider.provisionNumber(input, { operationKey: 'second' })).sid).toBe(numberSid)
+  expect(requests).toBe(2)
+
+  // When capacity is occupied by an unsettled (pending/uncertain) entry, new operations are rejected
+  const blockedJournal = new MemoryOperationJournal(1)
+  await blockedJournal.claim('in-flight', 'fp-1')
+  await expect(blockedJournal.claim('next', 'fp-2')).rejects.toMatchObject({ code: 'capacity' })
 })
 
-test('bounds provider call duration on create/update and reports exact provider price in integer micros', async () => {
+test('bounds provider call duration on create/update and reports exact signed provider price in integer micros', async () => {
   const forms: URLSearchParams[] = []
   const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), fetch: async (url, init) => {
     expect(new URL(url).pathname).toContain('/Calls')
@@ -145,7 +153,7 @@ test('bounds provider call duration on create/update and reports exact provider 
   } })
   const result = await provider.createCall({ from: call.from, to: call.to, twiml: '<Response><Hangup/></Response>', timeLimitSeconds: 120 }, { operationKey: 'bounded-create' })
   expect(forms[0]!.get('TimeLimit')).toBe('120')
-  expect(result).toMatchObject({ durationSeconds: 61, priceMicros: 12345, priceCurrency: 'USD', timeLimitSeconds: 120 })
+  expect(result).toMatchObject({ durationSeconds: 61, priceMicros: -12345, priceCurrency: 'USD', timeLimitSeconds: 120 })
   await provider.setCallTimeLimit(callSid, 60, { operationKey: 'bounded-update' })
   await provider.setCallTimeLimit(callSid, 60, { operationKey: 'bounded-update' })
   expect(forms).toHaveLength(2)

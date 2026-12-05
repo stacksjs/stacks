@@ -73,12 +73,17 @@ describe('desktop module', () => {
     expect(createUpdateManifestUrl('app.example.com')).toBe('https://app.example.com/desktop/updates/stable.json')
   })
 
-  test('uses the Stacks pretty URL as the zero-config default', async () => {
+  test('uses the passed port as the zero-config localhost default', async () => {
     const { resolveDevWindowUrl } = await import('../src/index')
     const previousAppUrl = process.env.APP_URL
     delete process.env.APP_URL
-    expect(resolveDevWindowUrl(3000)).toBe('https://stacks.test')
-    if (previousAppUrl) process.env.APP_URL = previousAppUrl
+    try {
+      expect(resolveDevWindowUrl(3000)).toBe('http://localhost:3000')
+      expect(resolveDevWindowUrl(4321)).toBe('http://localhost:4321')
+    }
+    finally {
+      if (previousAppUrl !== undefined) process.env.APP_URL = previousAppUrl
+    }
   })
 
   test('rejects invalid ports before launching Craft', async () => {

@@ -424,13 +424,13 @@ describe('register() sends the verification link when asked (#3577)', () => {
     verification().sendOnRegister = true
     const result = await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
     expect(verificationSends).toEqual([{ id: CREATED_ROW.id, email: 'fresh@example.com' }])
-    expect(result.token).toBe('tok_test')
+    expect(result.token).toBe('tok_test' as typeof result.token)
   })
 
   test('a mail failure does not fail a registration that already committed', async () => {
     verification().sendOnRegister = true
     failVerificationSend = true
     const result = await register({ email: 'fresh@example.com', password: 'long-enough-pw', name: 'Fresh' } as any)
-    expect(result.token).toBe('tok_test')
+    expect(result.token).toBe('tok_test' as typeof result.token)
   })
 })

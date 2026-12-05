@@ -42,5 +42,5 @@ export async function authenticator(algorithm: 'ec' | 'rsa' = 'ec') {
     return { id: Buffer.from(id).toString('base64url'), rawId: arrayBuffer(id), type: 'public-key', response: {
       clientDataJSON, authenticatorData: arrayBuffer(authData), signature: arrayBuffer(sign('sha256', Buffer.concat([authData, hash]), pair.privateKey)), userHandle: null } }
   }
-  return { id, publicKey: arrayBuffer(publicKey), registration, assertion, useChallenge(value: Uint8Array) { challenge = value } }
+  return { id, publicKey: arrayBuffer(publicKey), registration, assertion, useChallenge(value: Uint8Array) { challenge = new Uint8Array(value) } }
 }

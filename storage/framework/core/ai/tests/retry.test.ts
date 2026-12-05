@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { fetchWithRetry } from '../src/utils/retry'
 
 // stacksjs/stacks#1878 A-5 — pins fetchWithRetry contract:
@@ -15,7 +15,7 @@ afterEach(() => {
 
 function mockFetch(responses: Array<{ status: number, headers?: Record<string, string>, body?: string }>): { calls: number } {
   const tracker = { calls: 0 }
-  globalThis.fetch = async () => {
+  globalThis.fetch = (async () => {
     const idx = Math.min(tracker.calls, responses.length - 1)
     const r = responses[idx]!
     tracker.calls++
@@ -23,7 +23,7 @@ function mockFetch(responses: Array<{ status: number, headers?: Record<string, s
       status: r.status,
       headers: r.headers ?? {},
     })
-  }
+  }) as unknown as typeof fetch
   return tracker
 }
 

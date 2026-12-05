@@ -152,7 +152,7 @@ describe('build:dmg', () => {
     // `-volname appName` is the bug: it stages the bundle at
     // /Volumes/<App>/<App>.app, which macOS refuses when the app is installed.
     expect(steps).toContain(`'-volname', options.volumeName`)
-    expect(dmg).toMatch(/await imageDmg\(\{\s*staging, volumeName, dmgPath, signingIdentity\b/)
+    expect(dmg).toMatch(/await imageDmg\(\{\s*staging, volumeName, dmgPath: stagedPath, signingIdentity\b/)
     expect(`${dmg}${steps}`).not.toContain(`'-volname', appName`)
 
     // Every packaging input arrives from one chain, so a flag and a variable
@@ -209,7 +209,7 @@ describe('build:dmg', () => {
 
     expect(earlyCleanup, 'the success path should not wait for exit').toBeGreaterThan(imaged)
     // Searched FROM the cleanup: the app is notarized earlier too.
-    expect(earlyCleanup).toBeLessThan(indexOfExisting(`await notarizeAndStaple(dmgPath, 'the DMG'`, earlyCleanup))
+    expect(earlyCleanup).toBeLessThan(indexOfExisting(`await notarizeAndStaple(stagedPath, 'the DMG'`, earlyCleanup))
   })
 })
 
@@ -297,8 +297,8 @@ describe('build:dmg for a macos app', () => {
 
   it('notarizes the app before imaging it, then the image', () => {
     const app = native.indexOf('await notarizeAndStaple(app,')
-    const imaged = native.indexOf('await imageDmg({ staging, volumeName, dmgPath, signingIdentity })')
-    const image = native.indexOf(`await notarizeAndStaple(dmgPath, 'the DMG'`)
+    const imaged = native.indexOf('await imageDmg({ staging, volumeName, dmgPath: stagedPath, signingIdentity })')
+    const image = native.indexOf(`await notarizeAndStaple(stagedPath, 'the DMG'`)
     expect(app).toBeGreaterThan(-1)
     expect(app).toBeLessThan(imaged)
     expect(imaged).toBeLessThan(image)

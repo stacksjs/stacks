@@ -18,7 +18,7 @@ const { config, overridesReady } = await import('@stacksjs/config')
 await overridesReady
 const { db, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabaseConnection } = await import('@stacksjs/database')
 await ensureDatabaseConfigLoaded()
-initializeDbConfig({ app: { env: 'test', url: 'http://127.0.0.1' }, database: {
+initializeDbConfig({ app: { env: 'test' }, database: {
   default: dialect, connections: dialect === 'sqlite' ? { sqlite: { database: file } } : {
     postgres: { name: process.env.DB_DATABASE!, host: process.env.DB_HOST!, port: Number(process.env.DB_PORT), username: process.env.DB_USERNAME!, password: process.env.DB_PASSWORD! },
   }, queryLogging: { enabled: false },
@@ -83,7 +83,7 @@ try {
         const login = await fetch(`${base}/login`, { method: 'POST', headers: headers(), body: JSON.stringify({ userId }) })
         assert.equal(login.status, 200, await login.clone().text())
         const cookie = login.headers.getSetCookie().find(value => value.startsWith('session_id='))
-        assert(cookie?.includes('HttpOnly') && cookie.includes('SameSite=Lax') && cookie.includes('Path=/'))
+        assert(cookie && cookie.includes('HttpOnly') && cookie.includes('SameSite=Lax') && cookie.includes('Path=/'))
         const { identifier } = await login.json() as { identifier: string }
         const credential = decodeURIComponent(cookie.split(';')[0]!.slice('session_id='.length))
         assert.equal(browserSessionIdentifier(credential), identifier)

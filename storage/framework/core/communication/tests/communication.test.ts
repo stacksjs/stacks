@@ -130,4 +130,101 @@ describe('Communication notify', () => {
     expect(result.success).toBe(false)
     expect(result.results[0]!.error).toContain('quiet hours')
   })
+
+  test('supports IANA timezone quiet hours and onQuietHours: defer with exact deliverAt', async () => {
+    const { Communication, calculateQuietHoursEnd, isWithinQuietHours } = await import('../src/index')
+    const comm = new Communication()
+
+    // 2026-06-01T03:30:00Z is 23:30 in America/New_York (EDT, UTC-4) -> inside 22:00-07:00 quiet hours
+    const nyNight = new Date('2026-06-01T03:30:00Z')
+    // 2026-06-01T15:30:00Z is 11:30 in America/New_York -> outside 22:00-07:00 quiet hours
+    const nyDay = new Date('2026-06-01T15:30:00Z')
+
+    const quietHours = { start: '22:00', end: '07:00', timezone: 'America/New_York' }
+    expect(isWithinQuietHours(quietHours, nyNight)).toBe(true)
+    expect(isWithinQuietHours(quietHours, nyDay)).toBe(false)
+
+    // Expected end is 07:00 EDT = 11:00 UTC on 2026-06-01
+    const end = calculateQuietHoursEnd(quietHours, nyNight)
+    expect(end.toISOString()).toBe('2026-06-01T11:00:00.000Z')
+
+    const deferredEvents: unknown[] = []
+    const user = {
+      email: 'ny@example.com',
+      preferences: { channels: ['email' as const], quietHours },
+    }
+
+    const deferred = await comm.notify(user, {
+      message: 'Morning digest',
+      channels: ['email'],
+      onQuietHours: 'defer',
+      now: nyNight,
+      onDefer: d => { deferredEvents.push(d) },
+    })
+
+    expect(deferred.success).toBe(true)
+    expect(deferred.deferred).toBe(true)
+    expect(deferred.deliverAt?.toISOString()).toBe('2026-06-01T11:00:00.000Z')
+    expect(deferredEvents).toHaveLength(1)
+    expect(comm.getDeferredNotifications()).toHaveLength(1)
+    comm.clearDeferredNotifications()
+    expect(comm.getDeferredNotifications()).toHaveLength(0)
+  })
+
+  test('routes SMS through @stacksjs/sms and Push through @stacksjs/push', async () => {
+    const { Communication, PushSDK, SmsSDK } = await import('../src/index')
+    const smsCalls: unknown[] = []
+    const pushCalls: unknown[] = []
+
+    const sms = new SmsSDK({
+      sender: async (msg) => {
+        smsCalls.push(msg)
+        return { success: true, to: String(msg.to), provider: 'twilio', messageId: 'SM123', status: 'queued' }
+      },
+    })
+    const push = new PushSDK({
+      sender: async (to, notification, opts) => {
+        pushCalls.push({ to, notification, opts })
+        return { success: true, provider: opts?.driver ?? 'apns', messageId: 'apns-1', message: 'ok' }
+      },
+    })
+
+    const comm = new Communication({ sms, push })
+    const result = await comm.notify(
+      { phone: '+14155550199', pushToken: 'a'.repeat(64), pushDriver: 'apns' },
+      { subject: 'Alert', message: 'Order shipped', channels: ['sms', 'push'] },
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.results).toEqual([
+      { channel: 'sms', success: true, messageId: 'SM123', status: 'queued', error: undefined },
+      { channel: 'push', success: true, messageId: 'apns-1', error: undefined },
+    ])
+    expect(smsCalls).toHaveLength(1)
+    expect(pushCalls).toHaveLength(1)
+  })
+
+  test('SmsSDK.sendBulk enforces bounded concurrency and preserves result ordering', async () => {
+    const { SmsSDK } = await import('../src/index')
+    let active = 0
+    let maxActive = 0
+
+    const sms = new SmsSDK({
+      concurrency: 3,
+      sender: async (msg) => {
+        active++
+        maxActive = Math.max(maxActive, active)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        active--
+        return { success: true, to: String(msg.to), provider: 'twilio', messageId: `id-${msg.body}` }
+      },
+    })
+
+    const messages = Array.from({ length: 12 }, (_, i) => ({ to: `+14155550${String(i).padStart(3, '0')}`, body: String(i) }))
+    const results = await sms.sendBulk(messages)
+
+    expect(maxActive).toBeLessThanOrEqual(3)
+    expect(maxActive).toBeGreaterThan(1)
+    expect(results.map(r => r.messageId)).toEqual(messages.map(m => `id-${m.body}`))
+  })
 })

@@ -30,7 +30,7 @@ let registryReads = 0
 let privateReads = 0
 let corrupt = false
 let channelAdvanced = false
-const server = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
+const server: ReturnType<typeof Bun.serve> = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request): Promise<Response> {
   const url = new URL(request.url)
   const path = decodeURIComponent(url.pathname)
   if (request.method === 'PUT') {
@@ -52,7 +52,7 @@ const server = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) 
     privateReads++
   }
   if (!published.has(pkg.name)) return new Response('missing', { status: 404 })
-  if (path.endsWith('.tgz')) return new Response(corrupt ? new TextEncoder().encode('tampered public bytes') : published.get(pkg.name)!)
+  if (path.endsWith('.tgz')) return new Response(new Uint8Array(corrupt ? new TextEncoder().encode('tampered public bytes') : published.get(pkg.name)!))
   if (path.endsWith(`/${pkg.version}`)) return Response.json({ name: pkg.name, version: pkg.version, dist: { integrity: libraryIntegrity(published.get(pkg.name)!), tarball: `${server.url.origin}/${pkg.name}.tgz` } })
   return Response.json({ 'dist-tags': { alpha: channelAdvanced ? '9.0.0-alpha.1' : pkg.version } })
 } })
@@ -69,7 +69,7 @@ try {
     if (url.startsWith(server.url.origin)) return fetch(url, init)
     if (url.startsWith('https://fixture.blob.core.windows.net/')) {
       assert.equal((init?.headers as Record<string, string>)?.Authorization, undefined)
-      return new Response(change.zip ?? zip)
+      return new Response(new Uint8Array(change.zip ?? zip))
     }
     const githubAuth = (init?.headers as Record<string, string>)?.Authorization
     assert.ok(githubAuth === undefined || githubAuth === 'Bearer read-only-fixture')
@@ -156,7 +156,7 @@ try {
     const path = decodeURIComponent(new URL(url).pathname)
     const pkg = candidate.packages.find(pkg => path === `/${pkg.name}` || path === `/${pkg.name}/${pkg.version}` || path === `/${pkg.name}.tgz`)!
     assert.ok(pkg)
-    if (path.endsWith('.tgz')) return new Response(published.get(pkg.name)!)
+    if (path.endsWith('.tgz')) return new Response(new Uint8Array(published.get(pkg.name)!))
     if (path.endsWith(`/${pkg.version}`)) return Response.json({ name: pkg.name, version: pkg.version, dist: { integrity: libraryIntegrity(published.get(pkg.name)!), tarball: `https://registry.npmjs.org/${pkg.name}.tgz` } })
     return Response.json({ 'dist-tags': { alpha: pkg.version } })
   } })

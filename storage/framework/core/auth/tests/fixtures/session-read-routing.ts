@@ -87,7 +87,7 @@ try {
       catch (error) { failures.push(String(error)) }
     }
   }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   await assert.rejects(async () => db.transaction(async () => {
     await SessionAuth.logout('fresh')
     assert.equal(await SessionAuth.check('fresh'), false, 'primary reads must see this transaction\'s revocation')
@@ -127,7 +127,7 @@ try {
     assert.equal(Number((await db.primary.selectFrom('passkeys').where('id', '=', 'advanced-key').selectAll().executeTakeFirst())?.counter), 10, 'the primary counter must remain monotonic')
   }
   catch (error) { failures.push(String(error)) }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   const revoked = await createToken(1, 'lagged-token', ['read'], { withRefreshToken: false })
   const client = await createClient({ name: 'lagged-client', redirect: 'https://example.invalid/callback' })
   for (const table of ['oauth_access_tokens', 'oauth_clients']) {
@@ -141,7 +141,7 @@ try {
   for (const [pair, valid] of [[revoked, false], [fresh, true]] as const) {
     for (const mode of ['validate', 'user', 'ability', 'current', 'find', 'list'] as const) {
       try {
-        const request = enhanceRequest(new Request('https://example.invalid/account', { headers: { authorization: `Bearer ${pair.plainTextToken}` } }))
+        const request = enhanceRequest(new Request('https://example.invalid/account', { headers: { authorization: `Bearer ${pair.plainTextToken}` } }) as any)
         await withRoutingContext(() => runWithRequest(request, async () => {
           if (mode === 'validate') assert.equal(await Auth.validateToken(pair.plainTextToken), valid, `validate: token validity ${valid}`)
           if (mode === 'user') assert.equal(Boolean(await Auth.getUserFromToken(pair.plainTextToken)), valid, `user: token validity ${valid}`)
@@ -162,7 +162,7 @@ try {
     ))
   }
   catch (error) { failures.push(String(error)) }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   assert.equal((await migrateRbacTables()).success, true)
   const store = createBqbRbacStore()
   setRbacStore(store)
@@ -224,7 +224,7 @@ try {
     })
   }
   catch (error) { failures.push(String(error)) }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   const secret = generateTwoFactorSecret()
   const challenge = await createTwoFactorChallenge(1)
   await stashPendingTwoFactorSecret(1, secret)
@@ -257,7 +257,7 @@ try {
     }
     catch (error) { failures.push(String(error)) }
   }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   // An empty replica must not permit duplicate personal access clients, and
   // provisioning outside request scope must read back its own committed row.
   await db.unsafe('DELETE FROM lagged.oauth_clients').execute()
@@ -277,7 +277,7 @@ try {
     assert.equal((await personalClients()).length, 1)
   }
   catch (error) { failures.push(String(error)) }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   // The user model is a separate query surface from the session/token
   // lookup. Pin that it cannot reintroduce stale account state afterward.
   await db.updateTable('users').set({ name: 'Primary account' }).where('id', '=', 1).execute()
@@ -292,7 +292,7 @@ try {
     }
     catch (error) { failures.push(String(error)) }
   }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   await db.unsafe('CREATE TABLE magic_link_tokens (id BIGSERIAL PRIMARY KEY, user_id BIGINT, email TEXT, token TEXT UNIQUE, expires_at TIMESTAMP, consumed_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP, redirect_to TEXT, site_id BIGINT)').execute()
   await db.unsafe('CREATE TABLE lagged.magic_link_tokens (LIKE public.magic_link_tokens INCLUDING ALL)').execute()
   await db.unsafe(`GRANT SELECT ON lagged.magic_link_tokens TO "${name}"`).execute()
@@ -337,7 +337,7 @@ try {
     }
     catch (error) { failures.push(String(error)) }
   }
-  assert.deepEqual(failures, [])
+  assert.deepEqual(failures, [] as string[])
   console.log('session and token primary reads OK')
 }
 finally {

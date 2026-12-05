@@ -208,7 +208,7 @@ describe('Auth multi-guard support', () => {
       expect(await Auth.check()).toBe(false)
 
       const user = await Auth.onceUsingId(5)
-      expect(user).toEqual(users[5])
+      expect(user).toEqual(users[5] as unknown as typeof user)
       expect(await Auth.check()).toBe(true)
       expect(await Auth.id()).toBe(5)
       expect(Auth.viaRemember()).toBe(false)
@@ -341,7 +341,7 @@ describe('Remember-Me cookie tokens', () => {
     await runWithRequest(makeRequest({ cookie: token.cookie }), async () => {
       Auth.shouldUse('web')
       const user = await Auth.user() as unknown as FakeUser
-      expect(user).toEqual(users[42])
+      expect(user).toEqual(users[42]!)
       expect(Auth.viaRemember()).toBe(true)
       expect(web.rotatedRememberCookie()).toContain(`${REMEMBER_COOKIE_NAME}=42|`)
 

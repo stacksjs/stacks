@@ -79,7 +79,7 @@ try {
         return LoginAction.handle({ get: (key: string) => credentials[key as keyof typeof credentials] } as never) as Promise<Response>
       if (mode === 'bearer') return Auth.login(credentials)
       if (mode === 'request-token-outside') return Auth.requestToken(credentials, client.client.id, client.plainTextSecret)
-      const request = enhanceRequest(new Request('http://localhost/login-race'))
+      const request = enhanceRequest(new Request('http://localhost/login-race') as any)
       return runWithRequest(request, () => mode === 'request-token'
         ? Auth.requestToken(credentials, client.client.id, client.plainTextSecret)
         : Auth.login(credentials))
@@ -130,7 +130,7 @@ try {
           ? await SessionAuth.login(email, credentials.password)
           : mode === 'bearer'
             ? await Auth.login(credentials)
-            : await runWithRequest(enhanceRequest(new Request('http://localhost/login-rollback')), () => mode === 'request-token'
+            : await runWithRequest(enhanceRequest(new Request('http://localhost/login-rollback') as any), () => mode === 'request-token'
                 ? Auth.requestToken(credentials, client.client.id, client.plainTextSecret)
                 : Auth.login(credentials))
         assert(result, 'valid login must succeed inside the transaction')
@@ -204,7 +204,7 @@ try {
     for (const mode of ['direct', 'request-token']) {
       for (const initial of [undefined, previous]) {
         try {
-          await runWithRequest(enhanceRequest(new Request('http://localhost/failed-direct-login')), async () => {
+          await runWithRequest(enhanceRequest(new Request('http://localhost/failed-direct-login') as any), async () => {
             Auth.setUser(initial)
             await assert.rejects(mode === 'direct' ? Auth.loginUsingId(1)
               : Auth.requestToken({ email, password: 'old-synthetic-password' }, client.client.id, client.plainTextSecret), /fixture direct login denied/)
@@ -220,7 +220,7 @@ try {
     await db.unsafe(`DROP TRIGGER reject_direct_login${dialect === 'postgres' ? ' ON oauth_refresh_tokens' : ''}`).execute()
     if (dialect === 'postgres') await db.unsafe('DROP FUNCTION reject_direct_login()').execute()
   }
-  await runWithRequest(enhanceRequest(new Request('http://localhost/successful-direct-login')), async () => {
+  await runWithRequest(enhanceRequest(new Request('http://localhost/successful-direct-login') as any), async () => {
     assert.equal(await Auth.user(), undefined)
     const result = await Auth.loginUsingId(1)
     assert(result)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { OAuthAuthorizationConsentView } from '../src/oauth-consent'
+import type { OAuthAuthorizationPageDependencies } from '../src/oauth-authorization-endpoint'
 import { handleOAuthAuthorizationPageRequest } from '../src/oauth-authorization-endpoint'
 import { resolveOAuthProviderConfig } from '../src/oauth-provider'
 
@@ -18,13 +19,13 @@ const consent: OAuthAuthorizationConsentView = {
   resources: [{ name: 'bughq', audience: 'https://api.bughq.example', description: 'BugHQ data' }],
 }
 
-function dependencies(overrides: Record<string, unknown> = {}) {
+function dependencies(overrides: Partial<OAuthAuthorizationPageDependencies> = {}): OAuthAuthorizationPageDependencies {
   return {
     begin: async () => ({ requestId }),
     loadConsent: async () => consent,
     render: async (_view: string, context: Record<string, unknown>) => JSON.stringify(context),
     ...overrides,
-  }
+  } as OAuthAuthorizationPageDependencies
 }
 
 describe('OAuth authorization page boundary', () => {
@@ -67,9 +68,9 @@ describe('OAuth authorization page boundary', () => {
       identity: { label: 'Ada Lovelace', workspaceLabel: 'Acme' },
       csrfToken: 'csrf-proof',
       dependencies: dependencies({
-        render: async (view: string, context: Record<string, unknown>) => {
+        render: async (view, context) => {
           renderedView = view
-          renderedContext = context
+          renderedContext = context as unknown as Record<string, unknown>
           return '<main>Consent</main>'
         },
       }),
@@ -104,8 +105,8 @@ describe('OAuth authorization page boundary', () => {
       identity: { label: 'Ada Lovelace' },
       subject: { type: 'users', id: 42, workspaceId: 'workspace-1' },
       dependencies: dependencies({
-        reuseConsent: async (input: Record<string, unknown>) => {
-          reuseInput = input
+        reuseConsent: async (input) => {
+          reuseInput = input as unknown as Record<string, unknown>
           return {
             ok: true,
             value: {

@@ -106,7 +106,7 @@ describe('seedDefaultRoles', () => {
     const result = await seedDefaultRoles()
     expect(result.created.length).toBe(2)
     expect(result.skipped.length).toBe(1)
-    expect(result.skipped[0].name).toBe('admin')
+    expect(result.skipped[0]!.name).toBe('admin')
     expect(result.created.map(r => r.name).sort()).toEqual(['client', 'dev'])
   })
 })

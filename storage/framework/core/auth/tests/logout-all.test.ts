@@ -139,7 +139,7 @@ describe('logout-all primitives (#1957)', () => {
     // request.user() yields no id. Model the guard: a falsy user.id must
     // short-circuit before any revoke. Here we assert the guard predicate
     // the action uses behaves as intended.
-    const noUser: { id?: number } | undefined = undefined
+    const noUser = undefined as { id?: number } | undefined
     const guardTriggered = !noUser?.id
     expect(guardTriggered).toBe(true)
   })

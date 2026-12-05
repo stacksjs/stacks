@@ -195,7 +195,7 @@ try {
     process.env.TZ = 'Pacific/Honolulu'
     assert.equal((await passwordResets('reset@example.invalid').resetPassword(token, 'new-stamped-password')).success, true)
     const user = await db.primary.selectFrom('users').where('id', '=', 1).selectAll().executeTakeFirstOrThrow()
-    const stamp = user.password_changed_at
+    const stamp: unknown = user.password_changed_at
     assert.equal(stamp instanceof Date ? sqlDateTime(stamp) : stamp, sqlDateTime(now))
   })
   process.env.TZ = 'UTC'

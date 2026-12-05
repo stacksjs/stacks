@@ -69,10 +69,10 @@ describe('the ICS file', () => {
     expect(body.some(line => line.startsWith('X-ALT-DESC'))).toBe(false)
   })
 
-  it('marks an all-day start as a DATE', () => {
+  it('marks an all-day start and exclusive DTEND as DATE values', () => {
     const body = exportCalendarIcsBody({ ...event, allDay: true, from: new Date('2026-10-12T00:00:00Z'), to: new Date('2026-10-14T00:00:00Z') }).split('\r\n')
     expect(body).toContain('DTSTART;VALUE=DATE:20261012')
-    expect(body).toContain('DURATION:P2D')
+    expect(body).toContain('DTEND;VALUE=DATE:20261015')
   })
 
   it('takes any title, not only Latin-1, and round-trips it', () => {

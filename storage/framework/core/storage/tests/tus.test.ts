@@ -1,0 +1,410 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  createTusHandler,
+  encodeTusMetadata,
+  LocalTusUploadStore,
+  MemoryTusUploadStore,
+  parseTusMetadata,
+  S3MultipartTusUploadStore,
+  TUS_EXTENSIONS,
+  TUS_PATCH_CONTENT_TYPE,
+  TUS_VERSION,
+  type S3MultipartClient,
+  type TusUpload,
+} from '../src/tus'
+
+const tempDir = mkdtempSync(join(tmpdir(), 'stacks-tus-local-'))
+
+afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true })
+})
+
+function sha256Header(bytes: Uint8Array | string): string {
+  const buf = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes
+  return `sha256 ${createHash('sha256').update(buf).digest('base64')}`
+}
+
+describe('tus metadata helpers', () => {
+  test('encodes and decodes base64 Upload-Metadata pairs including valueless flags', () => {
+    const encoded = encodeTusMetadata({ filename: 'hello world.txt', filetype: 'text/plain', confidential: '' })
+    const decoded = parseTusMetadata(encoded)
+    expect(decoded).toEqual({
+      filename: 'hello world.txt',
+      filetype: 'text/plain',
+      confidential: '',
+    })
+  })
+})
+
+describe('tus 1.0.0 protocol handler (MemoryTusUploadStore)', () => {
+  test('OPTIONS advertises tus 1.0.0 capabilities, extensions, max size, and checksum algorithm', async () => {
+    const handler = createTusHandler({ maxSize: 1024 })
+    const res = await handler(new Request('http://localhost/uploads', { method: 'OPTIONS' }))
+
+    expect(res.status).toBe(204)
+    expect(res.headers.get('Tus-Resumable')).toBe(TUS_VERSION)
+    expect(res.headers.get('Tus-Version')).toBe(TUS_VERSION)
+    expect(res.headers.get('Tus-Extension')).toBe(TUS_EXTENSIONS)
+    expect(res.headers.get('Tus-Max-Size')).toBe('1024')
+    expect(res.headers.get('Tus-Checksum-Algorithm')).toBe('sha256')
+  })
+
+  test('enforces Tus-Resumable: 1.0.0 (412) and maxSize (413)', async () => {
+    const handler = createTusHandler({ maxSize: 100 })
+
+    const missingVersion = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: { 'Upload-Length': '10' },
+    }))
+    expect(missingVersion.status).toBe(412)
+    expect(missingVersion.headers.get('Tus-Version')).toBe(TUS_VERSION)
+
+    const tooLarge = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Upload-Length': '101',
+      },
+    }))
+    expect(tooLarge.status).toBe(413)
+  })
+
+  test('supports full resumable POST -> HEAD -> PATCH (with sha256 checksum) -> complete -> storage & callback', async () => {
+    const store = new MemoryTusUploadStore()
+    const completed: TusUpload[] = []
+    const storedFiles = new Map<string, Uint8Array>()
+
+    const handler = createTusHandler({
+      store,
+      pathPrefix: '/files',
+      storage: {
+        async put(path, content) {
+          storedFiles.set(path, content as Uint8Array)
+        },
+      },
+      onUploadComplete(upload) {
+        completed.push(upload)
+      },
+    })
+
+    const payload = 'Hello resumable tus 1.0.0 world!'
+    const part1 = new TextEncoder().encode(payload.slice(0, 15))
+    const part2 = new TextEncoder().encode(payload.slice(15))
+
+    // POST create
+    const postRes = await handler(new Request('http://localhost/files', {
+      method: 'POST',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Upload-Length': String(part1.byteLength + part2.byteLength),
+        'Upload-Metadata': encodeTusMetadata({ filename: 'greeting.txt', filetype: 'text/plain' }),
+      },
+    }))
+    expect(postRes.status).toBe(201)
+    const location = postRes.headers.get('Location')!
+    expect(location).toMatch(/^http:\/\/localhost\/files\/[a-f0-9]+$/)
+    expect(postRes.headers.get('Upload-Expires')).toBeTruthy()
+
+    // HEAD before upload
+    const head1 = await handler(new Request(location, {
+      method: 'HEAD',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(head1.status).toBe(200)
+    expect(head1.headers.get('Upload-Offset')).toBe('0')
+    expect(head1.headers.get('Upload-Length')).toBe(String(payload.length))
+    expect(head1.headers.get('Cache-Control')).toBe('no-store')
+
+    // PATCH with wrong Content-Type -> 415
+    const badCt = await handler(new Request(location, {
+      method: 'PATCH',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Content-Type': 'application/octet-stream',
+        'Upload-Offset': '0',
+      },
+      body: part1,
+    }))
+    expect(badCt.status).toBe(415)
+
+    // PATCH with wrong offset -> 409
+    const badOffset = await handler(new Request(location, {
+      method: 'PATCH',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Content-Type': TUS_PATCH_CONTENT_TYPE,
+        'Upload-Offset': '5',
+      },
+      body: part1,
+    }))
+    expect(badOffset.status).toBe(409)
+
+    // PATCH with bad checksum -> 460
+    const badChecksum = await handler(new Request(location, {
+      method: 'PATCH',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Content-Type': TUS_PATCH_CONTENT_TYPE,
+        'Upload-Offset': '0',
+        'Upload-Checksum': sha256Header('wrong bytes'),
+      },
+      body: part1,
+    }))
+    expect(badChecksum.status).toBe(460)
+
+    // PATCH part 1 with valid sha256 checksum -> 204
+    const patch1 = await handler(new Request(location, {
+      method: 'PATCH',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Content-Type': TUS_PATCH_CONTENT_TYPE,
+        'Upload-Offset': '0',
+        'Upload-Checksum': sha256Header(part1),
+      },
+      body: part1,
+    }))
+    expect(patch1.status).toBe(204)
+    expect(patch1.headers.get('Upload-Offset')).toBe(String(part1.byteLength))
+    expect(completed).toHaveLength(0)
+
+    // HEAD mid-upload confirms resumed offset
+    const head2 = await handler(new Request(location, {
+      method: 'HEAD',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(head2.headers.get('Upload-Offset')).toBe(String(part1.byteLength))
+
+    // PATCH part 2 completes upload
+    const patch2 = await handler(new Request(location, {
+      method: 'PATCH',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Content-Type': TUS_PATCH_CONTENT_TYPE,
+        'Upload-Offset': String(part1.byteLength),
+        'Upload-Checksum': sha256Header(part2),
+      },
+      body: part2,
+    }))
+    expect(patch2.status).toBe(204)
+    expect(patch2.headers.get('Upload-Offset')).toBe(String(payload.length))
+
+    expect(completed).toHaveLength(1)
+    expect(completed[0]!.completed).toBe(true)
+    expect(completed[0]!.metadata).toEqual({ filename: 'greeting.txt', filetype: 'text/plain' })
+    expect(new TextDecoder().decode(storedFiles.get('greeting.txt')!)).toBe(payload)
+  })
+
+  test('handles expiration (410 Gone) and DELETE termination (204 -> 404)', async () => {
+    let clock = 1_000_000
+    const store = new MemoryTusUploadStore()
+    const handler = createTusHandler({ store, ttlMs: 5_000, now: () => clock })
+
+    const post1 = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': '10' },
+    }))
+    const loc1 = post1.headers.get('Location')!
+
+    // Advance past TTL -> 410 Gone
+    clock += 10_000
+    const expiredHead = await handler(new Request(loc1, {
+      method: 'HEAD',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(expiredHead.status).toBe(410)
+
+    // Create another and DELETE it
+    const post2 = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': '10' },
+    }))
+    const loc2 = post2.headers.get('Location')!
+
+    const delRes = await handler(new Request(loc2, {
+      method: 'DELETE',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(delRes.status).toBe(204)
+
+    const afterDel = await handler(new Request(loc2, {
+      method: 'HEAD',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(afterDel.status).toBe(404)
+  })
+})
+
+describe('LocalTusUploadStore', () => {
+  test('persists chunks to disk across PATCH requests and removes files on DELETE', async () => {
+    const store = new LocalTusUploadStore({ directory: tempDir })
+    const handler = createTusHandler({ store })
+
+    const post = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Upload-Length': '11',
+        'Upload-Metadata': encodeTusMetadata({ filename: 'local.bin' }),
+      },
+    }))
+    const loc = post.headers.get('Location')!
+    const id = loc.split('/').pop()!
+
+    await handler(new Request(loc, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '0' },
+      body: 'Hello ',
+    }))
+    await handler(new Request(loc, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '6' },
+      body: 'Local',
+    }))
+
+    const bytes = await store.read(id)
+    expect(new TextDecoder().decode(bytes!)).toBe('Hello Local')
+
+    // Terminate deletes both files
+    const del = await handler(new Request(loc, {
+      method: 'DELETE',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(del.status).toBe(204)
+    expect(await store.read(id)).toBeNull()
+  })
+})
+
+describe('S3MultipartTusUploadStore', () => {
+  test('delegates CreateMultipartUpload, UploadPart, CompleteMultipartUpload, and AbortMultipartUpload', async () => {
+    const calls: string[] = []
+    const uploadedParts = new Map<string, Map<number, Uint8Array>>()
+    let completedObject: Uint8Array | null = null
+
+    const client: S3MultipartClient = {
+      async createMultipartUpload({ bucket, key }) {
+        calls.push(`create:${bucket}/${key}`)
+        const uploadId = `mp_${calls.length}`
+        uploadedParts.set(uploadId, new Map())
+        return { uploadId }
+      },
+      async uploadPart({ uploadId, partNumber, body }) {
+        calls.push(`part:${uploadId}:${partNumber}:${body.byteLength}`)
+        uploadedParts.get(uploadId)!.set(partNumber, new Uint8Array(body))
+        return { etag: `"etag-${partNumber}"` }
+      },
+      async completeMultipartUpload({ uploadId, parts }) {
+        calls.push(`complete:${uploadId}:${parts.map(p => `${p.partNumber}=${p.etag}`).join(',')}`)
+        const map = uploadedParts.get(uploadId)!
+        const buffers = parts.map(p => map.get(p.partNumber)!)
+        const total = buffers.reduce((s, b) => s + b.byteLength, 0)
+        const merged = new Uint8Array(total)
+        let pos = 0
+        for (const b of buffers) {
+          merged.set(b, pos)
+          pos += b.byteLength
+        }
+        completedObject = merged
+        return { etag: '"final-etag"' }
+      },
+      async abortMultipartUpload({ uploadId }) {
+        calls.push(`abort:${uploadId}`)
+        uploadedParts.delete(uploadId)
+      },
+    }
+
+    const store = new S3MultipartTusUploadStore({
+      client,
+      bucket: 'my-bucket',
+      keyPrefix: 'tus-uploads',
+    })
+    const handler = createTusHandler({ store, generateId: () => 'upload123' })
+
+    // 1) Full multipart upload -> complete
+    const post = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: {
+        'Tus-Resumable': TUS_VERSION,
+        'Upload-Length': '10',
+        'Upload-Metadata': encodeTusMetadata({ filename: 'video.mp4', filetype: 'video/mp4' }),
+      },
+    }))
+    expect(post.status).toBe(201)
+    const loc = post.headers.get('Location')!
+
+    await handler(new Request(loc, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '0' },
+      body: '12345',
+    }))
+    await handler(new Request(loc, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '5' },
+      body: '67890',
+    }))
+
+    expect(new TextDecoder().decode(completedObject!)).toBe('1234567890')
+    expect(calls).toEqual([
+      'create:my-bucket/tus-uploads/upload123/video.mp4',
+      'part:mp_1:1:5',
+      'part:mp_1:2:5',
+      'complete:mp_1:1="etag-1",2="etag-2"',
+    ])
+
+    // 2) Aborted upload calls AbortMultipartUpload
+    const handler2 = createTusHandler({ store, generateId: () => 'aborted456' })
+    const post2 = await handler2(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': '20' },
+    }))
+    const loc2 = post2.headers.get('Location')!
+    await handler2(new Request(loc2, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '0' },
+      body: 'partial',
+    }))
+    const del2 = await handler2(new Request(loc2, {
+      method: 'DELETE',
+      headers: { 'Tus-Resumable': TUS_VERSION },
+    }))
+    expect(del2.status).toBe(204)
+    expect(calls[calls.length - 1]).toMatch(/^abort:mp_/)
+  })
+
+  test('buffers small chunks until minPartSize is reached and flushes remainder on finalize', async () => {
+    const partSizes: number[] = []
+    const client: S3MultipartClient = {
+      async createMultipartUpload() { return { uploadId: 'mp_buf' } },
+      async uploadPart({ partNumber, body }) {
+        partSizes.push(body.byteLength)
+        return { etag: `"e${partNumber}"` }
+      },
+      async completeMultipartUpload() { return { etag: '"done"' } },
+      async abortMultipartUpload() {},
+    }
+
+    const store = new S3MultipartTusUploadStore({ client, bucket: 'b', minPartSize: 10 })
+    const handler = createTusHandler({ store })
+    const post = await handler(new Request('http://localhost/uploads', {
+      method: 'POST',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': '15' },
+    }))
+    const loc = post.headers.get('Location')!
+
+    // 4 + 4 = 8 (< 10, buffered)
+    await handler(new Request(loc, { method: 'PATCH', headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '0' }, body: 'aaaa' }))
+    await handler(new Request(loc, { method: 'PATCH', headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '4' }, body: 'bbbb' }))
+    expect(partSizes).toEqual([])
+
+    // + 4 = 12 (>= 10, flushed as part 1 of 12 bytes)
+    await handler(new Request(loc, { method: 'PATCH', headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '8' }, body: 'cccc' }))
+    expect(partSizes).toEqual([12])
+
+    // + 3 = 15 (finalized, flushes remaining 3 bytes as part 2)
+    await handler(new Request(loc, { method: 'PATCH', headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '12' }, body: 'ddd' }))
+    expect(partSizes).toEqual([12, 3])
+  })
+})

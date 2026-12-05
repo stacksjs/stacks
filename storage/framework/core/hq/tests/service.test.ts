@@ -68,6 +68,99 @@ describe('usage endpoint', () => {
       { meter: 'sms', used: 5, limit: null, period: '2026-06', state: 'ok', upgradeUrl: 'https://commshq.test/pricing' },
     ])
   })
+
+  test('preserves daily and anchored billing periods on usage reports', async () => {
+    const adapter = createMemoryHqAdapter({
+      service: 'mapshq',
+      meters: [
+        { meter: 'daily_requests', used: 50, limit: 100, period: '2026-06-15' },
+        { meter: 'cycle_geocodes', used: 80, limit: 100, period: '2026-06@15' },
+        { meter: 'bad_period', used: 1, limit: 100, period: 'not-valid' },
+      ],
+    })
+    const service = createHqService(adapter, { now: () => new Date('2026-06-15T12:00:00.000Z') })
+    const { code } = await (await service.startConnect(new Request('http://x/api/cli/connect', { method: 'POST' }))).json() as { code: string }
+    await service.approveConnect(code, { id: 'u' }, await confirmationCode(code))
+    const grant = await (await service.pollConnect(new Request(`http://x/api/cli/connect/${code}`))).json() as { readKey: string }
+
+    const response = await service.usage(new Request('http://x/api/v1/usage', { headers: { authorization: `Bearer ${grant.readKey}` } }))
+    const body = await response.json() as Array<{ meter: string, period: string }>
+    expect(body.map(r => [r.meter, r.period])).toEqual([
+      ['daily_requests', '2026-06-15'],
+      ['cycle_geocodes', '2026-06@15'],
+      ['bad_period', '2026-06'],
+    ])
+  })
+})
+
+describe('connect security: brute-force lockout & atomic claim before provision', () => {
+  test('locks out a connect code after repeated wrong 6-char confirmation guesses', async () => {
+    const service = createHqService(createMemoryHqAdapter(), { maxConfirmationAttempts: 5 })
+    const { code } = await (await service.startConnect(new Request('http://x/api/cli/connect', { method: 'POST' }))).json() as { code: string }
+    const realConfirm = await confirmationCode(code)
+
+    for (let i = 0; i < 4; i++)
+      expect(await service.approveConnect(code, { id: 'u' }, 'ZZZ-ZZZ')).toEqual({ ok: false, reason: 'confirmation_mismatch' })
+
+    // 5th failed attempt triggers lockout
+    expect(await service.approveConnect(code, { id: 'u' }, 'ZZZ-ZZZ')).toEqual({ ok: false, reason: 'too_many_attempts' })
+    // Even the real confirmation code is now refused and describeConnect returns null
+    expect(await service.approveConnect(code, { id: 'u' }, realConfirm)).toEqual({ ok: false, reason: 'too_many_attempts' })
+    expect(await service.describeConnect(code)).toBeNull()
+  })
+
+  test('atomically claims connect code before provisioning so concurrent approvals never double-provision', async () => {
+    for (const kind of ['memory', 'sql'] as const) {
+      const base = createMemoryHqAdapter()
+      const client = kind === 'sql' ? sqlite() : null
+      if (client)
+        await ensureConnectCodesTable(client)
+      let provisionCalls = 0
+      const adapter = {
+        ...base,
+        codes: client ? sqlConnectCodeStore(client) : createMemoryConnectCodeStore(),
+        async provision(user: { id: string }, req: { app: string }) {
+          provisionCalls++
+          await Bun.sleep(15)
+          return base.provision(user, req)
+        },
+      }
+      const service = createHqService(adapter)
+      const { code } = await (await service.startConnect(new Request('http://x/api/cli/connect', { method: 'POST' }))).json() as { code: string }
+      const confirm = await confirmationCode(code)
+
+      const results = await Promise.all([
+        service.approveConnect(code, { id: 'u' }, confirm),
+        service.approveConnect(code, { id: 'u' }, confirm),
+        service.approveConnect(code, { id: 'u' }, confirm),
+      ])
+
+      expect(provisionCalls).toBe(1)
+      expect(results.filter(r => r.ok)).toHaveLength(1)
+      expect(results.filter(r => !r.ok && r.reason === 'already_approved')).toHaveLength(2)
+    }
+  })
+
+  test('releases atomic claim if adapter.provision throws so the user can retry', async () => {
+    const base = createMemoryHqAdapter()
+    let shouldFail = true
+    const adapter = {
+      ...base,
+      async provision(user: { id: string }, req: { app: string }) {
+        if (shouldFail) {
+          shouldFail = false
+          throw new Error('transient db outage')
+        }
+        return base.provision(user, req)
+      },
+    }
+    const service = createHqService(adapter)
+    const { code } = await (await service.startConnect(new Request('http://x/api/cli/connect', { method: 'POST' }))).json() as { code: string }
+    const confirm = await confirmationCode(code)
+
+    await expect(service.approveConnect(code, { id: 'u' }, confirm)).rejects.toThrow('transient db outage')
+    expect((await service.approveConnect(code, { id: 'u' }, confirm)).ok).toBe(true)
+  })
 })
 
 describe('connect', () => {

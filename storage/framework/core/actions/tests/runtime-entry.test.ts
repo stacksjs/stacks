@@ -25,7 +25,7 @@ async function localGraph(entry: string): Promise<Set<string>> {
     seen.add(file)
 
     const source = await Bun.file(file).text()
-    const specifiers = [...source.matchAll(/(?:from|import)\s*['"](\.[^'"]+)['"]/g)].map(m => m[1])
+    const specifiers = [...source.matchAll(/(?:from|import)\s*['"](\.[^'"]+)['"]/g)].map(m => m[1]!)
 
     for (const specifier of specifiers) {
       const base = resolve(dirname(file), specifier)
@@ -77,7 +77,7 @@ describe('@stacksjs/actions/runtime', () => {
       const source = await Bun.file(file).text()
       for (const match of source.matchAll(/^(import|export)(\s+type)?\s[^'"]*?from\s*['"](@stacksjs\/[^'"]+)['"]/gm)) {
         const [, , typeOnly, specifier] = match
-        if (!typeOnly)
+        if (!typeOnly && specifier)
           valueImports.push(specifier)
       }
     }

@@ -106,6 +106,8 @@ describe('@stacksjs/arrays', () => {
   describe('contains', () => {
     test('contains', () => {
       expect(contains('foo', ['foo', 'bar'])).toBe(true)
+      expect(contains('foo', ['foobar', 'baz'])).toBe(true)
+      expect(contains('foobar', ['foo'])).toBe(false)
       expect(contains('foo', ['bar'])).toBe(false)
     })
 

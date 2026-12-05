@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { GateUser } from '../src/gate'
 import { Gate } from '../src/gate'
 import { BasePolicy } from '../src/policy'
 import { RateLimiter } from '../src/rate-limiter'
@@ -21,8 +22,8 @@ class Post {
 }
 
 class PostPolicy extends BasePolicy<Post> {
-  view(user: { id: number } | null, post: Post): boolean {
-    return !!user && user.id === post.userId
+  view(user: GateUser | null, post: Post): boolean {
+    return !!user && Number(user.id) === post.userId
   }
 }
 

@@ -91,9 +91,9 @@ describe('R8 mapping upload', () => {
       }) as unknown as typeof fetch
       const result = await uploadAndroidMapping(mapping, 'https://bughq.org/', '1.0.0+41', 'bughq_up_x', send)
       expect(result.ok).toBe(true)
-      expect(sent[0].url).toBe('https://bughq.org/api/debug-files?kind=proguard&release=1.0.0%2B41')
-      expect((sent[0].init.headers as Record<string, string>).Authorization).toBe('Bearer bughq_up_x')
-      expect(new TextDecoder().decode(Bun.gunzipSync(sent[0].init.body as Uint8Array))).toContain('com.example.Player -> a.b:')
+      expect(sent[0]!.url).toBe('https://bughq.org/api/debug-files?kind=proguard&release=1.0.0%2B41')
+      expect((sent[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer bughq_up_x')
+      expect(new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(sent[0]!.init.body as Uint8Array)))).toContain('com.example.Player -> a.b:')
 
       expect((await uploadAndroidMapping(mapping, 'https://bughq.org', '1', undefined, send)).message).toContain('BUGHQ_UPLOAD_TOKEN is not set')
       expect((await uploadAndroidMapping(join(dir, 'missing.txt'), 'https://bughq.org', '1', 't', send)).ok).toBe(false)

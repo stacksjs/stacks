@@ -45,13 +45,13 @@ try {
     assert(await Auth.getUserFromToken(pair.plainTextToken))
     await runWithRequest(enhanceRequest(new Request('https://projection.invalid/account', {
       headers: { authorization: `Bearer ${pair.plainTextToken}` },
-    })), async () => {
+    }) as any), async () => {
       assert(await Auth.currentAccessToken())
     })
     assert(await findToken(pair.plainTextToken))
     await runWithRequest(enhanceRequest(new Request('https://projection.invalid/account', {
       headers: { authorization: `Bearer ${pair.plainTextToken}` },
-    })), async () => {
+    }) as any), async () => {
       assert(await currentAccessToken())
     })
     assert.equal((await Auth.tokens(1)).length, 1)

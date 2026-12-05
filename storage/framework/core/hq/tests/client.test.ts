@@ -1,6 +1,6 @@
 import type { HqClientOptions } from '../src/client'
 import { describe, expect, test } from 'bun:test'
-import { createHqClient } from '../src/client'
+import { createHqClient, resolveMapsHqUrl } from '../src/client'
 import { confirmationCode, createHqService } from '../src/service'
 import { createMemoryHqAdapter } from '../src/testing'
 
@@ -78,6 +78,41 @@ describe('getUsage', () => {
     })
     const result = await createHqClient({ services, fetch: hang, timeoutMs: 10 }).getUsage('loghq')
     expect(result).toMatchObject({ ok: false, reason: 'timeout', service: 'loghq' })
+  })
+
+  test('keeps timeout active through response.json() body read (does not clear before body finishes)', async () => {
+    const slowBody = async (url: string, init?: RequestInit): Promise<Response> => {
+      void url
+      return {
+        ok: true,
+        status: 200,
+        body: null,
+        json: () => new Promise((resolve, reject) => {
+          void resolve
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+        }),
+      } as unknown as Response
+    }
+    const result = await createHqClient({ services, fetch: slowBody, timeoutMs: 20 }).getUsage('bughq')
+    expect(result).toMatchObject({ ok: false, reason: 'timeout', service: 'bughq' })
+  })
+
+  test('accepts daily and anchored billing periods in usage reports', async () => {
+    const { fetch } = respond([
+      { meter: 'requests', used: 40, limit: 100, period: '2026-06-15', state: 'ok', upgradeUrl: 'https://mapshq.test/pricing' },
+      { meter: 'geocodes', used: 90, limit: 100, period: '2026-06@15', state: 'warn', upgradeUrl: 'https://mapshq.test/pricing' },
+    ])
+    const client = createHqClient({
+      services: { mapshq: { url: 'https://mapshq.test', readKey: 'mk_read_1' } },
+      fetch,
+    })
+    expect(await client.getUsage('mapshq')).toEqual({
+      ok: true,
+      data: [
+        { meter: 'requests', used: 40, limit: 100, period: '2026-06-15', state: 'ok', upgradeUrl: 'https://mapshq.test/pricing' },
+        { meter: 'geocodes', used: 90, limit: 100, period: '2026-06@15', state: 'warn', upgradeUrl: 'https://mapshq.test/pricing' },
+      ],
+    })
   })
 })
 
@@ -176,5 +211,50 @@ describe('readers', () => {
     expect(result).toEqual({ ok: true, data: { sent: 1200, delivered: 1185, bounced: 4, contacts: 350 } })
     expect(await createHqClient({ services: { commshq: { url: 'https://commshq.test', readKey: 'k' } }, ...respond({ sent: -1, delivered: 0, bounced: 0, contacts: 0 }) }).comms.summary())
       .toMatchObject({ ok: false, reason: 'bad_response' })
+  })
+
+  test('maps.summary & maps.usage read MapsHQ and reconcile MAPSHQ_URL / MAPSHQ_API_URL', async () => {
+    expect(resolveMapsHqUrl('https://custom.maps.test/', { MAPSHQ_URL: 'https://env.maps.test', MAPSHQ_API_URL: 'https://api.maps.test' }))
+      .toBe('https://custom.maps.test')
+    expect(resolveMapsHqUrl(undefined, { MAPSHQ_URL: 'https://env.maps.test/', MAPSHQ_API_URL: 'https://api.maps.test' }))
+      .toBe('https://env.maps.test')
+    expect(resolveMapsHqUrl(undefined, { MAPSHQ_API_URL: 'https://api.maps.test/' }))
+      .toBe('https://api.maps.test')
+    expect(resolveMapsHqUrl(undefined, {}))
+      .toBe('https://mapshq.org')
+
+    const { fetch, calls } = respond({ geocodes: 240, reverse_geocodes: 60, suggestions: 100, tiles: 500 })
+    const client = createHqClient({
+      services: { mapshq: { url: 'https://mapshq.test', readKey: 'mhq_read_1', project: 'proj-9' } },
+      fetch,
+    })
+    const summary = await client.maps.summary({ from: '2026-06-01', to: '2026-06-30' })
+    expect(calls[0]!.url).toBe('https://mapshq.test/api/v1/projects/proj-9/summary?from=2026-06-01&to=2026-06-30')
+    expect(summary).toEqual({
+      ok: true,
+      data: { geocodes: 240, reverseGeocodes: 60, suggestions: 100, tiles: 500, requests: 900 },
+    })
+
+    // Falls back to MAPSHQ_API_URL when config.url is omitted/empty
+    const prevUrl = process.env.MAPSHQ_URL
+    const prevApiUrl = process.env.MAPSHQ_API_URL
+    try {
+      delete process.env.MAPSHQ_URL
+      process.env.MAPSHQ_API_URL = 'https://api.mapshq.test/'
+      const envMock = respond([{ meter: 'geocodes', used: 10, limit: 100, period: '2026-06-15', state: 'ok', upgradeUrl: 'https://mapshq.test/billing' }])
+      const envClient = createHqClient({
+        services: { mapshq: { url: '', readKey: 'mhq_read_2' } },
+        fetch: envMock.fetch,
+      })
+      const usage = await envClient.maps.usage()
+      expect(usage.ok).toBe(true)
+      expect(envMock.calls[0]!.url).toBe('https://api.mapshq.test/api/v1/usage')
+    }
+    finally {
+      if (prevUrl === undefined) delete process.env.MAPSHQ_URL
+      else process.env.MAPSHQ_URL = prevUrl
+      if (prevApiUrl === undefined) delete process.env.MAPSHQ_API_URL
+      else process.env.MAPSHQ_API_URL = prevApiUrl
+    }
   })
 })

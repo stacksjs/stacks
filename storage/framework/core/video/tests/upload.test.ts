@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { inspectVideo, inspectVideoFile, isFaststart, webReadyProblems } from '../src'
 import { canPrepareVideoUpload, prepareVideoUpload } from '../src/browser'
 
@@ -68,6 +71,51 @@ describe('what an uploaded video is', () => {
     expect(await inspectVideoFile(fixture('portrait-phone.mov'))).toMatchObject({ format: 'mov', faststart: false, rotation: 90 })
     expect(await inspectVideoFile(fixture('portrait-prepared.jpg'))).toBeNull()
     expect(await inspectVideoFile(fixture('missing.mp4'))).toBeNull()
+  })
+
+  test('a large non-faststart MP4/MOV exceeding the head read cap is inspected via its trailing moov atom', async () => {
+    // 1. Even with a tiny 1024-byte head cap, portrait-phone.mov's trailing moov is inspected via tail read.
+    const smallCap = await inspectVideoFile(fixture('portrait-phone.mov'), { headBytes: 1024, tailBytes: 16 * 1024 })
+    expect(smallCap).toMatchObject({ format: 'mov', videoCodec: 'h265', audioCodec: 'aac', faststart: false, width: 360, height: 640, rotation: 90 })
+
+    // 2. Construct an actual >9 MiB non-faststart MOV (larger than the 8 MiB default head cap) by expanding mdat.
+    const src = await bytesOf('portrait-phone.mov')
+    const view = new DataView(src.buffer, src.byteOffset, src.byteLength)
+    let off = 0
+    let ftyp = new Uint8Array(0)
+    let moov = new Uint8Array(0)
+    while (off + 8 <= src.byteLength) {
+      let size = view.getUint32(off)
+      const type = String.fromCharCode(src[off + 4]!, src[off + 5]!, src[off + 6]!, src[off + 7]!)
+      if (size === 1)
+        size = Number(view.getBigUint64(off + 8))
+      if (type === 'ftyp')
+        ftyp = src.subarray(off, off + size)
+      if (type === 'moov')
+        moov = src.subarray(off, off + size)
+      off += size
+    }
+    const bigMdatSize = 9 * 1024 * 1024
+    const bigMdat = new Uint8Array(bigMdatSize)
+    new DataView(bigMdat.buffer).setUint32(0, bigMdatSize)
+    bigMdat.set([0x6D, 0x64, 0x61, 0x74], 4) // 'mdat'
+
+    const dir = await mkdtemp(join(tmpdir(), 'stacks-video-tail-'))
+    const bigPath = join(dir, 'large-non-faststart.mov')
+    try {
+      const combined = new Uint8Array(ftyp.byteLength + bigMdat.byteLength + moov.byteLength)
+      combined.set(ftyp, 0)
+      combined.set(bigMdat, ftyp.byteLength)
+      combined.set(moov, ftyp.byteLength + bigMdat.byteLength)
+      await writeFile(bigPath, combined)
+
+      const inspected = await inspectVideoFile(bigPath)
+      expect(inspected).toMatchObject({ format: 'mov', videoCodec: 'h265', audioCodec: 'aac', faststart: false, width: 360, height: 640, rotation: 90 })
+      expect(inspected!.bytes).toBe(combined.byteLength)
+    }
+    finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

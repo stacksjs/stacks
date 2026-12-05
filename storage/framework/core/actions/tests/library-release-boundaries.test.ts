@@ -70,7 +70,7 @@ test('historical readback can report advanced tags without weakening publication
   const archive = await Bun.file(join(directory, candidate.packages[0]!.archive.path)).bytes()
   let tamper = false
   let uploads = 0
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     if (request.method !== 'GET') { uploads++; return new Response('', { status: 405 }) }
     if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(tamper ? new Uint8Array([0]) : archive)
     if (new URL(request.url).pathname.endsWith(`/${plan.version}`)) return Response.json({ name: plan.name, version: plan.version, dist: { integrity: candidate.packages[0]!.archive.integrity, tarball: `${server.url.origin}/boundary.tgz` } })

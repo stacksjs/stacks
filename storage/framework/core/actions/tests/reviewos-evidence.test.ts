@@ -67,11 +67,11 @@ test('reads the latest exact-source run through public paginated metadata withou
 })
 
 test('waits for a registered workflow and rejects redirects, cyclic pages and oversized responses', async () => {
-  const empty = (async () => Response.json({ workflows: [], next: null })) as typeof fetch
+  const empty = (async () => Response.json({ workflows: [], next: null })) as unknown as typeof fetch
   expect(await inspectReviewOsEvidence(plan, { fetch: empty })).toEqual({ state: 'pending' })
-  const cyclic = (async () => Response.json({ workflows: [], next: 'same-page' })) as typeof fetch
+  const cyclic = (async () => Response.json({ workflows: [], next: 'same-page' })) as unknown as typeof fetch
   await expect(inspectReviewOsEvidence(plan, { fetch: cyclic })).rejects.toThrow('pagination')
-  const excessive = (async () => new Response(' '.repeat(1_048_577))) as typeof fetch
+  const excessive = (async () => new Response(' '.repeat(1_048_577))) as unknown as typeof fetch
   await expect(inspectReviewOsEvidence(plan, { fetch: excessive })).rejects.toThrow('byte budget')
   await expect(inspectReviewOsEvidence({ ...plan, origin: 'http://reviewos.org' })).rejects.toThrow('HTTPS')
 })

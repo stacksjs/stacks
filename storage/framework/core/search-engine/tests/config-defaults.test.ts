@@ -16,7 +16,7 @@ import { stubFetch } from './fixtures/fetch-stub'
  */
 
 const ROOT = join(import.meta.dir, '..', '..', '..', '..', '..')
-const DRIVERS = ['meilisearch', 'algolia', 'typesense', 'opensearch']
+const DRIVERS = ['meilisearch', 'algolia', 'typesense', 'opensearch', 'database', 'collection', 'null']
 
 function read(path: string): string {
   return readFileSync(join(ROOT, path), 'utf8')

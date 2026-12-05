@@ -10,7 +10,7 @@ test('growing live limiter state does not rescan every entry on every attempt', 
   let visits = 0
   // Count work rather than wall time, which depends on machine load. Only
   // count this fixture's limiter entries and restore the iterator in finally.
-  Map.prototype[Symbol.iterator] = function* () {
+  Map.prototype[Symbol.iterator] = function* (this: Map<unknown, unknown>) {
     for (const entry of original.call(this)) {
       if (typeof entry[0] === 'string' && entry[0].startsWith(prefix)
         && entry[1]?.entry && typeof entry[1]?.expiresAt === 'number') visits++

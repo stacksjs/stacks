@@ -63,8 +63,6 @@ describe('expandRecurrence follows RFC 5545', () => {
 describe('parseRRule refuses what it would misread', () => {
   it('returns null for parts this expander does not implement', () => {
     for (const rule of [
-      'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH',
-      'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1',
       'FREQ=YEARLY;BYWEEKNO=20',
       'FREQ=YEARLY;BYYEARDAY=100',
       'FREQ=DAILY;BYHOUR=9,17',
@@ -73,14 +71,19 @@ describe('parseRRule refuses what it would misread', () => {
       expect(parseRRule(rule)).toBeNull()
   })
 
-  it('returns null for combinations RFC 5545 rules out or this subset does not cover', () => {
+  it('returns null for combinations RFC 5545 rules out', () => {
     for (const rule of [
       'FREQ=WEEKLY;BYMONTHDAY=1', // RFC 5545: not with WEEKLY
-      'FREQ=WEEKLY;BYDAY=2TU', // an ordinal outside a month
+      'FREQ=WEEKLY;BYDAY=2TU', // an ordinal outside a month/year
       'FREQ=DAILY;BYDAY=-1FR',
-      'FREQ=YEARLY;BYDAY=20MO', // yearly ordinals
-      'FREQ=YEARLY;BYMONTHDAY=1',
       'FREQ=DAILY;COUNT=3;UNTIL=20261231', // RFC 5545: never both
+      'FREQ=DAILY;UNTIL=20260230', // invalid calendar date (Feb 30)
+      'FREQ=DAILY;UNTIL=20250229', // invalid non-leap Feb 29
+      'FREQ=YEARLY;BYMONTH=0',
+      'FREQ=YEARLY;BYMONTH=13',
+      'FREQ=MONTHLY;BYSETPOS=0',
+      'FREQ=YEARLY;BYMONTH=11;BYDAY=6TH',
+      'FREQ=YEARLY;BYDAY=54MO',
     ])
       expect(parseRRule(rule)).toBeNull()
   })

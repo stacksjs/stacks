@@ -37,14 +37,15 @@ test.skipIf(!redisUrl)('Redis rate-limit failures are atomic across worker store
 test.skipIf(!redisUrl)('Redis cache configuration selects the shared limiter automatically', async () => {
   const originalDriver = config.cache.driver
   const originalPrefix = config.cache.prefix
-  const originalUrl = config.cache.drivers.redis?.url
+  const drivers = config.cache.drivers!
+  const originalUrl = drivers.redis?.url
   const prefix = `stacks:test:configured-auth-rate-limit:${process.pid}:${crypto.randomUUID()}`
   const key = 'configured@example.invalid'
 
   try {
     config.cache.driver = 'redis'
     config.cache.prefix = prefix
-    config.cache.drivers.redis = { ...config.cache.drivers.redis!, url: redisUrl }
+    drivers.redis = { ...drivers.redis!, url: redisUrl }
     RateLimiter.useConfiguredStore()
 
     await Promise.all(Array.from({ length: 5 }, () => RateLimiter.recordFailedAttempt(key)))
@@ -56,6 +57,6 @@ test.skipIf(!redisUrl)('Redis cache configuration selects the shared limiter aut
     RateLimiter.useMemoryStore()
     config.cache.driver = originalDriver
     config.cache.prefix = originalPrefix
-    config.cache.drivers.redis = { ...config.cache.drivers.redis!, url: originalUrl }
+    drivers.redis = { ...drivers.redis!, url: originalUrl }
   }
 })

@@ -34,7 +34,7 @@ test('reads private metadata, archive and tags with only an explicitly origin-sc
   const { directory, candidate, archive } = await fixture()
   const requested: string[] = []
   const token = 'fixture-read-token'
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     if (request.headers.get('authorization') !== `Bearer ${token}`) return new Response('', { status: 401 })
     const path = new URL(request.url).pathname
     requested.push(path)
@@ -61,7 +61,7 @@ test('signed archive locations stay in memory while receipts retain only registr
   const queryToken = 'fixture-signed-query-secret'
   const requests: string[] = []
   let puts = 0, metadataReads = 0
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     if (request.method !== 'GET') { puts++; return new Response('', { status: 405 }) }
     if (request.headers.get('authorization') !== `Bearer ${headerToken}`) return new Response('', { status: 401 })
     const url = new URL(request.url)
@@ -152,7 +152,7 @@ test.each(['redirect', 'tarball', 'tarball-redirect'] as const)('does not send r
   let received = 0
   const other = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch() { received++; return new Response('must not receive a request') } })
   let authorized = 0
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     if (request.headers.get('authorization') === 'Bearer fixture-read-token') authorized++
     if (mode === 'redirect') return Response.redirect(`${other.url.origin}/private`, 302)
     if (mode === 'tarball-redirect' && new URL(request.url).pathname.endsWith('.tgz')) return Response.redirect(`${other.url.origin}/private.tgz`, 302)
@@ -185,7 +185,7 @@ test('the default real Bun publisher uploads an original archive and reads a pri
   const publisherToken = 'fixture-private-write-token'
   let uploaded: Uint8Array | undefined
   let puts = 0, authenticatedReads = 0, denied = 0
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request): Promise<Response> {
     if (request.headers.get('authorization') !== `Bearer ${request.method === 'PUT' ? publisherToken : token}`) { denied++; return new Response('', { status: 401 }) }
     if (request.method === 'PUT') {
       puts++
@@ -195,7 +195,7 @@ test('the default real Bun publisher uploads an original archive and reads a pri
     }
     authenticatedReads++
     if (!uploaded) return new Response('', { status: 404 })
-    if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(uploaded)
+    if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(new Uint8Array(uploaded))
     const pkg = candidate.packages[0]!
     if (new URL(request.url).pathname.endsWith('/1.0.0')) return Response.json({ name: pkg.name, version: pkg.version, dist: { integrity: pkg.archive.integrity, tarball: `${server.url.origin}/private.tgz` } })
     return Response.json({ 'dist-tags': { latest: pkg.version } })
@@ -237,7 +237,7 @@ await Bun.write(${JSON.stringify(join(root, 'outcome.json'))},JSON.stringify({re
 test('keeps public readback anonymous when no scoped read credential is configured', async () => {
   const { directory, candidate, archive } = await fixture(false, false)
   const seen: Array<string | null> = []
-  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request): Response {
     seen.push(request.headers.get('authorization'))
     if (new URL(request.url).pathname.endsWith('.tgz')) return new Response(archive)
     const pkg = candidate.packages[0]!

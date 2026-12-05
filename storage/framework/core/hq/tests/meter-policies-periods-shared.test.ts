@@ -14,8 +14,10 @@ import {
   dailyTotals,
   dayPeriod,
   evaluate,
+  isAnyPeriod,
   nextPeriodStart,
   parseUsageHeader,
+  periodOf,
   QuotaExceededError,
   quotaExceededResponse,
   redisAdmissionStore,
@@ -79,6 +81,19 @@ describe('periods', () => {
   test('a unit at 23:59:59 and one at 00:00:00 UTC land in different days', () => {
     expect(dayPeriod('2026-12-01T23:59:59.000Z')).toBe('2026-12-01')
     expect(dayPeriod('2026-12-02T00:00:00.000Z')).toBe('2026-12-02')
+  })
+
+  test('periodOf honors explicit timezone offsets when converting to UTC month', () => {
+    // 23:30 at UTC-5 is 04:30 UTC the next month (February)
+    expect(periodOf('2026-01-31T23:30:00-05:00')).toBe('2026-02')
+    // 01:00 at UTC+5 is 20:00 UTC the previous month (January)
+    expect(periodOf('2026-02-01T01:00:00+05:00')).toBe('2026-01')
+    // Year rollover across UTC-8
+    expect(periodOf('2025-12-31T20:00:00-08:00')).toBe('2026-01')
+    expect(isAnyPeriod('2026-02')).toBe(true)
+    expect(isAnyPeriod('2026-02-15')).toBe(true)
+    expect(isAnyPeriod('2026-02@15')).toBe(true)
+    expect(isAnyPeriod('not-a-period')).toBe(false)
   })
 
   test('an anchored period rolls over on its anchor day, and clamps in short months', () => {
@@ -279,19 +294,71 @@ describe('shared admission', () => {
     expect((await counter.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(false)
   })
 
-  test('the Redis store speaks INCRBY, EXPIRE and SET NX EX', async () => {
-    const sent: string[] = []
+  test('admit and admitShared snapshot periods once across a midnight/month rollover', async () => {
+    const durable = createMemoryCounterStore()
+    let calls = 0
+    const counter = createCounter({
+      store: durable,
+      flushMs: 0,
+      period: ['month', 'day'],
+      // First call is just before midnight; any subsequent call in the same admit()
+      // would see the next month/day if currentPeriods() were called twice!
+      now: () => (calls++ === 0 ? new Date('2026-01-31T23:59:59.999Z') : new Date('2026-02-01T00:00:00.001Z')),
+    })
+    const admission = counter.admit('acct', 'requests', 10, 'hard-request')
+    expect(admission.counted?.periods).toEqual(['2026-01', '2026-01-31'])
+    counter.release(admission)
+    await counter.flush()
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: '2026-01' })).toBe(0)
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: '2026-01-31' })).toBe(0)
+    expect(await durable.read({ owner: 'acct', meter: 'requests', period: '2026-02' })).toBe(0)
+  })
+
+  test('sharedPrimed prunes expired periods on flush so old periods re-prime cleanly and do not leak', async () => {
+    const durable = createMemoryCounterStore()
+    const setIfAbsentKeys: string[] = []
+    const sharedStore = createMemoryAdmissionStore()
+    const spyShared = {
+      incrBy: sharedStore.incrBy,
+      async setIfAbsent(key: string, value: number, ttlSeconds: number) {
+        setIfAbsentKeys.push(key)
+        return sharedStore.setIfAbsent(key, value, ttlSeconds)
+      },
+    }
+    let clock = new Date('2026-01-15T12:00:00Z')
+    const counter = createCounter({ store: durable, flushMs: 0, sharedStore: spyShared, leaseSize: 1, now: () => clock })
+    await counter.admitShared('acct', 'requests', 10, 'hard-request')
+    clock = new Date('2026-02-15T12:00:00Z')
+    await counter.flush()
+    // Moving back to 2026-01 should re-prime because flush pruned ended period keys from sharedPrimed.
+    clock = new Date('2026-01-16T12:00:00Z')
+    await counter.admitShared('acct', 'requests', 10, 'hard-request')
+    expect(setIfAbsentKeys.filter(k => k.includes('2026-01'))).toHaveLength(2)
+  })
+
+  test('the Redis store executes atomic EVAL Lua script for increment + TTL and SET NX EX', async () => {
+    const sent: Array<{ command: string, args: string[] }> = []
     const values = new Map<string, number>()
+    const ttls = new Map<string, number>()
     const client = {
       async send(command: string, args: string[]) {
-        sent.push([command, ...args].join(' '))
-        if (command === 'INCRBY') {
-          const next = (values.get(args[0]!) ?? 0) + Number(args[1])
-          values.set(args[0]!, next)
+        sent.push({ command, args })
+        if (command === 'EVAL') {
+          const [, numKeys, key, delta, ttl] = args
+          expect(numKeys).toBe('1')
+          const next = (values.get(key!) ?? 0) + Number(delta)
+          values.set(key!, next)
+          if (!ttls.has(key!))
+            ttls.set(key!, Number(ttl))
           return next
         }
-        if (command === 'SET')
-          return values.has(args[0]!) ? null : (values.set(args[0]!, Number(args[1])), 'OK')
+        if (command === 'SET') {
+          if (values.has(args[0]!))
+            return null
+          values.set(args[0]!, Number(args[1]))
+          ttls.set(args[0]!, Number(args[4]))
+          return 'OK'
+        }
         return 1
       },
     }
@@ -299,7 +366,34 @@ describe('shared admission', () => {
     expect(await store.setIfAbsent('k', 5, 60)).toBe(true)
     expect(await store.setIfAbsent('k', 9, 60)).toBe(false)
     expect(await store.incrBy('k', 3, 60)).toBe(8)
+    expect(await store.incrBy('fresh', 4, 120)).toBe(4)
+    expect(ttls.get('maps:fresh')).toBe(120)
+    expect(sent.map(entry => entry.command)).toEqual(['SET', 'SET', 'EVAL', 'EVAL'])
+    expect(sent[2]!.args[0]).toContain('INCRBY')
+    expect(sent[2]!.args[0]).toContain('TTL')
+    expect(sent[2]!.args[0]).toContain('EXPIRE')
+  })
+
+  test('the Redis store falls back to INCRBY + TTL + EXPIRE when EVAL is unsupported', async () => {
+    const sent: string[] = []
+    const values = new Map<string, number>()
+    const client = {
+      async send(command: string, args: string[]) {
+        sent.push([command, ...args].join(' '))
+        if (command === 'EVAL')
+          throw new Error('ERR unknown command \'EVAL\'')
+        if (command === 'INCRBY') {
+          const next = (values.get(args[0]!) ?? 0) + Number(args[1])
+          values.set(args[0]!, next)
+          return next
+        }
+        if (command === 'TTL')
+          return -1
+        return 1
+      },
+    }
+    const store = redisAdmissionStore(client, { prefix: 'maps:' })
     expect(await store.incrBy('fresh', 4, 60)).toBe(4)
-    expect(sent).toEqual(['SET maps:k 5 NX EX 60', 'SET maps:k 9 NX EX 60', 'INCRBY maps:k 3', 'INCRBY maps:fresh 4', 'EXPIRE maps:fresh 60'])
+    expect(sent.slice(1)).toEqual(['INCRBY maps:fresh 4', 'TTL maps:fresh', 'EXPIRE maps:fresh 60'])
   })
 })

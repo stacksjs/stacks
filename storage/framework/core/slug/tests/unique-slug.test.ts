@@ -41,6 +41,94 @@ describe('uniqueSlug', () => {
     expect(await uniqueSlug('Trail Runner', options)).toBe('trail-runner-2')
     expect([...claimed]).toEqual(['trail-runner', 'trail-runner-2'])
   })
+
+  it('supports configurable idColumn and excludeId so updating a record does not collide with itself', async () => {
+    interface Row { id?: number | string, uuid?: string, slug: string }
+    const rows: Row[] = [
+      { id: 7, uuid: 'u-7', slug: 'trail-runner' },
+      { id: 8, uuid: 'u-8', slug: 'trail-runner-2' },
+    ]
+    const selectedCols: string[][] = []
+
+    const tableConnection = {
+      selectFrom: () => ({
+        select: (cols: string[]) => {
+          selectedCols.push(cols)
+          const predicates: Array<(row: Row) => boolean> = []
+          const builder = {
+            where: (col: string, op: string, val: unknown) => {
+              predicates.push((row) => {
+                const cell = (row as unknown as Record<string, unknown>)[col]
+                if (op === '=') return cell === val
+                if (op === '!=') return cell !== val
+                return false
+              })
+              return builder
+            },
+            executeTakeFirst: async () => rows.find(row => predicates.every(fn => fn(row))),
+          }
+          return builder
+        },
+      }),
+    }
+
+    // Updating row 7 with the same title keeps 'trail-runner'
+    const ownSlug = await uniqueSlug('Trail Runner', {
+      table: 'products',
+      column: 'slug',
+      excludeId: 7,
+      connection: tableConnection,
+    })
+    expect(ownSlug).toBe('trail-runner')
+    expect(selectedCols[0]).toEqual(['id'])
+
+    // Updating row 9 (which does not own 'trail-runner' or 'trail-runner-2') gets 'trail-runner-3'
+    const otherSlug = await uniqueSlug('Trail Runner', {
+      table: 'products',
+      column: 'slug',
+      excludeId: 9,
+      connection: tableConnection,
+    })
+    expect(otherSlug).toBe('trail-runner-3')
+
+    // Custom idColumn ('uuid') selects ['uuid'] and filters against uuid != excludeId
+    const customPkSlug = await uniqueSlug('Trail Runner', {
+      table: 'products',
+      column: 'slug',
+      idColumn: 'uuid',
+      excludeId: 'u-7',
+      connection: tableConnection,
+    })
+    expect(customPkSlug).toBe('trail-runner')
+    expect(selectedCols[selectedCols.length - 1]).toEqual(['uuid'])
+
+    // excludeId: 0 (falsy number) is still respected
+    const rowsWithZero: Row[] = [{ id: 0, slug: 'zero-item' }]
+    const zeroConn = {
+      selectFrom: () => ({
+        select: () => {
+          const predicates: Array<(row: Row) => boolean> = []
+          const builder = {
+            where: (col: string, op: string, val: unknown) => {
+              predicates.push((row) => {
+                const cell = (row as unknown as Record<string, unknown>)[col]
+                return op === '=' ? cell === val : cell !== val
+              })
+              return builder
+            },
+            executeTakeFirst: async () => rowsWithZero.find(row => predicates.every(fn => fn(row))),
+          }
+          return builder
+        },
+      }),
+    }
+    expect(await uniqueSlug('Zero Item', {
+      table: 'products',
+      column: 'slug',
+      excludeId: 0,
+      connection: zeroConn,
+    })).toBe('zero-item')
+  })
 })
 
 describe('uniqueSlug for titles ts-slug had no letters for', () => {

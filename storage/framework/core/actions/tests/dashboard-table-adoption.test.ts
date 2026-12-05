@@ -76,7 +76,7 @@ describe('UI/Table column types', () => {
   function declaredTypes(): string[] {
     const union = readFileSync(TABLE, 'utf8').match(/type\?:\s*((?:'[a-z]+'\s*\|\s*)*'[a-z]+')/)
     expect(union).not.toBeNull()
-    return [...union![1].matchAll(/'([a-z]+)'/g)].map(match => match[1])
+    return [...union![1]!.matchAll(/'([a-z]+)'/g)].map(match => match[1]!)
   }
 
   it('reads a non-empty union', () => {
@@ -183,7 +183,7 @@ describe('UI/Table $slots usage', () => {
    */
   it('never puts $slots inside a compound condition', () => {
     const source = readFileSync(TABLE, 'utf8')
-    const conditions = [...source.matchAll(/:(?:if|else-if)="([^"]*\$slots[^"]*)"/g)].map(match => match[1])
+    const conditions = [...source.matchAll(/:(?:if|else-if)="([^"]*\$slots[^"]*)"/g)].map(match => match[1]!)
 
     // The guard is worthless if the file stopped using $slots at all.
     expect(conditions.length).toBeGreaterThan(0)

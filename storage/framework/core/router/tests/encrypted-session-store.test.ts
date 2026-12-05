@@ -98,11 +98,23 @@ describe('EncryptedSessionStore (stacksjs/stacks#1878 Se-4)', () => {
     expect(result).toBeNull()
   })
 
-  test('get() on pre-wrapper plaintext payload returns as-is (migration path)', async () => {
+  test('get() rejects unencrypted plaintext payload by default (no silent downgrade)', async () => {
     const plain = { id: 'sid-old', userId: 7, legacy: true }
     inner.store.set('sid-old', plain)
 
     const result = await store.get('sid-old')
+    expect(result).toBeNull()
+  })
+
+  test('get() allows plaintext payload only when allowPlaintextFallback: true is explicitly configured', async () => {
+    const migrationStore = new EncryptedSessionStore(inner as any, {
+      appKey: TEST_KEY,
+      allowPlaintextFallback: true,
+    })
+    const plain = { id: 'sid-old', userId: 7, legacy: true }
+    inner.store.set('sid-old', plain)
+
+    const result = await migrationStore.get('sid-old')
     expect(result).toEqual(plain as any)
   })
 

@@ -28,10 +28,10 @@ try {
 
   for (const nativeRoutes of [false, true]) {
     const router = createStacksRouter({ autoDiscoverRoutes: false })
-    router.use({ handle(req) {
+    router.use({ handle(req: any) {
       const user = req.headers.get('x-fixture-user')
       if (user) req._authenticatedUser = { id: Number(user) }
-    } })
+    } } as any)
     const path = `/can-convention-${nativeRoutes}`
     let calls = 0
     router.get(`${path}/users/{user}`, () => ({ calls: ++calls })).middleware('can:convention-view,user')

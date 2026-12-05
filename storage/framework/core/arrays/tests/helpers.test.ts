@@ -179,6 +179,12 @@ describe('clampArrayRange', () => {
     expect(clampArrayRange([1, 2, 3], 5)).toBe(2)
     expect(clampArrayRange([1, 2, 3], -1)).toBe(0)
   })
+
+  it('should return 0 instead of -1 for empty arrays', () => {
+    expect(clampArrayRange([], 0)).toBe(0)
+    expect(clampArrayRange([], 5)).toBe(0)
+    expect(clampArrayRange([], -3)).toBe(0)
+  })
 })
 
 describe('sample', () => {

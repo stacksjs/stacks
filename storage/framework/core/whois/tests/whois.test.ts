@@ -81,8 +81,7 @@ describe.skipIf(!live)('@stacksjs/whois (live network)', () => {
   it('should perform whois lookup', async () => {
     const result = await whois('example.com')
     expect(result._raw).toContain('Domain Name: EXAMPLE.COM')
-    // parse parameter defaults to false in whois() but parser still runs
-    expect(result.parsedData).toBeDefined()
+    expect(result.parsedData).toBeNull()
   })
 
   it('should perform parsed whois lookup', async () => {

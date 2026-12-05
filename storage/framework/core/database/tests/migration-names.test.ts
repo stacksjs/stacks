@@ -88,6 +88,7 @@ describe('retiredMigrationNames', () => {
       git('config', 'user.email', 'test@example.com')
       git('config', 'user.name', 'Test')
       git('config', 'commit.gpgsign', 'false')
+      git('config', 'core.precomposeunicode', 'false')
       writeFileSync(join(dir, pad(1, 'create-a-table')), 'CREATE TABLE a (id INTEGER);\n')
       writeFileSync(join(dir, pad(2, 'create-b-table')), 'CREATE TABLE b (id INTEGER);\n')
       writeFileSync(join(root, 'unrelated.sql'), 'SELECT 1;\n')
@@ -138,6 +139,7 @@ describe('retiredMigrationNames', () => {
       git('config', 'user.email', 'test@example.com')
       git('config', 'user.name', 'Test')
       git('config', 'commit.gpgsign', 'false')
+      git('config', 'core.precomposeunicode', 'false')
       const name = pad(1, 'create-a-table')
       const file = join(dir, name)
       for (const [index, sql] of ['CREATE TABLE a (id INTEGER);\n', 'CREATE TABLE b (id INTEGER);\n'].entries()) {
@@ -174,6 +176,7 @@ for (const objectFormat of ['sha1', 'sha256']) {
       git('config', 'user.email', 'test@example.com')
       git('config', 'user.name', 'Test')
       git('config', 'commit.gpgsign', 'false')
+      git('config', 'core.precomposeunicode', 'false')
       const name = pad(1, 'migration with spaces ü')
       const file = join(dir, name)
       const original = new Uint8Array([45, 45, 32, 255, 10])

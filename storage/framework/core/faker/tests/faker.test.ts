@@ -126,4 +126,80 @@ describe('@stacksjs/faker', () => {
     expect(typeof vin).toBe('string')
     expect(vin.length).toBe(17)
   })
+
+  it('preserves prototype methods like seed() and setLocale()', async () => {
+    expect(typeof faker.seed).toBe('function')
+    expect(typeof faker.setLocale).toBe('function')
+    expect(typeof faker.setLocaleSync).toBe('function')
+
+    const chained = faker.seed(42)
+    expect(chained).toBe(faker)
+
+    const afterLocale = await faker.setLocale('en')
+    expect(afterLocale).toBe(faker)
+    expect(faker.locale).toBe('English')
+    expect(faker.setLocaleSync('en')).toBe(faker)
+  })
+
+  it('produces deterministic output across custom helpers after faker.seed()', () => {
+    const sampleAll = () => {
+      faker.seed(12345)
+      return {
+        fullName: faker.person.fullName(),
+        vrm: faker.vehicle.vrm(),
+        vehicle: faker.vehicle.vehicle(),
+        type: faker.vehicle.type(),
+        manufacturer: faker.vehicle.manufacturer(),
+        model: faker.vehicle.model(),
+        fuel: faker.vehicle.fuel(),
+        vin: faker.vehicle.vin(),
+        color: faker.vehicle.color(),
+        element: faker.helpers.arrayElement(['a', 'b', 'c', 'd', 'e']),
+        elements: faker.helpers.arrayElements([1, 2, 3, 4, 5], 3),
+        shuffled: faker.helpers.shuffle([1, 2, 3, 4, 5, 6]),
+        maybe: faker.helpers.maybe(() => 'hit', { probability: 0.5 }),
+        objKey: faker.helpers.objectKey({ x: 1, y: 2, z: 3 }),
+        objVal: faker.helpers.objectValue({ x: 1, y: 2, z: 3 }),
+        sentence: faker.lorem.sentence({ min: 3, max: 7 }),
+      }
+    }
+
+    const first = sampleAll()
+    const second = sampleAll()
+    expect(first).toEqual(second)
+  })
+
+  it('clamps helpers.arrayElements() cleanly for zero, negative, oversized, and empty inputs', () => {
+    const items = ['a', 'b', 'c', 'd']
+    expect(faker.helpers.arrayElements(items, 0)).toEqual([])
+    expect(faker.helpers.arrayElements(items, -1)).toEqual([])
+    expect(faker.helpers.arrayElements(items, -100)).toEqual([])
+    expect(faker.helpers.arrayElements(items, Number.NaN)).toEqual([])
+    expect(faker.helpers.arrayElements(items, 2)).toHaveLength(2)
+    expect(faker.helpers.arrayElements(items, 10)).toHaveLength(4)
+    expect(faker.helpers.arrayElements([], 3)).toEqual([])
+    expect(faker.helpers.arrayElements([])).toEqual([])
+  })
+
+  it('lorem.sentence(wordCount) returns the exact word count and handles invalid inputs cleanly', () => {
+    for (const count of [1, 2, 5, 8]) {
+      const s = faker.lorem.sentence(count)
+      expect(s.endsWith('.')).toBe(true)
+      expect(s.slice(0, -1).split(/\s+/)).toHaveLength(count)
+    }
+
+    expect(faker.lorem.sentence(0)).toBe('')
+    expect(faker.lorem.sentence(-5)).toBe('')
+    expect(faker.lorem.sentence(undefined).length).toBeGreaterThan(0)
+    expect(faker.lorem.sentence(null as unknown as number).length).toBeGreaterThan(0)
+    expect(faker.lorem.sentence(Number.NaN).length).toBeGreaterThan(0)
+    expect(faker.lorem.sentence({} as unknown as { min: number, max: number }).length).toBeGreaterThan(0)
+    expect(faker.lorem.paragraphs(null as unknown as number).length).toBeGreaterThan(0)
+  })
+
+  it('preserves submodule prototype methods on compatibility wrappers', () => {
+    expect(typeof faker.helpers.numerify).toBe('function')
+    expect(faker.helpers.numerify('###')).toMatch(/^\d{3}$/)
+    expect(typeof faker.company.bs).toBe('function')
+  })
 })

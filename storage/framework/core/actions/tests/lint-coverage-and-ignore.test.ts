@@ -72,7 +72,7 @@ describe('lintProject coverage and noIgnore', () => {
 
     const match = res.output.match(/RESULT=(\{.*\})/)
     expect(match).not.toBeNull()
-    const parsed = JSON.parse(match![1])
+    const parsed = JSON.parse(match![1]!)
     expect(parsed.ok).toBe(false)
     expect(parsed.coverage.scanned).toBe(0)
     expect(parsed.coverage.ignoredExplicitTargets).toEqual([join(repo, 'src/example.test.ts')])
@@ -91,7 +91,7 @@ describe('lintProject coverage and noIgnore', () => {
 
     expect(cleanRes.exitCode).toBe(0)
     expect(cleanRes.output).toContain('Scanned 1 files')
-    const cleanParsed = JSON.parse(cleanRes.output.match(/RESULT=(\{.*\})/)![1])
+    const cleanParsed = JSON.parse(cleanRes.output.match(/RESULT=(\{.*\})/)![1]!)
     expect(cleanParsed.ok).toBe(true)
     expect(cleanParsed.coverage.scanned).toBe(1)
     expect(cleanParsed.coverage.ignoredExplicitTargets).toEqual([])
@@ -107,7 +107,7 @@ describe('lintProject coverage and noIgnore', () => {
     expect(badRes.output).toContain('Scanned 1 files')
     expect(badRes.output).toContain('prefer-const')
     expect(badRes.output).not.toMatch(/\bLinted\b/)
-    const badParsed = JSON.parse(badRes.output.match(/RESULT=(\{.*\})/)![1])
+    const badParsed = JSON.parse(badRes.output.match(/RESULT=(\{.*\})/)![1]!)
     expect(badParsed.ok).toBe(false)
     expect(badParsed.coverage.scanned).toBe(1)
   })
@@ -143,7 +143,7 @@ describe('lintProject coverage and noIgnore', () => {
     expect(res.exitCode).toBe(0)
     expect(res.output).toContain('src/ignored.test.ts')
     expect(res.output).toContain('--no-ignore')
-    const parsed = JSON.parse(res.output.match(/RESULT=(\{.*\})/)![1])
+    const parsed = JSON.parse(res.output.match(/RESULT=(\{.*\})/)![1]!)
     expect(parsed.coverage.scanned).toBe(1)
     expect(parsed.coverage.ignoredExplicitTargets).toEqual([join(repo, 'src/ignored.test.ts')])
   })
@@ -158,7 +158,7 @@ describe('lintProject coverage and noIgnore', () => {
         process.exit(result.ok ? 0 : 1);
       `], { cwd: empty, stdout: 'pipe', stderr: 'pipe' })
       expect(res.exitCode).toBe(0)
-      const parsed = JSON.parse(res.stdout.toString().match(/RESULT=(\{.*\})/)![1])
+      const parsed = JSON.parse(res.stdout.toString().match(/RESULT=(\{.*\})/)![1]!)
       expect(parsed).toEqual({ ok: true })
     }
     finally {

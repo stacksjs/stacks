@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { createImageData, encode, getMetadata } from 'ts-images'
-import { sanitizeImageUpload } from '../src/upload'
+import { detectUploadImageFormat, sanitizeImageUpload } from '../src/upload'
 
 const privateText = Buffer.from('private GPS and camera comment')
 
@@ -111,7 +111,40 @@ test('the new options are checked before any work', async () => {
   await expect(sanitizeImageUpload(png, { maxDimension: 1.5 })).rejects.toThrow(RangeError)
   await expect(sanitizeImageUpload(png, { quality: 0 })).rejects.toThrow(RangeError)
   await expect(sanitizeImageUpload(png, { quality: 101 })).rejects.toThrow(RangeError)
-  await expect(sanitizeImageUpload(png, { format: 'gif' as never })).rejects.toThrow(TypeError)
+  await expect(sanitizeImageUpload(png, { format: 'bmp' as never })).rejects.toThrow(TypeError)
   await expect(sanitizeImageUpload(png, { thumbnail: { maxDimension: 0 } })).rejects.toThrow(RangeError)
-  await expect(sanitizeImageUpload(png, { thumbnail: { maxDimension: 2, format: 'gif' as never } })).rejects.toThrow(TypeError)
+  await expect(sanitizeImageUpload(png, { thumbnail: { maxDimension: 2, format: 'bmp' as never } })).rejects.toThrow(TypeError)
+})
+
+test('supports AVIF (ftypavif / ftypavis) uploads and re-encoding', async () => {
+  const raw = noise(16, 12)
+  const avif = await encode(raw, 'avif')
+  expect(detectUploadImageFormat(avif)).toBe('avif')
+
+  const sanitizedAvif = await sanitizeImageUpload(avif)
+  expect(sanitizedAvif).toMatchObject({ width: 16, height: 12, format: 'avif' })
+  expect(detectUploadImageFormat(sanitizedAvif.bytes)).toBe('avif')
+
+  // Also test ISO BMFF `ftypavis` brand (AVIF image sequence)
+  const avis = new Uint8Array(avif)
+  avis[11] = 's'.charCodeAt(0)
+  expect(detectUploadImageFormat(avis)).toBe('avif')
+  const sanitizedAvis = await sanitizeImageUpload(avis, { maxDimension: 8, format: 'webp' })
+  expect(sanitizedAvis).toMatchObject({ width: 8, height: 6, format: 'webp' })
+})
+
+test('supports GIF (GIF87a and GIF89a) uploads and format conversion', async () => {
+  const gif89 = await encode(noise(4, 4), 'gif')
+  const gif87 = new Uint8Array(Buffer.from('47494638376101000100800000ffffff0000002c00000000010001000002024401003b', 'hex'))
+
+  expect(detectUploadImageFormat(gif89)).toBe('gif')
+  expect(detectUploadImageFormat(gif87)).toBe('gif')
+
+  const sanitized89 = await sanitizeImageUpload(gif89)
+  expect(sanitized89).toMatchObject({ width: 4, height: 4, format: 'gif' })
+  expect(detectUploadImageFormat(sanitized89.bytes)).toBe('gif')
+
+  const sanitized87 = await sanitizeImageUpload(gif87, { format: 'png' })
+  expect(sanitized87).toMatchObject({ width: 1, height: 1, format: 'png' })
+  expect(detectUploadImageFormat(sanitized87.bytes)).toBe('png')
 })

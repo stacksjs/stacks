@@ -108,11 +108,11 @@ describe('upgrade:bun and upgrade:dependencies edge cases', () => {
     expect(seenAuth).toBe('Bearer test-token-3517')
 
     await expect(resolveLatestStableBunVersion({
-      fetchImpl: (async () => new Response(JSON.stringify({ tag_name: 'bun-v1.5.0-canary.1', prerelease: true }), { status: 200 })) as typeof fetch,
+      fetchImpl: (async () => new Response(JSON.stringify({ tag_name: 'bun-v1.5.0-canary.1', prerelease: true }), { status: 200 })) as unknown as typeof fetch,
     })).rejects.toThrow(/draft or prerelease/)
 
     await expect(resolveLatestStableBunVersion({
-      fetchImpl: (async () => new Response('rate limited', { status: 403 })) as typeof fetch,
+      fetchImpl: (async () => new Response('rate limited', { status: 403 })) as unknown as typeof fetch,
     })).rejects.toThrow(/HTTP 403/)
   })
 

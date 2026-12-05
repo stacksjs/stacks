@@ -26,4 +26,16 @@ describe('development module', () => {
     const namedExports = Object.keys(mod).filter(k => k !== '__esModule')
     expect(namedExports.length).toBe(0)
   })
+
+  test('package.json declares valid ESM exports, types, and deprecation description', async () => {
+    const { readFileSync } = await import('node:fs')
+    const pkg = JSON.parse(readFileSync(join(basePath, 'package.json'), 'utf-8'))
+    expect(pkg.name).toBe('@stacksjs/development')
+    expect(pkg.type).toBe('module')
+    expect(pkg.private).toBe(true)
+    expect(pkg.main).toBe('index.ts')
+    expect(pkg.types).toBe('index.ts')
+    expect(pkg.exports['.'].import).toBe('./index.ts')
+    expect(pkg.description.toLowerCase()).toContain('deprecated')
+  })
 })

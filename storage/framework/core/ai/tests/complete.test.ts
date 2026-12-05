@@ -398,7 +398,7 @@ describe('completeStream()', () => {
       yield { type: 'done' as const, result: { content: '', finishReason: 'end_turn' } }
     }
     const seen: string[] = []
-    for await (const chunk of completeStream({ before: 'The fox' }, { config, stream: events }))
+    for await (const chunk of completeStream({ before: 'The fox' }, { config, stream: events as never }))
       seen.push(chunk.completion)
 
     expect(seen.at(-1)).toBe(' jumps over the lazy dog.')

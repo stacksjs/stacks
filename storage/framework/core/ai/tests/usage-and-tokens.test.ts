@@ -14,7 +14,7 @@ describe('Usage tracking (#1878 A-6)', () => {
 
   test('onUsage registers a reporter that fires on recordUsage', () => {
     const seen: any[] = []
-    onUsage(r => seen.push(r))
+    onUsage((r) => { seen.push(r) })
 
     recordUsage({
       provider: 'openai',
@@ -36,9 +36,9 @@ describe('Usage tracking (#1878 A-6)', () => {
 
   test('multiple reporters fire in registration order', () => {
     const order: string[] = []
-    onUsage(() => order.push('a'))
-    onUsage(() => order.push('b'))
-    onUsage(() => order.push('c'))
+    onUsage(() => { order.push('a') })
+    onUsage(() => { order.push('b') })
+    onUsage(() => { order.push('c') })
 
     recordUsage({
       provider: 'anthropic',
@@ -55,7 +55,7 @@ describe('Usage tracking (#1878 A-6)', () => {
 
   test('unregister callback removes the reporter', () => {
     const seen: number[] = []
-    const off = onUsage(() => seen.push(1))
+    const off = onUsage(() => { seen.push(1) })
     off()
 
     recordUsage({

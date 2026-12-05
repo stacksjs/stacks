@@ -138,9 +138,9 @@ try {
       auth: Boolean(await Auth.user()),
       helper: Boolean(await authUser()),
       middleware: Boolean(await authenticatedUser(req)),
-      user: Boolean(await req.user?.()),
-      token: Boolean(await req.userToken?.()),
-      ability: Boolean(await req.tokenCan?.('*')),
+      user: Boolean(await (req as any).user?.()),
+      token: Boolean(await (req as any).userToken?.()),
+      ability: Boolean(await (req as any).tokenCan?.('*')),
     }
   }).middleware('auth')
 
@@ -185,7 +185,7 @@ try {
       browserCookies = []
       for (const email of emails) {
         const loginEmail = email === emails[0] ? email.toUpperCase() : email
-        const response = await fetch(`${base}/login`, {
+        const response: Response = await fetch(`${base}/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', accept: 'application/json', cookie: csrfCookie, 'x-csrf-token': csrfToken },
           body: JSON.stringify({ email: loginEmail, password }),
@@ -197,7 +197,7 @@ try {
         cookies.push(cookie.split(';')[0]!)
         await response.arrayBuffer()
 
-        const browserLogin = await fetch(`${base}/browser-login`, {
+        const browserLogin: Response = await fetch(`${base}/browser-login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', accept: 'application/json', cookie: csrfCookie, 'x-csrf-token': csrfToken },
           body: JSON.stringify({ email: loginEmail, password }),
@@ -355,7 +355,7 @@ try {
       // Token credentials take precedence even when another user's database
       // session is present. Signing out Bob must not revoke Alice's session.
       for (const transport of ['bearer', 'cookie']) {
-        const login = await fetch(`${base}/token-login`, {
+        const login: Response = await fetch(`${base}/token-login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', accept: 'application/json', cookie: csrfCookie, 'x-csrf-token': csrfToken },
           body: JSON.stringify({ email: emails[1], password }),
@@ -384,7 +384,7 @@ try {
         await exportedMiddleware(headers, null)
         await me(cookies[0]!, 1)
         await me(cookies[1]!, 2)
-        const freshLogin = await fetch(`${base}/token-login`, {
+        const freshLogin: Response = await fetch(`${base}/token-login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', accept: 'application/json', cookie: csrfCookie, 'x-csrf-token': csrfToken },
           body: JSON.stringify({ email: emails[1], password }),
@@ -415,7 +415,7 @@ try {
           await db.unsafe(`CREATE TRIGGER reject_session_logout BEFORE DELETE ON sessions BEGIN SELECT RAISE(${failure}); END`).execute()
         }
         try {
-          const denied = await fetch(`${base}/logout`, {
+          const denied: Response = await fetch(`${base}/logout`, {
             method: 'POST', headers: { cookie: `${cookies[0]}; ${csrfCookie}`, accept: 'application/json', 'x-csrf-token': csrfToken },
           })
           await denied.arrayBuffer()
@@ -434,7 +434,7 @@ try {
       })
       assert.equal(response.status, 200, 'logout must succeed')
       const cleared = response.headers.getSetCookie().find(value => value.startsWith('session_id='))
-      assert(cleared?.includes('Max-Age=0'), 'logout must expire the database-session cookie')
+      assert(cleared && cleared.includes('Max-Age=0'), 'logout must expire the database-session cookie')
       assert(cleared.includes('HttpOnly'))
       await response.arrayBuffer()
       const stale = await fetch(`${base}/me`, { headers: { cookie: cookies[0]!, accept: 'application/json' } })
