@@ -15,9 +15,17 @@ describe('@stacksjs/lint', () => {
     expect(codeStyleConfig.pluginRules?.['stx/require-for-key']).toBe('error')
     expect(codeStyleConfig.pluginRules?.['stx/no-duplicate-attributes']).toBe('error')
     expect(codeStyleConfig.pluginRules?.['stx/no-unclosed-tags']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/valid-else']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/no-dupe-else-if']).toBe('error')
     expect(codeStyleConfig.pluginRules?.['stx/no-aria-hidden-on-focusable']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/no-nested-interactive']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/consistent-directive-style']).toBe('warn')
     expect(codeStyleConfig.pluginRules?.['stx/script-no-var']).toBe('error')
     expect(codeStyleConfig.pluginRules?.['stx/script-sort-imports']).toBe('warn')
+    expect(codeStyleConfig.pluginRules?.['json/valid-json']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['json/no-duplicate-keys']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['yaml/valid-yaml']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['yaml/no-tabs']).toBe('error')
   })
   it('retains default and namespace type bindings through the public formatter', () => {
     const source = `import type Emitter from 'node:events'
