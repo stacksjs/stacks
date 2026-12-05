@@ -68,7 +68,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/bunpress": "^0.2.36",
+    "@stacksjs/bunpress": "^0.2.37",
     "@stacksjs/clapp": "^0.2.17",
     "@stacksjs/events": "workspace:*",
     "@stacksjs/hq": "workspace:*",
@@ -81,7 +81,7 @@
   },
   "devDependencies": {
     "@stacksjs/validation": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   },
   "sideEffects": false,
   "publishConfig": {

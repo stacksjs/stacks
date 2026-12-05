@@ -60,7 +60,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   },
   "sideEffects": false
 }

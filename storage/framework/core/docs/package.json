@@ -57,7 +57,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/bunpress": "^0.2.36",
+    "@stacksjs/bunpress": "^0.2.37",
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/path": "workspace:*",
@@ -65,12 +65,12 @@
     "@stacksjs/stx": "^0.2.983",
     "@stacksjs/testing": "workspace:*",
     "@ts-videos/mp4": "^0.5.0",
-    "craft-native": ">=0.0.499",
+    "craft-native": ">=0.0.578",
     "ts-videos": "^0.5.0"
   },
   "devDependencies": {
     "@stacksjs/alias": "workspace:*",
     "@stacksjs/server": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   }
 }
