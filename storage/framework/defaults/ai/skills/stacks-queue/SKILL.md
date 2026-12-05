@@ -351,7 +351,7 @@ Load these reference files only when the task touches their scope:
 - [Queue Events, Health, Failed Notifications, Testing, and Redis Driver](references/events-health-and-redis.md) - Lifecycle events, health checks, failed job notifications, queue testing utilities, and Redis driver leases/heartbeats (Queue Events (events.ts), Queue Health (health.ts), Failed Job Notifications (notifications.ts), Queue Testing (testing.ts), Redis Driver (drivers/redis.ts)).
 
 ## Gotchas
-- Default driver is `sync` -- jobs run immediately in the same process (no background processing)
+- Local/dev default driver is `sync` (jobs run immediately in the same process); in production the default driver is `database`, and selecting `sync` in production throws unless explicitly allowed
 - Database driver polls every 1 second, refreshes queue list every 10 seconds
 - Atomic claim prevents race conditions: SELECT + UPDATE WHERE reserved_at IS NULL (CAS pattern)
 - Backoff supports: fixed number, array of delays (indexed by attempt), or BackoffConfig object with strategy

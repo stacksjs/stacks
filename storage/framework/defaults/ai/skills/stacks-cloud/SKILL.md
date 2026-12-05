@@ -183,7 +183,7 @@ await deleteSubnets()
 ## DNS Functions (AWS Route53)
 
 ```typescript
-import { createHostedZone, deleteHostedZone, findHostedZone, getNameservers, updateNameservers } from '@stacksjs/cloud'
+import { createHostedZone, deleteHostedZone, findHostedZone, getNameservers, updateNameservers } from '@stacksjs/dns'
 
 const zone = await createHostedZone('example.com')
 const zoneId = await findHostedZone('example.com')

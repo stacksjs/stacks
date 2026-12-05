@@ -27,8 +27,8 @@ Use the native event bus for process-local application and model events. Use
 
 Payloadless events are supported by the emitter. Exact handlers receive the
 payload; wildcard and glob handlers receive `(eventName, payload)`. In a glob,
-`*` is any run of characters and `.` any one character (`*.created` matches
-`user:created`); every other character is literal.
+`*` is a wildcard matching any run of characters and `.` is literal (use
+`*:created` to match `user:created` or `*.created` to match `user.created`).
 
 `emitter.on(name, handler, { priority })` sorts higher priorities first
 within each handler bucket. A priority belongs to that one registration, so

@@ -313,7 +313,7 @@ const seo = { title: post.title, description: post.excerpt, canonical: url, open
 
 ```toml
 # bunfig.toml
-[serve]
+[serve.static]
 plugins = ["bun-plugin-stx"]
 ```
 

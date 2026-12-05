@@ -218,7 +218,7 @@ calls; it stays lazily imported. See the `stacks-api` and `stacks-router` skills
 ```typescript
 // tests/feature/articles.test.ts
 import { describe, test, expect, beforeAll } from 'bun:test'
-import { setupDatabase, refreshDatabase } from '@stacksjs/testing'
+import { setupDatabase, refreshDatabase } from '@stacksjs/testing/database'
 
 describe('Articles', () => {
   beforeAll(async () => {

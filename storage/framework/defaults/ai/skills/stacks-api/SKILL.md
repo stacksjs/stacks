@@ -439,7 +439,7 @@ Load these reference files only when the task touches their scope:
 - `JsonResource.filterAndResolve()` has a max recursion depth of 20 to prevent stack overflow on circular references
 - `ResourceCollection.toResponse()` and `JsonResource.toResponse()` both wrap data in `{ data: ... }` by default -- call `MyResource.withoutWrapping()` to disable
 - The error handler tracks up to 50 recent queries in a circular buffer -- these are cleared after each successful response
-- Middleware runs in registration order (not by priority) within a single route -- the `priority` field on `Middleware` is for documentation/ordering within files
+- Middleware runs ordered by `priority` (lower number runs first, default `10`; ties preserve registration order), matching `stacks-router`
 - Middleware parameters (e.g., `'abilities:read,write'`) are stored on `request._middlewareParams` -- middleware must parse the param string itself
 - The dev server's file watchers use Node's `fs.watch` (not `chokidar`) -- on macOS this uses FSEvents, on Linux it uses inotify
 - `openapi.json` starts empty (`{}`) and is only populated when `generateOpenApi()` is explicitly called

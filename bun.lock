@@ -1441,6 +1441,20 @@
         "better-dx": "^0.2.42",
       },
     },
+    "storage/framework/core/settings": {
+      "name": "@stacksjs/settings",
+      "version": "0.75.792",
+      "devDependencies": {
+        "@stacksjs/events": "workspace:*",
+        "better-dx": "^0.2.42",
+      },
+      "peerDependencies": {
+        "@stacksjs/events": "workspace:*",
+      },
+      "optionalPeers": [
+        "@stacksjs/events",
+      ],
+    },
     "storage/framework/core/shell": {
       "name": "@stacksjs/shell",
       "version": "0.75.792",
@@ -2003,6 +2017,8 @@
     "@stacksjs/security": ["@stacksjs/security@workspace:storage/framework/core/security"],
 
     "@stacksjs/server": ["@stacksjs/server@workspace:storage/framework/core/server"],
+
+    "@stacksjs/settings": ["@stacksjs/settings@workspace:storage/framework/core/settings"],
 
     "@stacksjs/shell": ["@stacksjs/shell@workspace:storage/framework/core/shell"],
 

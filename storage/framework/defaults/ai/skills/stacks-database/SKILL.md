@@ -126,8 +126,10 @@ const orderId = db.transaction((tx) => {
   contend for one row. A statement that needs nothing held still answers in
   place, and with synchronous callbacks nothing is ever held.
 - Inside a transaction callback `db.` is the transaction: a `db.selectFrom(...)`
-  there runs on the transaction's connection, as `tx.selectFrom(...)` does. A
-  model call does not (see Gotchas).
+  there runs on the transaction's connection, as `tx.selectFrom(...)` does.
+  `Model` calls inside `db.transaction()` also join the active transaction via
+  `AsyncLocalStorage` on SQLite, PostgreSQL, and MySQL (not measured on libSQL;
+  see Gotchas).
 - On SQLite there is one connection. A transaction whose callback is `async`
   holds it until it settles, so a transaction that starts meanwhile queues
   behind it and is a promise whatever its own callback does. With only

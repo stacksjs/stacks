@@ -281,6 +281,24 @@ Retained evidence:
 - [storage/framework/core/cache/tests/sqlite-concurrent-open.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/sqlite-concurrent-open.test.ts)
 - [storage/framework/core/cache/tests/tag-index-processes.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/tag-index-processes.test.ts)
 
+## cache: database
+
+Status: **supported**. Topology: worker-and-embedded-sqlite.
+
+Implementation: [storage/framework/core/cache/src/drivers/database.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/drivers/database.ts).
+
+Prerequisites:
+
+- Configured application SQL database and cache table
+
+Limitations:
+
+- Values must be JSON-serializable. Shared across workers via the configured SQL database.
+
+Retained evidence:
+
+- [storage/framework/core/cache/tests/database-and-hardening.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/tests/database-and-hardening.test.ts)
+
 ## cache: redis
 
 Status: **supported**. Topology: client-server.
