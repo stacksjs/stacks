@@ -1,5 +1,83 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.792...v0.75.793)
+
+## ✨ Features
+
+- **lint**: enable new STX hygiene and CSS linting rules in defaults ([ad32ff4](https://github.com/stacksjs/stacks/commit/ad32ff4)) _(by Chris Breuer)_
+- **lint**: enable STX directive/a11y, JSON, and YAML validation rules in defaults ([1348917](https://github.com/stacksjs/stacks/commit/1348917)) _(by Chris Breuer)_
+- **lint**: enable STX a11y, security, script, and whitespace rules in defaults ([39b16a5](https://github.com/stacksjs/stacks/commit/39b16a5)) _(by Chris Breuer)_
+- **lint**: enable STX component linting with one attribute per line by default ([86f9044](https://github.com/stacksjs/stacks/commit/86f9044)) _(by Chris Breuer)_
+- **testing**: add virtualAuthenticator, a software passkey for feature tests ([7193881](https://github.com/stacksjs/stacks/commit/7193881)) _(by Chris Breuer)_
+- **auth**: name and rename passkeys ([369a62e](https://github.com/stacksjs/stacks/commit/369a62e)) _(by Chris Breuer)_
+- **auth**: sign in with a passkey from the login page ([00e63a9](https://github.com/stacksjs/stacks/commit/00e63a9)) _(by Chris Breuer)_
+- **auth**: two-factor status, recovery-code regeneration and security events ([6bef26a](https://github.com/stacksjs/stacks/commit/6bef26a)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **ci**: pin zsh for the test job and keep AWS_REGION out of the cloud region cases ([928cc9f](https://github.com/stacksjs/stacks/commit/928cc9f)) _(by Chris Breuer)_
+- **forms**: fall back to APP_KEY when the configured app key is blank ([5c7c470](https://github.com/stacksjs/stacks/commit/5c7c470)) _(by Chris Breuer)_
+- **defaults**: commit the default SQL migrations a machine-wide *.sql ignore left out ([467e0a9](https://github.com/stacksjs/stacks/commit/467e0a9)) _(by Chris Breuer)_
+- **core**: harden framework packages against edge-case, security, and boundary bugs ([72822e3](https://github.com/stacksjs/stacks/commit/72822e3)) _(by Chris Breuer)_
+- **database**: keep the query-builder config an application set ([faca3ab](https://github.com/stacksjs/stacks/commit/faca3ab)) _(by Chris Breuer)_
+- **buddy**: name the database on its own when connecting to a server ([b0bed6e](https://github.com/stacksjs/stacks/commit/b0bed6e)) _(by Chris Breuer)_
+- **core**: harden malware, sites, socials, telephony, and waf edge cases ([10751c6](https://github.com/stacksjs/stacks/commit/10751c6)) _(by Chris Breuer)_
+- **core**: resolve post-merge barrel exports, quarantine disk adapter, and catalog ([bcd270e](https://github.com/stacksjs/stacks/commit/bcd270e)) _(by Chris Breuer)_
+- **core**: harden framework packages, runtime safety, and type inference ([205bb65](https://github.com/stacksjs/stacks/commit/205bb65)) _(by Chris Breuer)_
+- clear the type errors on main ([3b20c17](https://github.com/stacksjs/stacks/commit/3b20c17)) _(by Chris Breuer)_
+- **cms**: require a comment's target and read it by its real columns ([6fc7aaf](https://github.com/stacksjs/stacks/commit/6fc7aaf)) _(by Chris Breuer)_
+- **notifications**: add the SendNotificationJob that notify() dispatches ([450a018](https://github.com/stacksjs/stacks/commit/450a018)) _(by Chris Breuer)_
+- **orm**: chain a model's own hooks with the framework's ([e7d428a](https://github.com/stacksjs/stacks/commit/e7d428a)) _(by Chris Breuer)_
+- **queue**: store a Redis job with its payload, delay and tries ([cb64f35](https://github.com/stacksjs/stacks/commit/cb64f35)) _(by Chris Breuer)_
+- take unfinished work back out of the wip rebase, double validation pass ([f403d4f](https://github.com/stacksjs/stacks/commit/f403d4f)) _(by Chris Breuer)_
+- **desktop**: enforce the declared macOS deployment target ([0c999ac](https://github.com/stacksjs/stacks/commit/0c999ac)) _(by Chris)_
+- **testing**: start every mailFake() empty ([712a644](https://github.com/stacksjs/stacks/commit/712a644)) _(by Chris Breuer)_
+- **desktop**: preserve existing disk images during packaging ([57eed27](https://github.com/stacksjs/stacks/commit/57eed27)) _(by Chris)_
+- **server**: forward the framework's own auth GETs from the views server ([4340523](https://github.com/stacksjs/stacks/commit/4340523)) _(by Chris Breuer)_
+- **auth**: derive the passkey origin from a bare-host APP_URL ([07363db](https://github.com/stacksjs/stacks/commit/07363db)) _(by Chris Breuer)_
+- **actions,i18n,tinker,dns,chat,utils**: harden deploy/SEO/SSL/static-build, i18n, REPL setup, and core utilities ([923b22b](https://github.com/stacksjs/stacks/commit/923b22b)) _(by Chris Breuer)_
+- **build,mobile**: check Bun.build errors, harden deepLinkPath and URL helpers, fix recorder/BLE/gesture bugs ([2038b78](https://github.com/stacksjs/stacks/commit/2038b78)) _(by Chris Breuer)_
+- **server,error-handling,analytics**: fix error handler serialization/redaction, maintenance bypass, redirects/rewrites, CSP nonce, and analytics ([395997a](https://github.com/stacksjs/stacks/commit/395997a)) _(by Chris Breuer)_
+- **queue,events**: harden scheduler Redis dispatch, lease fencing, SQLite unlock, batches, and wildcard listeners ([0293041](https://github.com/stacksjs/stacks/commit/0293041)) _(by Chris Breuer)_
+- **storage,malware**: harden Azure/S3 adapters, staged uploads, upload sessions, and clamd/quarantine ([8661b3e](https://github.com/stacksjs/stacks/commit/8661b3e)) _(by Chris Breuer)_
+- **email**: harden mailable attachments, SES webhooks, SMTP STARTTLS, MIME/DKIM, SDK, and CSS inliner ([3ab9b3e](https://github.com/stacksjs/stacks/commit/3ab9b3e)) _(by Chris Breuer)_
+- **defaults**: harden admin gate, SES webhook, auth responses, storefront actions, routes, and jobs ([40361d9](https://github.com/stacksjs/stacks/commit/40361d9)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **core**: fix nested markdown fence in bootcamp docs and refresh generated artifacts ([1e77091](https://github.com/stacksjs/stacks/commit/1e77091)) _(by Chris Breuer)_
+- **skills**: regenerate the native catalog for the waf exports ([98c83f3](https://github.com/stacksjs/stacks/commit/98c83f3)) _(by Chris Breuer)_
+- **testing**: use withHeaders in the passkey example ([15623d5](https://github.com/stacksjs/stacks/commit/15623d5)) _(by Chris Breuer)_
+- convert remaining Vue SFC snippets to STX and fix library and bootcamp guides ([b2f795a](https://github.com/stacksjs/stacks/commit/b2f795a)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **core**: add 94 deep edge-case and hardening test suites across all core packages ([9c860d8](https://github.com/stacksjs/stacks/commit/9c860d8)) _(by Chris Breuer)_
+- **buddy**: build the 200 KB dump payload in the shell ([65f46a2](https://github.com/stacksjs/stacks/commit/65f46a2)) _(by Chris Breuer)_
+- **core**: add 64 deep edge-case test suites across core framework ([3874ce3](https://github.com/stacksjs/stacks/commit/3874ce3)) _(by Chris Breuer)_
+- match the tightened unique-violation check and the trait scan ([4827319](https://github.com/stacksjs/stacks/commit/4827319)) _(by Chris Breuer)_
+
+## 💚 Continuous Integration
+
+- install zsh in the test job for the buddy zsh plugin tests ([5061709](https://github.com/stacksjs/stacks/commit/5061709)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **defaults**: align SendEmailPayload import and stacks-path runtimePath doc ([9ff021b](https://github.com/stacksjs/stacks/commit/9ff021b)) _(by Chris Breuer)_
+- merge origin/main into core edge-case test branch ([ea2562f](https://github.com/stacksjs/stacks/commit/ea2562f)) _(by Chris Breuer)_
+- **docs**: refresh generated artifacts, skill catalogs, and lockfiles ([9dbd5f0](https://github.com/stacksjs/stacks/commit/9dbd5f0)) _(by Chris Breuer)_
+- **deps**: update pickier to 0.1.102 ([57ef4e1](https://github.com/stacksjs/stacks/commit/57ef4e1)) _(by Chris Breuer)_
+- wip ([276c22e](https://github.com/stacksjs/stacks/commit/276c22e)) _(by Chris Breuer)_
+
+## 🎉 Miscellaneous
+
+- Merge remote-tracking branch 'origin/main' into test/core-edge-cases-round-2 ([603b0d8](https://github.com/stacksjs/stacks/commit/603b0d8)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.791...v0.75.792)
 
 ## ✨ Features
